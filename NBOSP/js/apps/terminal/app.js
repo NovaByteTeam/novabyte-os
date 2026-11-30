@@ -8,13 +8,6 @@
 
 // App bundle id used for the AppDirs runtime guard.
 const APP_BUNDLE_ID = 'com.nbosp.terminal';
-const SHELL_PACKAGE_FILES = window.__novaUnrestrictedPackage?.files || {};
-
-function shellPackagedIcon(fileName) {
-  const encoded = SHELL_PACKAGE_FILES[`icons/${fileName}`];
-  if (!encoded) throw new Error(`Terminal package is missing icon asset icons/${fileName}`);
-  return `data:image/png;base64,${encoded}`;
-}
 
 // Builtin command names. Shared between `help`, `which`, and tab completion.
 // Frozen so we can safely reuse one instance per tab without defensive copies.
@@ -35,6 +28,20 @@ const YES_LINE_CAP = 25;
 const SEQ_LINE_CAP = 1000;
 const SLEEP_MAX_SECONDS = 30;
 const TREE_MAX_DEPTH = 5;
+
+const LINUX_HELP_FUNCTION = [
+  'help() {',
+  '  printf "%s\\n" "NovaByte Terminal runs the system shell."',
+  '  printf "%s\\n" "Common commands: ls cd pwd mkdir rm cp mv cat grep find echo printf"',
+  '  if [ -n "$1" ]; then',
+  '    command -v "$1" 2>/dev/null || printf "No command found: %s\\n" "$1"',
+  '  else',
+  '    printf "%s\\n" "Use help NAME or command -v NAME to look up a command."',
+  '  fi',
+  '}',
+  'commands() { help "$@"; }',
+  ''
+].join('\n');
 
 // Aliases shipped with every new tab. Frozen so they're shared by reference.
 const DEFAULT_ALIASES = Object.freeze({
@@ -1467,6 +1474,7 @@ function initLinuxTerminal(content, state) {
       append(_t('apps.terminal.shellExited', { status: code ?? _t('apps.terminal.unknownStatus') }));
     });
     shell = child;
+    child.stdin.write(LINUX_HELP_FUNCTION);
   };
   const signalGroup = signal => {
     if (!shell || !shell.pid) return;
@@ -1535,7 +1543,7 @@ registerApp({
   id: 'com.nbosp.terminal',
   name: 'Terminal',
   version: '3.0.2',
-  icon: 'terminal',
+  icon: window.__novaUnrestrictedPackage?.manifest?.icon || 'assets/icon.svg',
   description: 'Terminal',
   defaultSize: [700, 460],
   minSize: [420, 260],
@@ -1642,7 +1650,7 @@ registerApp({
       const items = [];
       if (sel) {
         items.push({
-          label: _t('apps.terminal.contextCopy'), icon: shellPackagedIcon('icons8-copy-94.png'),
+          label: _t('apps.terminal.contextCopy'), icon: 'copy',
           action() {
             const p = clipboardWrite(sel);
             if (p) p.then(
@@ -1654,7 +1662,7 @@ registerApp({
         items.push({ separator: true });
       }
       items.push({
-        label: _t('apps.terminal.contextPaste'), icon: shellPackagedIcon('icons8-document-94.png'),
+        label: _t('apps.terminal.contextPaste'), icon: 'document',
         action() {
           const p = clipboardRead();
           if (p) p.then(
@@ -1667,7 +1675,7 @@ registerApp({
         }
       });
       items.push({
-        label: _t('apps.terminal.contextClear'), icon: shellPackagedIcon('icons8-trash-94.png'),
+        label: _t('apps.terminal.contextClear'), icon: 'trash',
         action() {
           const t = tabs[activeTabIdx];
           if (t?.output) t.output.innerHTML = '';

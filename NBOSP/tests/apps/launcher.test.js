@@ -75,6 +75,8 @@ describe('Launcher shell (js/apps/launcher)', () => {
   it('bootstraps the shell: exports LauncherShell and global functions', async () => {
     const { window } = await loadLauncher();
     expect(window.LauncherShell).toBeTruthy();
+    expect(window.document.querySelector('#start-btn img')?.getAttribute('src')).toBe('/assets/icon.svg');
+    expect(window.document.querySelector('#start-btn img')?.getAttribute('width')).toBe('28');
     expect(Object.isFrozen(window.LauncherShell)).toBe(true);
     for (const fn of ['renderDesktopIcons', 'updateTaskbar', 'renderLaunchpad', 'toggleLaunchpad',
       'posToCell', 'findFreeCell', 'switchWorkspace', 'showAppSwitcher', 'hideAppSwitcher']) {
@@ -89,6 +91,22 @@ describe('Launcher shell (js/apps/launcher)', () => {
     // Power actions live in the taskbar tray menu now, not the launchpad.
     expect(window.document.getElementById('launchpad-power-actions')).toBeNull();
     expect(window.document.getElementById('restart-system-btn')).toBeNull();
+  });
+
+  it('uses compact taskbar controls that fit the configured bar height', async () => {
+    const { window, document } = await loadLauncher();
+    window.configureLauncherTaskbar((key) => key === 'taskbarSize' ? 'compact' : undefined);
+
+    expect(document.getElementById('taskbar').classList.contains('taskbar-compact')).toBe(true);
+    expect(document.documentElement.style.getPropertyValue('--taskbar-height')).toBe('36px');
+
+    window.configureLauncherTaskbar((key) => ({
+      taskbarSize: 'large',
+      taskbarPosition: 'left',
+    })[key]);
+    expect(document.getElementById('taskbar').classList.contains('taskbar-large')).toBe(true);
+    expect(document.getElementById('taskbar').classList.contains('taskbar-left')).toBe(true);
+    expect(document.getElementById('taskbar').classList.contains('taskbar-compact')).toBe(false);
   });
 
   it('opens the launchpad from the Start button and closes it again', async () => {

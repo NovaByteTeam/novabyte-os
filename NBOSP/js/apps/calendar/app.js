@@ -1,5 +1,5 @@
 registerApp({
-  id: 'com.nbosp.calendar', name: 'Calendar', icon: 'calendar',
+  id: 'com.nbosp.calendar', name: 'Calendar', icon: window.__novaUnrestrictedPackage?.manifest?.icon || 'assets/icon.svg',
   version: '3.0.2',
   description: 'Calendar & Scheduling',
   defaultSize: [860, 580], minSize: [600, 440],
@@ -459,7 +459,7 @@ registerApp({
       const close = () => { ac.abort(); overlay.remove(); };
 
       const overlay = createEl('div', {
-        style: 'position:fixed;inset:0;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;z-index:9999;'
+        style: 'position:fixed;inset:0;background:rgba(0,0,0,0.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;z-index:9999;'
       });
       overlay.setAttribute('role', 'dialog');
       overlay.setAttribute('aria-modal', 'true');

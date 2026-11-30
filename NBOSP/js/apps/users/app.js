@@ -26,7 +26,7 @@ registerApp({
   id: 'com.nbosp.users',
   name: 'Users',
   version: '3.0.2',
-  icon: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiIgd2lkdGg9Ijk0IiBoZWlnaHQ9Ijk0Ij48Y2lyY2xlIGN4PSIzMiIgY3k9IjM4IiByPSIxMCIgZmlsbD0iIzkzYzVmZCIvPjxwYXRoIGQ9Ik0yIDc0IHYtMSBjMC05IDEzLTE0IDMwLTE0czMwIDUgMzAgMTR2MSB6IiBmaWxsPSIjOTNjNWZkIi8+PGNpcmNsZSBjeD0iNjQiIGN5PSIzMiIgcj0iMTIiIGZpbGw9IiMyNTYzZWIiLz48cGF0aCBkPSJNNDAgNzQgdi0yIGMwLTExIDEwLTIgMjQtMTIgMjQgMTJ2MSB6IiBmaWxsPSIjMjU2M2ViIi8+PHBhdGggZD0iTTY4IDQ2IDIwIDcyIGw2IDcgMjQtMTAgMTAgOSA0LTcgMjQgMjQtMTQgMy0yMCA5LTItNCA1IDcgNC01LTkgMSA0IDctNS0zIDcgMTAgMy0yMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmRlNjhhIiBzdHJva2Utd2lkdGg9IjIuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PGNpcmNsZSBjeD0iNzAiIGN5PSI0NCIgcj0iNSIgZmlsbD0iI2ZkZTY4YSIvPjwvc3ZnPg==',
+  icon: window.__novaUnrestrictedPackage?.manifest?.icon || 'assets/icon.svg',
   description: 'Admin console for accounts: create, edit, reset, disable, delete, machine policies and the per-user audit feed.',
   category: 'admin',
   permissions: [],
@@ -291,6 +291,7 @@ registerApp({
     function renderUsers() {
       body.innerHTML = '';
       if (listProblem) body.appendChild(buildListProblemBanner());
+      const currentUid = window.SessionManager?.state?.()?.uid ?? null;
       const toolbar = createEl('div', { className: 'nbusers-toolbar' });
       toolbar.appendChild(createEl('div', { style: 'font-size:14px;font-weight:600', textContent: _t('apps.users.accountsCount', { count: usersCache.length }) }));
       const addBtn = createEl('button', { className: 'nbusers-btn primary nbusers-add-btn' });
@@ -384,7 +385,9 @@ registerApp({
             actions.appendChild(mkBtn(_t('apps.users.actions.unlock'), '', () => adminAction('accounts.unlock', { uid: user.uid }, 'unlock'), _t('apps.users.actions.unlockTitle')));
           }
         }
-        actions.appendChild(mkBtn(_t('apps.users.actions.resetPin'), '', () => resetCredential(user), _t('apps.users.actions.resetPinTitle')));
+        if (currentUid && currentUid === user.uid) {
+          actions.appendChild(mkBtn(_t('apps.users.actions.resetPin'), '', () => resetCredential(user), _t('apps.users.actions.resetPinTitle')));
+        }
         actions.appendChild(mkBtn(_t('apps.users.actions.forceOut'), 'ghost', () => adminAction('accounts.forceLogout', { uid: user.uid }, 'force-logout'), _t('apps.users.actions.forceOutTitle')));
         if (user.role !== 'owner') {
           actions.appendChild(mkBtn(_t('apps.users.actions.delete'), 'danger', () => renderDeleteUser(user), _t('apps.users.actions.deleteTitle')));
@@ -485,6 +488,10 @@ registerApp({
         if (!/^\d{4,6}$/.test(pin)) { status.textContent = _t('apps.users.validation.pinDigits'); return; }
         if (pin !== pinConfirm) { status.textContent = _t('apps.users.pinMismatch'); return; }
         if (passphrase && passphrase.length < 8) { status.textContent = _t('apps.users.validation.passphraseTooShort'); return; }
+        if (inputs['nu-quota'].value && (!Number.isFinite(quotaGB) || quotaGB < 1 || quotaGB > 32)) {
+          status.textContent = _t('apps.users.validation.quotaRange');
+          return;
+        }
         status.textContent = _t('apps.users.creating');
         const account = { displayName, username, role, pin };
         if (passphrase) account.passphrase = passphrase;
@@ -543,7 +550,11 @@ registerApp({
         const patch = { displayName: displayNameInput.value.trim() || user.username };
         if (user.role !== 'owner') patch.role = roleSelect.value;
         const gb = parseFloat(quotaInput.value);
-        if (Number.isFinite(gb) && gb > 0) patch.quotaBytes = Math.round(gb * 1024 * 1024 * 1024);
+        if (!Number.isFinite(gb) || gb < 1 || gb > 32) {
+          status.textContent = _t('apps.users.validation.quotaRange');
+          return;
+        }
+        patch.quotaBytes = Math.round(gb * 1024 * 1024 * 1024);
         const result = await adminUsers('accounts.update', { uid: user.uid, patch });
         if (result?.success) {
           await refresh();
@@ -584,12 +595,14 @@ registerApp({
       // which used to make the whole account list "disappear" on the next
       // fetch. Confirm the sign-out-everywhere consequence first.
       const currentUid = window.SessionManager?.state?.()?.uid ?? null;
-      if (currentUid && currentUid === user.uid) {
-        const confirmed = await confirmResetPinSelf(user);
-        if (!confirmed) {
-          await refresh();
-          return;
-        }
+      if (!currentUid || currentUid !== user.uid) {
+        toast(_t('apps.users.resetPinSelfOnly'), true);
+        return;
+      }
+      const confirmed = await confirmResetPinSelf(user);
+      if (!confirmed) {
+        await refresh();
+        return;
       }
       const result = await adminUsers('accounts.resetCredential', { uid: user.uid });
       if (!result?.success) {
@@ -597,23 +610,45 @@ registerApp({
         return;
       }
       const data = result.data || {};
-      // The temporary PIN is shown exactly once.
+      const temporaryPin = typeof data.temporaryPin === 'string' ? data.temporaryPin : '';
+      if (!/^\d{6}$/.test(temporaryPin)) {
+        toast(_t('apps.users.resetFailed'), true);
+        return;
+      }
       body.innerHTML = '';
       body.appendChild(createEl('div', { style: 'font-size:14px;font-weight:600;margin-bottom:4px', textContent: _t('apps.users.temporaryPinTitle', { name: user.displayName || user.username }) }));
-      body.appendChild(createEl('div', { style: 'font-size:12px;color:var(--text-muted);margin-bottom:16px;max-width:460px', textContent: currentUid === user.uid ? _t('apps.users.resetPinSelfWarningDone') : _t('apps.users.temporaryPinBody') }));
+      body.appendChild(createEl('div', { style: 'font-size:12px;color:var(--text-muted);margin-bottom:16px;max-width:460px', textContent: _t('apps.users.temporaryPinInstructions') }));
       const pinCard = createEl('div', {
-        style: 'display:inline-block;padding:18px 26px;border-radius:12px;border:1px dashed var(--accent);font-size:26px;letter-spacing:6px;font-weight:700;color:var(--accent);background:var(--bg-overlay);',
-        textContent: String(data.temporaryPin || ''),
+        style: 'display:inline-block;padding:18px 26px;border-radius:12px;border:1px dashed var(--accent);font-size:26px;letter-spacing:6px;font-weight:700;color:var(--accent);background:var(--bg-overlay);user-select:all;',
+        textContent: temporaryPin,
       });
       body.appendChild(pinCard);
-      const back = createEl('button', { className: 'nbusers-btn', textContent: _t('apps.users.done') });
-      back.style.marginTop = '16px';
-      // Refresh is deferred to THIS click: awaiting refresh() straight after
-      // the reset wiped the temporary-PIN card before it was ever seen (and
-      // a self-reset just killed this session — the deferred refresh then
-      // lands on the session-expired banner instead of erasing the card).
-      back.addEventListener('click', () => { refresh(); }, { signal });
-      body.appendChild(back);
+      const actions = createEl('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:16px' });
+      const copy = createEl('button', { className: 'nbusers-btn ghost', textContent: _t('apps.users.copyTemporaryPin') });
+      copy.addEventListener('click', async () => {
+        try {
+          const clipboard = window.navigator?.clipboard;
+          if (typeof clipboard?.writeText !== 'function') throw new Error('Clipboard unavailable');
+          await clipboard.writeText(temporaryPin);
+          toast(_t('apps.users.temporaryPinCopied'));
+        } catch {
+          toast(_t('apps.users.temporaryPinCopyFailed'), true);
+        }
+      }, { signal });
+      const signIn = createEl('button', { className: 'nbusers-btn primary', textContent: _t('apps.users.continueToSignIn') });
+      signIn.addEventListener('click', () => {
+        const transition = window.LockScreenService?.switchUser?.();
+        if (!transition || typeof transition.then !== 'function') {
+          toast(_t('apps.users.signInUnavailable'), true);
+          return;
+        }
+        transition.then(result => {
+          if (result === false) toast(_t('apps.users.signInUnavailable'), true);
+        }).catch(error => toast(error?.message || _t('apps.users.signInUnavailable'), true));
+      }, { signal });
+      actions.appendChild(copy);
+      actions.appendChild(signIn);
+      body.appendChild(actions);
     }
 
     function renderDeleteUser(user) {
@@ -704,7 +739,7 @@ registerApp({
       mkToggle('guestAccess', _t('apps.users.policies.guestAccess'), _t('apps.users.policies.guestAccessHint'));
       mkToggle('showUsernamesOnPicker', _t('apps.users.policies.showUsernames'), _t('apps.users.policies.showUsernamesHint'));
       mkToggle('closeAppsOnSwitch', _t('apps.users.policies.closeAppsOnSwitch'), _t('apps.users.policies.closeAppsHint'));
-      mkNumber('defaultUserQuotaBytes', _t('apps.users.policies.defaultQuota'), _t('apps.users.policies.defaultQuotaHint'), 1024 * 1024, 32 * 1024 ** 3, 1024 * 1024);
+      mkNumber('defaultUserQuotaBytes', _t('apps.users.policies.defaultQuota'), _t('apps.users.policies.defaultQuotaHint'), 1024 ** 3, 32 * 1024 ** 3, 1024 * 1024);
       mkNumber('idleLockMaxMinutes', _t('apps.users.policies.idleLockMax'), _t('apps.users.policies.idleLockHint'), 1, 240, 1);
       mkNumber('lockoutShortMs', _t('apps.users.policies.lockoutStep1'), _t('apps.users.policies.lockoutStep1Hint'), 5000, 600000, 5000);
       mkNumber('lockoutExtendedMs', _t('apps.users.policies.lockoutStep2'), _t('apps.users.policies.lockoutStep2Hint'), 5000, 3600000, 5000);

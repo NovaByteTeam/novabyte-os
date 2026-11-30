@@ -15,18 +15,7 @@ import nodePath from 'node:path';
 
 import nodeCrypto from 'node:crypto';
 
-// The real host svgIcon (from js/core/utils/base-utils.js, loaded by the
-// harness) emits `src="/assets/icons8-<name>-94.png"` for PNG icons; the
-// browser app rewrites those through window.__novaUnrestrictedPackage.files.
-// A proxy serves ANY icon filename (base64 of its own path) so every icon
-// renders and each icon name stays distinguishable in assertions.
-const iconB64 = (pngName) => Buffer.from(`icons/icons8-${pngName}-94.png`).toString('base64');
-const packageFiles = new Proxy({}, {
-  get(_target, key) {
-    const k = String(key);
-    return k.startsWith('icons/') ? Buffer.from(k).toString('base64') : undefined;
-  },
-});
+// Browser UI icons use the shared SVG assets in /assets.
 
 function makeOS() {
   const store = new Map();
@@ -52,7 +41,6 @@ function browserStubs(overrides = {}) {
   return {
     ...overrides,
     extra: {
-      __novaUnrestrictedPackage: { files: packageFiles },
       OS: makeOS(),
       Notify: makeNotify(),
       ContextMenu: makeContextMenu(),
@@ -106,6 +94,24 @@ describe('Browser app (js/apps/browser)', () => {
     expect(urlBar.placeholder).toBe('Search or enter URL…');
   });
 
+  it('uses the address-bar space for the full URL unless the insecure warning is visible', async () => {
+    const { app, window } = await loadWindowApp('browser', { stubs: browserStubs() });
+    const state = { cleanups: [] };
+    const content = initApp(app, { window, state });
+    const urlBar = content.querySelector('#browser-url-bar');
+
+    urlBar.value = 'https://example.test/a/very/long/path?query=full';
+    enter(window, urlBar);
+    expect(urlBar.title).toBe('https://example.test/a/very/long/path?query=full');
+    expect(urlBar.classList.contains('has-security-warning')).toBe(false);
+
+    urlBar.value = 'http://example.test/a/very/long/path?query=full';
+    enter(window, urlBar);
+    expect(urlBar.classList.contains('has-security-warning')).toBe(true);
+
+    app.onClose(state);
+  });
+
   it('uses the active theme colors in generated network error pages', async () => {
     const { app, window } = await loadWindowApp('browser', { stubs: browserStubs() });
     const content = initApp(app, { window });
@@ -147,7 +153,23 @@ describe('Browser app (js/apps/browser)', () => {
   });
 
   it('syncs the selected color scheme to guest webviews and theme changes', async () => {
-    const { app, window } = await loadWindowApp('browser', { stubs: browserStubs() });
+    const earlyScripts = [];
+    const os = makeOS();
+    os.settings.set('theme', 'nova-dark');
+    const { app, window } = await loadWindowApp('browser', { stubs: browserStubs({
+      extra: {
+        OS: os,
+        NovaSystemWebview: {
+          createTrustedGuest(_app, { parent }) {
+            const element = parent.ownerDocument.createElement('webview');
+            element.addContentScripts = scripts => earlyScripts.push(...scripts);
+            element.removeContentScripts = () => {};
+            parent.appendChild(element);
+            return { element };
+          },
+        },
+      },
+    }) });
     const content = initApp(app, { window });
     const urlBar = content.querySelector('#browser-url-bar');
     urlBar.value = 'https://example.test/';
@@ -157,16 +179,6 @@ describe('Browser app (js/apps/browser)', () => {
     const injectedScripts = [];
     webview.executeScript = ({ code }) => injectedScripts.push(code);
     webview.insertCSS = ({ code }) => injectedStyles.push(code);
-    window.document.documentElement.style.setProperty('--color-scheme', 'light');
-
-    const load = new window.Event('loadcommit');
-    Object.defineProperties(load, {
-      isTopLevel: { value: true },
-      url: { value: 'https://example.test/' },
-    });
-    webview.dispatchEvent(load);
-    expect(webview.style.colorScheme).toBe('light');
-    expect(injectedStyles).toEqual([':root{color-scheme:light!important}']);
 
     const guestListeners = new Map();
     const guestWindow = {
@@ -189,25 +201,58 @@ describe('Browser app (js/apps/browser)', () => {
         constructor(type, options) { Object.assign(this, { type }, options); }
       },
     };
-    const guestDocument = { documentElement: { style: {} } };
+    const guestDocument = {
+      documentElement: {
+        style: {},
+        appendChild(script) {
+          new Function('window', 'document', script.textContent)(guestWindow, guestDocument);
+        },
+      },
+      createElement: () => ({ textContent: '', remove() {} }),
+    };
     const runGuestScript = code => new Function('window', 'document', code)(guestWindow, guestDocument);
-    runGuestScript(injectedScripts.at(-1));
+    expect(earlyScripts[0]).toMatchObject({
+      run_at: 'document_start',
+      all_frames: false,
+    });
+    expect(earlyScripts[0].js.code).toContain('__nbospSetColorScheme');
+    expect(earlyScripts[0].js.code).toContain('\\"dark\\"');
+    runGuestScript(earlyScripts[0].js.code);
+    expect(guestWindow.matchMedia('(prefers-color-scheme: dark)').matches).toBe(true);
+
+    os.settings.set('theme', 'nova-light');
+
+    const load = new window.Event('loadcommit');
+    Object.defineProperties(load, {
+      isTopLevel: { value: true },
+      url: { value: 'https://example.test/' },
+    });
+    webview.dispatchEvent(load);
+    webview.dispatchEvent(new window.Event('loadstop'));
+    expect(webview.style.colorScheme).toBe('light');
+    expect(webview.getAttribute('color-scheme')).toBe('light');
+    expect(injectedStyles).toEqual([':root{color-scheme:light!important}']);
+    const lastColorSchemeScript = () => injectedScripts.filter(code =>
+      code.includes('__nbospSetColorScheme')
+    ).at(-1);
+    runGuestScript(lastColorSchemeScript());
     const lightPreference = guestWindow.matchMedia('(prefers-color-scheme: light)');
     const changeEvents = [];
     lightPreference.addEventListener('change', event => changeEvents.push(event.matches));
     expect(lightPreference.matches).toBe(true);
 
-    window.document.documentElement.style.setProperty('--color-scheme', 'dark');
+    os.settings.set('theme', 'nord');
     window.dispatchEvent(new window.CustomEvent('theme:changed'));
     expect(webview.style.colorScheme).toBe('dark');
     expect(injectedStyles.at(-1)).toBe(':root{color-scheme:dark!important}');
-    runGuestScript(injectedScripts.at(-1));
+    runGuestScript(lastColorSchemeScript());
     expect(lightPreference.matches).toBe(false);
     expect(changeEvents).toEqual([false]);
   });
 
   it('uses the captured request headers for ordinary downloads and saves data downloads', async () => {
     const savedPaths = new Map();
+    const dialogStartPaths = [];
     const statuses = [];
     const notifications = makeNotify();
     const downloads = {
@@ -245,6 +290,7 @@ describe('Browser app (js/apps/browser)', () => {
     const outputFor = (name) => nodePath.join(process.cwd(), 'tests', outputPrefix + '-' + name);
     const httpFile = outputFor('http.bin');
     const dataFile = outputFor('data.txt');
+    const downloadsPath = nodePath.join(process.cwd(), 'tests');
     await Promise.all([fsPromises.rm(httpFile, { force: true }), fsPromises.rm(dataFile, { force: true })]);
 
     try {
@@ -253,6 +299,12 @@ describe('Browser app (js/apps/browser)', () => {
           extra: {
             Notify: notifications,
             Downloads: downloads,
+            FS: {
+              rootId: process.cwd(),
+              specialFolders: { downloads: downloadsPath },
+              getPath: (path) => path,
+              listDir: () => [],
+            },
             Buffer: { from: (...args) => Buffer.from(...args) },
             require: (name) => {
               if (name === 'https' || name === 'http') return transport;
@@ -263,7 +315,8 @@ describe('Browser app (js/apps/browser)', () => {
               })[name];
             },
             SystemDialogs: {
-              save: async ({ suggestedName }) => {
+              save: async ({ suggestedName, startPath }) => {
+                dialogStartPaths.push(startPath);
                 const filePath = suggestedName === 'data.txt' ? dataFile : httpFile;
                 savedPaths.set(suggestedName, filePath);
                 return { path: filePath, name: suggestedName };
@@ -272,6 +325,9 @@ describe('Browser app (js/apps/browser)', () => {
           },
         }),
       });
+      window.localStorage.setItem('nbosp_browser_settings', JSON.stringify({
+        ask_where_to_save_downloads: true,
+      }));
       const content = initApp(app, { window });
       const urlBar = content.querySelector('#browser-url-bar');
       urlBar.value = 'https://example.test/page';
@@ -310,10 +366,12 @@ describe('Browser app (js/apps/browser)', () => {
 
       for (let i = 0; i < 50 && !nodeFs.existsSync(httpFile); i++) await settle(20);
       expect(await fsPromises.readFile(httpFile, 'utf8')).toBe('downloaded payload');
+      expect(dialogStartPaths[0]).toBe(downloadsPath);
       expect(serverRequests[0]).toMatchObject({
         authorization: 'download-header-test-value',
         referer: 'https://example.test/page',
       });
+
       expect(statuses).toContainEqual(['protected.bin', 'downloading']);
       expect(statuses).toContainEqual(['protected.bin', 'done', 18]);
 
@@ -357,6 +415,72 @@ describe('Browser app (js/apps/browser)', () => {
     }
   });
 
+  it('automatically saves downloads to the Downloads folder by default', async () => {
+    const downloadsPath = await fsPromises.mkdtemp(nodePath.join(process.cwd(), 'tests', '.browser-downloads-'));
+    const filePath = nodePath.join(downloadsPath, 'auto.txt');
+    let dialogCalls = 0;
+    try {
+      const { app, window } = await loadWindowApp('browser', {
+        stubs: browserStubs({
+          extra: {
+            FS: {
+              rootId: process.cwd(),
+              specialFolders: { downloads: downloadsPath },
+              getPath: (path) => path,
+              listDir: () => [],
+            },
+            Buffer: { from: (...args) => Buffer.from(...args) },
+            require: (name) => ({
+              fs: nodeFs,
+              path: nodePath,
+            })[name],
+            SystemDialogs: { save: async () => { dialogCalls++; return null; } },
+          },
+        }),
+      });
+      const content = initApp(app, { window });
+      const urlBar = content.querySelector('#browser-url-bar');
+      urlBar.value = 'https://example.test/page';
+      enter(window, urlBar);
+      const webview = content.querySelector('webview');
+      webview.executeScript = () => {};
+      webview.setZoomMode = () => {};
+      webview.dispatchEvent(new window.Event('loadcommit'));
+
+      const permission = new window.Event('permissionrequest');
+      Object.defineProperties(permission, {
+        permission: { value: 'download' },
+        request: {
+          value: { url: 'data:text/plain;base64,SGVsbG8=', filename: 'auto.txt', deny() {}, allow() {} },
+        },
+      });
+      webview.dispatchEvent(permission);
+
+      for (let i = 0; i < 50 && !nodeFs.existsSync(filePath); i++) await settle(20);
+      expect(await fsPromises.readFile(filePath, 'utf8')).toBe('Hello');
+      expect(dialogCalls).toBe(0);
+    } finally {
+      await fsPromises.rm(downloadsPath, { recursive: true, force: true });
+    }
+  });
+
+  it('lets the browser preference enable Save dialog for each download', async () => {
+    const { app, window } = await loadWindowApp('browser', { stubs: browserStubs() });
+    const content = initApp(app, { window });
+    const urlBar = content.querySelector('#browser-url-bar');
+    urlBar.value = 'browser://settings';
+    enter(window, urlBar);
+
+    const toggle = [...content.querySelectorAll('.browser-settings-page [role="switch"]')]
+      .find((element) => element.parentElement.textContent.includes('Ask where to save each download'));
+    expect(toggle).toBeTruthy();
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    toggle.click();
+    await settle(350);
+    expect(JSON.parse(window.localStorage.getItem('nbosp_browser_settings')))
+      .toMatchObject({ ask_where_to_save_downloads: true });
+  });
+
   it('treats a plain query as a search and loads it into the tab webview', async () => {
     const { app, window } = await loadWindowApp('browser', { stubs: browserStubs() });
     const content = initApp(app, { window });
@@ -381,8 +505,8 @@ describe('Browser app (js/apps/browser)', () => {
     enter(window, urlBar);
     expect(urlBar.value).toBe('example.com/some/page');
     const urlIcon = content.querySelector('.browser-url-icon');
-    // lock maps to the icons8-lock PNG through the package files
-    expect(urlIcon.innerHTML).toContain(iconB64('lock'));
+    // lock maps to the custom lock SVG through the package files
+    expect(urlIcon.innerHTML).toContain('/assets/lock.svg');
     expect(content.querySelector('.browser-security-warning').style.display).toBe('none');
 
     urlBar.value = 'http://example.com/insecure';
@@ -432,11 +556,11 @@ describe('Browser app (js/apps/browser)', () => {
     enter(window, urlBar);
 
     const starBtn = content.querySelector('button[aria-label="Bookmark"]');
-    expect(starBtn.innerHTML).toContain(iconB64('star'));
+    expect(starBtn.innerHTML).toContain('/assets/star.svg');
     starBtn.click();
-    // star-filled maps to the icons8-rating asset
-    expect(starBtn.innerHTML).toContain(iconB64('rating'));
-    expect(starBtn.innerHTML).not.toContain(iconB64('star'));
+    // star-filled maps to the rating SVG asset
+    expect(starBtn.innerHTML).toContain('/assets/rating.svg');
+    expect(starBtn.innerHTML).not.toContain('/assets/star.svg');
     expect(starBtn.style.color).toBe('var(--accent)');
     expect(notify.calls.some((c) => c.title === 'Bookmark added')).toBe(true);
 

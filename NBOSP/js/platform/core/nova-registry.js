@@ -110,9 +110,9 @@ const NovaRegistry = (() => {
   //   HKNU/settings/* — every other per-user preference (settingsPathFor
   //                     files unmapped keys here automatically)
   //
-  // customWallpaper is deliberately absent (SETTINGS_EXCLUDED_KEYS): a
+  // Custom wallpapers are deliberately absent (SETTINGS_EXCLUDED_KEYS): a
   // multi-megabyte data URL would blow the per-value size quota, so it keeps
-  // riding the legacy persistence channel.
+  // riding the account-scoped legacy persistence channel.
   const SETTINGS_KEY_TO_PATH = Object.freeze({
     // mapped shell & desktop keys. 2026-11-15 redesign: theme, accent and
     // wallpaper are personal preferences — they ride the mounted HKNU hive
@@ -121,6 +121,8 @@ const NovaRegistry = (() => {
     theme: 'HKNU/shell/theme',
     accentColor: 'HKNU/shell/accentColor',
     wallpaperId: 'HKNU/shell/wallpaper',
+    lockWallpaperId: 'HKNU/shell/lockWallpaper',
+    lockCustomWallpaperName: 'HKNU/shell/lockCustomWallpaperName',
     pinnedApps: 'HKNU/desktop/pins',
     defaultApps: 'HKNU/shell/defaultApps',
     // system (machine-scoped) keys
@@ -180,7 +182,7 @@ const NovaRegistry = (() => {
   );
 
   // Settings keys that never enter the registry (oversized payloads).
-  const SETTINGS_EXCLUDED_KEYS = Object.freeze(new Set(['customWallpaper']));
+  const SETTINGS_EXCLUDED_KEYS = Object.freeze(new Set(['customWallpaper', 'lockCustomWallpaper']));
 
   // Path prefixes that map back to a settings key for the generic
   // HKNU/settings/* / HKNS/{settings,system,security[\/policy]}/* areas.
@@ -1567,12 +1569,17 @@ const NovaRegistry = (() => {
       if (typeof segment !== 'string' || !USER_DOC_RE.exec(`user:${segment}:HKNU`)) return undefined;
       const parsed = parsePath(path);
       if (parsed.error || !USER_HIVES.includes(parsed.hive)) return undefined;
-      if (!state.storage || typeof state.storage.read !== 'function') return undefined;
-      const raw = state.storage.read(`user:${segment}:${parsed.hive}`);
-      if (raw === null || raw === undefined) return undefined;
-      const decoded = decodeHive(parsed.hive, raw, () => { /* a read-only peek never quarantines */ });
-      if (!decoded) return undefined;
-      const { node, name } = resolveValueTarget({ [parsed.hive]: decoded }, parsed.hive, parsed.segments, false, { boundedTo: parsed.hive });
+      let hive;
+      if (state.userUid === segment) {
+        hive = state.hives[parsed.hive];
+      } else {
+        if (!state.storage || typeof state.storage.read !== 'function') return undefined;
+        const raw = state.storage.read(`user:${segment}:${parsed.hive}`);
+        if (raw === null || raw === undefined) return undefined;
+        hive = decodeHive(parsed.hive, raw, () => { /* a read-only peek never quarantines */ });
+      }
+      if (!hive) return undefined;
+      const { node, name } = resolveValueTarget({ [parsed.hive]: hive }, parsed.hive, parsed.segments, false, { boundedTo: parsed.hive });
       return node && node.values[name] ? node.values[name].data : undefined;
     } catch (_) {
       return undefined;

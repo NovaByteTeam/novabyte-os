@@ -66,6 +66,70 @@
     return require('path').join(require('os').homedir(), '.config', 'novabyte', 'settings.json');
   }
 
+  const CUSTOM_WALLPAPER_STORAGE_PREFIX = '__customWallpaper:';
+  const LEGACY_CUSTOM_WALLPAPER_KEY = `${CUSTOM_WALLPAPER_STORAGE_PREFIX}legacy`;
+  const LOCK_CUSTOM_WALLPAPER_STORAGE_PREFIX = '__lockCustomWallpaper:';
+  const LOCK_WALLPAPER_ID_STORAGE_PREFIX = '__lockWallpaperId:';
+  const lockWallpaperIdsByUid = new Map();
+  let attachedOS = null;
+
+  function isMultiUserMode() {
+    return typeof NovaUserScope !== 'undefined' && !!NovaUserScope
+      && typeof NovaUserScope.enabled === 'function'
+      && NovaUserScope.enabled() === true;
+  }
+
+  function legacyStorageKey(key) {
+    if (key !== 'customWallpaper' && key !== 'lockCustomWallpaper') return key;
+    if (!isMultiUserMode()) return key;
+    if (typeof NovaUserScope.uid !== 'function') return null;
+    const uid = NovaUserScope.uid();
+    if (typeof uid !== 'string' || !uid) return null;
+    const prefix = key === 'lockCustomWallpaper'
+      ? LOCK_CUSTOM_WALLPAPER_STORAGE_PREFIX
+      : CUSTOM_WALLPAPER_STORAGE_PREFIX;
+    return `${prefix}user:${uid}`;
+  }
+
+  function lockWallpaperIdStorageKey(uid) {
+    if (typeof uid !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(uid)) return null;
+    return `${LOCK_WALLPAPER_ID_STORAGE_PREFIX}user:${uid}`;
+  }
+
+  function activeUserUid() {
+    if (!isMultiUserMode() || typeof NovaUserScope.uid !== 'function') return null;
+    const uid = NovaUserScope.uid();
+    return typeof uid === 'string' && uid ? uid : null;
+  }
+
+  function persistLockWallpaperId(OS, uid, value, logger) {
+    const key = lockWallpaperIdStorageKey(uid);
+    if (!key) return Promise.resolve(false);
+    const id = typeof value === 'string' && value ? value : 'stock-blue';
+    lockWallpaperIdsByUid.set(uid, id);
+    if (isLinuxRuntime()) {
+      writeLegacyStore(OS, {}, logger, () => ({ [key]: id }));
+      return Promise.resolve(true);
+    }
+    const worker = OS?.workers?.fs;
+    if (!worker || typeof worker.call !== 'function') {
+      logger?.error('Cannot persist the per-user lock wallpaper preset: filesystem worker is unavailable');
+      return Promise.resolve(false);
+    }
+    try {
+      return Promise.resolve(worker.call('putSetting', key, id)).then(
+        () => true,
+        (error) => {
+          logger?.error('Failed to persist the per-user lock wallpaper preset', error);
+          return false;
+        }
+      );
+    } catch (error) {
+      logger?.error('Failed to persist the per-user lock wallpaper preset', error);
+      return Promise.resolve(false);
+    }
+  }
+
   function readLegacyStore(OS) {
     if (isLinuxRuntime()) {
       const fs = require('fs');
@@ -102,6 +166,7 @@
       } catch (err) {
         if (logger) logger.error('Failed to persist setting(s) to the legacy Linux settings store', err);
       }
+
       return;
     }
     if (OS.workers && OS.workers.fs && typeof OS.workers.fs.call === 'function') {
@@ -114,6 +179,31 @@
         });
       }
     }
+  }
+
+  function peekLockWallpaper(uid) {
+    if (typeof uid !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(uid)) {
+      return Promise.resolve(null);
+    }
+    return Promise.resolve(readLegacyStore(attachedOS || {})).then((raw) => {
+      const image = raw?.[`${LOCK_CUSTOM_WALLPAPER_STORAGE_PREFIX}user:${uid}`];
+      if (typeof image !== 'string' || !image.startsWith('data:image/') || image.length > 24 * 1024 * 1024) {
+        return null;
+      }
+      return image;
+    });
+  }
+
+  function peekLockWallpaperId(uid) {
+    const key = lockWallpaperIdStorageKey(uid);
+    if (!key) return Promise.resolve(null);
+    if (lockWallpaperIdsByUid.has(uid)) return Promise.resolve(lockWallpaperIdsByUid.get(uid));
+    return Promise.resolve(readLegacyStore(attachedOS || {})).then((raw) => {
+      const id = raw?.[key];
+      if (typeof id !== 'string' || !id) return null;
+      lockWallpaperIdsByUid.set(uid, id);
+      return id;
+    });
   }
 
   // ── Hydration ───────────────────────────────────────────────────────────
@@ -130,6 +220,7 @@
     theme: 'HKNS/shell/theme',
     accentColor: 'HKNS/shell/accentColor',
     wallpaperId: 'HKNS/shell/wallpaper',
+    lockWallpaperId: 'HKNS/shell/lockWallpaper',
     devMode: 'HKNS/system/devMode',
     rootAccessEnabled: 'HKNS/security/rootAccessEnabled',
     timezone: 'HKNU/settings/timezone',
@@ -186,6 +277,7 @@
   // ── attach() ────────────────────────────────────────────────────────────
 
   function attach(OS, reg) {
+    attachedOS = OS;
     if (!OS || !OS.settings || !OS.events || !reg || typeof reg.get !== 'function') return false;
     const s = OS.settings;
     if (s.__registryBacked) return true;
@@ -199,20 +291,24 @@
     // is synchronous and atomic; on failure the legacy channel takes over so
     // the change is never lost for the session's storage reality.
     s.set = function registryBackedSet(key, value) {
-      if ((key === 'wallpaperId' || key === 'customWallpaper' || key === 'customWallpaperName') &&
+      if ((key === 'wallpaperId' || key === 'customWallpaper' || key === 'customWallpaperName'
+          || key === 'lockWallpaperId' || key === 'lockCustomWallpaper' || key === 'lockCustomWallpaperName') &&
           this.get('prohibitWallpaperChange') === true) {
         return false;
       }
-      this._cache[key] = value;
       if (this.volatile === true) {
+        this._cache[key] = value;
         // Safe Mode: session-only, documented "never persists" semantics.
         bus.emit('settings:changed', { key, value });
         return true;
       }
       const path = reg.settingsPathFor(key);
+      const storageKey = path ? key : legacyStorageKey(key);
+      if (!path && !storageKey) return false;
+      this._cache[key] = value;
       if (!path) {
         // Excluded (oversized) key — legacy channel permanently.
-        writeLegacyStore(OS, this._cache, logger, (cache) => ({ [key]: cache[key] }));
+        writeLegacyStore(OS, this._cache, logger, (cache) => ({ [storageKey]: cache[key] }));
         bus.emit('settings:changed', { key, value });
         return true;
       }
@@ -220,9 +316,13 @@
         reg.set(path, value, { source: SOURCE, actor: 'shell' });
       } catch (err) {
         logger.error(`Failed to commit setting "${key}" to ${path} — using legacy store`, err);
-        writeLegacyStore(OS, this._cache, logger, (cache) => ({ [key]: cache[key] }));
+        writeLegacyStore(OS, this._cache, logger, (cache) => ({ [storageKey]: cache[key] }));
+      }
+      if (key === 'lockWallpaperId') {
+        persistLockWallpaperId(OS, activeUserUid(), value, logger);
       }
       bus.emit('settings:changed', { key, value });
+      if (key === 'theme') bus.emit('system:themeChanged', { theme: value });
       return true;
     };
 
@@ -232,7 +332,17 @@
       try { raw = await readLegacyStore(OS); } catch (_) { raw = {}; }
       try {
         if (raw && typeof raw === 'object') {
-          const keys = Object.keys(raw);
+          if (isMultiUserMode() && raw.customWallpaper !== undefined
+              && raw[LEGACY_CUSTOM_WALLPAPER_KEY] === undefined) {
+            writeLegacyStore(OS, raw, logger, () => ({
+              [LEGACY_CUSTOM_WALLPAPER_KEY]: raw.customWallpaper,
+            }));
+          }
+          const keys = Object.keys(raw).filter((key) =>
+            !key.startsWith(CUSTOM_WALLPAPER_STORAGE_PREFIX)
+            && !key.startsWith(LOCK_CUSTOM_WALLPAPER_STORAGE_PREFIX)
+            && !key.startsWith(LOCK_WALLPAPER_ID_STORAGE_PREFIX)
+          );
           if (keys.length) {
             const adopted = reg.adoptLegacySettings((key) => raw[key], keys);
             if (adopted > 0) logger.info(`[SettingsShim] Adopted ${adopted} legacy setting(s) into the registry`);
@@ -244,10 +354,15 @@
           if (typeof reg.remove === 'function') migrateSettingsScopes(reg, logger);
         } catch (_) { /* migration is best-effort; hydration still runs */ }
         this._cache = hydrateFromRegistry(OS, reg);
+        const uid = activeUserUid();
+        if (uid) {
+          await persistLockWallpaperId(OS, uid, this._cache.lockWallpaperId || 'stock-blue', logger);
+        }
         // Excluded keys never enter the hive — serve them from the legacy
         // store on every boot.
         for (const key of reg.SETTINGS_EXCLUDED_KEYS) {
-          if (raw && raw[key] !== undefined) this._cache[key] = raw[key];
+          const storageKey = legacyStorageKey(key);
+          if (storageKey && raw && raw[storageKey] !== undefined) this._cache[key] = raw[storageKey];
         }
         return;
       } catch (err) {
@@ -264,7 +379,11 @@
       if (!key) return;
       if (event.type === null) delete s._cache[key]; // value/key removed → defaults apply again
       else s._cache[key] = cloneValue(event.value);
+      if (key === 'lockWallpaperId') {
+        persistLockWallpaperId(OS, activeUserUid(), event.type === null ? 'stock-blue' : event.value, logger);
+      }
       bus.emit('settings:changed', { key, value: event.type === null ? undefined : s._cache[key] });
+      if (key === 'theme') bus.emit('system:themeChanged', { theme: event.type === null ? undefined : s._cache[key] });
     });
 
     s.__registryBacked = true;
@@ -278,9 +397,12 @@
     hydrateFromRegistry,
     readLegacyStore,
     writeLegacyStore,
+    peekLockWallpaper,
+    peekLockWallpaperId,
     // Test hooks — never used by the shell.
     _internal: {
       setLinuxRuntime(value) { platformIsLinux = value === true; },
+      clearLockWallpaperIdCache() { lockWallpaperIdsByUid.clear(); },
     },
   };
 

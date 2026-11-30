@@ -101,7 +101,7 @@ describe("'Store' app (js/apps/store)", () => {
     expect(app.id).toBe('com.nbosp.store');
     expect(app.name).toBe('Store');
     expect(app.version).toBe('3.0.2');
-    expect(app.icon).toBe('store');
+    expect(app.icon).toBe('assets/icon.svg');
     expect(app.description).toMatch(/install apps/);
     expect(app.defaultSize).toEqual([1020, 680]);
     expect(app.minSize).toEqual([720, 480]);
@@ -294,6 +294,17 @@ describe("'Store' app (js/apps/store)", () => {
     expect(content.querySelector('.section-heading h1').textContent).toBe('Results for “paint”');
     expect([...content.querySelector('.store-grid').children].map((c) => c.dataset.id))
       .toEqual(['com.example.paint']);
+  });
+
+  it('keeps header actions grouped at the right of the brand', async () => {
+    const { content } = await loadStore();
+    const header = content.querySelector('.store-header');
+    const actions = header.querySelector('.store-header-actions');
+
+    expect(actions).toBeTruthy();
+    expect([...header.children]).toEqual([header.querySelector('.store-brand'), actions]);
+    expect(actions.querySelector('.store-search-wrap')).toBeTruthy();
+    expect(actions.querySelector('.store-settings-button')).toBeTruthy();
   });
 
   it('manages update settings with and without StoreUpdateService', async () => {

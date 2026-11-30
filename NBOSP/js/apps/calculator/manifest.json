@@ -5,7 +5,8 @@
   "author": "DirazCoder",
   "description": "Perform everyday calculations with NovaByte's built-in calculator.",
   "entry": "index.html",
-  "icon": "calculator",
+  "unrestrictedEntry": "app.js",
+  "icon": "assets/icon.svg",
   "type": "blank",
   "defaultSize": [
     320,

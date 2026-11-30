@@ -1,6 +1,5 @@
 (function () {
   const BROWSER_APP_ID = 'com.nbosp.browser';
-  const packageFiles = window.__novaUnrestrictedPackage?.files || {};
   const osSvgIcon = window.svgIcon;
 
   function svgIcon(name, size = 16) {
@@ -12,17 +11,11 @@
       throw new Error('NovaByte icon renderer is unavailable');
     }
 
-    return osSvgIcon(name, size).replace(/src="\/assets\/([^"]+)"/g, (attribute, fileName) => {
-      const encoded = packageFiles[`icons/${fileName}`];
-      if (!encoded) {
-        throw new Error(`Browser package is missing icon asset icons/${fileName}`);
-      }
-      return `src="data:image/png;base64,${encoded}"`;
-    });
+    return osSvgIcon(name, size);
   }
 
 registerApp({
-  id: BROWSER_APP_ID, name: 'Browser', icon: 'globe',
+  id: BROWSER_APP_ID, name: 'Browser', icon: window.__novaUnrestrictedPackage?.manifest?.icon || 'assets/icon.svg',
   version: '3.0.2',
   description: 'Web Browser',
   defaultSize: [900, 600], minSize: [500, 350],
@@ -136,6 +129,7 @@ registerApp({
     let nextTabId   = 2;
 
     const tabWebviews     = new Map();  // tabId → <webview>
+    const popupWebviews   = new Set();
     const tabIframes      = new Map();  // tabId → <iframe>
     const tabSourcePages  = new Map();  // tabId → rendered page source
     const tabViewMode     = new Map();  // tabId → 'webview' | 'iframe'
@@ -160,8 +154,7 @@ registerApp({
     state.cleanups.push(() => appAbort.abort());
 
     function browserColorScheme() {
-      return getComputedStyle(document.documentElement)
-        .getPropertyValue('--color-scheme').trim() === 'light' ? 'light' : 'dark';
+      return OS.settings.get('theme') === 'nova-light' ? 'light' : 'dark';
     }
 
     function browserColorSchemeScript(scheme) {
@@ -211,10 +204,53 @@ registerApp({
       })();`;
     }
 
+    function browserColorSchemePreloadScript(scheme) {
+      const pageScript = browserColorSchemeScript(scheme);
+      return `(() => {
+        const inject = () => {
+          const root = document.documentElement;
+          if (!root) return false;
+          const script = document.createElement('script');
+          script.textContent = ${JSON.stringify(pageScript)};
+          root.appendChild(script);
+          script.remove();
+          return true;
+        };
+        if (!inject()) {
+          const observer = new MutationObserver(() => {
+            if (inject()) observer.disconnect();
+          });
+          observer.observe(document, { childList: true, subtree: true });
+        }
+      })();`;
+    }
+
+    function installBrowserColorSchemePreload(wv, scheme) {
+      if (typeof wv.addContentScripts !== 'function') return;
+      try {
+        wv.removeContentScripts?.(['nbosp-browser-color-scheme']);
+      } catch (error) {
+        console.warn('[NB Browser] Could not replace the guest color-scheme preload:', error);
+      }
+      try {
+        wv.addContentScripts([{
+          name: 'nbosp-browser-color-scheme',
+          matches: ['<all_urls>'],
+          js: { code: browserColorSchemePreloadScript(scheme) },
+          run_at: 'document_start',
+          all_frames: false,
+        }]);
+      } catch (error) {
+        console.warn('[NB Browser] Could not install the guest color-scheme preload:', error);
+      }
+    }
+
     function applyBrowserColorScheme(wv) {
       const scheme = browserColorScheme();
       wv.style.colorScheme = scheme;
-      if (wv._nbHasCommitted) {
+      wv.setAttribute('color-scheme', scheme);
+      installBrowserColorSchemePreload(wv, scheme);
+      if (wv._nbGuestReady) {
         if (typeof wv.insertCSS === 'function') {
           try {
             wv.insertCSS({ code: `:root{color-scheme:${scheme}!important}` });
@@ -234,6 +270,7 @@ registerApp({
 
     const syncBrowserColorScheme = () => {
       for (const wv of tabWebviews.values()) applyBrowserColorScheme(wv);
+      for (const wv of popupWebviews) applyBrowserColorScheme(wv);
     };
     window.addEventListener('theme:changed', syncBrowserColorScheme, { signal: appAbort.signal });
     const onSystemSettingChanged = ({ key } = {}) => {
@@ -414,7 +451,7 @@ registerApp({
     function promptPasswordFields(title, message, fields, submitLabel) {
       return new Promise(resolve => {
         const overlay = createEl('div', {
-          style: 'position:absolute;inset:0;z-index:100000;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:20px;'
+          style: 'position:absolute;inset:0;z-index:100000;background:rgba(0,0,0,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:20px;'
         });
         const dialog = createEl('form', {
           style: 'width:min(420px,100%);padding:22px;border-radius:12px;background:var(--bg-elevated,#141a28);border:1px solid var(--border-default,rgba(255,255,255,.14));box-shadow:0 24px 70px rgba(0,0,0,.6);'
@@ -683,7 +720,7 @@ registerApp({
         if (!unlocked) return;
         const overlay = createEl('div', {
           className: 'browser-password-manager',
-          style: 'position:absolute;inset:0;z-index:100000;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:20px;'
+          style: 'position:absolute;inset:0;z-index:100000;background:rgba(0,0,0,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:20px;'
         });
         const dialog = createEl('div', {
           style: 'width:min(620px,100%);max-height:85%;overflow:auto;padding:22px;border-radius:12px;background:var(--bg-elevated,#141a28);border:1px solid var(--border-default,rgba(255,255,255,.14));box-shadow:0 24px 70px rgba(0,0,0,.6);'
@@ -1431,6 +1468,7 @@ registerApp({
     urlBarWrap.append(urlBar, urlIcon, urlWarning);
 
     function updateUrlIcon(url) {
+      urlBar.title = url || '';
       if (/^https:\/\//i.test(url || '')) {
         urlIcon.innerHTML = svgIcon('lock', 14);
         urlIcon.style.color = 'var(--text-success)';
@@ -1458,6 +1496,7 @@ registerApp({
         urlIcon.setAttribute('aria-label', _t('apps.browser.urlBar.searchOrInternalAria'));
         urlWarning.style.display = 'none';
       }
+      urlBar.classList.toggle('has-security-warning', urlWarning.style.display !== 'none');
     }
 
     // Star bookmark button
@@ -2061,13 +2100,30 @@ registerApp({
       return cleaned.length > MAX_DL_NAME_LEN ? cleaned.slice(0, MAX_DL_NAME_LEN) : cleaned;
     }
 
-    // Pick a non-colliding filename in the downloads folder by appending
-    // " (N)" before the extension if the proposed name already exists.
-    function pickUniqueDownloadName(folderId, name, ext) {
-      const existing = FS.listDir(folderId).map(f => f.name);
-      if (!existing.includes(name + ext)) return name;
-      const prefixCount = existing.filter(n => n.startsWith(name)).length;
-      return name.replace(/(\.\w+)?$/, ' (' + prefixCount + ')$1');
+    function getDownloadsFolderInfo() {
+      const path = require('path');
+      const folderId = FS.specialFolders?.downloads;
+      if (!folderId) throw new Error('The Downloads folder is unavailable.');
+      const rootPath = FS.getPath(FS.rootId);
+      const folderPath = path.isAbsolute(folderId) ? folderId : FS.getPath(folderId);
+      const relative = path.relative(rootPath, folderPath);
+      if (!path.isAbsolute(rootPath) || rootPath === path.parse(rootPath).root ||
+          !path.isAbsolute(folderPath) || !relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+        throw new Error('Could not resolve the account Downloads folder.');
+      }
+      return { folderId, folderPath };
+    }
+
+    // Keep repeated downloads instead of overwriting an existing file.
+    function pickUniqueDownloadName(folderId, name) {
+      const existing = new Set(FS.listDir(folderId).map(file => file.name));
+      if (!existing.has(name)) return name;
+      const dot = name.lastIndexOf('.');
+      const extension = dot > 0 ? name.slice(dot) : '';
+      const base = dot > 0 ? name.slice(0, dot) : name;
+      let suffix = 1;
+      while (existing.has(`${base} (${suffix})${extension}`)) suffix++;
+      return `${base} (${suffix})${extension}`;
     }
 
     // Streams a URL to disk with Node's http(s), so there's no CORS and no
@@ -2189,10 +2245,23 @@ registerApp({
       }
       const rawName = sanitizeDownloadName(requestedName || url);
       const suggestedName = rawName.includes('.') ? rawName : rawName + '.bin';
-      const picked = await SystemDialogs.save({ title, suggestedName });
-      if (!picked) return;
-      if (!picked.path) {
-        Notify.show({ title: _t('apps.browser.downloads.failed'), body: _t('apps.browser.downloads.noPathBody'), type: 'error', appName: 'Downloads' });
+      let picked;
+      try {
+        const { folderId, folderPath } = getDownloadsFolderInfo();
+        if (getSetting('ask_where_to_save_downloads', false)) {
+          picked = await SystemDialogs.save({ title, suggestedName, startPath: folderPath });
+          if (!picked) return;
+          if (!picked.path) {
+            Notify.show({ title: _t('apps.browser.downloads.failed'), body: _t('apps.browser.downloads.noPathBody'), type: 'error', appName: 'Downloads' });
+            return;
+          }
+        } else {
+          const path = require('path');
+          const name = pickUniqueDownloadName(folderId, suggestedName);
+          picked = { name, path: path.join(folderPath, name) };
+        }
+      } catch (error) {
+        Notify.show({ title: _t('apps.browser.downloads.failed'), body: String(error?.message || error), type: 'error', appName: 'Downloads' });
         return;
       }
       const entry = window.Downloads?.add(picked.name, isDataUrl ? '' : url, 0, '');
@@ -2369,14 +2438,21 @@ registerApp({
       // it always work.
       wv._nbTabId = tabId;
       wv._nbDownloadRequestHeaders = new Map();
+      applyBrowserColorScheme(wv);
 
       wv.addEventListener('loadcommit', e => {
         if (e.isTopLevel) {
           wv._nbDownloadRequestHeaders.clear();
           wv._nbHasCommitted = true;
+          wv._nbGuestReady = false;
           applyBrowserColorScheme(wv);
         }
         if (e.isTopLevel && e.url) syncUrlForTab(e.url, tabId, 'loadcommit');
+      });
+
+      wv.addEventListener('loadstop', () => {
+        wv._nbGuestReady = true;
+        applyBrowserColorScheme(wv);
       });
 
       wv.addEventListener('loadstop', () => {
@@ -2716,7 +2792,7 @@ registerApp({
           const ph = Math.min(Math.max(e.initialHeight || 620, 300), Math.round(window.innerHeight * 0.85));
 
           const backdrop = document.createElement('div');
-          backdrop.style.cssText = 'position:absolute;inset:0;z-index:9999;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;';
+          backdrop.style.cssText = 'position:absolute;inset:0;z-index:9999;background:rgba(0,0,0,0.45);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;';
 
           const card = document.createElement('div');
           card.style.cssText = `width:${pw}px;height:${ph}px;background:var(--bg-elevated);color:var(--text-primary);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(0,0,0,0.6);border:1px solid var(--border-subtle);`;
@@ -2736,6 +2812,13 @@ registerApp({
 
           const popWv = document.createElement('webview');
           popWv.style.cssText = 'flex:1;width:100%;';
+          popupWebviews.add(popWv);
+          applyBrowserColorScheme(popWv);
+          popWv.addEventListener('loadcommit', event => {
+            if (!event.isTopLevel) return;
+            popWv._nbHasCommitted = true;
+            applyBrowserColorScheme(popWv);
+          });
           const _parentTab = tabs.find(t => t.id === tabId);
           const _popPartition = _parentTab?.incognito
             ? ('incognito_' + tabId)
@@ -2746,7 +2829,10 @@ registerApp({
           backdrop.appendChild(card);
           container.appendChild(backdrop);
 
-          const closePopup = () => backdrop.remove();
+          const closePopup = () => {
+            popupWebviews.delete(popWv);
+            backdrop.remove();
+          };
           barClose.addEventListener('click', closePopup);
 
           popWv.addEventListener('loadstop', () => {
@@ -4436,6 +4522,11 @@ registerApp({
           mkToggle('autofill_enabled', true, enabled => {
             if (enabled && passwordVaultEntries) for (const wv of tabWebviews.values()) fillSavedLogin(wv);
           })));
+        panelInner.appendChild(mkRow(
+          'Ask where to save each download',
+          'When off, downloads are saved automatically to your Downloads folder.',
+          mkToggle('ask_where_to_save_downloads', false)
+        ));
 
       } else if (activeCategory === 'search') {
         panelTitle(_t('apps.browser.settings.searchEngine'), _t('apps.browser.settings.searchEngineDesc'));

@@ -3,7 +3,7 @@
 registerApp({
   id: 'com.nbosp.settings',
   name: 'Settings',
-  icon: 'settings',
+  icon: window.__novaUnrestrictedPackage?.manifest?.icon || 'assets/icon.svg',
   version: '3.0.2',
   description: 'System Settings',
   defaultSize: [700, 500],
@@ -16,6 +16,21 @@ registerApp({
       console.error('[Settings] NovaByte System settings API is unavailable');
       content.textContent = _t('settings.shared.systemUnavailable');
       return;
+    }
+    function renderSectionIcon(container, sectionId, icon, size) {
+      if (sectionId !== 'vpn') {
+        container.innerHTML = svgIcon(icon, size);
+        return;
+      }
+      const image = createEl('img', {
+        src: '/assets/vpn-icon.svg',
+        width: String(size),
+        height: String(size),
+        alt: '',
+        draggable: 'false',
+      });
+      image.style.cssText = 'display:inline-block;vertical-align:middle;object-fit:contain;pointer-events:none;';
+      container.replaceChildren(image);
     }
 
     // Runtime guard — this app needs NovaByte's filesystem services
@@ -41,6 +56,7 @@ registerApp({
       { id: 'system',          nameKey: 'settings.sidebar.system',         icon: 'processor'     },
       { id: 'date-and-region', nameKey: 'settings.sidebar.dateAndRegion',  icon: 'calendar'      },
       { id: 'connectivity',    nameKey: 'settings.sidebar.connectivity',   icon: 'globe'         },
+      { id: 'vpn',             nameKey: 'settings.sidebar.vpn',            icon: 'vpn'           },
       { id: 'storage',         nameKey: 'settings.sidebar.storage',        icon: 'database'      },
       { id: 'notifications',   nameKey: 'settings.sidebar.notifications',  icon: 'bell'          },
       { id: 'privacy',         nameKey: 'settings.sidebar.privacy',        icon: 'lock'          },
@@ -63,9 +79,9 @@ registerApp({
     ];
 
     const ICON_SIZES = [
-      { value: 'normal', labelKey: 'settings.desktop.sizeNormal',  transform: 'scale(1)'   },
-      { value: 'large',  labelKey: 'settings.desktop.sizeLarge',   transform: 'scale(1.5)' },
-      { value: 'xlarge', labelKey: 'settings.desktop.sizeXLarge',  transform: 'scale(2)'   }
+      { value: 84,  labelKey: 'settings.desktop.sizeNormal' },
+      { value: 108, labelKey: 'settings.desktop.sizeLarge' },
+      { value: 132, labelKey: 'settings.desktop.sizeXLarge' }
     ];
 
     const KEYBOARD_LAYOUTS = [
@@ -608,6 +624,15 @@ registerApp({
     const sidebarBtns = new Map();
 
     function buildSidebar() {
+      const brand = createEl('div', { className: 'nook-sidebar-brand' });
+      const settingsIcon = window.__novaUnrestrictedPackage?.manifest?.icon
+        || OS.apps?.['com.nbosp.settings']?.icon;
+      if (settingsIcon) brand.innerHTML = svgIcon(settingsIcon, 18);
+      brand.appendChild(createEl('span', {
+        textContent: OS.apps?.['com.nbosp.settings']?.name || 'Settings'
+      }));
+      sidebar.appendChild(brand);
+
       const frag = document.createDocumentFragment();
       for (const s of SECTIONS) {
         const btn = createEl('button', {
@@ -616,7 +641,7 @@ registerApp({
           'aria-current': currentSection === s.id ? 'true' : 'false'
         });
         const iconSpan = createEl('span', { 'aria-hidden': 'true' });
-        iconSpan.innerHTML = svgIcon(s.icon, 16);
+        renderSectionIcon(iconSpan, s.id, s.icon, 16);
         btn.append(iconSpan, createEl('span', { textContent: _t(s.nameKey) }));
         // 2026-11-15: admin-only sections show a lock glyph for standard
         // accounts so the gating is visible from the sidebar itself.
@@ -650,16 +675,37 @@ registerApp({
       if (!isAlive()) return;
       closeAllOverlays();
       mainContent.replaceChildren();
-      // renderAbout sets padding to '0' — reset so other sections get their
-      // default padding back (previously it stayed at '0' after visiting About)
+      // Reset section-specific inline layout before rebuilding the content.
       mainContent.style.padding = '';
       mainContent.dataset.currentTab = currentSection;
+      const section = SECTIONS.find((item) => item.id === currentSection);
+      mainContent.classList.toggle('has-page-header', !!section);
+      if (section) {
+        const pageHeader = createEl('header', { className: 'nook-page-header' });
+        const pageIcon = createEl('div', { className: 'nook-page-icon', 'aria-hidden': 'true' });
+        renderSectionIcon(pageIcon, section.id, section.icon, 22);
+        const pageTitle = createEl('h2', {
+          className: 'nook-page-title',
+          textContent: _t(section.nameKey),
+        });
+        const pageIdentity = createEl('div', { className: 'nook-page-identity' });
+        pageIdentity.append(
+          createEl('span', {
+            className: 'nook-page-kicker',
+            textContent: OS.apps?.['com.nbosp.settings']?.name || 'Settings',
+          }),
+          pageTitle
+        );
+        pageHeader.append(pageIcon, pageIdentity);
+        mainContent.appendChild(pageHeader);
+      }
       switch (currentSection) {
         case 'appearance':        renderAppearance();      break;
         case 'accessibility':     renderAccessibility();   break;
         case 'system':            renderSystem();          break;
         case 'date-and-region':   renderDateAndRegion();   break;
         case 'connectivity':      renderConnectivity();   break;
+        case 'vpn':               renderVpn();            break;
         case 'storage':           renderStorage();         break;
         case 'notifications':     renderNotifications();   break;
         case 'shortcuts':         renderShortcuts();       break;
@@ -712,11 +758,11 @@ registerApp({
           textContent: _t('settings.appearance.accentRestricted')
         }));
       }
-      const colorRow = createEl('div', { className: 'nook-row' });
+      const colorRow = createEl('div', { className: 'nook-row nook-accent-swatches' });
       for (const c of ACCENT_COLORS) {
         const selected = currentAccent === c;
         const btn = createEl('button', {
-          className: 'btn btn-sm',
+          className: 'btn btn-sm nook-accent-swatch',
           style: {
             width: '32px', height: '32px', background: c,
             border: selected ? '2px solid white' : 'none',
@@ -962,21 +1008,17 @@ registerApp({
         );
         if (!isAlive()) return;
         if (confirmed !== 'confirm') return;
-        // Set the manual recovery flag so init.js knows this is intentional.
-        // Registry-backed (HKNS/system/boot/manualRecovery via BootState —
-        // the legacy key is kept in step as the pre-boot handoff shadow).
-        // init.js's manual-recovery branch clears boot attempts itself,
-        // so we don't write fake boot-attempt entries here.
-        try {
-          if (typeof RegistryBootState !== 'undefined') {
-            RegistryBootState.setFlag('manualRecovery', true);
-            RegistryBootState.clearFlag('safeMode');
-          } else {
-            localStorage.setItem('nova_manual_recovery', '1');
-            localStorage.removeItem('nova_safe_mode');
-          }
-        } catch (e) { console.warn('[Settings] could not stage recovery flag:', e); }
-        location.reload();
+        const recovery = window.NovaRecovery;
+        if (typeof recovery?.request !== 'function') {
+          Notify.show({
+            title: _t('settings.system.recovery'),
+            body: _t('settings.system.bootToRecoveryBody'),
+            type: 'error',
+            appName: 'Settings',
+          });
+          return;
+        }
+        recovery.request('manual');
       }, { signal: lifecycle.signal });
       recoveryRow.appendChild(recoveryBtn);
 
@@ -1160,10 +1202,17 @@ registerApp({
       const regionSelect = document.createElement('select');
       regionSelect.className = 'input';
       regionSelect.id = 'region-select';
+      const regionLanguage = typeof NovaI18n !== 'undefined' && typeof NovaI18n.getLanguage === 'function'
+        ? NovaI18n.getLanguage()
+        : navigator.language || 'en';
+      const regionNames = typeof Intl.DisplayNames === 'function'
+        ? new Intl.DisplayNames([regionLanguage], { type: 'region' })
+        : null;
       for (const r of REGIONS) {
         const opt = document.createElement('option');
         opt.value = r.code;
-        opt.textContent = r.name;
+        const regionCode = r.code.slice(r.code.lastIndexOf('-') + 1);
+        opt.textContent = regionNames?.of(regionCode) || r.name;
         if (r.code === currentRegion) opt.selected = true;
         regionSelect.appendChild(opt);
       }
@@ -1576,6 +1625,159 @@ registerApp({
       void refreshStatus();
     }
 
+    function renderVpn() {
+      mainContent.appendChild(createEl('p', {
+        textContent: _t('settings.vpn.subtitle'),
+        style: 'margin:0 0 20px;color:var(--text-muted);font-size:13px;'
+      }));
+
+      const statusText = createEl('div', {
+        role: 'status',
+        'aria-live': 'polite',
+        style: 'font-size:13px;color:var(--text-muted);margin-bottom:12px;'
+      });
+      const statusGroup = createEl('section', { className: 'nook-group' });
+      statusGroup.appendChild(createEl('div', {
+        className: 'nook-group-title',
+        textContent: _t('settings.vpn.statusTitle')
+      }));
+      const toggle = createEl('button', {
+        className: 'btn btn-sm',
+        textContent: _t('settings.vpn.loading'),
+        disabled: true
+      });
+      const refreshButton = createEl('button', {
+        className: 'btn btn-sm',
+        textContent: _t('settings.vpn.refresh')
+      });
+      const statusControls = createEl('div', {
+        className: 'nook-row',
+        style: 'gap:8px;flex-wrap:wrap;'
+      });
+      statusControls.append(toggle, refreshButton);
+      statusGroup.appendChild(statusControls);
+
+      const deviceGroup = createEl('section', { className: 'nook-group' });
+      deviceGroup.appendChild(createEl('div', {
+        className: 'nook-group-title',
+        textContent: _t('settings.vpn.deviceTitle')
+      }));
+      deviceGroup.appendChild(createEl('p', {
+        textContent: _t('settings.vpn.deviceHint'),
+        style: 'margin:0 0 12px;color:var(--text-muted);font-size:13px;'
+      }));
+      const providerSelect = createEl('select', {
+        className: 'form-select',
+        'aria-label': _t('settings.vpn.providerAria'),
+        style: 'max-width:100%;min-width:0;margin-bottom:12px;'
+      });
+      const actionRow = createEl('div', {
+        className: 'nook-row',
+        style: 'gap:8px;flex-wrap:wrap;'
+      });
+      const deviceToggle = createEl('button', {
+        className: 'btn btn-sm',
+        textContent: _t('settings.vpn.connect'),
+        disabled: true
+      });
+      actionRow.appendChild(deviceToggle);
+      deviceGroup.append(providerSelect, actionRow);
+      mainContent.append(statusText, statusGroup, deviceGroup);
+
+      const service = window.NovaVPNService;
+      if (!service) {
+        statusText.textContent = _t('settings.vpn.unavailable');
+        return;
+      }
+
+      let currentStatus = { active: false, providerId: null };
+      let providers = [];
+      const refresh = async () => {
+        toggle.disabled = true;
+        deviceToggle.disabled = true;
+        refreshButton.disabled = true;
+        statusText.textContent = _t('settings.vpn.loading');
+        try {
+          const [status, registeredProviders] = await Promise.all([
+            service.getStatus(),
+            service.getProviders()
+          ]);
+          if (!isAlive()) return;
+          currentStatus = status;
+          providers = registeredProviders.filter((provider) => provider.granted);
+          providerSelect.replaceChildren();
+          for (const provider of providers) {
+            providerSelect.appendChild(createEl('option', {
+              value: provider.id,
+              textContent: provider.name
+            }));
+          }
+          if (currentStatus.active && providers.some((provider) => provider.id === currentStatus.providerId)) {
+            providerSelect.value = currentStatus.providerId;
+          }
+          statusText.textContent = currentStatus.active
+            ? _t('settings.vpn.activeFor', { name: providers.find((provider) => provider.id === currentStatus.providerId)?.name || currentStatus.providerId })
+            : _t('settings.vpn.inactive');
+          toggle.textContent = currentStatus.active ? _t('settings.vpn.disconnect') : _t('settings.vpn.connect');
+          toggle.disabled = !currentStatus.active;
+          deviceToggle.textContent = currentStatus.active && currentStatus.providerId === providerSelect.value
+            ? _t('settings.vpn.disconnect')
+            : _t('settings.vpn.connect');
+          deviceToggle.disabled = !currentStatus.active && !providers.length;
+          if (!providers.length) {
+            providerSelect.appendChild(createEl('option', {
+              value: '',
+              textContent: _t('settings.vpn.noProviders')
+            }));
+            providerSelect.disabled = true;
+          } else {
+            providerSelect.disabled = false;
+          }
+        } catch (error) {
+          if (!isAlive()) return;
+          statusText.textContent = _t('settings.vpn.error', { error: error?.message || String(error) });
+          toggle.disabled = true;
+          deviceToggle.disabled = true;
+        } finally {
+          refreshButton.disabled = false;
+        }
+      };
+
+      refreshButton.addEventListener('click', () => { void refresh(); }, { signal: lifecycle.signal });
+      toggle.addEventListener('click', async () => {
+        toggle.disabled = true;
+        try {
+          await service.deactivate();
+          await refresh();
+        } catch (error) {
+          statusText.textContent = _t('settings.vpn.error', { error: error?.message || String(error) });
+          toggle.disabled = false;
+        }
+      }, { signal: lifecycle.signal });
+      deviceToggle.addEventListener('click', async () => {
+        const selectedId = providerSelect.value;
+        deviceToggle.disabled = true;
+        try {
+          if (currentStatus.active && currentStatus.providerId === selectedId) {
+            await service.deactivate();
+          } else {
+            await service.activate(selectedId);
+          }
+          await refresh();
+        } catch (error) {
+          statusText.textContent = _t('settings.vpn.error', { error: error?.message || String(error) });
+          deviceToggle.disabled = false;
+        }
+      }, { signal: lifecycle.signal });
+      providerSelect.addEventListener('change', () => {
+        deviceToggle.textContent = currentStatus.active && currentStatus.providerId === providerSelect.value
+          ? _t('settings.vpn.disconnect')
+          : _t('settings.vpn.connect');
+      }, { signal: lifecycle.signal });
+
+      void refresh();
+    }
+
     // Storage
     async function renderStorage() {
       mainContent.appendChild(createEl('h2', { textContent: _t('settings.sidebar.storage'), style: { marginBottom: '20px' } }));
@@ -1808,7 +2010,7 @@ registerApp({
       mainContent.appendChild(createEl('h2', { textContent: _t('settings.sidebar.desktop'), style: { marginBottom: '20px' } }));
 
       // Wallpaper
-      const wallpaperGroup = createEl('div', { className: 'nook-group' });
+      const wallpaperGroup = createEl('div', { className: 'nook-group nook-group--wide' });
       wallpaperGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.desktop.wallpaper') }));
 
       const presetRow = createEl('div', { className: 'nook-row' });
@@ -1925,6 +2127,163 @@ registerApp({
       wallpaperGroup.appendChild(wallpaperRow);
       mainContent.appendChild(wallpaperGroup);
 
+      const lockWallpaperGroup = createEl('div', { className: 'nook-group nook-group--wide', style: { marginTop: '16px' } });
+      lockWallpaperGroup.appendChild(createEl('div', {
+        className: 'nook-group-title',
+        textContent: `${_t('settings.desktop.wallpaper')} - Lock screen`,
+      }));
+      const lockPresetRow = createEl('div', { className: 'nook-row' });
+      lockPresetRow.appendChild(createEl('span', {
+        className: 'nook-row-label',
+        textContent: _t('settings.desktop.presetWallpapers'),
+      }));
+      const lockPresetContainer = createEl('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;' });
+      const lockWallpaperCards = [];
+      const storedLockWallpaperId = systemSettings.get('lockWallpaperId');
+      const storedLockCustomWallpaper = systemSettings.get('lockCustomWallpaper');
+      let selectedLockWallpaperId = !storedLockCustomWallpaper && PRESET_WALLPAPERS.some(wp => wp.id === storedLockWallpaperId)
+        ? storedLockWallpaperId
+        : storedLockCustomWallpaper ? null : 'stock-blue';
+      let resetLockButton;
+
+      PRESET_WALLPAPERS.forEach((wp) => {
+        const isActive = selectedLockWallpaperId === wp.id;
+        const card = createEl('div', {
+          role: 'button',
+          tabindex: '0',
+          'aria-label': `${_t('settings.desktop.wallpaperAria', { name: wp.name })} (Lock screen)`,
+          'aria-pressed': String(isActive),
+          title: wp.name,
+          style: 'width:64px;height:48px;border-radius:6px;cursor:pointer;border:2px solid ' +
+            (isActive ? 'var(--accent)' : 'transparent') + ';background:' + wp.gradient +
+            ';transition:all 0.15s;' + (isActive ? 'box-shadow:0 0 0 2px var(--window-bg), 0 0 8px var(--accent);' : 'opacity:0.7;'),
+        });
+
+        const chooseLockWallpaper = () => {
+          if (systemSettings.set('lockCustomWallpaper', null) === false ||
+              systemSettings.set('lockCustomWallpaperName', null) === false ||
+              systemSettings.set('lockWallpaperId', wp.id) === false) {
+            Notify.show({
+              title: _t('settings.desktop.wallpaperNotChanged'),
+              body: _t('settings.desktop.wallpaperPolicyBody'),
+              type: 'error',
+              appName: 'Settings',
+            });
+            return;
+          }
+          selectedLockWallpaperId = wp.id;
+          lockCustomDetails.querySelector('.nook-row-desc').textContent = _t('settings.desktop.noCustomImage');
+          resetLockButton.style.display = 'none';
+          for (const [index, lockCard] of lockWallpaperCards.entries()) {
+            const active = PRESET_WALLPAPERS[index].id === selectedLockWallpaperId;
+            lockCard.style.borderColor = active ? 'var(--accent)' : 'transparent';
+            lockCard.style.boxShadow = active ? '0 0 0 2px var(--window-bg), 0 0 8px var(--accent)' : 'none';
+            lockCard.style.opacity = active ? '1' : '0.7';
+            lockCard.setAttribute('aria-pressed', String(active));
+          }
+        };
+        card.addEventListener('click', chooseLockWallpaper, { signal: lifecycle.signal });
+        card.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            chooseLockWallpaper();
+          }
+        }, { signal: lifecycle.signal });
+        lockWallpaperCards.push(card);
+        lockPresetContainer.appendChild(card);
+      });
+
+      lockPresetRow.appendChild(lockPresetContainer);
+      lockWallpaperGroup.appendChild(lockPresetRow);
+
+      const lockCustomRow = createEl('div', { className: 'nook-row nook-lock-wallpaper-custom' });
+      const lockCustomDetails = createEl('div', { className: 'nook-lock-wallpaper-info' });
+      lockCustomDetails.append(
+        createEl('span', { className: 'nook-row-label', textContent: _t('settings.desktop.customImage') }),
+        createEl('span', {
+          className: 'nook-row-desc',
+          textContent: storedLockCustomWallpaper
+            ? (systemSettings.get('lockCustomWallpaperName') || _t('settings.desktop.customImageFallback'))
+            : _t('settings.desktop.noCustomImage'),
+        })
+      );
+      const lockCustomActions = createEl('div', { className: 'nook-lock-wallpaper-actions' });
+      const lockUploadButton = createEl('button', {
+        className: 'btn btn-sm',
+        textContent: _t('settings.desktop.chooseImage'),
+      });
+      lockUploadButton.addEventListener('click', async () => {
+        const file = await SystemDialogs.open({
+          title: _t('settings.desktop.chooseWallpaper'),
+          filter: (name, isDir) => isDir || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name),
+        });
+        if (!file || !isAlive()) return;
+        try {
+          const bytes = typeof file.content === 'string'
+            ? new TextEncoder().encode(file.content)
+            : new Uint8Array(file.content);
+          const mime = file.mimeType?.startsWith('image/') ? file.mimeType : 'image/png';
+          const base64 = typeof Buffer !== 'undefined'
+            ? Buffer.from(bytes).toString('base64')
+            : btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''));
+          const image = `data:${mime};base64,${base64}`;
+          if (systemSettings.set('lockCustomWallpaper', image) === false ||
+              systemSettings.set('lockCustomWallpaperName', file.name) === false ||
+              systemSettings.set('lockWallpaperId', null) === false) {
+            throw new Error(_t('settings.desktop.wallpaperPolicyBody'));
+          }
+          lockCustomDetails.querySelector('.nook-row-desc').textContent = file.name;
+          resetLockButton.style.display = '';
+          selectedLockWallpaperId = null;
+          lockWallpaperCards.forEach((card) => {
+            card.setAttribute('aria-pressed', 'false');
+            card.style.borderColor = 'transparent';
+            card.style.boxShadow = 'none';
+            card.style.opacity = '0.7';
+          });
+        } catch (error) {
+          Notify.show({
+            title: _t('settings.desktop.wallpaperNotChanged'),
+            body: error?.message || _t('settings.desktop.imageNotSupported'),
+            type: 'error',
+            appName: 'Settings',
+          });
+        }
+      }, { signal: lifecycle.signal });
+      lockCustomActions.appendChild(lockUploadButton);
+      resetLockButton = createEl('button', {
+        className: 'btn btn-sm',
+        textContent: _t('settings.desktop.resetToDefault'),
+        style: { display: storedLockCustomWallpaper ? '' : 'none' },
+      });
+      resetLockButton.addEventListener('click', () => {
+        if (systemSettings.set('lockCustomWallpaper', null) === false ||
+            systemSettings.set('lockCustomWallpaperName', null) === false ||
+            systemSettings.set('lockWallpaperId', 'stock-blue') === false) {
+          Notify.show({
+            title: _t('settings.desktop.wallpaperNotChanged'),
+            body: _t('settings.desktop.wallpaperPolicyBody'),
+            type: 'error',
+            appName: 'Settings',
+          });
+          return;
+        }
+        lockCustomDetails.querySelector('.nook-row-desc').textContent = _t('settings.desktop.noCustomImage');
+        selectedLockWallpaperId = 'stock-blue';
+        lockWallpaperCards.forEach((card, index) => {
+          const active = index === 0;
+          card.setAttribute('aria-pressed', String(active));
+          card.style.borderColor = active ? 'var(--accent)' : 'transparent';
+          card.style.boxShadow = active ? '0 0 0 2px var(--window-bg), 0 0 8px var(--accent)' : 'none';
+          card.style.opacity = active ? '1' : '0.7';
+        });
+        resetLockButton.style.display = 'none';
+      }, { signal: lifecycle.signal });
+      lockCustomActions.appendChild(resetLockButton);
+      lockCustomRow.append(lockCustomDetails, lockCustomActions);
+      lockWallpaperGroup.appendChild(lockCustomRow);
+      mainContent.appendChild(lockWallpaperGroup);
+
       // Taskbar
       const clockGroup = createEl('div', { className: 'nook-group' });
       clockGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.desktop.taskbar') }));
@@ -2027,7 +2386,7 @@ registerApp({
       // Icon Size
       const iconSizeGroup = createEl('div', { className: 'nook-group' });
       iconSizeGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.accessibility.iconSize') }));
-      const currentIconSize = systemSettings.get('cursorSize') || 'normal';
+      const currentIconSize = Number(systemSettings.get('desktopIconSize')) || 84;
       for (const opt of ICON_SIZES) {
         const row = createEl('div', { className: 'nook-row' });
         row.appendChild(createEl('span', { textContent: _t(opt.labelKey) }));
@@ -2038,14 +2397,7 @@ registerApp({
           'aria-pressed': String(active)
         });
         btn.addEventListener('click', () => {
-          systemSettings.set('cursorSize', opt.value);
-          let cursorStyles = document.getElementById('cursor-custom-styles');
-          if (!cursorStyles) {
-            cursorStyles = document.createElement('style');
-            cursorStyles.id = 'cursor-custom-styles';
-            document.head.appendChild(cursorStyles);
-          }
-          cursorStyles.textContent = '#desktop .desktop-icon { transform: ' + opt.transform + ' }';
+          systemSettings.set('desktopIconSize', opt.value);
           renderContent();
         }, { signal: lifecycle.signal });
         row.appendChild(btn);
@@ -2252,7 +2604,9 @@ registerApp({
           dangerous   = [...(novaData.permissions || []), ...(novaData.optionalPermissions || [])];
           normal      = [];
           appVersion  = novaData.version  || null;
-          appVerified = novaData.verified  ?? false;
+          appVerified = entry?.verified === true || novaData.verified === true
+            ? true
+            : typeof novaData.verified === 'boolean' ? novaData.verified : null;
           appAuthor   = novaData.author    || null;
         } else {
           const mapEntry = pmap[appId];
@@ -2706,7 +3060,7 @@ registerApp({
           }
           optRow.appendChild(radio);
 
-          const choose = () => {
+          const choose = async () => {
             try {
               if (!DefaultApps.setDefault(categoryId, app.id)) {
                 Notify.show({ title: _t('settings.defaultApps.notChanged'), body: _t('settings.defaultApps.noLongerAvailable'), type: 'error', appName: 'Nook' });
@@ -3379,7 +3733,7 @@ registerApp({
     function showRootModeWarning() {
       return new Promise(resolve => {
         const overlay = createEl('div', {
-          style: 'position:fixed;inset:0;z-index:99001;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:16px;'
+          style: 'position:fixed;inset:0;z-index:99001;background:rgba(0,0,0,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:16px;'
         });
         const ac = mountOverlay(overlay);
         let settled = false;
@@ -3449,7 +3803,7 @@ registerApp({
         return new Promise(resolve => {
           const overlay = createEl('div', {
             tabIndex: -1,
-            style: 'position:fixed;inset:0;background:rgba(0,0,0,0.85);display:flex;align-items:center;justify-content:center;z-index:9999;outline:none'
+            style: 'position:fixed;inset:0;background:rgba(0,0,0,0.85);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;z-index:9999;outline:none'
           });
           const ac = mountOverlay(overlay);
           let settled = false;
@@ -3546,8 +3900,7 @@ registerApp({
 
     // About
     function renderAbout() {
-      mainContent.style.padding = '0';
-      const body = createEl('div', { style: 'padding:24px 28px;display:flex;flex-direction:column;gap:18px;overflow-y:auto;flex:1;' });
+      const body = createEl('div', { className: 'nook-about-body' });
       const linuxInfo = {
         distribution: _t('settings.about.notLinux'),
         kernel: _t('settings.about.unavailable'),
@@ -3581,9 +3934,9 @@ registerApp({
       }
 
       function mkRow(label, value, last) {
-        const row = createEl('div', { style: 'display:flex;justify-content:space-between;align-items:center;padding:9px 0;font-size:12.5px;' + (last ? '' : 'border-bottom:1px solid var(--border-subtle);') });
-        const lbl = createEl('span', { textContent: label, style: 'color:var(--text-secondary);flex-shrink:0;margin-right:12px;' });
-        const val = createEl('span', { style: 'color:var(--text-primary);font-weight:500;text-align:right;max-width:65%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' });
+        const row = createEl('div', { className: 'nook-about-row', style: 'display:flex;justify-content:space-between;align-items:center;padding:9px 0;font-size:12.5px;' + (last ? '' : 'border-bottom:1px solid var(--border-subtle);') });
+        const lbl = createEl('span', { textContent: label, style: 'color:var(--text-secondary);margin-right:12px;' });
+        const val = createEl('span', { className: 'nook-about-value', style: 'color:var(--text-primary);font-weight:500;text-align:right;' });
         val.textContent = value;
         row.append(lbl, val);
         return row;
@@ -3593,12 +3946,18 @@ registerApp({
       const { wrap: swWrap, rows: swRows } = mkSection(_t('settings.about.softwareInfo'), '\uD83D\uDCBF');
 
       const logoRow = createEl('div', { style: 'padding:18px 0 14px;display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--border-subtle);' });
-      const logoBox = createEl('div', { style: 'width:54px;height:54px;border-radius:15px;background:linear-gradient(135deg,#3d8eff 0%,#7c5cfc 55%,#c45cff 100%);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 22px rgba(88,166,255,0.32),0 2px 8px rgba(0,0,0,0.4),inset 0 1px 0 rgba(255,255,255,0.22);flex-shrink:0;' });
-      // Static SVG literal — no user input, safe to set via innerHTML
-      logoBox.innerHTML = '<svg viewBox="0 0 120 120" width="32" height="32" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="abt-g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#58a6ff"/><stop offset="100%" stop-color="#a371f7"/></linearGradient></defs><polygon points="60,5 110,30 110,85 60,115 10,85 10,30" fill="rgba(88,166,255,0.05)" stroke="url(#abt-g)" stroke-width="2.5" opacity="0.9"/><polygon points="60,15 100,35 100,80 60,105 20,80 20,35" fill="none" stroke="url(#abt-g)" stroke-width="1.5" opacity="0.38"/><polygon points="60,28 88,43 88,76 60,91 32,76 32,43" fill="rgba(163,113,247,0.05)" stroke="url(#abt-g)" stroke-width="1" opacity="0.3"/><text x="60" y="69" text-anchor="middle" fill="url(#abt-g)" font-family="system-ui,-apple-system,sans-serif" font-size="30" font-weight="700">NB</text></svg>';
+      const logoBox = createEl('div', { style: 'width:64px;height:64px;display:flex;align-items:center;justify-content:center;flex-shrink:0;' });
+      logoBox.appendChild(createEl('img', {
+        src: '/assets/icon.svg',
+        width: 64,
+        height: 64,
+        alt: '',
+        draggable: false,
+        style: 'display:block;object-fit:contain;',
+      }));
       const logoMeta = createEl('div');
       const lgTitle  = createEl('div', { style: 'font-size:17px;font-weight:800;background:linear-gradient(130deg,var(--text-primary) 25%,var(--accent) 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:4px;line-height:1.15;', textContent: 'NovaByte' });
-      const verBadge = createEl('div', { style: 'display:inline-flex;align-items:center;gap:5px;background:rgba(88,166,255,0.12);border:1px solid rgba(88,166,255,0.3);border-radius:20px;padding:2px 11px;font-size:11px;font-weight:700;color:var(--accent);margin-bottom:3px;', textContent: 'v' + OS.version });
+      const verBadge = createEl('div', { 'data-os-version': '', 'data-os-version-prefix': 'v', style: 'display:inline-flex;align-items:center;gap:5px;background:rgba(88,166,255,0.12);border:1px solid rgba(88,166,255,0.3);border-radius:20px;padding:2px 11px;font-size:11px;font-weight:700;color:var(--accent);margin-bottom:3px;', textContent: 'v' + OS.version });
       const tagline = createEl('div', { style: 'font-size:10.5px;color:var(--text-muted);font-style:italic;', textContent: '' });
       logoMeta.append(lgTitle, verBadge, tagline);
       logoRow.append(logoBox, logoMeta);
@@ -3618,7 +3977,7 @@ registerApp({
       novaVersionRow.addEventListener('mouseenter', () => { novaVersionRow.style.background = 'rgba(88,166,255,0.08)'; });
       novaVersionRow.addEventListener('mouseleave', () => { novaVersionRow.style.background = 'transparent'; });
       const novaVerLabel = createEl('span', { textContent: _t('settings.about.novabyteVersion'), style: 'color:var(--text-secondary);flex-shrink:0;margin-right:12px;' });
-      const novaVerValue = createEl('span', { style: 'color:var(--text-primary);font-weight:500;text-align:right;max-width:65%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', textContent: 'v' + OS.version });
+      const novaVerValue = createEl('span', { 'data-os-version': '', 'data-os-version-prefix': 'v', style: 'color:var(--text-primary);font-weight:500;text-align:right;max-width:65%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', textContent: 'v' + OS.version });
       novaVersionRow.append(novaVerLabel, novaVerValue);
 
       let clickCount = 0;
@@ -3639,7 +3998,7 @@ registerApp({
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleVersionClick(); }
       }, { signal: lifecycle.signal });
       swRows.appendChild(novaVersionRow);
-      swRows.appendChild(mkRow(_t('settings.about.buildDate'),  '2026-11-16'));
+      swRows.appendChild(mkRow(_t('settings.about.buildDate'),  '2026-11-20'));
 
       const secRow      = createEl('div', { style: 'display:flex;justify-content:space-between;align-items:center;padding:9px 0;font-size:12.5px;border-top:1px solid var(--border-subtle);border-radius:6px;' });
       const secRowLeft  = createEl('div', { style: 'display:flex;align-items:center;gap:6px;' });

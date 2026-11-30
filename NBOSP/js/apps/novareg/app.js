@@ -167,7 +167,7 @@ function keyInfo(path, resolveAppName) {
 registerApp({
   id: 'com.nbosp.novareg',
   name: 'NovaReg',
-  icon: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJOb3ZhUmVnIGljb24iPgogIDxkZWZzPgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJiZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiMwZjE3MmEiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMWUyOTNiIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJkYiIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiM3ZGQzZmMiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIwLjU1IiBzdG9wLWNvbG9yPSIjMzhiZGY4Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzI1NjNlYiIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iZGJUb3AiIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjYmFlNmZkIi8+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzdkZDNmYyIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0ia2V5IiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI2ZkZTY4YSIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNmNTllMGIiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8ZmlsdGVyIGlkPSJkcyIgeD0iLTMwJSIgeT0iLTMwJSIgd2lkdGg9IjE2MCUiIGhlaWdodD0iMTYwJSI+CiAgICAgIDxmZURyb3BTaGFkb3cgZHg9IjAiIGR5PSI2IiBzdGREZXZpYXRpb249IjgiIGZsb29kLWNvbG9yPSIjMDAwMDAwIiBmbG9vZC1vcGFjaXR5PSIwLjQ1Ii8+CiAgICA8L2ZpbHRlcj4KICA8L2RlZnM+CgogIDwhLS0gYmFja2dyb3VuZCAtLT4KICA8cmVjdCB4PSIxNiIgeT0iMTYiIHdpZHRoPSI0ODAiIGhlaWdodD0iNDgwIiByeD0iMTEyIiBmaWxsPSJ1cmwoI2JnKSIvPgoKICA8IS0tIGZhaW50IE4gbW9ub2dyYW0gLS0+CiAgPHRleHQgeD0iMjU2IiB5PSIzMzAiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJBcmlhbCwgSGVsdmV0aWNhLCBzYW5zLXNlcmlmIgogICAgICAgIGZvbnQtc2l6ZT0iMzYwIiBmb250LXdlaWdodD0iODAwIiBmaWxsPSIjMzhiZGY4IiBvcGFjaXR5PSIwLjA3Ij5OPC90ZXh0PgoKICA8IS0tIHJlZ2lzdHJ5IGRhdGFiYXNlIGN5bGluZGVyIC0tPgogIDxnIGZpbHRlcj0idXJsKCNkcykiPgogICAgPHBhdGggZD0iTTExMCAxNjggdjE3NiBhMTIyIDQ0IDAgMCAwIDI0NCAwIHYtMTc2IHoiIGZpbGw9InVybCgjZGIpIi8+CiAgICA8cGF0aCBkPSJNMTEwIDI1MiBhMTIyIDQ0IDAgMCAwIDI0NCAwIiBmaWxsPSJub25lIiBzdHJva2U9IiMxZTNhOGEiIHN0cm9rZS13aWR0aD0iMTAiIG9wYWNpdHk9IjAuNDUiLz4KICAgIDxwYXRoIGQ9Ik0xMTAgMzIyIGExMjIgNDQgMCAwIDAgMjQ0IDAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzFlM2E4YSIgc3Ryb2tlLXdpZHRoPSIxMCIgb3BhY2l0eT0iMC40NSIvPgogICAgPGVsbGlwc2UgY3g9IjIzMiIgY3k9IjE2OCIgcng9IjEyMiIgcnk9IjQ0IiBmaWxsPSJ1cmwoI2RiVG9wKSIvPgogICAgPGVsbGlwc2UgY3g9IjIzMiIgY3k9IjE2OCIgcng9Ijg0IiByeT0iMjciIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzI1NjNlYiIgc3Ryb2tlLXdpZHRoPSI4IiBvcGFjaXR5PSIwLjU1Ii8+CiAgPC9nPgoKICA8IS0tIGtleSAtLT4KICA8ZyBmaWx0ZXI9InVybCgjZHMpIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgzMzAgMzQ0KSByb3RhdGUoLTQyKSI+CiAgICA8Y2lyY2xlIGN4PSIwIiBjeT0iMCIgcj0iMzQiIGZpbGw9Im5vbmUiIHN0cm9rZT0idXJsKCNrZXkpIiBzdHJva2Utd2lkdGg9IjI0Ii8+CiAgICA8cmVjdCB4PSIzNCIgeT0iLTEyIiB3aWR0aD0iMTUyIiBoZWlnaHQ9IjI0IiByeD0iMTIiIGZpbGw9InVybCgja2V5KSIvPgogICAgPHJlY3QgeD0iMTI4IiB5PSIxMCIgd2lkdGg9IjIyIiBoZWlnaHQ9IjM2IiByeD0iNyIgZmlsbD0idXJsKCNrZXkpIi8+CiAgICA8cmVjdCB4PSIxNjQiIHk9IjEwIiB3aWR0aD0iMjIiIGhlaWdodD0iMjgiIHJ4PSI3IiBmaWxsPSJ1cmwoI2tleSkiLz4KICA8L2c+Cjwvc3ZnPgo=',
+  icon: window.__novaUnrestrictedPackage?.manifest?.icon || 'assets/icon.svg',
   description: 'Edit the NovaByte Registry',
   category: 'developer',
   version: '1.2.0',
@@ -208,6 +208,7 @@ registerApp({
     let filterText = '';
     let auditVisible = false;
     let dwordRadix = 10;               // 10 | 16 — editor radix for DWORD/QWORD
+    let activeTransient = null;
 
     // Editor scratch state (favorites, jump history) lives in the HKND dev
     // hive so it survives restarts but never ships in prod builds.
@@ -343,13 +344,14 @@ registerApp({
     const copyPathBtn = el('button', btnStyle(false), _t('apps.novareg.copyPathBtn'));
     const findBtn = el('button', btnStyle(false), _t('apps.novareg.findBtn'));
     const favBtn = el('button', btnStyle(false), _t('apps.novareg.favBtn'));
+    const favoritesListBtn = el('button', btnStyle(false), _t('apps.novareg.favoritesListBtn'));
     const permBtn = el('button', btnStyle(false), _t('apps.novareg.permBtn'));
     const snapBtn = el('button', btnStyle(false), _t('apps.novareg.snapBtn'));
     const auditBtn = el('button', btnStyle(false), _t('apps.novareg.auditBtn'));
     const exportBtn = el('button', btnStyle(false), _t('apps.novareg.exportBtn'));
     const importBtn = el('button', btnStyle(false), _t('apps.novareg.importBtn'));
 
-    toolbar.append(jumpInput, jumpBtn, filterInput, newKeyBtn, newValueBtn, newLinkBtn, renameBtn, deleteBtn, copyPathBtn, findBtn, favBtn, permBtn, snapBtn, auditBtn, exportBtn, importBtn, historyDatalist);
+    toolbar.append(jumpInput, jumpBtn, filterInput, newKeyBtn, newValueBtn, newLinkBtn, renameBtn, deleteBtn, copyPathBtn, findBtn, favBtn, favoritesListBtn, permBtn, snapBtn, auditBtn, exportBtn, importBtn, historyDatalist);
 
     // ── main split ─────────────────────────────────────────────────────
     const main = el('div', 'display:flex;flex:1;min-height:0;');
@@ -377,6 +379,24 @@ registerApp({
     const statusBar = el('div', 'padding:6px 10px;border-top:1px solid var(--border-subtle,#2a2f3a);color:var(--text-muted,#9aa4b2);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0;');
 
     content.append(toolbar, main, auditPane, statusBar);
+
+    function dismissTransient(node) {
+      if (activeTransient?.node === node) activeTransient = null;
+      node?.remove();
+    }
+
+    function prepareTransient(trigger) {
+      if (activeTransient?.trigger === trigger) {
+        dismissTransient(activeTransient.node);
+        return false;
+      }
+      if (activeTransient) dismissTransient(activeTransient.node);
+      return true;
+    }
+
+    function trackTransient(trigger, node) {
+      activeTransient = { trigger, node };
+    }
 
     // ── tree rendering (lazy: children load on expand) ─────────────────
     function nodeLabel(path) { return path.split('/').pop(); }
@@ -441,7 +461,7 @@ registerApp({
       row.append(nameSpan, typeSpan, dataSpan, modSpan);
       row.title = _t('apps.novareg.rowEditHint', { path: selectedPath + '/' + name });
       row.addEventListener('click', () => { selectedValue = name; renderTree(); refreshValues(); setStatus(_t('apps.novareg.statusSelected', { name: displayName })); }, { signal: ac.signal });
-      row.addEventListener('dblclick', () => openValueEditor(isDefault ? DEFAULT_NAME : name, entry, isDefault), { signal: ac.signal });
+      row.addEventListener('dblclick', () => openValueEditor(isDefault ? DEFAULT_NAME : name, entry, isDefault, row), { signal: ac.signal });
       return row;
     }
 
@@ -522,10 +542,10 @@ registerApp({
           expanded[selectedPath + '/' + name] = true;
           refresh().then(() => setStatus(_t('apps.novareg.statusCreatedKey', { path: selectedPath + '/' + name })));
         } catch (err) { setStatus(errorMessage(err)); }
-      });
+      }, newKeyBtn);
     }, { signal: ac.signal });
 
-    newValueBtn.addEventListener('click', () => openValueEditor(null, null, false), { signal: ac.signal });
+    newValueBtn.addEventListener('click', () => openValueEditor(null, null, false, newValueBtn), { signal: ac.signal });
 
     newLinkBtn.addEventListener('click', () => {
       if (HIVES.includes(selectedPath)) { setStatus(_t('apps.novareg.statusHiveNoLink')); return; }
@@ -536,8 +556,8 @@ registerApp({
             expanded[selectedPath] = true;
             refresh().then(() => setStatus(_t('apps.novareg.statusLinked', { path: selectedPath + '/' + name, target })));
           } catch (err) { setStatus(errorMessage(err)); }
-        });
-      });
+        }, newLinkBtn);
+      }, newLinkBtn);
     }, { signal: ac.signal });
 
     renameBtn.addEventListener('click', () => {
@@ -550,7 +570,7 @@ registerApp({
             selectedValue = name;
             refresh().then(() => setStatus(_t('apps.novareg.statusRenamedTo', { path: result.path })));
           } catch (err) { setStatus(errorMessage(err)); }
-        });
+        }, renameBtn);
         return;
       }
       openPromptDialog(_t('apps.novareg.renameKeyTitle', { path: selectedPath }), _t('apps.novareg.newNameLabel'), (name) => {
@@ -560,7 +580,7 @@ registerApp({
           delete expanded[selectedPath];
           refresh().then(() => setStatus(_t('apps.novareg.statusRenamedKeyTo', { path: result.path })));
         } catch (err) { setStatus(errorMessage(err)); }
-      });
+      }, renameBtn);
     }, { signal: ac.signal });
 
     copyPathBtn.addEventListener('click', async () => {
@@ -602,43 +622,40 @@ registerApp({
 
     // Favorites + Snapshots dropdowns share a tiny popover helper.
     function openPopover(anchor, build) {
-      closePopovers();
+      if (!prepareTransient(anchor)) return null;
       const pop = el('div', 'position:absolute;background:var(--bg-elevated,#161b22);border:1px solid var(--border-subtle,#2a2f3a);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,0.5);padding:6px;min-width:220px;max-height:260px;overflow:auto;z-index:20;');
       build(pop);
       content.style.position = 'relative';
       content.appendChild(pop);
+      trackTransient(anchor, pop);
       const rect = anchor.getBoundingClientRect();
       const hostRect = content.getBoundingClientRect();
       pop.style.top = Math.min(rect.bottom - hostRect.top + 4, hostRect.height - 80) + 'px';
       pop.style.left = Math.max(rect.left - hostRect.left, 4) + 'px';
-      pop.__anchor = anchor;
       setTimeout(() => {
         document.addEventListener('click', function close(e) {
-          if (pop.contains(e.target) || (pop.__anchor && pop.__anchor.contains(e.target))) {
+          if (pop.contains(e.target) || anchor.contains(e.target)) {
             document.addEventListener('click', close, { once: true });
             return;
           }
-          pop.remove();
+          dismissTransient(pop);
         }, { once: true });
       }, 0);
       return pop;
-    }
-    function closePopovers() {
-      content.querySelectorAll(':scope > div[style*="z-index:20"]').forEach((n) => n.remove());
     }
 
     function popoverItem(pop, label, onClick, danger) {
       const item = el('div', 'padding:5px 10px;border-radius:4px;cursor:pointer;white-space:nowrap;color:' + (danger ? 'var(--text-danger)' : 'var(--text-primary)') + ';', label);
       item.addEventListener('mouseenter', () => { item.style.background = 'var(--accent-muted,rgba(88,166,255,0.15))'; }, { signal: ac.signal });
       item.addEventListener('mouseleave', () => { item.style.background = 'transparent'; }, { signal: ac.signal });
-      item.addEventListener('click', () => { pop.remove(); onClick(); }, { signal: ac.signal });
+      item.addEventListener('click', () => { dismissTransient(pop); onClick(); }, { signal: ac.signal });
       pop.appendChild(item);
       return item;
     }
 
     function renderFavoritesMenu() { /* rebuilt on open */ }
-    favBtn.addEventListener('click', () => {
-      openPopover(favBtn, (pop) => {
+    favoritesListBtn.addEventListener('click', () => {
+      openPopover(favoritesListBtn, (pop) => {
         if (!favorites.length) pop.appendChild(el('div', 'padding:5px 10px;color:var(--text-muted,#9aa4b2);', _t('apps.novareg.noFavorites')));
         for (const fav of favorites.slice().reverse()) {
           popoverItem(pop, '★ ' + fav.path, () => {
@@ -661,7 +678,7 @@ registerApp({
               const snap = Reg.saveSnapshot(hive, label, { actor: SELF });
               setStatus(_t('apps.novareg.snapshotSaved', { id: snap.id, hive }));
             } catch (err) { setStatus(errorMessage(err)); }
-          });
+          }, snapBtn);
         });
         let snaps = [];
         try { snaps = Reg.snapshots(hive); } catch (_) { /* ignore */ }
@@ -672,7 +689,7 @@ registerApp({
           const restoreB = el('button', btnStyle(false), _t('apps.novareg.restoreBtn'));
           const delB = el('button', btnStyle(false), '✕');
           restoreB.addEventListener('click', () => {
-            pop.remove();
+            dismissTransient(pop);
             if (!window.confirm(_t('apps.novareg.confirmRestore', { hive, label: snap.label }))) return;
             try {
               Reg.restoreSnapshot(hive, snap.id, { actor: SELF });
@@ -680,7 +697,7 @@ registerApp({
             } catch (err) { setStatus(errorMessage(err)); }
           }, { signal: ac.signal });
           delB.addEventListener('click', () => {
-            pop.remove();
+            dismissTransient(pop);
             try { Reg.deleteSnapshot(hive, snap.id); setStatus(_t('apps.novareg.snapshotDeleted')); }
             catch (err) { setStatus(errorMessage(err)); }
           }, { signal: ac.signal });
@@ -746,8 +763,10 @@ registerApp({
       return results;
     }
 
-    function openFindDialog() {
-      const { back, box } = dialogShell(_t('apps.novareg.findTitle'));
+    function openFindDialog(trigger = findBtn) {
+      const shell = dialogShell(_t('apps.novareg.findTitle'), trigger);
+      if (!shell) return;
+      const { back, box } = shell;
       const query = el('input', fieldStyle());
       query.placeholder = _t('apps.novareg.searchPlaceholder');
       const scopeRow = el('div', 'display:flex;gap:14px;margin-top:8px;color:var(--text-muted,#9aa4b2);align-items:center;');
@@ -789,7 +808,7 @@ registerApp({
           const finfo = infoOf(keyPath);
           row.title = finfo ? finfo.label + (finfo.description ? ' — ' + finfo.description : '') : keyPath;
           row.addEventListener('click', () => {
-            back.remove();
+            dismissTransient(back);
             jumpInput.value = result.kind === 'key' ? result.path : keyOf(result.path);
             jump();
             if (result.kind !== 'key') {
@@ -808,7 +827,7 @@ registerApp({
       content.appendChild(back);
       query.focus();
     }
-    findBtn.addEventListener('click', openFindDialog, { signal: ac.signal });
+    findBtn.addEventListener('click', () => openFindDialog(findBtn), { signal: ac.signal });
     content.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault();
@@ -822,7 +841,9 @@ registerApp({
     // ── permissions dialog (engine ACLs) ───────────────────────────────
     permBtn.addEventListener('click', () => {
       if (HIVES.includes(selectedPath)) { setStatus(_t('apps.novareg.statusAclHiveRoot')); return; }
-      const { back, box } = dialogShell(_t('apps.novareg.permissionsTitle', { path: selectedPath }));
+      const shell = dialogShell(_t('apps.novareg.permissionsTitle', { path: selectedPath }), permBtn);
+      if (!shell) return;
+      const { back, box } = shell;
 
       let effective = null;
       try { effective = Reg.effectiveAcl(selectedPath); } catch (_) { /* ignore */ }
@@ -879,7 +900,7 @@ registerApp({
       clearBtn.addEventListener('click', () => {
         try {
           Reg.setAcl(selectedPath, null, { actor: SELF });
-          back.remove();
+          dismissTransient(back);
           refresh().then(() => setStatus(_t('apps.novareg.statusAclCleared', { path: selectedPath })));
         } catch (err) { errorLine.textContent = errorMessage(err); }
       }, { signal: ac.signal });
@@ -892,7 +913,7 @@ registerApp({
         }).filter((entry) => entry.id);
         try {
           Reg.setAcl(selectedPath, { owner: ownerInput.value.trim() || null, entries }, { actor: SELF });
-          back.remove();
+          dismissTransient(back);
           refresh().then(() => setStatus(_t('apps.novareg.statusAclSaved', { path: selectedPath, count: entries.length })));
         } catch (err) { errorLine.textContent = errorMessage(err); }
       }, { signal: ac.signal });
@@ -951,6 +972,35 @@ registerApp({
       } catch (err) { setStatus(_t('apps.novareg.statusImportFailed', { message: errorMessage(err) })); }
     }, { signal: ac.signal });
 
+    if (options?.importFile) {
+      const file = options.importFile;
+      refresh().then(() => {
+        try {
+          const text = typeof file.content === 'string' ? file.content : file.content.toString('utf8');
+          const parsed = window.NovaRegFile.parse(text);
+          const targetPath = parsed.root;
+          const segments = typeof targetPath === 'string' ? targetPath.split('/') : [];
+          if (!segments.length || !HIVES.includes(segments[0]) ||
+              segments.some((part) => !part || part === '.' || part === '..')) {
+            throw new Error('The registry file does not declare a valid root path.');
+          }
+          const prompt = `${_t('apps.novareg.importDialogTitle')}\n${file.name}\n${targetPath}`;
+          if (!window.confirm(prompt)) return;
+          try { Reg.saveSnapshot(segments[0], 'before-import', { actor: SELF }); } catch (_) {}
+          const result = Reg.import(targetPath, parsed.tree, { actor: SELF });
+          selectedPath = targetPath;
+          selectedValue = null;
+          expanded[targetPath] = true;
+          refresh().then(() => setStatus(_t('apps.novareg.statusImported', {
+            count: result.merged,
+            path: targetPath,
+          })));
+        } catch (err) {
+          setStatus(_t('apps.novareg.statusImportFailed', { message: errorMessage(err) }));
+        }
+      }).catch((err) => setStatus(_t('apps.novareg.statusImportFailed', { message: errorMessage(err) })));
+    }
+
     // Live refresh — one debounced listener on the registry change event.
     let refreshTimer = null;
     OS.events.on('nova:reg:changed', () => {
@@ -976,16 +1026,18 @@ registerApp({
 
     // ── dialogs (value editor + prompt) ────────────────────────────────
     function overlay() {
-      const back = el('div', 'position:absolute;inset:0;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;z-index:30;');
+      const back = el('div', 'position:absolute;inset:0;background:rgba(0,0,0,0.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;z-index:30;');
       content.style.position = 'relative';
       return back;
     }
 
-    function dialogShell(titleText) {
+    function dialogShell(titleText, trigger) {
+      if (!prepareTransient(trigger)) return null;
       const back = overlay();
       const box = el('div', 'background:var(--bg-elevated,#161b22);border:1px solid var(--border-subtle,#2a2f3a);border-radius:8px;padding:14px;min-width:360px;max-width:560px;box-shadow:0 12px 32px rgba(0,0,0,0.5);max-height:90%;overflow:auto;');
       box.appendChild(el('div', 'font-weight:600;margin-bottom:10px;color:var(--text-primary);', titleText));
       back.appendChild(box);
+      trackTransient(trigger, back);
       return { back, box };
     }
 
@@ -999,10 +1051,12 @@ registerApp({
       row.append(cancel, save);
       return { row, save };
     }
-    function backClose(box) { if (box && box.parentNode) box.parentNode.remove(); }
+    function backClose(box) { if (box?.parentNode) dismissTransient(box.parentNode); }
 
-    function openPromptDialog(titleText, labelText, onSubmit) {
-      const { back, box } = dialogShell(titleText);
+    function openPromptDialog(titleText, labelText, onSubmit, trigger) {
+      const shell = dialogShell(titleText, trigger);
+      if (!shell) return;
+      const { back, box } = shell;
       const label = el('div', 'margin-bottom:6px;color:var(--text-muted,#9aa4b2);', labelText);
       const input = el('input', fieldStyle());
       input.placeholder = _t('apps.novareg.namePlaceholder');
@@ -1038,10 +1092,12 @@ registerApp({
       }
     }
 
-    function openValueEditor(name, entry, isDefaultRow) {
+    function openValueEditor(name, entry, isDefaultRow, trigger) {
       const isNew = !name;
       const title = isNew ? _t('apps.novareg.newValueTitle', { path: selectedPath }) : _t('apps.novareg.editValueTitle', { path: selectedPath + '/' + name });
-      const { back, box } = dialogShell(title);
+      const shell = dialogShell(title, trigger);
+      if (!shell) return;
+      const { back, box } = shell;
 
       const nameLabel = el('div', 'margin:6px 0 4px;color:var(--text-muted,#9aa4b2);', isDefaultRow ? _t('apps.novareg.nameDefaultLabel') : _t('apps.novareg.nameLabel'));
       const nameInput = el('input', fieldStyle());

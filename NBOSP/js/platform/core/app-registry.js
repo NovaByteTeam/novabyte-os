@@ -36,6 +36,7 @@ const AppRegistry = (() => {
     'clipboard:read', 'clipboard:write',
     'data:export', 'data:backup', 'secrets:store',
     'net:internal', 'net:external', 'net:websocket',
+    'vpn:provider',
     'mail:read', 'mail:write', 'mail:send', 'mail:delete',
     'calendar:read', 'calendar:write', 'calendar:delete',
     'contacts:read', 'contacts:write', 'contacts:delete',
@@ -119,6 +120,7 @@ const AppRegistry = (() => {
     'com.nbosp.service.scanner',
     'com.nbosp.service.server-events-bridge',
     'com.nbosp.service.system-dialogs',
+    'com.nbosp.service.vpn',
     'com.nbosp.service.system-events',
   ]);
 
@@ -512,6 +514,9 @@ const AppRegistry = (() => {
       if (typeof renderLaunchpad === 'function') renderLaunchpad();
     }
 
+    if (typeof OS !== 'undefined' && OS?.events?.emit) {
+      OS.events.emit('app:installed', { appId: app.id, name: app.name, version: app.version });
+    }
     for (const cb of _onInstalled) { try { cb(app); } catch { /* ignore hook errors */ } }
     return app;
   }
@@ -594,6 +599,9 @@ const AppRegistry = (() => {
       if (typeof renderLaunchpad === 'function') renderLaunchpad();
     }
 
+    if (typeof OS !== 'undefined' && OS?.events?.emit) {
+      OS.events.emit('app:uninstalled', { appId, name: app.name, version: app.version });
+    }
     for (const cb of _onUninstalled) { try { cb(app); } catch { /* ignore hook errors */ } }
     return true;
   }
@@ -604,6 +612,11 @@ const AppRegistry = (() => {
     if (app.system === true && options.force !== true) {
       throw new Error(`System app ${appId} cannot be uninstalled`);
     }
+    if (typeof AppPackage === 'undefined' ||
+        typeof AppPackage.closeRunningAppInstances !== 'function') {
+      throw new Error('Cannot safely uninstall an app while instance shutdown is unavailable');
+    }
+    await AppPackage.closeRunningAppInstances(appId);
     if (typeof window.NovaAppPackageStore?.removeApp === 'function') {
       const removed = await window.NovaAppPackageStore.removeApp(app, {
         force: options.force === true,
@@ -720,6 +733,9 @@ const AppRegistry = (() => {
     console.log(`[AppRegistry] Launching: ${app.name} (${appId})`);
     if (typeof EventLog !== 'undefined') {
       EventLog.log({ app: 'AppRegistry', category: 'apps', severity: 'info', message: `Launching ${app.name} (${appId})`, data: { appId, launchCount: app.launchCount } });
+    }
+    if (typeof OS !== 'undefined' && OS?.events?.emit) {
+      OS.events.emit('app:launched', { appId, name: app.name, launchCount: app.launchCount });
     }
 
     if (typeof AppSandbox !== 'undefined') {

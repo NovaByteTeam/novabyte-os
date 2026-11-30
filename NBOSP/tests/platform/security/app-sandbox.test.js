@@ -263,6 +263,24 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     expect(fakeIpc).toHaveBeenCalledWith('nova:storage:set', { key: 'large', value: 'value' });
   });
 
+  it('uses the active account quota for sandbox storage instead of a fixed limit', async () => {
+    const previousScope = globalThis.NovaUserScope;
+    const storageQuotaBytes = vi.fn().mockResolvedValue(1024 * 1024 * 1024);
+    globalThis.NovaUserScope = {
+      enabled: () => true,
+      uid: () => 'u-quota',
+      storageQuotaBytes,
+    };
+    try {
+      await expect(AppSandbox._internal.storageUserQuotaBytes('u-quota'))
+        .resolves.toBe(1024 * 1024 * 1024);
+      expect(storageQuotaBytes).toHaveBeenCalledOnce();
+    } finally {
+      if (previousScope === undefined) delete globalThis.NovaUserScope;
+      else globalThis.NovaUserScope = previousScope;
+    }
+  });
+
   it('exposes novaOS v2 settings and ready facades with normalized results', async () => {
     const sandboxWindow = { nova: { ipc: vi.fn() } };
     const calls = [];
@@ -338,11 +356,11 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     new Function('window', 'ipc', AppSandbox._internal.buildNovaOSFacadeSource())(sandboxWindow, vi.fn());
 
     const api = sandboxWindow.novaOS;
-    for (const cap of ['events.v2', 'geolocation.v2', 'media.v2', 'calendar.v2', 'contacts.v2', 'mail.v2', 'admin.v2', 'background.v2', 'permissions.v2', 'net.v2']) {
+    for (const cap of ['events.v2', 'geolocation.v2', 'media.v2', 'calendar.v2', 'contacts.v2', 'mail.v2', 'admin.v2', 'background.v2', 'permissions.v2', 'net.v2', 'vpn.v1']) {
       expect(api.capabilities.has(cap)).toBe(true);
     }
     expect(api.capabilities.has('events.v3')).toBe(false);
-    for (const area of ['events', 'geolocation', 'media', 'calendar', 'contacts', 'mail', 'admin', 'background', 'permissions', 'net']) {
+    for (const area of ['events', 'geolocation', 'media', 'calendar', 'contacts', 'mail', 'admin', 'background', 'permissions', 'net', 'vpn']) {
       expect(Object.isFrozen(api[area])).toBe(true);
     }
     // Full method surface of the new areas.
@@ -359,6 +377,7 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     expect(Object.keys(api.background).sort()).toEqual(['onWake', 'stayAlive', 'wakeDone']);
     expect(Object.keys(api.permissions).sort()).toEqual(['checkRateLimited', 'request']);
     expect(Object.keys(api.net).sort()).toEqual(['websocket']);
+    expect(Object.keys(api.vpn).sort()).toEqual(['getStatus', 'registerProvider', 'removeProvider']);
   });
 
   it('exposes the novaOS v2 events facade with a host-subscription lifecycle', async () => {
@@ -723,6 +742,62 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     expect(AppSandbox._internal.API_HANDLERS['nova:home:apps:launch']).toBeTypeOf('function');
   });
 
+  it('restricts registered VPN-provider apps to brokered network egress', () => {
+    const previousPermissionManager = globalThis.AppPermissionManager;
+    vi.stubGlobal('AppPermissionManager', {
+      isGranted: permission => permission === 'vpn:provider',
+    });
+    try {
+      const html = AppSandbox._internal.injectCapabilityShim(
+        '<!doctype html><html><head></head><body></body></html>',
+        { id: 'com.example.vpn', permissions: ['vpn:provider'], allowNestedWebview: true }
+      );
+      expect(html).toContain("img-src 'self' blob: data:");
+      expect(html).toContain("frame-src 'none'");
+      expect(html).toContain("form-action 'self'");
+      expect(html).not.toContain("img-src 'self' blob: data: https:");
+      expect(html).toContain("Object.defineProperty(globalThis, name");
+      expect(AppSandbox._internal.API_HANDLERS['nova:vpn:register']).toBeTypeOf('function');
+      expect(AppSandbox._internal.API_HANDLERS['nova:vpn:remove']).toBeTypeOf('function');
+      expect(AppSandbox._internal.API_HANDLERS['nova:vpn:status']).toBeTypeOf('function');
+    } finally {
+      if (previousPermissionManager === undefined) delete globalThis.AppPermissionManager;
+      else vi.stubGlobal('AppPermissionManager', previousPermissionManager);
+    }
+  });
+
+  it('applies the VPN boundary through NW.js webview.executeScript', async () => {
+    const appId = 'com.example.vpn-boundary';
+    const sandboxId = 'vpn-boundary-execute-script';
+    const webview = {
+      executeScript: vi.fn((_details, callback) => callback([true])),
+    };
+    AppSandbox._internal._activeSandboxes.set(sandboxId, { appId, webview });
+    try {
+      await expect(AppSandbox.enforceVpnBoundary(appId)).resolves.toBe(true);
+      expect(webview.executeScript).toHaveBeenCalledWith(
+        { code: expect.stringContaining('data-nova-vpn-boundary') },
+        expect.any(Function)
+      );
+    } finally {
+      AppSandbox._internal._activeSandboxes.delete(sandboxId);
+    }
+  });
+
+  it('rejects VPN registration when NW.js does not confirm the boundary script', async () => {
+    const appId = 'com.example.vpn-boundary';
+    const sandboxId = 'vpn-boundary-execute-script-rejected';
+    AppSandbox._internal._activeSandboxes.set(sandboxId, {
+      appId,
+      webview: { executeScript: (_details, callback) => callback([]) },
+    });
+    try {
+      await expect(AppSandbox.enforceVpnBoundary(appId)).resolves.toBe(false);
+    } finally {
+      AppSandbox._internal._activeSandboxes.delete(sandboxId);
+    }
+  });
+
   it('lets only the active sandboxed Home app open Home defaults in Settings', async () => {
     const responses = [];
     const createWindow = vi.fn(() => ({ id: 'settings-window' }));
@@ -858,7 +933,7 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     ]);
     vi.stubGlobal('svgIcon', icon => icon === 'settings'
       ? '<svg viewBox="0 0 24 24"><path d="M1 1"></path></svg>'
-      : '<img src="/assets/icons8-mail-94.png">');
+      : '<img src="/assets/mail.svg">');
 
     try {
       await AppSandbox._internal.handleAPICall(
@@ -877,7 +952,7 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     expect(listed[0].icon).toBe('settings');
     expect(listed[0].iconUrl).toContain('data:image/svg+xml;charset=utf-8,');
     expect(decodeURIComponent(listed[0].iconUrl.split(',')[1])).toContain('xmlns="http://www.w3.org/2000/svg"');
-    expect(listed[1].iconUrl).toBe('/assets/icons8-mail-94.png');
+    expect(listed[1].iconUrl).toBe('/assets/mail.svg');
     expect(listed[2].iconUrl).toBe('data:image/png;base64,aGVsbG8=');
     expect(listed[3].iconUrl).toBeNull();
   });
@@ -1832,6 +1907,77 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     expect(responses[0].result.success).toBe(true);
     expect(typeof responses[0].result.data).toBe('string');
     expect(responses[0].result.data).toBe('{"legacy":true,"items":[1,2]}');
+  });
+
+  it('reads UTF-8 text files stored as Node Buffers through the legacy VFS channel', async () => {
+    const responses = [];
+    const textFile = {
+      id: 'legacy-buffer-text',
+      name: 'test.txt',
+      type: 'file',
+      content: Buffer.from('Hello from the old vfs API!'),
+      mimeType: 'application/octet-stream',
+    };
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => false });
+    vi.stubGlobal('FS', {
+      rootId: 'root',
+      files: new Map([['legacy-buffer-text', textFile]]),
+      getPath: id => id === 'root' ? '/home/user' : '/home/user/data/editor_app/test.txt',
+      getByPath: path => path === '/data/editor_app/test.txt' ? textFile : null,
+    });
+
+    try {
+      const webview = { __directResponder: message => responses.push(message) };
+      await AppSandbox._internal.handleAPICall(
+        'nova:vfs:read',
+        { path: '/data/test.txt' },
+        'legacy-buffer-text-read',
+        { id: 'editor_app' },
+        webview,
+        {}
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(responses[0].result.success).toBe(true);
+    expect(responses[0].result.data).toBe('Hello from the old vfs API!');
+  });
+
+  it('returns binary Buffer reads as base64 with an encoding marker', async () => {
+    const responses = [];
+    const binary = Buffer.from([0, 255, 1, 128]);
+    const binaryFile = {
+      id: 'legacy-buffer-binary',
+      name: 'image.png',
+      type: 'file',
+      content: binary,
+      mimeType: 'image/png',
+    };
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => false });
+    vi.stubGlobal('FS', {
+      rootId: 'root',
+      files: new Map([['legacy-buffer-binary', binaryFile]]),
+      getPath: id => id === 'root' ? '/home/user' : '/home/user/data/editor_app/image.png',
+      getByPath: path => path === '/data/editor_app/image.png' ? binaryFile : null,
+    });
+
+    try {
+      const webview = { __directResponder: message => responses.push(message) };
+      await AppSandbox._internal.handleAPICall(
+        'nova:fs:read',
+        { path: '/data/image.png' },
+        'legacy-buffer-binary-read',
+        { id: 'editor_app' },
+        webview,
+        {}
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(responses[0].result.data).toBe(binary.toString('base64'));
+    expect(responses[0].result.encoding).toBe('base64');
   });
 
   it('reads string file content through unchanged', async () => {

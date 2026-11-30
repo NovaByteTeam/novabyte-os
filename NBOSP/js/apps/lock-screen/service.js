@@ -115,30 +115,34 @@ function submitSheetIfComplete() {
 // ── Shared sheet rendering (numpad + dots are reused components) ─────
 
 const STOCK_WALLPAPER_ID = 'stock-blue';
+let lockWallpaperRequest = 0;
 
 /**
  * The login picker always shows stock blue; an account's own wallpaper only
  * appears once that account is the one being unlocked. The account's hive is
  * peeked read-only because nobody has authenticated yet, so it can't be mounted.
- * customWallpaper is machine-wide (too big for a hive value), so an account
- * flagged as custom shows whichever image is currently stored.
  */
-function wallpaperFor(account) {
+async function wallpaperFor(account) {
   if (!account) return { id: STOCK_WALLPAPER_ID, custom: null };
-  // Hive documents are keyed by uid (user:<uid>:HKNU), not by the username.
-  const segment = account.uid;
+  // The picker may redact usernames, so resolve the UID-scoped mirror first.
   const peek = (path) => {
-    try { return NovaRegistry?.peekUserValue?.(segment, path); } catch (_) { return undefined; }
+    const segment = account.username || account.uname || account.uid;
+    try { return window.NovaRegistry?.peekUserValue?.(segment, path); } catch (_) { return undefined; }
   };
-  const id = peek('HKNU/shell/wallpaper');
-  const hasCustom = !!peek('HKNU/settings/customWallpaperName');
-  return {
-    id: typeof id === 'string' ? id : STOCK_WALLPAPER_ID,
-    custom: hasCustom ? (OS.settings?.get?.('customWallpaper') || null) : null,
-  };
+  let id;
+  let custom = null;
+  try {
+    id = await window.NovaSettingsShim?.peekLockWallpaperId?.(account.uid);
+    custom = await window.NovaSettingsShim?.peekLockWallpaper?.(account.uid) || null;
+  } catch (error) {
+    console.warn('[LockScreen] Could not load the account lock wallpaper:', error);
+  }
+  if (typeof id !== 'string') id = peek('HKNU/shell/lockWallpaper');
+  return { id: typeof id === 'string' ? id : STOCK_WALLPAPER_ID, custom };
 }
 
-function setLockWallpaper(account) {
+async function setLockWallpaper(account) {
+  const request = ++lockWallpaperRequest;
   const lockScreenEl = document.getElementById('lock-screen');
   const service = window.WallpaperService;
   if (!lockScreenEl || typeof service?.styleFor !== 'function') return;
@@ -147,7 +151,8 @@ function setLockWallpaper(account) {
     layer = createEl('div', { className: 'lock-wallpaper', 'aria-hidden': 'true' });
     lockScreenEl.prepend(layer);
   }
-  const { id, custom } = wallpaperFor(account);
+  const { id, custom } = await wallpaperFor(account);
+  if (request !== lockWallpaperRequest) return;
   Object.assign(layer.style, service.styleFor(id, custom));
 }
 
@@ -337,6 +342,12 @@ async function verifySheetSecret() {
   if (sheetResumable && sheetAccount) {
     // Picker flow on a parked (suspended) session: re-verification resumes it.
     result = await manager.resumeUser(sheetAccount.uid, secret);
+    if (!result?.ok && ['AUTH_REQUIRED', 'NO_SESSION', 'NOT_SUSPENDED'].includes(result?.code)) {
+      // A server-side credential reset can revoke a session that is still
+      // parked in this process. Authenticate afresh instead of requiring a restart.
+      sheetResumable = false;
+      result = await manager.login({ uid: sheetAccount.uid, secret });
+    }
   } else if (sheetAccount && (surface === 'picker' || surface === 'picker-auth')) {
     // Picker login: fresh authentication as this account.
     result = await manager.login({ uid: sheetAccount.uid, secret });
@@ -618,13 +629,20 @@ async function switchUser() {
   const manager = sessionManager();
   if (manager?.suspendForSwitch) {
     try {
-      await manager.suspendForSwitch();
-    } catch (_) {
-      // authFetch never throws, but if anything above failed mid-teardown
-      // the picker is still the right next surface.
+      const result = await manager.suspendForSwitch();
+      if (!result?.ok && !result?.sessionRevoked) {
+        const statusEl = document.getElementById('lock-status');
+        if (statusEl) statusEl.textContent = result?.message || _t('apps.session.switchFailed');
+        return false;
+      }
+    } catch (error) {
+      const statusEl = document.getElementById('lock-status');
+      if (statusEl) statusEl.textContent = error?.message || _t('apps.session.switchFailed');
+      return false;
     }
   }
   await showLoginPicker();
+  return true;
 }
 
 async function showLoginPicker() {
@@ -758,7 +776,11 @@ function buildAccountTile(user, { resumable = false, showUsername = false } = {}
   }
   tile.appendChild(chips);
 
-  tile.addEventListener('click', () => selectAccountForAuth(user, { resumable }));
+  tile.addEventListener('click', () => {
+    selectAccountForAuth(user, { resumable }).catch((error) => {
+      console.error('[LockScreen] Could not open account sign-in:', error);
+    });
+  });
   return tile;
 }
 
@@ -821,7 +843,7 @@ function handlePickerKeydown(e, lockScreenEl) {
  * a passphrase field for passphrase accounts, and a biometric button only
  * when WebAuthn descriptors exist for that uid.
  */
-function selectAccountForAuth(user, { resumable = false } = {}) {
+async function selectAccountForAuth(user, { resumable = false } = {}) {
   sheetAccount = user;
   sheetResumable = resumable;
   surface = 'picker-auth';
@@ -830,7 +852,6 @@ function selectAccountForAuth(user, { resumable = false } = {}) {
   const lockScreenEl = document.getElementById('lock-screen');
   const pickerEl = lockScreenEl?.querySelector('.lock-picker');
   if (pickerEl) pickerEl.style.display = 'none';
-  setLockWallpaper(user);
 
   for (const id of ['lock-avatar', 'lock-username', 'lock-pin-dots', 'lock-status', 'lock-numpad']) {
     const el = document.getElementById(id);
@@ -884,12 +905,12 @@ function selectAccountForAuth(user, { resumable = false } = {}) {
         color: 'var(--accent)', fontSize: '12px', cursor: 'pointer',
       });
       switchBtn.addEventListener('click', async () => {
-        await manager.suspendForSwitch();
-        await showLoginPicker();
+        await switchUser();
       });
       card.appendChild(switchBtn);
     }
   }
+  await setLockWallpaper(user);
 }
 
 // ── First-boot setup (launches the NovaByte Setup .novaapp) ───────────

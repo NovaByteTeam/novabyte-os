@@ -93,10 +93,35 @@ describe("'Settings' app (js/apps/settings)", () => {
     expect(app.id).toBe('com.nbosp.settings');
     expect(app.name).toBe('Settings');
     expect(app.version).toBe('3.0.2');
-    expect(app.icon).toBe('settings');
+    expect(app.icon).toBe('assets/icon.svg');
     expect(app.defaultSize).toEqual([700, 500]);
     expect(app.minSize).toEqual([500, 400]);
     expect(typeof app.init).toBe('function');
+  });
+
+  it('sets the Home default in Settings without showing the launch-time switch prompt', async () => {
+    const homeApps = [
+      { id: 'com.test.saved-home', name: 'Saved launcher' },
+      { id: 'com.test.new-home', name: 'New launcher' },
+    ];
+    const DefaultApps = {
+      CATEGORIES: { home: { name: 'Home app' } },
+      getAppsForCategory: vi.fn((category) => category === 'home' ? homeApps : []),
+      getDefault: vi.fn((category) => category === 'home' ? homeApps[0].id : null),
+      setDefault: vi.fn(() => true),
+    };
+    const showModal = vi.fn();
+    const { content } = await loadSettings({ extra: { DefaultApps, showModal } });
+    sidebarBtn(content, 'Default Apps').click();
+    const homeLabel = [...content.querySelectorAll('*')]
+      .find((element) => element.textContent.trim() === 'Home app');
+    expect(homeLabel).toBeTruthy();
+    homeLabel.parentElement.parentElement.parentElement.querySelector('button').click();
+    content.ownerDocument.querySelectorAll('[role="radio"]')[1].click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(showModal).not.toHaveBeenCalled();
+    expect(DefaultApps.setDefault).toHaveBeenCalledWith('home', 'com.test.new-home');
   });
 
   it('shows the unavailable-system guard when NovaByteSystem is missing', async () => {
@@ -119,12 +144,22 @@ describe("'Settings' app (js/apps/settings)", () => {
     expect(content.querySelector('b').textContent).toBe('com.nbosp.settings');
   });
 
-  it('renders all 12 sidebar sections and navigates between them', async () => {
-    const { content } = await loadSettings();
+  it('renders all 13 sidebar sections and navigates between them', async () => {
+    const icon = 'data:image/svg+xml;base64,PHN2Zy8+';
+    const os = {
+      username: 'nova',
+      lockPin: null,
+      version: '3.0.2',
+      dnd: false,
+      apps: { 'com.nbosp.settings': { icon } },
+    };
+    const { content } = await loadSettings({ os });
     const buttons = [...content.querySelectorAll('.nook-section-btn')];
+    expect(content.querySelector('.nook-sidebar-brand')).toBeTruthy();
+    expect(content.querySelector('.nook-sidebar-brand img')?.getAttribute('src')).toBe(icon);
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
       'Appearance', 'Accessibility', 'Desktop', 'System', 'Date and Region',
-      'Connectivity', 'Storage', 'Notifications', 'Privacy', 'Root Access',
+      'Connectivity', 'VPN', 'Storage', 'Notifications', 'Privacy', 'Root Access',
       'Default Apps', 'About',
     ]);
     // Appearance is the default section and is marked active.
@@ -132,6 +167,7 @@ describe("'Settings' app (js/apps/settings)", () => {
 
     sidebarBtn(content, 'System').click();
     expect(content.querySelector('.nook-content').dataset.currentTab).toBe('system');
+    expect(content.querySelector('.nook-page-header')).toBeTruthy();
     expect(content.querySelector('.nook-content h2').textContent).toBe('System');
     expect(content.querySelector('#system-username-input').value).toBe('nova');
     expect([...content.querySelectorAll('button')].some((b) => b.textContent === 'Boot to Recovery')).toBe(true);
@@ -140,6 +176,58 @@ describe("'Settings' app (js/apps/settings)", () => {
     expect(content.querySelector('.nook-content').dataset.currentTab).toBe('accessibility');
     expect(content.querySelector('.nook-content h2').textContent).toBe('Accessibility');
     expect(content.querySelector('.nook-section-btn.active').getAttribute('aria-label')).toBe('Accessibility');
+  });
+
+  it('connects and disconnects the selected app through Device VPN settings', async () => {
+    let active = false;
+    const vpn = {
+      getStatus: vi.fn(async () => active
+        ? { active: true, providerId: 'com.test.vpn' }
+        : { active: false, providerId: null }),
+      getProviders: vi.fn(async () => [
+        { id: 'com.test.vpn', name: 'Test VPN', granted: true },
+      ]),
+      activate: vi.fn(async (providerId) => {
+        expect(providerId).toBe('com.test.vpn');
+        active = true;
+      }),
+      deactivate: vi.fn(async () => { active = false; }),
+    };
+    const { content } = await loadSettings({ extra: { NovaVPNService: vpn } });
+    sidebarBtn(content, 'VPN').click();
+    await settle();
+
+    expect(content.querySelector('.nook-content').textContent).toContain('VPN is disconnected.');
+    const providerSelect = content.querySelector('select[aria-label="VPN provider app"]');
+    expect(providerSelect.options).toHaveLength(1);
+    const deviceButton = [...content.querySelectorAll('.nook-group button')]
+      .find((button) => button.textContent === 'Connect' && !button.disabled);
+    deviceButton.click();
+    await settle();
+    expect(vpn.activate).toHaveBeenCalledWith('com.test.vpn');
+    expect(content.querySelector('.nook-content').textContent).toContain('Active · Test VPN');
+
+    const disconnect = [...content.querySelectorAll('.nook-group button')]
+      .find((button) => button.textContent === 'Disconnect');
+    disconnect.click();
+    await settle();
+    expect(vpn.deactivate).toHaveBeenCalled();
+    expect(content.querySelector('.nook-content').textContent).toContain('VPN is disconnected.');
+  });
+
+  it('starts the recovery handoff directly after confirmation', async () => {
+    const recovery = { request: vi.fn(() => true) };
+    const showModal = vi.fn().mockResolvedValue('confirm');
+    const { content } = await loadSettings({ extra: { NovaRecovery: recovery, showModal } });
+    sidebarBtn(content, 'System').click();
+
+    const button = [...content.querySelectorAll('button')]
+      .find((candidate) => candidate.textContent === 'Boot to Recovery');
+    button.click();
+    await settle();
+
+    expect(recovery.request).toHaveBeenCalledWith('manual');
+    expect(localStorage.getItem('nova_manual_recovery')).toBeNull();
   });
 
   it('switches the theme and toggles the clock format in Appearance', async () => {
@@ -172,6 +260,24 @@ describe("'Settings' app (js/apps/settings)", () => {
     expect(clockToggle.getAttribute('aria-checked')).toBe('true');
   });
 
+  it('keeps accent swatches from shrinking in narrow Settings windows', async () => {
+    const { content } = await loadSettings();
+    sidebarBtn(content, 'Appearance').click();
+    const swatches = content.querySelector('.nook-accent-swatches');
+    expect(swatches).toBeTruthy();
+    expect(swatches.querySelectorAll('.nook-accent-swatch')).toHaveLength(8);
+  });
+
+  it('renders region names using the UI locale instead of script-dependent autonyms', async () => {
+    const { content } = await loadSettings();
+    sidebarBtn(content, 'Date and Region').click();
+    const regionSelect = content.querySelector('#region-select');
+    const myanmar = regionSelect.querySelector('option[value="my-MM"]');
+    const regionName = new Intl.DisplayNames([navigator.language || 'en'], { type: 'region' }).of('MM');
+    expect(myanmar.textContent).toBe(regionName);
+    expect(myanmar.textContent).not.toMatch(/[□�]/);
+  });
+
   it('applies a preset wallpaper and manages taskbar settings in Desktop', async () => {
     const { content, nbs, notify } = await loadSettings();
     sidebarBtn(content, 'Desktop').click();
@@ -181,7 +287,11 @@ describe("'Settings' app (js/apps/settings)", () => {
     const cards = [...desktop.querySelectorAll('[role="button"][aria-label^="Wallpaper:"]')];
     expect(cards.map((c) => c.getAttribute('aria-label'))).toEqual([
       'Wallpaper: Nova Blue (active)', 'Wallpaper: Nova Teal',
+      'Wallpaper: Nova Blue (Lock screen)', 'Wallpaper: Nova Teal (Lock screen)',
     ]);
+    const lockTealCard = cards.find((card) => card.getAttribute('aria-label') === 'Wallpaper: Nova Teal (Lock screen)');
+    lockTealCard.click();
+    expect(lockTealCard.getAttribute('aria-pressed')).toBe('true');
 
     cards[1].click();
     expect(nbs.sets).toContainEqual(['wallpaperId', 'stock-teal']);
@@ -202,6 +312,54 @@ describe("'Settings' app (js/apps/settings)", () => {
     clockToggle.click();
     expect(nbs.sets).toContainEqual(['showTaskbarClock', false]);
     expect(trayClock.style.display).toBe('none');
+  });
+
+  it('uploads and resets a lock-screen image independently from the desktop wallpaper', async () => {
+    const file = {
+      name: 'account-lock.png',
+      mimeType: 'image/png',
+      content: Uint8Array.from([1, 2, 3]),
+    };
+    const { content, nbs } = await loadSettings({
+      extra: { SystemDialogs: { open: vi.fn(async () => file) } },
+    });
+
+    sidebarBtn(content, 'Desktop').click();
+
+    const lockUpload = content.querySelector('.nook-lock-wallpaper-custom button');
+    expect(lockUpload).toBeTruthy();
+    lockUpload.click();
+    await settle();
+
+    expect(nbs.sets).toContainEqual(['lockCustomWallpaper', 'data:image/png;base64,AQID']);
+    expect(nbs.sets).toContainEqual(['lockCustomWallpaperName', 'account-lock.png']);
+    expect(nbs.sets).toContainEqual(['lockWallpaperId', null]);
+    expect(nbs.sets.some(([key]) => key === 'customWallpaper')).toBe(false);
+    expect(content.querySelector('.nook-lock-wallpaper-custom .nook-row-desc').textContent)
+      .toBe('account-lock.png');
+
+    const resetLock = content.querySelector('.nook-lock-wallpaper-actions button:nth-child(2)');
+    expect(resetLock).toBeTruthy();
+    resetLock.click();
+    expect(nbs.sets).toContainEqual(['lockCustomWallpaper', null]);
+    expect(nbs.sets).toContainEqual(['lockWallpaperId', 'stock-blue']);
+  });
+
+  it('saves desktop icon size through the desktopIconSize setting', async () => {
+    const { content, nbs } = await loadSettings();
+    expect(sidebarBtn(content, 'VPN').querySelector('img').getAttribute('src'))
+      .toBe('/assets/vpn-icon.svg');
+    sidebarBtn(content, 'Accessibility').click();
+
+    const iconSizeGroup = [...content.querySelectorAll('.nook-group')]
+      .find((group) => group.querySelector('.nook-group-title')?.textContent === 'Icon Size');
+    expect(iconSizeGroup).toBeTruthy();
+    const largeRow = [...iconSizeGroup.querySelectorAll('.nook-row')]
+      .find((row) => row.textContent.includes('Large'));
+    largeRow.querySelector('button').click();
+
+    expect(nbs.sets).toContainEqual(['desktopIconSize', 108]);
+    expect(nbs.sets.some(([key]) => key === 'cursorSize')).toBe(false);
   });
 
   it('guards enabling Developer Mode behind the security warning dialog', async () => {
@@ -238,6 +396,7 @@ describe("'Settings' app (js/apps/settings)", () => {
     sidebarBtn(content, 'About').click();
     const about = content.querySelector('.nook-content');
 
+    expect(about.querySelector('.nook-about-body img')?.getAttribute('src')).toBe('/assets/icon.svg');
     expect(about.textContent).toContain('Software Information');
     expect(about.textContent).toContain('NovaByte Version');
     expect(about.textContent).toContain('v3.0.2');
@@ -250,6 +409,10 @@ describe("'Settings' app (js/apps/settings)", () => {
     expect(about.textContent).toContain('Mesa llvmpipe');
     expect(about.textContent).toContain('KVM');
     expect(about.textContent).toContain('Apache 2.0');
+    const aboutBody = about.querySelector('.nook-about-body');
+    expect(aboutBody).toBeTruthy();
+    expect(aboutBody.querySelectorAll(':scope > div')).toHaveLength(4);
+    expect(about.querySelector('.nook-page-header')).toBeTruthy();
 
     // jsdom exposes no navigator.clipboard → the guarded copy path surfaces
     // a "Copy Failed" notification instead of writing the clipboard.

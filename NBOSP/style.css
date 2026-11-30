@@ -213,7 +213,7 @@
     height: 6px;
   }
   ::-webkit-scrollbar-track {
-    background: transparent;
+    background: var(--bg-sunken);
   }
   ::-webkit-scrollbar-thumb {
     background: var(--border-strong);
@@ -441,8 +441,12 @@
   #lock-screen > .lock-wallpaper {
     position: absolute;
     inset: 0;
-    z-index: -1;
+    z-index: 0;
     pointer-events: none;
+  }
+  #lock-screen > :not(.lock-wallpaper) {
+    position: relative;
+    z-index: 1;
   }
   #lock-screen > .lock-wallpaper::after {
     content: '';
@@ -975,6 +979,8 @@
     border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.25));
     border-radius: var(--r-sm, 10px);
     background: var(--bg-elevated, #111722);
+    backdrop-filter: blur(28px) saturate(160%);
+    -webkit-backdrop-filter: blur(28px) saturate(160%);
     color: var(--text-primary, #e6edf3);
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
     font: 13px/1.4 var(--font-ui, sans-serif);
@@ -1510,18 +1516,8 @@
     appearance: none;
     height: 4px;
     border-radius: 2px;
-    background: var(--border-default);
     outline: none;
   }
-  .volume-slider::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: var(--accent);
-    cursor: pointer;
-  }
-
   /* WiFi popup — created dynamically by tray/service.js (only positioning */
   /* stays inline on the element). Same glass treatment as .volume-popup */
   /* (blur + translucent background) so all tray flyouts look consistent. */
@@ -1642,6 +1638,11 @@
     align-items: center;
     justify-content: center;
     animation: modalFadeIn calc(150ms * var(--anim-speed)) ease;
+  }
+  dialog.nova-open-with-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
   }
   .modal-dialog {
     background: var(--bg-elevated);
@@ -1860,6 +1861,37 @@
   }
   input[type="range"]::-webkit-slider-thumb:active {
     transform: scale(1.1);
+  }
+  .volume-popup input.volume-slider {
+    background: linear-gradient(
+      to right,
+      var(--accent) 0%,
+      var(--accent) var(--volume-level, 80%),
+      var(--border-default) var(--volume-level, 80%),
+      var(--border-default) 100%
+    );
+  }
+  .volume-popup input.volume-slider::-webkit-slider-thumb {
+    background: var(--accent);
+  }
+  .volume-popup input.volume-slider::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+    cursor: pointer;
+  }
+  .volume-popup input.volume-slider::-moz-range-track {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border-default);
+  }
+  .volume-popup input.volume-slider::-moz-range-progress {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--accent);
   }
 
   /* Textareas — opt into field-sizing: content where supported so they */

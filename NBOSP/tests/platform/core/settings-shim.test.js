@@ -73,6 +73,7 @@ function freshOS({ legacyStore = {}, workerFail = false } = {}) {
           workerCalls.push([method, ...args]);
           if (workerFail) throw new Error('worker down');
           if (method === 'getAllSettings') return legacyStore;
+          if (method === 'putSetting') legacyStore[args[0]] = args[1];
           return undefined;
         },
       },
@@ -97,6 +98,7 @@ function settingsEvents(bus) {
 beforeEach(() => {
   // Tests must never read or write the real user settings file.
   Shim._internal.setLinuxRuntime(false);
+  Shim._internal.clearLockWallpaperIdCache();
 });
 
 afterEach(() => {
@@ -163,6 +165,68 @@ describe('settings shim (js/platform/core/settings-shim.js)', () => {
     expect(OS.settings.get('customWallpaper')).toBe(dataUrl);
   });
 
+  it('stores custom lock wallpapers under the active user and exposes only that user image to the picker', async () => {
+    const image = 'data:image/png;base64,lock-image';
+    const legacyStore = { '__lockCustomWallpaper:user:u-ada': image };
+    const { OS, workerCalls } = freshOS({ legacyStore });
+    const originalScope = globalThis.NovaUserScope;
+    globalThis.NovaUserScope = {
+      enabled: () => true,
+      uid: () => 'u-ada',
+    };
+
+    try {
+      attachAll(OS);
+      await OS.settings.load();
+      expect(OS.settings.get('lockCustomWallpaper')).toBe(image);
+      expect(await Shim.peekLockWallpaper('u-ada')).toBe(image);
+      expect(await Shim.peekLockWallpaper('u-sam')).toBeNull();
+      expect(await Shim.peekLockWallpaper('../settings')).toBeNull();
+
+      OS.settings.set('lockCustomWallpaper', image);
+      expect(workerCalls.some(([method, key]) =>
+        method === 'putSetting' && key === '__lockCustomWallpaper:user:u-ada')).toBe(true);
+      expect(NovaRegistry.settingsPathFor('lockCustomWallpaper')).toBeNull();
+      expect(NovaRegistry.settingsPathFor('lockCustomWallpaperName')).toBe('HKNU/shell/lockCustomWallpaperName');
+    } finally {
+      if (originalScope === undefined) delete globalThis.NovaUserScope;
+      else globalThis.NovaUserScope = originalScope;
+    }
+  });
+
+  it('scopes custom wallpapers to the active user and hides the old shared value', async () => {
+    const dataUrl = 'data:image/png;base64,' + 'A'.repeat(1000);
+    const legacyStore = {
+      customWallpaper: 'data:image/png;base64,legacy',
+      '__customWallpaper:user:u-ada': dataUrl,
+    };
+    const { OS, workerCalls } = freshOS({ legacyStore });
+    const originalScope = globalThis.NovaUserScope;
+    globalThis.NovaUserScope = {
+      enabled: () => true,
+      uid: () => 'u-ada',
+    };
+
+    try {
+      attachAll(OS);
+      await OS.settings.load();
+      expect(OS.settings.get('customWallpaper')).toBe(dataUrl);
+      expect(OS.settings.set('customWallpaper', 'data:image/png;base64,new')).toBe(true);
+      expect(workerCalls.some(([method, key]) =>
+        method === 'putSetting' && key === '__customWallpaper:user:u-ada')).toBe(true);
+      expect(workerCalls.some(([method, key]) =>
+        method === 'putSetting' && key === '__customWallpaper:legacy')).toBe(true);
+
+      globalThis.NovaUserScope.uid = () => 'u-sam';
+      await OS.settings.load();
+      expect(OS.settings.get('customWallpaper')).not.toBe(dataUrl);
+      expect(OS.settings.get('customWallpaper')).not.toBe('data:image/png;base64,legacy');
+    } finally {
+      if (originalScope === undefined) delete globalThis.NovaUserScope;
+      else globalThis.NovaUserScope = originalScope;
+    }
+  });
+
   it('enforces the wallpaper-change policy before anything is persisted', () => {
     const { OS, bus } = freshOS();
     const Reg = attachAll(OS);
@@ -198,6 +262,50 @@ describe('settings shim (js/platform/core/settings-shim.js)', () => {
   });
 
   describe('load() — hydration & legacy adoption', () => {
+    it('mirrors each user lock wallpaper preset by UID for pre-auth lookup', async () => {
+      const { OS, workerCalls } = freshOS({ legacyStore: {} });
+      const originalScope = globalThis.NovaUserScope;
+      globalThis.NovaUserScope = {
+        enabled: () => true,
+        uid: () => 'u-sam',
+      };
+
+      try {
+        const Reg = attachAll(OS);
+        Reg.mountUserHives('sam');
+        Reg.set('HKNU/shell/lockWallpaper', 'stock-purple', { type: 'REG_SZ' });
+
+        await OS.settings.load();
+
+        expect(workerCalls).toContainEqual([
+          'putSetting',
+          '__lockWallpaperId:user:u-sam',
+          'stock-purple',
+        ]);
+        expect(await Shim.peekLockWallpaperId('u-sam')).toBe('stock-purple');
+        expect(await Shim.peekLockWallpaperId('u-other')).toBeNull();
+
+        OS.settings.set('lockWallpaperId', 'stock-red');
+        expect(await Shim.peekLockWallpaperId('u-sam')).toBe('stock-red');
+      } finally {
+        if (originalScope === undefined) delete globalThis.NovaUserScope;
+        else globalThis.NovaUserScope = originalScope;
+      }
+    });
+
+    it('moves the legacy machine lock wallpaper preset into the first mounted user hive', async () => {
+      const { OS } = freshOS({ legacyStore: {} });
+      const Reg = attachAll(OS);
+      Reg.set('HKNS/shell/lockWallpaper', 'stock-red', { type: 'REG_SZ' });
+      Reg.mountUserHives('ada');
+
+      await OS.settings.load();
+
+      expect(Reg.get('HKNU/shell/lockWallpaper')).toBe('stock-red');
+      expect(Reg.get('HKNS/shell/lockWallpaper')).toBeUndefined();
+      expect(OS.settings.get('lockWallpaperId')).toBe('stock-red');
+    });
+
     it('hydrates the cache from the registry and adopts the legacy store exactly once', async () => {
       const legacy = { theme: 'dracula', clockFormat: '24h', autoLock: '30', customWallpaper: 'data:image/png;base64,xyz' };
       const { OS } = freshOS({ legacyStore: legacy });

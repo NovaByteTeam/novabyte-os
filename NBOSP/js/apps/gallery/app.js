@@ -1,5 +1,5 @@
 registerApp({
-  id: 'com.nbosp.gallery', name: 'Gallery', icon: 'image',
+  id: 'com.nbosp.gallery', name: 'Gallery', icon: window.__novaUnrestrictedPackage?.manifest?.icon || 'assets/icon.svg',
   version: '3.0.2',
   description: 'Image Viewer',
   defaultSize: [840, 580], minSize: [500, 360],
@@ -50,7 +50,7 @@ registerApp({
 
     // ── Lightbox ────────────────────────────────────────────────────────────
     const lb = createEl('div', {
-      style: 'display:none;position:absolute;inset:0;background:var(--bg-base);color:var(--text-primary);z-index:200;align-items:center;justify-content:center;flex-direction:column;',
+      style: 'display:none;position:absolute;inset:0;background:var(--bg-overlay);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:var(--text-primary);z-index:200;align-items:center;justify-content:center;flex-direction:column;',
       role: 'dialog',
       'aria-modal': 'true',
       'aria-label': _t('apps.gallery.viewerAria'),

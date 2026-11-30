@@ -206,9 +206,6 @@ const SystemDialogs = (() => {
   function chevronRight() {
     return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`;
   }
-  function homeIcon() {
-    return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`;
-  }
   function pencilIcon() {
     return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>`;
   }
@@ -316,7 +313,13 @@ const SystemDialogs = (() => {
   }
 
   // Sidebar "Quick access" common folders, Windows order.
-  const QUICK_FOLDERS = ['Desktop', 'Documents', 'Downloads', 'Pictures', 'Music'];
+  const QUICK_FOLDERS = [
+    ['Desktop', 'monitor'],
+    ['Documents', 'file-text'],
+    ['Downloads', 'download'],
+    ['Pictures', 'image'],
+    ['Music', 'music'],
+  ];
 
   // "New folder" / "New file" base names — on-disk artifact names, matching
   // the Windows convention (kept literal, not localised, so tests and callers
@@ -555,12 +558,12 @@ const SystemDialogs = (() => {
       const sideButtons = [];
       const quickEntries = [];
       if (isDirectorySafe(homePath)) {
-        quickEntries.push({ label: _t('apps.sysdialog.home'), target: homePath, icon: homeIcon });
+        quickEntries.push({ label: _t('apps.sysdialog.home'), target: homePath, icon: () => sideIcon('folder-open', 16) });
       }
-      for (const folder of QUICK_FOLDERS) {
+      for (const [folder, iconName] of QUICK_FOLDERS) {
         const target = path.join(quickBase, folder);
         if (isDirectorySafe(target)) {
-          quickEntries.push({ label: folder, target, icon: folderIcon });
+          quickEntries.push({ label: folder, target, icon: () => sideIcon(iconName, 16) });
         }
       }
       for (const entry of quickEntries) {
@@ -944,14 +947,11 @@ const SystemDialogs = (() => {
           // MIME-only accept lists and no-accept save flows.
           const ext = activeType || impliedExtension(opts);
           const name = firstFreeName(cwd, NEW_FILE_BASE, ext);
-          await fs.promises.writeFile(path.join(cwd, name), '');
-          setStatus('');
-          await renderGrid();
-          selectEntry(name, false);
-          // Pre-fill the save-mode filename input so Save can happen
-          // immediately (still editable for a rename-before-save).
           nameInput.value = name;
-          confirmBtn.disabled = !nameInput.value.trim();
+          confirmBtn.disabled = false;
+          setStatus('');
+          // Defer filesystem writes until the caller confirms the save; a
+          // cancelled Save As dialog must not leave an empty file behind.
           requestAnimationFrame(() => { nameInput.focus(); nameInput.select(); });
         } catch (error) {
           reportCreateFailure(_t('apps.sysdialog.createFileFailed', { message: error.message }), error);
@@ -1124,6 +1124,30 @@ const SystemDialogs = (() => {
         const fullPath = path.join(cwd, name);
 
         if (isSave) {
+          try {
+            await fs.promises.lstat(fullPath);
+            if (typeof window.showModal !== 'function') {
+              setStatus(_t('apps.sysdialog.overwriteConfirmationUnavailable'), true);
+              return;
+            }
+            const choice = await window.showModal(
+              _t('apps.sysdialog.fileExistsTitle'),
+              _t('apps.sysdialog.fileExistsBody', { name }),
+              [
+                { label: _t('common.cancel'), value: null },
+                { label: _t('apps.sysdialog.overwrite'), value: 'overwrite', primary: true },
+              ]
+            );
+            if (choice !== 'overwrite') return;
+          } catch (error) {
+            if (error.code !== 'ENOENT') {
+              setStatus(_t('apps.sysdialog.saveFailed'), true);
+              if (typeof Notify !== 'undefined') {
+                Notify.show({ title: _t('apps.sysdialog.saveFailed'), body: error.message, type: 'error' });
+              }
+              return;
+            }
+          }
           persistLastDir(cwd);
           finish({ path: fullPath, name });
         } else if (pathOnly) {

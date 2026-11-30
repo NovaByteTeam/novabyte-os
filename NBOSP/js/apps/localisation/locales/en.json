@@ -545,6 +545,7 @@
       "system": "System",
       "dateAndRegion": "Date and Region",
       "connectivity": "Connectivity",
+      "vpn": "VPN",
       "storage": "Storage",
       "notifications": "Notifications",
       "privacy": "Privacy",
@@ -683,6 +684,22 @@
       "forgot": "Forgot {{name}}.",
       "pairedWith": "Paired and connected to {{name}}.",
       "foundDevices": "Found {{count}} Bluetooth device(s)."
+    },
+    "vpn": {
+      "subtitle": "Manage the device VPN and choose which app provides its WireGuard tunnel.",
+      "statusTitle": "VPN status",
+      "deviceTitle": "Device VPN",
+      "deviceHint": "Choose an app that has registered a VPN provider. Network traffic for that app is routed through its tunnel while connected.",
+      "providerAria": "VPN provider app",
+      "loading": "Checking VPN…",
+      "refresh": "Refresh",
+      "activeFor": "Active · {{name}}",
+      "inactive": "VPN is disconnected.",
+      "connect": "Connect",
+      "disconnect": "Disconnect",
+      "noProviders": "No VPN provider apps are available.",
+      "unavailable": "The native VPN service is unavailable in this OS build.",
+      "error": "VPN error: {{error}}"
     },
     "storage": {
       "usage": "Storage Usage",
@@ -1399,7 +1416,7 @@
         "deletePermanentlyBody": "This cannot be undone.",
         "emptyTrashBody": "All items in Trash will be permanently deleted. This cannot be undone.",
         "deleteItemTitle": "Delete item?",
-        "deleteItemBody": "Delete {{name}}? Folders must be empty before they can be deleted.",
+        "deleteItemBody": "Delete {{name}}? If it is a folder, its contents will also be deleted.",
         "newFileName": "New File Name"
       },
       "notifications": {
@@ -1407,6 +1424,7 @@
         "invalidName": "Invalid name",
         "nameNotAllowed": "That name contains characters that are not allowed.",
         "thatNameInvalid": "That name is not valid.",
+        "writeDisabled": "Writing disabled by policy.",
         "renameDisabled": "Renaming disabled by policy.",
         "renameDisabledShort": "Renaming disabled.",
         "renameFailed": "Rename failed",
@@ -2130,6 +2148,8 @@
     "session": {
       "multiUserOff": "Multi-user mode is off",
       "loginFailed": "Login failed",
+      "switchFailed": "Could not switch accounts",
+      "mountFailed": "Could not safely mount this account",
       "webauthnUnavailable": "WebAuthn is not available in this runtime",
       "noAuthenticatorOptions": "No authenticator options",
       "biometricCancelled": "Biometric unlock cancelled",
@@ -2341,6 +2361,7 @@
       "copyPathBtn": "Copy Path",
       "findBtn": "Find",
       "favBtn": "★ Fav",
+      "favoritesListBtn": "Favorites",
       "permBtn": "Permissions",
       "snapBtn": "Snapshots",
       "auditBtn": "Audit",
@@ -2758,7 +2779,7 @@
       "errorCannotReplaceSystem": "System apps cannot be replaced by package installs.",
       "alreadyInstalledTitle": "App Already Installed",
       "alreadyInstalledBody": "\"{{name}}\" is already installed (v{{current}}). Replace with v{{next}}?",
-      "replaceLabel": "Replace",
+      "updateLabel": "Update",
       "appInstalledTitle": "App Installed",
       "appInstalledBody": "{{app}} v{{version}} installed successfully.",
       "installFailedTitle": "Install Failed",
@@ -2955,7 +2976,8 @@
         "displayNameRequired": "Enter a display name.",
         "usernameInvalid": "Username: 3–32 chars — letters, digits, dots, dashes, underscores.",
         "pinDigits": "PIN must be 4–6 digits.",
-        "passphraseTooShort": "Passphrase must be 8+ characters (or empty)."
+        "passphraseTooShort": "Passphrase must be 8+ characters (or empty).",
+        "quotaRange": "Storage quota must be between 1 GB and 32 GB."
       },
       "creating": "Creating…",
       "createAccount": "Create account",
@@ -2969,7 +2991,13 @@
       "updateFailed": "Update failed (last-admin guard?)",
       "resetFailed": "Reset failed",
       "temporaryPinTitle": "Temporary PIN — {{name}}",
-      "temporaryPinBody": "Valid for 15 minutes. The account must choose a new PIN at its next sign-in. Both ends are logged to the audit feed.",
+      "temporaryPinBody": "Valid for 15 minutes. Select this account on the lock screen and enter this code on its PIN keypad. You will then choose a new PIN.",
+      "temporaryPinInstructions": "This code is shown only once and expires in 15 minutes. At the lock screen, select your account and enter it on the PIN keypad. You will then choose a new PIN.",
+      "copyTemporaryPin": "Copy temporary PIN",
+      "temporaryPinCopied": "Temporary PIN copied.",
+      "temporaryPinCopyFailed": "Clipboard unavailable. Select and copy the PIN manually.",
+      "continueToSignIn": "Continue to sign in",
+      "signInUnavailable": "The sign-in screen is unavailable. Keep this PIN and try again.",
       "done": "Done",
       "deleteTitle": "Delete — {{name}}",
       "delete": {
@@ -3023,10 +3051,11 @@
       "retry": "Retry",
       "confirmPin": "Confirm PIN",
       "pinMismatch": "The PINs do not match.",
+      "resetPinSelfOnly": "You can reset only your own PIN.",
       "resetPinSelfWarning": "Reset the PIN for {{name}}?",
       "resetPinSelfWarningBody": "Resetting your own PIN signs you out of this account everywhere — every session is revoked. You will sign back in with the temporary PIN shown next and then choose a new one.",
       "resetPinSelfWarningConfirm": "Reset and sign out",
-      "resetPinSelfWarningDone": "Your PIN was reset. Sign back in with this temporary PIN — you will be asked to choose a new one."
+      "resetPinSelfWarningDone": "This code is shown only once and expires in 15 minutes. At the lock screen, select your account and enter it on the PIN keypad. You will then choose a new PIN."
     },
     "events": {
       "gate": {
@@ -3289,6 +3318,10 @@
       "pinned": "Pinned",
       "mounts": "Mounted",
       "saveFailed": "Could not save the file",
+      "fileExistsTitle": "File already exists",
+      "fileExistsBody": "{{name}} already exists. Replace it?",
+      "overwrite": "Replace",
+      "overwriteConfirmationUnavailable": "Cannot replace an existing file without confirmation.",
       "unavailable": "System file dialog is unavailable",
       "home": "Home",
       "breadcrumbsAria": "Location",

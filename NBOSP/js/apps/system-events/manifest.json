@@ -1,6 +1,7 @@
 {
   "id": "com.nbosp.service.system-events",
   "name": "System Events Service",
+  "icon": "assets/icon.svg",
   "author": "DirazCoder",
   "description": "Dispatches and coordinates system-wide lifecycle and application events.",
   "version": "3.0.2",

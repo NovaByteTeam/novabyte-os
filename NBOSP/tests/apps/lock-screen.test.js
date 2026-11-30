@@ -72,7 +72,7 @@ describe('LockScreenService multi-user picker (js/apps/lock-screen v2)', () => {
     { uid: 'u-sam-002', displayName: 'Sam', username: 'sam', role: 'standard', roleLabel: 'Standard', status: 'active', locked: false, pinLength: 4, hasPassphrase: false, hasBiometric: false, mustChangePin: false },
   ];
 
-  async function loadMultiUser({ loginResult = { ok: false, code: 'BAD_CREDENTIAL', message: 'Incorrect PIN' }, changePinResult = null, webauthnResult = null, status = 'loggedout', extraStubs = {} } = {}) {
+  async function loadMultiUser({ loginResult = { ok: false, code: 'BAD_CREDENTIAL', message: 'Incorrect PIN' }, changePinResult = null, webauthnResult = null, status = 'loggedout', accountList = ACCOUNTS, extraStubs = {} } = {}) {
     const loginCalls = [];
     const changePinCalls = [];
     const webauthnCalls = [];
@@ -87,7 +87,7 @@ describe('LockScreenService multi-user picker (js/apps/lock-screen v2)', () => {
       isActive: () => false,
       isAdmin: () => false,
       suspendedUsers: () => [],
-      listAccounts: async () => ({ ok: true, users: ACCOUNTS, policies: { guestAccess: true, showUsernames: true } }),
+      listAccounts: async () => ({ ok: true, users: accountList, policies: { guestAccess: true, showUsernames: true } }),
       login: async (args) => { loginCalls.push(args); return loginResult; },
       unlock: async (secret) => ({ ok: false, code: 'BAD_CREDENTIAL', message: 'Incorrect PIN' }),
       resumeUser: async () => ({ ok: false }),
@@ -323,13 +323,17 @@ describe('LockScreenService multi-user picker (js/apps/lock-screen v2)', () => {
   });
 
   it('shows stock blue on the picker and only switches to an account\'s wallpaper on its PIN screen', async () => {
-    // keyed by uid, like the registry's user:<uid>:HKNU documents (the usernames differ)
-    const stored = { 'u-ada-001': { id: 'stock-red' }, 'u-sam-002': { id: 'stock-green' } };
+    // User hives are mounted by username, while wallpaper blobs use the account UID.
+    const stored = { ada: { lockId: 'stock-red' }, sam: { lockId: 'stock-green' } };
+    const peekedSegments = [];
     const { window, document } = await loadMultiUser({
       extraStubs: {
         // the machine's desktop is still wearing whoever logged off last
         WallpaperService: { styleFor: (id) => ({ backgroundImage: `url("${id}.png")` }) },
-        NovaRegistry: { peekUserValue: (segment, path) => (path === 'HKNU/shell/wallpaper' ? stored[segment]?.id : undefined) },
+        NovaRegistry: { peekUserValue: (segment, path) => {
+          peekedSegments.push(segment);
+          return path === 'HKNU/shell/lockWallpaper' ? stored[segment]?.lockId : undefined;
+        } },
       },
     });
     const layerImage = () => document.querySelector('#lock-screen > .lock-wallpaper').style.backgroundImage;
@@ -351,6 +355,88 @@ describe('LockScreenService multi-user picker (js/apps/lock-screen v2)', () => {
     [...document.querySelectorAll('.lp-tile')][1].click(); // Sam
     await settle();
     expect(layerImage()).toBe('url("stock-green.png")');
+    expect(peekedSegments).toContain('ada');
+    expect(peekedSegments).toContain('sam');
+  });
+
+  it('uses the UID-scoped preset when the picker redacts account usernames', async () => {
+    const accountList = ACCOUNTS.map(({ username, ...account }) => account);
+    const { window, document } = await loadMultiUser({
+      accountList,
+      extraStubs: {
+        WallpaperService: { styleFor: (id) => ({ backgroundImage: `url("${id}.png")` }) },
+        NovaRegistry: { peekUserValue: () => undefined },
+        NovaSettingsShim: {
+          peekLockWallpaperId: async (uid) => uid === 'u-sam-002' ? 'stock-purple' : null,
+        },
+      },
+    });
+
+    await window.LockScreenService.showLoginPicker();
+    await settle();
+    [...document.querySelectorAll('.lp-tile')][1].click(); // Sam, username redacted
+    await settle();
+
+    expect(document.getElementById('lock-username').textContent).toBe('Sam');
+    expect(document.querySelector('#lock-screen > .lock-wallpaper').style.backgroundImage)
+      .toBe('url("stock-purple.png")');
+  });
+
+  it('uses the selected account custom image and returns to stock blue on the picker', async () => {
+    const { window, document } = await loadMultiUser({
+      extraStubs: {
+        WallpaperService: {
+          styleFor: (id, custom) => ({
+            backgroundImage: custom ? `url("${custom}")` : `url("${id}.png")`,
+          }),
+        },
+        NovaRegistry: { peekUserValue: () => 'stock-blue' },
+        NovaSettingsShim: { peekLockWallpaper: async (uid) => uid === 'u-ada-001' ? 'data:image/png;base64,ada' : null },
+      },
+    });
+
+    await window.LockScreenService.showLoginPicker();
+    await settle();
+    [...document.querySelectorAll('.lp-tile')][0].click();
+    await settle();
+    expect(document.querySelector('#lock-screen > .lock-wallpaper').style.backgroundImage)
+      .toBe('url("data:image/png;base64,ada")');
+
+    document.getElementById('lock-picker-back').click();
+    await settle();
+    expect(document.querySelector('#lock-screen > .lock-wallpaper').style.backgroundImage)
+      .toBe('url("stock-blue.png")');
+  });
+
+  it('does not let a late account wallpaper read overwrite the picker wallpaper', async () => {
+    let resolveAdaWallpaper;
+    const adaWallpaper = new Promise((resolve) => { resolveAdaWallpaper = resolve; });
+    const { window, document } = await loadMultiUser({
+      extraStubs: {
+        WallpaperService: {
+          styleFor: (id, custom) => ({
+            backgroundImage: custom ? `url("${custom}")` : `url("${id}.png")`,
+          }),
+        },
+        NovaRegistry: { peekUserValue: () => 'stock-red' },
+        NovaSettingsShim: { peekLockWallpaper: (uid) => uid === 'u-ada-001' ? adaWallpaper : Promise.resolve(null) },
+      },
+    });
+
+    await window.LockScreenService.showLoginPicker();
+    await settle();
+    [...document.querySelectorAll('.lp-tile')][0].click();
+    await settle();
+    document.getElementById('lock-picker-back').click();
+    await settle();
+
+    expect(document.querySelector('#lock-screen > .lock-wallpaper').style.backgroundImage)
+      .toBe('url("stock-blue.png")');
+
+    resolveAdaWallpaper('data:image/png;base64,ada');
+    await settle();
+    expect(document.querySelector('#lock-screen > .lock-wallpaper').style.backgroundImage)
+      .toBe('url("stock-blue.png")');
   });
 
   it('falls back to stock blue for an account whose hive has no wallpaper yet', async () => {

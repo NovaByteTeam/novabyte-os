@@ -105,7 +105,7 @@
   registerApp({
     id: APP_ID,
     name: 'Install NovaByte',
-    icon: 'hard-drive',
+    icon: window.__novaUnrestrictedPackage?.manifest?.icon || 'assets/icon.svg',
     version: '3.0.2',
     description: 'Install NovaByte OS to a selected disk.',
     defaultSize: [680, 520],

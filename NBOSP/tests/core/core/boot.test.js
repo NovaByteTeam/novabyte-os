@@ -10,6 +10,84 @@ describe('Boot (js/core/core/boot.js)', () => {
     vi.clearAllMocks();
   });
 
+  it('consumes a one-session Home choice without changing the saved default', async () => {
+    if (!window.Boot) return;
+    const root = document.createElement('div');
+    root.id = 'launcher-root';
+    document.body.appendChild(root);
+
+    const os = window.OS;
+    const defaults = window.DefaultApps;
+    const sandbox = window.AppSandbox;
+    const bootState = window.BootState;
+    if (!os || !defaults || !sandbox || !bootState) {
+      throw new Error('Boot Home test dependencies are unavailable');
+    }
+
+    const homeApp = { id: 'com.test.one-session-home', permissions: [] };
+    const savedId = 'com.test.saved-home';
+    const savedApp = { id: savedId, permissions: [] };
+    const original = {
+      apps: os.apps,
+      eventsOn: os.events.on,
+      getDefault: defaults.getDefault,
+      getAppsForCategory: defaults.getAppsForCategory,
+      setDefault: defaults.setDefault,
+      launchHome: sandbox.launchHome,
+      homeLaunchPending: bootState.homeLaunchPending,
+      clearHomeLaunchPending: bootState.clearHomeLaunchPending,
+      setHomeLaunchPending: bootState.setHomeLaunchPending,
+      sessionManager: window.SessionManager,
+      activeHome: window.__NOVA_ACTIVE_HOME_APP_ID__,
+    };
+
+    os.apps = { ...os.apps, [homeApp.id]: homeApp, [savedId]: savedApp };
+    os.events.on = vi.fn();
+    defaults.getDefault = vi.fn(() => savedId);
+    defaults.getAppsForCategory = vi.fn(() => [homeApp, savedApp]);
+    defaults.setDefault = vi.fn(() => true);
+    sandbox.launchHome = vi.fn(async () => ({ id: homeApp.id }));
+    bootState.homeLaunchPending = vi.fn(() => null);
+    bootState.clearHomeLaunchPending = vi.fn();
+    bootState.setHomeLaunchPending = vi.fn();
+    window.SessionManager = { state: () => ({ uid: 'user-a' }) };
+    sessionStorage.setItem('novabyte:home-launch-override:v1', JSON.stringify({
+      uid: 'user-a',
+      appId: homeApp.id,
+    }));
+
+    try {
+      await window.Boot.startConfiguredHomeApp();
+      expect(sandbox.launchHome).toHaveBeenCalledWith(homeApp, root);
+      expect(sessionStorage.getItem('novabyte:home-launch-override:v1')).toBeNull();
+      expect(defaults.setDefault).not.toHaveBeenCalled();
+      expect(defaults.getDefault).toHaveBeenCalledWith('home');
+
+      sessionStorage.setItem('novabyte:home-launch-override:v1', JSON.stringify({
+        uid: 'user-b',
+        appId: homeApp.id,
+      }));
+      await window.Boot.startConfiguredHomeApp();
+      expect(sandbox.launchHome).toHaveBeenLastCalledWith(savedApp, root);
+      expect(sessionStorage.getItem('novabyte:home-launch-override:v1')).toBeNull();
+    } finally {
+      os.apps = original.apps;
+      os.events.on = original.eventsOn;
+      defaults.getDefault = original.getDefault;
+      defaults.getAppsForCategory = original.getAppsForCategory;
+      defaults.setDefault = original.setDefault;
+      sandbox.launchHome = original.launchHome;
+      bootState.homeLaunchPending = original.homeLaunchPending;
+      bootState.clearHomeLaunchPending = original.clearHomeLaunchPending;
+      bootState.setHomeLaunchPending = original.setHomeLaunchPending;
+      if (original.sessionManager === undefined) delete window.SessionManager;
+      else window.SessionManager = original.sessionManager;
+      if (original.activeHome === undefined) delete window.__NOVA_ACTIVE_HOME_APP_ID__;
+      else window.__NOVA_ACTIVE_HOME_APP_ID__ = original.activeHome;
+      root.remove();
+    }
+  });
+
   it('caches DOM references and populates Boot._dom', () => {
     if (!window.Boot) {
       expect(true).toBe(true);
@@ -117,16 +195,81 @@ describe('Boot (js/core/core/boot.js)', () => {
     expect(rootClasses.add).toHaveBeenCalledWith('no-glass');
   });
 
-  it('syncVersion sets localStorage and vPill text', () => {
+  it('syncVersion uses a NovaReg OS version override and updates the version pill', () => {
     if (!window.Boot) { expect(true).toBe(true); return; }
     const vPill = { textContent: '' };
+    const originalVersion = globalThis.OS.version;
+    const originalSettings = globalThis.OS.settings;
+    const originalDom = window.Boot._dom;
+    const originalVersionListenerWired = window.Boot._versionListenerWired;
+    const originalCodeVersion = window.Boot._codeVersion;
     window.Boot._dom = { vPill };
     globalThis.OS.version = '3.0.2';
     globalThis.OS.settings = { set: vi.fn() };
-    const sGet = vi.fn(() => null);
-    window.Boot.syncVersion(sGet);
-    expect(vPill.textContent).toBe('VERSION 3.0.2');
-    expect(localStorage.getItem('novabyte_os_version')).toBe('3.0.2');
+    window.Boot._codeVersion = '3.0.2';
+    try {
+      window.Boot.syncVersion(() => '3.1.0-custom');
+      expect(globalThis.OS.version).toBe('3.1.0-custom');
+      expect(vPill.textContent).toBe('VERSION 3.1.0-custom');
+      expect(localStorage.getItem('novabyte_os_version')).toBe('3.1.0-custom');
+    } finally {
+      globalThis.OS.version = originalVersion;
+      globalThis.OS.settings = originalSettings;
+      window.Boot._dom = originalDom;
+      window.Boot._versionListenerWired = originalVersionListenerWired;
+      if (originalCodeVersion === undefined) delete window.Boot._codeVersion;
+      else window.Boot._codeVersion = originalCodeVersion;
+    }
+  });
+
+  it('syncVersion applies NovaReg version edits and resets to the build version when removed', () => {
+    if (!window.Boot) { expect(true).toBe(true); return; }
+    const originalOS = globalThis.OS;
+    const originalDom = window.Boot._dom;
+    const originalVersionListenerWired = window.Boot._versionListenerWired;
+    const originalCodeVersion = window.Boot._codeVersion;
+    const originalSettings = globalThis.OS.settings;
+    const originalEvents = globalThis.OS.events;
+    const versionLabel = document.createElement('span');
+    versionLabel.dataset.osVersion = '';
+    versionLabel.dataset.osVersionPrefix = 'v';
+    document.body.appendChild(versionLabel);
+    const listeners = {};
+    const vPill = { textContent: '' };
+    globalThis.OS.version = '3.0.2';
+    globalThis.OS.settings = { set: vi.fn() };
+    globalThis.OS.events = {
+      on: vi.fn((name, callback) => { listeners[name] = callback; }),
+      emit: vi.fn(),
+    };
+    window.Boot._dom = { vPill };
+    window.Boot._versionListenerWired = false;
+    window.Boot._codeVersion = '3.0.2';
+
+    try {
+      window.Boot.syncVersion(() => '3.0.2');
+      listeners['nova:reg:changed']({
+        path: 'HKNS/system/osVersion',
+        type: 'REG_SZ',
+        value: '4.1.0-custom',
+      });
+      expect(globalThis.OS.version).toBe('4.1.0-custom');
+      expect(vPill.textContent).toBe('VERSION 4.1.0-custom');
+      expect(versionLabel.textContent).toBe('v4.1.0-custom');
+
+      listeners['nova:reg:changed']({ path: 'HKNS/system/osVersion', type: null, value: null });
+      expect(globalThis.OS.version).toBe('3.0.2');
+      expect(vPill.textContent).toBe('VERSION 3.0.2');
+    } finally {
+      versionLabel.remove();
+      globalThis.OS = originalOS;
+      globalThis.OS.settings = originalSettings;
+      globalThis.OS.events = originalEvents;
+      window.Boot._dom = originalDom;
+      window.Boot._versionListenerWired = originalVersionListenerWired;
+      if (originalCodeVersion === undefined) delete window.Boot._codeVersion;
+      else window.Boot._codeVersion = originalCodeVersion;
+    }
   });
 
   it('configureTaskbar does not throw when taskbar is missing', () => {
