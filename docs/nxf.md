@@ -108,19 +108,10 @@ identities through the app sandbox, so unit-specific permission restrictions
 are not enforced here; the existing NXF limitation below still applies.
 
 IDs beginning `os.` are reserved for libraries shipped with the OS. The OS
-catalog supplies the current package for the requested API major;
-system packages must verify against the NovaByte System signing key. This
-build ships `os.app-management` API 1, a system-only shared `.novaapp`
-uninstall workflow used by App Manager, Store, and Launcher. It delegates
-package removal to the OS app registry, which continues to reject system-app
-removal, then performs shared data, permission, shortcut, and shell-state
-cleanup. `os.version` API 1 is system-only and provides the shared semantic
-version comparison and release-note/track helpers used by Store and Store
-Update Service. The system service loader resolves and exposes its declared
-libraries only while evaluating that service's scripts. `os.media` API 1 is
-system-only and centralizes the paged MediaStore query and filesystem-record
-hydration shared by Gallery and Music; app-specific filtering and sorting stay
-in each app. System apps cannot use third-party libraries.
+catalog supplies the current package for the requested API major, and system
+libraries must verify against the NovaByte System signing key. A library may
+set `systemOnly: true` to make it unavailable to third-party apps. System apps
+cannot use third-party libraries.
 Third-party IDs cannot use the `os.` prefix; their requests pin both the
 trusted signer name and the SHA-256 of the complete `.novalib` bytes. A
 package may carry a library package in its files for offline installation.
@@ -128,11 +119,8 @@ Libraries may also pin dependencies the same way; the installer resolves and
 verifies the complete chain before installing, rejects missing/mismatched/
 circular chains, and caps resolution at 8 levels and 32 libraries.
 
-Verified library packages are stored once per hash in the shared package
-store. Installed apps and dependent libraries hold references; unused
-third-party copies are collected when those references are removed. A missing
-package, bad signature/signer/hash, invalid kind, unsupported API, or
-unresolvable dependency fails closed with a library-specific error.
+Missing packages, invalid signatures or hashes, unsupported APIs, and
+unresolvable dependencies are refused.
 
 `build-apps.mjs --libraries-only` builds any supplied `js/libraries/*` source
 directories into OS-signed `.novalib` files and writes the OS catalog. As with
