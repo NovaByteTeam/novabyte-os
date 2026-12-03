@@ -15,6 +15,7 @@ documented against the implementation.
 | [`permissions.md`](permissions.md) | App developers | All 53 permissions: what each unlocks, how to request it, a working example, what the user sees, what happens on denial, limits, overlap guidance, legacy `vfs:*` aliases |
 | [`api-reference.md`](api-reference.md) | App developers | Every guest-reachable `nova:*` IPC channel, the complete `window.nova` (v1) and `window.novaOS` (v2) facades, pushed events, rate limits & quotas, error codes, legacy compatibility |
 | [`examples.md`](examples.md) | App developers | Working examples, from the verified hello world through storage, files, notifications, networking, alarms, background execution, push, app-to-app IPC, share targets, secrets, registry, default apps, and the dev workflow |
+| [`nxf.md`](nxf.md) | App developers | NXF units: splitting an app into window, background and push units that each get only the permissions they need, how older apps are treated, and what is not wired up yet |
 
 ## Where to start
 

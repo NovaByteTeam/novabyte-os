@@ -716,6 +716,29 @@ const AppPermissionManager = (() => {
     return grant.granted === true;
   }
 
+  function canonicalPermission(permission) {
+    return Object.prototype.hasOwnProperty.call(LEGACY_PERMISSION_ALIASES, permission)
+      ? LEGACY_PERMISSION_ALIASES[permission]
+      : permission;
+  }
+
+  /**
+   * isGranted for code running as one unit of an NXF app. The unit has to
+   * list the permission in its own `can`, and the app has to hold the grant
+   * as well, so a unit never gets more than the user gave the app. Without a
+   * unit name this is plain isGranted, which is what every existing caller
+   * gets. A unit name that can't be resolved is denied.
+   */
+  function isGrantedForUnit(permission, appId, unitName) {
+    if (!unitName) return isGranted(permission, appId);
+    const nxf = typeof NXF !== 'undefined' ? NXF : null;
+    const record = typeof AppRegistry !== 'undefined' ? AppRegistry.getApp?.(appId) : null;
+    if (!nxf || !record) return false;
+    const manifest = record.manifest || record;
+    if (!nxf.unitAllows(manifest, unitName, permission, canonicalPermission)) return false;
+    return isGranted(permission, appId);
+  }
+
   /** True while an admin-role account session is active (multi-user). */
   function isAdminSessionActive() {
     if (typeof NovaUserScope === 'undefined' || !NovaUserScope?.enabled?.()) return true;
@@ -1382,6 +1405,7 @@ const AppPermissionManager = (() => {
     initialize,
     reloadForUser,
     isGranted,
+    isGrantedForUnit,
     isDenied,
     isRateLimited,
     resetPermission,

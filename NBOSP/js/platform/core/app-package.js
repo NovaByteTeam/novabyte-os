@@ -57,6 +57,17 @@ const AppPackage = (() => {
     return _nodeCrypto;
   }
 
+  // nxf.js is a global in the browser; under Node (tests, tooling) it is
+  // required instead. Missing is fine: the app then installs as a plain one.
+  let _nxf = null;
+  function _getNxf() {
+    if (_nxf) return _nxf;
+    if (typeof NXF !== 'undefined') return (_nxf = NXF);
+    try { _nxf = require('./nxf.js'); }
+    catch (_) { _nxf = null; }
+    return _nxf;
+  }
+
   // ─── Supported methods ──────────────────────────────────────────────────────
 
   // `algo` is the SIGN/VERIFY-time algorithm identifier (what sign()/
@@ -631,6 +642,11 @@ const AppPackage = (() => {
     }
 
     const validation = validateManifest(pkg.manifest);
+    const unitFileErrors = _getNxf()?.validatePackageFiles(pkg.manifest, pkg.files) || [];
+    if (unitFileErrors.length > 0) {
+      validation.errors.push(...unitFileErrors);
+      validation.valid = false;
+    }
     if (!validation.valid) {
       const msg = `Invalid manifest: ${validation.errors.join(', ')}`;
       if (typeof EventLog !== 'undefined') {
@@ -1119,6 +1135,12 @@ const AppPackage = (() => {
     if (manifest.maxSize &&
         (!Array.isArray(manifest.maxSize) || manifest.maxSize.length !== 2))
       errors.push('maxSize must be [width, height]');
+    const nxf = _getNxf();
+    if (nxf) {
+      const unitCheck = nxf.validateManifest(manifest);
+      errors.push(...unitCheck.errors);
+      warnings.push(...unitCheck.warnings);
+    }
     return { valid: errors.length === 0, errors, warnings };
   }
 
