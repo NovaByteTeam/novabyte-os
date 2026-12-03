@@ -2,7 +2,7 @@
 // browse/category/search rendering, install/uninstall/update flows persisted
 // to localStorage, app details with permissions/release track, and update
 // settings with/without StoreUpdateService.
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { resetTestStorage } from '../setup.js';
 import { loadWindowApp, initApp, settle } from '../helpers/app-harness.js';
 import * as versionLibrary from '../../js/libraries/os.version/version.js';
@@ -94,12 +94,31 @@ function makeNotify() {
   return { calls, show: (n) => calls.push(n) };
 }
 
+function makeAppPackageStub() {
+  return {
+    validatePackageFiles: (manifest, files) => (
+      typeof manifest?.entry === 'string' && typeof files?.[manifest.entry] === 'string'
+        ? []
+        : ['Package entry is missing from files']
+    ),
+    scanPackageContent: async (pkg) => {
+      for (const [path, content] of Object.entries(pkg.files ?? {})) {
+        const verdict = await globalThis.Scanner.scanBase64(path, content);
+        if (!verdict.safe) throw new Error(`Unsafe package file: ${path}`);
+      }
+    },
+  };
+}
+
 async function loadStore(opts = {}) {
   const notify = makeNotify();
   const loaded = await loadWindowApp('store', {
     stubs: {
       fetch: makeFetch(opts),
-      extra: { Notify: notify },
+      extra: {
+        Notify: notify,
+        AppPackage: makeAppPackageStub(),
+      },
     },
   });
   const content = initStore(loaded);
@@ -222,7 +241,10 @@ describe("'Store' app (js/apps/store)", () => {
       manifest: { id: 'com.example.notes' }, files: {}, system: false,
     }];
     const loaded = await loadWindowApp('store', {
-      stubs: { fetch: makeFetch(), extra: { Notify: makeNotify() } },
+      stubs: {
+        fetch: makeFetch(),
+        extra: { Notify: makeNotify(), AppPackage: makeAppPackageStub() },
+      },
     });
     const uninstallApp = vi.fn(async appId => {
       const current = JSON.parse(loaded.window.localStorage.getItem(APPS_KEY) || '[]');
@@ -250,7 +272,10 @@ describe("'Store' app (js/apps/store)", () => {
       manifest: { id: 'com.example.notes' }, files: {}, system: false,
     }];
     const loaded = await loadWindowApp('store', {
-      stubs: { fetch: makeFetch(), extra: { Notify: makeNotify() } },
+      stubs: {
+        fetch: makeFetch(),
+        extra: { Notify: makeNotify(), AppPackage: makeAppPackageStub() },
+      },
     });
     loaded.window.localStorage.setItem(APPS_KEY, JSON.stringify(seeded));
     const content = initStore(loaded);

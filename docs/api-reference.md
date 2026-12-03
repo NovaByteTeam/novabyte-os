@@ -114,7 +114,7 @@ if (!info.permissions.includes('net:external')) { /* degrade */ }
 
 Interactive channels (10-min timeout): `nova:context-menu:show`, `nova:download`, `nova:share`, `nova:files:open`, `nova:files:save`, `nova:dialog:open`, `nova:dialog:save`, `nova:sysdialog:open`, `nova:sysdialog:save`, `nova:open-with`, `nova:clock:alarm:dialog` (host-only, listed for completeness) .
 
-A timeout rejects with `TypeError('IPC request timed out: <type>')` — not an error envelope. Note the WebSocket caveat: `nova:net:websocket` is only ever resolved from the socket's `onopen`; a connection that never opens has **no host reject path** and surfaces as this generic timeout .
+A generic IPC timeout rejects with `TypeError('IPC request timed out: <type>')` — not an error envelope. `nova:net:websocket` has its own host-side open timer and returns a `TIMEOUT` error envelope if the socket does not open within **10 s**.
 
 ### 2.5 Payload budget (256 KB IPC cap)
 
@@ -257,9 +257,9 @@ Scoped media reads, watch, rename/move/mkdir/etc. are v2/raw only (§4.3, §4.4,
 | Method | Channel | Behavior / returns | Limits / errors |
 |---|---|---|---|
 | `nova.openUrl(url)` | `nova:open-url` | Open a credential-free HTTP(S) URL in the OS default browser; resolves `{success, windowId}` | No permission (consent = browser window); `INVALID_ARGS` for non-http(s) or credentialed URLs; `UNAVAILABLE` (§5) |
-| `nova.websocket(url, protocols)` | `nova:net:websocket` (+ `nova:net:ws:send`/`:close`) | Open a host-owned socket; resolves a handle `{wsId, readyState, onMessage(cb), onError(cb), onClose(cb), send(data), close(code, reason)}` | `net:websocket` (+ `net:internal` for private/first-party hosts); ws/wss only, no embedded credentials; **open failures surface as the generic 60 s IPC timeout** ; no socket-count/frame-size/rate caps |
+| `nova.websocket(url, protocols)` | `nova:net:websocket` (+ `nova:net:ws:send`/`:close`) | Open a host-owned socket; resolves a handle `{wsId, readyState, onMessage(cb), onError(cb), onClose(cb), send(data), close(code, reason)}` | `net:websocket` (+ `net:internal` for private/first-party hosts); ws/wss only, no embedded credentials; 4 sockets/app, 1 MiB frames, 30 sends/s/app, 10 s open timeout. Incoming frame checks occur after Chromium delivers the frame. |
 | `nova.vpn.registerProvider(config)` / `removeProvider` / `getStatus` | `nova:vpn:register` / `nova:vpn:remove` / `nova:vpn:status` | Register or remove this app's restricted WireGuard profile; status is `{registered, active}`. Activation is performed by the user in Settings → VPN. | `vpn:provider`; config ≤16 KiB; only one active provider; IPv4 app-proxy traffic |
-| `fetch` / `XMLHttpRequest` / `WebSocket` / `navigator.sendBeacon` | `nova:net:fetch` / `nova:net:websocket` | Globally replaced (`Object.defineProperty`, non-configurable — `delete window.fetch` cannot un-shadow, ). Requests to the app's **own** `/api/apps/serve/<sandboxId>/` prefix bypass the bridge and use native fetch (WASM/Emscripten support, ) | Any-of `net:internal`/`net:external` (per destination); request body ≤ 16 MiB (XHR: `RangeError('XHR request body exceeds the N MiB limit')`); sync XHR rejected; response has **no size cap** (§5) |
+| `fetch` / `XMLHttpRequest` / `WebSocket` / `navigator.sendBeacon` | `nova:net:fetch` / `nova:net:websocket` | Globally replaced (`Object.defineProperty`, non-configurable — `delete window.fetch` cannot un-shadow, ). Requests to the app's **own** `/api/apps/serve/<sandboxId>/` prefix bypass the bridge and use native fetch (WASM/Emscripten support, ) | Any-of `net:internal`/`net:external` (per destination); fetch timeout 15 s; response body ≤8 MiB; request body uses `httpBodyBytes` (16 MiB default); sync XHR rejected |
 
 XHR specifics: methods limited to `GET POST PUT PATCH DELETE HEAD OPTIONS`; header CRLF stripped; `responseXML` always null; multipart FormData hand-built with escaped names . `sendBeacon` resolves `true` synchronously regardless of outcome (native contract, ). The native `WebSocket` constructor is replaced so a zero-permission app cannot open raw sockets .
 
@@ -612,14 +612,14 @@ Both styles only ever hand the app what the user actively chose — that is the 
 
 | Method | Channel | Returns | Errors / limits |
 |---|---|---|---|
-| `share.onInbound(cb)` | — (local; pushes `nova:share:inbound`) | `off`; callback receives `{title, text, url, sourceAppId, firedAt, queued?}` | rejects TypeError; requires `system:share-target` grant + manifest `shareTarget` to actually receive (host re-checks on delivery) |
+| `share.onInbound(cb)` | — (local; pushes `nova:share:inbound`) | `off`; callback receives `{title, text, url, file?, sourceAppId, firedAt, queued?}`; `file` is `{id, name, mimeType, size}` | rejects TypeError; requires `system:share-target` grant + manifest `shareTarget` to actually receive (host re-checks on delivery) |
 | `alarms.create(options)` | `nova:alarms:create` | `{success, replaced, alarm:{name, when, periodMinutes, scheduledTime}}` | `system:schedule`; name 1–64 chars `^[\w.:\-]+$`; **exactly one** of `when` (future epoch-ms, ≤ 1 year out) or `periodMinutes` (≥ **15**); 32/app (`RATE_LIMITED` `Max 32 alarms per app`); same-name create replaces |
 | `alarms.clear(name)` | `nova:alarms:clear` | `undefined` (raw `{success, cleared}`) | `system:schedule` |
 | `alarms.getAll` | `nova:alarms:getAll` | own alarms array (default `[]`) | `system:schedule` |
 | `alarms.onAlarm(cb)` | — (local; pushes `nova:background:alarm`) | `off`; callback receives `{name, alarm:{name, when, periodMinutes, scheduledTime}, firedAt, queued?}` | rejects TypeError; fires in live sandboxes; one-shots missed while closed are queued (≤ 8, newest kept) and delivered after the next `nova:ready` |
 | `push.register` | `nova:push:register` | `{success, token, endpoint:'/api/push/publish', queued?, replaced?, subscribed}` — token is stable per install (`nps_` + 32 hex) | `push:receive`; token generation fails closed without CSPRNG |
 | `push.unregister` | `nova:push:unregister` | `undefined` (drops token AND queue) | `push:receive` |
-| `push.onMessage(cb)` | — (local; pushes `nova:push:message`) | `off`; callback receives `{appId, id, title?, body?, data?, sentAt, queued?}` | rejects TypeError; inbound budgets: title ≤ 200, body ≤ 2000, data ≤ 4096 bytes, id ≤ 64, queue ≤ 8 |
+| `push.onMessage(cb)` | — (local; pushes `nova:push:message`) | `off`; callback receives `{appId, id, title?, body?, data?, sentAt, queued?}` | rejects TypeError; inbound budgets: title ≤ 200, body ≤ 2000, data ≤ 4096 bytes, id ≤ 64, host queue ≤ 8 |
 
 ### 4.12 `settings` / `ready` / `events` / `geolocation` (7 methods)
 
@@ -662,7 +662,7 @@ Identical mapping and semantics to the v1 surfaces — see §3.21 and §3.22 (pa
 
 | Method | Channel | Returns | Errors / limits |
 |---|---|---|---|
-| `net.websocket(url, protocols?)` | `nova:net:websocket` (+ `nova:net:ws:send`/`ws:close`) | handle `{wsId, readyState, onMessage(cb), onError(cb), onClose(cb), send(data), close(code, reason)}` — callbacks validated (throw TypeError), own listener registry independent of v1's | `net:websocket`; internal destinations additionally need `net:internal`; ws/wss only; credentials in URL rejected; no socket-count/frame-size caps; open failure = generic timeout |
+| `net.websocket(url, protocols?)` | `nova:net:websocket` (+ `nova:net:ws:send`/`ws:close`) | handle `{wsId, readyState, onMessage(cb), onError(cb), onClose(cb), send(data), close(code, reason)}` — callbacks validated (throw TypeError), own listener registry independent of v1's | `net:websocket`; internal destinations additionally need `net:internal`; ws/wss only; credentials in URL rejected; 4 sockets/app, frames ≤1 MiB, 30 sends/s/app; open timeout 10 s |
 
 ### 4.17 `registry` (8 methods) — NovaByte Registry
 
@@ -834,7 +834,7 @@ Overlay content runs in a `sandbox="allow-same-origin"` iframe (no scripts) unde
 
 | Channel | Facade | Permission | Rate limit | Payload | Response | Errors |
 |---|---|---|---|---|---|---|
-| `nova:share` | `nova.share(data)`, `novaOS.app.share(data)` | ungated (the sheet is the consent) | **5/min** `Max 5 share sheets per minute` | `{text? ≤4000, url? (credential-free http(s)), title? ≤120}` | action result: Cancel/backdrop/Escape → `{cancelled:true}`; Copy / Open link / Email → `{}`; Send-to-target → `{sharedWith, queued}` | `INVALID_ARGS` (`Share requires text or a URL; text is limited to 4000 characters`, `url must be a credential-free HTTP(S) URL`); `UNAVAILABLE` `Share sheet is not available`; `SHARE_FAILED` (action error). Sheet lists ≤ 6 `system:share-target` holders matching the content MIME |
+| `nova:share` | `nova.share(data)`, `novaOS.app.share(data)` | ungated (the sheet is the consent; file access is checked separately) | **5/min** `Max 5 share sheets per minute` | `{text? ≤4000, url? (credential-free http(s)), fileId? ≤200, title? ≤120}`; files ≤25 MiB | action result: Cancel/backdrop/Escape → `{cancelled:true}`; Copy / Open link / Email → `{}`; Send-to-target → `{sharedWith, queued}` | `INVALID_ARGS`; `NOT_FOUND` / `PERMISSION_DENIED` for inaccessible files; `PAYLOAD_TOO_LARGE` above 25 MiB; `UNAVAILABLE` `Share sheet is not available`; `SHARE_FAILED` (action error). Sheet lists ≤ 6 `system:share-target` holders matching the content MIME |
 | `nova:open-url` | `nova.openUrl`, `novaOS.app.openUrl` | ungated | none | `{url}` (parses, http/https, no credentials) | `{success, windowId}` | `INVALID_ARGS` (`A valid HTTP(S) URL is required`, `Only credential-free HTTP(S) links can be opened`); `UNAVAILABLE` (`OS URL service not available`, `No default browser app could be opened`) |
 | `nova:open-with` | `nova.openWith`, `novaOS.app.openWith` | ungated (file must be granted/resolvable) | none | `{fileId}` (string ≤ 200) | chooser result | `INVALID_ARGS` `A fileId is required`; `NOT_FOUND` `File is unavailable to this app`; `UNAVAILABLE` `Open with chooser is unavailable` |
 | `nova:email:open-link` | `nova.mail.openLink`, `novaOS.mail.openLink` | hard caller pin (not a permission string): caller must be `com.nbosp.email`, verified, `NovaByte System`-signed, `manifest.system`  | none | `{url}` | open result | `PERMISSION_DENIED` for every other app |
@@ -910,9 +910,9 @@ Incoming requests/broadcasts reach the provider as pushes (`nova:ipc:request`, `
 
 | Channel | Facade | Permission (MAC) | Rate limit | Payload | Response | Errors |
 |---|---|---|---|---|---|---|
-| `nova:net:fetch` **[isolated ok]** | patched `fetch`/XHR/`sendBeacon` | **ANY-of `net:internal`, `net:external`** (handler classifies per destination: internal → `net:internal`, else `net:external`) | none (server proxy limits out of scope) | `{url, method? (default GET; GET/POST/PUT/PATCH/DELETE/HEAD/OPTIONS), headers?, body?, bodyEncoding? ('utf8' \| 'base64')}` — base64 bodies capped by ledger `httpBodyBytes` (**16 MiB** default) | `{success, status, statusText, headers, body, bodyEncoding}` — textual content types → utf8 string; everything else → base64 + `bodyEncoding:'base64'`. Active provider HTTP proxy traffic is source-bound to the WireGuard interface; DNS and redirects remain in that route. **No response-size cap, no in-handler timeout** | `INVALID_ARGS`; `PERMISSION_DENIED` (destination class); `VPN_ROUTE_DENIED` for internal destinations while active; `VPN_ROUTE_UNAVAILABLE` if host identity cannot be signed; `NETWORK_ERROR` on proxy failure; URL rules: http/https only, metadata hosts hard-denied |
-| `nova:net:websocket` | `nova.websocket`, `novaOS.net.websocket`, patched `WebSocket` | **`net:websocket`** (+ **`net:internal`** for private/first-party destinations) | none (no socket-count or frame caps) | `{url, protocols?}` — ws/wss only, absolute, no credentials in URL | `{success, wsId, readyState}`; frames push `nova:net:ws:message` and mirror onto the OS event bus tagged with the owning appId. Active provider sockets use a tunnel-bound agent and VPN DNS. | URL errors; `VPN_ROUTE_DENIED` for internal destinations while active; `VPN_ROUTE_UNAVAILABLE` on tunnel/DNS failure |
-| `nova:net:ws:send` | handle `send(data)` | advisory | none (no size cap) | `{wsId, data}` (objects JSON-stringified, null → `''`, else `String`) | `{success:true}` | `UNAVAILABLE` `WebSocket not supported`; `INVALID_ARGS` `wsId is required`; `NOT_FOUND` `WebSocket connection not found` (foreign/unknown id); `INVALID_STATE` (`WebSocket is not open`, send failure) |
+| `nova:net:fetch` **[isolated ok]** | patched `fetch`/XHR/`sendBeacon` | **ANY-of `net:internal`, `net:external`** (handler classifies per destination: internal → `net:internal`, else `net:external`) | none (server proxy limits out of scope) | `{url, method? (default GET; GET/POST/PUT/PATCH/DELETE/HEAD/OPTIONS), headers?, body?, bodyEncoding? ('utf8' \| 'base64')}` — base64 bodies capped by ledger `httpBodyBytes` (**16 MiB** default) | `{success, status, statusText, headers, body, bodyEncoding}` — textual content types → utf8 string; everything else → base64 + `bodyEncoding:'base64'`. Requests time out after **15 s** and response bodies are capped at **8 MiB** while streaming. Active provider HTTP proxy traffic is source-bound to the WireGuard interface; DNS and redirects remain in that route. | `INVALID_ARGS`; `PERMISSION_DENIED`; `TIMEOUT`; `PAYLOAD_TOO_LARGE` on oversized response; `VPN_ROUTE_DENIED`; `VPN_ROUTE_UNAVAILABLE`; `NETWORK_ERROR`; URL rules: http/https only, metadata hosts hard-denied |
+| `nova:net:websocket` | `nova.websocket`, `novaOS.net.websocket`, patched `WebSocket` | **`net:websocket`** (+ **`net:internal`** for private/first-party destinations) | **4 open sockets/app**, 10 s open timeout | `{url, protocols?}` — ws/wss only, absolute, no credentials in URL | `{success, wsId, readyState}`; outbound/incoming frame limit 1 MiB; sends limited to 30/s/app; frames push `nova:net:ws:message` and mirror onto the OS event bus tagged with the owning appId. Active provider sockets use a tunnel-bound agent and VPN DNS. Incoming size is checked after Chromium's native delivery/buffering. | URL errors; `RESOURCE_LIMIT`; `TIMEOUT`; `VPN_ROUTE_DENIED`; `VPN_ROUTE_UNAVAILABLE` |
+| `nova:net:ws:send` | handle `send(data)` | advisory | **30/s/app** | `{wsId, data}` (objects JSON-stringified, null → `''`, else `String`), ≤1 MiB encoded | `{success:true}` | `PAYLOAD_TOO_LARGE`; `RATE_LIMITED`; `UNAVAILABLE`; `INVALID_ARGS`; `NOT_FOUND`; `INVALID_STATE` |
 | `nova:net:ws:close` | handle `close(code, reason)` | advisory | none | `{wsId, code? (default 1000), reason?}` | `{success:true}` (even for unknown ids; map entry deleted) | — |
 | `nova:vpn:register` | `nova.vpn.registerProvider(config)` / `novaOS.vpn.registerProvider(config)` | **`vpn:provider`** | none | `{config}` — restricted WireGuard profile, UTF-8 ≤16 KiB | `{registered:true, providerId}` | `PERMISSION_DENIED`; `INVALID_ARGS`; `VPN_ENFORCEMENT_UNAVAILABLE`; `VPN_PROVIDER_ERROR` |
 | `nova:vpn:remove` | `nova.vpn.removeProvider` / `novaOS.vpn.removeProvider` | **`vpn:provider`** | none | `{}` (calling app identity is host-derived) | `{removed:boolean, providerId?}` | `PERMISSION_DENIED`; `VPN_PROVIDER_ERROR` |
@@ -985,7 +985,7 @@ AES-256-GCM per-app credential store (32-byte master key on disk, session-only f
 | `nova:push:register` | `novaOS.push.register` | **`push:receive`** | none | `{token?}` (reuse only if it matches `^nps_[0-9a-f]{32}$`) | `{success, token, endpoint:'/api/push/publish', queued, replaced, subscribed}` — the token + publish endpoint are handed to the app; delivery ladder re-checks the grant on every message (live push → Tier-1 wake → OS notification → data queue ≤ 8) | CSPRNG-unavailable failure (token generation fails closed) |
 | `nova:push:unregister` | `novaOS.push.unregister` | **`push:receive`** | none | `{}` | `{success}` (drops token AND queue) | — |
 
-Inbound budgets (enforced by the delivery ladder, not the register call): title ≤ 200, body ≤ 2000, data ≤ 4096 bytes, id ≤ 64, queue ≤ 8, reconnect backoff 1/2/5/15 s; OS-attributed notification rung shares the 10/min notification rate limit.
+Inbound budgets (enforced by the delivery ladder, not the register call): title ≤ 200, body ≤ 2000, data ≤ 4096 bytes, id ≤ 64, host queue ≤ 8, reconnect backoff 1/2/5/15 s; server retains at most 64 pending messages per token for seven days and retries until host acknowledgement; delivery is at-least-once, so apps should deduplicate by `id`. OS-attributed notification rung shares the 10/min notification rate limit.
 
 ### 5.23 Badge (2 channels) — `system:badge` — [isolated ok for set]
 
@@ -1176,10 +1176,10 @@ All rate limits are per-app sliding 60 s windows unless noted. Ledger budgets (`
 | IPC reply error strings | truncation | **500 chars** |  |
 | HTTP request body | `nova:net:fetch` | **16 MiB** (clamp 64 KB – 64 MiB) | base64 bodies decoded then measured; `PAYLOAD_TOO_LARGE`  |
 | XHR body cap | shim `__NOVA_MAX_BODY_BYTES__` | ledger `httpBodyBytes` (16 MiB default; **6 MiB fallback** when no budget baked) | `RangeError('XHR request body exceeds the N MiB limit')` — never truncation  |
-| HTTP response body | — | no response-size cap is defined |
-| Request timeout | shim `REQUEST_TIMEOUT_MS` | ledger `requestTimeoutMs` **60 s** default (clamp 5 s – 10 min; 30 s fallback) | ,  |
+| HTTP response body | bridged fetch | **8 MiB** max (stream-checked) |
+| App fetch timeout | `nova:net:fetch` | **15 s** |
 | Interactive timeout | 11 human-dialog channels | **10 min** |  |
-| WebSocket sockets/frames | per app | **no caps** (tracked for teardown only) | ,  |
+| WebSocket resources | per app | **4 open sockets**, 1 MiB frame, 30 sends/s, 10 s open timeout; incoming frame size is checked after native delivery |
 | Isolated-process dispatch | Tier-2 workers | **30 s** | `TIMEOUT` `The OS API request timed out`  |
 
 ### 7.3 Notifications
@@ -1236,7 +1236,7 @@ All rate limits are per-app sliding 60 s windows unless noted. Ledger budgets (`
 | Area | Limit | Value |
 |---|---|---|
 | Alarms | per app | **32** (`Max 32 alarms per app`); `periodMinutes` ≥ **15**; `when` ≤ **1 year** ahead; name 1–**64** chars `^[\w.:\-]+$`; missed one-shot queue **8** (newest kept); timer delay clamp 2^31−1 ms |
-| Push messages | inbound | title ≤ **200**, body ≤ **2000**, data ≤ **4096 bytes**, id ≤ **64**, queue **8**, reconnect backoff 1/2/5/15 s |
+| Push messages | inbound | title ≤ **200**, body ≤ **2000**, data ≤ **4096 bytes**, id ≤ **64**, host queue **8**; server mailbox **64/token**, **7 days**, at-least-once retries; reconnect backoff 1/2/5/15 s |
 | Push token | format | `nps_` + 16 CSPRNG bytes hex (`^nps_[0-9a-f]{32}$`); generation fails closed without CSPRNG |
 | Event subscriptions | per sandbox | **1 per event name** (`ALREADY_SUBSCRIBED` on doubles); 17-name allowlist |
 | fs:watch events | per app | 60/min (see §7.6) |
@@ -1275,7 +1275,7 @@ All rate limits are per-app sliding 60 s windows unless noted. Ledger budgets (`
 | App list icons | per entry | data-URI ≤ **700 000** chars |
 | HTTP rate limiter (server) | route exclusion | `/api/apps/serve/*` (register/heartbeat/unregister/content) excluded from the per-IP limiter; other `/api/*` limited |
 
-There is no dedicated per-app limit for `nova:app:list`, `nova:net:websocket` socket count, `nova:net:ws:send` frames, `nova:net:fetch` call frequency, `nova:clipboard` calls, or `nova:events:unsubscribe`. Their applicable limits are the generic IPC timeout and the relevant server/IP or StorageLedger/permission limits; none has a channel-specific counter documented here.
+There is no dedicated per-app call-frequency limit for `nova:app:list`, `nova:net:fetch`, `nova:clipboard`, or `nova:events:unsubscribe`. WebSockets do have the app-wide socket, frame, and send-rate limits listed above. Other applicable controls are the generic IPC timeout and relevant server/IP or StorageLedger/permission limits.
 
 ---
 
@@ -1412,11 +1412,14 @@ There is deliberately **no `vfs:access` channel alias** .
 
 Asymmetry to know: the **channel** alias table includes the `vfs:metedata`/`nova:vfs:metedata` typo spellings, but the **permission** translator does not — a manifest declaring `vfs:metedata` has it stripped as unknown . Legacy `vfs:*` keys in `permissionReasons` are translated the same way.
 
-### 9.3 `window.__novaPrivateStore` — legacy web-app bridge only
+### 9.3 Legacy external web-app shortcuts
 
-There is **no** `window.__novaPrivateStore` for `.novaapp` apps (, :714). The name exists only in the **legacy web-app bridge**: the App Manager injects a minimal `window.nova` shim (postMessage-based `ipc` with a 30 s timeout, `window.allowedPermissions`, `window.__novaPermResponse`) into wrapped web apps (`wa_*`/`webapp_*` entries) and sets `window.__novaPrivateStore = {}` as a compatibility marker . Sandboxed `.novaapp` packages get the full MessagePort bridge instead; use `novaOS.storage.*` for isolated, namespaced storage — your app can never read or overwrite another app's data through it.
-
-Other legacy artifacts apps may encounter: legacy localStorage keys (`nova_installed_apps`, `nova_app_permissions`, `nova_app_alarms`, …) remain fallback storage for older installs; `window.NovaAppIdAliases` canonicalizes old app IDs (e.g. `com.nbosp.quill` → `com.nbosp.textedit`).
+`webapp_*` / `wa_*` entries are a legacy URL-shortcut format retained for the
+built-in Web App Manager. It is not a third-party development target and will
+not receive new features. For a third-party app that embeds web content, use
+the supported `nova.browser.createView()` API (§3.23) and its `NovaBrowserView`
+navigation and lifecycle methods. `window.__novaPrivateStore` is not a
+supported API.
 
 ---
 
@@ -1504,10 +1507,10 @@ novaOS.alarms.onAlarm(a => console.log(a.name, a.queued));
 | Update a progress notification | `post({channelId, tag, progress})` with the same `tag` | counts against the 60/min update budget, not the 10/min |
 | Set the taskbar badge | `novaOS.badge.set(3)` / `set({text:'NEW'})` / `clear` | `system:badge`; 30/min; 0–999 / 1–4 chars |
 | Request a permission at runtime | `await novaOS.permissions.request('net:external', 'why')` → boolean | 3 prompts/60 s, 5 s→15 min cooldown; peek with `checkRateLimited` |
-| Fetch a remote API | `await fetch(url, opts)` (patched global) | ANY-of `net:internal`/`net:external`; 16 MiB request body; plaintext http allowed |
-| Open a WebSocket | `const ws = await novaOS.net.websocket(url)` | `net:websocket` (+ `net:internal` for LAN hosts); open failure = generic timeout |
-| Share content out | `novaOS.app.share({ title, text, url })` | no permission; 5 sheets/min; text ≤ 4000 |
-| Receive shares | manifest `shareTarget` + `system:share-target`, then `novaOS.share.onInbound(cb)` | queue ≤ 8 while closed, flushed after ready |
+| Fetch a remote API | `await fetch(url, opts)` (patched global) | ANY-of `net:internal`/`net:external`; public destinations require HTTPS; 16 MiB request body |
+| Open a WebSocket | `const ws = await novaOS.net.websocket(url)` | `net:websocket` (+ `net:internal` for LAN hosts); external destinations require WSS; open failure returns `TIMEOUT` after 10 s |
+| Share content out | `novaOS.app.share({ title, text, url, fileId })` | no permission; 5 sheets/min; text ≤ 4000; readable file ≤25 MiB |
+| Receive shares | manifest `shareTarget` + `system:share-target`, then `novaOS.share.onInbound(cb)` | queue ≤ 8 while closed, flushed after ready; files copied into private app data |
 | Talk to another app | provider: `nova.ipc.provide('service:x', handler)`; caller: `nova.ipc.call(appId, 'service:x', data)` | both apps: `apps:communicate` + `manifest.ipc.exports`/`.receives`; 20/min; 256 KB |
 | Broadcast to apps | `nova.ipc.broadcast('action', data)` | same gates; `{delivered}` count |
 | Schedule work later (app running) | `novaOS.alarms.create({ name, periodMinutes: 15 })` + `onAlarm(cb)` | `system:schedule`; 32 alarms, ≥ 15 min; does **not** wake a closed app |

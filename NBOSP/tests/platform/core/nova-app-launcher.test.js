@@ -395,6 +395,29 @@ describe('buildNovaAppConfig (js/platform/core/nova-app-launcher.js)', () => {
   });
 
   describe('init() AppSandbox hand-off branch', () => {
+    it('adds Developer Mode DevTools to the modern sandbox webview', async () => {
+      const hadOS = Object.hasOwn(globalThis, 'OS');
+      const originalOS = globalThis.OS;
+      const webview = env.document.createElement('webview');
+      webview.showDevTools = vi.fn();
+      const sandbox = stubSandbox({ success: true, webview });
+      globalThis.OS = { settings: { get: () => true } };
+
+      try {
+        const contentEl = env.document.createElement('div');
+        await build(makePackageApp({ verified: true })).init(contentEl, null, null);
+        const button = contentEl.querySelector('button[aria-label^="Open developer tools"]');
+
+        expect(button).toBeTruthy();
+        button.click();
+        expect(webview.showDevTools).toHaveBeenCalledOnce();
+        expect(sandbox.launch).toHaveBeenCalledOnce();
+      } finally {
+        if (hadOS) globalThis.OS = originalOS;
+        else delete globalThis.OS;
+      }
+    });
+
     it('passes a complete sandboxApp record with the signed identity intact', async () => {
       const sandbox = stubSandbox();
       const record = makePackageApp({

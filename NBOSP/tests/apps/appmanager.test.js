@@ -282,8 +282,8 @@ describe('App Manager app (js/apps/appmanager)', () => {
 
     const pkg = {
       novabyte_app: true,
-      manifest: { id: 'com.test.app', name: 'Test App', version: '2.0.0' },
-      files: {},
+      manifest: { id: 'com.test.app', name: 'Test App', version: '2.0.0', entry: 'index.html' },
+      files: { 'index.html': Buffer.from('<h1>Test</h1>').toString('base64') },
     };
     const file = new window.File([JSON.stringify(pkg)], 'test.novaapp', { type: 'application/json' });
 
@@ -327,9 +327,9 @@ describe('App Manager app (js/apps/appmanager)', () => {
     });
     const pkg = {
       novabyte_app: true,
-      manifest: { id: 'com.test.system', name: 'Test System App', version: '2.0.0', system: true },
+      manifest: { id: 'com.test.system', name: 'Test System App', version: '2.0.0', entry: 'index.html', system: true },
       integrity: { method: 'sha256', payloadHash: 'test', fileHashes: {} },
-      files: {},
+      files: { 'index.html': Buffer.from('<h1>Test</h1>').toString('base64') },
     };
     const file = new window.File([JSON.stringify(pkg)], 'test-system.novaapp', { type: 'application/json' });
 
@@ -340,12 +340,56 @@ describe('App Manager app (js/apps/appmanager)', () => {
     expect(replaceBundle).toHaveBeenCalledWith('com.test.system', expect.any(String));
   });
 
+  it('checks the build counter before replacing an installed package', async () => {
+    const assertBuildCounter = vi.fn(async () => {
+      throw new Error('Package buildNumber is required to replace installed build 4');
+    });
+    const { content, window, Notify } = await loadAppManager({
+      seedApps: [{
+        id: 'com.test.app',
+        name: 'Test App',
+        version: '1.0.0',
+        buildNumber: 4,
+        manifest: { buildNumber: 4 },
+        source: 'file',
+      }],
+      extra: {
+        AppPackage: {
+          assertBuildCounter,
+          verifyAgainstTrustStore: vi.fn(async () => ({
+            trusted: true,
+            signer: 'Publisher',
+            signerIdentity: `sha256:${'a'.repeat(64)}`,
+          })),
+        },
+        TrustStore: { list: () => [], isRevoked: () => false },
+      },
+    });
+    const pkg = {
+      novabyte_app: true,
+      manifest: { id: 'com.test.app', name: 'Test App', version: '2.0.0', entry: 'index.html' },
+      files: { 'index.html': Buffer.from('<h1>Test</h1>').toString('base64') },
+    };
+    const file = new window.File([JSON.stringify(pkg)], 'test.novaapp', { type: 'application/json' });
+
+    expect(await content._novaAppProcessFile(file)).toBe('failed');
+    expect(assertBuildCounter).toHaveBeenCalledWith(pkg, expect.objectContaining({
+      id: 'com.test.app',
+      buildNumber: 4,
+    }), expect.objectContaining({ verified: true }));
+    expect(JSON.parse(window.localStorage.getItem(APPS_KEY))[0].version).toBe('1.0.0');
+    expect(Notify.show).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Install Failed',
+      body: expect.stringContaining('buildNumber is required'),
+    }));
+  });
+
   it('installs an unsigned .novaapp after the untrusted-dialog override', async () => {
     const { content, window, Notify, document } = await loadAppManager();
     const pkg = {
       novabyte_app: true,
-      manifest: { id: 'com.hobby.app', name: 'Hobby App', version: '0.1.0', description: 'Just testing' },
-      files: {},
+      manifest: { id: 'com.hobby.app', name: 'Hobby App', version: '0.1.0', entry: 'index.html', description: 'Just testing' },
+      files: { 'index.html': Buffer.from('<h1>Test</h1>').toString('base64') },
     };
     const file = new window.File([JSON.stringify(pkg)], 'hobby.novaapp', { type: 'application/json' });
 
@@ -365,7 +409,7 @@ describe('App Manager app (js/apps/appmanager)', () => {
     const stored = JSON.parse(window.localStorage.getItem(APPS_KEY));
     expect(stored).toHaveLength(1);
     expect(stored[0]).toMatchObject({ id: 'com.hobby.app', name: 'Hobby App', version: '0.1.0', verified: false });
-    expect(stored[0].files).toEqual({}); // package files stored verbatim
+    expect(stored[0].files).toEqual(pkg.files); // package files stored verbatim
     // Install log + notification + detail view now shows the app
     const log = JSON.parse(window.localStorage.getItem(LOG_KEY));
     expect(log[0]).toMatchObject({ action: 'install', appId: 'com.hobby.app' });
@@ -384,8 +428,8 @@ describe('App Manager app (js/apps/appmanager)', () => {
     const { content, window, document } = await loadAppManager();
     const pkg = {
       novabyte_app: true,
-      manifest: { id: 'com.synthetic.app', name: 'Synthetic App', version: '0.2.0', description: 'Built from bytes' },
-      files: {},
+      manifest: { id: 'com.synthetic.app', name: 'Synthetic App', version: '0.2.0', entry: 'index.html', description: 'Built from bytes' },
+      files: { 'index.html': Buffer.from('<h1>Test</h1>').toString('base64') },
     };
     const file = new window.File([JSON.stringify(pkg)], 'synthetic.novaapp', { type: 'application/json' });
     file.path = ''; // the NW.js constructor-built File quirk

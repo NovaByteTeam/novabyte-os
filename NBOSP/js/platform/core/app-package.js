@@ -342,6 +342,11 @@ const AppPackage = (() => {
 
   async function computeIntegrity(pkg, method = DEFAULT_INTEGRITY_METHOD) {
     const m = method || DEFAULT_INTEGRITY_METHOD;
+    if (m === 'sha512') {
+      const signing = _getPackageSigning();
+      if (!signing) throw new Error('Shared package-signing module is unavailable');
+      return signing.computeSha512IntegrityWebCrypto(pkg, _crypto.subtle);
+    }
     const hasher = _getHasher(m);
     if (!hasher) return { method: 'none', payloadHash: null, fileHashes: {} };
 
@@ -367,6 +372,11 @@ const AppPackage = (() => {
     // simply skipped hashing ride the integrity-only install path as
     // "verified".
     if (method === 'none' || !payloadHash) return false;
+
+    if (method === 'sha512') {
+      const signing = _getPackageSigning();
+      return !!signing && signing.verifySha512IntegrityWebCrypto(pkg, _crypto.subtle);
+    }
 
     const hasher = _getHasher(method);
     if (!hasher) return false;
@@ -401,6 +411,13 @@ const AppPackage = (() => {
         ? await privateKey(payload)
         : String(privateKey);
       return signature;
+    }
+
+    if (method === 'ed25519') {
+      const signing = _getPackageSigning();
+      if (!signing) throw new Error('Shared package-signing module is unavailable');
+      const cryptoKey = await _toCryptoKey(privateKey, 'sign', method);
+      return signing.signEd25519WebCrypto(pkg, cryptoKey, _crypto.subtle);
     }
 
     if (method === 'ml-dsa-65') {
@@ -443,6 +460,17 @@ const AppPackage = (() => {
         const payload = _signingPayload(pkg);
         return typeof publicKey === 'function' ? await publicKey(pkg.signature, payload) : false;
       } catch (_) { return false; }
+    }
+
+    if (m === 'ed25519') {
+      try {
+        const signing = _getPackageSigning();
+        if (!signing) return false;
+        const cryptoKey = await _toCryptoKey(publicKey, 'verify', m);
+        return signing.verifyEd25519WebCrypto(pkg, pkg.signature, cryptoKey, _crypto.subtle);
+      } catch (_) {
+        return false;
+      }
     }
 
     if (m === 'ml-dsa-65') {
@@ -499,10 +527,34 @@ const AppPackage = (() => {
       try {
         const method = entry.method || getSigningMethod(pkg) || DEFAULT_SIGNING_METHOD;
         const ok = await verifyPackage(pkg, entry.publicKey, method);
-        if (ok) return { trusted: true, signer: entry.name || null, method };
+        if (ok) {
+          const signerIdentity = await fingerprintPublicKey(entry.publicKey);
+          return { trusted: true, signer: entry.name || null, signerIdentity, method };
+        }
       } catch (_) { /* try next entry */ }
     }
     return { trusted: false, signer: null };
+  }
+
+  async function fingerprintPublicKey(publicKey) {
+    const canonicalize = value => {
+      if (typeof value === 'function') return JSON.stringify(`function:${value.name}:${value.toString()}`);
+      if (Array.isArray(value)) return `[${value.map(canonicalize).join(',')}]`;
+      if (value && typeof value === 'object') {
+        return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonicalize(value[key])}`).join(',')}}`;
+      }
+      return JSON.stringify(value);
+    };
+    const bytes = new TextEncoder().encode(canonicalize(publicKey));
+    let digest;
+    if (typeof _crypto?.subtle?.digest === 'function') {
+      digest = new Uint8Array(await _crypto.subtle.digest('SHA-256', bytes));
+    } else {
+      const nodeCrypto = _getNodeCrypto();
+      if (!nodeCrypto?.createHash) throw new Error('SHA-256 is unavailable for signer identity');
+      digest = nodeCrypto.createHash('sha256').update(bytes).digest();
+    }
+    return `sha256:${Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('')}`;
   }
 
   async function resolveLibraries(pkg, options = {}) {
@@ -791,6 +843,7 @@ const AppPackage = (() => {
   async function installPackage(pkg, options = {}) {
     let verified = false;
     let signer = null;
+    let signerIdentity = null;
     if (pkg?.manifest?.kind === 'library') {
       throw new Error('Library packages must be installed through an app library reference');
     }
@@ -808,11 +861,16 @@ const AppPackage = (() => {
         // first-party manifest into this path.
         verified = true;
         signer = 'NovaByte System';
+        const systemKey = (options.trustStore
+          || (typeof TrustStore !== 'undefined' && typeof TrustStore.list === 'function' ? TrustStore.list() : []))
+          .find(entry => entry.name === signer)?.publicKey;
+        if (systemKey) signerIdentity = await fingerprintPublicKey(systemKey);
       } else {
       const trustStore = options.trustStore || [];
       const result = await verifyAgainstTrustStore(pkg, trustStore, options.revocationCheck);
       verified = result.trusted;
       signer = result.signer;
+      signerIdentity = result.signerIdentity || null;
       // Integrity-only rescue: when the caller enabled the fallback and the
       // package carries genuine recorded hashes that still match, the
       // install is marked verified with signer 'integrity-only' — the
@@ -843,6 +901,11 @@ const AppPackage = (() => {
     });
 
     const validation = validateManifest(pkg.manifest);
+    const packageFileErrors = validatePackageFiles(pkg.manifest, pkg.files);
+    if (packageFileErrors.length > 0) {
+      validation.errors.push(...packageFileErrors);
+      validation.valid = false;
+    }
     const unitFileErrors = _getNxf()?.validatePackageFiles(pkg.manifest, pkg.files) || [];
     if (unitFileErrors.length > 0) {
       validation.errors.push(...unitFileErrors);
@@ -855,6 +918,7 @@ const AppPackage = (() => {
       }
       throw new Error(msg);
     }
+    await scanPackageContent(pkg);
     // SECURITY (2026-11-15 audit, finding L5): every pkg.files key must pass
     // the same shape gate as entry/guestEntry. NovaAppPackageStore.installApp
     // already rejects bad keys (normalizePackagePath) — but its throw was
@@ -893,6 +957,29 @@ const AppPackage = (() => {
     }
 
     const existing = (typeof AppRegistry !== 'undefined') && AppRegistry?.getApp(pkg.manifest.id);
+    if (existing && options.source !== 'system-bundle') {
+      assertVersionNotDowngrade(pkg, existing, options);
+    }
+    await assertBuildCounter(pkg, existing, {
+      verified,
+      signerIdentity,
+      trustStore: options.trustStore
+        || (typeof TrustStore !== 'undefined' && typeof TrustStore.list === 'function' ? TrustStore.list() : []),
+      revocationCheck: options.revocationCheck
+        || (typeof TrustStore !== 'undefined' && typeof TrustStore.isRevoked === 'function' ? TrustStore.isRevoked : undefined),
+    });
+    const previousOwnerId = existing
+      ? (typeof AppOwnership !== 'undefined' ? AppOwnership.ownerIdForRecord(existing) : null)
+      : null;
+    let legacyDataOwnerId = null;
+    if (existing && verified && signerIdentity && existing.verified === true) {
+      const trustStore = options.trustStore
+        || (typeof TrustStore !== 'undefined' && typeof TrustStore.list === 'function' ? TrustStore.list() : []);
+      const previousTrust = await verifyAgainstTrustStore(existing, trustStore, options.revocationCheck);
+      if (previousTrust.trusted && previousTrust.signerIdentity === signerIdentity) {
+        legacyDataOwnerId = `signer:${signerIdentity}`;
+      }
+    }
     if (existing && !options.force) {
       const msg = `App ${pkg.manifest.id} is already installed. Use force option to overwrite.`;
       if (typeof EventLog !== 'undefined') {
@@ -938,6 +1025,8 @@ const AppPackage = (() => {
       compiled_at:   pkg.compiled_at,
       verified,
       signer,
+      signerIdentity,
+      legacyDataOwnerId,
       system,
       source:        options.source || 'file',
       installedDate: new Date().toISOString()
@@ -973,6 +1062,13 @@ const AppPackage = (() => {
         signature: appConfig.signature,
         verified,
         signer,
+        signerIdentity,
+        ownerId: registered.ownerId,
+        legacyDataOwnerId: registered.legacyDataOwnerId,
+        legacyPartitionOwnerId: registered.legacyPartitionOwnerId,
+        partitionId: registered.partitionId,
+        partitionByOwner: registered.partitionByOwner,
+        dataSegmentByOwner: registered.dataSegmentByOwner,
         system: appConfig.system,
         source: appConfig.source,
         installedDate: appConfig.installedDate,
@@ -982,6 +1078,16 @@ const AppPackage = (() => {
         libraryPackages: resolvedLibraries.packages,
         libraryHashes: resolvedLibraries.hashes,
       });
+      if (legacyDataOwnerId && previousOwnerId && previousOwnerId !== registered.ownerId
+        && typeof AppPermissionManager !== 'undefined'
+        && typeof AppPermissionManager.migrateOwner === 'function') {
+        await AppPermissionManager.migrateOwner(appConfig.id, previousOwnerId, registered.ownerId);
+      }
+      if (legacyDataOwnerId && previousOwnerId && previousOwnerId !== registered.ownerId
+        && typeof AppSandbox !== 'undefined'
+        && typeof AppSandbox.migrateOwnerData === 'function') {
+        await AppSandbox.migrateOwnerData(appConfig.id, previousOwnerId, registered.ownerId);
+      }
     } catch (error) {
       console.error('[AppPackage] Failed to persist installed app to NovaAppPackageStore:', error);
       let rollbackError = null;
@@ -1022,13 +1128,93 @@ const AppPackage = (() => {
         data: { appId: pkg.manifest.id, verified, signer, source: appConfig.source, warnings: validation.warnings },
       });
     }
-    return { success: true, app: registered, verified, signer, warnings: validation.warnings };
+    return { success: true, app: registered, verified, signer, signerIdentity, warnings: validation.warnings };
+  }
+
+  async function assertBuildCounter(pkg, existing, options = {}) {
+    const incomingBuild = pkg?.manifest?.buildNumber;
+    if (incomingBuild !== undefined
+      && (!Number.isSafeInteger(incomingBuild) || incomingBuild < 1)) {
+      throw new Error('Package manifest buildNumber must be a positive safe integer');
+    }
+
+    const incomingIdentity = options.verified === true
+      && typeof options.signerIdentity === 'string'
+      && /^sha256:[a-f0-9]{64}$/i.test(options.signerIdentity)
+      ? options.signerIdentity.toLowerCase()
+      : null;
+    if (incomingBuild !== undefined && !incomingIdentity) {
+      throw new Error('Package buildNumber requires a trusted signature');
+    }
+
+    const installedManifest = existing?.manifest && typeof existing.manifest === 'object'
+      ? existing.manifest
+      : existing;
+    const installedBuild = installedManifest?.buildNumber;
+    if (!existing || installedBuild === undefined) return true;
+    if (incomingBuild === undefined) {
+      throw new Error(`Package buildNumber is required to replace installed build ${installedBuild} for ${pkg.manifest.id}`);
+    }
+
+    const trustStore = Array.isArray(options.trustStore) ? options.trustStore : [];
+    let installedIdentity = existing.verified === true
+      && existing.revoked !== true
+      && existing.tampered !== true
+      && typeof existing.signerIdentity === 'string'
+      && /^sha256:[a-f0-9]{64}$/i.test(existing.signerIdentity)
+      ? existing.signerIdentity.toLowerCase()
+      : null;
+    if (!installedIdentity && existing.signature && trustStore.length > 0) {
+      const previousTrust = await verifyAgainstTrustStore(existing, trustStore, options.revocationCheck);
+      if (previousTrust.trusted) installedIdentity = previousTrust.signerIdentity;
+    }
+    if (!incomingIdentity || installedIdentity !== incomingIdentity) return true;
+
+    if (!Number.isSafeInteger(installedBuild) || installedBuild < 1) {
+      throw new Error(`Installed buildNumber for ${pkg.manifest.id} is invalid; refusing replacement`);
+    }
+    if (incomingBuild < installedBuild) {
+      throw new Error(`Package buildNumber ${incomingBuild} is lower than installed build ${installedBuild} for ${pkg.manifest.id}`);
+    }
+    if (incomingBuild === installedBuild
+      && _signingPayload(pkg) !== _signingPayload(existing)) {
+      throw new Error(`Package buildNumber ${incomingBuild} has different signed contents than the installed package for ${pkg.manifest.id}`);
+    }
+    return true;
+  }
+
+  function compareVersions(left, right) {
+    const parse = value => typeof value === 'string' && /^\d+\.\d+\.\d+$/.test(value)
+      ? value.split('.').map(part => part.replace(/^0+(?=\d)/, ''))
+      : null;
+    const a = parse(left);
+    const b = parse(right);
+    if (!a || !b) return null;
+    for (let index = 0; index < 3; index++) {
+      if (a[index].length !== b[index].length) return a[index].length > b[index].length ? 1 : -1;
+      if (a[index] !== b[index]) return a[index] > b[index] ? 1 : -1;
+    }
+    return 0;
+  }
+
+  function assertVersionNotDowngrade(pkg, existing, options = {}) {
+    const incoming = pkg?.manifest?.version;
+    const installed = existing?.manifest?.version || existing?.version;
+    if (compareVersions(incoming, installed) === -1 && options.allowDowngrade !== true) {
+      throw new Error(`Package version ${incoming} is lower than installed version ${installed}; explicit downgrade confirmation is required`);
+    }
   }
 
   async function uninstallPackage(appId) {
-    const result = (typeof AppRegistry !== 'undefined' && AppRegistry?.uninstallApp)
-      ? await AppRegistry.uninstallApp(appId)
-      : false;
+    if (typeof AppSandbox === 'undefined'
+        || typeof AppSandbox.uninstallThroughAppManagement !== 'function') {
+      throw new Error('App Manager uninstall service is unavailable');
+    }
+    const outcome = await AppSandbox.uninstallThroughAppManagement(appId);
+    const result = outcome?.app?.id === appId;
+    if (outcome?.cleanupErrors?.length) {
+      console.warn(`[AppPackage] Uninstall cleanup failed for ${appId}:`, outcome.cleanupErrors);
+    }
     if (typeof EventLog !== 'undefined') {
       EventLog.log({
         app: 'Packages',
@@ -1113,6 +1299,33 @@ const AppPackage = (() => {
     ['id', 'name', 'version', 'entry'].forEach(f => {
       if (!manifest[f]) errors.push(`Missing required field: ${f}`);
     });
+    if (manifest.buildNumber !== undefined
+      && (!Number.isSafeInteger(manifest.buildNumber) || manifest.buildNumber < 1)) {
+      errors.push('buildNumber must be a positive safe integer');
+    }
+    if (manifest.stores !== undefined) {
+      if (!manifest.stores || typeof manifest.stores !== 'object' || Array.isArray(manifest.stores)) {
+        errors.push('stores must be an object');
+      } else {
+        const supportedStores = new Set(['files', 'secrets', 'alarms', 'config']);
+        for (const [storeName, policy] of Object.entries(manifest.stores)) {
+          if (!supportedStores.has(storeName)) {
+            errors.push(`stores.${storeName} is not supported`);
+            continue;
+          }
+          if (!policy || typeof policy !== 'object' || Array.isArray(policy)) {
+            errors.push(`stores.${storeName} must be an object`);
+            continue;
+          }
+          for (const key of Object.keys(policy)) {
+            if (key !== 'onUninstall') errors.push(`stores.${storeName}.${key} is not supported`);
+          }
+          if (policy.onUninstall !== undefined && !['delete', 'keep'].includes(policy.onUninstall)) {
+            errors.push(`stores.${storeName}.onUninstall must be "delete" or "keep"`);
+          }
+        }
+      }
+    }
 
     // SECURITY (2026-11-12 audit, finding F7/L3): entry/guestEntry and
     // package file keys are package-controlled strings. Resolution is
@@ -1348,11 +1561,46 @@ const AppPackage = (() => {
     return { valid: errors.length === 0, errors, warnings };
   }
 
+  function validatePackageFiles(manifest, files) {
+    const errors = [];
+    if (!files || typeof files !== 'object' || Array.isArray(files)) {
+      return ['Package files must be an object'];
+    }
+    if (typeof manifest?.entry !== 'string' || typeof files[manifest.entry] !== 'string') {
+      errors.push(`Package entry "${manifest?.entry || ''}" is missing from files`);
+    }
+    return errors;
+  }
+
+  async function scanPackageContent(pkg) {
+    const scanner = (typeof window !== 'undefined' ? window.Scanner : null)
+      || (typeof globalThis !== 'undefined' ? globalThis.Scanner : null);
+    if (typeof scanner?.scanBase64 !== 'function') {
+      throw new Error('Package content scanner is unavailable; installation was refused');
+    }
+    for (const [file, contents] of Object.entries(pkg?.files || {})) {
+      if (typeof contents !== 'string') {
+        throw new Error(`Package file "${file}" is not encoded text; installation was refused`);
+      }
+      let verdict;
+      try {
+        verdict = await scanner.scanBase64(file, contents);
+      } catch (error) {
+        throw new Error(`Package content scan failed for "${file}": ${error?.message || error}`);
+      }
+      if (verdict?.safe !== true) {
+        throw new Error(`Package file "${file}" was flagged by the content scanner: ${verdict?.reason || 'unsafe or inconclusive result'}`);
+      }
+    }
+    return true;
+  }
+
   return {
-    validateManifest, createPackage, signPackage, verifyPackage,
+    validateManifest, validatePackageFiles, scanPackageContent, compareVersions,
+    assertVersionNotDowngrade, createPackage, signPackage, verifyPackage,
     verifyAgainstTrustStore, generateSigningKeyPair,
     resolveLibraries,
-    installPackage, uninstallPackage, extractPackage, inspectPackage,
+    installPackage, assertBuildCounter, uninstallPackage, extractPackage, inspectPackage,
     computeIntegrity, verifyIntegrity,
     closeRunningAppInstances,
     getSigningMethod, getIntegrityMethod,

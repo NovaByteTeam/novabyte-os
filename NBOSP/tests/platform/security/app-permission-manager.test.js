@@ -15,6 +15,9 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
   beforeEach(() => {
     resetTestStorage();
     vi.resetModules();
+    globalThis.AppRegistry = {
+      getApp: vi.fn((id) => ({ id, name: id })),
+    };
     // Clear grants via the public API
     const APM = require('../../../js/platform/security/app-permission-manager.js');
     for (const key of [...APM.getAppPermissions('any').map((g) => `${g.appId}:${g.permission}`)]) {
@@ -72,6 +75,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
 
     expect(APM.getAppPermissions('com.nbosp.textedit')).toEqual([{
       appId: 'com.nbosp.textedit',
+      ownerId: 'unverified',
       permission: 'fs:read:images',
       granted: true,
       grantedAt,
@@ -79,6 +83,115 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
     expect(JSON.parse(localStorage.getItem('nova_app_permissions'))).toContainEqual(
       expect.objectContaining({ appId: 'com.nbosp.textedit', permission: 'fs:read:images' }),
     );
+  });
+
+  it('rejects unknown permissions and malformed owner identities during hydration', () => {
+    const grantedAt = new Date().toISOString();
+    localStorage.setItem('nova_app_permissions', JSON.stringify([
+      {
+        appId: 'com.example.bad-permission',
+        permission: 'system:made-up',
+        granted: true,
+        grantedAt,
+      },
+      {
+        appId: 'com.example.bad-owner',
+        ownerId: 'signer:invalid\u0000owner',
+        permission: 'net:external',
+        granted: true,
+        grantedAt,
+      },
+    ]));
+    vi.resetModules();
+    const APM = require('../../../js/platform/security/app-permission-manager.js');
+    APM.initialize();
+
+    expect(APM.getAppPermissions('com.example.bad-permission')).toEqual([]);
+    expect(APM.getAppPermissions('com.example.bad-owner')).toEqual([]);
+  });
+
+  it('canonicalizes known legacy permission aliases before loading grants', () => {
+    const grantedAt = new Date().toISOString();
+    localStorage.setItem('nova_app_permissions', JSON.stringify([{
+      appId: 'com.example.legacy-permission',
+      permission: 'vfs:metadata',
+      granted: true,
+      grantedAt,
+    }]));
+    vi.resetModules();
+    const APM = require('../../../js/platform/security/app-permission-manager.js');
+    APM.initialize();
+
+    expect(APM.getAppPermissions('com.example.legacy-permission')).toEqual([
+      expect.objectContaining({ permission: 'fs:metadata', ownerId: 'unverified' }),
+    ]);
+  });
+
+  it('isolates grants by signer key while preserving the previous owner grants', async () => {
+    let appRecord = {
+      id: 'com.example.owner-test',
+      verified: true,
+      signer: 'Shared display name',
+      signerIdentity: `sha256:${'a'.repeat(64)}`,
+    };
+    AppRegistry.getApp.mockImplementation(() => appRecord);
+    const APM = require('../../../js/platform/security/app-permission-manager.js');
+
+    await APM.grantPermission('net:external', appRecord.id);
+    const ownerAGrant = APM.getAppPermissions(appRecord.id)[0];
+
+    appRecord = { ...appRecord, signerIdentity: `sha256:${'b'.repeat(64)}` };
+    expect(APM.isGranted('net:external', appRecord.id)).toBe(false);
+    expect(APM.getAppPermissions(appRecord.id)).toEqual([]);
+
+    await APM.grantPermission('net:external', appRecord.id);
+    appRecord = { ...appRecord, signerIdentity: `sha256:${'a'.repeat(64)}` };
+    expect(APM.isGranted('net:external', appRecord.id)).toBe(true);
+    expect(APM.getAppPermissions(appRecord.id)).toContainEqual(ownerAGrant);
+  });
+
+  it('keeps signed grants separate from unsigned installs but preserves unsigned continuity', async () => {
+    let appRecord = {
+      id: 'com.example.unsigned-test',
+      verified: true,
+      signer: 'Publisher',
+      signerIdentity: `sha256:${'c'.repeat(64)}`,
+    };
+    AppRegistry.getApp.mockImplementation(() => appRecord);
+    const APM = require('../../../js/platform/security/app-permission-manager.js');
+
+    await APM.grantPermission('net:external', appRecord.id);
+    appRecord = { id: appRecord.id, verified: false, signer: null, source: 'file' };
+    expect(APM.isGranted('net:external', appRecord.id)).toBe(false);
+
+    await APM.grantPermission('net:external', appRecord.id);
+    appRecord = { id: appRecord.id, verified: false, signer: null, source: 'file' };
+    expect(APM.isGranted('net:external', appRecord.id)).toBe(true);
+  });
+
+  it('migrates a verified legacy owner grant without removing the old record', async () => {
+    let appRecord = {
+      id: 'com.example.legacy-owner',
+      verified: true,
+      signer: 'Publisher',
+    };
+    AppRegistry.getApp.mockImplementation(() => appRecord);
+    const APM = require('../../../js/platform/security/app-permission-manager.js');
+    const AppOwnership = require('../../../js/platform/core/app-ownership.js');
+
+    await APM.grantPermission('net:external', appRecord.id);
+    const legacyOwnerId = AppOwnership.ownerIdForRecord(appRecord);
+    appRecord = {
+      ...appRecord,
+      signerIdentity: `sha256:${'3'.repeat(64)}`,
+      legacyDataOwnerId: `signer:sha256:${'3'.repeat(64)}`,
+    };
+    const currentOwnerId = AppOwnership.ownerIdForRecord(appRecord);
+    await APM.migrateOwner(appRecord.id, legacyOwnerId, currentOwnerId);
+
+    expect(APM.isGranted('net:external', appRecord.id)).toBe(true);
+    expect(APM.getAppPermissions(appRecord.id)).toHaveLength(1);
+    expect(APM.getAppPermissions(appRecord.id)[0].ownerId).toBe(currentOwnerId);
   });
 
   describe('isGranted / isDenied', () => {

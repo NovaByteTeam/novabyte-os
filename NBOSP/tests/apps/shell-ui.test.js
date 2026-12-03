@@ -1594,6 +1594,56 @@ describe('Desktop shell (js/apps/shell-ui/desktop.js)', () => {
     expect(AppDirs.getAppDataPath('com.nbosp.unknown-app', 'files')).toBeNull();
   });
 
+  it('removes only declared app-private store directories and mapped keys', async () => {
+    const nodeRequire = (m) => ({ fs: fsSync, path, os })[m];
+    const { window, AppDirs } = await bootDesktop({
+      extra: { process: { platform: 'linux', pid: process.pid }, require: nodeRequire },
+    });
+    const appId = 'com.example.store-policy';
+    const root = fsSync.mkdtempSync(path.join(os.tmpdir(), 'nbosp-store-policy-'));
+    const originalMap = AppDirs.LS_MAP;
+    try {
+      for (const name of ['files', 'cache', 'databases', 'shared_prefs', 'user-documents']) {
+        fsSync.mkdirSync(path.join(root, name));
+        fsSync.writeFileSync(path.join(root, name, 'sentinel'), name);
+      }
+      AppDirs._linuxAppPath = (_pkg, subdir = '') => path.join(root, subdir);
+      AppDirs.LS_MAP = {
+        app_files: { pkg: appId, subdir: 'files', file: 'files.json' },
+        other_files: { pkg: 'com.example.other', subdir: 'files', file: 'files.json' },
+      };
+      window.localStorage.setItem('app_files', 'app');
+      window.localStorage.setItem('other_files', 'other');
+
+      await AppDirs.removeAppDataStores(appId, {
+        keepFiles: true,
+        keepConfig: false,
+        removeMappedFiles: false,
+        removeMappedConfig: false,
+      });
+
+      expect(fsSync.existsSync(path.join(root, 'files', 'sentinel'))).toBe(true);
+      expect(fsSync.existsSync(path.join(root, 'databases', 'sentinel'))).toBe(true);
+      expect(fsSync.existsSync(path.join(root, 'shared_prefs', 'sentinel'))).toBe(false);
+      expect(fsSync.existsSync(path.join(root, 'user-documents', 'sentinel'))).toBe(true);
+
+      await AppDirs.removeAppDataStores(appId, {
+        keepFiles: false,
+        keepConfig: true,
+        removeMappedFiles: true,
+        removeMappedConfig: false,
+      });
+      expect(fsSync.existsSync(path.join(root, 'files', 'sentinel'))).toBe(false);
+      expect(fsSync.existsSync(path.join(root, 'shared_prefs', 'sentinel'))).toBe(false);
+      expect(window.localStorage.getItem('app_files')).toBeNull();
+      expect(window.localStorage.getItem('other_files')).toBe('other');
+      expect(fsSync.existsSync(path.join(root, 'user-documents', 'sentinel'))).toBe(true);
+    } finally {
+      AppDirs.LS_MAP = originalMap;
+      fsSync.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   // Regression for the critical "notifications don't reappear after logging
   // in" bug: localStorage.removeItem is patched to unlink the per-user
   // backing file, so syncAllToUser's old write-then-remove order deleted the

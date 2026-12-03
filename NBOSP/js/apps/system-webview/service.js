@@ -341,7 +341,7 @@
       child.setAttribute('nodeintegration', 'false');
       child.setAttribute('nodeintegrationsubframes', 'false');
       child.setAttribute('enableremotemodule', 'false');
-      child.setAttribute('partition', `persist:app_${app.id}_webcontent`);
+      child.setAttribute('partition', `persist:${app.partitionId || `app_${app.id}`}_webcontent`);
       child.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;border:0;display:none;z-index:1;';
       const contextMenuMarker = app.id === 'com.nbosp.browser'
         ? `__NOVA_BROWSER_CONTEXT_MENU__:${generateRequestId()}:`
@@ -758,7 +758,7 @@
       }
       return options.partition;
     }
-    return `persist:app_${app.id}_trusted`;
+    return `persist:${app.partitionId || `app_${app.id}`}_trusted`;
   }
 
   function createTrustedGuest(app, options = {}) {

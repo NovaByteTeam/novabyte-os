@@ -1098,7 +1098,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
                   // launch via Date.now() and would defeat this entirely)
                   // so every launch of the same app lands in the same
                   // partition.
-                  partition: 'persist:app_' + appId,
+                  partition: 'persist:' + (window.AppRegistry?.getApp?.(appId)?.partitionId || 'app_' + appId),
                   style: 'width:100%;height:100%;border:none;display:block;'
                 });
 
@@ -1181,7 +1181,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
               // so it's a degraded fallback, not the persistence fix —
               // if apps are landing here regularly, that failure itself
               // is the bug to chase next.
-              partition: 'persist:app_' + appId,
+              partition: 'persist:' + (window.AppRegistry?.getApp?.(appId)?.partitionId || 'app_' + appId),
               style: 'width:100%;height:100%;border:none;display:block;'
             });
 
@@ -1786,6 +1786,8 @@ registerApp({
         const manifest = pkg.manifest;
         const appName = manifest.name || manifest.id;
         const nextVersion = manifest.version || '1.0.0';
+        const isDowngrade = typeof AppPackage !== 'undefined'
+          && AppPackage.compareVersions?.(nextVersion, currentVersion) === -1;
         const body = createEl('div', { className: 'app-manager-update-body' });
         const icon = createEl('div', { className: 'app-manager-update-icon' });
         const iconSrc = resolveIcon({ ...manifest, files: pkg.files });
@@ -1818,13 +1820,26 @@ registerApp({
           textContent: `v${nextVersion}`,
         }));
         body.append(icon, versions);
+        if (isDowngrade) {
+          body.appendChild(createEl('p', {
+            className: 'app-manager-update-warning',
+            textContent: _t('apps.appmanager.downgradeWarning', { current: currentVersion, next: nextVersion }),
+          }));
+        }
 
         const result = await showModal(
-          `${_t('apps.appmanager.updateLabel')} ${appName}`,
+          isDowngrade
+            ? _t('apps.appmanager.downgradeTitle', { app: appName })
+            : `${_t('apps.appmanager.updateLabel')} ${appName}`,
           body,
           [
             { label: _t('common.cancel'), value: null },
-            { label: _t('apps.appmanager.updateLabel'), value: 'confirm', primary: true },
+            {
+              label: isDowngrade ? _t('apps.appmanager.downgradeLabel') : _t('apps.appmanager.updateLabel'),
+              value: 'confirm',
+              primary: true,
+              danger: isDowngrade,
+            },
           ],
           null,
           '',
@@ -2494,6 +2509,10 @@ registerApp({
             if (!pkg.manifest?.id || !pkg.manifest?.name || !pkg.manifest?.version) {
               throw new Error(_t('apps.appmanager.errorMissingManifestFields'));
             }
+            if (typeof pkg.manifest.entry !== 'string'
+              || typeof pkg.files?.[pkg.manifest.entry] !== 'string') {
+              throw new Error(`Package entry "${pkg.manifest.entry || ''}" is missing from files`);
+            }
 
             // ── Malware/heuristic scan ──
             // Runs before trust/integrity checks: a valid signature or
@@ -2502,15 +2521,20 @@ registerApp({
             // since. Scan every file entry in the package, not just the
             // manifest's declared entry point — a payload could be stashed
             // in any bundled file.
-            if (window.Scanner?.scanBase64 && pkg.files && typeof pkg.files === 'object') {
+            const packageScanner = window.Scanner || globalThis.Scanner;
+            if (typeof packageScanner?.scanBase64 !== 'function') {
+              throw new Error('Package content scanner is unavailable; installation was refused');
+            }
+            if (pkg.files && typeof pkg.files === 'object') {
               for (const [relPath, rawB64] of Object.entries(pkg.files)) {
-                if (typeof rawB64 !== 'string') continue;
+                if (typeof rawB64 !== 'string') {
+                  throw new Error(`Package file "${relPath}" is not encoded text; installation was refused`);
+                }
                 let verdict;
                 try {
-                  verdict = await window.Scanner.scanBase64(relPath, rawB64);
+                  verdict = await packageScanner.scanBase64(relPath, rawB64);
                 } catch (err) {
-                  console.warn('[AppManager] Scanner error on', relPath, err);
-                  continue;
+                  throw new Error(`Package content scan failed for "${relPath}": ${err?.message || err}`);
                 }
                 if (!verdict.safe) {
                   await showMaliciousFileDialog(pkg.manifest, { fileName: relPath, reason: verdict.reason });
@@ -2631,6 +2655,22 @@ registerApp({
             // ── Handle replacement of existing install ──
             const idx = installedApps.findIndex(a => a.id === pkg.manifest.id);
             const previousInstall = idx > -1 ? installedApps[idx] : null;
+            const installedBuild = previousInstall?.manifest?.buildNumber ?? previousInstall?.buildNumber;
+            if (pkg.manifest?.buildNumber !== undefined || installedBuild !== undefined) {
+              if (typeof AppPackage === 'undefined' || typeof AppPackage.assertBuildCounter !== 'function') {
+                throw new Error('Build counter verification is unavailable; package install was refused');
+              }
+              await AppPackage.assertBuildCounter(pkg, previousInstall, {
+                verified,
+                signerIdentity: result?.signerIdentity,
+                trustStore: typeof TrustStore !== 'undefined' && typeof TrustStore.list === 'function'
+                  ? TrustStore.list()
+                  : [],
+                revocationCheck: typeof TrustStore !== 'undefined' && typeof TrustStore.isRevoked === 'function'
+                  ? TrustStore.isRevoked
+                  : undefined,
+              });
+            }
             const replacingSystemApp = !!previousInstall &&
               (previousInstall.system === true || previousInstall.source === 'system-bundle' || previousInstall.builtin);
             if (replacingSystemApp) {
@@ -2693,9 +2733,11 @@ registerApp({
               manifest: pkg.manifest,
               files: pkg.files,
               signature: pkg.signature,
+              signing: pkg.signing,
               integrity: pkg.integrity || null,
               verified,
               signer,
+              signerIdentity: result?.signerIdentity || null,
               system,
               // SECURITY (2026-11-12 audit, finding F2): never inherit the
               // previous install's source on replace. Bundled system apps

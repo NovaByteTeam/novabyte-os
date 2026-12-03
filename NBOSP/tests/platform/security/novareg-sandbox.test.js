@@ -139,6 +139,73 @@ describe('nova:reg:* sandbox handlers', () => {
     expect(allowed.result).toMatchObject({ found: true, data: false });
   });
 
+  it('protects permission grants and per-app security policies even with registry.system', async () => {
+    grants.add('registry.system');
+    const storedGrants = [{ appId: 'com.probe.app', permission: 'registry.system', granted: true }];
+    const storedPolicy = { pin: ['registry.system'], deny: [] };
+    NovaRegistry.set('HKNS/security/appPermissions', storedGrants, { type: 'REG_JSON' });
+    NovaRegistry.set('HKNU/security/appPermissions', storedGrants, { type: 'REG_JSON' });
+    NovaRegistry.set('HKNS/security/policy/appPolicy/com.probe.app', storedPolicy, { type: 'REG_JSON' });
+
+    const grantRead = await call('nova:reg:get', { path: 'HKNS/security/appPermissions' }, plainApp);
+    const userGrantRead = await call('nova:reg:export', { path: 'HKNU/security/appPermissions' }, plainApp);
+    const policyList = await call('nova:reg:list', { path: 'HKNS/security/policy' }, plainApp);
+    const policyWrite = await call('nova:reg:set', {
+      path: 'HKNS/security/policy/appPolicy/com.probe.app',
+      value: { pin: ['system:root'] },
+      type: 'REG_JSON',
+    }, plainApp);
+    const grantDelete = await call('nova:reg:delete', {
+      path: 'HKNS/security/appPermissions',
+      recursive: true,
+    }, plainApp);
+
+    expect([grantRead, userGrantRead, policyList, policyWrite, grantDelete].map(code))
+      .toEqual(Array(5).fill('PERMISSION_DENIED'));
+    expect(NovaRegistry.get('HKNS/security/appPermissions')).toEqual(storedGrants);
+    expect(NovaRegistry.get('HKNU/security/appPermissions')).toEqual(storedGrants);
+    expect(NovaRegistry.get('HKNS/security/policy/appPolicy/com.probe.app')).toEqual(storedPolicy);
+  });
+
+  it('does not publish protected permission or app-policy values through registry change events', async () => {
+    grants.add('registry.read');
+    const messages = [];
+    const webview = {
+      dataset: { sandboxId: 'registry-change-protection-test' },
+      __directResponder: message => messages.push(message),
+    };
+
+    await AppSandbox._internal.handleAPICall(
+      'nova:events:subscribe',
+      { event: 'nova:reg:changed' },
+      'subscribe-1',
+      plainApp,
+      webview,
+      { appId: plainApp.id },
+    );
+    expect(messages[0]).toMatchObject({
+      type: 'nova:events:subscribe:response',
+      result: { success: true },
+    });
+
+    for (const path of [
+      'HKNS/security/appPermissions/com.probe.app',
+      'HKNU/security/appPermissions',
+      'HKNS/security/policy/appPolicy/com.probe.app',
+      'HKNS/security/policy',
+    ]) {
+      bus.emit('nova:reg:changed', { path, value: ['sensitive'] });
+    }
+    expect(messages).toHaveLength(1);
+
+    const publicChange = { path: 'HKNU/software/com.probe.app/theme', value: 'dark' };
+    bus.emit('nova:reg:changed', publicChange);
+    expect(messages[1]).toMatchObject({
+      type: 'nova:events:event:response',
+      result: { event: 'nova:reg:changed', data: publicChange },
+    });
+  });
+
   it('denies writes without registry.write', async () => {
     grants.add('registry.read'); // having read must not grant write
     const r = await call('nova:reg:set', { path: 'HKNA/com.probe.app/volume', value: 5 }, plainApp);

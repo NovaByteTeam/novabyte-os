@@ -90,8 +90,12 @@ class E2EAbortController {
 globalThis.AbortController = E2EAbortController;
 
 const undici = require('undici'); // same singleton proxies.js lazily requires
-const webidlModule = Object.values(require.cache)
-  .find((m) => m.filename && m.filename.endsWith('undici/lib/web/webidl/index.js'));
+const webidlPath = require.resolve('undici/lib/web/webidl/index.js');
+let webidlModule = require.cache[webidlPath];
+if (!webidlModule) {
+  require(webidlPath);
+  webidlModule = require.cache[webidlPath];
+}
 if (!webidlModule) throw new Error('undici webidl module not found in require cache');
 const webidl = webidlModule.exports.webidl;
 const originalAbortSignalConverter = webidl.converters.AbortSignal;
@@ -171,6 +175,33 @@ const frameCheck = (url, headers = {}) =>
   request(app).get('/api/frame-check').query({ url }).set(signed(headers));
 const proxyPost = (body, headers = {}) =>
   request(app).post('/api/proxy').set(signed(headers)).send(body);
+
+describe('app network proxy TLS policy', () => {
+  it('rejects plaintext external requests before DNS or upstream access', async () => {
+    const res = await proxyPost({ url: 'http://example.com/data' });
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: 'HTTPS is required for external app network requests' });
+  });
+
+  it('rejects HTTPS redirects that downgrade to plaintext', async () => {
+    const originalFetch = undici.fetch;
+    const upstreamFetch = vi.fn(async () => new Response(null, {
+      status: 302,
+      headers: { location: 'http://example.com/cleartext' },
+    }));
+    undici.fetch = upstreamFetch;
+    try {
+      const res = await proxyPost({ url: 'https://1.1.1.1/start' });
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({
+        error: 'HTTPS is required for external app network requests and redirects',
+      });
+      expect(upstreamFetch).toHaveBeenCalledOnce();
+    } finally {
+      undici.fetch = originalFetch;
+    }
+  });
+});
 
 const binaryParser = (res, cb) => {
   const chunks = [];

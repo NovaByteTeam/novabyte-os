@@ -479,6 +479,7 @@ const Boot = {
  * Extend via Boot.hooks — do not call this manually.
  */
 async function boot() {
+  let autostartPendingUntilUnlock = false;
   Boot._cacheDom();
   const { bootScreen } = Boot._dom;
   const bootStartTime  = Date.now();
@@ -616,6 +617,11 @@ async function boot() {
   // Publish the closure-scoped autostart pass for the SessionManager's
   // per-account mount sequence.
   Boot.launchAutostartApps = launchAutostartApps;
+  Boot.resumeAutostartAfterUnlock = () => {
+    if (!autostartPendingUntilUnlock) return;
+    autostartPendingUntilUnlock = false;
+    launchAutostartApps(true);
+  };
 
   if (!multiUserGateActive) {
     try {
@@ -1277,18 +1283,14 @@ async function startConfiguredHomeApp() {
    *    older/different mechanism before this permission existed; a stale
    *    boot-list entry alone is never enough to launch something.
    *
-   * Deliberately skipped if the lock screen is showing (OS.lockPin set):
-   * autostart is real, silent app execution with no user present yet to
-   * consent to or even see it happening, which is exactly the case
-   * system:autostart is supposed to be the bigger, explicit ask for — it
-   * shouldn't quietly happen before the user has even unlocked the
-   * session. Apps on the list simply launch once the desktop actually
-   * shows (lockScreen()'s own unlock flow doesn't currently re-trigger
-   * this pass; that's a reasonable follow-up if it becomes an issue, not
-   * something silently assumed to be covered here).
+   * If boot reaches the lock screen, defer this pass until that same
+   * session is unlocked rather than dropping the user's autostart choice.
    */
-  function launchAutostartApps() {
-    if (OS.lockPin) return;
+  function launchAutostartApps(afterUnlock = false) {
+    if (!afterUnlock && (OS.lockPin || OS.isLocked)) {
+      autostartPendingUntilUnlock = true;
+      return;
+    }
 
     // Both lists are registry-backed (HKNU/apps/boot, HKNU/apps/disabled)
     // via RegistryPrefs — the legacy localStorage keys are adopted once.
@@ -1618,6 +1620,7 @@ Object.defineProperty(Boot, 'startConfiguredHomeApp', {
   configurable: true,
 });
 Boot.launchAutostartApps = () => {}; // replaced by boot() with the closure
+Boot.resumeAutostartAfterUnlock = () => {};
 Object.defineProperty(Boot, 'reloadUserNovaApps', {
   get: () => reloadUserNovaApps,
   configurable: true,

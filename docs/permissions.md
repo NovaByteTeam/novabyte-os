@@ -43,9 +43,18 @@ Denial contract used throughout this document: **denial never blocks launch** �
 - `permissionReasons` — map of permission string to a reason string (max 500 chars, values trimmed; non-strings dropped, unknown keys stripped at install, ). The effective reason is shown in the dialog and **stored on the grant** so Settings can display why the app asked .
 - Unknown permission names are stripped at registration (`KNOWN_PERMISSIONS`, ). Legacy `vfs:*` names are translated (see section 5).
 
+### NXF unit permissions
+
+With `nxf: 1`, each unit may list a subset of the app's declared permissions
+in its `can` field. A call is allowed only when both the active unit allows
+the permission and the app has the user's grant. A unit without `can` has no
+permissions, and a missing or unknown unit is denied. Apps without NXF keep
+their existing permission behavior. See [`nxf.md`](nxf.md) for the unit
+manifest.
+
 **Denial at launch never blocks the app.** Missing sensitive grants requested at launch are prompted, and denial does not block — the app opens regardless and `__deniedPermissionsAtLaunch` is recorded . For `optionalPermissions`, denial is a normal runtime state your app must handle.
 
-Web apps (ids `webapp_*` / `wa_*`) get `net:external` + `net:websocket` auto-granted at boot and are prompted once for `['device:camera','device:microphone','device:geolocation']` (, :240-291).
+The built-in Web App Manager retains `webapp_*` / `wa_*` shortcuts for opening URL entries; they are legacy and will not receive new features. Third-party apps should use `.novaapp`. For embedded pages, use `nova.browser.createView()` and its supported navigation and view-control methods.
 
 ### Runtime request
 
@@ -89,7 +98,7 @@ Dialog anatomy (`showPermissionDialog`, ):
 - **Header:** the permission's user-visible label, then "Requested by **{appName}**".
 - **Reason block:** the resolved reason text (runtime reason → `permissionReasons` → fallback "This app declared no reason why it needs this permission.").
 - **Risk row:** "Risk" · UPPERCASE tier · category, with a colored chip per tier: low `#3fb950`, medium `#d29922`, high `#f0883e`, critical `#f85149` .
-- **Root-only warning** (system:root): "**This app will run inside the OS, not in its sandbox.**", "{appName} may read or change OS data, manipulate system UI, and access host-page APIs. Root API calls are recorded, but direct JavaScript and browser activity cannot be completely observed.", plus a mandatory checkbox "I understand this app can access and change the OS outside its sandbox." — the Allow button stays disabled until it is checked .
+- **Root-only warning** (system:root): "**This app will run inside the OS, not in its sandbox.**", "{appName} may read or change OS data, manipulate system UI, and access host-page APIs. Calls to instrumented OS, browser, and Node APIs are logged with best-effort attribution by app and API name; this is post-facto logging, not an access-control boundary, does not record every JavaScript operation, and its localStorage-backed history is not tamper-proof.", plus a mandatory checkbox "I understand this app can access and change the OS outside its sandbox." — the Allow button stays disabled until it is checked .
 - **Unverified root requests** additionally show, verbatim: "UNVERIFIED PUBLISHER — this package was NOT signed by any trusted signing authority. Granting root lets its code run unrestricted inside the OS host process." .
 - **Buttons:** "Deny" (neutral outline) and "Allow" (blue `#58a6ff`); for root requests Allow becomes "Grant Root Access" (red `#b42318`, disabled until the checkbox is ticked).
 - **Keyboard:** `Enter` = Allow, `Escape` = Deny . Note Enter defaults to **Allow**.
@@ -114,8 +123,8 @@ Low-risk permissions produce **no dialog at launch** (silent auto-grant); a runt
 | Sweep stamp | `HKNS/security/meta/lastSweep` | `nova_perm_last_sweep` |
 | Bootstrap marker | `HKND/_migration/permsBootstrapped` | `nova_perms_bootstrapped` |
 
-- Grant record shape: `{appId, permission, granted, grantedAt, grantedBy, permanent, expiresAt, reason, lastUsed}`; keyed `${appId}:${permission}` (appId must be non-empty with no colons, , :889-901).
-- Registry writes go through `RegistrySystemState`; if the registry is unavailable, both reads and writes degrade to localStorage (, :534-552). Integrity check is structural only — no HMAC (by design, :388-395).
+- Grant record shape: `{appId, ownerId, permission, granted, grantedAt, grantedBy, permanent, expiresAt, reason, lastUsed}`; scoped to the app's signing owner as well as its id.
+- Registry writes go through `RegistrySystemState`; if the registry is unavailable, both reads and writes degrade to localStorage (, :534-552). Hydration validates record structure and known permission IDs and canonicalizes legacy aliases, but the records are not cryptographically authenticated; direct host-page storage tampering remains outside this check.
 - On login/user switch, `reloadForUser` clears the in-memory table and re-hydrates from the active account's hive .
 - `isGranted` layers, in order: (1) Settings-app identity exemption; (2) `admin:*` requires an admin session when multi-user is on; (3) machine policy at `HKNS/security/policy/appPolicy/<appId>` — a `deny` list hard-blocks, a `pin` list force-grants regardless of consent; (4) the per-key grant table .
 
@@ -127,9 +136,8 @@ Low-risk permissions produce **no dialog at launch** (silent auto-grant); a runt
 
 ### Update, reinstall, signature change, uninstall
 
-- Grants are keyed by **appId only** — not version, not signature. Updating via `registerApp(..., {force:true})` keeps every existing grant .
-- Consequence: replacing an app under the same id with a differently-signed or unverified package **inherits all previous grants**; only `system:root` in the manifest re-prompts on next launch for non-System signers (root restore rule, ).
-- **Uninstall via App Manager** calls `revokeAllPermissions(appId)` (Android parity; , ) and also clears rate-limit state, storage partitions, per-app storage, notification state, and app data. The core `uninstallApp`/`unregisterApp` path does **not** clear grants — orphaned grants age out via the 30-day sweep.
+- Grants are scoped to the app id and signing owner. An update from the same owner keeps grants; a different signer or an unverified package does not inherit a signed owner's grants. The prior owner's grants are retained if ownership changes.
+- Uninstall removes the app's grants. See [`guide.md`](guide.md) §11 for update and uninstall behavior.
 - `revokeAllPermissions` triggers `handlePermissionRevoked` for live `sandbox:same-origin` / `sandbox:nested-webview` grants and `reloadAfterRootRevocation` for root .
 - Live revocation of a single grant is enforced immediately: capabilities are torn down (`AppSandbox.handlePermissionRevoked`), and root revocation reloads the host page .
 
@@ -246,7 +254,7 @@ The MAC seed table (`SEED_ENDPOINT_GRANTS`, ) is the authoritative endpoint → 
   `
 - **What the user sees:** standard dialog — "Internal network" · reason · Risk · HIGH · network.
 - **On denial:** app runs; internal fetches reject with `PERMISSION_DENIED` (the analogous WebSocket denial string is 'net:internal permission required for private or first-party WebSocket destinations', ).
-- **Limits tied to this permission:** request bodies capped by the ledger `httpBodyBytes` budget (default **16 MiB**; `PAYLOAD_TOO_LARGE` 'Binary request body exceeds the N MiB limit'); methods limited to GET/POST/PUT/PATCH/DELETE/HEAD/OPTIONS; http/https only; cloud-metadata hosts (169.254.169.254, fd00:ec2::254) hard-denied; no response-size cap or in-handler timeout (documented gap).
+- **Limits tied to this permission:** request bodies capped by the ledger `httpBodyBytes` budget (default **16 MiB**); responses capped at **8 MiB** while streaming; each request times out after **15 s**; methods limited to GET/POST/PUT/PATCH/DELETE/HEAD/OPTIONS; http/https only; cloud-metadata hosts (169.254.169.254, fd00:ec2::254) hard-denied.
 - **Overlap guidance:** vs `net:external` — the two are alternatives at the MAC front door; the handler decides per destination. An app that only talks to LAN/localhost services needs only `net:internal`; a public-internet app needs only `net:external`; a hybrid needs both.
 
 ### `net:external` — Risk: low — Category: network
@@ -258,7 +266,7 @@ The MAC seed table (`SEED_ENDPOINT_GRANTS`, ) is the authoritative endpoint → 
 
 - **What the user sees:** no dialog at launch (silent auto-grant, low risk); runtime request shows "Public internet access" with the standard anatomy.
 - **On denial:** app runs; external fetches reject with `PERMISSION_DENIED`; proxy failures surface as `NETWORK_ERROR`.
-- **Limits tied to this permission:** request body ≤ **16 MiB** (ledger `httpBodyBytes`); method/protocol allowlists; metadata hosts blocked; no response-size cap; `http:` plaintext allowed (no TLS floor).
+- **Limits tied to this permission:** request body ≤ **16 MiB** by default (ledger `httpBodyBytes`); response body ≤ **8 MiB**; fetch timeout **15 s**; method/protocol allowlists; metadata hosts blocked; public HTTP requests and HTTPS-to-HTTP redirects are refused by both the app bridge and server proxy; private/internal destinations retain their separate permission rules.
 - **Overlap guidance:** see `net:internal`.
 
 ### `net:websocket` — Risk: low — Category: network
@@ -274,8 +282,8 @@ The MAC seed table (`SEED_ENDPOINT_GRANTS`, ) is the authoritative endpoint → 
   `
 - **What the user sees:** no dialog at launch; runtime request shows "Public WebSocket connections" with the standard anatomy.
 - **On denial:** app runs; `nova:net:websocket` rejects with `PERMISSION_DENIED`; ws event subscription fails with `PERMISSION_DENIED` and no subscription is created .
-- **Limits tied to this permission:** **no cap on concurrent sockets, frame sizes, or send rate** (documented); one connection-open resolves only from `onopen` — a never-opening socket surfaces as the generic 30 s IPC timeout.
-- **Overlap guidance:** independent of `net:external` (a plain-HTTP fetch grant does not cover sockets). Request `net:internal` too if your socket endpoints are private/first-party.
+- **Limits tied to this permission:** at most **4 concurrent sockets per app**, outbound frames ≤ **1 MiB**, and **30 sends/s per app**; a socket must open within **10 s**. Incoming frames over 1 MiB are dropped and the socket is closed after Chromium delivers them, so this is not a transport-level buffer/memory cap.
+- **Overlap guidance:** independent of `net:external` (an HTTPS fetch grant does not cover sockets). External WebSockets require WSS; request `net:internal` too if your socket endpoints are private/first-party and use WS.
 
 ### `vpn:provider` — Risk: critical — Category: network
 - **User-visible label:** "Set up a device VPN"
@@ -672,7 +680,7 @@ The MAC seed table (`SEED_ENDPOINT_GRANTS`, ) is the authoritative endpoint → 
 
 ### `system:root` — Risk: critical — Category: system
 - **User-visible label:** "Unrestricted OS access (Root)"
-- **What it unlocks:** no `nova:*` channel — the app's `unrestrictedEntry` script executes **directly in the OS host page** (not its sandbox), with access to host globals (`OS`, `FS`, `WM`, …). Runtime privileged operations additionally go through the NovaRoot broker (audited, passwordless sudo). Root API calls are recorded in an audit log surfaced in Settings (up to 1,000 recent calls retained).
+- **What it unlocks:** no `nova:*` channel — the app's `unrestrictedEntry` script executes **directly in the OS host page** (not its sandbox), with access to host globals (`OS`, `FS`, `WM`, …). Runtime privileged operations additionally go through the NovaRoot broker (audited, passwordless sudo). Calls to instrumented OS, browser, and Node APIs are logged with best-effort attribution by app and API name in an audit log surfaced in Settings (up to 1,000 recent calls retained).
 - **Extra gates:** all of the following:
   1. Manifest must declare `permissions: ["system:root"]` **and** package an `unrestrictedEntry` file — enforced at package creation and install (, :605-609).
   2. Device: **Developer Mode AND Root Access** both enabled (`HKNS/system/devMode` + `HKNS/security/rootAccessEnabled`; apps cannot set either — `rootAccessEnabled` writes reject `PERMISSION_DENIED`). With Root Access off, `requestPermission('system:root')` auto-denies and `isGranted` is always false (, :779).
@@ -685,7 +693,7 @@ The MAC seed table (`SEED_ENDPOINT_GRANTS`, ) is the authoritative endpoint → 
 
 - **What the user sees:** red-bordered dialog: "Unrestricted OS access (Root)" — Requested by **{appName}** · reason · Risk · CRITICAL · system · the root warning block · mandatory checkbox · "Grant Root Access" (Enter = Allow). Unverified packages additionally get the UNVERIFIED PUBLISHER banner.
 - **On denial:** app runs sandboxed like any other app; root execution is simply unavailable. The grant is also **never removed by the 30-day sweep** — revocation is explicit (Settings toggle or uninstall), and revoking reloads root apps out of the host page immediately (`reloadAfterRootRevocation`).
-- **Limits tied to this permission:** audit log capped at 1,000 entries; note the OS admits observability limits ("Root API calls are recorded, but direct JavaScript and browser activity cannot be completely observed").
+- **Limits tied to this permission:** audit log capped at 1,000 entries and stored in localStorage without cryptographic authentication. Caller attribution is best-effort; direct JavaScript computation, host-global property reads/writes, and calls through APIs not instrumented by the OS are not individually recorded.
 - **Overlap guidance:** none — the terminal grant. Everything else on this page works inside the sandbox; prefer any narrower permission that covers the need.
 
 ### `system:events` — Risk: medium — Category: system
@@ -784,7 +792,7 @@ The MAC seed table (`SEED_ENDPOINT_GRANTS`, ) is the authoritative endpoint → 
 
 ### `system:share-target` — Risk: medium — Category: system
 - **User-visible label:** "Receive shared content"
-- **What it unlocks:** inbound share delivery — the host pushes `nova:share:inbound` with `{title, text, url, sourceAppId, firedAt, queued?}` when the user picks your app in the share sheet. Facade: `novaOS.share.onInbound(callback)`. `deliverShareTarget` re-checks this grant on **every** share; without it delivery returns `{delivered:false, reason:'PERMISSION_DENIED'}`.
+- **What it unlocks:** inbound share delivery — the host pushes `nova:share:inbound` with `{title, text, url, file?, sourceAppId, firedAt, queued?}` when the user picks your app in the share sheet. A file descriptor is `{id, name, mimeType, size}` and is read through the receiving app's own filesystem scope. Facade: `novaOS.share.onInbound(callback)`. `deliverShareTarget` re-checks this grant on **every** share; without it delivery returns `{delivered:false, reason:'PERMISSION_DENIED'}`.
 - **Extra gates:** the manifest must declare a `shareTarget` with the accepted MIME types (matching supports `*/*` and `type/*`); the user's pick in the sheet **is** the consent.
 - **How to request:** manifest and/or runtime.
 - **Working example:**
@@ -795,12 +803,12 @@ The MAC seed table (`SEED_ENDPOINT_GRANTS`, ) is the authoritative endpoint → 
   `
 - **What the user sees:** standard dialog — "Receive shared content" · reason · Risk · MEDIUM · system.
 - **On denial:** app runs; it is not offered in the share sheet and deliveries bounce with `PERMISSION_DENIED`.
-- **Limits tied to this permission:** inbound queue bounded at 8 (flushed after the next `nova:ready`); inbound `title` clamped to 120 chars, `text` to 4000.
+- **Limits tied to this permission:** inbound queue bounded at 8 (flushed after the next `nova:ready`); inbound `title` clamped to 120 chars, `text` to 4000; shared files ≤ 25 MiB and MIME-matched, copied into the receiving app's private shared-inbox.
 - **Overlap guidance:** outbound sharing (`nova.share(data)`, `nova:share`) needs **no** permission — only receiving does.
 
 ### `push:receive` — Risk: medium — Category: system
 - **User-visible label:** "Receive push messages from its own server"
-- **What it unlocks:** the request channels `nova:push:register` / `nova:push:unregister` — facade `novaOS.push.register` → `{success, token, endpoint:'/api/push/publish', queued, replaced, subscribed}` (token `nps_` + 32 hex chars, idempotent) and `unregister`. The **inbound** direction (`nova:push:message`) is a host→guest push, not a request channel: the OS owns the single SSE connection (`/api/push/stream`) and the delivery ladder re-checks this grant and the disabled list on **every** message before the app sees one. Facade: `novaOS.push.onMessage(cb)`.
+- **What it unlocks:** the request channels `nova:push:register` / `nova:push:unregister` — facade `novaOS.push.register` → `{success, token, endpoint:'/api/push/publish', queued, replaced, subscribed}` (token `nps_` + 32 hex chars, idempotent) and `unregister`. The **inbound** direction (`nova:push:message`) is a host→guest push, not a request channel: the OS owns the single SSE connection (`/api/push/stream`) and the delivery ladder re-checks this grant and the disabled list on **every** message before the app sees one. The server stores up to 64 unacknowledged messages per token for seven days and retries them until the OS acknowledges acceptance; delivery is at-least-once, so apps should deduplicate by message `id`. Facade: `novaOS.push.onMessage(cb)`.
 - **Extra gates:** delivery ladder: rung 1 live sandbox push; rung 2 needs `system:background` (scheduler wake); rung 3 OS-attributed notification (same sanitizer and 10/min budget as app-posted); rung 4 data always queued (bounded 8). The server must confirm every subscription.
 - **How to request:** manifest and/or runtime.
 - **Working example:**
@@ -811,7 +819,7 @@ The MAC seed table (`SEED_ENDPOINT_GRANTS`, ) is the authoritative endpoint → 
   `
 - **What the user sees:** standard dialog — "Receive push messages from its own server" · reason · Risk · MEDIUM · system.
 - **On denial:** app runs; `register`/`unregister` reject with `PERMISSION_DENIED` and no message is ever delivered or queued.
-- **Limits tied to this permission:** message queue 8; title ≤ 200; body ≤ 2000; `data` ≤ 4096 bytes; id ≤ 64; reconnect backoff 1/2/5/15 s; notification-rung display bounded by the 10/min notification budget.
+- **Limits tied to this permission:** host message queue 8; server pending mailbox 64/token for seven days; title ≤ 200; body ≤ 2000; `data` ≤ 4096 bytes; id ≤ 64; reconnect backoff 1/2/5/15 s; notification-rung display bounded by the 10/min notification budget.
 - **Overlap guidance:** for notifications while open, `device:notifications` alone is enough; `push:receive` is specifically for server-initiated delivery (including while closed, via rungs 2–4).
 
 ### `registry.read` — Risk: low — Category: system
@@ -845,8 +853,8 @@ The MAC seed table (`SEED_ENDPOINT_GRANTS`, ) is the authoritative endpoint → 
 
 ### `registry.system` — Risk: critical — Category: system
 - **User-visible label:** "Full Registry access, including system keys"
-- **What it unlocks:** no separate channel — it **extends the reach** of the `registry.read` and `registry.write` grants: the `HKNS/security` subtree becomes readable/writable, `HKNU` (other users' hives) becomes writable, and per-key ACLs are bypassed. The catalog calls it "effectively root for configuration" .
-- **Extra gates:** none beyond the consent; note that machine policy at `HKNS/security/policy/appPolicy/<appId>` is itself registry data a holder can write (a documented escalation-shaped trade-off).
+- **What it unlocks:** no separate channel — it **extends the reach** of the `registry.read` and `registry.write` grants: most of `HKNS/security` becomes readable/writable, `HKNU` (other users' hives) becomes writable, and per-key ACLs are bypassed. Permission-grant records and per-app security-policy records, including their change-event values, remain inaccessible through app registry APIs. The catalog calls this "effectively root for configuration" .
+- **Extra gates:** none beyond the consent; protected permission and app-policy records remain unavailable even with this grant.
 - **How to request:** manifest and/or runtime (dialog consent; critical tier).
 - **Working example:**
   `js
@@ -854,7 +862,7 @@ The MAC seed table (`SEED_ENDPOINT_GRANTS`, ) is the authoritative endpoint → 
     'HKNS/security/policy/prohibitWallpaperChange', 1, 'REG_DWORD');
   `
 - **What the user sees:** standard dialog — "Full Registry access, including system keys" · reason · Risk · CRITICAL · system.
-- **On denial:** app runs; reads/writes stay confined to the `registry.read`/`registry.write` rules (`HKNS/security` still blocked).
+- **On denial:** app runs; reads/writes stay confined to the `registry.read`/`registry.write` rules. With this grant, other `HKNS/security` settings are accessible, but permission-grant and per-app security-policy records remain blocked.
 - **Limits tied to this permission:** same engine quotas (depth 16 / name 64 / value 256 KB; audit ring 500; 3 snapshots per hive).
 - **Overlap guidance:** the widest registry tier — request only for administration tooling; everything else is covered by read/write.
 

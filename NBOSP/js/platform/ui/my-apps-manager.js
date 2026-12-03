@@ -118,44 +118,15 @@ const MyAppsManager = (() => {
    */
   async function removeApp(appId) {
     try {
-      if (typeof WM !== 'undefined' && WM.closeWindow && typeof OS !== 'undefined' && OS.windows) {
-        const openWindowIds = [];
-        for (const [wid, wstate] of OS.windows) {
-          if (wstate.appId === appId) openWindowIds.push(wid);
-        }
-        await Promise.all(openWindowIds.map(wid => WM.closeWindow(wid)));
+      if (typeof AppSandbox === 'undefined'
+          || typeof AppSandbox.uninstallThroughAppManagement !== 'function') {
+        throw new Error('App Manager uninstall service is unavailable');
       }
-      try {
-        if (typeof AppSandbox !== 'undefined' && AppSandbox.clearAppPartition) {
-          await AppSandbox.clearAppPartition(appId);
-        }
-      } catch (err) {
-        console.warn('[MyAppsManager] Failed to clear storage partition for', appId, err);
+      const result = await AppSandbox.uninstallThroughAppManagement(appId);
+      for (const error of result?.cleanupErrors || []) {
+        console.warn(`[MyAppsManager] ${error.step} cleanup failed for`, appId, error.message);
       }
-      try {
-        if (typeof AppSandbox !== 'undefined' && AppSandbox.storageClear) {
-          await AppSandbox.storageClear(appId);
-        }
-      } catch (err) {
-        console.warn('[MyAppsManager] Failed to clear nova:storage for', appId, err);
-      }
-      try {
-        if (typeof AppSandbox !== 'undefined' && AppSandbox.storageLedger?.removeApp) {
-          AppSandbox.storageLedger.removeApp(appId);
-        }
-      } catch (err) {
-        console.warn('[MyAppsManager] Failed to clear storage ledger for', appId, err);
-      }
-      try {
-        if (typeof AppDirs !== 'undefined' && AppDirs.removeAppData) {
-          await AppDirs.removeAppData(appId);
-        }
-      } catch (err) {
-        console.warn('[MyAppsManager] Failed to clear app data for', appId, err);
-      }
-      return AppRegistry?.uninstallApp
-        ? await AppRegistry.uninstallApp(appId)
-        : false;
+      return result?.cleanupErrors?.length === 0;
     } catch (error) {
       console.error('[MyAppsManager] Failed to remove app:', error);
       if (typeof EventLog !== 'undefined') {

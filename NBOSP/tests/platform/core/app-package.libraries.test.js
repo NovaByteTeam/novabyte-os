@@ -2,8 +2,13 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createHash, createPrivateKey, generateKeyPairSync, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-const originalCrypto = globalThis.crypto;
-globalThis.crypto = (await import('node:crypto')).webcrypto;
+const originalCryptoDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+globalThis.window ??= globalThis;
+Object.defineProperty(globalThis, 'crypto', {
+  value: (await import('node:crypto')).webcrypto,
+  configurable: true,
+  writable: true,
+});
 const AppPackage = require('../../../js/platform/core/app-package.js');
 const PackageSigning = require('../../../js/platform/core/package-signing.js');
 const fixtureKey = generateKeyPairSync('ed25519');
@@ -17,7 +22,11 @@ const trustStore = [
 ];
 
 afterAll(() => {
-  globalThis.crypto = originalCrypto;
+  if (originalCryptoDescriptor) {
+    Object.defineProperty(globalThis, 'crypto', originalCryptoDescriptor);
+  } else {
+    delete globalThis.crypto;
+  }
 });
 
 function packageWithSignature(manifest, files, key, signer) {
@@ -133,6 +142,7 @@ describe('shared library package resolution', () => {
   });
 
   it('installs an app and passes its verified shared libraries to the package store', async () => {
+    window.Scanner = { scanBase64: async () => ({ safe: true }) };
     const library = thirdPartyLibrary();
     const embedded = embedLibrary(library, 'offline/payload.dat');
     const app = appPackage({
@@ -159,8 +169,8 @@ describe('shared library package resolution', () => {
         libraryPackages: [expect.objectContaining({ id: library.manifest.id, hash: embedded.sha256 })],
       }));
     } finally {
-      vi.unstubAllGlobals();
       delete window.NovaAppPackageStore;
+      vi.unstubAllGlobals();
     }
   });
 

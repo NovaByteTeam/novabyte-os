@@ -401,12 +401,29 @@ const AppPermissionManager = (() => {
     }
   }
 
-  let permissionGrants = new Map(); // key: `${appId}:${permission}`
+  let permissionGrants = new Map(); // key: `${appId}:${ownerId}:${permission}`
   const consentLog      = [];
   // Cap for consentLog (2026-11-15 fix, finding L3) — same bounding pattern
   // as frame-security's RECENT_ISSUES_MAX: keep the newest N entries.
   const CONSENT_LOG_MAX = 500;
-  const rateLimitState  = new Map(); // key: `${appId}:${permission}` -> { attempts, cooldownUntil, denialStreak }
+  const rateLimitState  = new Map(); // key: `${appId}:${ownerId}:${permission}` -> { attempts, cooldownUntil, denialStreak }
+
+  let ownershipModule = null;
+  function ownership() {
+    if (ownershipModule) return ownershipModule;
+    if (typeof AppOwnership !== 'undefined') return (ownershipModule = AppOwnership);
+    try { ownershipModule = require('../core/app-ownership.js'); } catch (_) { return null; }
+    return ownershipModule;
+  }
+
+  function ownerIdForApp(appId) {
+    return ownership()?.ownerIdForAppId(appId) || 'unverified';
+  }
+
+  function legacyOwnerIdForApp(appId) {
+    const owner = ownership()?.legacyOwnerIdForAppId(appId);
+    return owner === undefined || owner === null ? ownerIdForApp(appId) : owner;
+  }
 
   // Tracks every open dialog's teardown function so a caller (or a future
   // "close all dialogs" action) can force-resolve them instead of leaving
@@ -416,13 +433,11 @@ const AppPermissionManager = (() => {
   const openDialogs = new Set();
 
   function makeAppScopedKey(appId, permission) {
-    return `${appId}:${permission}`;
+    return `${appId}:${ownerIdForApp(appId)}:${permission}`;
   }
 
-  // Building keys as `${appId}:${permission}` only stays collision-free if
-  // appId itself never contains a colon — otherwise app "a" and app "a:b"
-  // could shadow each other's keys. Guard here so a malformed appId fails
-  // loudly instead of silently corrupting someone else's grants.
+  // App ids cannot contain colons, keeping app boundaries unambiguous in
+  // owner-scoped grant and rate-limit keys.
   function assertValidAppId(appId) {
     if (typeof appId !== 'string' || appId.length === 0) {
       throw new TypeError(`Invalid appId: expected non-empty string, got ${typeof appId}`);
@@ -432,19 +447,19 @@ const AppPermissionManager = (() => {
     }
   }
 
-  // Integrity check
-  //
-  // Simple structural validation — no HMAC, no cross-session key dependency.
-  // The user owns this machine; HMAC against localStorage tampering is
-  // security theatre here and was silently nuking all grants on every
-  // restart because the renderer partition wiped localStorage (and with it
-  // the key). This only guards against corrupted/malformed data crashing
-  // later code, not against a hostile local user.
+  // Persisted records are validated before use. App-facing registry access
+  // separately denies reads and writes to the grant and policy stores.
 
   function isValidGrant(grant) {
     if (!grant || typeof grant !== 'object') return false;
-    if (typeof grant.appId !== 'string' || grant.appId.length === 0) return false;
+    if (typeof grant.appId !== 'string' || grant.appId.length === 0 || grant.appId.includes(':')) return false;
     if (typeof grant.permission !== 'string' || grant.permission.length === 0) return false;
+    if (!Object.hasOwn(PERMISSION_CATEGORIES, canonicalPermission(grant.permission))) return false;
+    if (grant.ownerId !== undefined
+      && (typeof grant.ownerId !== 'string'
+        || !grant.ownerId.trim()
+        || grant.ownerId.length > 512
+        || /[\u0000-\u001f\u007f]/.test(grant.ownerId))) return false;
     if (typeof grant.granted !== 'boolean') return false;
     if (typeof grant.grantedAt !== 'string' || Number.isNaN(Date.parse(grant.grantedAt))) return false;
     if (grant.lastUsed != null && (typeof grant.lastUsed !== 'string' || Number.isNaN(Date.parse(grant.lastUsed)))) return false;
@@ -511,6 +526,7 @@ const AppPermissionManager = (() => {
     const expiredApps = new Map(); // appId -> [permission, ...]
 
     for (const [key, grant] of permissionGrants) {
+      if (grant.ownerId !== ownerIdForApp(grant.appId)) continue;
       // Never sweep denial records — they must persist to avoid re-prompting.
       if (grant.granted === false) continue;
       // A live root app executes in the host page and cannot be downgraded
@@ -604,22 +620,28 @@ const AppPermissionManager = (() => {
         const grants = Array.isArray(parsed) ? parsed : [];
         const normalized = [];
         let migratedLegacyIds = false;
+        let migratedLegacyPermissions = false;
         let rejected = 0;
         for (const grant of grants) {
           if (!isValidGrant(grant)) { rejected++; continue; }
           const legacyId = grant.appId;
           const canonicalId = window.NovaAppIdAliases?.canonicalize(legacyId) || legacyId;
+          const permission = canonicalPermission(grant.permission);
           migratedLegacyIds ||= canonicalId !== legacyId;
+          const ownerId = typeof grant.ownerId === 'string' && grant.ownerId
+            ? grant.ownerId
+            : legacyOwnerIdForApp(canonicalId);
+          migratedLegacyPermissions ||= permission !== grant.permission;
           normalized.push({
-            grant: canonicalId === legacyId ? grant : { ...grant, appId: canonicalId },
+            grant: { ...grant, appId: canonicalId, ownerId, permission },
             isLegacy: canonicalId !== legacyId,
           });
         }
         normalized.sort((a, b) => Number(b.isLegacy) - Number(a.isLegacy));
         for (const { grant } of normalized) {
-          permissionGrants.set(makeAppScopedKey(grant.appId, grant.permission), grant);
+          permissionGrants.set(`${grant.appId}:${grant.ownerId}:${grant.permission}`, grant);
         }
-        if (migratedLegacyIds) {
+        if (migratedLegacyIds || migratedLegacyPermissions) {
           try {
             persistGrants();
           } catch (error) {
@@ -652,7 +674,7 @@ const AppPermissionManager = (() => {
     let dirty = false;
     const nowIso = new Date().toISOString();
     for (const grant of permissionGrants.values()) {
-      if (grant.appId === appId) {
+      if (grant.appId === appId && grant.ownerId === ownerIdForApp(appId)) {
         grant.lastUsed = nowIso;
         dirty = true;
       }
@@ -967,6 +989,7 @@ const AppPermissionManager = (() => {
     const nowIso = new Date().toISOString();
     const grant = {
       appId,
+      ownerId: ownerIdForApp(appId),
       permission,
       granted   : true,
       grantedAt : nowIso,
@@ -999,6 +1022,7 @@ const AppPermissionManager = (() => {
     const nowIso = new Date().toISOString();
     const grant = {
       appId,
+      ownerId: ownerIdForApp(appId),
       permission,
       granted   : false,
       grantedAt : nowIso,
@@ -1106,7 +1130,20 @@ const AppPermissionManager = (() => {
   // Queries
 
   function getAppPermissions(appId) {
-    return [...permissionGrants.values()].filter(g => g.appId === appId);
+    return [...permissionGrants.values()].filter(g => g.appId === appId && g.ownerId === ownerIdForApp(appId));
+  }
+
+  async function migrateOwner(appId, fromOwnerId, toOwnerId) {
+    if (!appId || !fromOwnerId || !toOwnerId || fromOwnerId === toOwnerId) return 0;
+    let migrated = 0;
+    for (const grant of [...permissionGrants.values()]) {
+      if (grant.appId !== appId || grant.ownerId !== fromOwnerId) continue;
+      const copy = { ...grant, ownerId: toOwnerId };
+      permissionGrants.set(`${appId}:${toOwnerId}:${grant.permission}`, copy);
+      migrated++;
+    }
+    if (migrated) await saveToStorage();
+    return migrated;
   }
 
   function getConsentLog() {
@@ -1307,7 +1344,7 @@ const AppPermissionManager = (() => {
           el('p', {
             style: 'color:#e6edf3;font-size:12px;line-height:1.55;margin:0 0 12px;',
             text: t('shell.permissions.dialog.rootBody', { app: appName })
-              || `${appName} may read or change OS data, manipulate system UI, and access host-page APIs. Root API calls are recorded, but direct JavaScript and browser activity cannot be completely observed.`,
+              || `${appName} may read or change OS data, manipulate system UI, and access host-page APIs. Calls to instrumented OS and browser API functions are logged with best-effort attribution by app and API name. This is post-facto logging; it does not capture every JavaScript operation and its localStorage-backed history is not tamper-proof.`,
           })
         );
         const acknowledgement = el('label', {
@@ -1415,6 +1452,7 @@ const AppPermissionManager = (() => {
     revokePermission,
     revokeAllPermissions,
     recordAppUse,
+    migrateOwner,
     getAppPermissions,
     getConsentLog,
     getStats,

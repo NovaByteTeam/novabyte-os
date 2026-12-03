@@ -78,6 +78,7 @@ export function installCommonStubs(w, stubs = {}) {
     fetch: stubs.fetch ?? (() => Promise.resolve({
       ok: false, status: 404, json: () => Promise.resolve({}),
     })),
+    Scanner: { scanBase64: async () => ({ safe: true }) },
   };
   for (const [key, value] of Object.entries(defaults)) {
     if (stubs[key] === null) continue; // explicit null = "leave absent"

@@ -944,6 +944,9 @@ const AppDirs = {
     const m = this._getPkgToApp();
     return m[pkg] || pkg;
   },
+  _dataSegment(pkg) {
+    return window.AppOwnership?.dataSegmentForAppId?.(pkg) || pkg;
+  },
   _getCallerAppId() {
     try {
       const winId = OS?.focusedWindowId;
@@ -980,7 +983,7 @@ const AppDirs = {
     if (typeof pkg !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(pkg)) {
       throw new Error(`Invalid app data package identifier: ${pkg}`);
     }
-    const base = path.join(this._linuxDataRoot(), pkg);
+    const base = path.join(this._linuxDataRoot(), this._dataSegment(pkg));
     const resolved = path.resolve(base, subdir);
     if (resolved !== base && !resolved.startsWith(base + path.sep)) {
       throw new Error(`Invalid app data path: ${pkg}/${subdir}`);
@@ -1147,7 +1150,11 @@ const AppDirs = {
       const legacyName = legacySegment(id);
       if (legacyName === id) continue;
       const legacyPath = path.join(dataRoot, legacyName);
-      const canonicalPath = path.join(dataRoot, id);
+      const ownerRecord = window.AppRegistry?.getApp?.(id) || window.OS?.apps?.[id] || null;
+      const ownerId = window.AppOwnership?.ownerIdForRecord?.(ownerRecord);
+      const legacyOwnerId = ownerRecord?.legacyDataOwnerId || ownerRecord?.ownerId || ownerId;
+      if (ownerId && ownerId !== legacyOwnerId) continue;
+      const canonicalPath = path.join(dataRoot, this._dataSegment(id));
       let legacyIsFolder = false;
       try {
         legacyIsFolder = fs.statSync(legacyPath).isDirectory();
@@ -1256,9 +1263,13 @@ const AppDirs = {
           }
         };
         for (const [legacyPkg, currentPkg] of appIdRenames) {
+          const ownerRecord = window.AppRegistry?.getApp?.(currentPkg) || window.OS?.apps?.[currentPkg] || null;
+          const ownerId = window.AppOwnership?.ownerIdForRecord?.(ownerRecord);
+          const legacyOwnerId = ownerRecord?.legacyDataOwnerId || ownerRecord?.ownerId || ownerId;
+          if (ownerId && ownerId !== legacyOwnerId) continue;
           try {
             const legacyDir = await data.getDirectoryHandle(legacyPkg);
-            const currentDir = await data.getDirectoryHandle(currentPkg, { create: true });
+            const currentDir = await data.getDirectoryHandle(this._dataSegment(currentPkg), { create: true });
             await mergeOPFSDirectory(legacyDir, currentDir);
             await data.removeEntry(legacyPkg, { recursive: true });
           } catch (error) {
@@ -1268,7 +1279,7 @@ const AppDirs = {
           }
         }
         for (const pkg of Object.values(this.PACKAGES)) {
-          const appDir = await mkd(data, pkg);
+          const appDir = await mkd(data, this._dataSegment(pkg));
           await mkd(appDir, 'files');
           await mkd(appDir, 'cache');
           await mkd(appDir, 'databases');
@@ -1489,7 +1500,7 @@ const AppDirs = {
     if (OPFS.available && OPFS.root) {
       try {
         const data = await OPFS.root.getDirectoryHandle('data', { create: true });
-        const appDir = await data.getDirectoryHandle(pkg, { create: true });
+        const appDir = await data.getDirectoryHandle(this._dataSegment(pkg), { create: true });
         const mkd = async (p, n) => { try { await p.getDirectoryHandle(n, { create: true }); } catch {} };
         await mkd(appDir, 'files');
         await mkd(appDir, 'cache');
@@ -1503,7 +1514,7 @@ const AppDirs = {
 
     try {
       const dataNodeId = FS.specialFolders?.data || (await this._ensureDataNode());
-      const appNode = await this._ensureFSChild(dataNodeId, pkg, 'folder');
+      const appNode = await this._ensureFSChild(dataNodeId, this._dataSegment(pkg), 'folder');
       const filesNode = await this._ensureFSChild(appNode.id, 'files', 'folder');
       const cacheNode = await this._ensureFSChild(appNode.id, 'cache', 'folder');
       const dbNode = await this._ensureFSChild(appNode.id, 'databases', 'folder');
@@ -1549,15 +1560,23 @@ const AppDirs = {
     if (!OPFS.available || !OPFS.root) return null;
     try {
       const data = await OPFS.root.getDirectoryHandle('data', { create: true });
+      const segment = this._dataSegment(pkg);
       let appDir;
       try {
-        appDir = await data.getDirectoryHandle(pkg);
+        appDir = await data.getDirectoryHandle(segment);
       } catch {
-        try {
-          const legacyData = await data.getDirectoryHandle('data');
-          appDir = await legacyData.getDirectoryHandle(pkg);
-        } catch {
-          appDir = await data.getDirectoryHandle(pkg, { create: true });
+        const ownerRecord = window.AppRegistry?.getApp?.(pkg) || window.OS?.apps?.[pkg] || null;
+        const ownerId = window.AppOwnership?.ownerIdForRecord?.(ownerRecord);
+        const legacyOwnerId = ownerRecord?.legacyDataOwnerId || ownerRecord?.ownerId || ownerId;
+        if (!ownerId || ownerId === legacyOwnerId) {
+          try {
+            const legacyData = await data.getDirectoryHandle('data');
+            appDir = await legacyData.getDirectoryHandle(pkg);
+          } catch {
+            appDir = await data.getDirectoryHandle(segment, { create: true });
+          }
+        } else {
+          appDir = await data.getDirectoryHandle(segment, { create: true });
         }
       }
       const mkd = (p, n) => p.getDirectoryHandle(n, { create: true });
@@ -1596,13 +1615,8 @@ const AppDirs = {
     }
   },
 
-  // Single source of truth for uninstall-time app data cleanup — deletes
-  // the app's /data/<appId> filesystem folder (resolved via FS.getByPath, since
-  // FS.specialFolders never has a 'data' entry — only desktop/documents/
-  // downloads/music/pictures/videos/trash are registered there) plus the
-  // OPFS-backed folder and any cached handles. All uninstall call sites
-  // (App Manager, desktop right-click x2, Launchpad, My Apps panel)
-  // should call this instead of each re-implementing (or skipping) it.
+  // Delete the app-private /data folder, its OPFS-backed copy, and cached handles.
+  // App Manager selects individual private stores through removeAppDataStores.
   async removeAppData(appId) {
     if (!appId) return;
     appId = window.NovaAppIdAliases?.canonicalize(appId) || appId;
@@ -1614,7 +1628,7 @@ const AppDirs = {
       return;
     }
     if (typeof OPFS !== 'undefined' && OPFS.available && OPFS.root) {
-      try { await OPFS.deletePath('data/' + appId, true); } catch { /* ignore */ }
+      try { await OPFS.deletePath('data/' + this._dataSegment(appId), true); } catch { /* ignore */ }
     }
     delete this._handles?.[appId];
     delete this.fsFolders?.[appId];
@@ -1623,7 +1637,7 @@ const AppDirs = {
       const dataNode = FS.getByPath('/data');
       if (!dataNode) return;
       const files = FS.listDir(dataNode.id);
-      const match = files.find(f => f.name === appId && f.type === 'folder');
+      const match = files.find(f => f.name === this._dataSegment(appId) && f.type === 'folder');
       if (!match) return;
       try {
         await FS.permanentDelete(match.id);
@@ -1636,6 +1650,66 @@ const AppDirs = {
       }
     } catch (e) {
       console.warn('[AppDirs] removeAppData failed for', appId, e);
+    }
+  },
+
+  async removeAppDataStores(appId, options = {}) {
+    if (typeof appId !== 'string' || !appId) throw new TypeError('A valid appId is required');
+    const { keepFiles = false, keepConfig = false, removeMappedFiles = false, removeMappedConfig = false } = options;
+    for (const value of [keepFiles, keepConfig, removeMappedFiles, removeMappedConfig]) {
+      if (typeof value !== 'boolean') throw new TypeError('App data store options must be booleans');
+    }
+
+    appId = window.NovaAppIdAliases?.canonicalize(appId) || appId;
+    const segment = this._dataSegment(this.PACKAGES[appId] || appId);
+    const removeSubdirs = [
+      ...(!keepFiles ? ['files', 'cache', 'databases'] : []),
+      ...(!keepConfig ? ['shared_prefs'] : []),
+    ];
+
+    if (removeSubdirs.length === 4) {
+      await this.removeAppData(appId);
+    } else if (removeSubdirs.length > 0) {
+      if (typeof process !== 'undefined' && process.platform === 'linux') {
+        const fs = require('fs');
+        const pkg = this.PACKAGES[appId] || appId;
+        for (const subdir of removeSubdirs) {
+          fs.rmSync(this._linuxAppPath(pkg, subdir), { recursive: true, force: true });
+        }
+      } else if (typeof OPFS !== 'undefined' && OPFS.available && OPFS.root) {
+        for (const subdir of removeSubdirs) {
+          await OPFS.deletePath(`data/${segment}/${subdir}`, true);
+        }
+      } else if (typeof FS !== 'undefined' && typeof FS.getByPath === 'function') {
+        const dataNode = FS.getByPath('/data');
+        const appNode = dataNode && FS.listDir(dataNode.id)
+          .find(entry => entry.name === segment && entry.type === 'folder');
+        if (appNode) {
+          const children = FS.listDir(appNode.id);
+          for (const subdir of removeSubdirs) {
+            const child = children.find(entry => entry.name === subdir && entry.type === 'folder');
+            if (child) await FS.permanentDelete(child.id);
+          }
+        }
+      } else {
+        throw new Error('App data store is unavailable');
+      }
+    }
+
+    delete this._handles?.[this.PACKAGES[appId] || appId];
+    delete this.fsFolders?.[this.PACKAGES[appId] || appId];
+
+    const mappedSubdirs = [];
+    if (removeMappedFiles) mappedSubdirs.push('files', 'cache', 'databases');
+    if (removeMappedConfig) mappedSubdirs.push('shared_prefs');
+    if (mappedSubdirs.length) {
+      const keys = Object.entries(this.LS_MAP)
+        .filter(([, mapping]) => {
+          const pkg = window.NovaAppIdAliases?.canonicalize(mapping.pkg) || mapping.pkg;
+          return pkg === appId && mappedSubdirs.includes(mapping.subdir);
+        })
+        .map(([key]) => key);
+      for (const key of keys) localStorage.removeItem(key);
     }
   },
 
@@ -1823,14 +1897,22 @@ const AppDirs = {
     if (!OPFS.available || !OPFS.root) return false;
     try {
       const data = await OPFS.root.getDirectoryHandle('data', { create: true });
-      try { await data.removeEntry(pkg, { recursive: true }); } catch { /* ignore */ }
-      try {
-        const legacyData = await data.getDirectoryHandle('data');
-        await legacyData.removeEntry(pkg, { recursive: true });
-      } catch { /* ignore */ }
+      const segment = this._dataSegment(pkg);
+      try { await data.removeEntry(segment, { recursive: true }); } catch { /* ignore */ }
+      const ownerRecord = window.AppRegistry?.getApp?.(pkg) || window.AppRegistry?.getOwnerBinding?.(pkg) || null;
+      const ownerId = window.AppOwnership?.ownerIdForRecord?.(ownerRecord);
+      const legacyOwnerId = ownerRecord && Object.prototype.hasOwnProperty.call(ownerRecord, 'legacyDataOwnerId')
+        ? ownerRecord.legacyDataOwnerId
+        : ownerRecord?.ownerId || ownerId;
+      if (ownerId && ownerId === legacyOwnerId) {
+        try {
+          const legacyData = await data.getDirectoryHandle('data');
+          await legacyData.removeEntry(pkg, { recursive: true });
+        } catch { /* legacy location may not exist */ }
+      }
       delete this._handles[pkg];
       delete this.fsFolders?.[pkg];
-      const appDir = await data.getDirectoryHandle(pkg, { create: true });
+      const appDir = await data.getDirectoryHandle(segment, { create: true });
       const mkd = async (p, n) => { try { await p.getDirectoryHandle(n, { create: true }); } catch {} };
       await mkd(appDir, 'files');
       await mkd(appDir, 'cache');
@@ -1839,7 +1921,7 @@ const AppDirs = {
       this._handles[pkg] = appDir;
       try {
         const dataNodeId = FS.specialFolders?.data || (await this._ensureDataNode());
-        const appNode = await this._ensureFSChild(dataNodeId, pkg, 'folder');
+        const appNode = await this._ensureFSChild(dataNodeId, segment, 'folder');
         const filesNode = await this._ensureFSChild(appNode.id, 'files', 'folder');
         const cacheNode = await this._ensureFSChild(appNode.id, 'cache', 'folder');
         const dbNode = await this._ensureFSChild(appNode.id, 'databases', 'folder');

@@ -1,36 +1,17 @@
 'use strict';
 
-// push-bus — the server half of the OS push service (push:receive).
-//
-// The OS host holds ONE SSE stream per device (never per app — apps get no
-// listen sockets, matching the host-side delivery ladder). This module is
-// the in-memory wiring between that stream and app backends publishing to
-// a subscription token:
-//
-//   device connects  →  GET /api/push/stream?deviceId=D   (stream attached)
-//   host subscribes  →  POST /api/push/subscribe { deviceId, tokens }
-//                        (token T ↔ device D, in memory only)
-//   backend publishes → POST /api/push/publish { token, ... }
-//                        (T → D → SSE frame into D's stream)
-//
-// Deliberate v1 honesty, mirrored by the NOVAAPP.md docs:
-//   - Everything here is in-memory. A server restart forgets token→device
-//     mappings — but the host re-subscribes its whole token set on every
-//     (re)connect, so the mapping self-heals with no server persistence.
-//   - A small per-token backlog (last 16 messages, 24 h) replays to the
-//     device on its next connect and is drained there; it covers brief
-//     disconnects, not mailboxes. Anything older or beyond the cap is
-//     genuinely lost — push is live-delivery semantics, not a queue.
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const Database = require('better-sqlite3');
+const { getRuntimeDataDir } = require('../../scripts/runtime-data-dir');
 
-const BACKLOG_MAX = 16;
-const BACKLOG_TTL_MS = 24 * 60 * 60 * 1000;
+const BACKLOG_MAX = 64;
+const BACKLOG_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-// deviceId → SSE res
 const streams = new Map();
-// token → deviceId
 const tokenIndex = new Map();
-// token → [{ message, ts }]
-const backlog = new Map();
+let database = null;
 
 function isValidDeviceId(deviceId) {
   return typeof deviceId === 'string' && /^[\w-]{8,64}$/.test(deviceId);
@@ -44,44 +25,68 @@ function isValidAppId(appId) {
   return typeof appId === 'string' && /^[A-Za-z0-9_.:-]{1,128}$/.test(appId);
 }
 
-function pruneBacklog(entries, now) {
-  while (entries.length && (entries.length > BACKLOG_MAX || now - entries[0].ts > BACKLOG_TTL_MS)) {
-    entries.shift();
-  }
+function getDatabase() {
+  if (database) return database;
+  const defaultPath = path.join(getRuntimeDataDir(path.resolve(__dirname, '../..')), 'data', 'push.db');
+  const databasePath = process.env.NBOSP_PUSH_DB_PATH || defaultPath;
+  if (databasePath !== ':memory:') fs.mkdirSync(path.dirname(databasePath), { recursive: true });
+  database = new Database(databasePath);
+  database.pragma('journal_mode = WAL');
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS push_messages (
+      delivery_id TEXT PRIMARY KEY,
+      token TEXT NOT NULL,
+      device_id TEXT NOT NULL,
+      app_id TEXT NOT NULL,
+      message TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS push_messages_device_created
+      ON push_messages (device_id, created_at);
+    CREATE INDEX IF NOT EXISTS push_messages_token_created
+      ON push_messages (token, created_at);
+  `);
+  return database;
 }
 
-/**
- * Record a device's live subscription set. Each entry is { token, appId }
- * — the token is the publish capability, and the TRUSTED host supplies the
- * appId it was issued for, so a backend publishing to a token can never
- * address a different app than the one that registered it. Replaces that
- * device's previous mapping wholesale — the host sends its CURRENT tokens
- * on every sync, so a stale token (revoked grant, uninstalled app) simply
- * stops being mapped. Returns the number of tokens now mapped.
- */
+function prune(now = Date.now()) {
+  const db = getDatabase();
+  db.prepare('DELETE FROM push_messages WHERE created_at < ?').run(now - BACKLOG_TTL_MS);
+}
+
+function writeEntry(write, row) {
+  const frame = `data: ${JSON.stringify({
+    ...JSON.parse(row.message),
+    appId: row.app_id,
+    deliveryId: row.delivery_id,
+  })}\n\n`;
+  write(frame);
+}
+
 function subscribe(deviceId, subscriptions) {
-  if (!isValidDeviceId(deviceId)) {
-    return 0;
+  if (!isValidDeviceId(deviceId) || !Array.isArray(subscriptions)) return 0;
+  const entries = subscriptions.filter((entry) => entry
+    && isValidPushToken(entry.token) && isValidAppId(entry.appId));
+  const nextTokens = new Set(entries.map((entry) => entry.token));
+  const previousTokens = [...tokenIndex.entries()]
+    .filter(([, mapped]) => mapped.deviceId === deviceId)
+    .map(([token]) => token);
+  for (const token of previousTokens) tokenIndex.delete(token);
+  for (const token of previousTokens) {
+    if (!nextTokens.has(token)) getDatabase().prepare('DELETE FROM push_messages WHERE token = ?').run(token);
   }
-  if (!Array.isArray(subscriptions)) {
-    return 0;
+  const persistedTokens = getDatabase().prepare(
+    'SELECT DISTINCT token FROM push_messages WHERE device_id = ?'
+  ).all(deviceId).map((row) => row.token);
+  for (const token of persistedTokens) {
+    if (!nextTokens.has(token)) getDatabase().prepare(
+      'DELETE FROM push_messages WHERE device_id = ? AND token = ?'
+    ).run(deviceId, token);
   }
-  // Drop this device's old mappings first so re-syncs actually prune.
-  for (const [token, mapped] of tokenIndex.entries()) {
-    if (mapped.deviceId === deviceId) tokenIndex.delete(token);
-  }
-  let count = 0;
-  for (const entry of subscriptions) {
-    const token = entry && entry.token;
-    const appId = entry && entry.appId;
-    if (!isValidPushToken(token) || !isValidAppId(appId)) continue;
-    tokenIndex.set(token, { deviceId, appId });
-    count += 1;
-  }
-  return count;
+  for (const entry of entries) tokenIndex.set(entry.token, { deviceId, appId: entry.appId });
+  return entries.length;
 }
 
-/** Attach a device's SSE stream. Returns a cleanup function. */
 function attachStream(deviceId, res) {
   streams.set(deviceId, res);
   return () => {
@@ -89,73 +94,92 @@ function attachStream(deviceId, res) {
   };
 }
 
-/**
- * Publish one message to a token. Always stores to the backlog; writes an
- * SSE frame to the device stream only when that device is connected right
- * now. Returns { delivered, reason? } — 'unknown-token' means no device
- * has ever (or recently) subscribed this token; 'device-offline' means a
- * mapping exists but the stream is down and the message only made the
- * backlog.
- */
 function publish(token, message) {
-  if (!isValidPushToken(token)) {
-    return { delivered: false, reason: 'invalid-token' };
-  }
+  if (!isValidPushToken(token)) return { delivered: false, reason: 'invalid-token' };
   const mapping = tokenIndex.get(token);
-  if (!mapping) {
-    return { delivered: false, reason: 'unknown-token' };
-  }
-  const deviceId = mapping.deviceId;
+  if (!mapping) return { delivered: false, reason: 'unknown-token' };
 
   const now = Date.now();
-  if (!backlog.has(token)) backlog.set(token, []);
-  const entries = backlog.get(token);
-  entries.push({ message: Object.assign({}, message, { sentAt: message && message.sentAt ? message.sentAt : new Date(now).toISOString() }), ts: now });
-  pruneBacklog(entries, now);
+  prune(now);
+  const normalizedMessage = Object.assign({}, message, {
+    sentAt: message && message.sentAt ? message.sentAt : new Date(now).toISOString(),
+  });
+  const deliveryId = crypto.randomUUID();
+  const db = getDatabase();
+  db.prepare(`
+    INSERT INTO push_messages (delivery_id, token, device_id, app_id, message, created_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run(deliveryId, token, mapping.deviceId, mapping.appId, JSON.stringify(normalizedMessage), now);
+  db.prepare(`
+    DELETE FROM push_messages
+    WHERE delivery_id IN (
+      SELECT delivery_id FROM push_messages
+      WHERE token = ?
+      ORDER BY created_at DESC
+      LIMIT -1 OFFSET ?
+    )
+  `).run(token, BACKLOG_MAX);
 
-  const res = streams.get(deviceId);
-  if (!res || res.writableEnded || res.destroyed) return { delivered: false, reason: 'device-offline' };
+  const res = streams.get(mapping.deviceId);
+  if (!res || res.writableEnded || res.destroyed) {
+    return { delivered: false, reason: 'device-offline' };
+  }
   try {
-    const payload = entries[entries.length - 1].message;
-    res.write(`data: ${JSON.stringify(Object.assign({ appId: mapping.appId }, payload))}\n\n`);
+    writeEntry((frame) => res.write(frame), {
+      delivery_id: deliveryId,
+      app_id: mapping.appId,
+      message: JSON.stringify(normalizedMessage),
+    });
     return { delivered: true };
   } catch (_) {
     return { delivered: false, reason: 'device-offline' };
   }
 }
 
-/**
- * Replay (and drain) the backlog for every token currently mapped to a
- * device — called by the stream route right after attaching, so a device
- * that was briefly offline receives what it missed, once. Tokens with no
- * live mapping keep their backlog untouched (they may come back).
- */
 function drainForDevice(deviceId, write) {
-  if (!isValidDeviceId(deviceId) || typeof write !== 'function') {
-    return 0;
-  }
+  if (!isValidDeviceId(deviceId) || typeof write !== 'function') return 0;
+  const db = getDatabase();
   const now = Date.now();
+  prune(now);
+  const rows = db.prepare(`
+    SELECT delivery_id, app_id, message
+    FROM push_messages
+    WHERE device_id = ?
+    ORDER BY created_at ASC
+  `).all(deviceId);
   let sent = 0;
-  for (const [token, mapped] of tokenIndex.entries()) {
-    if (!mapped || mapped.deviceId !== deviceId) continue;
-    const entries = backlog.get(token);
-    if (!entries || !entries.length) continue;
-    pruneBacklog(entries, now);
-    for (const entry of entries.splice(0, entries.length)) {
-      try {
-        write(`data: ${JSON.stringify(Object.assign({ appId: tokenIndex.get(token).appId }, entry.message))}\n\n`);
-        sent += 1;
-      } catch (_) { break; }
+  for (const row of rows) {
+    try {
+      writeEntry(write, row);
+      sent += 1;
+    } catch (_) {
+      break;
     }
   }
   return sent;
 }
 
-/** Test helper — wipe all in-memory state. */
-function _reset() {
-  streams.clear();
-  tokenIndex.clear();
-  backlog.clear();
+function acknowledge(deviceId, deliveryId) {
+  if (!isValidDeviceId(deviceId) || typeof deliveryId !== 'string' || deliveryId.length > 64) return false;
+  return getDatabase().prepare(
+    'DELETE FROM push_messages WHERE device_id = ? AND delivery_id = ?'
+  ).run(deviceId, deliveryId).changes === 1;
 }
 
-module.exports = { subscribe, attachStream, publish, drainForDevice, _reset, isValidPushToken, isValidAppId, isValidDeviceId };
+function _reset({ preserveMessages = false } = {}) {
+  streams.clear();
+  tokenIndex.clear();
+  if (database && !preserveMessages) database.exec('DELETE FROM push_messages');
+}
+
+module.exports = {
+  subscribe,
+  attachStream,
+  publish,
+  drainForDevice,
+  acknowledge,
+  _reset,
+  isValidPushToken,
+  isValidAppId,
+  isValidDeviceId,
+};

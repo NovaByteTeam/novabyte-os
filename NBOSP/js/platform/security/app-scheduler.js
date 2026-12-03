@@ -56,6 +56,7 @@ const AppScheduler = (() => {
   // if that happens, but it's still worth keeping this gap large on
   // purpose rather than relying on that guard.
   const WAKE_DEADLINE_MS = 10 * 1000;
+  const WAKE_READY_TIMEOUT_MS = 30 * 1000;
 
   // sandboxId -> { timeoutId, appId, ownedByScheduler, wrapperEl }
   // ownedByScheduler distinguishes "this scheduler launched and must tear
@@ -287,6 +288,14 @@ const AppScheduler = (() => {
       return true;
     }
 
+    const pending = {
+      timeoutId: null,
+      readyTimeoutId: setTimeout(() => endWake(sandboxId), WAKE_READY_TIMEOUT_MS),
+      appId: app.id,
+      ownedByScheduler,
+      wrapperEl,
+    };
+    pendingWakes.set(sandboxId, pending);
     let dispatched;
     try {
       // BUG (2026-11-15 audit, finding L4): Temporal is not guaranteed on
@@ -306,18 +315,17 @@ const AppScheduler = (() => {
       log('warn', `AppScheduler: dispatch threw for ${app.id} (sandbox ${sandboxId})`, {
         error: err?.message,
       });
-      if (ownedByScheduler) tearDownOwnedSandbox(sandboxId, wrapperEl);
+      endWake(sandboxId);
       return false;
     }
 
     if (!dispatched) {
       log('warn', `AppScheduler: dispatch failed for ${app.id} (sandbox ${sandboxId})`);
-      if (ownedByScheduler) tearDownOwnedSandbox(sandboxId, wrapperEl);
+      endWake(sandboxId);
       return false;
     }
 
-    const timeoutId = setTimeout(() => endWake(sandboxId), WAKE_DEADLINE_MS);
-    pendingWakes.set(sandboxId, { timeoutId, appId: app.id, ownedByScheduler, wrapperEl });
+    if (dispatched !== 'queued') _markWakeDelivered(sandboxId);
 
     log('info', `AppScheduler: woke ${app.id}`, { sandboxId, ownedByScheduler });
     return true;
@@ -335,6 +343,7 @@ const AppScheduler = (() => {
     if (!pending) return;
 
     clearTimeout(pending.timeoutId);
+    clearTimeout(pending.readyTimeoutId);
     pendingWakes.delete(sandboxId);
 
     if (pending.ownedByScheduler) {
@@ -356,6 +365,15 @@ const AppScheduler = (() => {
    */
   function _markWakeDone(sandboxId) {
     endWake(sandboxId);
+  }
+
+  function _markWakeDelivered(sandboxId) {
+    const pending = pendingWakes.get(sandboxId);
+    if (!pending || pending.timeoutId) return false;
+    clearTimeout(pending.readyTimeoutId);
+    pending.readyTimeoutId = null;
+    pending.timeoutId = setTimeout(() => endWake(sandboxId), WAKE_DEADLINE_MS);
+    return true;
   }
 
   /**
@@ -455,6 +473,7 @@ const AppScheduler = (() => {
     // Internal — called from app-sandbox.js's wake-done IPC handler, and
     // by tests. Not covered by stability guarantees.
     _markWakeDone,
+    _markWakeDelivered,
     _pendingWakes: pendingWakes,
   };
 })();

@@ -76,7 +76,7 @@ async function runBuild({ platform = 'linux', buildType, keepDevFlags, nwFlavor 
   cpSync(path.join(NBOSP_ROOT, 'build.mjs'), path.join(nbosp, 'build.mjs'));
   cpSync(path.join(NBOSP_ROOT, 'build-apps.mjs'), path.join(nbosp, 'build-apps.mjs'));
   mkdirSync(path.join(nbosp, 'js', 'platform', 'core'), { recursive: true });
-  for (const helper of ['package-signing.js', 'library-package.js']) {
+  for (const helper of ['package-signing.js', 'package-packer.js', 'library-package.js']) {
     cpSync(
       path.join(NBOSP_ROOT, 'js', 'platform', 'core', helper),
       path.join(nbosp, 'js', 'platform', 'core', helper),

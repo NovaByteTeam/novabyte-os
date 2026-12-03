@@ -85,6 +85,35 @@ The output `hello/com.example.hello.novaapp` is pretty-printed JSON with `{ nova
 | Corrupt/obfuscated package | `Package is not valid JSON. Obfuscated .novaapp files are no longer supported for security reasons.` |  |
 | Manifest lacks basics | `Missing required manifest fields (id, name, version).` |  |
 
+### Shared-library manifest and import
+
+Declare a third-party library in the app manifest, using its publisher's
+signer name and the SHA-256 hash of the `.novalib` package. Replace the
+example id, signer, hash, and export with the values from the library package:
+
+```json
+{
+  "uses": [
+    {
+      "id": "com.example.format",
+      "signer": "Example Publisher",
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    }
+  ]
+}
+```
+
+After launch, wait for the loader and import only names listed in the library's
+`exports`:
+
+```js
+await NovaLibraries.ready;
+const { formatDate } = await NovaLibraries.import('com.example.format');
+```
+
+Importing code does not add permissions to the app. The library must match the
+declared signer and package hash; see [`guide.md`](guide.md) §5.6.
+
 ---
 
 ## 2. Storing data — key-value storage with quotas
@@ -300,7 +329,7 @@ Clamps: title ≤ 120, body ≤ 500, action label ≤ 40 chars, 3 actions per no
 
 **Goal.** Call HTTP APIs and hold WebSocket connections, with the right `net:*` grants.
 
-**Permissions.** `net:external` (public HTTP(S)/WSS — auto-granted), `net:internal` (localhost, private ranges, `api.novabyte.internal`, `.local`-style names — prompted), `net:websocket` (any socket — auto-granted).
+**Permissions.** `net:external` (public HTTPS/WSS — auto-granted), `net:internal` (localhost, private ranges, `api.novabyte.internal`, `.local`-style names — prompted; internal HTTP/WS may be used), `net:websocket` (public WSS — auto-granted).
 
 ### Plain `fetch` is intercepted
 
@@ -308,7 +337,7 @@ Clamps: title ≤ 120, body ≤ 500, action label ≤ 40 chars, 3 actions per no
 
 
 
-Classification is by literal hostname : `localhost`, `api.novabyte.internal`, RFC1918/loopback/link-local IPv4 and IPv6 → internal; everything else → external. One exception: fetching **your own bundled files** (same-origin under `/api/apps/serve/<sandboxId>/`) bypasses the bridge entirely and needs no `net:*` grant . Response bodies are **not size-capped** on either branch; request bodies are budgeted at 16 MiB default.
+Classification is by literal hostname : `localhost`, `api.novabyte.internal`, RFC1918/loopback/link-local IPv4 and IPv6 → internal; everything else → external. One exception: fetching **your own bundled files** (same-origin under `/api/apps/serve/<sandboxId>/`) bypasses the bridge entirely and needs no `net:*` grant . Bridged responses are capped at **8 MiB while streaming** and each request times out after **15 s**; request bodies use the `httpBodyBytes` budget (16 MiB default). The bundle-fetch exception bypasses those bridge limits.
 
 ### WebSocket
 
@@ -323,7 +352,7 @@ await ws.send({ op: 'subscribe', channel: 'prices' });
 await ws.close(1000, 'done');          // defaults {code:1000, reason:'done'}
 `
 
-`ws://` plaintext is allowed; URLs with embedded credentials are rejected outright; cloud-metadata literals (`169.254.169.254`, `fd00:ec2::254`) are invalid destinations on both surfaces .
+External WebSocket connections require `wss://`; `ws://` is allowed only for internal destinations with `net:internal`. URLs with embedded credentials are rejected outright; cloud-metadata literals (`169.254.169.254`, `fd00:ec2::254`) are invalid destinations on both surfaces .
 
 ### What the user sees
 
@@ -336,13 +365,20 @@ Nothing for auto-granted `net:external`/`net:websocket`. `net:internal` produces
 | Missing `net:internal` on private host | `PERMISSION_DENIED: net:internal permission required for private or first-party WebSocket destinations`  |
 | No `net:websocket` grant | `PERMISSION_DENIED` (MAC front door) |
 | Non-HTTP(S) URL | `INVALID_ARGS: Only http and https URLs are allowed` |
+| Plain HTTP to a public destination | `INVALID_ARGS: HTTPS is required for external network requests` |
+| Plain WS to a public destination | `INVALID_ARGS: WSS is required for external WebSocket connections` |
 | Metadata host | `INVALID_ARGS: Cloud metadata endpoints are not reachable from apps` |
 | Bad method | `INVALID_ARGS: Method not allowed: TRACE` |
 | Request body > 16 MiB | `PAYLOAD_TOO_LARGE: Binary request body exceeds the 16 MiB limit`  |
+| Response body > 8 MiB | `PAYLOAD_TOO_LARGE` |
+| Fetch exceeds 15 s | `TIMEOUT` |
+| WebSocket does not open within 10 s | `TIMEOUT` |
+| More than 4 app sockets or 30 sends/s | `RESOURCE_LIMIT` / `RATE_LIMITED` |
+| Frame exceeds 1 MiB | `PAYLOAD_TOO_LARGE` for outbound sends; oversized inbound frames close the socket |
 | Proxy failure (external branch) | `NETWORK_ERROR`  |
 | send on closed/unknown socket | `INVALID_STATE` / `NOT_FOUND: WebSocket connection not found`  |
 
-Known quirk: a WebSocket that never opens surfaces as the generic 30 s IPC timeout — there is no host reject path .
+Incoming WebSocket frame checks happen after Chromium delivers the frame, so the 1 MiB cap does not bound native socket buffering.
 
 ---
 
@@ -470,7 +506,7 @@ curl -X POST https://<os-host>/api/push/publish \
        "data":{"conversationId":"c-42"},"id":"msg-7"}'
 `
 
-The endpoint is **untrusted by design** — the token is the capability (`, 91-134`). Success `200 {delivered:true}`; offline `202 {delivered:false, reason:'device-offline'}` (backlog replays once on reconnect); unknown token `404 {delivered:false, reason:'unknown-token'}`; malformed fields `400` with reasons `invalid-token|invalid-title|invalid-body|invalid-id|invalid-data|data-too-large`.
+The endpoint is **untrusted by design** — the token is the capability (`, 91-134`). Success `200 {delivered:true}`; offline `202 {delivered:false, reason:'device-offline'}`; unknown token `404 {delivered:false, reason:'unknown-token'}`; malformed fields `400` with reasons `invalid-token|invalid-title|invalid-body|invalid-id|invalid-data|data-too-large`.
 
 ### Delivery ladder (re-checked on every message, )
 
@@ -484,11 +520,11 @@ The endpoint is **untrusted by design** — the token is the capability (`, 91-1
 
 Message caps at the publish endpoint: `title` ≤ 200, `body` ≤ 2000, `data` a JSON object ≤ 4 KB, `id` ≤ 64 chars.
 
-No per-day publish-volume budget is implemented. The enforced limits are the payload field caps above and the server's global `/api/*` rate limiter.
+The server stores up to 64 pending messages per token for seven days in SQLite. The OS acknowledges a message after accepting it into its delivery ladder; until then the server retries it on reconnect and periodically on a live stream. This is at-least-once delivery: a message can be repeated if the acknowledgement is lost. Apps should use their own `id` for deduplication. No per-day publish-volume budget is implemented. The enforced limits are the payload field caps above and the server's global `/api/*` rate limiter.
 
 ### What the user sees
 
-Nothing until a message with `title`/`body` lands while the app is closed — then an OS notification in your app's name. Push is live-delivery semantics, not a mailbox: the server keeps only a small in-memory backlog (last 16 messages / 24 h per token). For must-not-lose data, push a pointer and fetch over your own channel.
+Nothing until a message with `title`/`body` lands while the app is closed — then an OS notification in your app's name. The server mailbox is bounded to 64 pending messages per token and seven days; entries beyond those limits expire or are dropped. It is not an unlimited or permanent archive. For must-not-lose data, push a pointer and fetch over your own channel.
 
 ---
 
@@ -574,7 +610,7 @@ Nothing — this is app-to-app plumbing. Treat request and response data as untr
 
 ## 10. Share target — receiving shares from other apps
 
-**Goal.** Appear in the OS share sheet and receive shared text/URLs, even while closed.
+**Goal.** Appear in the OS share sheet and receive shared text, URLs, or files, even while closed.
 
 **Permissions.** `system:share-target` (System / Medium).
 
@@ -587,19 +623,23 @@ Nothing — this is app-to-app plumbing. Treat request and response data as untr
 `
 
 `js
-const off = window.novaOS.share.onInbound((share) => {
-  // share: { title, text, url, sourceAppId, firedAt, queued? }
-  importSnippet(share.text ?? share.url);
+const off = window.novaOS.share.onInbound(async (share) => {
+  // share.file contains {id, name, mimeType, size}; read it through the scoped FS API.
+  if (share.file) {
+    importFile(await window.novaOS.fs.read({ id: share.file.id }));
+  } else {
+    importSnippet(share.text ?? share.url);
+  }
 });
 `
 
-MIME patterns accept `type/*` and `*/*` wildcards; ≤ 20 patterns, no duplicates . Outbound side needs no permission: `await nova.share({ title, text, url })` opens the sheet (≤ 5 sheets/min; at least one of `text`/`url`; `url` must be credential-free HTTP(S)).
+MIME patterns accept `type/*` and `*/*` wildcards; ≤ 20 patterns, no duplicates . Outbound side needs no permission: `await nova.share({ title, text, url, fileId })` opens the sheet (≤ 5 sheets/min; provide text, a URL, or a readable `fileId`; `url` must be credential-free HTTP(S)).
 
 ### Delivery semantics
 
 - Delivery is **user-mediated**: the other app opens the sheet, the OS lists at most **6 matching targets**, and the user's pick is the consent (, `apps.md` §6).
 - A live sandbox gets the `nova:share:inbound` push immediately; a closed target has the entry **queued (max 8)** and delivered right after its next launch with `queued: true` . The pick may open your window; the push never starts an app by itself.
-- Content is clamped to `title` ≤ 120 / `text` ≤ 4000 chars on delivery. Shares are **text/URL only** — no binary file sharing exists.
+- Text is clamped to `title` ≤ 120 / `text` ≤ 4000 chars. Files are limited to 25 MiB and offered only to MIME-matching targets. The OS copies a selected file into the receiving app's private `/data/.../shared-inbox` and sends its `{id, name, mimeType, size}` descriptor; the target reads it using `novaOS.fs.read({id})`. This copy remains in the recipient's private storage until that app deletes it.
 
 ### What the user sees
 
@@ -642,7 +682,10 @@ AES-256-GCM at rest under a per-install 32-byte master key; plaintext never touc
 | Key empty / 129 chars / untrimmed / control chars | `INVALID_ARGS`  |
 | No grant | `PERMISSION_DENIED: secrets:store permission required`  |
 
-Note: secrets survive uninstall (no host-side wipe) and are silently re-inherited by a reinstall of the same id — a documented residue (`packaging.md` §6).
+By default, secrets are deleted on uninstall. An app may retain them by
+declaring `stores.secrets.onUninstall: "keep"`; retained secrets remain scoped
+to the signing owner and are not inherited by a differently signed install.
+See [`guide.md`](guide.md) §11.3.
 
 ---
 
@@ -928,7 +971,9 @@ Two dev surfaces (both need **Developer Mode** enabled in Settings):
 - **App Manager** (no devMode needed for install, needed for dev-only apps): drag the `.novaapp` onto the window, or the Install picker. Scan → integrity → trust verification run on every manual install; unsigned/tampered packages get warn dialogs with an Install-Anyway proceed, while claimed-but-unproven `system: true` packages are hard-blocked with no override (`, 2519-2556`).
 - **Packages** (`com.nbosp.packages`, dev-only): gate text `Enable Developer Mode in Settings to use Packages.`; paste the package JSON (or carry it from the Sign tab) → Install. Success message: `Test App v1.0.0 installed and registered.` (`, 283`). The `skipVerify`/`allowUnverified` checkboxes exist but are dev-unsafe by their own labels.
 
-A replace keeps your app's data: package files are rewritten, but `/data/<id>`, storage namespace, and permission grants survive (only uninstall wipes them — `packaging.md` §5, §6).
+An update from the same signing owner keeps that owner's app data and grants.
+A differently signed or unverified package does not inherit signed-owner
+state. See [`guide.md`](guide.md) §11.
 
 ### 3. Inspect with devconsole
 
@@ -950,7 +995,7 @@ History persists to `HKND/console/history` . Companion dev tools: **Permissions*
 |---|---|
 | `App directory not found: <name>` | arg 2 is the parent dir; args 3+ select app dirs inside it  |
 |  | each app needs its own   |
-| Entry missing at launch (`Entry file not found in package.`) | builder/installer don't check `entry` against `files` — keep names in sync (; `packaging.md` §9.10) |
+| Entry missing at launch (`Entry file not found in package.`) | Standard install paths reject packages whose `entry` is absent from `files`; for imported or legacy records, check the installed manifest and package contents (see [`guide.md`](guide.md) §3.4) |
 | Dev app won't open | Developer Mode off → `Developer Mode Required` modal / dev gate text |
 | Old code still running | same-id installs replace package files, but the sandbox must relaunch; use App Manager → Force Stop |
 

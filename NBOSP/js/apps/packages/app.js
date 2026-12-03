@@ -703,6 +703,15 @@ registerApp({
         installBtn.disabled = true;
         installBtn.textContent = _t('apps.packages.installingBtn');
         try {
+          const existing = AppRegistry.getApp?.(pkg.manifest.id) || OS?.apps?.[pkg.manifest.id];
+          const currentVersion = existing?.manifest?.version || existing?.version;
+          const isDowngrade = AppPackage.compareVersions?.(pkg.manifest.version, currentVersion) === -1;
+          if (isDowngrade && !window.confirm(_t('apps.packages.downgradeConfirm', {
+            current: currentVersion,
+            next: pkg.manifest.version,
+          }))) {
+            return;
+          }
           const options = {
             skipVerify: skipVerifyCb.checked,
             trustStore: (typeof TrustStore !== 'undefined' && TrustStore.list) ? TrustStore.list() : [],
@@ -711,6 +720,7 @@ registerApp({
             allowIntegrityFallback: allowUnverifiedCb.checked,
             force: forceCb.checked,
             source: 'packages-app',
+            allowDowngrade: isDowngrade,
           };
           const result = await AppPackage.installPackage(pkg, options);
           if (!result?.success || !result.app) {

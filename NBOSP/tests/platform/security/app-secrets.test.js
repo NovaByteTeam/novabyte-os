@@ -3,6 +3,8 @@ import nodeFs from 'node:fs';
 import nodeOs from 'node:os';
 import nodePath from 'node:path';
 
+globalThis.window ??= globalThis;
+
 // ── app-secrets.js — per-app AES-256-GCM secret store ───────────────────────
 // Plain CJS module (module.exports). The store's location is redirected to a
 // temp dir via the source's own NOVA_SECRETS_DIR override hook, so the real
@@ -66,7 +68,7 @@ describe('AppSecrets (js/platform/security/app-secrets.js)', () => {
       const raw = nodeFs.readFileSync(nodePath.join(secretsDir, 'app-secrets.json'), 'utf8');
       expect(raw).not.toContain('hunter2-super-secret');
       const store = JSON.parse(raw);
-      const blob = store.apps['com.example.mail'].imap_token;
+      const blob = Object.values(store.apps)[0].imap_token;
       expect(blob.iv).toBeTypeOf('string');
       expect(blob.tag).toBeTypeOf('string');
       expect(blob.data).toBeTypeOf('string');
@@ -128,6 +130,78 @@ describe('AppSecrets (js/platform/security/app-secrets.js)', () => {
       expect(AppSecrets.get('com.a', 'alpha')).toBe('2');
       expect(AppSecrets.get('com.b', 'alpha')).toBe('3');
       expect(AppSecrets.get('com.missing', 'alpha')).toBeNull();
+    });
+
+    it('isolates secrets by signing key and preserves the prior owner data', () => {
+      let appRecord = {
+        id: 'com.example.secrets',
+        verified: true,
+        signer: 'Same publisher',
+        signerIdentity: `sha256:${'a'.repeat(64)}`,
+      };
+      globalThis.AppRegistry = { getApp: () => appRecord };
+      try {
+        AppSecrets.set(appRecord.id, 'token', 'owner-a');
+        appRecord = { ...appRecord, signerIdentity: `sha256:${'b'.repeat(64)}` };
+        expect(AppSecrets.get(appRecord.id, 'token')).toBeNull();
+
+        AppSecrets.set(appRecord.id, 'token', 'owner-b');
+        appRecord = { ...appRecord, signerIdentity: `sha256:${'a'.repeat(64)}` };
+        expect(AppSecrets.get(appRecord.id, 'token')).toBe('owner-a');
+      } finally {
+        delete globalThis.AppRegistry;
+      }
+    });
+
+    it('removes only the currently installed signer namespace on uninstall', () => {
+      let appRecord = {
+        id: 'com.example.secret-cleanup',
+        verified: true,
+        signer: 'Publisher',
+        signerIdentity: `sha256:${'a'.repeat(64)}`,
+      };
+      globalThis.AppRegistry = { getApp: () => appRecord };
+      try {
+        AppSecrets.set(appRecord.id, 'token', 'owner-a');
+        appRecord = { ...appRecord, signerIdentity: `sha256:${'b'.repeat(64)}` };
+        AppSecrets.set(appRecord.id, 'token', 'owner-b');
+
+        expect(AppSecrets.removeApp(appRecord.id)).toEqual({ removed: true, persisted: true });
+        expect(AppSecrets.get(appRecord.id, 'token')).toBeNull();
+
+        appRecord = { ...appRecord, signerIdentity: `sha256:${'a'.repeat(64)}` };
+        expect(AppSecrets.get(appRecord.id, 'token')).toBe('owner-a');
+      } finally {
+        delete globalThis.AppRegistry;
+      }
+    });
+
+    it('does not expose legacy unscoped secrets to a different signer', () => {
+      let appRecord = {
+        id: 'com.example.legacy-secrets',
+        verified: true,
+        signer: 'Publisher',
+        signerIdentity: `sha256:${'1'.repeat(64)}`,
+      };
+      globalThis.AppRegistry = { getApp: () => appRecord };
+      try {
+        AppSecrets.set(appRecord.id, 'token', 'legacy-owner');
+        const state = AppSecrets._internal.loadStore();
+        const scopedKey = Object.keys(state.apps).find(key => key.startsWith(`${appRecord.id}/`));
+        state.apps[appRecord.id] = state.apps[scopedKey];
+        delete state.apps[scopedKey];
+        AppSecrets._internal.saveStore(state);
+        appRecord = { ...appRecord, legacyDataOwnerId: `signer:${appRecord.signerIdentity}` };
+        expect(AppSecrets.get(appRecord.id, 'token')).toBe('legacy-owner');
+
+        appRecord = {
+          ...appRecord,
+          signerIdentity: `sha256:${'2'.repeat(64)}`,
+        };
+        expect(AppSecrets.get(appRecord.id, 'token')).toBeNull();
+      } finally {
+        delete globalThis.AppRegistry;
+      }
     });
   });
 
@@ -202,7 +276,7 @@ describe('AppSecrets (js/platform/security/app-secrets.js)', () => {
       const storePath = nodePath.join(secretsDir, 'app-secrets.json');
       const store = JSON.parse(nodeFs.readFileSync(storePath, 'utf8'));
       // Flip the ciphertext blob (still valid base64) — simulates tampering.
-      store.apps['com.a'].token.data = 'AAAA';
+      Object.values(store.apps)[0].token.data = 'AAAA';
       nodeFs.writeFileSync(storePath, JSON.stringify(store));
 
       // A secret that cannot be authenticated is NOT returned — by design.
@@ -213,7 +287,7 @@ describe('AppSecrets (js/platform/security/app-secrets.js)', () => {
       AppSecrets.set('com.a', 'token', 'sensitive-value');
       const storePath = nodePath.join(secretsDir, 'app-secrets.json');
       const store = JSON.parse(nodeFs.readFileSync(storePath, 'utf8'));
-      store.apps['com.a'].token.tag = 'AAAA';
+      Object.values(store.apps)[0].token.tag = 'AAAA';
       nodeFs.writeFileSync(storePath, JSON.stringify(store));
       expect(AppSecrets.get('com.a', 'token')).toBeNull();
     });

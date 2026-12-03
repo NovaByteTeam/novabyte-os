@@ -74,6 +74,8 @@ Object.defineProperty(globalThis, 'sessionStorage', {
 if (typeof globalThis.window === 'undefined') {
   globalThis.window = globalThis;
 }
+globalThis.__NOVA_TEST_MODE__ = true;
+globalThis.Scanner ??= { scanBase64: async () => ({ safe: true }) };
 
 Object.defineProperty(globalThis, 'navigator', {
   value: {

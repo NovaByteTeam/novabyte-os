@@ -72,18 +72,9 @@ import {
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import {
-  createHash,
-  createPrivateKey,
-} from 'node:crypto';
-
 const require = createRequire(import.meta.url);
-const PackageSigning = require('./js/platform/core/package-signing.js');
+const PackagePacker = require('./js/platform/core/package-packer.js');
 const LibraryPackage = require('./js/platform/core/library-package.js');
-
-const EXCLUDED_FILES = new Set([
-  '_package-meta.json',
-]);
 
 const scriptDir = path.dirname(
   fileURLToPath(import.meta.url)
@@ -116,203 +107,8 @@ const DEFAULT_SIGNER = 'NovaByte System';
 const TEST_KEY_PATH = path.join(projectRoot, 'keys', 'test-system-key.json');
 
 
-/**
- * Recursively collects every file under `dir`.
- *
- * Paths returned by this function are relative to `baseDir` and always
- * use forward slashes so the package's file keys remain portable.
- */
-async function collectFiles(dir, baseDir) {
-  const entries = await readdir(dir, {
-    withFileTypes: true,
-  });
-
-  const out = [];
-
-  for (const entry of entries) {
-    const fullPath = path.join(
-      dir,
-      entry.name
-    );
-
-    if (entry.isDirectory()) {
-      out.push(
-        ...(await collectFiles(
-          fullPath,
-          baseDir
-        ))
-      );
-
-      continue;
-    }
-
-    if (EXCLUDED_FILES.has(entry.name)) {
-      continue;
-    }
-
-    const relPath = path
-      .relative(baseDir, fullPath)
-      .split(path.sep)
-      .join('/');
-
-    out.push(relPath);
-  }
-
-  /*
-   * Sorting makes the package deterministic with respect to filesystem
-   * enumeration order.
-   */
-  return out.sort();
-}
-
-/**
- * Parses and validates an Ed25519 OKP private-key JWK.
- * @throws on malformed input — never silently.
- */
-function parseEd25519PrivateJwk(raw, origin) {
-  let jwk;
-
-  try {
-    jwk = JSON.parse(raw);
-  } catch (err) {
-    throw new Error(
-      `Signing key from ${origin} is not valid JSON: ${err.message}`
-    );
-  }
-
-  if (!jwk || typeof jwk !== 'object') {
-    throw new Error(
-      'Signing key must contain a JWK object.'
-    );
-  }
-
-  if (
-    jwk.kty !== 'OKP' ||
-    jwk.crv !== 'Ed25519'
-  ) {
-    throw new Error(
-      'Signing key must be an Ed25519 OKP JWK.'
-    );
-  }
-
-  if (
-    typeof jwk.x !== 'string' ||
-    !jwk.x
-  ) {
-    throw new Error(
-      'Signing key does not contain an Ed25519 public `x` value.'
-    );
-  }
-
-  if (
-    typeof jwk.d !== 'string' ||
-    !jwk.d
-  ) {
-    throw new Error(
-      'Signing key does not contain an Ed25519 private `d` value.'
-    );
-  }
-
-  return jwk;
-}
-
-/**
- * Loads the Ed25519 private signing key.
- *
- * Priority:
- *   1. NBOSP_SYSTEM_SIGNING_KEY_PATH — path to a JWK JSON file holding
- *      the operator's OFFLINE release key (keep the file outside this
- *      repository).
- *   2. NBOSP_SYSTEM_SIGNING_KEY     — inline JWK JSON string (release).
- *   3. The committed AOSP-style public test pair at
- *      NBOSP/keys/test-system-key.json — the default every fresh clone
- *      and fork signs with, so default builds verify as
- *      'NovaByte System' everywhere.
- *
- * Returns { key, tier, origin } — tier is 'release' for env-supplied
- * keys and 'test' for the committed test pair. A key that IS supplied
- * but malformed is a hard error — a silently-wrong signature would be
- * worse than no signature.
- */
-async function loadSigningKey() {
-  const keyPath = process.env.NBOSP_SYSTEM_SIGNING_KEY_PATH;
-  const keyInline = process.env.NBOSP_SYSTEM_SIGNING_KEY;
-
-  let raw = null;
-  let origin = '';
-  let tier = 'test';
-
-  if (typeof keyPath === 'string' && keyPath.length > 0) {
-    origin = keyPath;
-    tier = 'release';
-    try {
-      raw = await readFile(keyPath, 'utf8');
-    } catch (err) {
-      throw new Error(
-        `Unable to read signing key at ${keyPath}: ${err.message}`
-      );
-    }
-  } else if (typeof keyInline === 'string' && keyInline.trim().length > 0) {
-    origin = 'NBOSP_SYSTEM_SIGNING_KEY (inline)';
-    tier = 'release';
-    raw = keyInline;
-  } else {
-    origin = TEST_KEY_PATH;
-    try {
-      raw = await readFile(TEST_KEY_PATH, 'utf8');
-    } catch (err) {
-      throw new Error(
-        `Default test signing key missing at ${TEST_KEY_PATH}: ${err.message}. ` +
-        'Restore NBOSP/keys/test-system-key.json (see keys/README.md) or set ' +
-        'NBOSP_SYSTEM_SIGNING_KEY_PATH / NBOSP_SYSTEM_SIGNING_KEY.'
-      );
-    }
-  }
-
-  const jwk = parseEd25519PrivateJwk(raw, origin);
-
-  return {
-    key: createPrivateKey({
-      key: jwk,
-      format: 'jwk',
-    }),
-    tier,
-    origin,
-  };
-}
-
-/**
- * Creates the exact deterministic byte representation that is signed.
- *
- * IMPORTANT:
- *
- * The `signing` field is deliberately excluded because it contains
- * the signature itself. Including it would create a circular signing
- * dependency.
- *
- * The verifier MUST construct this same payload before verification.
- */
-/**
- * Signs the canonical payload using Ed25519. `tier` records HOW the
- * build was signed — 'test' (the committed AOSP-style public test key)
- * or 'release' (an env-supplied offline key) — so downstream surfaces
- * can label test-key builds honestly, the way Android tags
- * ro.build.tags=test-keys. The tier lives INSIDE pkg.signing, which is
- * excluded from createSigningPayload(), so it cannot affect the
- * signature bytes.
- */
-function signPackage(pkg, privateKey, tier) {
-  return PackageSigning.signEd25519(pkg, privateKey, tier);
-}
-
-function computePackageIntegrity(pkg) {
-  return PackageSigning.computeSha512Integrity(pkg);
-}
-
 function computePackageCacheKey(pkg) {
-  return createHash('sha256')
-    .update(JSON.stringify({ manifest: pkg.manifest, files: pkg.files }))
-    .digest('hex');
+  return PackagePacker.computeCacheKey(pkg);
 }
 
 async function updatePackageCacheKeys(builtPackages) {
@@ -365,104 +161,8 @@ async function updatePackageCacheKeys(builtPackages) {
   }
 }
 
-/**
- * Builds one application package in memory.
- */
 async function packageApp(appDir) {
-  const manifestRaw = await readFile(
-    path.join(appDir, 'manifest.json'),
-    'utf8'
-  );
-
-  const manifest = JSON.parse(
-    manifestRaw
-  );
-
-  const relPaths = await collectFiles(
-    appDir,
-    appDir
-  );
-
-  const files = {};
-
-  for (const relPath of relPaths) {
-    const buf = await readFile(
-      path.join(appDir, relPath)
-    );
-
-    files[relPath] = buf.toString(
-      'base64'
-    );
-  }
-
-  if (typeof manifest.icon === 'string' && manifest.icon.startsWith('assets/')) {
-    const iconData = files[manifest.icon];
-    if (typeof iconData !== 'string') {
-      throw new Error(`Manifest icon "${manifest.icon}" is missing from ${appDir}`);
-    }
-
-    const extension = path.extname(manifest.icon).toLowerCase();
-    const mimeTypes = {
-      '.svg': 'image/svg+xml',
-      '.png': 'image/png',
-      '.jpg': 'image/jpeg',
-      '.jpeg': 'image/jpeg',
-      '.gif': 'image/gif',
-      '.webp': 'image/webp',
-      '.ico': 'image/x-icon',
-    };
-    const mimeType = mimeTypes[extension];
-    if (!mimeType) {
-      throw new Error(`Unsupported package icon type "${extension}" in ${appDir}`);
-    }
-
-    manifest.icon = `data:${mimeType};base64,${iconData}`;
-    files['manifest.json'] = Buffer.from(
-      `${JSON.stringify(manifest, null, 2)}\n`,
-      'utf8',
-    ).toString('base64');
-  }
-
-  // Preserve a manifest-declared alternate entry from the existing package
-  // only when that entry has no source copy in the app directory.
-  if (manifest.unrestrictedEntry && !files[manifest.unrestrictedEntry]) {
-    const appId = manifest.id ?? path.basename(appDir);
-    const existingPackagePath = path.join(appsDir, `${appId}.novaapp`);
-    let existingPackage;
-    try {
-      existingPackage = JSON.parse(await readFile(existingPackagePath, 'utf8'));
-    } catch (err) {
-      throw new Error(
-        `Cannot preserve manifest unrestrictedEntry "${manifest.unrestrictedEntry}" from ${existingPackagePath}: ${err.message}`
-      );
-    }
-    const bundledEntry = existingPackage.files?.[manifest.unrestrictedEntry];
-    if (typeof bundledEntry !== 'string') {
-      throw new Error(
-        `Manifest unrestrictedEntry "${manifest.unrestrictedEntry}" is missing from both ${appDir} and ${existingPackagePath}`
-      );
-    }
-    files[manifest.unrestrictedEntry] = bundledEntry;
-  }
-
-  return {
-    novabyte_app: true,
-    compiled_at: Date.now(),
-    manifest,
-    files,
-
-    /*
-     * Filled after the package has been assembled and before it is
-     * written to disk.
-     */
-    signing: {
-      method: 'none',
-    },
-
-    integrity: {
-      method: 'none',
-    },
-  };
+  return PackagePacker.packageDirectory(appDir, { appsDir });
 }
 
 async function buildOne(
@@ -516,13 +216,7 @@ async function buildOne(
    * 'release'). `signing` itself is excluded from the signing payload,
    * so the signature does not end up signing itself.
    */
-  pkg.signing = signPackage(
-    pkg,
-    signing.key,
-    signing.tier
-  );
-  pkg.signature = pkg.signing.signature;
-  pkg.integrity = computePackageIntegrity(pkg);
+  PackagePacker.signPackage(pkg, signing);
   const cacheKey = computePackageCacheKey(pkg);
 
   const outPath = path.join(
@@ -559,7 +253,7 @@ async function buildLibraries(signing) {
   for (const directory of directories) {
     const sourceDir = path.join(librariesDir, directory);
     const manifest = JSON.parse(await readFile(path.join(sourceDir, 'manifest.json'), 'utf8'));
-    const relPaths = await collectFiles(sourceDir, sourceDir);
+    const relPaths = await PackagePacker.collectFiles(sourceDir, sourceDir);
     const files = {};
     for (const relPath of relPaths) {
       if (relPath !== 'manifest.json' && !relPath.endsWith('.js') && !relPath.endsWith('.css')) {
@@ -580,9 +274,7 @@ async function buildLibraries(signing) {
       files,
       compiled_at: Date.now(),
     };
-    pkg.signing = PackageSigning.signEd25519(pkg, signing.key, signing.tier);
-    pkg.signature = pkg.signing.signature;
-    pkg.integrity = PackageSigning.computeSha512Integrity(pkg);
+    PackagePacker.signPackage(pkg, signing);
 
     const file = `${manifest.id}.novalib`;
     await writeFile(path.join(librariesDir, file), JSON.stringify(pkg, null, 2));
@@ -603,7 +295,7 @@ async function buildLibraries(signing) {
 
 async function main() {
   if (buildLibrariesOnly) {
-    const signing = await loadSigningKey();
+    const signing = await PackagePacker.loadSigningKey({ defaultKeyPath: TEST_KEY_PATH });
     await buildLibraries(signing);
     return;
   }
@@ -642,8 +334,7 @@ async function main() {
     return;
   }
 
-  const signing =
-    await loadSigningKey();
+  const signing = await PackagePacker.loadSigningKey({ defaultKeyPath: TEST_KEY_PATH });
 
   if (signing.tier === 'release') {
     console.log(

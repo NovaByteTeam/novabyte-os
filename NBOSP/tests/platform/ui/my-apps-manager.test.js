@@ -123,43 +123,29 @@ describe('MyAppsManager (js/platform/ui/my-apps-manager.js)', () => {
     });
   });
 
-  describe('removeApp — full data teardown before registry uninstall', () => {
-    it('closes the app\'s windows, clears every storage layer, then uninstalls', async () => {
-      const closeWindow = vi.fn(async () => {});
-      globalThis.WM = { closeWindow };
-      globalThis.OS = { windows: new Map([
-        ['w1', { appId: 'com.a' }],
-        ['w2', { appId: 'com.a' }],
-        ['w3', { appId: 'com.other' }],
-      ]) };
+  describe('removeApp — delegates cleanup to App Manager', () => {
+    it('uses the single App Manager uninstall path', async () => {
       globalThis.AppSandbox = {
-        clearAppPartition: vi.fn(async () => {}),
-        storageClear: vi.fn(async () => {}),
-        storageLedger: { removeApp: vi.fn() },
+        uninstallThroughAppManagement: vi.fn(async () => ({ app: makeApp('com.a'), cleanupErrors: [] })),
       };
-      globalThis.AppDirs = { removeAppData: vi.fn(async () => {}) };
 
       const result = await MyAppsManager.removeApp('com.a');
 
       expect(result).toBe(true);
-      expect(closeWindow).toHaveBeenCalledTimes(2);
-      for (const wid of ['w1', 'w2']) expect(closeWindow).toHaveBeenCalledWith(wid);
-      expect(globalThis.AppSandbox.clearAppPartition).toHaveBeenCalledWith('com.a');
-      expect(globalThis.AppSandbox.storageClear).toHaveBeenCalledWith('com.a');
-      expect(globalThis.AppSandbox.storageLedger.removeApp).toHaveBeenCalledWith('com.a');
-      expect(globalThis.AppDirs.removeAppData).toHaveBeenCalledWith('com.a');
-      expect(AppRegistry.uninstallApp).toHaveBeenCalledWith('com.a');
+      expect(globalThis.AppSandbox.uninstallThroughAppManagement).toHaveBeenCalledWith('com.a');
+      expect(AppRegistry.uninstallApp).not.toHaveBeenCalled();
     });
 
-    it('degrades gracefully when the sandbox/WM layers are absent', async () => {
-      // No WM, OS, AppSandbox or AppDirs defined at all.
+    it('fails closed when the App Manager service is unavailable', async () => {
       const result = await MyAppsManager.removeApp('com.a');
-      expect(result).toBe(true);
-      expect(AppRegistry.uninstallApp).toHaveBeenCalledWith('com.a');
+      expect(result).toBe(false);
+      expect(AppRegistry.uninstallApp).not.toHaveBeenCalled();
     });
 
-    it('returns false (and logs) when the registry uninstall fails', async () => {
-      AppRegistry.uninstallApp = vi.fn(async () => { throw new Error('store locked'); });
+    it('returns false (and logs) when the App Manager uninstall fails', async () => {
+      globalThis.AppSandbox = {
+        uninstallThroughAppManagement: vi.fn(async () => { throw new Error('store locked'); }),
+      };
       const consoleErr = vi.spyOn(console, 'error').mockImplementation(() => {});
 
       const result = await MyAppsManager.removeApp('com.a');
@@ -170,10 +156,13 @@ describe('MyAppsManager (js/platform/ui/my-apps-manager.js)', () => {
       }));
     });
 
-    it('returns false when there is no registry uninstall hook at all', async () => {
+    it('does not bypass the App Manager service when no direct registry hook exists', async () => {
       globalThis.AppRegistry = undefined;
+      globalThis.AppSandbox = {
+        uninstallThroughAppManagement: vi.fn(async () => ({ app: makeApp('com.a'), cleanupErrors: [] })),
+      };
       const result = await MyAppsManager.removeApp('com.a');
-      expect(result).toBe(false);
+      expect(result).toBe(true);
     });
   });
 

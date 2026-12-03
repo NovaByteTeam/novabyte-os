@@ -799,6 +799,49 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
           // Scoped to this one launch — see the header comment above for
           // why this replaced the old per-window `ac` from init(content).
           const ac = new AbortController();
+          const isDevModeEnabled = () =>
+            typeof OS !== 'undefined' && OS.settings?.get?.('devMode') === true;
+          const addDevToolsButton = (webview) => {
+            if (isSystemSigned || !isDevModeEnabled()) return;
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = 'DevTools';
+            button.setAttribute('aria-label', `Open developer tools for ${appData.name || appId}`);
+            button.style.cssText = 'position:absolute;top:8px;right:8px;z-index:2147483000;padding:5px 9px;border:1px solid #ffffff44;border-radius:6px;background:#20242acc;color:#fff;font:12px system-ui;cursor:pointer;';
+            button.addEventListener('click', (event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              if (!isDevModeEnabled()) {
+                button.remove();
+                return;
+              }
+              if (typeof webview.showDevTools !== 'function') {
+                if (typeof Notify !== 'undefined' && typeof Notify.show === 'function') {
+                  Notify.show({
+                    title: 'Developer Tools Unavailable',
+                    body: 'This NW.js runtime does not expose webview DevTools.',
+                    type: 'error',
+                    appName: appData.name || appId,
+                  });
+                }
+                return;
+              }
+              try {
+                webview.showDevTools();
+              } catch (error) {
+                if (typeof Notify !== 'undefined' && typeof Notify.show === 'function') {
+                  Notify.show({
+                    title: 'Developer Tools Unavailable',
+                    body: error?.message || 'Could not open developer tools for this app.',
+                    type: 'error',
+                    appName: appData.name || appId,
+                  });
+                }
+              }
+            }, { signal: ac.signal });
+            contentEl.style.position = 'relative';
+            contentEl.appendChild(button);
+          };
           try { await window.AppDirs?.ensureAppDataFolder?.(appId); } catch (_e) { /* best-effort */ }
           console.log('[AM.init]', appId, 'AppSandbox?', typeof AppSandbox, 'FrameSecurity?', typeof FrameSecurity);
 
@@ -903,7 +946,9 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
               manifest: appData.manifest,
             };
             try {
-              return await AppSandbox.launch(sandboxApp, contentEl, state || {}, options || {});
+              const launchResult = await AppSandbox.launch(sandboxApp, contentEl, state || {}, options || {});
+              if (launchResult?.webview) addDevToolsButton(launchResult.webview);
+              return launchResult;
             } catch (launchErr) {
               console.error('[AM.init] AppSandbox.launch THREW for', appId, '- falling through to legacy path:', launchErr);
               throw launchErr;
@@ -1140,7 +1185,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
                   // launch via Date.now() and would defeat this entirely)
                   // so every launch of the same app lands in the same
                   // partition.
-                  partition: 'persist:app_' + appId,
+                  partition: 'persist:' + (window.AppRegistry?.getApp?.(appId)?.partitionId || 'app_' + appId),
                   style: 'width:100%;height:100%;border:none;display:block;'
                 });
 
@@ -1153,6 +1198,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
 
                 contentEl.style.padding = '0';
                 contentEl.appendChild(webview);
+                addDevToolsButton(webview);
                 // src set AFTER DOM attachment — matches browser.js's
                 // getOrCreateWebview/navigate pattern (the one place in
                 // this codebase where webview partitioning is confirmed to
@@ -1226,7 +1272,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
               // so it's a degraded fallback, not the persistence fix —
               // if apps are landing here regularly, that failure itself
               // is the bug to chase next.
-              partition: 'persist:app_' + appId,
+              partition: 'persist:' + (window.AppRegistry?.getApp?.(appId)?.partitionId || 'app_' + appId),
               style: 'width:100%;height:100%;border:none;display:block;'
             });
 
@@ -1239,6 +1285,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
 
             contentEl.style.padding = '0';
             contentEl.appendChild(webview);
+            addDevToolsButton(webview);
             // src set after DOM attachment — see primary path above.
             webview.src = blobUrl;
 

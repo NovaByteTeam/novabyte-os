@@ -451,6 +451,11 @@
     if (!pkg || pkg.novabyte_app !== true) {
       throw new Error(_t('apps.store.invalidPackage'));
     }
+    const fileErrors = AppPackage.validatePackageFiles(pkg.manifest, pkg.files);
+    if (fileErrors.length) {
+      throw new Error(`Invalid package files: ${fileErrors.join(', ')}`);
+    }
+    await AppPackage.scanPackageContent(pkg);
     const result = await verifyCatalogPackage(app);
 
     if (result.revoked) {

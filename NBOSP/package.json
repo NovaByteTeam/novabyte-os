@@ -2,6 +2,9 @@
   "name": "novabyte-server",
   "version": "3.0.2",
   "description": "NovaByte Server",
+  "bin": {
+    "nxf": "./nxf.mjs"
+  },
   "main": "client.js",
   "permissions": [
     "downloads"
@@ -58,7 +61,7 @@
     "nodemailer": "^10.6.3",
     "postal-mime": "^4.2.1",
     "reflect-metadata": "^0.2.2",
-    "tar": "^8.1.1",
+    "tar": "^8.1.2",
     "undici": "^8.14.0",
     "uuid": "^14.0.3"
   },

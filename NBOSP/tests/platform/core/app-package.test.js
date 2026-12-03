@@ -311,6 +311,29 @@ describe('AppPackage (js/platform/core/app-package.js)', () => {
       expect(result.trusted).toBe(false);
       expect(result.signer).toBe(null);
     });
+
+    it('returns a stable key fingerprint independent of the display name', async () => {
+      const { createPackage, generateSigningKeyPair, signPackage, verifyAgainstTrustStore } =
+        await import('../../../js/platform/core/app-package.js');
+      const pair = await generateSigningKeyPair('ed25519');
+      const pkg = await createPackage(validManifest, {});
+      pkg.signature = await signPackage(pkg, pair.privateJwk, { method: 'ed25519' });
+
+      const first = await verifyAgainstTrustStore(pkg, [{
+        name: 'Publisher One',
+        publicKey: pair.publicJwk,
+        method: 'ed25519',
+      }]);
+      const renamed = await verifyAgainstTrustStore(pkg, [{
+        name: 'Publisher Two',
+        publicKey: pair.publicJwk,
+        method: 'ed25519',
+      }]);
+
+      expect(first.trusted).toBe(true);
+      expect(first.signerIdentity).toMatch(/^sha256:[a-f0-9]{64}$/);
+      expect(renamed.signerIdentity).toBe(first.signerIdentity);
+    });
   });
 
   describe('installPackage', () => {

@@ -68,6 +68,41 @@ describe('AppRegistry (js/platform/core/app-registry.js)', () => {
     expect(mockOS.apps['test-app'].name).toBe('Test');
   });
 
+  it('retains the old owner binding across uninstall and gives a new signer a separate namespace', () => {
+    vi.resetModules();
+    const mod = require('../../../js/platform/core/app-registry.js');
+    const appId = 'com.example.owner-binding';
+    const ownerA = `signer:sha256:${'a'.repeat(64)}`;
+    const ownerBIdentity = `sha256:${'b'.repeat(64)}`;
+
+    mod.registerApp({
+      id: appId,
+      name: 'Owner A',
+      source: 'file',
+      verified: true,
+      signer: 'Publisher',
+      signerIdentity: ownerA.slice('signer:'.length),
+      legacyDataOwnerId: ownerA,
+    });
+    const oldPartition = mod.getApp(appId).partitionId;
+    mod.unregisterApp(appId);
+
+    const replacement = mod.registerApp({
+      id: appId,
+      name: 'Owner B',
+      source: 'file',
+      verified: true,
+      signer: 'Publisher',
+      signerIdentity: ownerBIdentity,
+    });
+
+    expect(replacement.legacyDataOwnerId).toBe(ownerA);
+    expect(replacement.partitionId).not.toBe(oldPartition);
+    expect(mod.getOwnerBinding(appId).ownerId).toBe(replacement.ownerId);
+    const AppOwnership = require('../../../js/platform/core/app-ownership.js');
+    expect(AppOwnership.dataSegmentForAppId(appId)).not.toBe(appId);
+  });
+
   it('registers system services internally without exposing them as apps', () => {
     vi.resetModules();
     const mod = require('../../../js/platform/core/app-registry.js');

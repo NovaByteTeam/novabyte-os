@@ -79,6 +79,45 @@ const servedBody = () => JSON.parse(fetchLog.calls.at(-1).opts.body);
 const servedEntryHtml = () => unb64(servedBody().files['index.html']);
 
 describe('legacy launch path — serve API round trip (verified package, no dialog)', () => {
+  it('gates sandbox DevTools on Developer Mode and excludes OS-signed apps', async () => {
+    const originalCreateEl = globalThis.createEl;
+    const hadOS = Object.hasOwn(globalThis, 'OS');
+    const originalOS = globalThis.OS;
+    const showDevTools = vi.fn();
+    let devMode = true;
+    globalThis.OS = { settings: { get: () => devMode } };
+    globalThis.createEl = (...args) => {
+      const element = originalCreateEl(...args);
+      if (String(args[0]).toLowerCase() === 'webview') element.showDevTools = showDevTools;
+      return element;
+    };
+
+    try {
+      const thirdParty = await launchLegacy(makePackageApp({ verified: true }));
+      const button = thirdParty.querySelector('button[aria-label^="Open developer tools"]');
+      expect(button).toBeTruthy();
+      button.click();
+      expect(showDevTools).toHaveBeenCalledOnce();
+
+      devMode = false;
+      button.click();
+      expect(showDevTools).toHaveBeenCalledOnce();
+      expect(button.isConnected).toBe(false);
+
+      devMode = true;
+      const systemApp = await launchLegacy(makePackageApp({
+        verified: true,
+        signer: 'NovaByte System',
+        manifest: { ...makePackageApp().manifest, system: true },
+      }));
+      expect(systemApp.querySelector('button[aria-label^="Open developer tools"]')).toBeNull();
+    } finally {
+      globalThis.createEl = originalCreateEl;
+      if (hadOS) globalThis.OS = originalOS;
+      else delete globalThis.OS;
+    }
+  });
+
   it('registers the shimmed package and wires a partitioned, sandboxed webview', async () => {
     const el = await launchLegacy(makePackageApp({ verified: true }));
 

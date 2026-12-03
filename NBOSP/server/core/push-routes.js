@@ -70,6 +70,11 @@ function setupPushRoutes(app) {
     pushBus.drainForDevice(deviceId, (frame) => {
       if (!res.writableEnded && !res.destroyed) res.write(frame);
     });
+    const redelivery = setInterval(() => {
+      if (!res.writableEnded && !res.destroyed) {
+        pushBus.drainForDevice(deviceId, (frame) => res.write(frame));
+      }
+    }, 30_000);
 
     const heartbeat = setInterval(() => {
       if (!res.writableEnded && !res.destroyed) res.write(': heartbeat\n\n');
@@ -80,11 +85,24 @@ function setupPushRoutes(app) {
       if (cleanedUp) return;
       cleanedUp = true;
       clearInterval(heartbeat);
+      clearInterval(redelivery);
       detach();
     }
     res.on('close', cleanup);
     res.on('finish', cleanup);
     res.on('error', cleanup);
+  });
+
+  router.post('/ack', (req, res) => {
+    if (!isTrustedSystemAppRequest(req)) {
+      return res.status(403).json({ error: 'System trust required' });
+    }
+    const { deviceId, deliveryId } = req.body ?? {};
+    if (!pushBus.isValidDeviceId(deviceId)
+      || typeof deliveryId !== 'string' || deliveryId.length > 64) {
+      return res.status(400).json({ acknowledged: false, error: 'Invalid deviceId or deliveryId' });
+    }
+    return res.json({ acknowledged: pushBus.acknowledge(deviceId, deliveryId) });
   });
 
   router.post('/publish', (req, res) => {

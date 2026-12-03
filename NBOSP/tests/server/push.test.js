@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import { createRequire } from 'node:module';
 // Both through the CJS require — the same instances routes.test.js's
@@ -136,11 +136,13 @@ function openStream(server, deviceId = DEVICE) {
 describe('push service — bus', () => {
   beforeEach(() => {
     process.env.NBOSP_SYSTEM_API_RATE_LIMIT_SECRET = SECRET;
+    process.env.NBOSP_PUSH_DB_PATH = ':memory:';
     pushBus._reset();
   });
   afterEach(() => {
     delete process.env.NBOSP_SYSTEM_API_RATE_LIMIT_SECRET;
     pushBus._reset();
+    delete process.env.NBOSP_PUSH_DB_PATH;
   });
 
   it('subscribe maps valid { token, appId } entries and drops malformed ones', () => {
@@ -174,33 +176,36 @@ describe('push service — bus', () => {
     detach();
   });
 
-  it('backlog replays exactly once on the next drain', () => {
+  it('replays pending messages until the host acknowledges them', () => {
     pushBus.subscribe(DEVICE, [{ token: TOKEN, appId: APP_ID }]);
     pushBus.publish(TOKEN, { id: 'm1', data: { seq: 1 } });
     pushBus.publish(TOKEN, { id: 'm2', data: { seq: 2 } });
     const frames = [];
     const sent = pushBus.drainForDevice(DEVICE, (frame) => frames.push(frame));
     expect(sent).toBe(2);
-    expect(JSON.parse(frames[0].replace(/^data: /, '').trim()).id).toBe('m1');
-    // Drained — a second drain sends nothing (at-most-once per entry).
-    expect(pushBus.drainForDevice(DEVICE, () => {})).toBe(0);
+    const first = JSON.parse(frames[0].replace(/^data: /, '').trim());
+    expect(first.id).toBe('m1');
+    expect(typeof first.deliveryId).toBe('string');
+    expect(pushBus.drainForDevice(DEVICE, () => {})).toBe(2);
+    expect(pushBus.acknowledge(DEVICE, first.deliveryId)).toBe(true);
+    expect(pushBus.drainForDevice(DEVICE, () => {})).toBe(1);
   });
 
-  it('caps the per-token backlog at 16 entries, dropping the oldest', () => {
+  it('caps the per-token backlog at 64 entries, dropping the oldest', () => {
     pushBus.subscribe(DEVICE, [{ token: TOKEN, appId: APP_ID }]);
-    for (let i = 0; i < 20; i++) pushBus.publish(TOKEN, { id: `m${i}`, data: {} });
+    for (let i = 0; i < 70; i++) pushBus.publish(TOKEN, { id: `m${i}`, data: {} });
     const frames = [];
     const sent = pushBus.drainForDevice(DEVICE, (f) => frames.push(f));
-    expect(sent).toBe(16);
-    expect(JSON.parse(frames[0].replace(/^data: /, '').trim()).id).toBe('m4'); // m0–m3 pruned
+    expect(sent).toBe(64);
+    expect(JSON.parse(frames[0].replace(/^data: /, '').trim()).id).toBe('m6');
   });
 
-  it('expires backlog entries older than 24 hours', async () => {
+  it('expires backlog entries older than seven days', async () => {
     vi.useFakeTimers();
     try {
       pushBus.subscribe(DEVICE, [{ token: TOKEN, appId: APP_ID }]);
       pushBus.publish(TOKEN, { id: 'stale', data: {} });
-      vi.advanceTimersByTime(24 * 60 * 60 * 1000 + 60_000); // past the TTL
+      vi.advanceTimersByTime(7 * 24 * 60 * 60 * 1000 + 60_000);
       pushBus.publish(TOKEN, { id: 'fresh', data: {} });
       const frames = [];
       const sent = pushBus.drainForDevice(DEVICE, (f) => frames.push(f));
@@ -242,7 +247,7 @@ describe('push service — bus', () => {
     expect(pushBus.drainForDevice(DEVICE, 'not-a-function')).toBe(0);
   });
 
-  it('drainForDevice stops writing at the first failed write (entries already spliced)', () => {
+  it('drainForDevice stops writing at the first failed write without dropping entries', () => {
     pushBus.subscribe(DEVICE, [{ token: TOKEN, appId: APP_ID }]);
     pushBus.publish(TOKEN, { id: 'a', data: {} });
     pushBus.publish(TOKEN, { id: 'b', data: {} });
@@ -250,8 +255,7 @@ describe('push service — bus', () => {
     const sent = pushBus.drainForDevice(DEVICE, () => { calls += 1; throw new Error('socket gone'); });
     expect(calls).toBe(1);
     expect(sent).toBe(0);
-    // the splice already drained the backlog — nothing replays a second time
-    expect(pushBus.drainForDevice(DEVICE, () => {})).toBe(0);
+    expect(pushBus.drainForDevice(DEVICE, () => {})).toBe(2);
   });
 
   it('drainForDevice only replays tokens mapped to the draining device', () => {
@@ -263,6 +267,16 @@ describe('push service — bus', () => {
     const sent = pushBus.drainForDevice(DEVICE, (f) => frames.push(f));
     expect(sent).toBe(1);
     expect(JSON.parse(frames[0].replace(/^data: /, '').trim()).id).toBe('mine');
+  });
+
+  it('keeps unacknowledged messages when in-memory subscriptions and streams reset', () => {
+    pushBus.subscribe(DEVICE, [{ token: TOKEN, appId: APP_ID }]);
+    pushBus.publish(TOKEN, { id: 'persisted', data: {} });
+    pushBus._reset({ preserveMessages: true });
+    pushBus.subscribe(DEVICE, [{ token: TOKEN, appId: APP_ID }]);
+    const frames = [];
+    expect(pushBus.drainForDevice(DEVICE, (frame) => frames.push(frame))).toBe(1);
+    expect(JSON.parse(frames[0].replace(/^data: /, '').trim()).id).toBe('persisted');
   });
 });
 
@@ -287,6 +301,25 @@ describe('push service — routes', () => {
     expect(res.status).toBe(403);
     const resStream = await request(app).get(`/api/push/stream?deviceId=${DEVICE}`);
     expect(resStream.status).toBe(403);
+  });
+
+  it('acknowledges a delivery only through the trusted system endpoint', async () => {
+    const request = (await import('supertest')).default;
+    pushBus.subscribe(DEVICE, [{ token: TOKEN, appId: APP_ID }]);
+    pushBus.publish(TOKEN, { id: 'ack-me', data: {} });
+    const frames = [];
+    pushBus.drainForDevice(DEVICE, (frame) => frames.push(frame));
+    const deliveryId = JSON.parse(frames[0].replace(/^data: /, '').trim()).deliveryId;
+
+    const denied = await request(app).post('/api/push/ack').send({ deviceId: DEVICE, deliveryId });
+    expect(denied.status).toBe(403);
+    const acknowledged = await request(app)
+      .post('/api/push/ack')
+      .set(trustedHeaders('/api/push/ack'))
+      .send({ deviceId: DEVICE, deliveryId });
+    expect(acknowledged.status).toBe(200);
+    expect(acknowledged.body).toEqual({ acknowledged: true });
+    expect(pushBus.drainForDevice(DEVICE, () => {})).toBe(0);
   });
 
   it('trusted host subscription passes CSRF middleware and maps the token', async () => {

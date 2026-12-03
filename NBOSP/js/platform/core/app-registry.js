@@ -24,6 +24,84 @@ const AppRegistry = (() => {
   'use strict';
 
   const STORAGE_KEY = 'nova_registry_meta';
+  const OWNER_BINDINGS_KEY = 'nova_app_owner_bindings';
+
+  let _ownership = null;
+  function ownership() {
+    if (_ownership) return _ownership;
+    if (typeof AppOwnership !== 'undefined') return (_ownership = AppOwnership);
+    try { _ownership = require('./app-ownership.js'); } catch (_) { return null; }
+    return _ownership;
+  }
+
+  function ownerIdFor(app) {
+    return ownership()?.ownerIdForRecord(app) || 'unverified';
+  }
+
+  function isSafeStoredName(value) {
+    return typeof value === 'string'
+      && value.length <= 512
+      && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value)
+      && value !== '.'
+      && value !== '..';
+  }
+
+  function normalizeOwnerMap(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    return Object.fromEntries(Object.entries(value).filter(([ownerId, name]) =>
+      typeof ownerId === 'string' && ownerId.length > 0 && ownerId.length <= 512
+      && isSafeStoredName(name)
+    ));
+  }
+
+  let ownerBindings = new Map();
+
+  function loadOwnerBindings() {
+    try {
+      const raw = localStorage.getItem(OWNER_BINDINGS_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Owner binding store must be an object');
+      }
+      ownerBindings = new Map(Object.entries(parsed).filter(([, binding]) =>
+        binding && typeof binding === 'object'
+        && typeof binding.ownerId === 'string'
+        && binding.ownerId.length <= 512
+      ).map(([appId, binding]) => [appId, {
+        ...binding,
+        partitionId: isSafeStoredName(binding.partitionId) ? binding.partitionId : null,
+        partitionByOwner: normalizeOwnerMap(binding.partitionByOwner),
+        dataSegmentByOwner: normalizeOwnerMap(binding.dataSegmentByOwner),
+      }]));
+    } catch (error) {
+      console.error('[AppRegistry] Owner binding load failed:', error);
+      ownerBindings = new Map();
+    }
+  }
+
+  function saveOwnerBindings() {
+    try {
+      localStorage.setItem(OWNER_BINDINGS_KEY, JSON.stringify(Object.fromEntries(ownerBindings)));
+    } catch (error) {
+      console.error('[AppRegistry] Owner binding save failed:', error);
+    }
+  }
+
+  function rememberOwnerBinding(app) {
+    if (!app?.id || !app.ownerId) return;
+    ownerBindings.set(app.id, {
+      ownerBinding: true,
+      ownerId: app.ownerId,
+      legacyDataOwnerId: Object.prototype.hasOwnProperty.call(app, 'legacyDataOwnerId')
+        ? app.legacyDataOwnerId
+        : app.ownerId,
+      legacyPartitionOwnerId: app.legacyPartitionOwnerId || app.ownerId,
+      partitionId: app.partitionId || `app_${app.id}`,
+      partitionByOwner: { ...(app.partitionByOwner || {}) },
+      dataSegmentByOwner: { ...(app.dataSegmentByOwner || {}) },
+    });
+  }
 
   let installedApps    = new Map();
   const systemServices = new Map();
@@ -157,6 +235,7 @@ const AppRegistry = (() => {
         }
         return;
       }
+      loadOwnerBindings();
       // Registry-first hydration (HKNS/apps/builtin); the legacy key is the
       // adoption source and the fail-soft fallback.
       let raw = null;
@@ -169,7 +248,49 @@ const AppRegistry = (() => {
       if (raw === null) raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
       const apps = JSON.parse(raw);
+      let ownershipMetadataChanged = false;
       for (const app of apps) {
+        const previousBinding = ownerBindings.get(app.id) || null;
+        const ownerId = ownerIdFor(app);
+        if (app.ownerId !== ownerId) {
+          app.ownerId = ownerId;
+          ownershipMetadataChanged = true;
+        }
+        if (!Object.prototype.hasOwnProperty.call(app, 'legacyDataOwnerId')) {
+          app.legacyDataOwnerId = previousBinding
+            ? previousBinding.legacyDataOwnerId
+            : ownerId;
+          ownershipMetadataChanged = true;
+        }
+        if (!Object.prototype.hasOwnProperty.call(app, 'legacyPartitionOwnerId')) {
+          app.legacyPartitionOwnerId = previousBinding
+            ? previousBinding.legacyPartitionOwnerId || previousBinding.ownerId
+            : ownerId;
+          ownershipMetadataChanged = true;
+        }
+        const normalizedPartitions = normalizeOwnerMap(app.partitionByOwner);
+        const bindingPartition = previousBinding?.partitionByOwner?.[ownerId];
+        if (!isSafeStoredName(app.partitionId)) {
+          app.partitionId = normalizedPartitions[ownerId]
+            || (isSafeStoredName(bindingPartition) ? bindingPartition : null)
+            || (isSafeStoredName(previousBinding?.partitionId) ? previousBinding.partitionId : null)
+            || `app_${app.id}`;
+          ownershipMetadataChanged = true;
+        }
+        app.partitionByOwner = { ...(previousBinding?.partitionByOwner || {}), ...normalizedPartitions };
+        if (app.partitionByOwner[app.ownerId] !== app.partitionId) {
+          app.partitionByOwner[app.ownerId] = app.partitionId;
+          ownershipMetadataChanged = true;
+        }
+        const normalizedDataSegments = normalizeOwnerMap(app.dataSegmentByOwner);
+        app.dataSegmentByOwner = { ...(previousBinding?.dataSegmentByOwner || {}), ...normalizedDataSegments };
+        if (!app.dataSegmentByOwner[app.ownerId]) {
+          app.dataSegmentByOwner[app.ownerId] = app.legacyDataOwnerId === app.ownerId
+            ? ownership()?.legacyDataSegment(app.id)
+            : ownership()?.dataSegment(app.id, app.ownerId);
+          ownershipMetadataChanged = true;
+        }
+        rememberOwnerBinding(app);
         // SECURITY (2026-11-12 audit, finding M1): the persisted MANIFEST is
         // package-controlled data, so re-asserting its root-class permission
         // at restore is only legitimate for records that satisfy the System
@@ -215,6 +336,13 @@ const AppRegistry = (() => {
             source: app.source || 'local',
             verified: app.verified === true,
             signer: app.signer || null,
+            signerIdentity: app.signerIdentity || null,
+            ownerId: app.ownerId,
+            legacyDataOwnerId: app.legacyDataOwnerId,
+            legacyPartitionOwnerId: app.legacyPartitionOwnerId,
+            partitionId: app.partitionId,
+            partitionByOwner: app.partitionByOwner,
+            dataSegmentByOwner: app.dataSegmentByOwner,
             revoked: app.revoked === true,
             tampered: app.tampered === true,
             system: app.system === true,
@@ -248,6 +376,8 @@ const AppRegistry = (() => {
           }
         }
       }
+      if (ownershipMetadataChanged) _saveToStorage();
+      saveOwnerBindings();
       if (typeof renderLaunchpad === 'function') renderLaunchpad();
       console.log(`[AppRegistry] Loaded ${installedApps.size} app(s)`);
       if (typeof EventLog !== 'undefined') {
@@ -444,6 +574,64 @@ const AppRegistry = (() => {
       ? 'file'
       : claimedSource;
 
+    const previousApp = installedApps.get(appConfig.id) || null;
+    const previousBinding = ownerBindings.get(appConfig.id) || null;
+    const signerIdentity = appConfig.verified === true
+      && typeof appConfig.signerIdentity === 'string'
+      && /^sha256:[a-f0-9]{64}$/i.test(appConfig.signerIdentity)
+      ? appConfig.signerIdentity.toLowerCase()
+      : null;
+    const ownerId = ownerIdFor({ ...appConfig, signerIdentity, source: normalizedSource });
+    const previousOwnerId = previousApp
+      ? ownerIdFor(previousApp)
+      : previousBinding?.ownerId || null;
+    const verifiedOwnerContinuity = appConfig.legacyDataOwnerId === ownerId;
+    const legacyDataOwnerId = verifiedOwnerContinuity
+      ? ownerId
+      : previousApp
+        ? Object.prototype.hasOwnProperty.call(previousApp, 'legacyDataOwnerId')
+          ? previousApp.legacyDataOwnerId
+          : previousOwnerId
+        : previousBinding
+          ? previousBinding.legacyDataOwnerId
+          : normalizedSource === 'local' ? ownerId : '';
+    const legacyPartitionOwnerId = verifiedOwnerContinuity
+      ? ownerId
+      : previousApp
+        ? previousApp.legacyPartitionOwnerId || previousOwnerId
+        : previousBinding?.legacyPartitionOwnerId || previousBinding?.ownerId
+          || (normalizedSource === 'local' ? ownerId : null);
+    const partitionByOwner = {
+      ...(previousBinding?.partitionByOwner || {}),
+      ...(previousApp?.partitionByOwner || {}),
+    };
+    const dataSegmentByOwner = {
+      ...(previousBinding?.dataSegmentByOwner || {}),
+      ...(previousApp?.dataSegmentByOwner || {}),
+    };
+    if (previousApp?.partitionId && previousOwnerId) {
+      partitionByOwner[previousOwnerId] = previousApp.partitionId;
+    } else if (previousBinding?.partitionId && previousOwnerId && !partitionByOwner[previousOwnerId]) {
+      partitionByOwner[previousOwnerId] = previousBinding.partitionId;
+    }
+    if (verifiedOwnerContinuity && previousApp?.partitionId) {
+      partitionByOwner[ownerId] = previousApp.partitionId;
+    }
+    if (verifiedOwnerContinuity && previousApp && !dataSegmentByOwner[ownerId]) {
+      dataSegmentByOwner[ownerId] = ownership()?.dataSegmentForAppId(appConfig.id);
+    }
+    const partitionId = partitionByOwner[ownerId]
+      || (legacyPartitionOwnerId === ownerId
+        ? `app_${appConfig.id}`
+        : (ownership()?.partitionId(appConfig.id, ownerId) || `app_${appConfig.id}`));
+    partitionByOwner[ownerId] = partitionId;
+    if (!dataSegmentByOwner[ownerId]) {
+      dataSegmentByOwner[ownerId] = legacyDataOwnerId === ownerId
+        && (previousApp || previousBinding || normalizedSource === 'local')
+        ? ownership()?.legacyDataSegment(appConfig.id)
+        : (ownership()?.dataSegment(appConfig.id, ownerId) || appConfig.id);
+    }
+
     const app = {
       icon: '/assets/no_app_icon.svg', description: '', version: '1.0.0', author: 'Unknown',
       type: 'webapp', entry: 'index.html', permissions: [], optionalPermissions: [],
@@ -458,8 +646,17 @@ const AppRegistry = (() => {
       autoGrant: isBuiltinSource ? (appConfig.autoGrant || false) : false,
       system: isSystemSigned,
       source: normalizedSource,
+      signerIdentity,
+      ownerId,
+      legacyDataOwnerId,
+      legacyPartitionOwnerId: legacyPartitionOwnerId || ownerId,
+      partitionId,
+      partitionByOwner,
+      dataSegmentByOwner,
     };
 
+    rememberOwnerBinding(app);
+    saveOwnerBindings();
     if (typeof OS !== 'undefined' && OS?.apps) {
       OS.apps[app.id] = {
         id: app.id, name: app.name, icon: app.icon, description: app.description,
@@ -472,6 +669,13 @@ const AppRegistry = (() => {
         source: app.source || 'local',
         verified: app.verified === true,
         signer: app.signer || null,
+        signerIdentity: app.signerIdentity || null,
+        ownerId: app.ownerId,
+        legacyDataOwnerId: app.legacyDataOwnerId,
+        legacyPartitionOwnerId: app.legacyPartitionOwnerId,
+        partitionId: app.partitionId,
+        partitionByOwner: app.partitionByOwner,
+        dataSegmentByOwner: app.dataSegmentByOwner,
         revoked: app.revoked === true,
         tampered: app.tampered === true,
         system: app.system === true || isSystemSigned,
@@ -784,6 +988,10 @@ const AppRegistry = (() => {
   // ── Queries ────────────────────────────────────────────────────────────────
 
   function getApp(appId)              { return installedApps.get(appId) ?? systemServices.get(appId) ?? null; }
+  function getOwnerBinding(appId)     {
+    const binding = ownerBindings.get(appId);
+    return binding ? { ...binding, ownerBinding: true } : null;
+  }
   function isRegistered(appId)        { return installedApps.has(appId) || systemServices.has(appId); }
   function isInstalled(appId)         { return isRegistered(appId); }
   function getAllApps()               { return [...installedApps.values(), ...systemServices.values()]; }
@@ -813,7 +1021,7 @@ const AppRegistry = (() => {
   return {
     initialize, registerApp, registerSystemService, unregisterSystemService,
     unregisterApp, uninstallApp, launchApp, updateApp,
-    getApp, isRegistered, isInstalled, getAllApps, getAppsByCategory, checkPermissions,
+    getApp, getOwnerBinding, isRegistered, isInstalled, getAllApps, getAppsByCategory, checkPermissions,
     onInstall, onUninstall, getStats,
   };
 })();

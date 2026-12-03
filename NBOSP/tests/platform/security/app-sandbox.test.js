@@ -1,8 +1,12 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import AppSandbox from '../../../js/platform/security/app-sandbox.js';
+import { JSDOM } from 'jsdom';
+
+globalThis.window ??= globalThis;
+globalThis.window.__NOVA_TEST_MODE__ = true;
+const { default: AppSandbox } = await import('../../../js/platform/security/app-sandbox.js');
 
 const systemWebviewSource = readFileSync(
   new URL('../../../js/apps/system-webview/service.js', import.meta.url),
@@ -16,6 +20,139 @@ function installSystemWebview(windowObject = {}) {
 }
 
 describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
+  it('clears only the removed app alarm records and persists the shared state', () => {
+    let persisted = {
+      version: 1,
+      apps: {
+        'com.example.removed/owner-a': { alarms: { old: { nextFire: 5 } }, queue: [] },
+        'com.example.removed/owner-b': { alarms: { wake: { nextFire: 10 } }, queue: [{ name: 'wake' }] },
+        'com.example.kept': { alarms: { refresh: { nextFire: 20 } }, queue: [] },
+      },
+    };
+    const setAlarms = vi.fn(state => {
+      persisted = structuredClone(state);
+      return true;
+    });
+    vi.stubGlobal('window', {
+      RegistrySystemState: {
+        alarms: () => persisted,
+        setAlarms,
+      },
+    });
+    vi.stubGlobal('AppOwnership', {
+      ownerIdForAppId: () => 'owner-b',
+      ownerToken: owner => owner,
+      legacyOwnerIdForAppId: () => 'owner-a',
+    });
+
+    try {
+      expect(AppSandbox.clearAppAlarms('com.example.removed')).toBe(true);
+      expect(setAlarms).toHaveBeenCalledOnce();
+      expect(persisted.apps).toEqual({
+        'com.example.removed/owner-a': { alarms: { old: { nextFire: 5 } }, queue: [] },
+        'com.example.kept': { alarms: { refresh: { nextFire: 20 } }, queue: [] },
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('clears legacy alarms only when they belong to the current signer', () => {
+    let persisted = {
+      version: 1,
+      apps: {
+        'com.example.removed/owner-a': { alarms: {}, queue: [] },
+        'com.example.removed/owner-b': { alarms: {}, queue: [] },
+        'com.example.removed': { alarms: { old: { nextFire: 10 } }, queue: [] },
+      },
+    };
+    vi.stubGlobal('window', {
+      RegistrySystemState: {
+        alarms: () => persisted,
+        setAlarms: state => { persisted = structuredClone(state); return true; },
+      },
+    });
+    vi.stubGlobal('AppOwnership', {
+      ownerIdForAppId: () => 'owner-a',
+      ownerToken: owner => owner,
+      legacyOwnerIdForAppId: () => 'owner-a',
+    });
+
+    try {
+      expect(AppSandbox.clearAppAlarms('com.example.removed')).toBe(true);
+      expect(persisted.apps).toEqual({
+        'com.example.removed/owner-b': { alarms: {}, queue: [] },
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('refuses alarm cleanup when the system registry rejects the write', () => {
+    vi.stubGlobal('window', {
+      RegistrySystemState: {
+        alarms: () => ({ version: 1, apps: { 'com.example.removed': { alarms: {}, queue: [] } } }),
+        setAlarms: () => false,
+      },
+    });
+
+    try {
+      expect(() => AppSandbox.clearAppAlarms('com.example.removed'))
+        .toThrow('Registry refused to clear app alarms');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('loads uninstall handling through the signed App Manager library path', async () => {
+    const appManager = {
+      id: 'com.nbosp.appmanager',
+      manifest: { system: true, uses: [{ id: 'os.app-management', api: 1 }] },
+    };
+    const libraryPackage = {
+      manifest: {
+        id: 'os.app-management',
+        entry: 'app-management.js',
+        exports: ['uninstallApp'],
+        styles: [],
+      },
+      files: {
+        'app-management.js': Buffer.from(
+          'export async function uninstallApp(appId) { return { app: { id: appId }, cleanupErrors: [] }; }'
+        ).toString('base64'),
+      },
+    };
+    vi.stubGlobal('window', {
+      NovaAppPackageStore: {
+        loadRegistry: () => [appManager],
+        getLibraries: async () => [{ package: libraryPackage, raw: JSON.stringify(libraryPackage) }],
+      },
+    });
+    vi.stubGlobal('AppPackage', {
+      resolveLibraries: vi.fn(async () => ({
+        packages: [{
+          hash: 'library-hash',
+          id: 'os.app-management',
+          dependencies: [],
+          package: libraryPackage,
+        }],
+      })),
+    });
+    vi.stubGlobal('TrustStore', { list: () => [], isRevoked: () => false });
+    const moduleSource = 'export async function uninstallApp(appId) { return { app: { id: appId }, cleanupErrors: [] }; }';
+    vi.stubGlobal('URL', {
+      createObjectURL: () => `data:text/javascript,${encodeURIComponent(moduleSource)}`,
+      revokeObjectURL: vi.fn(),
+    });
+
+    try {
+      await expect(AppSandbox.uninstallThroughAppManagement('com.example.remove'))
+        .resolves.toMatchObject({ app: { id: 'com.example.remove' }, cleanupErrors: [] });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('preserves Unicode in host-to-app filesystem responses', () => {
     const guestWindow = {};
     const webview = {
@@ -478,9 +615,10 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     // Full path with both checks passing: the stubbed browser API receives
     // the constraints and its stream comes back through the facade.
     const stream = { kind: 'MediaStream' };
-    navigator.mediaDevices.getUserMedia.mockReturnValueOnce(Promise.resolve(stream));
+    const getUserMedia = vi.fn().mockResolvedValueOnce(stream);
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
     await expect(api.media.getUserMedia({ video: true, audio: true })).resolves.toBe(stream);
-    expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledWith({ video: true, audio: true });
+    expect(getUserMedia).toHaveBeenCalledWith({ video: true, audio: true });
     expect(fakeIpc.mock.calls.filter((c) => c[0] === 'nova:device:camera').length).toBe(2);
     expect(fakeIpc.mock.calls.filter((c) => c[0] === 'nova:device:microphone').length).toBe(2);
 
@@ -740,6 +878,358 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     expect(AppSandbox._internal.API_HANDLERS['nova:home:openDefaultAppsSettings']).toBeTypeOf('function');
     expect(AppSandbox._internal.API_HANDLERS['nova:home:apps:list']).toBeTypeOf('function');
     expect(AppSandbox._internal.API_HANDLERS['nova:home:apps:launch']).toBeTypeOf('function');
+  });
+
+  it('matches shared files by declared MIME type and refuses files over 25 MiB', async () => {
+    expect(AppSandbox._internal.shareTargetMatches(
+      ['image/*'],
+      { file: { mimeType: 'image/png' } }
+    )).toBe(true);
+    expect(AppSandbox._internal.shareTargetMatches(
+      ['text/plain'],
+      { file: { mimeType: 'image/png' } }
+    )).toBe(false);
+
+    const app = { id: 'com.test.share-source', name: 'Source' };
+    const file = {
+      id: 'oversized-share-file',
+      type: 'file',
+      name: 'large.png',
+      mimeType: 'image/png',
+      content: Buffer.alloc(25 * 1024 * 1024 + 1),
+    };
+    const responses = [];
+    vi.stubGlobal('FS', {
+      files: new Map([[file.id, file]]),
+      rootId: 'root',
+      specialFolders: { data: '/data' },
+      getPath: id => id === 'root' ? '/' : '/data/com.test.share-source/large.png',
+    });
+    const webview = {
+      dataset: { sandboxId: 'share-source-sandbox' },
+      __directResponder: message => responses.push(message),
+    };
+    AppSandbox._internal._activeSandboxes.set('share-source-sandbox', {
+      appId: app.id,
+      webview,
+    });
+    try {
+      AppSandbox._internal.API_HANDLERS['nova:share']({
+        payload: { fileId: file.id },
+        requestId: 'oversized-share',
+        app,
+        webview,
+      });
+    } finally {
+      AppSandbox._internal._activeSandboxes.delete('share-source-sandbox');
+      vi.unstubAllGlobals();
+    }
+
+    expect(responses[0].error).toMatchObject({
+      code: 'PAYLOAD_TOO_LARGE',
+      message: 'Shared files are limited to 25 MiB',
+    });
+  });
+
+  it('copies a selected binary file into the receiving app private inbox', async () => {
+    AppSandbox._internal._resetState();
+    const sourceApp = { id: 'com.test.share-source', name: 'Source' };
+    const targetApp = {
+      id: 'com.test.share-target',
+      name: 'Image Viewer',
+      manifest: { shareTarget: { mimeTypes: ['image/png'] } },
+    };
+    const sourceNode = {
+      id: 'source-image',
+      type: 'file',
+      name: 'picture.png',
+      mimeType: 'image/png',
+      content: Buffer.from([1, 2, 3]),
+    };
+    const nodes = new Map();
+    const paths = new Map();
+    const addNode = (node, nodePath) => {
+      nodes.set(node.id, node);
+      paths.set(node.id, nodePath);
+      return node;
+    };
+    const root = addNode({ id: 'root', type: 'folder' }, '/');
+    addNode({ id: 'data', type: 'folder', parentId: root.id }, '/data');
+    addNode(sourceNode, '/data/com.test.share-source/picture.png');
+    let nextId = 0;
+    const fs = {
+      rootId: root.id,
+      specialFolders: { data: '/data' },
+      files: nodes,
+      getPath: id => paths.get(id) || '/',
+      listDir: parentId => [...nodes.values()].filter(node => node.parentId === parentId),
+      getByPath: filePath => [...paths.entries()]
+        .find(([, candidatePath]) => candidatePath === filePath)
+        ?.map(([id]) => nodes.get(id))[0] || null,
+      createFolder: async (parentId, name) => {
+        const node = { id: `folder-${++nextId}`, type: 'folder', name, parentId };
+        return addNode(node, `${paths.get(parentId).replace(/\/$/, '')}/${name}`);
+      },
+      createFile: async (parentId, name, content, mimeType) => {
+        const node = { id: `shared-${++nextId}`, type: 'file', name, parentId, content, mimeType };
+        return addNode(node, `${paths.get(parentId).replace(/\/$/, '')}/${name}`);
+      },
+    };
+    const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost' });
+    const received = [];
+    const sourceResponses = [];
+    const sourceWebview = {
+      dataset: { sandboxId: 'share-source-live' },
+      __directResponder: message => sourceResponses.push(message),
+    };
+    const targetWebview = {
+      dataset: { sandboxId: 'share-target-live' },
+      __directResponder: message => received.push(message),
+    };
+    vi.stubGlobal('window', dom.window);
+    vi.stubGlobal('document', dom.window.document);
+    vi.stubGlobal('localStorage', dom.window.localStorage);
+    vi.stubGlobal('FS', fs);
+    vi.stubGlobal('OS', { apps: { [sourceApp.id]: sourceApp, [targetApp.id]: targetApp } });
+    vi.stubGlobal('AppPermissionManager', {
+      isGranted: (permission, appId) => permission === 'system:share-target' && appId === targetApp.id,
+    });
+    AppSandbox._internal._activeSandboxes.set('share-source-live', {
+      appId: sourceApp.id,
+      sandboxId: 'share-source-live',
+      webview: sourceWebview,
+    });
+    AppSandbox._internal._activeSandboxes.set('share-target-live', {
+      appId: targetApp.id,
+      sandboxId: 'share-target-live',
+      webview: targetWebview,
+      ready: true,
+    });
+
+    try {
+      const shareResult = AppSandbox._internal.API_HANDLERS['nova:share']({
+        payload: { fileId: sourceNode.id },
+        requestId: 'share-binary',
+        app: sourceApp,
+        webview: sourceWebview,
+      });
+      const targetButton = [...dom.window.document.querySelectorAll('button')]
+        .find(button => button.textContent === 'Send to Image Viewer');
+      expect(targetButton).toBeTruthy();
+      targetButton.click();
+      await shareResult;
+    } finally {
+      AppSandbox._internal._activeSandboxes.delete('share-source-live');
+      AppSandbox._internal._activeSandboxes.delete('share-target-live');
+      AppSandbox._internal._resetState();
+      vi.unstubAllGlobals();
+      dom.window.close();
+    }
+
+    expect(sourceResponses[0].result).toMatchObject({ queued: false, sharedWith: 'Image Viewer' });
+    expect(received[0].result.file).toMatchObject({
+      name: 'picture.png',
+      mimeType: 'image/png',
+      size: 3,
+    });
+    expect(fs.getPath(received[0].result.file.id)).toMatch(
+      /^\/data\/com\.test\.share-target\/shared-inbox\//
+    );
+    expect(nodes.get(received[0].result.file.id).content).toEqual(Buffer.from([1, 2, 3]));
+  });
+
+  it('enforces the WebSocket connection limit across an app’s sandboxes', async () => {
+    const appId = 'com.test.socket-limit';
+    const responses = [];
+    const socketConstructor = vi.fn();
+    vi.stubGlobal('WebSocket', socketConstructor);
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => true });
+    for (let index = 0; index < 4; index++) {
+      AppSandbox._internal._activeSandboxes.set(`socket-limit-${index}`, {
+        appId,
+        wsConnections: new Map([[`ws-${index}`, {}]]),
+      });
+    }
+    try {
+      await AppSandbox._internal.API_HANDLERS['nova:net:websocket']({
+        payload: { url: 'wss://socket.example.com/feed' },
+        requestId: 'socket-limit-refusal',
+        app: { id: appId },
+        webview: { __directResponder: message => responses.push(message) },
+        sandbox: { appId, wsConnections: new Map() },
+      });
+    } finally {
+      for (let index = 0; index < 4; index++) {
+        AppSandbox._internal._activeSandboxes.delete(`socket-limit-${index}`);
+      }
+      vi.unstubAllGlobals();
+    }
+
+    expect(responses[0].error).toMatchObject({ code: 'RESOURCE_LIMIT' });
+    expect(socketConstructor).not.toHaveBeenCalled();
+  });
+
+  it('enforces the WebSocket send-rate limit across an app’s sandboxes', async () => {
+    AppSandbox._internal._resetState();
+    const app = { id: 'com.test.socket-send-limit' };
+    const send = vi.fn();
+    const WebSocketMock = vi.fn();
+    WebSocketMock.OPEN = 1;
+    vi.stubGlobal('WebSocket', WebSocketMock);
+    const firstSandbox = {
+      appId: app.id,
+      wsConnections: new Map([['ws-first', { ws: { readyState: 1, send } }]]),
+    };
+    const secondSandbox = {
+      appId: app.id,
+      wsConnections: new Map([['ws-second', { ws: { readyState: 1, send } }]]),
+    };
+    const responses = [];
+    const webview = { __directResponder: message => responses.push(message) };
+    try {
+      for (let index = 0; index < 30; index++) {
+        await AppSandbox._internal.API_HANDLERS['nova:net:ws:send']({
+          payload: { wsId: 'ws-first', data: 'x' },
+          requestId: `socket-send-${index}`,
+          app,
+          sandbox: firstSandbox,
+          webview,
+        });
+      }
+      await AppSandbox._internal.API_HANDLERS['nova:net:ws:send']({
+        payload: { wsId: 'ws-second', data: 'x' },
+        requestId: 'socket-send-over-limit',
+        app,
+        sandbox: secondSandbox,
+        webview,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+      AppSandbox._internal._resetState();
+    }
+
+    expect(send).toHaveBeenCalledTimes(30);
+    expect(responses.at(-1).error).toMatchObject({ code: 'RATE_LIMITED' });
+  });
+
+  it('refuses an internal fetch response larger than 8 MiB', async () => {
+    const responses = [];
+    const reader = {
+      read: vi.fn().mockResolvedValue({ done: false, value: new Uint8Array(8 * 1024 * 1024 + 1) }),
+      cancel: vi.fn(),
+      releaseLock: vi.fn(),
+    };
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => true });
+    vi.stubGlobal('window', { location: { origin: 'http://localhost' } });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      status: 200,
+      statusText: 'OK',
+      headers: new Headers({ 'content-type': 'application/octet-stream' }),
+      body: { getReader: () => reader },
+    }));
+    try {
+      await AppSandbox._internal.API_HANDLERS['nova:net:fetch']({
+        payload: { url: 'http://127.0.0.1/resource' },
+        requestId: 'fetch-response-limit',
+        app: { id: 'com.test.fetch-limit' },
+        webview: { __directResponder: message => responses.push(message) },
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(responses[0].error).toMatchObject({ code: 'PAYLOAD_TOO_LARGE' });
+    expect(reader.cancel).toHaveBeenCalledOnce();
+  });
+
+  it('aborts an internal fetch after 15 seconds', async () => {
+    vi.useFakeTimers();
+    const responses = [];
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => true });
+    vi.stubGlobal('window', { location: { origin: 'http://localhost' } });
+    vi.stubGlobal('fetch', vi.fn((_url, options) => new Promise((_resolve, reject) => {
+      options.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+    })));
+    try {
+      const request = AppSandbox._internal.API_HANDLERS['nova:net:fetch']({
+        payload: { url: 'http://127.0.0.1/slow' },
+        requestId: 'fetch-timeout',
+        app: { id: 'com.test.fetch-timeout' },
+        webview: { __directResponder: message => responses.push(message) },
+      });
+      await vi.advanceTimersByTimeAsync(15_000);
+      await request;
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+
+    expect(responses[0].error).toMatchObject({ code: 'TIMEOUT' });
+  });
+
+  it('closes a WebSocket after an oversized inbound frame', async () => {
+    class FakeWebSocket {
+      constructor() {
+        this.readyState = 0;
+        this.close = vi.fn();
+      }
+    }
+    FakeWebSocket.OPEN = 1;
+    const app = { id: 'com.test.ws-frame-limit' };
+    const sandbox = { appId: app.id, wsConnections: new Map() };
+    const responses = [];
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => true });
+    try {
+      await AppSandbox._internal.API_HANDLERS['nova:net:websocket']({
+        payload: { url: 'wss://socket.example.com/feed' },
+        requestId: 'ws-frame-limit',
+        app,
+        sandbox,
+        webview: { __directResponder: message => responses.push(message) },
+      });
+      const socket = [...sandbox.wsConnections.values()][0].ws;
+      socket.onopen();
+      socket.onmessage({ data: new Uint8Array(1024 * 1024 + 1) });
+      expect(socket.close).toHaveBeenCalledWith(1009, 'Frame exceeds OS limit');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(responses.some(message => message.result?.error?.includes('WebSocket frame exceeds')))
+      .toBe(true);
+  });
+
+  it('rejects a WebSocket that does not open within 10 seconds', async () => {
+    vi.useFakeTimers();
+    class FakeWebSocket {
+      constructor() {
+        this.readyState = 0;
+        this.close = vi.fn();
+      }
+    }
+    FakeWebSocket.OPEN = 1;
+    const app = { id: 'com.test.ws-open-timeout' };
+    const sandbox = { appId: app.id, wsConnections: new Map() };
+    const responses = [];
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => true });
+    try {
+      await AppSandbox._internal.API_HANDLERS['nova:net:websocket']({
+        payload: { url: 'wss://socket.example.com/never-opens' },
+        requestId: 'ws-open-timeout',
+        app,
+        sandbox,
+        webview: { __directResponder: message => responses.push(message) },
+      });
+      await vi.advanceTimersByTimeAsync(10_000);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+
+    expect(responses[0].error).toMatchObject({ code: 'TIMEOUT' });
+    expect(sandbox.wsConnections.size).toBe(0);
   });
 
   it('restricts registered VPN-provider apps to brokered network egress', () => {
@@ -1417,6 +1907,53 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
       expect(html).toContain('let __NOVA_PENDING_INITIAL_URL__ = "https://www.google.com/search?q=nova";');
     } finally {
       vi.unstubAllGlobals();
+      AppSandbox._internal._resetState();
+    }
+  });
+
+  it('audits root calls to OS and browser APIs by app source', () => {
+    AppSandbox._internal._resetState();
+    const fetch = vi.fn(async () => new Response('ok'));
+    const probe = vi.fn();
+    const readFileSync = vi.fn(() => 'contents');
+    const processChdir = vi.fn();
+    vi.stubGlobal('localStorage', {
+      getItem: () => '[]',
+      setItem: vi.fn(),
+    });
+    vi.stubGlobal('fetch', fetch);
+    vi.stubGlobal('require', vi.fn(() => ({ readFileSync })));
+    vi.stubGlobal('process', { chdir: processChdir });
+    vi.stubGlobal('OS', { auditProbe: probe });
+    const app = { id: 'com.example.audit-root', name: 'Audit Root' };
+
+    try {
+      AppSandbox._internal.installRootApiAudit(app);
+      new Function('window', [
+        'window.OS.auditProbe();',
+        'window.fetch("https://example.com/");',
+        'window.require("fs").readFileSync("/private/file");',
+        'window.process.chdir("/tmp");',
+        '//# sourceURL=novaapp:com.example.audit-root/root.js',
+      ].join('\n'))(globalThis);
+
+      const entries = AppSandbox.getRootAuditLog()
+        .filter(entry => entry.appId === app.id)
+        .map(entry => entry.api);
+      expect(probe).toHaveBeenCalledOnce();
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(readFileSync).toHaveBeenCalledOnce();
+      expect(processChdir).toHaveBeenCalledOnce();
+      expect(entries).toEqual(expect.arrayContaining([
+        'OS.auditProbe',
+        'window.fetch',
+        'Node.require(fs)',
+        'Node.fs.readFileSync',
+        'Node.process.chdir',
+      ]));
+    } finally {
+      vi.unstubAllGlobals();
+      AppSandbox._internal._resetState();
     }
   });
 
@@ -3168,9 +3705,43 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     expect(shim).toContain("bodyEncoding: encodedBody.bodyEncoding");
   });
 
-  it('classifies WebSocket URLs and requires net:internal for private destinations', async () => {
+  it('requires TLS for external URLs while retaining local plaintext networking', async () => {
+    const responses = [];
+    const fetch = vi.fn();
+    vi.stubGlobal('window', { location: { origin: 'https://novabyte.test' } });
+    vi.stubGlobal('fetch', fetch);
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => true });
+
+    try {
+      const classifyHttp = AppSandbox._internal.resolveAndClassifyUrl;
+      const classifyWs = AppSandbox._internal.resolveAndClassifyWebSocketUrl;
+      expect(classifyHttp('https://api.example.com/data')).toMatchObject({ valid: true, isInternal: false });
+      expect(classifyHttp('http://api.example.com/data')).toMatchObject({ valid: false });
+      expect(classifyHttp('http://127.0.0.1:8080/data')).toMatchObject({ valid: true, isInternal: true });
+      expect(classifyWs('wss://socket.example.com/events')).toMatchObject({ valid: true, isInternal: false });
+      expect(classifyWs('ws://socket.example.com/events')).toMatchObject({ valid: false });
+      expect(classifyWs('ws://127.0.0.1:9000/events')).toMatchObject({ valid: true, isInternal: true });
+
+      await AppSandbox._internal.handleAPICall(
+        'nova:net:fetch',
+        { url: 'http://api.example.com/data' },
+        'plain-http-denied',
+        { id: 'third-party.app' },
+        { __directResponder: message => responses.push(message) }
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(responses[0].error.code).toBe('INVALID_ARGS');
+    expect(responses[0].error.message).toMatch(/HTTPS is required/);
+  });
+
+  it('requires net:internal for private WebSocket destinations', async () => {
     const classify = AppSandbox._internal.resolveAndClassifyWebSocketUrl;
     expect(classify('wss://socket.example.com/events')).toMatchObject({ valid: true, isInternal: false });
+    expect(classify('ws://socket.example.com/events')).toMatchObject({ valid: false });
     expect(classify('ws://127.0.0.1:9000/events')).toMatchObject({ valid: true, isInternal: true });
     expect(classify('ws://192.168.1.4:9000')).toMatchObject({ valid: true, isInternal: true });
     expect(classify('ws://[::1]:9000')).toMatchObject({ valid: true, isInternal: true });
@@ -3309,7 +3880,8 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     // The per-webview direct pushes are untouched — wrapper and facade
     // listeners keep their existing delivery path alongside the bus.
     expect(pushed.map(message => message.type)).toEqual([
-      'nova:net:ws:message:response', 'nova:net:ws:error:response', 'nova:net:ws:close:response',
+      'nova:net:ws:message:response', 'nova:net:websocket:response',
+      'nova:net:ws:error:response', 'nova:net:ws:close:response',
     ]);
   });
 

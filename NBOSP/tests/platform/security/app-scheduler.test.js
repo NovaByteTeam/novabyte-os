@@ -12,6 +12,7 @@ const SCHEDULER_PATH = '../../../js/platform/security/app-scheduler.js';
 
 const WAKE_INTERVAL_MS = 15 * 60 * 1000;
 const WAKE_DEADLINE_MS = 10 * 1000;
+const WAKE_READY_TIMEOUT_MS = 30 * 1000;
 
 // vi.resetModules() does not bust the CJS require() cache in vitest.
 function requireFresh(path) {
@@ -81,6 +82,7 @@ describe('AppScheduler (js/platform/security/app-scheduler.js)', () => {
       expect(typeof Scheduler.getEligibleApps).toBe('function');
       expect(typeof Scheduler.requestWake).toBe('function');
       expect(typeof Scheduler._markWakeDone).toBe('function');
+      expect(typeof Scheduler._markWakeDelivered).toBe('function');
       expect(Scheduler._pendingWakes).toBeInstanceOf(Map);
       expect(window.AppScheduler).toBe(Scheduler);
     });
@@ -218,6 +220,32 @@ describe('AppScheduler (js/platform/security/app-scheduler.js)', () => {
       const wrapperEl = globalThis.AppSandbox.launch.mock.calls[0][1];
       expect(wrapperEl.remove).toHaveBeenCalled();
       expect(Scheduler._pendingWakes.has('sb-owned-1')).toBe(false);
+    });
+
+    it('starts the wake deadline only after a queued wake is delivered at ready', () => {
+      setupWorld({ apps: { bg: bgApp('bg') }, grants: { bg: true } });
+      globalThis.AppSandbox.dispatchBackgroundWake = vi.fn(() => 'queued');
+
+      Scheduler.runWakeCycle();
+      expect(Scheduler._pendingWakes.get('sb-owned-1').timeoutId).toBeNull();
+
+      vi.advanceTimersByTime(WAKE_DEADLINE_MS);
+      expect(globalThis.AppSandbox.destroy).not.toHaveBeenCalled();
+
+      Scheduler._markWakeDelivered('sb-owned-1');
+      vi.advanceTimersByTime(WAKE_DEADLINE_MS);
+      expect(globalThis.AppSandbox.destroy).toHaveBeenCalledWith('sb-owned-1');
+    });
+
+    it('tears down a sandbox that never completes its ready handshake', () => {
+      setupWorld({ apps: { bg: bgApp('bg') }, grants: { bg: true } });
+      globalThis.AppSandbox.dispatchBackgroundWake = vi.fn(() => 'queued');
+
+      Scheduler.runWakeCycle();
+      vi.advanceTimersByTime(WAKE_READY_TIMEOUT_MS);
+
+      expect(globalThis.AppSandbox.destroy).toHaveBeenCalledWith('sb-owned-1');
+      expect(Scheduler._pendingWakes.size).toBe(0);
     });
 
     it('tears down early via _markWakeDone and cancels the deadline timer', () => {

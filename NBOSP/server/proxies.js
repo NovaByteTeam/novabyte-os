@@ -232,8 +232,8 @@ function setupFrameCheckProxy(app) {
 //   - Response size capped to prevent memory exhaustion.
 //   - Rate limited per IP.
 
-const APP_PROXY_TIMEOUT    = 30 * 1000;      // 30 s — match IPC timeout
-const APP_PROXY_SIZE_CAP   = 10 * 1024 * 1024; // 10 MB
+const APP_PROXY_TIMEOUT    = 15 * 1000;
+const APP_PROXY_SIZE_CAP   = 8 * 1024 * 1024;
 const APP_PROXY_METHODS    = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
 
 function requireSession(req, res, next) {
@@ -578,6 +578,9 @@ function setupAppNetworkProxy(app) {
         if (!['http:', 'https:'].includes(urlObj.protocol)) {
             return res.status(400).json({ error: 'Only http and https URLs are supported' });
         }
+        if (urlObj.protocol !== 'https:') {
+            return res.status(400).json({ error: 'HTTPS is required for external app network requests' });
+        }
         if (_isPrivateHost(urlObj.hostname)) {
             ServerEventLog.log({
                 app: 'AppNetworkProxy',
@@ -686,6 +689,9 @@ function setupAppNetworkProxy(app) {
 
             if (!['http:', 'https:'].includes(hopUrlObj.protocol)) {
                 return res.status(400).json({ error: 'Only http and https URLs are supported' });
+            }
+            if (hopUrlObj.protocol !== 'https:') {
+                return res.status(400).json({ error: 'HTTPS is required for external app network requests and redirects' });
             }
             if (_isPrivateHost(hopUrlObj.hostname)) {
                 return res.status(403).json({ error: 'Internal URLs are not permitted' });

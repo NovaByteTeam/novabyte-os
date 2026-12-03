@@ -127,7 +127,7 @@ Where things land: package files go to OPFS under `apps/<safeAppId>` (machine-wi
 4. `AppSandbox.launch` picks the tier (root → trusted host → sandbox; §7.1) and creates the `<webview>`; your entry HTML is registered with the local HTTPS server and navigated to, after a deliberate 250 ms content-script registration delay .
 5. The capability shim is injected as the very first bytes of your entry HTML — `window.nova` and `window.novaOS` exist before any of your scripts run; no import, no handshake call needed.
 
-A package whose `entry` file is missing from `files` **installs fine** (install does not check entry-file presence) and at launch shows the default "Running in Sandbox" placeholder shell instead of your content . The Packages app UI and the Store do check entry presence on their own paths.
+A package whose `entry` file is missing from `files` is rejected by the package validators used by the standard install paths. The launchers also fail closed if an older or damaged installed record has no entry file.
 
 ### 3.5 What the consent dialogs look like
 
@@ -144,10 +144,9 @@ Dialogs are built with `createElement`/`textContent` only (your app name and rea
 
 | Symptom | Cause / fix |
 |---|---|
-| App installs, launch shows "Running in Sandbox" placeholder | `entry` names a file not present in `files`. Install never checks this — fix the manifest or bundle the file. |
-| "Entry file … is not among the packaged files" | The Packages app UI *does* check entry presence (only that path and the Store do). |
+| Package install reports a missing entry | `entry` must name a string file in `files`; fix the manifest or include the file. The installer and launcher both check this. |
 | Untrusted/unsigned warning at install | Expected for test-key or self-signed builds; "Install Anyway" is hidden behind the **More Info** expander. Tamper warnings require typing a confirmation phrase. |
-| Replace dialog offers an older version | The interactive paths do no version comparison; the dialog shows both versions and relies on you. |
+| Replace dialog offers an older version | The App Manager shows a downgrade warning and requires explicit confirmation. Comparable `x.y.z` versions are also checked by the core installer; non-semver strings cannot be ordered. |
 | App invisible in the launchpad | `devOnly: true` needs Developer Mode; disabled apps are blocked at `WM.createWindow` (`,110`). |
 | App won't relaunch after uninstall/reinstall churn | A pending storage-partition wipe failed; launches are refused (fail-closed) until the wipe succeeds . |
 
@@ -159,19 +158,24 @@ Validation happens at **install time** in `validateManifest` : about 31 error ru
 
 | Field | Type | Required | Default | Validation | Notes |
 |---|---|---|---|---|---|
-| `id` | string | **Yes** | — | Error unless matches `^[a-z][a-z0-9]*(\.[a-z0-9]+)+$` (reverse-domain); `webapp_*` ids bypass the regex entirely  | Use reverse-domain, e.g. `com.example.hello`. Reserved first-party ids additionally require a verified signature to register . |
+| `id` | string | **Yes** | — | Reverse-domain format, or the validated legacy `webapp_*` shape | Third-party `.novaapp` developers should use reverse-domain IDs, e.g. `com.example.hello`. The `webapp_*` shape is retained for the built-in Web App Manager's legacy shortcuts. Reserved first-party IDs additionally require a verified signature to register. |
 | `name` | string | **Yes** | — | Non-empty  | Shown in titlebar, launchpad, taskbar, dialogs. |
 | `version` | string | **Yes** | `'1.0.0'` (registry) | Non-empty; non-semver is a **warning only** — any string installs  | Store publishing enforces strict semver server-side even though the OS install path does not (§13). |
-| `entry` | string | **Yes** | `'index.html'` (launcher) | Relative path, no `..`/`.`/empty segments, no backslash/colon/control chars (`SAFE_PACKAGE_PATH_RE`, ) | Main HTML file the webview loads. **Its presence in `files` is not checked at install** — only the Packages app UI and the Store check it; elsewhere a missing entry installs and fails at launch (§3.4). |
+| `buildNumber` | positive integer | No | — | If present, must be a positive safe integer and the package must have a trusted signature | Same-signer updates cannot lower it; see §11.2. |
+| `entry` | string | **Yes** | `'index.html'` (launcher) | Relative safe path and must name a string file in `files` | Main HTML file the webview loads. Package validation rejects a missing entry at install; the launcher checks again for damaged or legacy records. |
 | `description` | string | No | `''` (registry) | none | |
 | `author` | string | No | `'Unknown'` (registry) | none | |
 | `email` | string | No | — | none | Pass-through; no consumer in the OS. |
 | `website` | string | No | — | none | Pass-through; Store listings use their own `links` metadata. |
 | `icon` | string | No | **`/assets/no_app_icon.svg`** (registry + launcher, ; ) | Warning if not a `data:` URI, a plain asset path, nor an emoji ≤12 chars ("will be rendered as escaped text", ); `data:` URI over **512 KiB** is an error  | The old doc's default `"box"` was wrong — `box` is merely a valid example value. |
-| `type` | string | No | `'webapp'` (registry, ); launcher falls back to `'package'`  | **No whitelist exists** — any string passes | Built-ins use values including `webapp` and `blank`. `type: "webapp"` **with a `url`** makes the record an external-URL web app (no capability shim, §7.3). |
+| `type` | string | No | `'webapp'` (registry, ); launcher falls back to `'package'`  | **No whitelist exists** — any string passes | `type: "webapp"` with a `url` is a legacy URL shortcut retained for the built-in Web App Manager; it will not receive new features. Third-party apps should use `.novaapp`; to embed a page, use [`nova.browser.createView()`](api-reference.md#323-browser). |
 | `categories` | string[] | No | **`['other']`** (registry, ) | **No whitelist** — free-form strings; category queries just match on them  | The old doc's default `[]` was wrong. The Store normalizes listing categories separately (lowercase-hyphen, 1-8, 2-32 chars each) server-side. |
 | `permissions` | string[] | No (expected in practice) | `[]` | Must be an array; **unknown permission strings are warnings** at install ("Unknown permission: …", ) and are then hard-stripped from the record  | Full catalog in [`permissions.md`](permissions.md). `system:root` must be here (not optionalPermissions) and requires `unrestrictedEntry`. |
 | `optionalPermissions` | string[] | No | `[]` | Same as `permissions` | Prompted at point of use, not launch; denials don't degrade launch. |
+| `nxf` | integer | No | — | `1` is the supported format version | Enables unit declarations; see [`nxf.md`](nxf.md). |
+| `units` | object[] | No | — | Validated when `nxf: 1` is set | Window, background, and push entry points with per-unit permission allowlists; see [`nxf.md`](nxf.md). |
+| `uses` | object[] | No | — | Library id and either a system API version or third-party signer and SHA-256 pin | Declares shared-library dependencies; see §5.6. |
+| `stores` | object | No | — | Store names and `onUninstall: "delete" \| "keep"` | Controls uninstall handling for app files, config, secrets, and alarms; see §11.3. |
 | `permissionReasons` | object | No | — | Object mapping permission → string; values non-empty, ≤500 chars; keys not declared in permissions/optionalPermissions produce a warning  | Shown verbatim in the consent dialog; publish-time automated review requires one for every declared permission (§13). |
 | `defaultSize` | `[w,h]` | No | `[800,560]` (launcher, ; registry fallback is `[800,600]`) | Error unless a 2-element array  | Initial window size. |
 | `minSize` | `[w,h]` | No | `[400,300]`  | 2-element array  | |
@@ -195,7 +199,11 @@ Validation happens at **install time** in `validateManifest` : about 31 error ru
 | `headless` | boolean | No | `true`-ish (`manifest.headless !== false`, service loader) | none | Service-loader knob: whether the service registers as headless. |
 | `devOnly` | boolean | No | `false`  | none | App hidden and unlaunchable unless Developer Mode is on . |
 | `guestEntry` | string | No | — | Same path-safety rules as `entry`  | Validated if present; used by guest surfaces. |
-| `url` | string | No | — | When `type: "webapp"`: validated by `resolveAndClassifyUrl` before navigation  | External-URL web app record — the modern path for these is the App Manager "Web Apps" panel, not a `.novaapp` manifest. |
+| `url` | string | No | — | When `type: "webapp"`: validated before navigation | Used by the built-in Web App Manager's legacy shortcuts. For embedded content in a third-party app, use `nova.browser.createView()` and its supported view controls instead. |
+
+`nxf: 1` makes each declared unit's `can` list an additional permission limit:
+the app still needs the user grant, and importing a shared library does not
+add permissions. Older apps without `nxf` keep their existing behavior.
 
 ### 4.1 The `handles` model (default apps)
 
@@ -331,19 +339,59 @@ Building 1 app(s) from ../my-apps
 ✓ com.example.hello -> com.example.hello.novaapp (3 files, signed as NovaByte System (TEST KEY), source untouched)
 `
 
+### 5.6 Shared libraries and the `nxf` CLI
+
+A shared library is a signed package whose manifest has `"kind": "library"`.
+Its id, version, JavaScript entry, named `exports`, and optional CSS `styles`
+are declared in that manifest. JavaScript must be bundled into the entry;
+library packages may contain JavaScript and CSS only. Libraries do not declare
+permissions or units.
+
+Apps list dependencies in `uses`. System libraries are provided by the OS,
+use reserved `os.*` ids, and are requested by API major version. A third-party
+request pins the library's id, trusted signer, and lowercase SHA-256 package
+hash. Import only exports declared by that library:
+
+```js
+await NovaLibraries.ready;
+const { exportedName } = await NovaLibraries.import('com.example.library');
+```
+
+System libraries may depend only on system libraries, and system apps cannot
+load third-party libraries. A library may be restricted to system apps. The
+requested library must be available and match its declaration; unsupported
+APIs and missing, mismatched, or circular dependencies are refused. Dependency
+chains are limited to 8 levels and 32 libraries. A package may include library
+packages for offline installation.
+
+From `NBOSP`, the `nxf` CLI packs app or library directories, inspects package
+metadata, and verifies a package against an explicit public JWK:
+
+```sh
+node nxf.mjs pack ./my-app --output my-app.novaapp
+node nxf.mjs info my-app.novaapp
+node nxf.mjs verify my-app.novaapp --public-key publisher-public-key.json
+```
+
+`pack` accepts `--key <private-jwk-file>` for a signing key. A library package
+is written with the `.novalib` extension; its signed `kind` field determines
+that it is a library, not the filename. `verify` checks the signature and
+included integrity hashes against the supplied public key; it does not
+establish that the key is trusted by a particular OS installation.
+
 ## 6. Install paths and what install checks
 
 ### 6.1 The seven entry points
 
 | Path | Scanner sweep | Trust / integrity gates | Notes |
 |---|---|---|---|
-| **App Manager** (Install button, drag-drop, Files handoff) | **Yes** — `Scanner.scanBase64` on every file; scan errors skipped per-file (best-effort) | Integrity precompute → trust-store verify + revocation → dialogs: malicious (no proceed), system-impersonation (**hard block, no override**), untrusted/revoked/unsigned (proceed behind "More Info"), tamper (typed phrase), combined | The reference path. Replace-confirm dialog shows old/new version.  |
+| **App Manager** (Install button, drag-drop, Files handoff) | **Yes** — every packaged file; scanner absence or errors refuse installation | Entry/file validation → integrity precompute → trust-store verify + revocation → dialogs: malicious (no proceed), system-impersonation (**hard block, no override**), untrusted/revoked/unsigned (proceed behind "More Info"), tamper (typed phrase), combined | The reference path. Downgrades show a warning and require confirmation. |
 | **Files app** right-click → Install | Yes (gate before handoff) | Delegated to App Manager | 32 MiB cap; only regular files.  |
-| **`nova:app:install` IPC** (from a sandboxed app holding `system:apps`) | **Yes — fail-closed** | Integrity **hard-required**, trust **hard-required**, duplicates refused. **No bypass of any kind.** | Error codes below.  |
-| **Store app** | No | `verifyCatalogPackage`: integrity + trust + revocation; revoked ⇒ blocked | Installs **unverified packages with no warning dialog** — only badge absence signals it (§13.4). `, 544-566` |
-| **Packages app** (devMode-gated) | **No** | Opt-in checkboxes `skipVerify`, `allowUnverified` (which also enables the weaker integrity-only fallback, signer `'integrity-only'`) | Dev tool; explicit "unsafe, dev use only" labels. |
-| **my-apps-manager** `installFromFile`/`installFromUrl` | No | Trust store + revocation defaults; caller-supplied options | Library surface; skips App Manager's dialogs and impersonation gate. |
-| **Boot reconcile** (bundled system packages) | No | `source:'system-bundle'` provenance + force reinstall when signature/version/compiled_at/payloadHash differ; manifest id must equal bundle id | Self-healing: the **shipped** version always wins, even an older one.  |
+| **`nova:app:install` IPC** (from a sandboxed app holding `system:apps`) | **Yes — fail-closed** | Entry/file validation; scanner, integrity, and trust are **hard-required**; duplicates refused. **No bypass of any kind.** | Error codes below. |
+| **Store app** | **Yes** — every packaged file | Entry/file validation; `verifyCatalogPackage`: integrity + trust + revocation; revoked ⇒ blocked | Catalog updates require a newer version. |
+| **Packages app** (devMode-gated) | **Yes** — core installer scan cannot be skipped | Entry/file validation; opt-in `skipVerify`/`allowUnverified` affect trust/integrity only | Developer tool; scanner refusal remains mandatory. |
+| **my-apps-manager** `installFromFile`/`installFromUrl` | **Yes** — core installer scan | Entry/file validation; trust store + revocation defaults; caller-supplied options | Library surface; no interactive App Manager dialogs. |
+| **Boot reconcile** (bundled system packages) | **Yes** — core installer scan | Entry/file validation + package integrity/trust checks; `source:'system-bundle'` provenance | Self-healing: the shipped system bundle is authoritative. |
 
 ### 6.2 Error outcomes
 
@@ -353,22 +401,22 @@ Core `AppPackage.installPackage` throws: `Invalid manifest: <errors>` · `Packag
 
 ### 6.3 What install validates — and what it doesn't
 
-Validated: required fields (`id`, `name`, `version`, `entry`), id format, path safety of `entry`/`guestEntry`, icon rules, `handles`/`shareTarget`/`ipc` shapes, permission array shape, `permissionReasons` shape, size arrays, `unrestrictedEntry` rules.
+Validated: required fields (`id`, `name`, `version`, `entry`), id format, path safety of `entry`/`guestEntry`, presence of `entry` in `files`, file-key safety, icon rules, `handles`/`shareTarget`/`ipc` shapes, permission array shape, `permissionReasons` shape, size arrays, and `unrestrictedEntry` rules. All supported package-install paths run the content scanner; scan failures refuse installation.
 
-**Not** validated at install: entry-file presence in `files` (except `unrestrictedEntry` for root packages), `type`/`categories` values (no whitelists), version ordering (replace does no version comparison), signature trust on the interactive paths (dialogs instead), and the scanner on three of the seven paths. Grants are **not** given at install — they are prompted at first launch (§3.4).
+**Not** enforced at install: `type`/`categories` value whitelists, and signature trust as a hard failure on interactive paths (those paths show trust dialogs instead). Comparable `x.y.z` downgrades are refused by the core installer unless an interactive install path passes the user's explicit downgrade confirmation; non-semver versions cannot be ordered. Grants are **not** given at install — they are prompted at first launch (§3.4).
 
 ### 6.4 App Manager install, step by step
 
 The reference path , in order:
 
 1. `.novaapp` extension check → read as **text and JSON.parse only** (obfuscated packages rejected: "Obfuscated .novaapp files are no longer supported for security reasons").
-2. Manifest required-fields check (`id`, `name`, `version`).
-3. **Scanner heuristic sweep of every packaged file** — a malicious flag opens an acknowledge-only dialog with **no install-anyway path**.
+2. Manifest required-fields, safe file paths, and `entry`-exists-in-`files` checks.
+3. **Scanner heuristic sweep of every packaged file** — scanner absence, scan errors, or a malicious flag refuse installation; a flagged file opens an acknowledge-only dialog with **no install-anyway path**.
 4. Integrity digests recomputed and compared (mismatches narrowed to the exact files).
 5. Trust-store verification with revocation.
 6. **System-impersonation hard block** if `manifest.system === true` and the id is not a known first-party id or trust/integrity failed — no override.
 7. Dialogs as needed: revoked ("Do Not Install"), untrusted/unsigned (proceed behind More Info), tampered (typed phrase), combined trust+integrity failure.
-8. Replace confirmation if the id is already installed: `"<name>" is already installed (v<old>). Replace with v<new>?` — system apps refused outright.
+8. Replace confirmation if the id is already installed: comparable downgrades get an explicit warning and confirmation; system apps are refused outright.
 9. Persist to the package store, register into the live registry, re-render launchpad/taskbar, post an "App Installed" notification.
 
 The scanner is a tripwire, not an AV engine. It flags: inline `<script>…</script>` blocks with active content; non-local `<script src>` (scheme/protocol-relative/absolute/traversal all rejected); literal `eval.
@@ -479,7 +527,7 @@ The full catalog (all 52, risk tiers, grant/deny/expire semantics, dialog anatom
 - **Declaration** happens in `permissions` (required) and `optionalPermissions` (point-of-use). Unknown strings warn at install and are stripped. Legacy `vfs:*` names are translated (`vfs:access/read/write/delete → fs:access`, `vfs:metadata → fs:metadata`) — translation can never widen access.
 - **Low-risk permissions are auto-granted at launch** unless previously denied; required medium/high/critical permissions are prompted in a sequential queue with your `permissionReasons` text; **denial never blocks launch** — "Launch continuing in restricted mode".
 - **Runtime requests**: `await novaOS.permissions.request(name, reason)` (resolves boolean) or `nova.requestPermission(...)` (raw). Denials do not suppress future prompts — the rate limiter (3 requests/60 s per app+permission, exponential cooldown 5 s → 15 min) is the anti-prompt-bombing defense.
-- **Grants** are keyed `appId:permission` only — not version, not signature. They survive updates and even an unverified reinstall under the same id (only `system:root` re-prompts). Non-permanent grants expire after 1 day; unused apps' grants expire after 30 days (`system:root` never sweeps).
+- **Grants** are scoped to the app id and signing owner. Same-owner updates keep grants; a differently signed or unverified package does not inherit a signed owner's grants. Non-permanent grants expire after 1 day; unused apps' grants expire after 30 days (`system:root` never sweeps).
 - `fs:access` is **special access**: apps can never prompt for it; the user toggles it in Settings only.
 
 **Grant lifetime and persistence.** Grant records live in registry `HKNU/security/appPermissions` on multi-user machines (`HKNS/...` otherwise), with a `localStorage` fallback; they are per-account ("each account consents for itself") and re-hydrated on login/user switch. A runtime request with `permanent: false` expires after 1 day. An app that goes unused for 30 days has its granted permissions swept (with a "Permissions removed" notification); denial records are never swept, and `system:root` grants are exempt — root revocation is always an explicit user action. Users can re-enable a denied permission in Settings (which clears the denial then grants) or reset all permissions per app in App Manager; revoking `sandbox:same-origin` force-closes the app's windows, and revoking root triggers a full OS reload to evict the app from the host page.
@@ -504,18 +552,18 @@ The pattern for every service is the same: **declare → get the grant → call 
 
 One paragraph per area; channel payloads, facade signatures, and every rate limit are in [`api-reference.md`](api-reference.md), recipes in [`examples.md`](examples.md).
 
-- **Storage** — `novaOS.storage.get/set/remove/clear/keys/usage`: durable host-side IndexedDB keyed `[appId, key]`, **no permission**. Keys match `^[\w\-. ]+$`; values ≤5 MB; default quota 256 MB (ledger-clamped 1 MB–2 GB).
+- **Storage** — `novaOS.storage.get/set/remove/clear/keys/usage`: durable, app-owned key/value data, **no permission**. Keys match `^[\w\-. ]+$`; values ≤5 MB; default quota 256 MB (ledger-clamped 1 MB–2 GB).
 - **Filesystem** — `novaOS.fs.*` plus scoped roots: `appdata:` (your own `/data/<appId>/` — read/write with no grant; even `appdata:/otherApp/x` is rewritten into your subtree), `shared:`/`media:` (shared tree; reads need a media grant/picked file/`fs:metadata`/`fs:access`, mutations need a user-picked file or `fs:access`). Watching: max 8 watchers/app, 60 events/min.
 - **Dialogs** — two picker pairs: `nova.dialog.pickOpen/pickSave` (minimal overlay) and `novaOS.dialog` styled system browser (`nova:sysdialog:*`, supports `multiple: true` ≤25 files). Picking **grants** access to exactly those file ids. Picked files ≤10 MB each; accept lists ≤20 entries; interactive channels get a 10-minute timeout instead of the normal 60 s.
 - **Notifications** — channel model (max 32/app; importance `none|low|default|high` locked at creation; user overrides per channel). Posts: 10/min new, 60/min tag updates; title ≤120, body ≤500, actionLabel ≤40 chars; ≤3 actions; icon allowlist `bell, zap, x, info, error, warning, success`; 100 stored; action clicks are **pull-only** via `consumeActions`. Needs `device:notifications`.
 - **Clipboard** — `readText` needs `clipboard:read` (falls back to the host's last written value); `writeText` needs `clipboard:write`. Host keeps a 30-entry clipboard history.
-- **Network** — your `fetch`/`XHR`/`WebSocket` are bridged: `net:external` (public), `net:internal` (private/loopback — cloud-metadata IPs always blocked); ws/wss only; URLs with embedded credentials rejected; request bodies capped by the `httpBodyBytes` ledger budget (16 MiB default, 64 KB–64 MiB clamp); `sendBeacon` is fire-and-forget through the bridge.
+- **Network** — your `fetch`/`XHR`/`WebSocket` are bridged: `net:external` (public HTTPS/WSS), `net:internal` (private/loopback — internal HTTP/WS may be used, cloud-metadata IPs always blocked); URLs with embedded credentials rejected; requests time out after 15 s, responses are capped at 8 MiB, and request bodies use the `httpBodyBytes` ledger budget (16 MiB default, 64 KB–64 MiB clamp). WebSockets are limited to 4/app, 1 MiB frames, 30 sends/s/app, and 10 s to open. Incoming frames are checked after Chromium delivers them, so their cap does not bound native socket buffering; `sendBeacon` is fire-and-forget through the bridge.
 - **Alarms** — `novaOS.alarms.create/clear/getAll/onAlarm`: needs `system:schedule`; max 32/app; name ≤64 chars (`^[\w.:\-]+$`); `periodMinutes` ≥15 or a `when` ≤1 year ahead; same-name create replaces. **Alarms never wake a closed app** (§10).
 - **Background** — three tiers, §10.
-- **Push** — `push:receive`; `novaOS.push.register` (idempotent token) / `unregister` / `onMessage(cb)`; OS-mediated delivery.
-- **Share** — `novaOS.app.share(data)` opens the OS share sheet (**no permission** — the sheet is the consent; 5 sheets/min; text ≤4000 chars); receive shared content with `system:share-target` + `shareTarget.mimeTypes` + `novaOS.share.onInbound(cb)`.
+- **Push** — `push:receive`; `novaOS.push.register` (idempotent token) / `unregister` / `onMessage(cb)`; OS-mediated, at-least-once delivery with a server mailbox capped at 64 pending messages per token for seven days.
+- **Share** — `novaOS.app.share(data)` opens the OS share sheet (**no permission** — the sheet is the consent; 5 sheets/min; text ≤4000 chars; readable files ≤25 MiB); receive shared text, URLs, or MIME-matched files with `system:share-target` + `shareTarget.mimeTypes` + `novaOS.share.onInbound(cb)`. Received files are copied to the target app's private data tree.
 - **App-to-app IPC** — `apps:communicate` + manifest `ipc.exports/receives`; invoke timeout 25 s; payloads ≤256 KB (over ⇒ `INVALID_ARGS`); broadcasts 20/min.
-- **Secrets** — `secrets:store`; AES-256-GCM encrypted per-app store; max 64 secrets/app, 8 KiB per value; `novaOS.secrets.set/get/delete/keys`. **Values survive uninstall** (§11.3).
+- **Secrets** — `secrets:store`; encrypted per-app store; max 64 secrets/app, 8 KiB per value; `novaOS.secrets.set/get/delete/keys`. Secrets are deleted on uninstall by default; `stores.secrets.onUninstall: "keep"` retains them (§11.3).
 - **Registry** — `registry.read` (low) / `registry.write` (medium): write your own `HKNA/<appId>/` subtree; default HKNU write scope `HKNU/software/<appId>/` (opt out by declaring `registryScopes`); `registry.system` (critical) for everything else; HKND writes additionally need Developer Mode. Paths ≤16 segments, values ≤256 KiB. `novaOS.registry.watch` rides `nova:reg:changed`.
 - **Mail / Calendar / Contacts** — `mail:read/write/send/delete` (write/send/delete are critical), `calendar:*`, `contacts:*`; all share the host stores; mail methods are `UNAVAILABLE` until the host Email app has a connected session.
 - **Media** — `novaOS.media.query` (media library; needs matching media-read grant/`fs:metadata`/`fs:access`), `checkCamera`/`checkMicrophone` probes, `getUserMedia` (§7.5).
@@ -532,11 +580,11 @@ There is **no `service`/`background` manifest field** — all three tiers are pe
 
 | Tier | Grant | What you get |
 |---|---|---|
-| 1 — scheduled wake | `system:background` (medium) | OS wakes your **closed** app headlessly ~every 15 min, for ≤10 s |
+| 1 — scheduled wake | `system:background` (medium) | OS wakes your **closed** app headlessly ~every 15 min, for ≤10 s after `nova:ready` |
 | 2 — stay-alive | `system:background:live` (high) | Your webview survives window close, indefinitely |
 | 3 — autostart | `system:autostart` (high) | Your app launches at OS boot |
 
-**Tier 1 protocol**: eligibility = installed ∧ not disabled ∧ grant held — no prior launch needed. The scheduler launches a hidden 1×1 px sandbox and pushes `nova:background:wake { wokeAt, deadlineMs }`; receive it with `novaOS.background.onWake(cb)` (or `nova.onBackgroundWake`); signal early completion with `novaOS.background.wakeDone`. If you never call it, the host tears the sandbox down at the 10 s deadline anyway. The wake push can race your page load and be lost — there is **no redelivery**. Sweep interval is a fixed 15 min with no jitter; there is no CPU/memory budget, only the time and rate limits.
+**Tier 1 protocol**: eligibility = installed ∧ not disabled ∧ grant held — no prior launch needed. The scheduler launches a hidden 1×1 px sandbox and queues `nova:background:wake { wokeAt, deadlineMs }` until `nova:ready`; if readiness never arrives within 30 s, the sandbox is torn down. Receive it with `novaOS.background.onWake(cb)` (or `nova.onBackgroundWake`); signal early completion with `novaOS.background.wakeDone`. If you never call it, the host tears the sandbox down 10 s after delivery. Sweep interval is a fixed 15 min with no jitter. There is no per-webview CPU or memory quota: Chromium's guest process model and storage partitions do not provide a reliable guest-to-renderer PID mapping for kernel cgroups.
 
 A minimal wake-capable app:
 
@@ -552,7 +600,7 @@ Waking does not grant anything else — a woken app without `device:notification
 
 **Tier 2 protocol**: holding the grant is not enough — call `novaOS.background.stayAlive` (or `nova.stayAliveInBackground`) **once per session**; the opt-in is never persisted. On window close the webview is reparented to a hidden host, keeping sockets and state alive; the user sees a one-time toast and a **pinned, non-dismissible notification with a Terminate button** — that, plus Force Stop / disable / uninstall, are the ways the process stops. Reopening reattaches the same instance instead of launching a second one. If a Tier-1 wake finds a live Tier-2 sandbox, it piggybacks rather than launching a second one.
 
-**Tier 3**: needs the grant **and** the user's "start at boot" toggle in App Manager (the boot list is only writable by that UI — an app cannot self-enroll). Both or neither. **If the machine boots to a lock screen, autostart is skipped entirely for that session — the apps never launch, they don't wait for unlock** .
+**Tier 3**: needs the grant **and** the user's "start at boot" toggle in App Manager (the boot list is only writable by that UI — an app cannot self-enroll). Both or neither. If the machine boots to a lock screen, the eligible autostart pass is queued and runs once after unlock.
 
 **Alarms do not wake closed apps.** Alarms fire into a *live* sandbox (open window or Tier-2 process). While closed, periodic alarms silently skip to their next occurrence; one-shot alarms queue (bounded at 8, newest kept) and are delivered right after `nova:ready` on your next launch with `queued: true` . If you need work to happen while closed, that is Tier 1's job — "alarms schedule *moments*, the scheduler runs *code*".
 
@@ -560,53 +608,59 @@ Waking does not grant anything else — a woken app without `device:notification
 
 ## 11. Data lifecycle
 
-### 11.1 Where app data lives
+### 11.1 App-owned data
 
-| Store | Location | Wiped when |
-|---|---|---|
-| Webview storage (cookies, localStorage, IndexedDB in-sandbox) | partition `persist:app_<id>` (user-scoped `persist:u<uid>_app_<id>`) | On final window close **unless** the effective sandbox attribute had `allow-same-origin`; also on Clear App Data / uninstall |
-| `novaOS.storage` KV | host-side IndexedDB, keyed `[appId, key]` | Only on Clear App Data / uninstall (`storageClear`) |
-| App files | `/data/<appId>/` (VFS; native `~/users/<name>/.apps/<appId>/` on Linux) | Only on uninstall / Clear App Data |
-| Registry config | `HKNA/<appId>/**` | **Never on uninstall** — residue (see 11.3) |
-| Secrets | encrypted store under `root/` | **Never on uninstall** — residue |
-| Named alarms | registry `HKNS/apps/alarms` | **Never on uninstall** — residue |
-| Package files | OPFS `apps/<safeAppId>` (per-account variant) | On replace (wiped + rewritten) and uninstall |
+Permission grants, app-private data, secrets, named alarms, and persistent
+webview data are scoped to the app and its signing owner. Updating with the
+same owner keeps that owner's state. Installing the same app id under a
+different signer, or as an unverified package, does not inherit a signed
+owner's grants or private state; changing owners does not delete the previous
+owner's state.
 
-### 11.2 Update semantics
-
-- An update is just **installing a package with the same id** through any install path.
-- **Version rules differ per surface.** Core `installPackage` with `force` and the App Manager replace dialog do **no version comparison at all** — downgrades are permitted (the dialog shows both versions; the user is the only guard). The Store enforces catalog-version match **and** strictly newer semver. The IPC path refuses any replace. Boot self-heals bundled system apps to whatever the OS image shipped — including an older version.
-- System apps cannot be replaced by package installs at all.
-
-Preserved vs replaced on update (same id):
-
-| Item | Behavior |
+| Data | Behavior |
 |---|---|
-| Package files (OPFS `apps/<id>/files`) | **Wiped and rewritten** |
-| App user data (`/data/<id>`) | **Preserved** |
-| Permission grants | **Preserved** (revoked only on uninstall) |
-| `installedAt` | **Preserved** |
-| Secrets | **Preserved** |
-| Registry `HKNA/<id>` config | **Preserved** |
-| Registry inventory entry | Replaced |
-| `source` (App Manager replace path) | Reset to `'file'` (never inherits `system-bundle`) |
+| `novaOS.storage` | App-owned key/value data; cleared on uninstall. |
+| App files and config | Private to the app; uninstall behavior can be set with `stores` (§11.3). |
+| Secrets and named alarms | Owner-scoped; deleted on uninstall by default, or retained with `stores`. |
+| Permission grants | Scoped to the app owner; removed on uninstall. |
+| Persistent webview data | Scoped to the app owner; removed on uninstall. |
+| Package contents | Replaced on update and removed on uninstall. |
 
-The grants row is the one to internalize: grants are keyed by appId only, so a same-id replacement — even an unverified one — inherits every prior consent without re-prompting (only `system:root` re-prompts for non-System signers). That is the documented trade-off of appId-keyed grants, and the reason the Store and IPC paths enforce update direction while the manual paths rely on the user reading the version dialog.
+### 11.2 Update behavior
 
-### 11.3 Uninstall — what is removed vs what survives
+`buildNumber`, when present, must be a positive integer in a trusted signed
+package. Once an installed package has a build number, a replacement must
+also have one. For the same signer, the number cannot decrease; an equal
+number is accepted only when the signed contents are identical. A different
+signer has a separate sequence. Package versions remain useful for display,
+but `buildNumber` is the update-order check.
 
-Uninstall is confirmed with a modal ("Uninstall "<name>" v<version>? This cannot be undone."), refuses system apps, force-closes windows and background sandboxes, and then clears — **on the primary paths (App Manager and IPC)** — these categories : package files + OPFS dir + index/metadata; package-store inventory entry; registry records (`OS.apps`, `APP_REGISTRY`, launchpad re-render); the webview storage partition; `nova:storage` KV; storage ledger; the `/data/<appId>` app data dir; **all permission grants** (`revokeAllPermissions`); pinned-apps entries; disabled/boot lists entries; desktop shortcuts targeting the app; EventLog entries.
+An update from the same signing owner keeps that owner's private state and
+grants. A different or unverified owner starts without inheriting signed
+state; the prior owner's state is retained.
 
-**Uninstall cleanup is not identical across surfaces.** The App Manager and IPC paths both remove package state and app data; the IPC path additionally clears notification channels, notification rate-limit entries, and the default-apps rate limit .
+### 11.3 Uninstall behavior
 
-**Residue that survives every uninstall path** — plan around it:
+The optional `stores` object lets an app choose `"delete"` or `"keep"` for
+`files`, `config`, `secrets`, and `alarms`:
 
-| Survives | Evidence |
-|---|---|
-| **App secrets** (encrypted values) | `AppSecrets` has no per-app wipe API; a same-id reinstall silently re-inherits them  |
-| **Named alarms** (`HKNS/apps/alarms`) | no uninstall path filters them; stale alarms may fire into a reinstalled same-id app |
-| **Default-app registrations** (`defaultApps` settings) | only the *rate limit* is cleared (IPC path); stale handler registrations persist (mitigated: `handles` associations vanish with the app record, and eligibility is re-checked at every launch) |
-| `HKNA/<appId>/**` config hive | per-path `remove` only; no uninstall hook |
+```json
+{
+  "stores": {
+    "files": { "onUninstall": "keep" },
+    "config": { "onUninstall": "delete" },
+    "secrets": { "onUninstall": "delete" },
+    "alarms": { "onUninstall": "delete" }
+  }
+}
+```
+
+Unspecified `files` and `config` keep the existing behavior: private app files
+and preferences are deleted. Mapped file/config data is removed when that
+store explicitly declares `"onUninstall": "delete"`. Secrets and alarms are
+deleted by default. `"keep"` retains only the selected store; it does not
+retain the package, grants, or other app state. The `files` policy cannot
+target user folders such as Documents or Downloads.
 
 ---
 
@@ -624,7 +678,7 @@ Uninstall is confirmed with a modal ("Uninstall "<name>" v<version>? This cannot
 - **Debug overlay** — F3 / Ctrl+Shift+D FPS/memory HUD, devMode-gated inside `enable`.
 - **NovaReg** — registry editor (Developer Mode); renders friendly names for ~90 well-known paths.
 
-**Devtools availability**: on dev builds, F12/Ctrl+Shift+I opens DevTools on the OS host page unconditionally , and the dev  ships `--remote-debugging-port=9222`, `--auto-open-devtools-for-tabs`, `--disable-web-security` — treat any non-kiosk run as unhardened. The kiosk image replaces these with `--disable-devtools` and a hardened arg set . There is no code path that exposes `showDevTools` on third-party sandbox webviews — devtools are for the host page and your own dev builds. `window.__NOVA_DEBUG` un-mutes the console (it is muted by default).
+**Devtools availability**: on dev builds, F12/Ctrl+Shift+I opens DevTools on the OS host page, and the dev  ships `--remote-debugging-port=9222`, `--auto-open-devtools-for-tabs`, `--disable-web-security` — treat any non-kiosk run as unhardened. The kiosk image replaces these with `--disable-devtools` and a hardened arg set . For a sandboxed non-system app webview, the launcher exposes a DevTools button only while Developer Mode is enabled and re-checks it when clicked; system-app webviews do not get this control. Runtime or kiosk policies may still make DevTools unavailable. `window.__NOVA_DEBUG` un-mutes the console (it is muted by default).
 
 **Tests**: `npm test` runs `npx vitest run --reporter=verbose`; the integration suites also run under . The suites that pin the app-facing contract:
 
@@ -698,7 +752,7 @@ The Store reads the Supabase columns `app_id`, `name`, `version`, `author`, `des
 ### 13.4 Updates
 
 - **The Store update service checks the Supabase `publisher_catalog_apps` catalog**, so community-published apps are included in version checks and update notifications. The Store and update service do not fetch  or . Interval: 0/15/30/60 (default)/120/360/720/1440 minutes or 0 = startup only; one notification per app per version; system apps excluded.
-- **Direct-distribution updates** = installing a newer version over the old one via any install path. There is **no version comparison on the interactive paths** — the App Manager replace dialog happily installs an *older* version (downgrades allowed); only the Store (strictly newer + catalog match) and the IPC install (refuses any replace) enforce direction.
+- **Direct-distribution updates** = installing a package over the old one via a manual install path. Comparable `x.y.z` downgrades are detected by the core installer; interactive App Manager and Packages flows require explicit confirmation, while non-interactive callers refuse them. The Store only offers catalog updates that are strictly newer; the app-install IPC refuses any replacement.
 - Store update flow preserves the original install date and records `lastUpdateSource`/`lastUpdatedAt`; the app is re-registered live (no restart) and data is untouched.
 
 ### 13.5 Direct distribution
@@ -726,10 +780,10 @@ All numbers verified against the current tree; full per-channel detail in [`api-
 | Notifications | 32 channels · 10 posts/min · 60 tag-updates/min · 100 stored · 3 actions · 20 pending action clicks | ;  |
 | Badges | 0–999 count or 1–4-char text · 30/min |  |
 | Alarms | 32/app · ≥15 min period · ≤1 yr horizon · name ≤64 · queue 8 |  |
-| Background | wake sweep 15 min · wake deadline 10 s · no CPU/mem budget | `,58` |
+| Background | wake sweep 15 min · ready timeout 30 s · wake deadline 10 s · no CPU/mem budget | `,58` |
 | fs watchers | 8/app · 60 events/min |  |
 | Pickers | ≤25 multi-select · ≤10 MB per picked file · ≤20 accept entries |  |
-| Share sheet | 5/min · text ≤4000 · ≤6 share targets in sheet | `, 4103` |
+| Share sheet | 5/min · text ≤4000 · file ≤25 MiB · ≤6 share targets in sheet | `, 4103` |
 | App-IPC | 20 broadcasts/min · 25 s invoke timeout |  |
 | Cross-app launches | 30/min |  |
 | Secrets | 64/app · 8 KiB value |  |

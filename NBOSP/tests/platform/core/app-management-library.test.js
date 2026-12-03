@@ -22,10 +22,13 @@ describe('os.app-management', () => {
     window.AppRegistry = { uninstallApp: vi.fn(async () => true) };
     window.AppSandbox = {
       clearAppPartition: vi.fn(),
+      clearAppAlarms: vi.fn(),
+      pauseAppAlarms: vi.fn(),
       storageClear: vi.fn(),
       storageLedger: { removeApp: vi.fn() },
     };
     window.AppDirs = { removeAppData: vi.fn() };
+    window.AppSecrets = { removeApp: vi.fn(() => ({ removed: true, persisted: true })) };
     window.AppPermissionManager = { revokeAllPermissions: vi.fn() };
     window.Notify = { removeAllAppState: vi.fn() };
     window.OS = {
@@ -61,7 +64,9 @@ describe('os.app-management', () => {
     expect(window.AppRegistry.uninstallApp).toHaveBeenCalledWith(app.id);
     expect(window.AppSandbox.clearAppPartition).toHaveBeenCalledWith(app.id);
     expect(window.AppSandbox.storageClear).toHaveBeenCalledWith(app.id);
+    expect(window.AppSandbox.clearAppAlarms).toHaveBeenCalledWith(app.id);
     expect(window.AppDirs.removeAppData).toHaveBeenCalledWith(app.id);
+    expect(window.AppSecrets.removeApp).toHaveBeenCalledWith(app.id);
     expect(window.AppPermissionManager.revokeAllPermissions).toHaveBeenCalledWith(app.id);
     expect(window.FS.permanentDelete).toHaveBeenCalledWith('shortcut-1');
     expect(window.OS.settings.set).toHaveBeenCalledWith('pinnedApps', ['com.example.other']);
@@ -98,5 +103,67 @@ describe('os.app-management', () => {
       { step: 'app data', message: 'data store unavailable' },
     ]);
     expect(window.AppPermissionManager.revokeAllPermissions).toHaveBeenCalledWith(app.id);
+  });
+
+  it('applies declared keep policies only to their named stores', async () => {
+    window.NovaAppPackageStore.loadRegistry.mockReturnValue([{
+      ...app,
+      manifest: {
+        stores: {
+          files: { onUninstall: 'keep' },
+          config: { onUninstall: 'delete' },
+          secrets: { onUninstall: 'keep' },
+          alarms: { onUninstall: 'keep' },
+        },
+      },
+    }]);
+    window.AppDirs.removeAppDataStores = vi.fn();
+
+    await uninstallApp(app.id);
+
+    expect(window.AppDirs.removeAppDataStores).toHaveBeenCalledWith(app.id, {
+      keepFiles: true,
+      keepConfig: false,
+      removeMappedFiles: false,
+      removeMappedConfig: true,
+    });
+    expect(window.AppSecrets.removeApp).not.toHaveBeenCalled();
+    expect(window.AppSandbox.clearAppAlarms).not.toHaveBeenCalled();
+  });
+
+  it('refuses malformed store policies before uninstalling the registry entry', async () => {
+    window.NovaAppPackageStore.loadRegistry.mockReturnValue([{
+      ...app,
+      manifest: { stores: { files: { onUninstall: 'purge' } } },
+    }]);
+
+    await expect(uninstallApp(app.id)).rejects.toThrow('invalid stores.files.onUninstall');
+    expect(window.AppRegistry.uninstallApp).not.toHaveBeenCalled();
+  });
+
+  it('does not fall back to deleting app data when selective keep cleanup is unavailable', async () => {
+    window.NovaAppPackageStore.loadRegistry.mockReturnValue([{
+      ...app,
+      manifest: { stores: { files: { onUninstall: 'keep' } } },
+    }]);
+
+    const result = await uninstallApp(app.id);
+
+    expect(window.AppDirs.removeAppData).not.toHaveBeenCalled();
+    expect(result.cleanupErrors).toContainEqual({
+      step: 'app data',
+      message: 'Selective app data cleanup is unavailable',
+    });
+  });
+
+  it('reports secrets that could not be removed persistently', async () => {
+    window.AppSecrets.removeApp.mockReturnValue({ removed: true, persisted: false });
+
+    const result = await uninstallApp(app.id);
+
+    expect(result.cleanupErrors).toContainEqual({
+      step: 'app secrets',
+      message: 'App secrets could not be removed from persistent storage',
+    });
   });
 });

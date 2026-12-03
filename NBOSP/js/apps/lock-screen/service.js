@@ -529,6 +529,7 @@ function unlockFromLockScreen() {
   passphraseValue = '';
 
   WM.updateTaskbar();
+  window.Boot?.resumeAutostartAfterUnlock?.();
   requestAnimationFrame(() => { renderDesktopIcons(); WM.updateTaskbar(); });
 }
 

@@ -1,6 +1,6 @@
-# NovaByte OS — `.novaapp` Documentation
+# NovaByte OS — App Package Documentation
 
-This directory is the `.novaapp` documentation set for NovaByte OS.
+This directory is the app-package documentation set for NovaByte OS.
 
 **Everything in these files is derived from the source code** — this
 repository at commit `ccc4305` ("Merge pull request #39 from NovaByteTeam/gl-debug").
@@ -11,11 +11,11 @@ documented against the implementation.
 
 | File | Audience | What it covers |
 |---|---|---|
-| [`guide.md`](guide.md) | App developers | The journey end to end: first project, manifest reference, build/sign/verify, install, runtime model, permissions in brief, background execution, data lifecycle (update/uninstall), dev & debug workflow, trust/verification, publishing, limits & defaults, compatibility, glossary |
+| [`guide.md`](guide.md) | App developers | First project, manifest reference, build/sign/verify, shared libraries, install, permissions in brief, background execution, data lifecycle (updates and uninstall stores), trust/verification, publishing, limits & compatibility |
 | [`permissions.md`](permissions.md) | App developers | All 53 permissions: what each unlocks, how to request it, a working example, what the user sees, what happens on denial, limits, overlap guidance, legacy `vfs:*` aliases |
 | [`api-reference.md`](api-reference.md) | App developers | Every guest-reachable `nova:*` IPC channel, the complete `window.nova` (v1) and `window.novaOS` (v2) facades, pushed events, rate limits & quotas, error codes, legacy compatibility |
-| [`examples.md`](examples.md) | App developers | Working examples, from the verified hello world through storage, files, notifications, networking, alarms, background execution, push, app-to-app IPC, share targets, secrets, registry, default apps, and the dev workflow |
-| [`nxf.md`](nxf.md) | App developers | NXF units: splitting an app into window, background and push units that each get only the permissions they need, how older apps are treated, and what is not wired up yet |
+| [`examples.md`](examples.md) | App developers | Working examples, from the verified hello world through shared libraries, storage, files, notifications, networking, alarms, background execution, push, app-to-app IPC, share targets, secrets, registry, default apps, and the dev workflow |
+| [`nxf.md`](nxf.md) | App developers | NXF unit manifests and per-unit permission limits for window, background, and push code |
 
 ## Where to start
 

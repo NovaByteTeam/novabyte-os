@@ -1,7 +1,7 @@
 /**
  * NovaByte — App Secrets Store
  *
- * Per-app encrypted key/value storage for small secrets (tokens, passwords,
+ * Per-app-owner encrypted key/value storage for small secrets (tokens, passwords,
  * API keys). AES-256-GCM at rest under a per-install master key; plaintext
  * never touches disk. Deliberately a SEPARATE store from nova:storage:* so
  * data:export / data:backup envelopes can never silently carry credentials
@@ -39,6 +39,14 @@ const AppSecrets = (() => {
   const MAX_VALUE_BYTES = 8 * 1024;
   const MAX_KEY_LEN = 128;
   let memoryStore = null;
+  let ownershipModule = null;
+
+  function ownership() {
+    if (ownershipModule) return ownershipModule;
+    if (typeof AppOwnership !== 'undefined') return (ownershipModule = AppOwnership);
+    try { ownershipModule = require('../core/app-ownership.js'); } catch (_) { return null; }
+    return ownershipModule;
+  }
 
   // Test/override hook: the default location is the OS install's root/
   // area (the same protected directory root-broker and the boot scripts
@@ -106,16 +114,38 @@ const AppSecrets = (() => {
   }
 
   // ── Per-user namespace (multi-user) ───────────────────────────────────
-  // Secrets live at <uid>/<appId>/<name> inside app-secrets.json under the
-  // same machine master key (per-user key wrapping arrives with the
-  // encryption phase, not before — the hardening is incremental). Legacy
-  // single-user machines keep the flat <appId> addressing byte-for-byte.
+  // Secrets are scoped by the active user, app id, and verified signer.
   function secretNamespace(appId) {
+    const appOwner = ownership()?.ownerIdForAppId(appId) || 'unverified';
+    const ownerToken = ownership()?.ownerToken(appOwner) || appOwner;
+    if (typeof NovaUserScope !== 'undefined' && NovaUserScope?.enabled?.()) {
+      const owner = String(NovaUserScope.ownerUid() || '');
+      if (owner) return `${owner}/${appId}/${ownerToken}`;
+    }
+    return `${appId}/${ownerToken}`;
+  }
+
+  function legacySecretNamespace(appId) {
     if (typeof NovaUserScope !== 'undefined' && NovaUserScope?.enabled?.()) {
       const owner = String(NovaUserScope.ownerUid() || '');
       if (owner) return `${owner}/${appId}`;
     }
     return String(appId);
+  }
+
+  function canReadLegacySecrets(appId) {
+    const module = ownership();
+    if (!module) return true;
+    return module.legacyOwnerIdForAppId(appId) === module.ownerIdForAppId(appId);
+  }
+
+  function secretRecords(state, appId) {
+    const records = [state.apps[secretNamespace(appId)]].filter(Boolean);
+    if (canReadLegacySecrets(appId)) {
+      const legacy = state.apps[legacySecretNamespace(appId)];
+      if (legacy && !records.includes(legacy)) records.push(legacy);
+    }
+    return records;
   }
 
   function loadStore() {
@@ -205,8 +235,9 @@ const AppSecrets = (() => {
   function get(appId, key) {
     if (typeof appId !== 'string' || !appId || !validSecretKey(key)) return null;
     const state = loadStore();
-    const record = state.apps[secretNamespace(appId)];
-    const blob = record ? record[key] : null;
+    const blob = secretRecords(state, appId)
+      .map(record => record[key])
+      .find(value => value && typeof value === 'object') || null;
     if (!blob || typeof blob !== 'object') return null;
     return decrypt(blob);
   }
@@ -217,9 +248,14 @@ const AppSecrets = (() => {
   function del(appId, key) {
     if (typeof appId !== 'string' || !appId || !validSecretKey(key)) return false;
     const state = loadStore();
-    const record = state.apps[secretNamespace(appId)];
-    if (!record || !Object.prototype.hasOwnProperty.call(record, key)) return false;
-    delete record[key];
+    let deleted = false;
+    for (const record of secretRecords(state, appId)) {
+      if (record && Object.prototype.hasOwnProperty.call(record, key)) {
+        delete record[key];
+        deleted = true;
+      }
+    }
+    if (!deleted) return false;
     saveStore(state);
     return true;
   }
@@ -231,12 +267,27 @@ const AppSecrets = (() => {
   function keys(appId) {
     if (typeof appId !== 'string' || !appId) return [];
     const state = loadStore();
-    const record = state.apps[secretNamespace(appId)];
-    return record ? Object.keys(record).sort() : [];
+    return [...new Set(secretRecords(state, appId).flatMap(record => Object.keys(record)))].sort();
   }
 
   function count(appId) {
     return keys(appId).length;
+  }
+
+  function removeApp(appId) {
+    if (typeof appId !== 'string' || !appId) throw new TypeError('A valid appId is required');
+    const state = loadStore();
+    const namespaces = [secretNamespace(appId)];
+    if (canReadLegacySecrets(appId)) namespaces.push(legacySecretNamespace(appId));
+    let removed = false;
+    for (const namespace of new Set(namespaces)) {
+      if (Object.prototype.hasOwnProperty.call(state.apps, namespace)) {
+        delete state.apps[namespace];
+        removed = true;
+      }
+    }
+    if (!removed) return { removed: false, persisted: true };
+    return { removed: true, persisted: saveStore(state) };
   }
 
   /** Whether the master key is persisted (false = session-only secrets). */
@@ -255,7 +306,7 @@ const AppSecrets = (() => {
   }
 
   return {
-    set, get, del, keys, count, persistentKey,
+    set, get, del, keys, count, removeApp, persistentKey,
     MAX_PER_APP, MAX_VALUE_BYTES, MAX_KEY_LEN,
     _resetForTests,
     _internal: { loadStore, saveStore, getMasterKey, validSecretKey, rootDir },

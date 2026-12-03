@@ -116,6 +116,7 @@ const AppSandbox = (() => {
   const rootAuditClearTimeout = window.clearTimeout.bind(window);
   const rootRevocationSetTimeout = window.setTimeout.bind(window);
   const rootAuditWrappedFunctions = new WeakSet();
+  const rootAuditRestorers = [];
   const rootAuditSubscribers = new Set();
   let rootRevocationReloadScheduled = false;
   let rootAuditEntries = null;
@@ -267,6 +268,52 @@ const AppSandbox = (() => {
     const seenObjects = new WeakSet();
     const excludedMethods = new Set(['log']);
 
+    function replaceFunction(owner, key, apiPath, constructor = false) {
+      let original;
+      try {
+        original = owner?.[key];
+      } catch (error) {
+        console.error(`[RootAccess] Could not inspect API ${apiPath}:`, error);
+        return;
+      }
+      if (typeof original !== 'function' || rootAuditWrappedFunctions.has(original)) return;
+      const descriptor = Object.getOwnPropertyDescriptor(owner, key);
+      const noteCall = () => {
+        const caller = identifyRootCaller(new Error().stack || '');
+        if (caller) recordRootAudit(caller, apiPath);
+      };
+      let wrapped;
+      if (constructor) {
+        wrapped = new Proxy(original, {
+          apply(target, thisArg, args) {
+            noteCall();
+            return Reflect.apply(target, thisArg, args);
+          },
+          construct(target, args, newTarget) {
+            noteCall();
+            return Reflect.construct(target, args, newTarget === wrapped ? target : newTarget);
+          },
+        });
+      } else {
+        wrapped = function(...args) {
+          noteCall();
+          return Reflect.apply(original, this, args);
+        };
+      }
+      try {
+        owner[key] = wrapped;
+        if (owner[key] !== wrapped) return;
+        rootAuditWrappedFunctions.add(wrapped);
+        rootAuditRestorers.push(() => {
+          if (owner[key] !== wrapped) return;
+          if (descriptor) Object.defineProperty(owner, key, descriptor);
+          else delete owner[key];
+        });
+      } catch (error) {
+        console.error(`[RootAccess] Could not instrument API ${apiPath}:`, error);
+      }
+    }
+
     function instrument(value, path, depth) {
       if (!value || typeof value !== 'object' || seenObjects.has(value) || depth > 2) return;
       let prototype;
@@ -280,34 +327,30 @@ const AppSandbox = (() => {
       seenObjects.add(value);
 
       for (const key of Object.keys(value)) {
+        let descriptor;
         let current;
         try {
-          current = value[key];
+          descriptor = Object.getOwnPropertyDescriptor(value, key);
+          if (!descriptor || !Object.hasOwn(descriptor, 'value')) continue;
+          current = descriptor.value;
         } catch (error) {
           console.error(`[RootAccess] Could not inspect API ${path}.${key}:`, error);
           continue;
         }
         const apiPath = `${path}.${key}`;
         if (typeof current === 'function' && !excludedMethods.has(key) && !rootAuditWrappedFunctions.has(current)) {
-          const original = current;
-          const wrapped = function(...args) {
-            const caller = identifyRootCaller(new Error().stack || '');
-            if (caller) recordRootAudit(caller, apiPath);
-            return Reflect.apply(original, this, args);
-          };
-          try {
-            value[key] = wrapped;
-            if (value[key] === wrapped) rootAuditWrappedFunctions.add(wrapped);
-          } catch (error) {
-            console.error(`[RootAccess] Could not instrument API ${apiPath}:`, error);
-          }
+          replaceFunction(value, key, apiPath);
         } else if (current && typeof current === 'object') {
           instrument(current, apiPath, depth + 1);
         }
       }
     }
 
-    for (const name of ['OS', 'FS', 'WM', 'AppRegistry', 'AppPermissionManager', 'Notify', 'DefaultApps', 'Boot', 'Kernel']) {
+    for (const name of [
+      'OS', 'FS', 'WM', 'AppRegistry', 'AppPermissionManager', 'Notify',
+      'DefaultApps', 'Boot', 'Kernel', 'NovaRegistry', 'NovaSystemWebview',
+      'NovaVPNService', 'RegistryPrefs', 'ContextMenu', 'Overlay', 'EventLog',
+    ]) {
       const api = window[name];
       if (api && typeof api === 'object') {
         try {
@@ -317,11 +360,69 @@ const AppSandbox = (() => {
         }
       }
     }
-    // BUG (2026-11-15 audit, finding L5): this return used to sit INSIDE the
-    // loop body, so the loop exited after the first name — only window.OS
-    // was ever audit-instrumented and FS/WM/Notify/... stayed unwrapped,
-    // leaving the "root API calls are recorded" guarantee ~1/9th
-    // implemented. The return belongs after the full loop.
+
+    for (const [target, apiName, methods] of [
+      [window, 'window', ['fetch', 'open']],
+      [window.Document?.prototype, 'Document', ['write', 'writeln', 'open', 'close', 'execCommand']],
+      [window.Node?.prototype, 'Node', ['appendChild', 'insertBefore', 'removeChild', 'replaceChild']],
+      [window.Element?.prototype, 'Element', ['setAttribute', 'removeAttribute', 'insertAdjacentHTML', 'insertAdjacentElement', 'attachShadow']],
+      [window.Storage?.prototype, 'Storage', ['setItem', 'removeItem', 'clear']],
+      [window.XMLHttpRequest?.prototype, 'XMLHttpRequest', ['open', 'send', 'setRequestHeader', 'abort']],
+      [window.WebSocket?.prototype, 'WebSocket', ['send', 'close']],
+      [window.History?.prototype, 'History', ['pushState', 'replaceState', 'go', 'back', 'forward']],
+      [window.Location?.prototype, 'Location', ['assign', 'replace', 'reload']],
+      [window.Navigator?.prototype, 'Navigator', ['sendBeacon']],
+    ]) {
+      if (!target) continue;
+      for (const method of methods) replaceFunction(target, method, `${apiName}.${method}`);
+    }
+    for (const name of ['XMLHttpRequest', 'WebSocket', 'Worker', 'SharedWorker', 'EventSource']) {
+      replaceFunction(window, name, `window.${name}`, true);
+    }
+
+    function instrumentNodeLoader(owner, key, label) {
+      let original;
+      try {
+        original = owner?.[key];
+      } catch (error) {
+        console.error(`[RootAccess] Could not inspect ${label}:`, error);
+        return;
+      }
+      if (typeof original !== 'function' || rootAuditWrappedFunctions.has(original)) return;
+      const descriptor = Object.getOwnPropertyDescriptor(owner, key);
+      const wrapped = new Proxy(original, {
+        apply(target, thisArg, args) {
+          const caller = identifyRootCaller(new Error().stack || '');
+          const moduleName = typeof args[0] === 'string' ? args[0].slice(0, 128) : '<non-string>';
+          if (caller) recordRootAudit(caller, `${label}(${moduleName})`);
+          const exports = Reflect.apply(target, thisArg, args);
+          if (caller && exports && typeof exports === 'object') {
+            instrument(exports, `Node.${moduleName}`, 0);
+          }
+          return exports;
+        },
+      });
+      try {
+        owner[key] = wrapped;
+        if (owner[key] !== wrapped) return;
+        rootAuditWrappedFunctions.add(wrapped);
+        rootAuditRestorers.push(() => {
+          if (owner[key] !== wrapped) return;
+          if (descriptor) Object.defineProperty(owner, key, descriptor);
+          else delete owner[key];
+        });
+      } catch (error) {
+        console.error(`[RootAccess] Could not instrument ${label}:`, error);
+      }
+    }
+
+    instrumentNodeLoader(window, 'require', 'Node.require');
+    instrumentNodeLoader(window.nw, 'require', 'nw.require');
+    const processApi = window.process;
+    instrumentNodeLoader(processApi?.mainModule, 'require', 'Node.mainModule.require');
+    for (const method of ['abort', 'binding', 'chdir', 'dlopen', 'exit', 'kill', 'setgid', 'setuid', 'umask']) {
+      replaceFunction(processApi, method, `Node.process.${method}`);
+    }
     return existing?.entryLoaded === true;
   }
 
@@ -811,7 +912,8 @@ const AppSandbox = (() => {
       // per-hive rules the flat grant can't express: apps write only their
       // own HKNA/<appId>/ subtree, HKNS writes need a system app, HKNU needs
       // registry.system, HKND additionally needs Developer Mode, and the
-      // HKNS/security subtree needs registry.system on top of either grant.
+      // HKNS/security needs registry.system on top of either grant, except
+      // permission records and per-app security-policy paths, which stay blocked.
       'nova:reg:get': ['registry.read'],
       'nova:reg:list': ['registry.read'],
       'nova:reg:export': ['registry.read'],
@@ -1423,11 +1525,11 @@ const AppSandbox = (() => {
     if (BLOCKED_METADATA_HOSTS.has(resolved.hostname.toLowerCase())) {
       return { valid: false, error: 'Cloud metadata endpoints are not reachable from apps' };
     }
-    return {
-      valid: true,
-      url: resolved.href,
-      isInternal: isInternalHost(resolved.hostname),
-    };
+    const isInternal = isInternalHost(resolved.hostname);
+    if (!isInternal && resolved.protocol !== 'https:') {
+      return { valid: false, error: 'HTTPS is required for external network requests' };
+    }
+    return { valid: true, url: resolved.href, isInternal };
   }
 
   // WebSocket destinations use their own protocols, but must enforce the
@@ -1460,7 +1562,11 @@ const AppSandbox = (() => {
     // low-risk public-WebSocket grant alone.
     const internalDnsSuffixes = ['.localhost', '.local', '.lan', '.internal', '.home.arpa', '.test'];
     const localDnsName = !hostname.includes('.') || internalDnsSuffixes.some(suffix => hostname.endsWith(suffix));
-    return { valid: true, url: resolved.href, isInternal: isInternalHost(hostname) || localDnsName };
+    const isInternal = isInternalHost(hostname) || localDnsName;
+    if (!isInternal && resolved.protocol !== 'wss:') {
+      return { valid: false, error: 'WSS is required for external WebSocket connections' };
+    }
+    return { valid: true, url: resolved.href, isInternal };
   }
 
   // Parse a dotted-decimal IPv4 string into 4 octets, or null if it isn't
@@ -1579,6 +1685,11 @@ const AppSandbox = (() => {
   // segment. Every /data path construction and ownership comparison must go
   // through this so an app's data lives under exactly one folder name.
   function appDataSegment(appId) {
+    try {
+      if (window.AppOwnership?.dataSegmentForAppId) {
+        return window.AppOwnership.dataSegmentForAppId(appId);
+      }
+    } catch (_) { /* use the legacy segment before ownership metadata is available */ }
     let canonical = appId;
     try {
       canonical = window.NovaAppIdAliases?.canonicalize?.(appId) || appId;
@@ -3239,12 +3350,14 @@ const AppSandbox = (() => {
   // owns storage, typing, quotas and the change events; these handlers own
   // the SECURITY rules on top:
   //
-  //   read (registry.read)   — every hive EXCEPT the HKNS/security/**
-  //                            subtree, which needs registry.system.
+  //   read (registry.read)   — every hive EXCEPT HKNS/security/**, which
+  //                            needs registry.system; permission records and
+  //                            per-app policy paths stay blocked entirely.
   //   write (registry.write) — only the caller's own HKNA/<app.id>/**
   //                            subtree. System apps may also write HKNS
   //                            (still never HKNS/security without
-  //                            registry.system). HKNU needs registry.system
+  //                            registry.system, and protected paths always
+  //                            remain blocked). HKNU needs registry.system
   //                            OR a matching registryScopes.write prefix —
   //                            declared in the manifest, or the built-in
   //                            HKNU/software/<appId> default for manifests
@@ -3274,7 +3387,25 @@ const AppSandbox = (() => {
     return (typeof window !== 'undefined' && window.NovaRegistry) || null;
   }
 
+  function isProtectedSecurityRegistryPath(parsed) {
+    if (!['HKNS', 'HKNU'].includes(parsed?.hive)) return false;
+    const segments = (parsed.segments || []).map(segment => String(segment).toLowerCase());
+    if (segments.length === 0) return false;
+    const protectedPaths = [
+      ['security', 'apppermissions'],
+      ['security', 'policy', 'apppolicy'],
+    ];
+    return protectedPaths.some(target =>
+      segments.length <= target.length
+      ? segments.every((segment, index) => segment === target[index])
+      : target.every((segment, index) => segments[index] === segment)
+    );
+  }
+
   function regReadDeniedReason(app, parsed) {
+    if (isProtectedSecurityRegistryPath(parsed)) {
+      return 'Security policy and permission records are not accessible through the app registry API';
+    }
     if (grantedFor(app, 'registry.system')) return null;
     if (!grantedFor(app, 'registry.read')) return 'registry.read permission required';
     if (parsed.hive === 'HKNS' && parsed.segments[0] === 'security') {
@@ -3333,6 +3464,9 @@ const AppSandbox = (() => {
   }
 
   function regWriteDeniedReason(app, parsed) {
+    if (isProtectedSecurityRegistryPath(parsed)) {
+      return 'Security policy and permission records are not writable through the app registry API';
+    }
     if (grantedFor(app, 'registry.system')) {
       if (parsed.hive === 'HKND' && OS?.settings?.get('devMode') !== true) {
         return 'HKND requires Developer Mode';
@@ -4308,6 +4442,49 @@ const AppSandbox = (() => {
   }
 
   const shareRateLimits = new Map();
+  const SHARE_FILE_MAX_BYTES = 25 * 1024 * 1024;
+  function shareFileByteLength(content) {
+    if (Buffer.isBuffer(content)) return content.length;
+    if (content?.type === 'Buffer' && Array.isArray(content.data)) return content.data.length;
+    if (typeof content === 'string') return Buffer.byteLength(content);
+    try { return Buffer.byteLength(JSON.stringify(content)); } catch (_) { return Infinity; }
+  }
+
+  function safeShareFileName(name) {
+    const base = String(name || 'shared-file').replace(/[<>:"\/\\|?*\x00-\x1f]/g, '_').slice(0, 100);
+    return base || 'shared-file';
+  }
+
+  async function storeShareTargetFile(appId, sourceNode, byteLength) {
+    const targetApp = (typeof AppRegistry !== 'undefined' && AppRegistry.getApp?.(appId))
+      || (typeof OS !== 'undefined' && OS.apps?.[appId]);
+    if (!targetApp || !grantedForRun(targetApp, 'window', 'system:share-target')
+      || !shareTargetMatches(normalizedShareTargetMimes(targetApp), {
+        file: { mimeType: sourceNode.mimeType || 'application/octet-stream' },
+      })) {
+      throw new Error('The receiving app is no longer available for this file type');
+    }
+    const folder = await ensureOwnAppDataAncestors(
+      '/data/' + appDataSegment(appId) + '/shared-inbox',
+      appId
+    );
+    if (!folder) throw new Error('Could not prepare the receiving app shared-file folder');
+    if (!grantedForRun(targetApp, 'window', 'system:share-target')) {
+      throw new Error('The receiving app share permission is no longer granted');
+    }
+    const name = `${generateRequestId()}-${safeShareFileName(sourceNode.name)}`;
+    const file = await FS.createFile(folder.id, name, sourceNode.content, sourceNode.mimeType || 'application/octet-stream');
+    if (!file) throw new Error('Could not store the shared file for the receiving app');
+    StorageLedger.noteRequest(appId);
+    StorageLedger.noteBytes(appId, { written: byteLength });
+    return {
+      id: file.id,
+      name: sourceNode.name || name,
+      mimeType: sourceNode.mimeType || 'application/octet-stream',
+      size: byteLength,
+    };
+  }
+
   function handleShare({ payload, requestId, app, webview }) {
     const text = typeof payload?.text === 'string' ? payload.text : '';
     const title = typeof payload?.title === 'string' ? payload.title.slice(0, 120) : app?.name || 'Share';
@@ -4321,8 +4498,26 @@ const AppSandbox = (() => {
         return respondError(webview, 'nova:share', requestId, 'INVALID_ARGS', 'url must be a credential-free HTTP(S) URL');
       }
     }
-    if ((!text && !url) || text.length > 4000) {
-      return respondError(webview, 'nova:share', requestId, 'INVALID_ARGS', 'Share requires text or a URL; text is limited to 4000 characters');
+    let fileNode = null;
+    let fileByteLength = 0;
+    if (payload?.fileId !== undefined) {
+      if (typeof payload.fileId !== 'string' || payload.fileId.length > 200) {
+        return respondError(webview, 'nova:share', requestId, 'INVALID_ARGS', 'fileId must be a string up to 200 characters');
+      }
+      fileNode = resolveFile({ id: payload.fileId }, app.id, false);
+      if (!fileNode || fileNode.type === 'folder') {
+        return respondError(webview, 'nova:share', requestId, 'NOT_FOUND', 'File is unavailable to this app');
+      }
+      if (!canReadFileContents(fileNode, app, activeSandboxes.get(webview?.dataset?.sandboxId))) {
+        return respondError(webview, 'nova:share', requestId, 'PERMISSION_DENIED', 'The app cannot read this file');
+      }
+      fileByteLength = shareFileByteLength(fileNode.content);
+      if (fileByteLength > SHARE_FILE_MAX_BYTES) {
+        return respondError(webview, 'nova:share', requestId, 'PAYLOAD_TOO_LARGE', 'Shared files are limited to 25 MiB');
+      }
+    }
+    if ((!text && !url && !fileNode) || text.length > 4000) {
+      return respondError(webview, 'nova:share', requestId, 'INVALID_ARGS', 'Share requires text, a URL, or a readable file; text is limited to 4000 characters');
     }
     const now = Date.now();
     const recent = (shareRateLimits.get(app.id) || []).filter(time => time > now - 60_000);
@@ -4349,7 +4544,9 @@ const AppSandbox = (() => {
     heading.textContent = title;
     heading.style.cssText = 'font-size:18px;margin:0 0 8px;';
     const preview = document.createElement('p');
-    preview.textContent = text || url;
+    preview.textContent = text || url || (fileNode
+      ? `${fileNode.name || 'Shared file'} (${fileNode.mimeType || 'application/octet-stream'}, ${fileByteLength} bytes)`
+      : '');
     preview.style.cssText = 'margin:0 0 16px;overflow-wrap:anywhere;opacity:.8;max-height:100px;overflow:auto;';
     const actions = document.createElement('div');
     actions.style.cssText = 'display:grid;gap:8px;';
@@ -4431,7 +4628,11 @@ const AppSandbox = (() => {
       // picks one — that IS the delivery consent — and the target receives
       // a nova:share:inbound push now (live) or on its next launch (queued).
       try {
-        const shareContent = { text: text, url: url };
+        const shareContent = {
+          text: text,
+          url: url,
+          file: fileNode ? { mimeType: fileNode.mimeType || 'application/octet-stream' } : null,
+        };
         const targets = Object.values(OS?.apps || {})
           .filter((a) => a && a.id && a.id !== app?.id
             && shareTargetMatches(normalizedShareTargetMimes(a), shareContent)
@@ -4441,7 +4642,20 @@ const AppSandbox = (() => {
           const targetId = target.id;
           const targetName = target.name || targetId;
           addAction('Send to ' + targetName, async () => {
-            const outcome = deliverShareTarget(targetId, { title: title, text: text, url: url, sourceAppId: app?.id || null });
+            const sharedFile = fileNode
+              ? await storeShareTargetFile(targetId, fileNode, fileByteLength)
+              : null;
+            const outcome = deliverShareTarget(targetId, {
+              title: title,
+              text: text,
+              url: url,
+              file: sharedFile,
+              sourceAppId: app?.id || null,
+            });
+            if (sharedFile && !outcome.delivered && !outcome.queued) {
+              const staged = FS.files.get(sharedFile.id);
+              if (staged) await FS.permanentDelete(staged.id);
+            }
             if (!outcome.delivered && typeof WM !== 'undefined' && typeof WM.createWindow === 'function') {
               try { WM.createWindow(targetId); } catch (_) { /* window opening is best-effort */ }
             }
@@ -4876,6 +5090,7 @@ const AppSandbox = (() => {
         ...systemAppRateLimitHeaders(options.app),
       },
       body: options.body ? JSON.stringify(options.body) : undefined,
+      signal: options.signal,
     });
     let json = null;
     try { json = await res.json(); } catch { /* non-JSON error page, fall through */ }
@@ -6025,112 +6240,29 @@ const AppSandbox = (() => {
       return respondError(webview, 'nova:app:uninstall', requestId, 'NOT_UNINSTALLABLE', `"${target.name}" is a system app and cannot be uninstalled`);
     }
 
-    // Mirrors the App Manager package's doUninstall(): close open windows, then
-    // clean up package files, the app's storage partition, and its app
-    // data directory, then remove from every registry/list that tracks
-    // it. Each cleanup step is independently best-effort (matching the
-    // manual path's own try/catch-per-step), since a failure in one
-    // (e.g. partition already cleared) shouldn't block the others.
-    if (typeof WM !== 'undefined' && WM.closeWindow && OS?.windows && typeof OS.windows[Symbol.iterator] === 'function') {
-      const openWindowIds = [];
-      for (const [wid, wstate] of OS.windows) {
-        if (wstate.appId === appId) openWindowIds.push(wid);
-      }
-      await Promise.all(openWindowIds.map(wid => WM.closeWindow(wid)));
-    }
     try {
-      if (typeof AppRegistry?.uninstallApp !== 'function' ||
-          !(await AppRegistry.uninstallApp(appId))) {
-        throw new Error('App registry refused the uninstall request');
+      const result = await uninstallThroughAppManagement(appId);
+      clearNotificationRateLimit(appId);
+      clearNotificationUpdateRateLimit(appId);
+      clearDefaultAppsRateLimit(appId);
+      delete OS.apps[appId];
+      const registryIndex = APP_REGISTRY.findIndex(record => record.id === appId);
+      if (registryIndex !== -1) APP_REGISTRY.splice(registryIndex, 1);
+      if (typeof installedApps !== 'undefined' && Array.isArray(installedApps)) {
+        const installedIndex = installedApps.findIndex(record => record.id === appId);
+        if (installedIndex !== -1) installedApps.splice(installedIndex, 1);
+        if (typeof saveStoredApps === 'function') saveStoredApps(installedApps);
       }
+      return respond(webview, 'nova:app:uninstall', requestId, {
+        success: true,
+        removed: true,
+        cleanupErrors: result?.cleanupErrors || [],
+      });
     } catch (e) {
-      log('error', 'nova:app:uninstall — package uninstall failed for', appId, e);
+      log('error', 'nova:app:uninstall — App Manager cleanup failed for', appId, e);
       return respondError(webview, 'nova:app:uninstall', requestId, 'UNINSTALL_FAILED',
         e?.message || 'The app could not be fully uninstalled');
     }
-    try {
-      if (typeof AppSandbox !== 'undefined' && AppSandbox.clearAppPartition) {
-        await AppSandbox.clearAppPartition(appId);
-      }
-    } catch (e) {
-      log('warn', 'nova:app:uninstall — failed to clear storage partition for', appId, e);
-    }
-    // nova:storage:* is a separate host-shell-side IndexedDB keyed by
-    // [appId, key] — clearAppPartition never touches it (see destroy()'s
-    // long comment). Every manual uninstall path (Launchpad, App Manager,
-    // My Apps, Store) wipes both; this IPC path must too, or an
-    // uninstall/reinstall cycle leaks the previous install's key-value data.
-    try {
-      await storageClear(appId);
-    } catch (e) {
-      log('warn', 'nova:app:uninstall — failed to clear nova:storage for', appId, e);
-    }
-    // The ledger's accounting, budget overrides, and access-log entries for
-    // this app die with the install too (Android clears app state on
-    // uninstall).
-    try {
-      StorageLedger.removeApp(appId);
-    } catch (e) {
-      log('warn', 'nova:app:uninstall — failed to clear storage ledger for', appId, e);
-    }
-    // Android parity: uninstalling an app resets its runtime permissions.
-    // Without this, grants (and denials) persist in localStorage forever and
-    // a reinstall of the same package id silently inherits the previous
-    // install's capabilities. revokeAllPermissions also triggers the root
-    // reload and the same-origin/nested-webview live-sandbox teardown.
-    try {
-      if (typeof AppPermissionManager !== 'undefined' && typeof AppPermissionManager.revokeAllPermissions === 'function') {
-        await AppPermissionManager.revokeAllPermissions(appId);
-      }
-    } catch (e) {
-      log('warn', 'nova:app:uninstall — failed to reset permissions for', appId, e);
-    }
-    try {
-      if (typeof AppDirs !== 'undefined' && AppDirs.removeAppData) {
-        await AppDirs.removeAppData(appId);
-      }
-    } catch (e) {
-      log('warn', 'nova:app:uninstall — failed to clear app data for', appId, e);
-    }
-    // Drop the notification rate-limit entries so they don't leak across
-    // an uninstall/reinstall cycle for the same app id.
-    clearNotificationRateLimit(appId);
-    clearNotificationUpdateRateLimit(appId);
-    // Channels, channel overrides, and queued notification actions die with
-    // the app (Android removes channels on uninstall too). Guarded: Notify
-    // lives in the shell bundle and may be absent in headless test runs.
-    if (typeof Notify !== 'undefined' && Notify.removeAllAppState) {
-      Notify.removeAllAppState(appId);
-    }
-    clearDefaultAppsRateLimit(appId);
-
-    delete OS.apps[appId];
-    const ri = APP_REGISTRY.findIndex(a => a.id === appId);
-    if (ri > -1) APP_REGISTRY.splice(ri, 1);
-
-    // the App Manager package's own local installedApps array + its persisted copy
-    // is a THIRD place tracking installed-from-file apps, independent of
-    // APP_REGISTRY/OS.apps — remove from there too if it's reachable from
-    // this scope, same as the manual uninstall path does.
-    try {
-      if (typeof installedApps !== 'undefined' && Array.isArray(installedApps)) {
-        const ii = installedApps.findIndex(a => a.id === appId);
-        if (ii > -1) installedApps.splice(ii, 1);
-        if (typeof saveStoredApps === 'function') saveStoredApps(installedApps);
-      }
-    } catch (e) {
-      // the App Manager's local state isn't in scope here — APP_REGISTRY/
-      // OS.apps removal above is the part that actually matters.
-      log('debug', 'nova:app:uninstall — could not sync App Manager local state for', appId, e);
-    }
-
-    OS.settings?.set?.('pinnedApps', (OS.settings?.get?.('pinnedApps') || []).filter(id => id !== appId));
-    if (typeof WM !== 'undefined' && WM.updateTaskbar) WM.updateTaskbar();
-    if (typeof renderDesktopIcons === 'function') {
-      try { renderDesktopIcons(); } catch (e) { log('debug', 'renderDesktopIcons threw during uninstall', e); }
-    }
-
-    return respond(webview, 'nova:app:uninstall', requestId, { success: true, removed: true });
   }
 
   async function handleAppInstall({ payload, requestId, app, webview }) {
@@ -6144,12 +6276,24 @@ const AppSandbox = (() => {
     if (!pkg.manifest?.id || !pkg.manifest?.name || !pkg.manifest?.version) {
       return respondError(webview, 'nova:app:install', requestId, 'INVALID_PACKAGE', 'Missing required manifest fields (id, name, version)');
     }
+    if (typeof pkg.manifest.entry !== 'string'
+      || typeof pkg.files?.[pkg.manifest.entry] !== 'string') {
+      return respondError(webview, 'nova:app:install', requestId, 'INVALID_PACKAGE',
+        `Package entry "${pkg.manifest.entry || ''}" is missing from files`);
+    }
 
     // Malware/heuristic scan — same as the manual install path, and
     // equally non-negotiable: no override, no "proceed anyway".
-    if (window.Scanner?.scanBase64 && pkg.files && typeof pkg.files === 'object') {
+    if (typeof window.Scanner?.scanBase64 !== 'function') {
+      return respondError(webview, 'nova:app:install', requestId, 'SCANNER_UNAVAILABLE',
+        'Package content scanner is unavailable; installation was refused');
+    }
+    if (pkg.files && typeof pkg.files === 'object') {
       for (const [relPath, rawB64] of Object.entries(pkg.files)) {
-        if (typeof rawB64 !== 'string') continue;
+        if (typeof rawB64 !== 'string') {
+          return respondError(webview, 'nova:app:install', requestId, 'INVALID_PACKAGE',
+            `Package file "${relPath}" is not encoded text`);
+        }
         try {
           const verdict = await window.Scanner.scanBase64(relPath, rawB64);
           if (!verdict.safe) {
@@ -6201,6 +6345,14 @@ const AppSandbox = (() => {
       const reason = trustResult.revoked ? 'the signature is on the revocation list' : 'the package is unsigned or not from a trusted publisher';
       return respondError(webview, 'nova:app:install', requestId, 'UNTRUSTED', `Install blocked — ${reason}. Install manually via App Manager to review and confirm.`);
     }
+    try {
+      await AppPackage.assertBuildCounter(pkg, null, {
+        verified: true,
+        signerIdentity: trustResult.signerIdentity,
+      });
+    } catch (error) {
+      return respondError(webview, 'nova:app:install', requestId, 'INVALID_PACKAGE', error.message);
+    }
 
     // Already-installed — the manual flow asks "replace?"; this path has
     // no one to ask, so it refuses rather than silently overwriting an
@@ -6226,6 +6378,7 @@ const AppSandbox = (() => {
         integrity: pkg.integrity,
         verified: true,
         signer: trustResult.signer,
+        signerIdentity: trustResult.signerIdentity,
         source: 'file',
         installedDate: new Date().toISOString(),
       };
@@ -6276,11 +6429,10 @@ const AppSandbox = (() => {
     'nova:net:ws:message', 'nova:net:ws:error', 'nova:net:ws:close',
     // NovaByte Registry change notifications. The engine (nova-registry.js)
     // emits one event per committed write/delete/import with the value path,
-    // type, value, and the writing app's id. Registry config facts are not
-    // per-app private state — every registry reader may hear that something
-    // changed — but subscribing is still gated on registry.read (the same
-    // grant reading needs — see EVENT_DOMAIN_PERMISSIONS below), so only
-    // apps that could have polled the store get push instead of poll.
+    // type, value, and the writing app's id. Protected permission and per-app
+    // policy paths are filtered by the subscriber handler below; other
+    // registry readers may hear those changes, with subscriptions gated on
+    // registry.read (the same grant reading needs).
     'nova:reg:changed',
   ]);
   // The subscribable WebSocket push names — used by the same-app delivery
@@ -6584,6 +6736,10 @@ const AppSandbox = (() => {
       // another app, so a subscriber to the name only ever hears its own
       // sockets (see ALLOWED_EVENT_NAMES / WS_PUSH_EVENT_NAMES).
       if (WS_PUSH_EVENT_NAMES.has(event) && data?.appId !== app.id) return;
+      if (event === 'nova:reg:changed') {
+        const changedPath = regEngine()?._internal?.parsePath(data?.path);
+        if (!changedPath || changedPath.error || isProtectedSecurityRegistryPath(changedPath)) return;
+      }
       respond(webview, 'nova:events:event', generateRequestId(), { event, data });
     };
     // Only register and record the subscription if OS.events actually
@@ -6609,6 +6765,59 @@ const AppSandbox = (() => {
   }
 
   // Network: fetch
+
+  const APP_FETCH_TIMEOUT_MS = 15_000;
+  const APP_FETCH_RESPONSE_MAX_BYTES = 8 * 1024 * 1024;
+  const APP_WEBSOCKET_MAX_PER_APP = 4;
+  const APP_WEBSOCKET_MAX_FRAME_BYTES = 1024 * 1024;
+  const APP_WEBSOCKET_MAX_SENDS_PER_SECOND = 30;
+  const APP_WEBSOCKET_OPEN_TIMEOUT_MS = 10_000;
+  const webSocketSendTimesByApp = new Map();
+
+  function appWebSocketCount(appId, currentSandbox) {
+    const sandboxes = [...activeSandboxes.values()].filter(sandbox => sandbox.appId === appId);
+    if (currentSandbox && !sandboxes.includes(currentSandbox)) sandboxes.push(currentSandbox);
+    return sandboxes.reduce((count, sandbox) => count + (sandbox.wsConnections?.size || 0), 0);
+  }
+
+  async function readAppResponseBody(response, maxBytes) {
+    const declaredLength = Number(response.headers?.get?.('content-length'));
+    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+      try { await response.body?.cancel?.(); } catch (_) { /* response is rejected */ }
+      throw Object.assign(new Error(`Response exceeds the ${maxBytes} byte limit`), { code: 'PAYLOAD_TOO_LARGE' });
+    }
+    if (!response.body?.getReader) {
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (bytes.byteLength > maxBytes) {
+        throw Object.assign(new Error(`Response exceeds the ${maxBytes} byte limit`), { code: 'PAYLOAD_TOO_LARGE' });
+      }
+      return bytes;
+    }
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel();
+          throw Object.assign(new Error(`Response exceeds the ${maxBytes} byte limit`), { code: 'PAYLOAD_TOO_LARGE' });
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return bytes;
+  }
 
   async function handleNetFetch({ payload, requestId, app, webview }) {
     const { url: rawUrl, method, headers, body, bodyEncoding } = payload ?? {};
@@ -6686,6 +6895,8 @@ const AppSandbox = (() => {
         }
       }
     }
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), APP_FETCH_TIMEOUT_MS);
     try {
       let requestBody = body ?? null;
       if (bodyEncoding === 'base64' && typeof body === 'string') {
@@ -6724,6 +6935,7 @@ const AppSandbox = (() => {
           headers: headerObj,
           body: requestBody,
           credentials: 'omit',
+          signal: controller.signal,
         });
         resStatus = res.status;
         resStatusText = res.statusText;
@@ -6736,10 +6948,12 @@ const AppSandbox = (() => {
           || contentType === 'application/x-www-form-urlencoded'
           || contentType.endsWith('+json')
           || contentType.endsWith('+xml');
+        const responseBytes = await readAppResponseBody(res, APP_FETCH_RESPONSE_MAX_BYTES);
+        StorageLedger.noteBytes(app.id, { read: responseBytes.byteLength });
         if (isTextual) {
-          resBody = await res.text();
+          resBody = new TextDecoder().decode(responseBytes);
         } else {
-          resBody = encodeBase64Bytes(new Uint8Array(await res.arrayBuffer()));
+          resBody = encodeBase64Bytes(responseBytes);
           resBodyEncoding = 'base64';
         }
       } else {
@@ -6755,6 +6969,7 @@ const AppSandbox = (() => {
           method: 'POST',
           app,
           headers: proxyHeaders,
+          signal: controller.signal,
           body: { url: classified.url, method: safeMethod, headers: headerObj, body: body ?? null, bodyEncoding: bodyEncoding || 'utf8' },
         });
         if (!ok) {
@@ -6765,6 +6980,14 @@ const AppSandbox = (() => {
         resHeaders = proxyJson.headers || {};
         resBody = proxyJson.body || '';
         resBodyEncoding = proxyJson.bodyEncoding || 'utf8';
+        const responseBytes = resBodyEncoding === 'base64'
+          ? atob(resBody).length
+          : sharedTextEncoder.encode(resBody).length;
+        if (responseBytes > APP_FETCH_RESPONSE_MAX_BYTES) {
+          return respondError(webview, 'nova:net:fetch', requestId, 'PAYLOAD_TOO_LARGE',
+            `Response exceeds the ${APP_FETCH_RESPONSE_MAX_BYTES} byte limit`);
+        }
+        StorageLedger.noteBytes(app.id, { read: responseBytes });
       }
 
       return respond(webview, 'nova:net:fetch', requestId, {
@@ -6776,7 +6999,12 @@ const AppSandbox = (() => {
         bodyEncoding: resBodyEncoding,
       });
     } catch (e) {
-      return respondError(webview, 'nova:net:fetch', requestId, 'NETWORK_ERROR', e?.message || String(e));
+      const timedOut = controller.signal.aborted;
+      return respondError(webview, 'nova:net:fetch', requestId,
+        e?.code || (timedOut ? 'TIMEOUT' : 'NETWORK_ERROR'),
+        timedOut ? `Request timed out after ${APP_FETCH_TIMEOUT_MS} ms` : e?.message || String(e));
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
@@ -6792,6 +7020,10 @@ const AppSandbox = (() => {
     }
     if (!grantedFor(app, 'net:websocket')) {
       return respondError(webview, 'nova:net:websocket', requestId, 'PERMISSION_DENIED', 'net:websocket permission required');
+    }
+    if (appWebSocketCount(app.id, sandbox) >= APP_WEBSOCKET_MAX_PER_APP) {
+      return respondError(webview, 'nova:net:websocket', requestId, 'RESOURCE_LIMIT',
+        `An app may have at most ${APP_WEBSOCKET_MAX_PER_APP} open WebSockets`);
     }
     const classified = resolveAndClassifyWebSocketUrl(url);
     if (!classified.valid) {
@@ -6827,10 +7059,36 @@ const AppSandbox = (() => {
     // down. Without this, sockets would outlive their app and leak.
     if (sandbox) {
       if (!sandbox.wsConnections) sandbox.wsConnections = new Map();
-      sandbox.wsConnections.set(wsId, { ws, appId: app.id, dispose: disposeVpnSocket });
+      sandbox.wsConnections.set(wsId, { ws, appId: app.id, dispose: disposeVpnSocket, open: false });
     }
-    ws.onopen = () => respond(webview, 'nova:net:websocket', requestId, { success: true, wsId, readyState: ws.readyState });
+    let openSettled = false;
+    const openTimer = setTimeout(() => {
+      if (openSettled) return;
+      openSettled = true;
+      try { ws.close(); } catch (_) { /* timed out socket */ }
+      try { disposeVpnSocket?.(); } catch (error) { log('warn', 'VPN WebSocket cleanup failed', error); }
+      sandbox?.wsConnections?.delete(wsId);
+      respondError(webview, 'nova:net:websocket', requestId, 'TIMEOUT',
+        `WebSocket did not open within ${APP_WEBSOCKET_OPEN_TIMEOUT_MS} ms`);
+    }, APP_WEBSOCKET_OPEN_TIMEOUT_MS);
+    ws.onopen = () => {
+      if (openSettled) return;
+      openSettled = true;
+      clearTimeout(openTimer);
+      if (sandbox?.wsConnections?.has(wsId)) sandbox.wsConnections.get(wsId).open = true;
+      respond(webview, 'nova:net:websocket', requestId, { success: true, wsId, readyState: ws.readyState });
+    };
     ws.onmessage = (e) => {
+      const frameBytes = typeof e.data === 'string'
+        ? sharedTextEncoder.encode(e.data).length
+        : e.data?.byteLength ?? e.data?.size ?? 0;
+      if (frameBytes > APP_WEBSOCKET_MAX_FRAME_BYTES) {
+        try { ws.close(1009, 'Frame exceeds OS limit'); } catch (_) { /* socket will be removed on close */ }
+        respond(webview, 'nova:net:ws:error', generateRequestId(), {
+          wsId, error: `WebSocket frame exceeds ${APP_WEBSOCKET_MAX_FRAME_BYTES} bytes`,
+        });
+        return;
+      }
       respond(webview, 'nova:net:ws:message', generateRequestId(), { wsId, data: e.data });
       // Mirror the push onto the OS event bus so apps subscribed via
       // nova:events:subscribe (window.nova.onEvent / novaOS.events.on) —
@@ -6842,10 +7100,23 @@ const AppSandbox = (() => {
       OS?.events?.emit?.('nova:net:ws:message', { appId: app.id, wsId, data: e.data });
     };
     ws.onerror = () => {
+      if (!openSettled) {
+        openSettled = true;
+        clearTimeout(openTimer);
+        try { disposeVpnSocket?.(); } catch (error) { log('warn', 'VPN WebSocket cleanup failed', error); }
+        sandbox?.wsConnections?.delete(wsId);
+        respondError(webview, 'nova:net:websocket', requestId, 'CONNECT_FAILED', 'WebSocket connection failed before opening');
+      }
       respond(webview, 'nova:net:ws:error', generateRequestId(), { wsId, error: 'WebSocket error' });
       OS?.events?.emit?.('nova:net:ws:error', { appId: app.id, wsId, error: 'WebSocket error' });
     };
     ws.onclose = (e) => {
+      if (!openSettled) {
+        openSettled = true;
+        clearTimeout(openTimer);
+        respondError(webview, 'nova:net:websocket', requestId, 'CONNECT_FAILED',
+          'WebSocket closed before opening');
+      }
       respond(webview, 'nova:net:ws:close', generateRequestId(), {
         wsId, code: e.code, reason: e.reason, clean: e.wasClean,
       });
@@ -6858,7 +7129,7 @@ const AppSandbox = (() => {
     // Response is sent asynchronously via onopen; nothing to return here.
   }
 
-  async function handleNetWsSend({ payload, requestId, sandbox, webview }) {
+  async function handleNetWsSend({ payload, requestId, app, sandbox, webview }) {
     const { wsId, data } = payload ?? {};
     if (typeof WebSocket === 'undefined') {
       return respondError(webview, 'nova:net:ws:send', requestId, 'UNAVAILABLE', 'WebSocket not supported');
@@ -6880,6 +7151,25 @@ const AppSandbox = (() => {
     if (payload2send == null) payload2send = '';
     else if (typeof payload2send === 'object') payload2send = JSON.stringify(payload2send);
     else payload2send = String(payload2send);
+    const frameBytes = sharedTextEncoder.encode(payload2send).length;
+    if (frameBytes > APP_WEBSOCKET_MAX_FRAME_BYTES) {
+      return respondError(webview, 'nova:net:ws:send', requestId, 'PAYLOAD_TOO_LARGE',
+        `WebSocket frame exceeds ${APP_WEBSOCKET_MAX_FRAME_BYTES} bytes`);
+    }
+    const now = Date.now();
+    for (const [appId, timestamps] of webSocketSendTimesByApp) {
+      const recentTimestamps = timestamps.filter(time => time > now - 1000);
+      if (recentTimestamps.length) webSocketSendTimesByApp.set(appId, recentTimestamps);
+      else webSocketSendTimesByApp.delete(appId);
+    }
+    const sendTimes = webSocketSendTimesByApp.get(app.id) || [];
+    if (sendTimes.length >= APP_WEBSOCKET_MAX_SENDS_PER_SECOND) {
+      webSocketSendTimesByApp.set(app.id, sendTimes);
+      return respondError(webview, 'nova:net:ws:send', requestId, 'RATE_LIMITED',
+        `An app may send at most ${APP_WEBSOCKET_MAX_SENDS_PER_SECOND} WebSocket frames per second`);
+    }
+    sendTimes.push(now);
+    webSocketSendTimesByApp.set(app.id, sendTimes);
     try {
       wsState.ws.send(payload2send);
     } catch (e) {
@@ -6906,20 +7196,16 @@ const AppSandbox = (() => {
   // readable by anything with same-origin access — a string key prefix
   // isn't real isolation, it just stops accidental collisions. IndexedDB
   // here still lives in the host's origin, but every record is keyed by
-  // [appId, key] and every operation is scoped with an IDBKeyRange bound
-  // to the calling app's own appId, so one app's IPC calls can never read,
+  // account, app id, signer owner and key, so one app's IPC calls can never read,
   // enumerate, or clear another app's rows even if it somehow forged a
   // request. Key characters are also restricted to prevent path-like
   // injection confusing downstream consumers of the raw key string.
 
   const STORAGE_DB_NAME = 'NovaByte_AppStorage';
-  // Schema v2: every row gains an ownerUid — the sandboxed kv store re-keys
-  // from [appId, key] to [ownerUid, appId, key]. Apps keep addressing their
-  // data as [appId, key]; the uid dimension is invisible to them, enforced
-  // here at the point of stamping (the trusted host resolves the owner from
-  // the active session — a guest can never construct a cross-owner address).
-  const STORAGE_DB_VERSION = 2;
-  const STORAGE_STORE = 'kv2';
+  // Schema v3 adds the signing owner alongside the account owner. Apps still
+  // address rows by app id and key; the host stamps both owner dimensions.
+  const STORAGE_DB_VERSION = 3;
+  const STORAGE_STORE = 'kv3';
   let storageDbPromise = null;
 
   function openStorageDB() {
@@ -6935,31 +7221,33 @@ const AppSandbox = (() => {
       req.onupgradeneeded = (e) => {
         const d = e.target.result;
         if (!d.objectStoreNames.contains(STORAGE_STORE)) {
-          // Composite keyPath so [ownerUid, appId, key] is unique and
-          // directly addressable; the by_owner_app index lets usage/clear/
-          // keys range-scan one owner+app pair, by_appId one app across
-          // owners (uninstall-style sweeps).
-          const store = d.createObjectStore(STORAGE_STORE, { keyPath: ['ownerUid', 'appId', 'key'] });
-          store.createIndex('by_owner_app', ['ownerUid', 'appId']);
+          const store = d.createObjectStore(STORAGE_STORE, { keyPath: ['ownerUid', 'appId', 'appOwnerId', 'key'] });
+          store.createIndex('by_owner_app', ['ownerUid', 'appId', 'appOwnerId']);
           store.createIndex('by_appId', 'appId');
-          // v1 → v2 migration: carry every legacy row across, stamped with
-          // the owner the 3.0.2 single-user data belongs to (the multi-user
-          // migration sets it before this DB first opens; '' on single-user
-          // machines, which keeps the addressing semantics identical).
-          if (d.objectStoreNames.contains('kv')) {
+          const legacyStoreName = d.objectStoreNames.contains('kv2')
+            ? 'kv2'
+            : d.objectStoreNames.contains('kv') ? 'kv' : null;
+          if (legacyStoreName) {
             try {
-              const legacyOwner = storageOwnerUid() ||
+              const fallbackOwner = storageOwnerUid() ||
                 (typeof NovaUserScope !== 'undefined' && NovaUserScope ? String(NovaUserScope.legacyOwnerUid() || '') : '');
-              const oldStore = e.target.transaction.objectStore('kv');
+              const oldStore = e.target.transaction.objectStore(legacyStoreName);
               const copy = oldStore.getAll();
               copy.onsuccess = () => {
                 for (const row of copy.result || []) {
                   if (row && typeof row === 'object') {
-                    store.put({ ...row, ownerUid: legacyOwner });
+                    store.put({
+                      ...row,
+                      ownerUid: row.ownerUid || fallbackOwner,
+                      appOwnerId: legacyOwnerIdForStorage(row.appId),
+                    });
                   }
                 }
               };
-            } catch (_) { /* legacy copy is best-effort; fresh installs have none */ }
+              copy.onerror = () => console.error('[AppSandbox] Failed migrating legacy app storage:', copy.error);
+            } catch (error) {
+              console.error('[AppSandbox] Failed migrating legacy app storage:', error);
+            }
           }
         }
       };
@@ -6972,20 +7260,28 @@ const AppSandbox = (() => {
     return storageDbPromise;
   }
 
-  function storageOwnerKey(owner, appId, key) {
-    return [owner, appId, key];
+  function storageOwnerId(appId) {
+    return window.AppOwnership?.ownerIdForAppId?.(appId) || 'unverified';
+  }
+
+  function legacyOwnerIdForStorage(appId) {
+    return window.AppOwnership?.legacyOwnerIdForAppId?.(appId) || storageOwnerId(appId);
+  }
+
+  function storageOwnerKey(owner, appId, appOwnerId, key) {
+    return [owner, appId, appOwnerId, key];
   }
 
   function storageAppRange(appId) {
     const owner = storageOwnerUid();
-    return IDBKeyRange.bound([owner, appId, ''], [owner, appId, '\uffff'], false, false);
+    return IDBKeyRange.bound([owner, appId, storageOwnerId(appId), ''], [owner, appId, storageOwnerId(appId), '\uffff'], false, false);
   }
 
   async function storageGet(appId, key) {
     const db = await openStorageDB();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORAGE_STORE, 'readonly');
-      const req = tx.objectStore(STORAGE_STORE).get(storageOwnerKey(storageOwnerUid(), appId, key));
+      const req = tx.objectStore(STORAGE_STORE).get(storageOwnerKey(storageOwnerUid(), appId, storageOwnerId(appId), key));
       req.onsuccess = () => resolve(req.result ? req.result.value : null);
       req.onerror = () => reject(req.error);
     });
@@ -6996,7 +7292,7 @@ const AppSandbox = (() => {
   function storageExistingByteSize(db, appId, key) {
     return new Promise((resolve) => {
       const tx = db.transaction(STORAGE_STORE, 'readonly');
-      const req = tx.objectStore(STORAGE_STORE).get(storageOwnerKey(storageOwnerUid(), appId, key));
+      const req = tx.objectStore(STORAGE_STORE).get(storageOwnerKey(storageOwnerUid(), appId, storageOwnerId(appId), key));
       req.onsuccess = () => resolve(req.result ? (req.result.byteSize || 0) : 0);
       req.onerror = () => resolve(0);
     });
@@ -7007,7 +7303,7 @@ const AppSandbox = (() => {
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORAGE_STORE, 'readonly');
       const idx = tx.objectStore(STORAGE_STORE).index('by_owner_app');
-      const req = idx.openCursor(IDBKeyRange.only([owner, appId]));
+      const req = idx.openCursor(IDBKeyRange.only([owner, appId, storageOwnerId(appId)]));
       let total = 0;
       req.onsuccess = (e) => {
         const cursor = e.target.result;
@@ -7036,7 +7332,8 @@ const AppSandbox = (() => {
     // Budgets are per (owner, app): one account filling its quota cannot
     // starve another account's headroom, because the ceiling is charged to
     // the account+app pair, not the machine.
-    const ledgerAppKey = owner ? `${owner}~${appId}` : appId;
+    const appOwnerId = storageOwnerId(appId);
+    const ledgerAppKey = owner ? `${owner}~${appId}~${appOwnerId}` : `${appId}~${appOwnerId}`;
     const quotaBytes = StorageLedger.getBudget(ledgerAppKey, 'storageQuotaBytes');
     if (usage - existing + valueBytes > quotaBytes) {
       const err = new Error('Storage quota exceeded');
@@ -7056,7 +7353,7 @@ const AppSandbox = (() => {
     }
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORAGE_STORE, 'readwrite');
-      tx.objectStore(STORAGE_STORE).put({ ownerUid: owner, appId, key, value, byteSize: valueBytes });
+      tx.objectStore(STORAGE_STORE).put({ ownerUid: owner, appId, appOwnerId, key, value, byteSize: valueBytes });
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
@@ -7106,7 +7403,7 @@ const AppSandbox = (() => {
     const db = await openStorageDB();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORAGE_STORE, 'readwrite');
-      tx.objectStore(STORAGE_STORE).delete(storageOwnerKey(storageOwnerUid(), appId, key));
+      tx.objectStore(STORAGE_STORE).delete(storageOwnerKey(storageOwnerUid(), appId, storageOwnerId(appId), key));
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
@@ -7119,7 +7416,7 @@ const AppSandbox = (() => {
       const tx = db.transaction(STORAGE_STORE, 'readwrite');
       // Clear only THIS owner's rows for the app — another account's data
       // for the same app is not "clear app data"'s to take.
-      tx.objectStore(STORAGE_STORE).index('by_owner_app').openCursor(IDBKeyRange.only([owner, appId])).onsuccess = (e) => {
+      tx.objectStore(STORAGE_STORE).index('by_owner_app').openCursor(IDBKeyRange.only([owner, appId, storageOwnerId(appId)])).onsuccess = (e) => {
         const cursor = e.target.result;
         if (cursor) {
           cursor.delete();
@@ -7128,6 +7425,28 @@ const AppSandbox = (() => {
       };
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async function migrateStorageOwner(appId, fromOwnerId, toOwnerId) {
+    if (!appId || !fromOwnerId || !toOwnerId || fromOwnerId === toOwnerId) return 0;
+    const db = await openStorageDB();
+    const owner = storageOwnerUid();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORAGE_STORE, 'readwrite');
+      const store = tx.objectStore(STORAGE_STORE);
+      const req = store.index('by_owner_app').openCursor(IDBKeyRange.only([owner, appId, fromOwnerId]));
+      let migrated = 0;
+      req.onsuccess = event => {
+        const cursor = event.target.result;
+        if (!cursor) return;
+        store.put({ ...cursor.value, appOwnerId: toOwnerId });
+        migrated++;
+        cursor.continue();
+      };
+      req.onerror = () => reject(req.error || new Error('Failed to migrate app storage owner'));
+      tx.oncomplete = () => resolve(migrated);
+      tx.onerror = () => reject(tx.error || new Error('Failed to migrate app storage owner'));
     });
   }
 
@@ -7155,7 +7474,7 @@ const AppSandbox = (() => {
     const db = await openStorageDB();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORAGE_STORE, 'readonly');
-      const req = tx.objectStore(STORAGE_STORE).index('by_owner_app').openCursor(IDBKeyRange.only([storageOwnerUid(), appId]));
+      const req = tx.objectStore(STORAGE_STORE).index('by_owner_app').openCursor(IDBKeyRange.only([storageOwnerUid(), appId, storageOwnerId(appId)]));
       const keys = [];
       req.onsuccess = (e) => {
         const cursor = e.target.result;
@@ -7185,10 +7504,9 @@ const AppSandbox = (() => {
       const value = await storageGet(app.id, rawKey);
       return respond(webview, 'nova:storage:get', requestId, { success: true, value });
     } catch (e) {
-      // IndexedDB can throw if disabled/unavailable (e.g. private browsing
-      // in some browsers). Treat as "no value" rather than crashing the IPC call.
-      log('debug', 'storageGet failed, returning null', e);
-      return respond(webview, 'nova:storage:get', requestId, { success: true, value: null });
+      log('warn', 'storageGet failed', e);
+      return respondError(webview, 'nova:storage:get', requestId, 'STORAGE_READ_FAILED',
+        `Could not read app storage: ${e?.message || e}`);
     }
   }
 
@@ -8118,6 +8436,9 @@ const AppSandbox = (() => {
     const contentMimes = [];
     if (content && content.text) contentMimes.push('text/plain');
     if (content && content.url) contentMimes.push('text/uri-list', 'text/plain');
+    if (content?.file && typeof content.file.mimeType === 'string') {
+      contentMimes.push(content.file.mimeType.split(';', 1)[0].trim().toLowerCase());
+    }
     if (!contentMimes.length) return false;
     return mimes.some((declared) => declared === '*/*'
       || contentMimes.some((c) => c === declared
@@ -8180,6 +8501,14 @@ const AppSandbox = (() => {
       title: typeof content?.title === 'string' ? content.title.slice(0, 120) : '',
       text: typeof content?.text === 'string' ? content.text.slice(0, 4000) : '',
       url: typeof content?.url === 'string' ? content.url : '',
+      ...(content?.file && typeof content.file.id === 'string'
+        ? { file: {
+            id: content.file.id,
+            name: typeof content.file.name === 'string' ? content.file.name.slice(0, 180) : 'shared-file',
+            mimeType: typeof content.file.mimeType === 'string' ? content.file.mimeType.slice(0, 120) : 'application/octet-stream',
+            size: Number.isSafeInteger(content.file.size) && content.file.size >= 0 ? content.file.size : 0,
+          } }
+        : {}),
       sourceAppId: typeof content?.sourceAppId === 'string' ? content.sourceAppId : null,
       firedAt: new Date().toISOString(),
     };
@@ -8252,6 +8581,80 @@ const AppSandbox = (() => {
     try { localStorage.setItem(ALARMS_STORAGE_KEY, JSON.stringify(state)); } catch (_) { /* best-effort */ }
   }
 
+  function alarmStorageKey(appId) {
+    if (typeof AppOwnership === 'undefined'
+        || typeof AppOwnership.ownerIdForAppId !== 'function'
+        || typeof AppOwnership.ownerToken !== 'function') return appId;
+    const ownerId = AppOwnership.ownerIdForAppId(appId);
+    if (!ownerId) return appId;
+    return `${appId}/${AppOwnership.ownerToken(ownerId)}`;
+  }
+
+  function resolveAlarmStorageKey(appId, state) {
+    const key = alarmStorageKey(appId);
+    if (Object.prototype.hasOwnProperty.call(state.apps, key)) return key;
+    if (key !== appId
+        && Object.prototype.hasOwnProperty.call(state.apps, appId)
+        && AppOwnership.legacyOwnerIdForAppId(appId) === AppOwnership.ownerIdForAppId(appId)) {
+      return appId;
+    }
+    return key;
+  }
+
+  function alarmTimerKey(storageKey, name) {
+    return `${storageKey}:${name}`;
+  }
+
+  function pauseAppAlarms(appId) {
+    if (typeof appId !== 'string' || !appId) throw new TypeError('A valid appId is required');
+    const keys = new Set([alarmStorageKey(appId), appId]);
+    for (const [key, timerId] of alarmsTimers) {
+      if (![...keys].some(storageKey => key.startsWith(`${storageKey}:`))) continue;
+      clearTimeout(timerId);
+      alarmsTimers.delete(key);
+    }
+  }
+
+  function clearAppAlarms(appId) {
+    if (typeof appId !== 'string' || !appId) throw new TypeError('A valid appId is required');
+    const state = loadAlarmState();
+    const storageKey = resolveAlarmStorageKey(appId, state);
+    const storageKeys = new Set([storageKey]);
+    if (storageKey !== appId
+        && AppOwnership.legacyOwnerIdForAppId(appId) === AppOwnership.ownerIdForAppId(appId)) {
+      storageKeys.add(appId);
+    }
+    let removed = false;
+    for (const key of storageKeys) {
+      if (!Object.prototype.hasOwnProperty.call(state.apps, key)) continue;
+      delete state.apps[key];
+      removed = true;
+    }
+    pauseAppAlarms(appId);
+
+    const sys = sysState();
+    if (sys && typeof sys.setAlarms === 'function') {
+      if (sys.setAlarms(state) === false) throw new Error('Registry refused to clear app alarms');
+    } else {
+      if (typeof localStorage === 'undefined' || typeof localStorage.setItem !== 'function') {
+        throw new Error('Alarm storage is unavailable');
+      }
+      localStorage.setItem(ALARMS_STORAGE_KEY, JSON.stringify(state));
+    }
+    return removed;
+  }
+
+  function resumeAppAlarms(appId) {
+    if (typeof appId !== 'string' || !appId) throw new TypeError('A valid appId is required');
+    const state = loadAlarmState();
+    const storageKey = resolveAlarmStorageKey(appId, state);
+    const record = state.apps[storageKey];
+    if (!record?.alarms || typeof record.alarms !== 'object') return;
+    for (const [name, alarm] of Object.entries(record.alarms)) {
+      if (alarm && typeof alarm.nextFire === 'number') scheduleAlarmTimer(appId, name, alarm, storageKey);
+    }
+  }
+
   function validAlarmName(name) {
     return typeof name === 'string' && name.length >= 1 && name.length <= ALARMS_MAX_NAME_LEN && /^[\w.:\-]+$/.test(name);
   }
@@ -8279,18 +8682,19 @@ const AppSandbox = (() => {
     return grantedFor(unit ? { ...app, unit: unit.name } : app, permission);
   }
 
-  function scheduleAlarmTimer(appId, name, alarm) {
-    const key = `${appId}:${name}`;
+  function scheduleAlarmTimer(appId, name, alarm, storageKey = resolveAlarmStorageKey(appId, loadAlarmState())) {
+    const key = alarmTimerKey(storageKey, name);
     const existing = alarmsTimers.get(key);
     if (existing) clearTimeout(existing);
     const delay = Math.max(0, Math.min(alarm.nextFire - Date.now(), 2 ** 31 - 1));
-    const timerId = setTimeout(() => fireAlarm(appId, name), delay);
+    const timerId = setTimeout(() => fireAlarm(appId, name, storageKey), delay);
     if (typeof timerId === 'object' && timerId !== null && typeof timerId.unref === 'function') timerId.unref();
     alarmsTimers.set(key, timerId);
   }
 
   function stopAlarmTimer(appId, name) {
-    const key = `${appId}:${name}`;
+    const storageKey = resolveAlarmStorageKey(appId, loadAlarmState());
+    const key = alarmTimerKey(storageKey, name);
     const timerId = alarmsTimers.get(key);
     if (timerId) { clearTimeout(timerId); alarmsTimers.delete(key); }
   }
@@ -8302,10 +8706,11 @@ const AppSandbox = (() => {
     } catch (_) { return false; }
   }
 
-  function fireAlarm(appId, name) {
-    alarmsTimers.delete(`${appId}:${name}`);
+  function fireAlarm(appId, name, storageKey) {
+    alarmsTimers.delete(alarmTimerKey(storageKey, name));
     const state = loadAlarmState();
-    const record = state.apps[appId];
+    if (resolveAlarmStorageKey(appId, state) !== storageKey) return;
+    const record = state.apps[storageKey];
     const alarm = record && record.alarms ? record.alarms[name] : null;
     if (!alarm) return; // cleared while the timer was pending
 
@@ -8333,7 +8738,7 @@ const AppSandbox = (() => {
       while (next <= now) next += periodMs;
       alarm.nextFire = next;
       saveAlarmState(state);
-      scheduleAlarmTimer(appId, name, alarm);
+      scheduleAlarmTimer(appId, name, alarm, storageKey);
       return;
     }
 
@@ -8352,14 +8757,16 @@ const AppSandbox = (() => {
     const state = loadAlarmState();
     const now = Date.now();
     let dirty = false;
-    for (const [appId, record] of Object.entries(state.apps)) {
+    for (const [storageKey, record] of Object.entries(state.apps)) {
+      const appId = storageKey.split('/', 1)[0];
+      if (resolveAlarmStorageKey(appId, state) !== storageKey) continue;
       if (!record || typeof record !== 'object' || !record.alarms) continue;
       for (const [name, alarm] of Object.entries(record.alarms)) {
         if (!alarm || typeof alarm.nextFire !== 'number') { delete record.alarms[name]; dirty = true; continue; }
         if (alarm.periodMinutes) {
           const periodMs = Math.max(ALARMS_MIN_PERIOD_MINUTES, alarm.periodMinutes) * 60_000;
           while (alarm.nextFire <= now) { alarm.nextFire += periodMs; dirty = true; }
-          scheduleAlarmTimer(appId, name, alarm);
+          scheduleAlarmTimer(appId, name, alarm, storageKey);
         } else if (alarm.nextFire <= now) {
           // Missed one-shot from before shutdown — treat as undelivered.
           if (!Array.isArray(record.queue)) record.queue = [];
@@ -8368,7 +8775,7 @@ const AppSandbox = (() => {
           delete record.alarms[name];
           dirty = true;
         } else {
-          scheduleAlarmTimer(appId, name, alarm);
+          scheduleAlarmTimer(appId, name, alarm, storageKey);
         }
       }
     }
@@ -8409,7 +8816,8 @@ const AppSandbox = (() => {
       alarm = { periodMinutes: Math.floor(period), nextFire: Date.now() + Math.floor(period) * 60_000 };
     }
     const state = loadAlarmState();
-    const record = state.apps[app.id] || (state.apps[app.id] = { alarms: {}, queue: [] });
+    const storageKey = resolveAlarmStorageKey(app.id, state);
+    const record = state.apps[storageKey] || (state.apps[storageKey] = { alarms: {}, queue: [] });
     if (!record.alarms || typeof record.alarms !== 'object') record.alarms = {};
     const replacing = Object.prototype.hasOwnProperty.call(record.alarms, name);
     if (!replacing && Object.keys(record.alarms).length >= ALARMS_MAX_PER_APP) {
@@ -8417,7 +8825,7 @@ const AppSandbox = (() => {
     }
     record.alarms[name] = alarm;
     saveAlarmState(state);
-    scheduleAlarmTimer(app.id, name, alarm);
+    scheduleAlarmTimer(app.id, name, alarm, storageKey);
     return respond(webview, 'nova:alarms:create', requestId, {
       success: true,
       replaced: replacing,
@@ -8434,7 +8842,7 @@ const AppSandbox = (() => {
       return respondError(webview, 'nova:alarms:clear', requestId, 'INVALID_ARGS', 'a valid alarm name is required');
     }
     const state = loadAlarmState();
-    const record = state.apps[app.id];
+    const record = state.apps[resolveAlarmStorageKey(app.id, state)];
     const had = !!(record && record.alarms && Object.prototype.hasOwnProperty.call(record.alarms, name));
     if (had) { delete record.alarms[name]; saveAlarmState(state); }
     stopAlarmTimer(app.id, name);
@@ -8491,7 +8899,7 @@ const AppSandbox = (() => {
       return respondError(webview, 'nova:alarms:getAll', requestId, 'PERMISSION_DENIED', 'system:schedule permission required');
     }
     const state = loadAlarmState();
-    const record = state.apps[app.id];
+    const record = state.apps[resolveAlarmStorageKey(app.id, state)];
     const alarms = [];
     if (record && record.alarms) {
       for (const [name, alarm] of Object.entries(record.alarms)) {
@@ -8890,6 +9298,19 @@ const AppSandbox = (() => {
     if (typeof pushReconnectTimer === 'object' && pushReconnectTimer !== null && typeof pushReconnectTimer.unref === 'function') pushReconnectTimer.unref();
   }
 
+  async function acknowledgePushDelivery(deliveryId) {
+    try {
+      const response = await fetch('/api/push/ack', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceId: pushDeviceId(), deliveryId }),
+      });
+      if (!response.ok) log('warn', `Push acknowledgement failed (${response.status})`);
+    } catch (error) {
+      log('warn', 'Push acknowledgement failed', { error: error?.message });
+    }
+  }
+
   async function pushStreamLoop() {
     // Hold the controller this loop owns so a replaced/aborted connection
     // never clobbers a newer one's state on its way out.
@@ -8931,7 +9352,12 @@ const AppSandbox = (() => {
               if (!line.startsWith('data: ')) continue;
               try {
                 const evt = JSON.parse(line.slice(6));
-                if (evt && evt.appId) deliverPushMessage(evt.appId, evt);
+                if (evt && evt.appId) {
+                  const outcome = deliverPushMessage(evt.appId, evt);
+                  if (typeof evt.deliveryId === 'string' && outcome.how !== 'error') {
+                    acknowledgePushDelivery(evt.deliveryId);
+                  }
+                }
               } catch (_) { /* malformed frame — skip */ }
             }
           }
@@ -9114,9 +9540,11 @@ const AppSandbox = (() => {
     const appOptional = app.optionalPermissions || [];
     const granted = mgr ? appPerms.filter(p => grantedFor(app, p)) : appPerms;
     const optionalGranted = mgr ? appOptional.filter(p => grantedFor(app, p)) : appOptional;
+    let readySandbox = null;
     for (const sandbox of activeSandboxes.values()) {
       if (sandbox.webview === webview) {
         sandbox.ready = true;
+        readySandbox = sandbox;
         break;
       }
     }
@@ -9147,6 +9575,13 @@ const AppSandbox = (() => {
     // hands back to app code, so a single respond() call covers both
     // shapes — no separate legacy send needed.
     respond(webview, 'nova:ready', requestId, payload);
+    if (readySandbox?.pendingBackgroundWakes?.length) {
+      const queuedWakes = readySandbox.pendingBackgroundWakes.splice(0);
+      for (const wake of queuedWakes) {
+        respond(webview, 'nova:background:wake', generateRequestId(), wake.payload);
+        window.AppScheduler?._markWakeDelivered?.(readySandbox.sandboxId);
+      }
+    }
 
     // One-shot alarms that fired while the app was fully closed are
     // delivered right after the ready handshake — the app is up, its
@@ -11377,7 +11812,8 @@ const AppSandbox = (() => {
     // } record). set()/remove()/import() enforce the per-hive rules
     // host-side: apps write only their own HKNA/<app.id>/ subtree, HKNS
     // writes need a system app, HKNU needs registry.system, HKND needs
-    // Developer Mode, and HKNS/security needs registry.system everywhere.
+    // Developer Mode, and most HKNS/security paths need registry.system.
+    // Permission and per-app policy paths remain blocked through the bridge.
     // watch() is sugar over nova:events:subscribe('nova:reg:changed') with
     // a guest-side prefix filter, so it holds the same grants subscribing
     // to that event needs (registry.read) — watching is reading. The off()
@@ -13755,6 +14191,38 @@ const AppSandbox = (() => {
     }
   }
 
+  async function uninstallThroughAppManagement(appId) {
+    const packageStore = window.NovaAppPackageStore;
+    if (typeof packageStore?.loadRegistry !== 'function'
+        || typeof packageStore?.getLibraries !== 'function') {
+      throw new Error('App Manager package store is unavailable');
+    }
+    const appManager = (await packageStore.loadRegistry())
+      .find(record => record?.id === 'com.nbosp.appmanager');
+    if (!appManager) throw new Error('Installed App Manager package is unavailable');
+
+    const stored = await packageStore.getLibraries(appManager);
+    const systemLibraryCatalog = stored
+      .filter(record => record.package?.manifest?.id?.startsWith('os.'))
+      .map(record => ({
+        id: record.package.manifest.id,
+        file: `js/libraries/${record.package.manifest.id}.novalib`,
+        package: record.package,
+        raw: record.raw,
+      }));
+    const libraries = await buildUnrestrictedLibraryApi(appManager, { systemLibraryCatalog });
+    if (!libraries) throw new Error('App Manager uninstall library is unavailable');
+    try {
+      const management = await libraries.import('os.app-management');
+      if (typeof management?.uninstallApp !== 'function') {
+        throw new Error('App Manager uninstall function is unavailable');
+      }
+      return await management.uninstallApp(appId);
+    } finally {
+      libraries.dispose();
+    }
+  }
+
   function injectCapabilityShim(html, app, launchOptions = {}, libraryBootstrap = '') {
     if (typeof html !== 'string') return html;
     html = deferPackagedScripts(html);
@@ -14354,6 +14822,7 @@ const AppSandbox = (() => {
   // separate renderer process — true process isolation. It cannot access
   // main page JS, DOM, or memory regardless of app content.
   function createSandbox(app, container, state, launchOptions = {}, forceSandbox = false) {
+    if (app?.id) resumeAppAlarms(app.id);
     const webview = document.createElement('webview');
     const vpnNavigationGuard = (event) => {
       if (!isVpnBoundaryRequired(app)) return;
@@ -14381,11 +14850,7 @@ const AppSandbox = (() => {
     const sandboxId = generateSandboxId(app.id);
     const nestedWebviewOptedIn = isNestedWebviewOptedIn(app);
 
-    // Isolated storage partition, keyed by app.id ONLY (not sandboxId).
-    // The 'persist:' prefix makes a given partition NAME durable across
-    // that partition's own lifetime — it does nothing to unify two
-    // different partition names. Keying by app.id alone means every
-    // launch of the same app resolves to the same on-disk partition.
+    // Keep a stable partition for this app owner across launches.
     //
     // Multi-user: cookies and site storage are per-account — the name
     // gains the active owner (persist:u<uid>_app_<appId>), resolved from
@@ -14399,14 +14864,14 @@ const AppSandbox = (() => {
         partitionId = `guest_app_${app.id}`;
         webview.setAttribute('partition', partitionId);
       } else if (owner) {
-        partitionId = `u${owner}_app_${app.id}`;
+        partitionId = `u${owner}_${app.partitionId || `app_${app.id}`}`;
         webview.setAttribute('partition', `persist:${partitionId}`);
       } else {
-        partitionId = `app_${app.id}`;
+        partitionId = app.partitionId || `app_${app.id}`;
         webview.setAttribute('partition', `persist:${partitionId}`);
       }
     } else {
-      partitionId = `app_${app.id}`;
+      partitionId = app.partitionId || `app_${app.id}`;
       webview.setAttribute('partition', `persist:${partitionId}`);
     }
 
@@ -14592,6 +15057,7 @@ const AppSandbox = (() => {
       : null;
 
     const sandboxRecord = {
+      sandboxId,
       appId: app.id,
       unit: app.unit || null,
       manifest: manifestForApp(app),
@@ -15202,7 +15668,7 @@ const AppSandbox = (() => {
     // on the shared origin") implies should NOT persist for these apps.
     //
     // nova:storage:* is unaffected by this — it's a completely separate,
-    // host-shell-side IndexedDB, isolated by [appId, key], not by this
+    // host-shell-side IndexedDB, isolated by account, app id and signer, not by this
     // partition. Wiping the partition here never touches it.
     //
     // Only wipe for apps that weren't granted allow-same-origin at
@@ -15250,6 +15716,12 @@ const AppSandbox = (() => {
   function dispatchBackgroundWake(sandboxId, payload) {
     const sandbox = activeSandboxes.get(sandboxId);
     if (!sandbox || !sandbox.webview) return false;
+    if (!sandbox.ready) {
+      if (!Array.isArray(sandbox.pendingBackgroundWakes)) sandbox.pendingBackgroundWakes = [];
+      if (sandbox.pendingBackgroundWakes.length) return 'queued';
+      sandbox.pendingBackgroundWakes.push({ payload: payload || {} });
+      return 'queued';
+    }
     respond(sandbox.webview, 'nova:background:wake', generateRequestId(), payload || {});
     return true;
   }
@@ -15385,6 +15857,7 @@ const AppSandbox = (() => {
   // harmless).
   async function clearAppPartitionsByName(appId, partitionNames) {
     if (!appId) throw new Error('appId is required to clear app storage');
+    if (!partitionNames.length) return;
 
     // ClearData only works after a real same-origin navigation in the target
     // partition. Failure to register/navigate/clear is an error, never a
@@ -15452,21 +15925,21 @@ const AppSandbox = (() => {
    *  the active owner's scoped variants (guest partitions are volatile and
    *  need no clearing). */
   function appPartitionNames(appId) {
-    const names = [
-      `app_${appId}`,
-      `app_${appId}_webcontent`,
-    ];
+    const app = typeof AppRegistry !== 'undefined'
+      ? AppRegistry.getApp?.(appId) || AppRegistry.getOwnerBinding?.(appId)
+      : null;
+    const base = app?.partitionId || `app_${appId}`;
     if (typeof NovaUserScope !== 'undefined' && NovaUserScope?.enabled?.()) {
       const owner = String(NovaUserScope.ownerUid() || '');
-      if (owner) {
-        names.push(`u${owner}_app_${appId}`, `u${owner}_app_${appId}_webcontent`);
-      }
+      if (owner === 'guest') return [];
+      const prefix = owner ? `u${owner}_` : '';
+      return [`${prefix}${base}`, `${prefix}${base}_webcontent`];
     }
-    return names;
+    return [base, `${base}_webcontent`];
   }
 
   async function clearAppExecutionPartition(appId) {
-    return clearAppPartitionsByName(appId, appPartitionNames(appId).slice(0, 2));
+    return clearAppPartitionsByName(appId, appPartitionNames(appId));
   }
 
   async function clearAppPartition(appId) {
@@ -15491,16 +15964,21 @@ const AppSandbox = (() => {
     getSandbox,
     getAllSandboxes,
     getBadge,
+    uninstallThroughAppManagement,
     clearAppPartition,
     clearAppPartitions,
+    clearAppAlarms,
+    pauseAppAlarms,
+    resumeAppAlarms,
     // storageClear/clearAllStorage clear nova:storage (a separate,
-    // host-shell-side IndexedDB keyed by [appId, key] — see storageClear
+    // host-shell-side IndexedDB keyed by account, app id and signer — see storageClear
     // above) which clearAppPartition(s) never touches, since that only
     // wipes the webview's own persist:app_<appId> partition. Uninstall
     // and factory-reset callers need both: clearAppPartition(appId) for
     // the app and nested-site webview partitions, storageClear(appId) or clearAllStorage()
     // for this store.
     storageClear,
+    migrateOwnerData: migrateStorageOwner,
     clearAllStorage,
     // Storage ledger — per-app budgets, accounting, and shared-access audit
     // (the "logical UID" layer). Settings (trusted host tier) reads the
@@ -15547,6 +16025,7 @@ const AppSandbox = (() => {
       fsWatchers,
       fsWatchConfig,
       stopFsWatchersForApp,
+      clearAppAlarms,
       deliverShareTarget,
       normalizedShareTargetMimes,
       shareTargetMatches,
@@ -15561,6 +16040,7 @@ const AppSandbox = (() => {
       partitionCleanupRequired,
       parsePositiveInt,
       validateStorageKey,
+      handleStorageGet,
       handleAPICall,
       dispatchIsolatedProcessRequest,
       respond,
@@ -15581,33 +16061,42 @@ const AppSandbox = (() => {
       loadAppContent,
       stableServeAppId,
       RELAXED_CSP_META,
-      // Test-only helpers for resetting module state between tests.
-      _resetState() {
-        activeSandboxes.clear();
-        for (const pending of pendingAppIpcCalls.values()) {
-          clearTimeout(pending.timer);
-          pending.resolve({ error: 'App IPC state was reset' });
-        }
-        pendingAppIpcCalls.clear();
-        appIpcRateLimits.clear();
-        partitionCleanupPromises.clear();
-        partitionCleanupRequired.clear();
-        rootExecutionApps.clear();
-        rootAuditSubscribers.clear();
-        rootRevocationReloadScheduled = false;
-        rootAuditEntries = null;
-        if (rootAuditPersistTimer) rootAuditClearTimeout(rootAuditPersistTimer);
-        rootAuditPersistTimer = null;
-        eventSubscriptions.clear();
-        openDialogs.clear();
-        shareDialogs.clear();
-        notifRateLimitLog.clear();
-        crossAppLaunchRateLimits.clear();
-        appearanceSetRateLimits.clear();
-        storageDbPromise = null;
-        _isolatedTransportScriptCache = null;
-        StorageLedger.resetAll();
-      },
+      ...(window.__NOVA_TEST_MODE__ === true ? {
+        _resetState() {
+          for (const restore of rootAuditRestorers.splice(0).reverse()) {
+            try { restore(); } catch (error) {
+              console.error('[RootAccess] Could not restore test audit instrumentation:', error);
+            }
+          }
+          activeSandboxes.clear();
+          webSocketSendTimesByApp.clear();
+          for (const pending of pendingAppIpcCalls.values()) {
+            clearTimeout(pending.timer);
+            pending.resolve({ error: 'App IPC state was reset' });
+          }
+          pendingAppIpcCalls.clear();
+          appIpcRateLimits.clear();
+          partitionCleanupPromises.clear();
+          partitionCleanupRequired.clear();
+          rootExecutionApps.clear();
+          rootAuditSubscribers.clear();
+          rootRevocationReloadScheduled = false;
+          rootAuditEntries = null;
+          if (rootAuditPersistTimer) rootAuditClearTimeout(rootAuditPersistTimer);
+          rootAuditPersistTimer = null;
+          eventSubscriptions.clear();
+          openDialogs.clear();
+          shareDialogs.clear();
+          shareRateLimits.clear();
+          notifRateLimitLog.clear();
+          crossAppLaunchRateLimits.clear();
+          appearanceSetRateLimits.clear();
+          storageDbPromise = null;
+          _isolatedTransportScriptCache = null;
+          StorageLedger.resetAll();
+        },
+        installRootApiAudit,
+      } : {}),
       _activeSandboxes: activeSandboxes,
       _eventSubscriptions: eventSubscriptions,
       _openDialogs: openDialogs,
