@@ -725,12 +725,11 @@ const AppPermissionManager = (() => {
   /**
    * isGranted for code running as one unit of an NXF app. The unit has to
    * list the permission in its own `can`, and the app has to hold the grant
-   * as well, so a unit never gets more than the user gave the app. Without a
-   * unit name this is plain isGranted, which is what every existing caller
-   * gets. A unit name that can't be resolved is denied.
+   * as well, so a unit never gets more than the user gave the app. A missing
+   * or unresolved unit identity is denied.
    */
   function isGrantedForUnit(permission, appId, unitName) {
-    if (!unitName) return isGranted(permission, appId);
+    if (typeof unitName !== 'string' || !unitName) return false;
     const nxf = typeof NXF !== 'undefined' ? NXF : null;
     const record = typeof AppRegistry !== 'undefined' ? AppRegistry.getApp?.(appId) : null;
     if (!nxf || !record) return false;

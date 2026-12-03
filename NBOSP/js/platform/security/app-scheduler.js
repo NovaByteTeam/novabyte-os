@@ -64,6 +64,7 @@ const AppScheduler = (() => {
   // scaffolding div the scheduler created for an owned launch, kept here
   // directly rather than re-derived later — see endWake() for why.
   const pendingWakes = new Map();
+  const launchingApps = new Map();
 
   let intervalId = null;
   let running = false;
@@ -112,6 +113,27 @@ const AppScheduler = (() => {
     }
   }
 
+  function backgroundUnitFor(app) {
+    const manifest = app?.manifest && typeof app.manifest === 'object' ? app.manifest : app;
+    if (!manifest || manifest.nxf !== 1 || !Array.isArray(manifest.units)) return null;
+    if (typeof NXF === 'undefined' || typeof NXF.unitsOf !== 'function') return null;
+    return NXF.unitsOf(manifest).find(unit => unit.run === 'background') || null;
+  }
+
+  function hasNxfDeclaration(app) {
+    const manifest = app?.manifest && typeof app.manifest === 'object' ? app.manifest : app;
+    return !!manifest && Object.prototype.hasOwnProperty.call(manifest, 'nxf');
+  }
+
+  function canSchedule(app) {
+    const unit = backgroundUnitFor(app);
+    if (hasNxfDeclaration(app)) {
+      return !!unit && typeof AppPermissionManager.isGrantedForUnit === 'function'
+        && AppPermissionManager.isGrantedForUnit('system:background', app.id, unit.name) === true;
+    }
+    return AppPermissionManager.isGranted('system:background', app.id);
+  }
+
   // Warn once per missing-dependency situation instead of once per app,
   // per cycle, forever. If AppPermissionManager isn't loaded, every app
   // will keep failing this same check every 15 minutes — one warning on
@@ -149,7 +171,7 @@ const AppScheduler = (() => {
     return Object.values(OS.apps).filter((app) => {
       if (!app || !app.id) return false;
       if (disabled.includes(app.id)) return false;
-      return AppPermissionManager.isGranted('system:background', app.id);
+      return canSchedule(app);
     });
   }
 
@@ -161,10 +183,11 @@ const AppScheduler = (() => {
    * @param {string} appId
    * @returns {object|null} sandbox info from AppSandbox.getAllSandboxes()
    */
-  function findLiveBackgroundSandbox(appId) {
+  function findLiveBackgroundSandbox(appId, unitName) {
     if (typeof AppSandbox === 'undefined') return null;
     return (
-      AppSandbox.getAllSandboxes().find((s) => s.appId === appId && s.backgrounded) ?? null
+      AppSandbox.getAllSandboxes().find((s) => s.appId === appId && s.backgrounded
+        && (!unitName || s.unit === unitName)) ?? null
     );
   }
 
@@ -174,56 +197,86 @@ const AppScheduler = (() => {
    * @param {object} app
    */
   function wake(app) {
-    if (typeof AppSandbox === 'undefined') return;
+    if (typeof AppSandbox === 'undefined') return false;
+    if (launchingApps.has(app.id)) return true;
 
-    const existing = findLiveBackgroundSandbox(app.id);
-    let sandboxId;
-    let ownedByScheduler;
-    let wrapperEl = null;
-
+    const backgroundUnit = backgroundUnitFor(app);
+    const unitName = backgroundUnit?.name || null;
+    const existing = findLiveBackgroundSandbox(app.id, unitName);
     if (existing) {
       // Already alive for Tier 2 reasons — just piggyback the wake push,
       // don't touch its lifecycle. Tier 1 didn't create it and doesn't
       // get to destroy it.
-      sandboxId = existing.sandboxId;
-      ownedByScheduler = false;
-    } else {
-      const host = document.getElementById('background-app-host');
-      if (!host) {
-        log('warn', `AppScheduler: no #background-app-host, skipping wake for ${app.id}`);
-        return;
-      }
-
-      // A fresh headless launch: no window state, into the same hidden
-      // host Tier 2 uses. loadAppContent inside launch() is async and
-      // fire-and-forget — the wake push below can race ahead of the
-      // app's own page load finishing, same as it would for a real user
-      // opening the app quickly and the OS sending an early IPC call.
-      // That's an acceptable, pre-existing characteristic of this IPC
-      // model, not something Tier 1 introduces.
-      wrapperEl = document.createElement('div');
-      wrapperEl.style.cssText =
-        'position:absolute;width:1px;height:1px;overflow:hidden;pointer-events:none;';
-      host.appendChild(wrapperEl);
-
-      let result;
-      try {
-        result = AppSandbox.launch(app, wrapperEl, null, {});
-      } catch (err) {
-        log('warn', `AppScheduler: launch threw for ${app.id}`, { error: err?.message });
-        wrapperEl.remove();
-        return;
-      }
-
-      if (!result || !result.success) {
-        log('warn', `AppScheduler: launch failed for ${app.id}, skipping wake`);
-        wrapperEl.remove();
-        return;
-      }
-      sandboxId = result.sandboxId;
-      ownedByScheduler = true;
+      return dispatchWake(app, existing.sandboxId, false, null);
     }
 
+    const host = document.getElementById('background-app-host');
+    if (!host) {
+      log('warn', `AppScheduler: no #background-app-host, skipping wake for ${app.id}`);
+      return false;
+    }
+
+    // A fresh headless launch: no window state, into the same hidden host
+    // Tier 2 uses.
+    const wrapperEl = document.createElement('div');
+    wrapperEl.style.cssText =
+      'position:absolute;width:1px;height:1px;overflow:hidden;pointer-events:none;';
+    host.appendChild(wrapperEl);
+
+    let result;
+    try {
+      result = AppSandbox.launch(app, wrapperEl, null, backgroundUnit
+        ? { unitName: backgroundUnit.name }
+        : {});
+    } catch (err) {
+      log('warn', `AppScheduler: launch threw for ${app.id}`, { error: err?.message });
+      wrapperEl.remove();
+      return false;
+    }
+
+    if (result && typeof result.then === 'function') {
+      launchingApps.set(app.id, wrapperEl);
+      Promise.resolve(result)
+        .then(launchResult => {
+          if (launchingApps.get(app.id) !== wrapperEl) {
+            if (launchResult?.success && launchResult.sandboxId) {
+              try { AppSandbox.destroy(launchResult.sandboxId); } catch (err) {
+                log('warn', `AppScheduler: could not destroy cancelled launch for ${app.id}`, {
+                  error: err?.message,
+                });
+              }
+            }
+            wrapperEl.remove();
+            return;
+          }
+          if (!launchResult || !launchResult.success || !launchResult.sandboxId) {
+            log('warn', `AppScheduler: launch failed for ${app.id}, skipping wake`);
+            wrapperEl.remove();
+            return;
+          }
+          dispatchWake(app, launchResult.sandboxId, true, wrapperEl);
+        })
+        .catch(err => {
+          if (launchingApps.get(app.id) === wrapperEl) {
+            log('warn', `AppScheduler: launch rejected for ${app.id}`, { error: err?.message });
+            wrapperEl.remove();
+          }
+        })
+        .finally(() => {
+          if (launchingApps.get(app.id) === wrapperEl) launchingApps.delete(app.id);
+        });
+      return true;
+    }
+
+    if (!result || !result.success || !result.sandboxId) {
+      log('warn', `AppScheduler: launch failed for ${app.id}, skipping wake`);
+      wrapperEl.remove();
+      return false;
+    }
+    return dispatchWake(app, result.sandboxId, true, wrapperEl);
+  }
+
+  function dispatchWake(app, sandboxId, ownedByScheduler, wrapperEl) {
     if (pendingWakes.has(sandboxId)) {
       // Already mid-wake (e.g. two intervals overlapped for a slow app) —
       // don't double-dispatch or double-schedule teardown. If this wake
@@ -231,7 +284,7 @@ const AppScheduler = (() => {
       // up here rather than leaked, since nothing else holds a reference
       // to it.
       if (ownedByScheduler) tearDownOwnedSandbox(sandboxId, wrapperEl);
-      return;
+      return true;
     }
 
     let dispatched;
@@ -254,19 +307,20 @@ const AppScheduler = (() => {
         error: err?.message,
       });
       if (ownedByScheduler) tearDownOwnedSandbox(sandboxId, wrapperEl);
-      return;
+      return false;
     }
 
     if (!dispatched) {
       log('warn', `AppScheduler: dispatch failed for ${app.id} (sandbox ${sandboxId})`);
       if (ownedByScheduler) tearDownOwnedSandbox(sandboxId, wrapperEl);
-      return;
+      return false;
     }
 
     const timeoutId = setTimeout(() => endWake(sandboxId), WAKE_DEADLINE_MS);
     pendingWakes.set(sandboxId, { timeoutId, appId: app.id, ownedByScheduler, wrapperEl });
 
     log('info', `AppScheduler: woke ${app.id}`, { sandboxId, ownedByScheduler });
+    return true;
   }
 
   /**
@@ -335,9 +389,9 @@ const AppScheduler = (() => {
    *
    * Mirrors getEligibleApps()'s three-part eligibility (installed, not
    * disabled, holds system:background) for the one app. Returns whether a
-   * wake was actually dispatched — a false return is honest: the caller
-   * (push delivery) still has the message queued for next launch either
-   * way, and the OS-attributed notification path does not depend on it.
+   * wake was accepted. An asynchronous sandbox launch dispatches the wake
+   * after launch resolves; a false return means the wake could not start.
+   * Push delivery keeps its message queued either way.
    * @param {string} appId
    * @returns {boolean}
    */
@@ -345,7 +399,7 @@ const AppScheduler = (() => {
     if (typeof appId !== 'string' || !appId) return false;
     if (typeof OS === 'undefined' || !OS.apps || !OS.apps[appId]) return false;
     if (typeof AppPermissionManager === 'undefined' || !AppPermissionManager.isGranted) return false;
-    if (!AppPermissionManager.isGranted('system:background', appId)) return false;
+    if (!canSchedule(OS.apps[appId])) return false;
     let disabled = [];
     try {
       disabled = (typeof RegistryPrefs !== 'undefined' && RegistryPrefs.disabledApps) ? RegistryPrefs.disabledApps() : [];
@@ -354,8 +408,7 @@ const AppScheduler = (() => {
     }
     if (disabled.includes(appId)) return false;
     try {
-      wake(OS.apps[appId]);
-      return true;
+      return wake(OS.apps[appId]);
     } catch (err) {
       log('warn', `AppScheduler: requestWake threw for ${appId}`, { error: err?.message });
       return false;
@@ -387,6 +440,8 @@ const AppScheduler = (() => {
     for (const sandboxId of [...pendingWakes.keys()]) {
       endWake(sandboxId);
     }
+    for (const wrapperEl of launchingApps.values()) wrapperEl.remove();
+    launchingApps.clear();
     log('info', 'AppScheduler stopped');
   }
 

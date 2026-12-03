@@ -546,8 +546,8 @@ const AppRegistry = (() => {
     return systemServices.delete(serviceId);
   }
 
-  function unregisterApp(appId) {
-    const app = installedApps.get(appId);
+  function unregisterApp(appId, appFallback = null) {
+    const app = installedApps.get(appId) || appFallback;
     if (!app) return false;
     if (app.permissions?.includes('system:root') && typeof AppSandbox !== 'undefined') {
       AppSandbox.reloadAfterRootRevocation?.(`Root app ${appId} was uninstalled`);
@@ -607,9 +607,14 @@ const AppRegistry = (() => {
   }
 
   async function uninstallApp(appId, options = {}) {
-    const app = installedApps.get(appId);
+    const packageStore = window.NovaAppPackageStore;
+    const registeredApp = installedApps.get(appId);
+    const storedApp = packageStore?.loadRegistry?.()
+      ?.find(record => record?.id === appId);
+    const app = registeredApp || storedApp;
     if (!app) return false;
-    if (app.system === true && options.force !== true) {
+    if ((registeredApp?.system === true || storedApp?.system === true) &&
+        options.force !== true) {
       throw new Error(`System app ${appId} cannot be uninstalled`);
     }
     if (typeof AppPackage === 'undefined' ||
@@ -617,13 +622,18 @@ const AppRegistry = (() => {
       throw new Error('Cannot safely uninstall an app while instance shutdown is unavailable');
     }
     await AppPackage.closeRunningAppInstances(appId);
-    if (typeof window.NovaAppPackageStore?.removeApp === 'function') {
-      const removed = await window.NovaAppPackageStore.removeApp(app, {
+    if (typeof packageStore?.removeApp === 'function') {
+      const packageMetadata = storedApp
+        ? { ...storedApp, system: storedApp.system === true || registeredApp?.system === true }
+        : app;
+      const removed = await packageStore.removeApp(packageMetadata, {
         force: options.force === true,
       });
       if (!removed) throw new Error(`Package storage refused to remove ${appId}`);
+    } else if (!registeredApp) {
+      throw new Error(`Package storage is unavailable for ${appId}`);
     }
-    return unregisterApp(appId);
+    return unregisterApp(appId, app);
   }
 
   // ── Launch ─────────────────────────────────────────────────────────────────

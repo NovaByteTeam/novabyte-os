@@ -1372,7 +1372,9 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     };
     installSystemWebview();
     vi.stubGlobal('document', { createElement: vi.fn(() => child) });
-    vi.stubGlobal('AppPermissionManager', { isGranted: vi.fn(() => true) });
+    vi.stubGlobal('AppPermissionManager', {
+      isGranted: vi.fn(permission => permission !== 'vpn:provider'),
+    });
 
     try {
       await AppSandbox._internal.handleAPICall(
@@ -1489,7 +1491,9 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     };
     installSystemWebview();
     vi.stubGlobal('document', { createElement: vi.fn(() => child) });
-    vi.stubGlobal('AppPermissionManager', { isGranted: vi.fn(() => true) });
+    vi.stubGlobal('AppPermissionManager', {
+      isGranted: vi.fn(permission => permission !== 'vpn:provider'),
+    });
 
     try {
       await AppSandbox._internal.handleAPICall(
@@ -1802,6 +1806,67 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     expect(responses[0].result.data).toBe('before');
     expect(responses[1].result.success).toBe(true);
     expect(writeFile).toHaveBeenCalledWith('own-note', 'after');
+  });
+
+  it('limits push-unit filesystem and network calls to the unit can list', async () => {
+    const responses = [];
+    const app = {
+      id: 'com.example.push-only',
+      manifest: {
+        nxf: 1,
+        permissions: ['fs:access', 'net:external', 'push:receive'],
+        units: [{
+          name: 'push',
+          run: 'push',
+          file: 'push.js',
+          can: ['push:receive'],
+        }],
+      },
+      unit: 'push',
+    };
+    const sharedFile = { id: 'shared-note', name: 'note.txt', type: 'file', content: 'private' };
+    const permissionManager = {
+      isGranted: vi.fn(() => true),
+      isGrantedForUnit: vi.fn((permission, appId, unitName) =>
+        appId === app.id && unitName === 'push' && permission === 'push:receive'),
+    };
+    vi.stubGlobal('AppPermissionManager', permissionManager);
+    vi.stubGlobal('FS', {
+      files: new Map([[sharedFile.id, sharedFile]]),
+      getPath: () => '/home/user/Documents/note.txt',
+      getByPath: () => sharedFile,
+    });
+    vi.stubGlobal('window', { location: { origin: 'https://novabyte.test' } });
+
+    try {
+      const webview = { __directResponder: message => responses.push(message) };
+      await AppSandbox._internal.handleAPICall(
+        'nova:fs:read',
+        { id: sharedFile.id },
+        'push-unit-fs-read',
+        app,
+        webview,
+        {}
+      );
+      await AppSandbox._internal.handleAPICall(
+        'nova:net:fetch',
+        { url: 'https://example.com/data.json' },
+        'push-unit-net-fetch',
+        app,
+        webview,
+        {}
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(permissionManager.isGrantedForUnit).toHaveBeenCalledWith('fs:access', app.id, 'push');
+    expect(permissionManager.isGrantedForUnit).toHaveBeenCalledWith('net:external', app.id, 'push');
+    expect(permissionManager.isGranted).not.toHaveBeenCalled();
+    expect(responses.map(response => response.error?.code)).toEqual([
+      'PERMISSION_DENIED',
+      'PERMISSION_DENIED',
+    ]);
   });
 
   it('JSON-stringifies object content written to an existing app data file (no "[object Object]")', async () => {
@@ -2758,7 +2823,9 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
   });
 
   it('honors nested-webview manifest opt-in or permission declaration while requiring the grant', () => {
-    vi.stubGlobal('AppPermissionManager', { isGranted: vi.fn(() => true) });
+    vi.stubGlobal('AppPermissionManager', {
+      isGranted: vi.fn(permission => permission !== 'vpn:provider'),
+    });
     try {
       expect(AppSandbox._internal.isNestedWebviewPermitted({
         id: 'third-party.app',
@@ -3510,7 +3577,9 @@ describe('sandbox popup display (setupSandboxPopupHandler)', () => {
 
     // The attr carries the escape token, so the per-popup consent check
     // consults the manager — this test covers the granted path.
-    vi.stubGlobal('AppPermissionManager', { isGranted: () => true });
+    vi.stubGlobal('AppPermissionManager', {
+      isGranted: permission => permission !== 'vpn:provider',
+    });
     const teardown = AppSandbox._internal.setupSandboxPopupHandler(webview, { id: 'com.example.oauth' }, {
       sandboxAttr: 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads',
       partitionId: 'app_com.example.oauth',
@@ -3604,7 +3673,9 @@ describe('sandbox popup display (setupSandboxPopupHandler)', () => {
     // OAuth flows dying as "popup closed before sign-in completed".
     let granted = false;
     installFakeDocument();
-    vi.stubGlobal('AppPermissionManager', { isGranted: () => granted });
+    vi.stubGlobal('AppPermissionManager', {
+      isGranted: permission => permission === 'sandbox:escape-popups' && granted,
+    });
     const webview = makeWebview();
     const contentEl = makeFakeElement('div');
 

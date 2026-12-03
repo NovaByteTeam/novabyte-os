@@ -79,6 +79,7 @@ const NXF = (() => {
    * `normalise` maps legacy permission names onto their current ones.
    */
   function unitAllows(manifest, unitName, permission, normalise = (perm) => perm) {
+    if (manifest?.nxf !== undefined && !isNxfManifest(manifest)) return false;
     const unit = findUnit(manifest, unitName);
     if (!unit) return false;
     if (unit.can === null) return true;
@@ -183,6 +184,7 @@ const NXF = (() => {
     RUN_KINDS,
     MAX_UNITS,
     IMPLICIT_UNIT,
+    isSafePath,
     isNxfManifest,
     unitsOf,
     findUnit,

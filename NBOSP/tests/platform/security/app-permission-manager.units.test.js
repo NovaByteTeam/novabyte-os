@@ -41,11 +41,11 @@ describe('AppPermissionManager.isGrantedForUnit', () => {
     vi.restoreAllMocks();
   });
 
-  it('is plain isGranted when no unit is named', async () => {
+  it('denies access when a unit identity is missing', async () => {
     await APM.grantPermission('push:receive', APP_ID);
-    expect(APM.isGrantedForUnit('push:receive', APP_ID)).toBe(true);
-    expect(APM.isGrantedForUnit('push:receive', APP_ID, undefined)).toBe(true);
-    expect(APM.isGrantedForUnit('fs:read:images', APP_ID)).toBe(false);
+    expect(APM.isGrantedForUnit('push:receive', APP_ID)).toBe(false);
+    expect(APM.isGrantedForUnit('push:receive', APP_ID, undefined)).toBe(false);
+    expect(APM.isGrantedForUnit('push:receive', APP_ID, '')).toBe(false);
   });
 
   it('lets a unit use what it lists and the app holds', async () => {
@@ -75,6 +75,13 @@ describe('AppPermissionManager.isGrantedForUnit', () => {
   it('denies a unit name that does not exist', async () => {
     await APM.grantPermission('push:receive', APP_ID);
     expect(APM.isGrantedForUnit('push:receive', APP_ID, 'ghost')).toBe(false);
+  });
+
+  it('denies units for a manifest with an unsupported NXF version', async () => {
+    currentManifest = { ...unitManifest, nxf: 2 };
+    await APM.grantPermission('push:receive', APP_ID);
+    expect(APM.isGrantedForUnit('push:receive', APP_ID, 'main')).toBe(false);
+    expect(APM.isGrantedForUnit('push:receive', APP_ID, 'push')).toBe(false);
   });
 
   it('denies a named unit for an app the registry does not know', async () => {

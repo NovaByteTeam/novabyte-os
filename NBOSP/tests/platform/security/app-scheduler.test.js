@@ -109,6 +109,53 @@ describe('AppScheduler (js/platform/security/app-scheduler.js)', () => {
       expect(Scheduler.getEligibleApps()).toEqual([]);
     });
 
+    it('launches only the granted background unit with its unit identity', async () => {
+      const makeUnitApp = id => ({
+        ...bgApp(id),
+        manifest: {
+          nxf: 1,
+          units: [{
+            name: 'worker',
+            run: 'background',
+            file: 'worker.js',
+            can: ['system:background'],
+          }],
+        },
+      });
+      setupWorld({
+        apps: {
+          allowed: makeUnitApp('allowed'),
+          denied: makeUnitApp('denied'),
+        },
+      });
+      globalThis.NXF = { unitsOf: manifest => manifest.units };
+      globalThis.AppPermissionManager.isGrantedForUnit = vi.fn(
+        (_permission, appId, unitName) => appId === 'allowed' && unitName === 'worker'
+      );
+      globalThis.AppSandbox.launch = vi.fn(async () => ({
+        success: true,
+        sandboxId: 'sb-unit-worker',
+      }));
+
+      Scheduler.runWakeCycle();
+
+      expect(AppPermissionManager.isGrantedForUnit).toHaveBeenCalledWith(
+        'system:background', 'allowed', 'worker'
+      );
+      expect(AppPermissionManager.isGrantedForUnit).toHaveBeenCalledWith(
+        'system:background', 'denied', 'worker'
+      );
+      expect(AppSandbox.launch).toHaveBeenCalledTimes(1);
+      expect(AppSandbox.launch.mock.calls[0][0].id).toBe('allowed');
+      expect(AppSandbox.launch.mock.calls[0][3]).toEqual({ unitName: 'worker' });
+      expect(AppSandbox.dispatchBackgroundWake).not.toHaveBeenCalled();
+      await Promise.resolve();
+      expect(AppSandbox.dispatchBackgroundWake).toHaveBeenCalledWith(
+        'sb-unit-worker',
+        expect.objectContaining({ deadlineMs: WAKE_DEADLINE_MS })
+      );
+    });
+
     it('treats a corrupt disabled-apps list as "none disabled" instead of failing the sweep', () => {
       setupWorld({ apps: { a: bgApp('a') }, grants: { a: true } });
       localStorage.setItem('nova_disabled_apps', '{not json');

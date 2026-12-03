@@ -46,9 +46,9 @@ Nothing else about packaging, signing or installing changed.
 
 ## Older apps
 
-An app without `nxf` gets one implicit window unit, `main`, with no extra
-limit. It behaves exactly as before. So does an NXF app that declares no
-window unit.
+An app without `nxf` keeps its existing launch and permission behavior.
+An NXF app launched as a regular app needs a `window` unit; background and
+push units are started by their matching OS execution paths.
 
 A runtime that predates NXF ignores `nxf` and `units` and runs the app as a
 normal one. That keeps the app working, but it also means units give no
@@ -103,9 +103,9 @@ same verifier and exposes them only while the launcher entry is evaluated.
 Libraries execute with the calling app's authority. Merely importing one
 grants nothing, and privileged OS operations continue to check the caller at
 operation time. Libraries do not get a separate background process or a
-broader capability bridge. This runtime does not yet propagate NXF unit
-identities through the app sandbox, so unit-specific permission restrictions
-are not enforced here; the existing NXF limitation below still applies.
+broader capability bridge. The sandbox carries the active unit identity into
+OS permission checks. Importing a library does not change that identity or
+expand the unit's permissions.
 
 IDs beginning `os.` are reserved for libraries shipped with the OS. The OS
 catalog supplies the current package for the requested API major, and system
@@ -134,20 +134,21 @@ trust anchor.
 AppPermissionManager.isGrantedForUnit('push:receive', appId, 'push');
 ```
 
-With no unit name this is the same as `isGranted`. A unit name that doesn't
-exist, or an app the registry doesn't know, is denied.
+The runtime uses the active unit name for permission checks. A unit must list
+the permission in `can`, and the app must also hold the user grant. A missing
+or unknown unit name, or an app the registry doesn't know, is denied.
 
 ## What isn't done yet
 
-Two parts are still missing, and units don't protect anything until they're in.
+The runtime starts declared background units for scheduled wakes and push
+units for push delivery. These headless runs are bounded, and their sandbox
+permission checks use the selected unit identity. Push units without
+`push:receive` and background units without `system:background` are not
+started.
 
-1. Nothing starts `background` or `push` units as their own thing yet. Only the
-   window unit runs, through the existing launch path.
-2. The roughly 99 existing `isGranted(permission, app.id)` calls in
-   `app-sandbox.js` don't know about units, so they treat every caller as the
-   whole app. `isGrantedForUnit` only restricts code whose caller passes a unit
-   name. Switching those calls over is mechanical but touches a lot of a
-   15,000-line file, so it should be its own change with its own review.
+The follow-on NXF phases are not implemented yet: the shared packer library
+and CLI, owner-bound grants and app state, signed build counters, and declared
+store cleanup policy.
 
 The install-time check that each unit's file is in the package is covered by
 `NXF.validatePackageFiles` tests, but not by an end-to-end install test: the

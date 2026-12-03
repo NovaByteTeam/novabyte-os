@@ -21,6 +21,73 @@ const AppSandbox = (() => {
     try { return window._t(key, vars); } catch { return undefined; }
   }
 
+  function manifestForApp(app) {
+    return app?.manifest && typeof app.manifest === 'object' ? app.manifest : app;
+  }
+
+  function hasNxfDeclaration(app) {
+    const manifest = manifestForApp(app);
+    return !!manifest && Object.prototype.hasOwnProperty.call(manifest, 'nxf');
+  }
+
+  function grantedFor(app, permission) {
+    if (!app?.id || typeof AppPermissionManager === 'undefined') return false;
+    if (!hasNxfDeclaration(app)) {
+      return AppPermissionManager.isGranted(permission, app.id) === true;
+    }
+    return typeof app.unit === 'string'
+      && typeof AppPermissionManager.isGrantedForUnit === 'function'
+      && AppPermissionManager.isGrantedForUnit(permission, app.id, app.unit) === true;
+  }
+
+  function grantedForSandbox(appId, unit, permission) {
+    const app = (typeof AppRegistry !== 'undefined' && AppRegistry.getApp?.(appId))
+      || (typeof OS !== 'undefined' && OS.apps?.[appId])
+      || [...activeSandboxes.values()]
+        .find(sandbox => sandbox.appId === appId && sandbox.unit === unit)?.manifest;
+    if (!app) {
+      if (unit) return false;
+      return typeof AppPermissionManager !== 'undefined'
+        && AppPermissionManager.isGranted(permission, appId) === true;
+    }
+    const appRecord = app.id ? app : { ...app, id: appId };
+    return grantedFor({ ...appRecord, unit }, permission);
+  }
+
+  function executionAppForUnit(app, unitName) {
+    const manifest = manifestForApp(app);
+    if (!manifest || !Object.prototype.hasOwnProperty.call(manifest, 'nxf')) {
+      return { app: { ...app, unit: unitName || 'main' }, isolated: false };
+    }
+    if (manifest.nxf !== 1 || !Array.isArray(manifest.units)) {
+      throw new Error(`Unsupported or invalid NXF manifest for ${app.id}`);
+    }
+    if (typeof NXF === 'undefined' || typeof NXF.unitsOf !== 'function') {
+      throw new Error(`NXF unit runtime is unavailable for ${app.id}`);
+    }
+    const units = NXF.unitsOf(manifest);
+    const unit = unitName
+      ? units.find(candidate => candidate.name === unitName)
+      : units.find(candidate => candidate.run === 'window');
+    if (!unit) throw new Error(`NXF unit "${unitName || 'window'}" is not declared for ${app.id}`);
+    let executionApp = { ...app, unit: unit.name };
+    if (unit.run !== 'window') {
+      if (typeof unit.file !== 'string' || !NXF.isSafePath?.(unit.file) || typeof app.files?.[unit.file] !== 'string') {
+        throw new Error(`NXF unit "${unit.name}" is missing its packaged file`);
+      }
+      let entry = `__nxf_runtime_${unit.name}.html`;
+      while (Object.prototype.hasOwnProperty.call(app.files, entry)) entry = `_${entry}`;
+      const sourcePath = JSON.stringify(unit.file).slice(1, -1);
+      const html = `<!doctype html><html><head><meta charset="utf-8"></head><body><script src="${sourcePath}"></script></body></html>`;
+      executionApp = {
+        ...executionApp,
+        entry,
+        files: { ...app.files, [entry]: encodeBase64Utf8(html) },
+      };
+    }
+    return { app: executionApp, isolated: true, unit };
+  }
+
   function appNetworkProxyHeaders(app) {
     if (!app?.id || typeof require !== 'function' || typeof process === 'undefined') return {};
     const secret = process.env.NBOSP_SYSTEM_API_RATE_LIMIT_SECRET;
@@ -89,7 +156,7 @@ const AppSandbox = (() => {
   }
 
   async function handleVpnRegister({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('vpn:provider', app.id)) {
+    if (!grantedFor(app, 'vpn:provider')) {
       return respondError(webview, 'nova:vpn:register', requestId, 'PERMISSION_DENIED', 'vpn:provider permission required');
     }
     if (typeof payload?.config !== 'string') {
@@ -107,7 +174,7 @@ const AppSandbox = (() => {
   }
 
   async function handleVpnRemove({ requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('vpn:provider', app.id)) {
+    if (!grantedFor(app, 'vpn:provider')) {
       return respondError(webview, 'nova:vpn:remove', requestId, 'PERMISSION_DENIED', 'vpn:provider permission required');
     }
     try {
@@ -119,7 +186,7 @@ const AppSandbox = (() => {
   }
 
   async function handleVpnStatus({ requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('vpn:provider', app.id)) {
+    if (!grantedFor(app, 'vpn:provider')) {
       return respondError(webview, 'nova:vpn:status', requestId, 'PERMISSION_DENIED', 'vpn:provider permission required');
     }
     try {
@@ -882,10 +949,11 @@ const AppSandbox = (() => {
       return domainModes.get(domain) || 'enforcing';
     }
 
-    function safeIsGranted(perm, appId) {
+    function safeIsGranted(perm, appOrId) {
       try {
+        if (appOrId && typeof appOrId === 'object') return grantedFor(appOrId, perm);
         return typeof AppPermissionManager !== 'undefined'
-          && AppPermissionManager.isGranted(perm, appId) === true;
+          && AppPermissionManager.isGranted(perm, appOrId) === true;
       } catch (e) {
         return false;
       }
@@ -908,8 +976,8 @@ const AppSandbox = (() => {
     }
 
     // The bridge front-door check. Pure decision + audit; throws nothing.
-    function checkIpc(appId, endpointType) {
-      const id = String(appId || '');
+    function checkIpc(appOrId, endpointType) {
+      const id = String(typeof appOrId === 'object' ? appOrId?.id || '' : appOrId || '');
       const type = String(endpointType || '');
       const domain = domainFor(id);
       const mode = modeFor(domain);
@@ -918,7 +986,7 @@ const AppSandbox = (() => {
         if (row.grants === null) {
           return { allowed: true, advisory: true, domain, mode, endpoint: type };
         }
-        const held = row.grants.some((p) => safeIsGranted(p, id));
+        const held = row.grants.some((p) => safeIsGranted(p, appOrId));
         if (held) {
           return { allowed: true, domain, mode, endpoint: type, rule: [...row.grants] };
         }
@@ -1903,8 +1971,8 @@ const AppSandbox = (() => {
     return node;
   }
 
-  function hasFsAccess(appId) {
-    return AppPermissionManager.isGranted('fs:access', appId);
+  function hasFsAccess(app) {
+    return grantedFor(app, 'fs:access');
   }
 
   function hasPickedFileAccess(sandbox, node) {
@@ -1927,23 +1995,23 @@ const AppSandbox = (() => {
     return ownerAppIdForNode(node, FS.getPath(node.id)) === appDataSegment(appId);
   }
 
-  function canReadFileContents(node, appId, sandbox) {
+  function canReadFileContents(node, app, sandbox) {
     if (!node) return false;
-    if (isOwnedByApp(node, appId) || hasFsAccess(appId) || hasPickedFileAccess(sandbox, node)) return true;
+    if (isOwnedByApp(node, app.id) || hasFsAccess(app) || hasPickedFileAccess(sandbox, node)) return true;
     const permission = mediaReadPermission(node);
-    return permission !== null && AppPermissionManager.isGranted(permission, appId);
+    return permission !== null && grantedFor(app, permission);
   }
 
-  function canReadMetadata(node, appId, sandbox) {
+  function canReadMetadata(node, app, sandbox) {
     if (!node) return false;
-    if (isOwnedByApp(node, appId) || hasFsAccess(appId) || hasPickedFileAccess(sandbox, node)) return true;
-    return AppPermissionManager.isGranted('fs:metadata', appId)
-      || canReadFileContents(node, appId, sandbox);
+    if (isOwnedByApp(node, app.id) || hasFsAccess(app) || hasPickedFileAccess(sandbox, node)) return true;
+    return grantedFor(app, 'fs:metadata')
+      || canReadFileContents(node, app, sandbox);
   }
 
-  function canMutateFile(node, appId, sandbox) {
+  function canMutateFile(node, app, sandbox) {
     if (!node) return false;
-    if (isOwnedByApp(node, appId) || hasFsAccess(appId) || hasPickedFileAccess(sandbox, node)) return true;
+    if (isOwnedByApp(node, app.id) || hasFsAccess(app) || hasPickedFileAccess(sandbox, node)) return true;
     return false;
   }
 
@@ -1960,7 +2028,7 @@ const AppSandbox = (() => {
     // the user started by opening the file into the app, and a modal on
     // every save would break it; the native-path twin (writePickedHostFile)
     // and handleScopedFileSave ('overwrite') keep their own confirms.
-    if (isOwnedByApp(node, app.id) || hasFsAccess(app.id)) return true;
+    if (isOwnedByApp(node, app.id) || hasFsAccess(app)) return true;
     const MUTATING_ACTIONS = new Set(['delete', 'overwrite', 'modify', 'rename', 'move']);
     if (!MUTATING_ACTIONS.has(action)) return true;
     const isActiveDocument = !!sandbox
@@ -2140,7 +2208,7 @@ const AppSandbox = (() => {
 
     function renderFileList() {
       fileList.innerHTML = '';
-      const broadAccess = hasFsAccess(app.id);
+      const broadAccess = hasFsAccess(app);
       const children = FS.listDir(currentFolderId).filter(item =>
         (mode === 'open'
           ? resolveFile({ id: item.id }, app.id)
@@ -2435,16 +2503,16 @@ const AppSandbox = (() => {
     const node = selectedFile || resolveFile(payload, app.id);
     if (!node) return respondError(webview, 'nova:fs:read', requestId, 'NOT_FOUND', 'File or folder not found');
     if (node.type === 'folder') {
-      const hasMetadataPermission = AppPermissionManager.isGranted('fs:metadata', app.id);
+      const hasMetadataPermission = grantedFor(app, 'fs:metadata');
       const hasMediaPermission = ['fs:read:images', 'fs:read:video', 'fs:read:audio']
-        .some(permission => AppPermissionManager.isGranted(permission, app.id));
-      if (!isOwnedByApp(node, app.id) && !hasFsAccess(app.id)
+        .some(permission => grantedFor(app, permission));
+      if (!isOwnedByApp(node, app.id) && !hasFsAccess(app)
         && !hasMetadataPermission && !hasMediaPermission) {
         return respondError(webview, 'nova:fs:read', requestId, 'PERMISSION_DENIED', 'List app-owned files directly; shared files are available through the file picker or scoped media grants');
       }
       const children = FS.listDir(node.id).filter(child =>
         resolveFile({ id: child.id }, app.id)
-        && (child.type === 'folder' || canReadMetadata(child, app.id, sandbox))
+        && (child.type === 'folder' || canReadMetadata(child, app, sandbox))
       );
       return respond(webview, 'nova:fs:read', requestId, {
         success: true,
@@ -2458,7 +2526,7 @@ const AppSandbox = (() => {
         })),
       });
     }
-    if (!selectedFile && !canReadFileContents(node, app.id, sandbox)) {
+    if (!selectedFile && !canReadFileContents(node, app, sandbox)) {
       return respondError(webview, 'nova:fs:read', requestId, 'PERMISSION_DENIED', 'App-owned files need no grant; shared files require a media read grant, a user-picked file, or fs:access');
     }
     // Accounting + audit. Owner reads only tick the byte counters; anything
@@ -2534,7 +2602,7 @@ const AppSandbox = (() => {
   }
 
   async function handleFsWrite({ payload, requestId, app, webview, sandbox }) {
-    const broadAccess = hasFsAccess(app.id);
+    const broadAccess = hasFsAccess(app);
     const selectedFile = getOpenFileForSandbox(sandbox, payload)
       || (payload?.id && hasPickedFileAccess(sandbox, FS.files.get(payload.id)) ? FS.files.get(payload.id) : null);
     const { path, content, mimeType } = payload ?? {};
@@ -2576,7 +2644,7 @@ const AppSandbox = (() => {
       if (node.type === 'folder') {
         return respondError(webview, 'nova:fs:write', requestId, 'INVALID_OPERATION', 'Cannot write to a folder');
       }
-      if (!canMutateFile(node, app.id, sandbox)) {
+      if (!canMutateFile(node, app, sandbox)) {
         return respondError(webview, 'nova:fs:write', requestId, 'PERMISSION_DENIED', 'Write app-owned files directly; shared files must be selected by the user or require fs:access');
       }
       const confirmed = confirmSharedFileChange(app, node, 'modify', sandbox);
@@ -2631,7 +2699,7 @@ const AppSandbox = (() => {
       || filesystemRelativePath(FS.getPath(node.id)) === '/data') {
       return respondError(webview, 'nova:fs:delete', requestId, 'PROTECTED_LOCATION', 'System filesystem roots cannot be deleted');
     }
-    if (!canMutateFile(node, app.id, sandbox)) {
+    if (!canMutateFile(node, app, sandbox)) {
       return respondError(webview, 'nova:fs:delete', requestId, 'PERMISSION_DENIED', 'Delete app-owned files directly; shared files must be selected by the user or require fs:access');
     }
     const confirmed = confirmSharedFileChange(app, node, 'delete', sandbox);
@@ -2653,16 +2721,16 @@ const AppSandbox = (() => {
     if (node.type !== 'folder') {
       return respondError(webview, 'nova:fs:list', requestId, 'INVALID_OPERATION', 'Path is not a folder');
     }
-    const hasMetadataPermission = AppPermissionManager.isGranted('fs:metadata', app.id);
+    const hasMetadataPermission = grantedFor(app, 'fs:metadata');
     const hasMediaPermission = ['fs:read:images', 'fs:read:video', 'fs:read:audio']
-      .some(permission => AppPermissionManager.isGranted(permission, app.id));
-    if (!isOwnedByApp(node, app.id) && !hasFsAccess(app.id)
+      .some(permission => grantedFor(app, permission));
+    if (!isOwnedByApp(node, app.id) && !hasFsAccess(app)
       && !hasMetadataPermission && !hasMediaPermission) {
       return respondError(webview, 'nova:fs:list', requestId, 'PERMISSION_DENIED', 'List app-owned files directly; shared files are available through the file picker or scoped media grants');
     }
     const children = FS.listDir(node.id).filter(child =>
       resolveFile({ id: child.id }, app.id)
-      && (child.type === 'folder' || canReadMetadata(child, app.id, sandbox))
+      && (child.type === 'folder' || canReadMetadata(child, app, sandbox))
     );
     return respond(webview, 'nova:fs:list', requestId, {
       success: true,
@@ -2685,10 +2753,10 @@ const AppSandbox = (() => {
       return respondError(webview, 'nova:media:query', requestId, 'INVALID_ARGS', 'type must be all, image, audio, or video');
     }
 
-    const hasMetadata = AppPermissionManager.isGranted('fs:metadata', app.id);
+    const hasMetadata = grantedFor(app, 'fs:metadata');
     const readableTypes = type === 'all' ? Object.values(permissionForType) : [permissionForType[type]];
-    if (!hasMetadata && !hasFsAccess(app.id) &&
-        !readableTypes.some(permission => AppPermissionManager.isGranted(permission, app.id))) {
+    if (!hasMetadata && !hasFsAccess(app) &&
+        !readableTypes.some(permission => grantedFor(app, permission))) {
       return respondError(webview, 'nova:media:query', requestId, 'PERMISSION_DENIED', 'Media queries require a matching media-read grant, fs:metadata, or fs:access');
     }
 
@@ -2705,13 +2773,13 @@ const AppSandbox = (() => {
       const node = FS.files.get(file.id);
       return node?.type === 'file'
         && resolveFile({ id: file.id }, app.id)
-        && canReadMetadata(node, app.id, sandbox);
+        && canReadMetadata(node, app, sandbox);
     });
     return respond(webview, 'nova:media:query', requestId, { files });
   }
 
   async function handleFsMkdir({ payload, requestId, app, webview }) {
-    const broadAccess = hasFsAccess(app.id);
+    const broadAccess = hasFsAccess(app);
     const { path, name } = payload ?? {};
     if (!name || typeof name !== 'string') {
       return respondError(webview, 'nova:fs:mkdir', requestId, 'INVALID_ARGS', 'name is required');
@@ -2753,7 +2821,7 @@ const AppSandbox = (() => {
   async function handleFsStat({ payload, requestId, app, webview, sandbox }) {
     const node = resolveFile(payload, app.id);
     if (!node) return respondError(webview, 'nova:fs:stat', requestId, 'NOT_FOUND', 'File not found');
-    if (!canReadMetadata(node, app.id, sandbox)) {
+    if (!canReadMetadata(node, app, sandbox)) {
       return respondError(webview, 'nova:fs:stat', requestId, 'PERMISSION_DENIED', 'Shared file metadata requires fs:metadata or the matching media read grant');
     }
     return respond(webview, 'nova:fs:stat', requestId, { success: true, stat: fileToJSON(node) });
@@ -2762,7 +2830,7 @@ const AppSandbox = (() => {
   async function handleFsRename({ payload, requestId, app, webview, sandbox }) {
     const node = resolveFile(payload, app.id);
     if (!node) return respondError(webview, 'nova:fs:rename', requestId, 'NOT_FOUND', 'File not found');
-    if (!canMutateFile(node, app.id, sandbox)) {
+    if (!canMutateFile(node, app, sandbox)) {
       return respondError(webview, 'nova:fs:rename', requestId, 'PERMISSION_DENIED', 'Rename app-owned files directly; shared files must be selected by the user or require fs:access');
     }
     const confirmed = confirmSharedFileChange(app, node, 'rename', sandbox);
@@ -2778,10 +2846,10 @@ const AppSandbox = (() => {
   }
 
   async function handleFsMove({ payload, requestId, app, webview, sandbox }) {
-    const broadAccess = hasFsAccess(app.id);
+    const broadAccess = hasFsAccess(app);
     const node = resolveFile(payload, app.id);
     if (!node) return respondError(webview, 'nova:fs:move', requestId, 'NOT_FOUND', 'File not found');
-    if (!canMutateFile(node, app.id, sandbox)) {
+    if (!canMutateFile(node, app, sandbox)) {
       return respondError(webview, 'nova:fs:move', requestId, 'PERMISSION_DENIED', 'Move app-owned files directly; shared files must be selected by the user or require fs:access');
     }
     const confirmed = confirmSharedFileChange(app, node, 'move', sandbox);
@@ -2814,7 +2882,7 @@ const AppSandbox = (() => {
   // Notifications
 
   async function handleNotificationsShow({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('device:notifications', app.id)) {
+    if (!grantedFor(app, 'device:notifications')) {
       return respondError(webview, 'nova:notifications:show', requestId, 'PERMISSION_DENIED', 'device:notifications permission required');
     }
     // Notify may be absent in headless test environments. Report UNAVAILABLE
@@ -2834,7 +2902,7 @@ const AppSandbox = (() => {
   }
 
   async function handleNotificationsClear({ requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('device:notifications', app.id)) {
+    if (!grantedFor(app, 'device:notifications')) {
       return respondError(webview, 'nova:notifications:clear', requestId, 'PERMISSION_DENIED', 'device:notifications permission required');
     }
     if (typeof Notify === 'undefined' || typeof Notify.clearForApp !== 'function') {
@@ -2851,7 +2919,7 @@ const AppSandbox = (() => {
   // for compatibility and keep their 10/min new-post budget.
 
   async function handleNotificationsCreateChannel({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('device:notifications', app.id)) {
+    if (!grantedFor(app, 'device:notifications')) {
       return respondError(webview, 'nova:notifications:createChannel', requestId, 'PERMISSION_DENIED', 'device:notifications permission required');
     }
     if (typeof Notify === 'undefined' || typeof Notify.ensureChannel !== 'function') {
@@ -2886,7 +2954,7 @@ const AppSandbox = (() => {
   }
 
   async function handleNotificationsPost({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('device:notifications', app.id)) {
+    if (!grantedFor(app, 'device:notifications')) {
       return respondError(webview, 'nova:notifications:post', requestId, 'PERMISSION_DENIED', 'device:notifications permission required');
     }
     // Same UNAVAILABLE-before-rate-limit ordering as the v1 handler: an
@@ -2927,7 +2995,7 @@ const AppSandbox = (() => {
   }
 
   async function handleNotificationsCancel({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('device:notifications', app.id)) {
+    if (!grantedFor(app, 'device:notifications')) {
       return respondError(webview, 'nova:notifications:cancel', requestId, 'PERMISSION_DENIED', 'device:notifications permission required');
     }
     if (typeof Notify === 'undefined' || typeof Notify.cancelByTag !== 'function') {
@@ -2946,7 +3014,7 @@ const AppSandbox = (() => {
   }
 
   async function handleNotificationsCancelAll({ requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('device:notifications', app.id)) {
+    if (!grantedFor(app, 'device:notifications')) {
       return respondError(webview, 'nova:notifications:cancelAll', requestId, 'PERMISSION_DENIED', 'device:notifications permission required');
     }
     if (typeof Notify === 'undefined' || typeof Notify.clearForApp !== 'function') {
@@ -2962,7 +3030,7 @@ const AppSandbox = (() => {
   // Push delivery to a live sandbox is a later refinement (it needs a new
   // guest-side push handler in the injected bridge).
   async function handleNotificationsConsumeActions({ requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('device:notifications', app.id)) {
+    if (!grantedFor(app, 'device:notifications')) {
       return respondError(webview, 'nova:notifications:consumeActions', requestId, 'PERMISSION_DENIED', 'device:notifications permission required');
     }
     if (typeof Notify === 'undefined' || typeof Notify.consumePendingActions !== 'function') {
@@ -3004,7 +3072,7 @@ const AppSandbox = (() => {
   // user clicks its own "run in background" button. Nothing carries over
   // to the next launch automatically.
   async function handleBackgroundStayAlive({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('system:background:live', app.id)) {
+    if (!grantedFor(app, 'system:background:live')) {
       return respondError(webview, 'nova:background:stay-alive', requestId, 'PERMISSION_DENIED', 'system:background:live permission required');
     }
     const sandboxId = webview.dataset.sandboxId;
@@ -3069,7 +3137,7 @@ const AppSandbox = (() => {
   async function handleSettingsGet({ payload, requestId, app, webview }) {
     // system:info gates read access — otherwise any app could read credentials
     // or other sensitive settings keys.
-    if (!AppPermissionManager.isGranted('system:info', app.id)) {
+    if (!grantedFor(app, 'system:info')) {
       return respondError(webview, 'nova:settings:get', requestId, 'PERMISSION_DENIED', 'system:info permission required');
     }
     const key = payload?.key;
@@ -3132,7 +3200,7 @@ const AppSandbox = (() => {
     // prohibitWallpaperChange policy toggle (checked in OS.settings.set
     // itself, so a locked-down kiosk can still block it).
     const isWallpaperKey = key === 'wallpaperId' || key === 'customWallpaper';
-    if (!isWallpaperKey && !AppPermissionManager.isGranted('system:settings', app.id)) {
+    if (!isWallpaperKey && !grantedFor(app, 'system:settings')) {
       return respondError(webview, type, requestId, 'PERMISSION_DENIED', 'system:settings permission required');
     }
     if (!SETTINGS_WRITABLE_KEYS.has(key)) {
@@ -3207,8 +3275,8 @@ const AppSandbox = (() => {
   }
 
   function regReadDeniedReason(app, parsed) {
-    if (AppPermissionManager.isGranted('registry.system', app.id)) return null;
-    if (!AppPermissionManager.isGranted('registry.read', app.id)) return 'registry.read permission required';
+    if (grantedFor(app, 'registry.system')) return null;
+    if (!grantedFor(app, 'registry.read')) return 'registry.read permission required';
     if (parsed.hive === 'HKNS' && parsed.segments[0] === 'security') {
       return 'HKNS/security is only readable with registry.system';
     }
@@ -3265,13 +3333,13 @@ const AppSandbox = (() => {
   }
 
   function regWriteDeniedReason(app, parsed) {
-    if (AppPermissionManager.isGranted('registry.system', app.id)) {
+    if (grantedFor(app, 'registry.system')) {
       if (parsed.hive === 'HKND' && OS?.settings?.get('devMode') !== true) {
         return 'HKND requires Developer Mode';
       }
       return null;
     }
-    if (!AppPermissionManager.isGranted('registry.write', app.id)) return 'registry.write permission required';
+    if (!grantedFor(app, 'registry.write')) return 'registry.write permission required';
     if (parsed.hive === 'HKNA') {
       if (parsed.segments[0] !== app.id) return 'apps may only write their own HKNA/<appId>/ subtree';
       return regAclDenied(app, parsed, 'write');
@@ -3427,7 +3495,7 @@ const AppSandbox = (() => {
     if (isVpnProviderGranted(app)
       || !sandbox?.nestedWebviewOptedIn
       || typeof AppPermissionManager === 'undefined'
-      || AppPermissionManager.isGranted('sandbox:nested-webview', app?.id) !== true) {
+      || !grantedFor(app, 'sandbox:nested-webview')) {
       return respondError(webview, 'nova:nested-webview', requestId, 'PERMISSION_DENIED', 'sandbox:nested-webview permission required');
     }
     const service = window.NovaSystemWebview;
@@ -3833,15 +3901,15 @@ const AppSandbox = (() => {
 
   // The system clipboard is a shared, ambient, cross-app channel. It has
   // dedicated permissions rather than inheriting file access.
-  function clipboardReadPermitted(appId) {
-    return AppPermissionManager.isGranted('clipboard:read', appId);
+  function clipboardReadPermitted(app) {
+    return grantedFor(app, 'clipboard:read');
   }
-  function clipboardWritePermitted(appId) {
-    return AppPermissionManager.isGranted('clipboard:write', appId);
+  function clipboardWritePermitted(app) {
+    return grantedFor(app, 'clipboard:write');
   }
 
   async function handleClipboardRead({ requestId, app, webview }) {
-    if (!clipboardReadPermitted(app.id)) {
+    if (!clipboardReadPermitted(app)) {
       return respondError(webview, 'nova:clipboard:read', requestId, 'PERMISSION_DENIED', 'clipboard:read permission required for clipboard access');
     }
     let text = null;
@@ -3860,7 +3928,7 @@ const AppSandbox = (() => {
   }
 
   async function handleClipboardWrite({ payload, requestId, app, webview }) {
-    if (!clipboardWritePermitted(app.id)) {
+    if (!clipboardWritePermitted(app)) {
       return respondError(webview, 'nova:clipboard:write', requestId, 'PERMISSION_DENIED', 'clipboard:write permission required for clipboard access');
     }
     // ?? not || — a payload of { text: 0 } or { text: false } should still
@@ -4023,8 +4091,8 @@ const AppSandbox = (() => {
   async function handleAppLaunch({ payload, requestId, app, webview }) {
     // Launching an installed app is a separate, low-risk capability from
     // enumerating, installing, or uninstalling applications.
-    if (!AppPermissionManager.isGranted('system:app-launch', app.id)
-      && !AppPermissionManager.isGranted('system:apps', app.id)) {
+    if (!grantedFor(app, 'system:app-launch')
+      && !grantedFor(app, 'system:apps')) {
       return respondError(webview, 'nova:app:launch', requestId, 'PERMISSION_DENIED', 'system:app-launch permission required');
     }
     const now = Date.now();
@@ -4093,7 +4161,7 @@ const AppSandbox = (() => {
       return respondError(webview, 'nova:home:apps:list', requestId, 'UNAVAILABLE', 'App registry not available');
     }
 
-    const canListAll = AppPermissionManager.isGranted('system:apps', app.id);
+    const canListAll = grantedFor(app, 'system:apps');
     const apps = APP_REGISTRY.filter(candidate =>
       (canListAll || HOME_ALWAYS_LAUNCHABLE_APP_IDS.has(candidate.id))
       && (OS?.settings?.get?.('devMode') || candidate.devOnly !== true)
@@ -4124,8 +4192,8 @@ const AppSandbox = (() => {
     if (!OS?.settings?.get?.('devMode') && (registryEntry.devOnly === true || target.devOnly === true)) {
       return respondError(webview, 'nova:home:apps:launch', requestId, 'PERMISSION_DENIED', 'Developer Mode must be enabled to launch this app');
     }
-    const hasLaunchPermission = AppPermissionManager.isGranted('system:app-launch', app.id)
-      || AppPermissionManager.isGranted('system:apps', app.id);
+    const hasLaunchPermission = grantedFor(app, 'system:app-launch')
+      || grantedFor(app, 'system:apps');
     if (!HOME_ALWAYS_LAUNCHABLE_APP_IDS.has(appId) && !hasLaunchPermission) {
       return respondError(webview, 'nova:home:apps:launch', requestId, 'PERMISSION_DENIED', 'system:app-launch permission required for this app');
     }
@@ -4367,7 +4435,7 @@ const AppSandbox = (() => {
         const targets = Object.values(OS?.apps || {})
           .filter((a) => a && a.id && a.id !== app?.id
             && shareTargetMatches(normalizedShareTargetMimes(a), shareContent)
-            && AppPermissionManager.isGranted('system:share-target', a.id))
+            && grantedForRun(a, 'window', 'system:share-target'))
           .slice(0, SHARE_TARGET_SHEET_MAX);
         for (const target of targets) {
           const targetId = target.id;
@@ -4442,7 +4510,7 @@ const AppSandbox = (() => {
   }
 
   async function handleOpenDefaultAppsSettings({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('system:apps', app.id)) {
+    if (!grantedFor(app, 'system:apps')) {
       return respondError(webview, 'nova:app:openDefaultAppsSettings', requestId, 'PERMISSION_DENIED', 'system:apps permission required');
     }
     if (!checkDefaultAppsRateLimit(app.id)) {
@@ -4815,7 +4883,7 @@ const AppSandbox = (() => {
   }
 
   async function handleAdminAudit({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('admin:audit', app.id)) {
+    if (!grantedFor(app, 'admin:audit')) {
       return respondError(webview, 'nova:admin:audit', requestId, 'PERMISSION_DENIED', 'admin:audit permission required');
     }
     if (!(await isAdminEnabledClient(app))) {
@@ -4841,7 +4909,7 @@ const AppSandbox = (() => {
   }
 
   async function handleAdminSystem({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('admin:system', app.id)) {
+    if (!grantedFor(app, 'admin:system')) {
       return respondError(webview, 'nova:admin:system', requestId, 'PERMISSION_DENIED', 'admin:system permission required');
     }
     if (!(await isAdminEnabledClient(app))) {
@@ -4878,7 +4946,7 @@ const AppSandbox = (() => {
   }
 
   async function handleAdminUsers({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('admin:users', app.id)) {
+    if (!grantedFor(app, 'admin:users')) {
       return respondError(webview, 'nova:admin:users', requestId, 'PERMISSION_DENIED', 'admin:users permission required');
     }
     if (!(await isAdminEnabledClient(app))) {
@@ -4967,7 +5035,7 @@ const AppSandbox = (() => {
   }
 
   async function handleAdminApps({ requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('admin:apps', app.id)) {
+    if (!grantedFor(app, 'admin:apps')) {
       return respondError(webview, 'nova:admin:apps', requestId, 'PERMISSION_DENIED', 'admin:apps permission required');
     }
     // There's no dedicated /api/security route for app management — the
@@ -5656,7 +5724,7 @@ const AppSandbox = (() => {
   // mail:write; only the destination server, protocol and credentials supplied
   // by the user are forwarded to the existing Email controller.
   async function handleMailSession({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('mail:write', app.id)) {
+    if (!grantedFor(app, 'mail:write')) {
       return respondError(webview, 'nova:mail:session', requestId, 'PERMISSION_DENIED', 'mail:write permission required');
     }
     const action = payload?.action;
@@ -5710,7 +5778,7 @@ const AppSandbox = (() => {
   // mail:read — folders, message lists, single messages, search. All GET,
   // no mutation of mailbox state.
   async function handleMailRead({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('mail:read', app.id)) {
+    if (!grantedFor(app, 'mail:read')) {
       return respondError(webview, 'nova:mail:read', requestId, 'PERMISSION_DENIED', 'mail:read permission required');
     }
     const q = payload ?? {};
@@ -5759,7 +5827,7 @@ const AppSandbox = (() => {
   // plus HTML preview rendering. Deliberately excludes batch delete,
   // which is mail:delete's job even though both go through /api/email/batch.
   async function handleMailWrite({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('mail:write', app.id)) {
+    if (!grantedFor(app, 'mail:write')) {
       return respondError(webview, 'nova:mail:write', requestId, 'PERMISSION_DENIED', 'mail:write permission required');
     }
     const q = payload ?? {};
@@ -5805,7 +5873,7 @@ const AppSandbox = (() => {
   // sandboxed app calling mail:send needs to supply the same thing rather
   // than have this handler guess at it.
   async function handleMailSend({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('mail:send', app.id)) {
+    if (!grantedFor(app, 'mail:send')) {
       return respondError(webview, 'nova:mail:send', requestId, 'PERMISSION_DENIED', 'mail:send permission required');
     }
     const q = payload ?? {};
@@ -5829,7 +5897,7 @@ const AppSandbox = (() => {
 
   // mail:delete — batch delete only.
   async function handleMailDelete({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('mail:delete', app.id)) {
+    if (!grantedFor(app, 'mail:delete')) {
       return respondError(webview, 'nova:mail:delete', requestId, 'PERMISSION_DENIED', 'mail:delete permission required');
     }
     const q = payload ?? {};
@@ -5889,7 +5957,7 @@ const AppSandbox = (() => {
   }
 
   async function handleAppList({ requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('system:apps', app.id)) {
+    if (!grantedFor(app, 'system:apps')) {
       return respondError(webview, 'nova:app:list', requestId, 'PERMISSION_DENIED', 'system:apps permission required');
     }
     // AppRegistry.installedApps is NOT what built-in apps register into —
@@ -5922,7 +5990,7 @@ const AppSandbox = (() => {
   }
 
   async function handleAppUninstall({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('system:apps', app.id)) {
+    if (!grantedFor(app, 'system:apps')) {
       return respondError(webview, 'nova:app:uninstall', requestId, 'PERMISSION_DENIED', 'system:apps permission required');
     }
     const { appId } = payload ?? {};
@@ -6066,7 +6134,7 @@ const AppSandbox = (() => {
   }
 
   async function handleAppInstall({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('system:apps', app.id)) {
+    if (!grantedFor(app, 'system:apps')) {
       return respondError(webview, 'nova:app:install', requestId, 'PERMISSION_DENIED', 'system:apps permission required');
     }
     const { package: pkg } = payload ?? {};
@@ -6311,7 +6379,7 @@ const AppSandbox = (() => {
 
   function handleAppIpcRegister({ payload, requestId, app, webview, sandbox }) {
     const endpoint = payload?.endpoint;
-    if (!AppPermissionManager.isGranted('apps:communicate', app.id)) {
+    if (!grantedFor(app, 'apps:communicate')) {
       return respondError(webview, 'nova:ipc:register', requestId, 'PERMISSION_DENIED', 'apps:communicate permission required');
     }
     if (typeof endpoint !== 'string' || !APP_IPC_ENDPOINT_PATTERN.test(endpoint)) {
@@ -6336,7 +6404,7 @@ const AppSandbox = (() => {
     // Gated for consistency with the rest of the nova:ipc:* family — an app
     // without apps:communicate never legitimately registered an endpoint, so
     // there is nothing it should be able to tear down over the bridge.
-    if (!AppPermissionManager.isGranted('apps:communicate', app.id)) {
+    if (!grantedFor(app, 'apps:communicate')) {
       return respondError(webview, 'nova:ipc:unregister', requestId, 'PERMISSION_DENIED', 'apps:communicate permission required');
     }
     const endpoint = payload?.endpoint;
@@ -6347,7 +6415,7 @@ const AppSandbox = (() => {
   async function handleAppIpcInvoke({ payload, requestId, app, webview }) {
     const targetAppId = typeof payload?.targetAppId === 'string' ? payload.targetAppId : '';
     const endpoint = payload?.endpoint;
-    if (!AppPermissionManager.isGranted('apps:communicate', app.id)) {
+    if (!grantedFor(app, 'apps:communicate')) {
       return respondError(webview, 'nova:ipc:invoke', requestId, 'PERMISSION_DENIED', 'apps:communicate permission required');
     }
     if (!targetAppId || typeof endpoint !== 'string' || !APP_IPC_ENDPOINT_PATTERN.test(endpoint)) {
@@ -6359,9 +6427,6 @@ const AppSandbox = (() => {
     if (!declaredIpcValues(targetAppId, 'exports').includes(endpoint)) {
       return respondError(webview, 'nova:ipc:invoke', requestId, 'NOT_FOUND', 'Target app does not export this endpoint');
     }
-    if (!AppPermissionManager.isGranted('apps:communicate', targetAppId)) {
-      return respondError(webview, 'nova:ipc:invoke', requestId, 'PERMISSION_DENIED', 'Target app has not enabled apps:communicate');
-    }
     const targetSandbox = [...activeSandboxes.values()].find(candidate =>
       candidate.appId === targetAppId
       && candidate.appIpcEndpoints instanceof Set
@@ -6370,6 +6435,9 @@ const AppSandbox = (() => {
     );
     if (!targetSandbox) {
       return respondError(webview, 'nova:ipc:invoke', requestId, 'UNAVAILABLE', 'Target endpoint is not running');
+    }
+    if (!grantedForSandbox(targetAppId, targetSandbox.unit, 'apps:communicate')) {
+      return respondError(webview, 'nova:ipc:invoke', requestId, 'PERMISSION_DENIED', 'Target app has not enabled apps:communicate');
     }
     const safePayload = normalizeAppIpcPayload(payload.data, app.id);
     if (safePayload.error) {
@@ -6416,7 +6484,7 @@ const AppSandbox = (() => {
     // IPC endpoint at all, so it is also the only thing that can complete a
     // pending request. Without this gate a stripped app could still resolve
     // an in-flight call (e.g. granted, then revoked mid-call).
-    if (!AppPermissionManager.isGranted('apps:communicate', app.id)) {
+    if (!grantedFor(app, 'apps:communicate')) {
       return respondError(webview, 'nova:ipc:reply', requestId, 'PERMISSION_DENIED', 'apps:communicate permission required');
     }
     const callId = payload?.callId;
@@ -6439,7 +6507,7 @@ const AppSandbox = (() => {
 
   function handleAppIpcBroadcastSubscribe({ payload, requestId, app, webview, sandbox }) {
     const action = payload?.action;
-    if (!AppPermissionManager.isGranted('apps:communicate', app.id)) {
+    if (!grantedFor(app, 'apps:communicate')) {
       return respondError(webview, 'nova:ipc:broadcast:subscribe', requestId, 'PERMISSION_DENIED', 'apps:communicate permission required');
     }
     if (typeof action !== 'string' || !APP_IPC_ACTION_PATTERN.test(action)
@@ -6463,7 +6531,7 @@ const AppSandbox = (() => {
 
   function handleAppIpcBroadcast({ payload, requestId, app, webview }) {
     const action = payload?.action;
-    if (!AppPermissionManager.isGranted('apps:communicate', app.id)) {
+    if (!grantedFor(app, 'apps:communicate')) {
       return respondError(webview, 'nova:ipc:broadcast', requestId, 'PERMISSION_DENIED', 'apps:communicate permission required');
     }
     if (typeof action !== 'string' || !APP_IPC_ACTION_PATTERN.test(action)) {
@@ -6479,7 +6547,7 @@ const AppSandbox = (() => {
     let delivered = 0;
     for (const targetSandbox of activeSandboxes.values()) {
       if (!targetSandbox.ipcBroadcastActions?.has(action)
-        || !AppPermissionManager.isGranted('apps:communicate', targetSandbox.appId)) continue;
+        || !grantedForSandbox(targetSandbox.appId, targetSandbox.unit, 'apps:communicate')) continue;
       respond(targetSandbox.webview, 'nova:ipc:broadcast', generateRequestId(), {
         action,
         sourceAppId: app.id,
@@ -6492,7 +6560,7 @@ const AppSandbox = (() => {
 
   async function handleEventsSubscribe({ payload, requestId, app, webview, sandbox }) {
     const { event } = payload ?? {};
-    if (SENSITIVE_EVENT_NAMES.has(event) && !AppPermissionManager.isGranted('system:events', app.id)) {
+    if (SENSITIVE_EVENT_NAMES.has(event) && !grantedFor(app, 'system:events')) {
       return respondError(webview, 'nova:events:subscribe', requestId, 'PERMISSION_DENIED', 'system:events permission required');
     }
     if (!event) {
@@ -6502,7 +6570,7 @@ const AppSandbox = (() => {
       return respondError(webview, 'nova:events:subscribe', requestId, 'INVALID_ARGS', `Event '${event}' is not in the subscribable allowlist`);
     }
     const domainPermission = EVENT_DOMAIN_PERMISSIONS.get(event);
-    if (domainPermission && !AppPermissionManager.isGranted(domainPermission, app.id)) {
+    if (domainPermission && !grantedFor(app, domainPermission)) {
       return respondError(webview, 'nova:events:subscribe', requestId, 'PERMISSION_DENIED', `${domainPermission} permission required to subscribe to '${event}'`);
     }
     const sandboxId = webview.dataset.sandboxId;
@@ -6558,7 +6626,7 @@ const AppSandbox = (() => {
       return respondError(webview, 'nova:net:fetch', requestId, 'INVALID_ARGS', classified.error);
     }
     const netPerm = classified.isInternal ? 'net:internal' : 'net:external';
-    if (!AppPermissionManager.isGranted(netPerm, app.id)) {
+    if (!grantedFor(app, netPerm)) {
       return respondError(webview, 'nova:net:fetch', requestId, 'PERMISSION_DENIED', `${netPerm} permission required`);
     }
     const vpnActive = window.NovaVPNService?.isActiveForSync?.(app.id) === true;
@@ -6722,14 +6790,14 @@ const AppSandbox = (() => {
     if (typeof WebSocket === 'undefined') {
       return respondError(webview, 'nova:net:websocket', requestId, 'UNAVAILABLE', 'WebSocket not supported');
     }
-    if (!AppPermissionManager.isGranted('net:websocket', app.id)) {
+    if (!grantedFor(app, 'net:websocket')) {
       return respondError(webview, 'nova:net:websocket', requestId, 'PERMISSION_DENIED', 'net:websocket permission required');
     }
     const classified = resolveAndClassifyWebSocketUrl(url);
     if (!classified.valid) {
       return respondError(webview, 'nova:net:websocket', requestId, 'INVALID_ARGS', classified.error);
     }
-    if (classified.isInternal && !AppPermissionManager.isGranted('net:internal', app.id)) {
+    if (classified.isInternal && !grantedFor(app, 'net:internal')) {
       return respondError(webview, 'nova:net:websocket', requestId, 'PERMISSION_DENIED', 'net:internal permission required for private or first-party WebSocket destinations');
     }
     let ws;
@@ -7458,7 +7526,7 @@ const AppSandbox = (() => {
   // Device: geolocation
 
   async function handleDeviceGeolocation({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('device:geolocation', app.id)) {
+    if (!grantedFor(app, 'device:geolocation')) {
       return respondError(webview, 'nova:device:geolocation', requestId, 'PERMISSION_DENIED', 'device:geolocation permission required');
     }
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -7503,14 +7571,14 @@ const AppSandbox = (() => {
   // browser-level gate doesn't know about on its own.
 
   async function handleDeviceCamera({ requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('device:camera', app.id)) {
+    if (!grantedFor(app, 'device:camera')) {
       return respondError(webview, 'nova:device:camera', requestId, 'PERMISSION_DENIED', 'device:camera permission required');
     }
     return respond(webview, 'nova:device:camera', requestId, { success: true, authorized: true });
   }
 
   async function handleDeviceMicrophone({ requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('device:microphone', app.id)) {
+    if (!grantedFor(app, 'device:microphone')) {
       return respondError(webview, 'nova:device:microphone', requestId, 'PERMISSION_DENIED', 'device:microphone permission required');
     }
     return respond(webview, 'nova:device:microphone', requestId, { success: true, authorized: true });
@@ -7559,14 +7627,14 @@ const AppSandbox = (() => {
   }
 
   async function handleCalendarRead({ requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('calendar:read', app.id)) {
+    if (!grantedFor(app, 'calendar:read')) {
       return respondError(webview, 'nova:calendar:read', requestId, 'PERMISSION_DENIED', 'calendar:read permission required');
     }
     return respond(webview, 'nova:calendar:read', requestId, { success: true, events: loadCalendarEvents() });
   }
 
   async function handleCalendarWrite({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('calendar:write', app.id)) {
+    if (!grantedFor(app, 'calendar:write')) {
       return respondError(webview, 'nova:calendar:write', requestId, 'PERMISSION_DENIED', 'calendar:write permission required');
     }
     const incoming = sanitizeCalendarEvent(payload && payload.event);
@@ -7581,7 +7649,7 @@ const AppSandbox = (() => {
   }
 
   async function handleCalendarDelete({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('calendar:delete', app.id)) {
+    if (!grantedFor(app, 'calendar:delete')) {
       return respondError(webview, 'nova:calendar:delete', requestId, 'PERMISSION_DENIED', 'calendar:delete permission required');
     }
     const id = payload && payload.id;
@@ -7630,14 +7698,14 @@ const AppSandbox = (() => {
   }
 
   async function handleContactsRead({ requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('contacts:read', app.id)) {
+    if (!grantedFor(app, 'contacts:read')) {
       return respondError(webview, 'nova:contacts:read', requestId, 'PERMISSION_DENIED', 'contacts:read permission required');
     }
     return respond(webview, 'nova:contacts:read', requestId, { success: true, contacts: loadContacts() });
   }
 
   async function handleContactsWrite({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('contacts:write', app.id)) {
+    if (!grantedFor(app, 'contacts:write')) {
       return respondError(webview, 'nova:contacts:write', requestId, 'PERMISSION_DENIED', 'contacts:write permission required');
     }
     const incoming = payload && payload.contact;
@@ -7659,7 +7727,7 @@ const AppSandbox = (() => {
   }
 
   async function handleContactsDelete({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('contacts:delete', app.id)) {
+    if (!grantedFor(app, 'contacts:delete')) {
       return respondError(webview, 'nova:contacts:delete', requestId, 'PERMISSION_DENIED', 'contacts:delete permission required');
     }
     const id = payload && payload.id;
@@ -7676,7 +7744,7 @@ const AppSandbox = (() => {
   // System info
 
   async function handleSystemInfo({ requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('system:info', app.id)) {
+    if (!grantedFor(app, 'system:info')) {
       return respondError(webview, 'nova:system:info', requestId, 'PERMISSION_DENIED', 'system:info permission required');
     }
     const bootTime = OS?._bootTime || Date.now();
@@ -7786,7 +7854,7 @@ const AppSandbox = (() => {
   }
 
   async function handleBadgeSet({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('system:badge', app.id)) {
+    if (!grantedFor(app, 'system:badge')) {
       return respondError(webview, 'nova:badge:set', requestId, 'PERMISSION_DENIED', 'system:badge permission required');
     }
     if (badgeRateLimited(app.id)) {
@@ -7824,7 +7892,7 @@ const AppSandbox = (() => {
   }
 
   async function handleBadgeClear({ requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('system:badge', app.id)) {
+    if (!grantedFor(app, 'system:badge')) {
       return respondError(webview, 'nova:badge:clear', requestId, 'PERMISSION_DENIED', 'system:badge permission required');
     }
     const had = appBadgeState.delete(app.id);
@@ -7939,7 +8007,7 @@ const AppSandbox = (() => {
   }
 
   async function handleFsWatch({ payload, requestId, app, webview, sandbox }) {
-    if (!AppPermissionManager.isGranted('fs:watch', app.id)) {
+    if (!grantedFor(app, 'fs:watch')) {
       return respondError(webview, 'nova:fs:watch', requestId, 'PERMISSION_DENIED', 'fs:watch permission required');
     }
     const rawPath = payload?.path;
@@ -7953,15 +8021,15 @@ const AppSandbox = (() => {
     // The exact nova:fs:read access rules, per target type — watching is
     // reading, so a watcher can never be a read-access oracle.
     if (node.type === 'folder') {
-      const hasMetadataPermission = AppPermissionManager.isGranted('fs:metadata', app.id);
+      const hasMetadataPermission = grantedFor(app, 'fs:metadata');
       const hasMediaPermission = ['fs:read:images', 'fs:read:video', 'fs:read:audio']
-        .some((permission) => AppPermissionManager.isGranted(permission, app.id));
-      if (!isOwnedByApp(node, app.id) && !hasFsAccess(app.id)
+        .some((permission) => grantedFor(app, permission));
+      if (!isOwnedByApp(node, app.id) && !hasFsAccess(app)
         && !hasMetadataPermission && !hasMediaPermission) {
         return respondError(webview, 'nova:fs:watch', requestId, 'PERMISSION_DENIED',
           'watching requires the same access as reading: app-owned paths need no grant, shared paths need the nova:fs:read grants');
       }
-    } else if (!canReadFileContents(node, app.id, sandbox)) {
+    } else if (!canReadFileContents(node, app, sandbox)) {
       return respondError(webview, 'nova:fs:watch', requestId, 'PERMISSION_DENIED',
         'watching requires the same access as reading: app-owned paths need no grant, shared paths need the nova:fs:read grants');
     }
@@ -8103,8 +8171,9 @@ const AppSandbox = (() => {
   }
 
   function deliverShareTarget(appId, content) {
-    if (typeof AppPermissionManager === 'undefined'
-      || !AppPermissionManager.isGranted('system:share-target', appId)) {
+    const app = (typeof AppRegistry !== 'undefined' && AppRegistry.getApp?.(appId))
+      || (typeof OS !== 'undefined' && OS.apps?.[appId]);
+    if (!app || !grantedForRun(app, 'window', 'system:share-target')) {
       return { delivered: false, queued: false, reason: 'PERMISSION_DENIED' };
     }
     const payload = {
@@ -8114,7 +8183,8 @@ const AppSandbox = (() => {
       sourceAppId: typeof content?.sourceAppId === 'string' ? content.sourceAppId : null,
       firedAt: new Date().toISOString(),
     };
-    const sandbox = liveSandboxForApp(appId);
+    const windowUnit = declaredUnitForRun(app, 'window');
+    const sandbox = liveSandboxForApp(appId, windowUnit?.name);
     if (sandbox) {
       try {
         respond(sandbox.webview, 'nova:share:inbound', generateRequestId(), payload);
@@ -8186,13 +8256,27 @@ const AppSandbox = (() => {
     return typeof name === 'string' && name.length >= 1 && name.length <= ALARMS_MAX_NAME_LEN && /^[\w.:\-]+$/.test(name);
   }
 
-  function liveSandboxForApp(appId) {
+  function liveSandboxForApp(appId, unitName) {
     if (typeof AppSandbox === 'undefined' || typeof AppSandbox.getAllSandboxes !== 'function') return null;
-    const all = AppSandbox.getAllSandboxes() || [];
+    const all = (AppSandbox.getAllSandboxes() || []).filter(s => (!unitName || s.unit === unitName)
+      && (!unitName || s.ready));
     // Prefer a visible window; a Tier-2 backgrounded process works too.
     return all.find((s) => s.appId === appId && !s.backgrounded && s.webview)
       || all.find((s) => s.appId === appId && s.webview)
       || null;
+  }
+
+  function declaredUnitForRun(app, run) {
+    const manifest = manifestForApp(app);
+    if (!hasNxfDeclaration(app) || manifest.nxf !== 1
+      || !Array.isArray(manifest.units)
+      || typeof NXF === 'undefined' || typeof NXF.unitsOf !== 'function') return null;
+    return NXF.unitsOf(manifest).find(unit => unit.run === run) || null;
+  }
+
+  function grantedForRun(app, run, permission) {
+    const unit = declaredUnitForRun(app, run);
+    return grantedFor(unit ? { ...app, unit: unit.name } : app, permission);
   }
 
   function scheduleAlarmTimer(appId, name, alarm) {
@@ -8226,7 +8310,11 @@ const AppSandbox = (() => {
     if (!alarm) return; // cleared while the timer was pending
 
     const now = Date.now();
-    const sandbox = liveSandboxForApp(appId);
+    const app = (typeof AppRegistry !== 'undefined' && AppRegistry.getApp?.(appId))
+      || (typeof OS !== 'undefined' && OS.apps?.[appId]);
+    const sandbox = app && AppSandbox.getAllSandboxes().find(candidate =>
+      candidate.appId === appId && candidate.webview
+      && grantedForSandbox(appId, candidate.unit, 'system:schedule'));
     let delivered = false;
     if (sandbox) {
       delivered = pushAlarmToSandbox(sandbox, {
@@ -8294,7 +8382,7 @@ const AppSandbox = (() => {
   }
 
   async function handleAlarmsCreate({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('system:schedule', app.id)) {
+    if (!grantedFor(app, 'system:schedule')) {
       return respondError(webview, 'nova:alarms:create', requestId, 'PERMISSION_DENIED', 'system:schedule permission required');
     }
     const name = payload?.name;
@@ -8338,7 +8426,7 @@ const AppSandbox = (() => {
   }
 
   async function handleAlarmsClear({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('system:schedule', app.id)) {
+    if (!grantedFor(app, 'system:schedule')) {
       return respondError(webview, 'nova:alarms:clear', requestId, 'PERMISSION_DENIED', 'system:schedule permission required');
     }
     const name = payload?.name;
@@ -8360,12 +8448,12 @@ const AppSandbox = (() => {
   // data:export / data:backup surfaces read the storage service only, so a
   // backup envelope can never silently carry credentials. The Store module
   // enforces the same budgets (64 secrets, 8 KB values, 128-char keys).
-  function secretsPermitted(appId) {
-    return AppPermissionManager.isGranted('secrets:store', appId);
+  function secretsPermitted(app) {
+    return grantedFor(app, 'secrets:store');
   }
 
   async function handleSecretsSet({ payload, requestId, app, webview }) {
-    if (!secretsPermitted(app.id)) {
+    if (!secretsPermitted(app)) {
       return respondError(webview, 'nova:secrets:set', requestId, 'PERMISSION_DENIED', 'secrets:store permission required');
     }
     const result = AppSecrets.set(app.id, payload?.key, payload?.value);
@@ -8376,7 +8464,7 @@ const AppSandbox = (() => {
   }
 
   async function handleSecretsGet({ payload, requestId, app, webview }) {
-    if (!secretsPermitted(app.id)) {
+    if (!secretsPermitted(app)) {
       return respondError(webview, 'nova:secrets:get', requestId, 'PERMISSION_DENIED', 'secrets:store permission required');
     }
     const value = AppSecrets.get(app.id, payload?.key);
@@ -8384,7 +8472,7 @@ const AppSandbox = (() => {
   }
 
   async function handleSecretsDelete({ payload, requestId, app, webview }) {
-    if (!secretsPermitted(app.id)) {
+    if (!secretsPermitted(app)) {
       return respondError(webview, 'nova:secrets:delete', requestId, 'PERMISSION_DENIED', 'secrets:store permission required');
     }
     const deleted = AppSecrets.del(app.id, payload?.key);
@@ -8392,14 +8480,14 @@ const AppSandbox = (() => {
   }
 
   async function handleSecretsKeys({ requestId, app, webview }) {
-    if (!secretsPermitted(app.id)) {
+    if (!secretsPermitted(app)) {
       return respondError(webview, 'nova:secrets:keys', requestId, 'PERMISSION_DENIED', 'secrets:store permission required');
     }
     return respond(webview, 'nova:secrets:keys', requestId, { success: true, keys: AppSecrets.keys(app.id) });
   }
 
   async function handleAlarmsGetAll({ requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('system:schedule', app.id)) {
+    if (!grantedFor(app, 'system:schedule')) {
       return respondError(webview, 'nova:alarms:getAll', requestId, 'PERMISSION_DENIED', 'system:schedule permission required');
     }
     const state = loadAlarmState();
@@ -8447,11 +8535,63 @@ const AppSandbox = (() => {
   const PUSH_STORAGE_KEY = 'nova_app_push';
   const PUSH_DEVICE_ID_KEY = 'nova_push_device_id';
   const PUSH_QUEUE_MAX = 8;
+  const PUSH_UNIT_DEADLINE_MS = 10 * 1000;
   const PUSH_TITLE_MAX = 200;
   const PUSH_BODY_MAX = 2000;
   const PUSH_DATA_MAX_BYTES = 4 * 1024;
   const PUSH_ID_MAX = 64;
   const PUSH_BACKOFF_STEPS_MS = [1000, 2000, 5000, 15000];
+  const pushUnitRuns = new Map();
+  const pushUnitLaunches = new Map();
+
+  function pushUnitFor(app) {
+    return declaredUnitForRun(app, 'push');
+  }
+
+  function pushPermissionGranted(app) {
+    const unit = pushUnitFor(app) || declaredUnitForRun(app, 'window');
+    if (hasNxfDeclaration(app)) {
+      return typeof AppPermissionManager !== 'undefined'
+        && typeof AppPermissionManager.isGrantedForUnit === 'function'
+        && !!unit
+        && AppPermissionManager.isGrantedForUnit('push:receive', app.id, unit.name) === true;
+    }
+    return typeof AppPermissionManager !== 'undefined'
+      && AppPermissionManager.isGranted('push:receive', app.id) === true;
+  }
+
+  function launchPushUnit(app, unit) {
+    if (pushUnitRuns.has(app.id) || pushUnitLaunches.has(app.id)) return;
+    if (typeof document === 'undefined') return;
+    const host = document.getElementById('background-app-host');
+    if (!host) {
+      log('warn', `Cannot start push unit for ${app.id}: #background-app-host is missing`);
+      return;
+    }
+    const wrapper = document.createElement('div');
+    wrapper.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;pointer-events:none;';
+    host.appendChild(wrapper);
+    const launchPromise = Promise.resolve(launch(app, wrapper, null, { unitName: unit.name }))
+      .then(result => {
+        if (!result?.success || !result.sandboxId) {
+          wrapper.remove();
+          log('warn', `Push unit launch failed for ${app.id}`);
+          return;
+        }
+        const timer = setTimeout(() => {
+          pushUnitRuns.delete(app.id);
+          destroy(result.sandboxId);
+          wrapper.remove();
+        }, PUSH_UNIT_DEADLINE_MS);
+        pushUnitRuns.set(app.id, { sandboxId: result.sandboxId, timer, wrapper });
+      })
+      .catch(error => {
+        wrapper.remove();
+        log('warn', `Push unit launch failed for ${app.id}`, { error: error?.message });
+      })
+      .finally(() => pushUnitLaunches.delete(app.id));
+    pushUnitLaunches.set(app.id, launchPromise);
+  }
 
   function loadPushState() {
     const state = sysState();
@@ -8586,14 +8726,32 @@ const AppSandbox = (() => {
     try {
       if (typeof appId !== 'string' || !appId) return { delivered: false, how: 'bad-app-id' };
       if (appIsPushDisabled(appId)) return { delivered: false, how: 'disabled' };
-      if (typeof AppPermissionManager === 'undefined' || !AppPermissionManager.isGranted
-        || !AppPermissionManager.isGranted('push:receive', appId)) {
+      const app = (typeof AppRegistry !== 'undefined' && AppRegistry.getApp?.(appId))
+        || (typeof OS !== 'undefined' && OS.apps?.[appId]);
+      if (!app || !pushPermissionGranted(app)) {
         return { delivered: false, how: 'no-grant' };
       }
       const message = normalizePushMessage(rawMessage, appId);
 
+      const pushUnit = pushUnitFor(app);
+      if (pushUnit) {
+        const unitSandbox = liveSandboxForApp(appId, pushUnit.name);
+        if (unitSandbox) {
+          try {
+            respond(unitSandbox.webview, 'nova:push:message', generateRequestId(), message);
+            return { delivered: true, how: 'live-unit' };
+          } catch (_) { /* queue and relaunch */ }
+        }
+        const state = loadPushState();
+        enqueuePushMessage(state, appId, message);
+        savePushState(state);
+        launchPushUnit(app, pushUnit);
+        return { delivered: true, how: 'unit-queued' };
+      }
+
       // Rung 1 — live sandbox (visible window, else a Tier-2 keep-alive).
-      const sandbox = liveSandboxForApp(appId);
+      const windowUnit = declaredUnitForRun(app, 'window');
+      const sandbox = liveSandboxForApp(appId, windowUnit?.name);
       if (sandbox) {
         try {
           respond(sandbox.webview, 'nova:push:message', generateRequestId(), message);
@@ -8606,8 +8764,7 @@ const AppSandbox = (() => {
       // teardown as any scheduled wake; whether or not it fires right now,
       // the queue is the durable half of this rung (flushed after
       // nova:ready — next launch at the latest).
-      if (typeof AppPermissionManager.isGranted === 'function'
-        && AppPermissionManager.isGranted('system:background', appId)
+      if (grantedForRun(app, 'background', 'system:background')
         && typeof AppScheduler !== 'undefined' && typeof AppScheduler.requestWake === 'function') {
         const state = loadPushState();
         enqueuePushMessage(state, appId, message);
@@ -8634,9 +8791,12 @@ const AppSandbox = (() => {
   // On a mid-flush failure (sandbox dying under us) the undelivered tail
   // goes back to the FRONT of the queue, bounded again, so ordering is
   // preserved for the next attempt.
-  function flushPushQueue(appId, webview) {
-    if (typeof AppPermissionManager === 'undefined' || !AppPermissionManager.isGranted
-      || !AppPermissionManager.isGranted('push:receive', appId)) return;
+  function flushPushQueue(appId, webview, unitName) {
+    const app = (typeof AppRegistry !== 'undefined' && AppRegistry.getApp?.(appId))
+      || (typeof OS !== 'undefined' && OS.apps?.[appId]);
+    if (!app || !pushPermissionGranted(app)) return;
+    const receiverUnit = pushUnitFor(app) || declaredUnitForRun(app, 'window');
+    if (receiverUnit && receiverUnit.name !== unitName) return;
     const state = loadPushState();
     const record = state.queue ? state.queue[appId] : null;
     if (!Array.isArray(record) || !record.length) return;
@@ -8673,12 +8833,12 @@ const AppSandbox = (() => {
 
   function pushPermissionHolders() {
     if (typeof OS === 'undefined' || !OS.apps) return [];
-    if (typeof AppPermissionManager === 'undefined' || !AppPermissionManager.isGranted) return [];
+    if (typeof AppPermissionManager === 'undefined') return [];
     let disabled = [];
     try { disabled = (typeof RegistryPrefs !== 'undefined' && RegistryPrefs.disabledApps) ? RegistryPrefs.disabledApps() : []; } catch (_) { disabled = []; }
     return Object.values(OS.apps).filter((app) => app && app.id
       && !(Array.isArray(disabled) && disabled.includes(app.id))
-      && AppPermissionManager.isGranted('push:receive', app.id));
+      && pushPermissionGranted(app));
   }
 
   function pushTransportAvailable() {
@@ -8801,7 +8961,7 @@ const AppSandbox = (() => {
   }
 
   async function handlePushRegister({ payload, requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('push:receive', app.id)) {
+    if (!grantedFor(app, 'push:receive')) {
       return respondError(webview, 'nova:push:register', requestId, 'PERMISSION_DENIED', 'push:receive permission required');
     }
     const state = loadPushState();
@@ -8833,7 +8993,7 @@ const AppSandbox = (() => {
   }
 
   async function handlePushUnregister({ requestId, app, webview }) {
-    if (!AppPermissionManager.isGranted('push:receive', app.id)) {
+    if (!grantedFor(app, 'push:receive')) {
       return respondError(webview, 'nova:push:unregister', requestId, 'PERMISSION_DENIED', 'push:receive permission required');
     }
     const state = loadPushState();
@@ -8952,8 +9112,14 @@ const AppSandbox = (() => {
     const mgr = typeof AppPermissionManager !== 'undefined' ? AppPermissionManager : null;
     const appPerms = app.permissions || [];
     const appOptional = app.optionalPermissions || [];
-    const granted = mgr ? appPerms.filter(p => mgr.isGranted(p, app.id)) : appPerms;
-    const optionalGranted = mgr ? appOptional.filter(p => mgr.isGranted(p, app.id)) : appOptional;
+    const granted = mgr ? appPerms.filter(p => grantedFor(app, p)) : appPerms;
+    const optionalGranted = mgr ? appOptional.filter(p => grantedFor(app, p)) : appOptional;
+    for (const sandbox of activeSandboxes.values()) {
+      if (sandbox.webview === webview) {
+        sandbox.ready = true;
+        break;
+      }
+    }
     const payload = {
       success: true,
       appId: app.id,
@@ -8986,30 +9152,36 @@ const AppSandbox = (() => {
     // delivered right after the ready handshake — the app is up, its
     // listeners can register. Bounded by ALARMS_QUEUE_MAX at enqueue time.
     try {
-      const alarmState = loadAlarmState();
-      const alarmRecord = alarmState.apps[app.id];
-      if (alarmRecord && Array.isArray(alarmRecord.queue) && alarmRecord.queue.length) {
-        const pending = alarmRecord.queue.splice(0, alarmRecord.queue.length);
-        saveAlarmState(alarmState);
-        for (const queued of pending) {
-          respond(webview, 'nova:background:alarm', generateRequestId(), {
-            name: queued.name,
-            alarm: { name: queued.name, when: null, periodMinutes: null, scheduledTime: queued.scheduledTime },
-            firedAt: queued.firedAt,
-            queued: true,
-          });
+      if (grantedFor(app, 'system:schedule')) {
+        const alarmState = loadAlarmState();
+        const alarmRecord = alarmState.apps[app.id];
+        if (alarmRecord && Array.isArray(alarmRecord.queue) && alarmRecord.queue.length) {
+          const pending = alarmRecord.queue.splice(0, alarmRecord.queue.length);
+          saveAlarmState(alarmState);
+          for (const queued of pending) {
+            respond(webview, 'nova:background:alarm', generateRequestId(), {
+              name: queued.name,
+              alarm: { name: queued.name, when: null, periodMinutes: null, scheduledTime: queued.scheduledTime },
+              firedAt: queued.firedAt,
+              queued: true,
+            });
+          }
         }
       }
     } catch (_) { /* best-effort delivery */ }
 
     // Inbound shares queued while this app was closed (share-target picks
     // with no live sandbox) — delivered right after ready, like alarms.
-    try { flushShareInboundQueue(app.id, webview); } catch (_) { /* best-effort */ }
+    const windowUnit = declaredUnitForRun(app, 'window');
+    const isWindowUnit = !hasNxfDeclaration(app) || app.unit === windowUnit?.name;
+    if (isWindowUnit && grantedFor(app, 'system:share-target')) {
+      try { flushShareInboundQueue(app.id, webview); } catch (_) { /* best-effort */ }
+    }
 
     // Push messages queued while this app was fully closed (delivery
     // ladder rungs 2 and 4) — delivered right after ready, same bounded
     // semantics as the missed-alarm flush above.
-    try { flushPushQueue(app.id, webview); } catch (_) { /* best-effort */ }
+    try { flushPushQueue(app.id, webview, app.unit); } catch (_) { /* best-effort */ }
   }
 
   // File dialogs
@@ -9340,7 +9512,7 @@ const AppSandbox = (() => {
   }
 
   async function handleSysDialogSave({ payload, requestId, app, webview }) {
-    const broadAccess = hasFsAccess(app.id);
+    const broadAccess = hasFsAccess(app);
     if (typeof window.SystemDialogs === 'undefined') {
       return respondError(webview, 'nova:sysdialog:save', requestId, 'UNAVAILABLE', 'SystemDialogs not loaded');
     }
@@ -9488,7 +9660,7 @@ const AppSandbox = (() => {
       });
       if (!picked) return respond(webview, 'nova:files:save', requestId, { cancelled: true });
       if (typeof picked.path === 'string') {
-        const file = await writePickedHostFile(picked, payload, app, hasFsAccess(app.id));
+        const file = await writePickedHostFile(picked, payload, app, hasFsAccess(app));
         if (!file) return respond(webview, 'nova:files:save', requestId, { cancelled: true });
         return respond(webview, 'nova:files:save', requestId, { cancelled: false, file });
       }
@@ -9842,7 +10014,7 @@ const AppSandbox = (() => {
       // produce, so app-visible behavior is unchanged for seeded rules; the
       // denial is avc-audited in MacPolicy. Permissive domains are audited
       // as would-be denials and passed through to the handler as today.
-      const macVerdict = MacPolicy.checkIpc(app && app.id, type);
+      const macVerdict = MacPolicy.checkIpc(app, type);
       if (!macVerdict.allowed) {
         const required = macVerdict.rule && macVerdict.rule.length
           ? `requires ${macVerdict.rule.join(' | ')}`
@@ -10170,7 +10342,7 @@ const AppSandbox = (() => {
         return;
       }
       if (e.permission === 'geolocation') {
-        if (AppPermissionManager?.isGranted('device:geolocation', app.id)) {
+        if (grantedFor(app, 'device:geolocation')) {
           decide(e, true);
         } else {
           decide(e, false);
@@ -10189,8 +10361,8 @@ const AppSandbox = (() => {
         // still enforced by whatever constraints the guest's own
         // getUserMedia() call passes — this gate only decides whether the
         // app may use the media permission surface at all.
-        const camOk = AppPermissionManager?.isGranted('device:camera', app.id);
-        const micOk = AppPermissionManager?.isGranted('device:microphone', app.id);
+        const camOk = grantedFor(app, 'device:camera');
+        const micOk = grantedFor(app, 'device:microphone');
         if (camOk || micOk) {
           decide(e, true);
         } else {
@@ -10251,7 +10423,7 @@ const AppSandbox = (() => {
   function isNestedWebviewPermitted(app) {
     if (!isNestedWebviewOptedIn(app)) return false;
     try {
-      return AppPermissionManager?.isGranted('sandbox:nested-webview', app.id) === true;
+      return grantedFor(app, 'sandbox:nested-webview');
     } catch (_) {
       return false;
     }
@@ -10259,7 +10431,7 @@ const AppSandbox = (() => {
 
   function isVpnProviderGranted(app) {
     try {
-      return !!app?.id && AppPermissionManager?.isGranted('vpn:provider', app.id) === true;
+      return !!app?.id && grantedFor(app, 'vpn:provider');
     } catch (_) {
       return false;
     }
@@ -10285,8 +10457,7 @@ const AppSandbox = (() => {
     }
     if (url.username || url.password) return false;
     const permission = classified.isInternal ? 'net:internal' : 'net:external';
-    return typeof AppPermissionManager !== 'undefined'
-      && AppPermissionManager?.isGranted(permission, app?.id) === true;
+    return grantedFor(app, permission);
   }
 
   const BRIDGE_MARKER = '__NOVA_BRIDGE__';
@@ -13849,7 +14020,7 @@ const AppSandbox = (() => {
     if (fullyUnrestricted) return '';
     const isExplicitOptIn = sandboxConfig && typeof sandboxConfig === 'object' && sandboxConfig.allowSameOrigin === true;
     const sameOriginPermitted = isExplicitOptIn
-      && AppPermissionManager?.isGranted('sandbox:same-origin', appId);
+      && (app ? grantedFor(app, 'sandbox:same-origin') : AppPermissionManager?.isGranted('sandbox:same-origin', appId));
 
     const tokens = new Set();
     if (sameOriginPermitted) {
@@ -14047,7 +14218,7 @@ const AppSandbox = (() => {
       let escapeGranted = false;
       try {
         escapeGranted = escapeTokenInAttr
-          && AppPermissionManager?.isGranted('sandbox:escape-popups', app?.id) === true;
+          && grantedFor(app, 'sandbox:escape-popups');
       } catch (e) {
         log('debug', 'escape-popups grant check failed', e);
       }
@@ -14422,6 +14593,9 @@ const AppSandbox = (() => {
 
     const sandboxRecord = {
       appId: app.id,
+      unit: app.unit || null,
+      manifest: manifestForApp(app),
+      ready: false,
       iframe: webview,
       webview: webview,
       created: new Date().toISOString(),
@@ -14634,7 +14808,7 @@ const AppSandbox = (() => {
     return !rootRevocationReloadScheduled
       && (app?.permissions || []).includes('system:root')
       && typeof AppPermissionManager !== 'undefined'
-      && AppPermissionManager.isGranted('system:root', app.id) === true
+      && grantedFor(app, 'system:root') === true
       && typeof OS !== 'undefined'
       && OS.settings?.get?.('devMode') === true
       && OS.settings?.get?.('rootAccessEnabled') === true;
@@ -14688,6 +14862,8 @@ const AppSandbox = (() => {
       || !DefaultApps.getAppsForCategory('home').some(candidate => candidate.id === app?.id)) {
       throw new Error('App is not registered as an available Home app');
     }
+    const hasNxfUnits = hasNxfDeclaration(app);
+    if (hasNxfUnits) app = executionAppForUnit(app).app;
     const state = {
       appId: app.id,
       content: container,
@@ -14696,10 +14872,10 @@ const AppSandbox = (() => {
       cleanups: [],
     };
     const launchOptions = { homeSurface: true };
-    if (hasRootExecutionGrant(app)) {
+    if (!hasNxfUnits && hasRootExecutionGrant(app)) {
       return launchRootApp(app, container, state, launchOptions);
     }
-    if (typeof UnrestrictedGate !== 'undefined' &&
+    if (!hasNxfUnits && typeof UnrestrictedGate !== 'undefined' &&
         typeof UnrestrictedGate.checkUnrestrictedApp === 'function') {
       try {
         const verdict = await UnrestrictedGate.checkUnrestrictedApp(app);
@@ -14720,6 +14896,7 @@ const AppSandbox = (() => {
       throw new Error(`Home app ${app.id} is missing its packaged entry "${app.entry}"`);
     }
 
+    if (!hasNxfUnits) app = { ...app, unit: 'main' };
     container.replaceChildren();
     const webview = createSandbox(app, container, state, launchOptions, true);
     webview.style.cssText += 'position:fixed;inset:0;width:100vw;height:100vh;z-index:10;';
@@ -14755,14 +14932,20 @@ const AppSandbox = (() => {
       throw new Error('Container element is required');
     }
 
-    if (hasRootExecutionGrant(app)) return launchRootApp(app, container, state, options);
+    const hasNxfUnits = hasNxfDeclaration(app);
+    if (hasNxfUnits) {
+      app = executionAppForUnit(app, options.unitName).app;
+      options = { ...options, unitName: app.unit };
+    }
+
+    if (!hasNxfUnits && hasRootExecutionGrant(app)) return launchRootApp(app, container, state, options);
     await ensureExecutionPartitionClean(app.id);
 
     // Re-run the package-level security gate at every launch. Never trust a
     // cached boolean supplied by the caller: the gate re-checks bundle
     // provenance, first-party membership, integrity, and required grants.
     app.__unrestrictedSandbox = false;
-    if (typeof UnrestrictedGate !== 'undefined' && typeof UnrestrictedGate.checkUnrestrictedApp === 'function') {
+    if (!hasNxfUnits && typeof UnrestrictedGate !== 'undefined' && typeof UnrestrictedGate.checkUnrestrictedApp === 'function') {
       try {
         const verdict = await UnrestrictedGate.checkUnrestrictedApp(app);
         if (verdict.allowed) {
@@ -14799,7 +14982,8 @@ const AppSandbox = (() => {
     // Clear container — any previous webview (and its listeners) goes away.
     container.innerHTML = '';
 
-    const webview = createSandbox(app, container, state, options);
+    if (!hasNxfUnits) app = { ...app, unit: 'main' };
+    const webview = createSandbox(app, container, state, options, hasNxfUnits);
     container.appendChild(webview);
 
     // NOTE on timing: createSandbox() calls webview.addContentScripts(...)
@@ -14974,6 +15158,12 @@ const AppSandbox = (() => {
     // WebSockets / double-remove the dialog overlay. Delete first, then
     // tear down — sandbox.cleanup is still callable via the local ref.
     activeSandboxes.delete(sandboxId);
+    const pushRun = pushUnitRuns.get(sandbox.appId);
+    if (pushRun?.sandboxId === sandboxId) {
+      clearTimeout(pushRun.timer);
+      pushUnitRuns.delete(sandbox.appId);
+      pushRun.wrapper?.remove();
+    }
     cancelAppIpcForSandbox(sandboxId);
     if (sandbox.homeLoadTimer) {
       clearTimeout(sandbox.homeLoadTimer);

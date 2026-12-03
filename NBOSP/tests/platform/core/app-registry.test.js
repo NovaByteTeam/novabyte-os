@@ -335,6 +335,64 @@ describe('AppRegistry (js/platform/core/app-registry.js)', () => {
     delete globalThis.NovaAppPackageStore;
   });
 
+  it('uninstalls a stored package when its in-memory registry entry is missing', async () => {
+    vi.resetModules();
+    const storedApp = {
+      id: 'stale-registry-app',
+      name: 'Stale Registry App',
+      version: '1.0.0',
+      system: false,
+      source: 'store',
+      manifest: { id: 'stale-registry-app', system: false },
+    };
+    const removeApp = vi.fn(async () => true);
+    globalThis.NovaAppPackageStore = {
+      loadRegistry: vi.fn(() => [storedApp]),
+      removeApp,
+    };
+    globalThis.AppPackage = {
+      closeRunningAppInstances: vi.fn(async () => true),
+    };
+    const mod = require('../../../js/platform/core/app-registry.js');
+    window.APP_REGISTRY.push({ id: storedApp.id, name: storedApp.name });
+
+    await expect(mod.uninstallApp(storedApp.id)).resolves.toBe(true);
+
+    expect(AppPackage.closeRunningAppInstances).toHaveBeenCalledWith(storedApp.id);
+    expect(removeApp).toHaveBeenCalledWith(storedApp, { force: false });
+    expect(mod.getApp(storedApp.id)).toBeNull();
+    expect(mockOS.apps[storedApp.id]).toBeUndefined();
+    expect(window.APP_REGISTRY.some(app => app.id === storedApp.id)).toBe(false);
+    expect(OS.events.emit).toHaveBeenCalledWith('app:uninstalled', expect.objectContaining({
+      appId: storedApp.id,
+    }));
+    delete globalThis.NovaAppPackageStore;
+    delete globalThis.AppPackage;
+  });
+
+  it('refuses removal when persisted package metadata marks a stale registration as system', async () => {
+    vi.resetModules();
+    const removeApp = vi.fn(async () => true);
+    globalThis.NovaAppPackageStore = {
+      loadRegistry: vi.fn(() => [{
+        id: 'mismatched-system-app',
+        name: 'System App',
+        system: true,
+      }]),
+      removeApp,
+    };
+    globalThis.AppPackage = {
+      closeRunningAppInstances: vi.fn(async () => true),
+    };
+    const mod = require('../../../js/platform/core/app-registry.js');
+    mod.registerApp({ id: 'mismatched-system-app', name: 'Stale user app', system: false });
+
+    await expect(mod.uninstallApp('mismatched-system-app')).rejects.toThrow('System app');
+    expect(removeApp).not.toHaveBeenCalled();
+    delete globalThis.NovaAppPackageStore;
+    delete globalThis.AppPackage;
+  });
+
   it('fires onInstall and onUninstall hooks', () => {
     vi.resetModules();
     const mod = require('../../../js/platform/core/app-registry.js');
