@@ -3,6 +3,8 @@
 
   const APPS_KEY = 'nova_installed_apps';
   const APP_ROOT = 'apps';
+  const LIBRARY_ROOT = 'libraries';
+  const LIBRARY_INDEX_PATH = `${LIBRARY_ROOT}/index.json`;
   const STORAGE_VERSION = 1;
 
   // The installed-apps inventory lives in the NovaByte Registry
@@ -117,7 +119,7 @@
     const UNSAFE_META_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
     const meta = {};
     for (const [key, value] of Object.entries(app || {})) {
-      if (key === 'files' || key === '_cachedHtml') continue;
+      if (key === 'files' || key === '_cachedHtml' || key === 'libraryPackages') continue;
       if (UNSAFE_META_KEYS.has(key)) continue;
       if (typeof value === 'function') continue;
       meta[key] = value;
@@ -244,6 +246,113 @@
     return metadata;
   }
 
+  async function readLibraryIndex() {
+    await ensureReady();
+    const raw = await OPFS.readText(LIBRARY_INDEX_PATH);
+    if (!raw) return { version: 1, packages: {}, apps: {} };
+    let index;
+    try { index = JSON.parse(raw); }
+    catch (error) { throw new Error(`Shared library index is invalid: ${error.message}`); }
+    if (index?.version !== 1 || !index.packages || typeof index.packages !== 'object'
+        || !index.apps || typeof index.apps !== 'object') {
+      throw new Error('Shared library index has an unsupported shape');
+    }
+    return index;
+  }
+
+  async function saveLibraryIndex(index) {
+    await OPFS.writeText(LIBRARY_INDEX_PATH, JSON.stringify(index, null, 2), 'application/json');
+  }
+
+  function collectReachableLibraryHashes(index) {
+    const reachable = new Set();
+    const visit = hash => {
+      if (typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash)) {
+        throw new Error(`Invalid shared library hash: ${hash}`);
+      }
+      if (reachable.has(hash)) return;
+      const record = index.packages[hash];
+      if (!record) throw new Error(`Shared library dependency ${hash} is missing from the index`);
+      reachable.add(hash);
+      if (record.dependencies !== undefined && !Array.isArray(record.dependencies)) {
+        throw new Error(`Shared library dependencies are invalid for ${hash}`);
+      }
+      for (const dependency of record.dependencies || []) visit(dependency);
+    };
+    for (const roots of Object.values(index.apps)) {
+      if (!Array.isArray(roots)) throw new Error('Shared library app references are invalid');
+      for (const hash of roots) visit(hash);
+    }
+    return reachable;
+  }
+
+  async function collectUnusedLibraries(index) {
+    const reachable = collectReachableLibraryHashes(index);
+    for (const hash of Object.keys(index.packages)) {
+      if (reachable.has(hash)) continue;
+      if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error(`Invalid shared library hash in index: ${hash}`);
+      await OPFS.deletePath(`${LIBRARY_ROOT}/${hash}`, true);
+      delete index.packages[hash];
+    }
+    await saveLibraryIndex(index);
+  }
+
+  async function persistAppLibraries(appData, storagePath) {
+    const index = await readLibraryIndex();
+    const packages = Array.isArray(appData.libraryPackages) ? appData.libraryPackages : [];
+    for (const record of packages) {
+      if (!record || !/^[a-f0-9]{64}$/.test(record.hash) || !record.package
+          || typeof record.raw !== 'string' || !Array.isArray(record.dependencies)) {
+        throw new Error('Resolved shared library package metadata is invalid');
+      }
+      if (record.dependencies.some(hash => typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash))) {
+        throw new Error('Resolved shared library dependency hash is invalid');
+      }
+      const libraryPath = `${LIBRARY_ROOT}/${record.hash}`;
+      await OPFS.ensureDirectory(libraryPath);
+      await OPFS.writeText(`${libraryPath}/package.json`, record.raw, 'application/json');
+      index.packages[record.hash] = {
+        id: record.id,
+        system: record.system === true,
+        dependencies: [...new Set(record.dependencies)],
+      };
+    }
+    const roots = Array.isArray(appData.libraryHashes) ? appData.libraryHashes : [];
+    if (roots.some(hash => typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash))) {
+      throw new Error('Resolved shared library root hash is invalid');
+    }
+    index.apps[storagePath] = [...new Set(roots)];
+    await saveLibraryIndex(index);
+    await collectUnusedLibraries(index);
+  }
+
+  async function releaseAppLibraries(appOrMeta) {
+    const storagePath = resolveStoragePath(appOrMeta);
+    const index = await readLibraryIndex();
+    if (!Object.hasOwn(index.apps, storagePath)) return false;
+    delete index.apps[storagePath];
+    await collectUnusedLibraries(index);
+    return true;
+  }
+
+  async function getLibraries(appOrMeta) {
+    const storagePath = resolveStoragePath(appOrMeta);
+    const index = await readLibraryIndex();
+    const roots = index.apps[storagePath] || [];
+    if (!Array.isArray(roots)) throw new Error('Installed app library references are invalid');
+    const hashes = collectReachableLibraryHashes({ ...index, apps: { [storagePath]: roots } });
+    const packages = [];
+    for (const hash of hashes) {
+      const raw = await OPFS.readText(`${LIBRARY_ROOT}/${hash}/package.json`);
+      if (!raw) throw new Error(`Installed library ${hash} is missing from shared storage`);
+      let pkg;
+      try { pkg = JSON.parse(raw); }
+      catch (error) { throw new Error(`Installed library ${hash} is corrupt: ${error.message}`); }
+      packages.push({ hash, package: pkg, raw, dependencies: index.packages[hash].dependencies || [] });
+    }
+    return packages;
+  }
+
   async function installApp(appData) {
     if (!appData?.id) throw new Error('App id is required');
     if (!appData.files || typeof appData.files !== 'object') throw new Error('Package files are required');
@@ -253,6 +362,7 @@
     const storagePath = storagePathForApp(appData.id, appData);
     const preparedFiles = preparePackageFiles(appData);
     const previous = loadRegistry().find(app => app.id === appData.id);
+    const libraryIndexBefore = await OPFS.readText(LIBRARY_INDEX_PATH);
     let previousPackage = null;
     let previousStoragePath = null;
     let previousFiles = null;
@@ -268,6 +378,7 @@
     try {
       await removeStoredFiles({ id: appData.id, storagePath });
       const metadata = await writePackageFiles(appData, storagePath, preparedFiles);
+      await persistAppLibraries(appData, storagePath);
 
       // Reinstalling an app that predates per-account storage (legacy owner
       // upgrading it) moves it to the new tree; remove the old copy only after
@@ -276,6 +387,12 @@
         try { await removeStoredFiles(previous); }
         catch (error) {
           console.warn('[NovaAppPackageStore] Could not remove legacy package storage for', appData.id, error);
+        }
+        if (previousStoragePath) {
+          try { await releaseAppLibraries(previous); }
+          catch (error) {
+            console.warn('[NovaAppPackageStore] Could not release legacy library references for', appData.id, error);
+          }
         }
       }
       return metadata;
@@ -286,6 +403,9 @@
         if (previousPackage) {
           await writePackageFiles(previousPackage, previousStoragePath, previousFiles);
         }
+        if (libraryIndexBefore) await OPFS.writeText(LIBRARY_INDEX_PATH, libraryIndexBefore, 'application/json');
+        else await OPFS.deleteBlob(LIBRARY_INDEX_PATH);
+        await collectUnusedLibraries(await readLibraryIndex());
       } catch (failure) {
         rollbackError = failure;
       }
@@ -371,6 +491,7 @@
     }
 
     await removeStoredFiles(meta);
+    await releaseAppLibraries(meta);
 
     if (options.updateRegistry !== false) {
       saveRegistry(registry.filter(app => app.id !== id));
@@ -399,6 +520,7 @@
     installApp,
     hydrateApp,
     hydrateApps,
+    getLibraries,
     removeApp,
     purgeUserFiles
   });

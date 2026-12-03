@@ -23,6 +23,9 @@
     "utilities"
   ],
   "system": true,
+  "uses": [
+    { "id": "os.media", "api": 1 }
+  ],
   "handles": {
     "protocols": [],
     "extensions": [

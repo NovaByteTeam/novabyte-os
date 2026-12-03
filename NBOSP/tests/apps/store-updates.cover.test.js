@@ -8,6 +8,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { resetTestStorage } from '../setup.js';
 import { coverLoadServiceApp, settle } from '../helpers/cover-loader.js';
+import * as versionLibrary from '../../js/libraries/os.version/version.js';
 
 const INSTALLED = 'nova_installed_apps';
 const SETTINGS = 'nova_store_update_interval_minutes';
@@ -24,6 +25,12 @@ async function mount({ fetchImpl, notify, registry, packageStore, boot, catalog 
   delete globalThis.RegistrySystemState;
   delete globalThis.NovaAppPackageStore;
   const extra = {
+    __novaUnrestrictedLibraries: {
+      import: async id => {
+        if (id !== 'os.version') throw new Error(`Unexpected library request: ${id}`);
+        return versionLibrary;
+      },
+    },
     ...(notify ? { Notify: notify } : {}),
     ...(registry ? { RegistrySystemState: registry } : {}),
     ...(packageStore ? { NovaAppPackageStore: packageStore } : {}),
@@ -307,6 +314,7 @@ describe('StoreUpdateService (js/apps/store-updates/service.js) — e2e coverage
     const { svc, window } = await mount({ fetchImpl, registry });
     const boot = null;
     await svc.start(); // startup check
+    await Promise.resolve();
     expect(calls).toBe(1);
     await vi.advanceTimersByTimeAsync(15 * 60 * 1000);
     expect(calls).toBe(2); // cadence fired
@@ -336,6 +344,7 @@ describe('StoreUpdateService (js/apps/store-updates/service.js) — e2e coverage
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     // after settling, a fresh call starts a new request
     const p3 = svc.checkNow();
+    await Promise.resolve();
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     release();
     await p3;

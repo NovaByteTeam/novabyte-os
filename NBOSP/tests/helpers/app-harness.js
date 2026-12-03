@@ -183,13 +183,13 @@ export async function loadServiceApp(appName, opts = {}) {
  * Run a registered app's init() against a detached content element, the way
  * the window manager does, and return the content element for querying.
  */
-export function initApp(app, { state = {}, window: w } = {}) {
+export function initApp(app, { state = {}, window: w, options = {} } = {}) {
   if (!app || typeof app.init !== 'function') {
     throw new TypeError('registerApp descriptor has no init()');
   }
   const doc = (w ?? globalThis.window).document;
   const content = doc.createElement('div');
-  app.init(content, state);
+  app.init(content, state, options);
   return content;
 }
 

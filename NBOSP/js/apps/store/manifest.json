@@ -15,5 +15,9 @@
   "resizable": true,
   "frame": true,
   "categories": ["utilities"],
+  "uses": [
+    { "id": "os.app-management", "api": 1 },
+    { "id": "os.version", "api": 1 }
+  ],
   "system": true
 }

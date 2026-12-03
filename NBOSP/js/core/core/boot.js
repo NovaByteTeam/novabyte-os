@@ -709,6 +709,23 @@ async function startBundledLauncher() {
 
   const root = document.getElementById('launcher-root');
   if (!root) throw new Error('Launcher root is missing from the OS page');
+  const entry = app.unrestrictedEntry || app.manifest?.unrestrictedEntry;
+  if (typeof entry !== 'string' || !entry) {
+    throw new Error('Launcher package has no unrestrictedEntry');
+  }
+  const launcherHtml = readPackageText(app.entry || app.manifest?.entry || 'index.html');
+  const launcherStyles = readPackageText('style.css');
+  const launcherSource = readPackageText(entry);
+
+  let libraryApi = null;
+  if (Array.isArray(app.manifest?.uses) && app.manifest.uses.length > 0) {
+    const prepareLibraries = window.AppSandbox?._internal?.buildUnrestrictedLibraryApi;
+    if (typeof prepareLibraries !== 'function') {
+      throw new Error('Unrestricted library loader is unavailable');
+    }
+    libraryApi = await prepareLibraries(app);
+    if (!libraryApi) throw new Error('Bundled launcher libraries were not loaded');
+  }
 
   // ── Tray preservation across launcher re-renders ───────────────────
   // The launcher moves #system-tray-root (an OS-page element whose tray
@@ -726,7 +743,7 @@ async function startBundledLauncher() {
     document.body.appendChild(trayRoot);
   }
 
-  root.innerHTML = readPackageText(app.entry || app.manifest?.entry || 'index.html');
+  root.innerHTML = launcherHtml;
 
   let styles = document.getElementById('launcher-package-styles');
   if (!styles) {
@@ -734,20 +751,28 @@ async function startBundledLauncher() {
     styles.id = 'launcher-package-styles';
     document.head.appendChild(styles);
   }
-  styles.textContent = readPackageText('style.css');
+  styles.textContent = launcherStyles;
 
-  const entry = app.unrestrictedEntry || app.manifest?.unrestrictedEntry;
-  if (typeof entry !== 'string' || !entry) {
-    throw new Error('Launcher package has no unrestrictedEntry');
-  }
   const script = document.createElement('script');
-  script.textContent = `${readPackageText(entry)}\n//# sourceURL=novaapp:${launcherId}/${entry}\n`;
-  document.head.appendChild(script);
+  script.textContent = `${launcherSource}\n//# sourceURL=novaapp:${launcherId}/${entry}\n`;
+  const previousLibraries = window.__novaUnrestrictedLibraries;
+  if (libraryApi) window.__novaUnrestrictedLibraries = libraryApi;
+  else delete window.__novaUnrestrictedLibraries;
+  try {
+    document.head.appendChild(script);
+  } catch (error) {
+    libraryApi?.dispose();
+    throw error;
+  } finally {
+    if (previousLibraries === undefined) delete window.__novaUnrestrictedLibraries;
+    else window.__novaUnrestrictedLibraries = previousLibraries;
+  }
 
   if (typeof window.renderLaunchpad !== 'function' ||
       typeof window.toggleLaunchpad !== 'function' ||
       typeof window.renderDesktopIcons !== 'function' ||
       typeof window.updateTaskbar !== 'function') {
+    libraryApi?.dispose();
     throw new Error('Launcher entry did not expose the full shell API');
   }
 

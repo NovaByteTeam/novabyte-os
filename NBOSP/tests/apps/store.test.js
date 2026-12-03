@@ -5,9 +5,30 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import { resetTestStorage } from '../setup.js';
 import { loadWindowApp, initApp, settle } from '../helpers/app-harness.js';
+import * as versionLibrary from '../../js/libraries/os.version/version.js';
 
 const APPS_KEY = 'nova_installed_apps';
 const INTERVAL_KEY = 'nova_store_update_interval_minutes';
+
+function storeLibraries(overrides = {}) {
+  return {
+    import: async id => {
+      if (id === 'os.version') return versionLibrary;
+      if (id === 'os.app-management') {
+        return overrides['os.app-management'] || { uninstallApp: async () => ({ cleanupErrors: [] }) };
+      }
+      throw new Error(`Unexpected library request: ${id}`);
+    },
+  };
+}
+
+function initStore(loaded, options = {}) {
+  return initApp(loaded.app, {
+    window: loaded.window,
+    state: {},
+    options: { novaLibraries: storeLibraries(options) },
+  });
+}
 
 const CATALOG = [
   {
@@ -81,7 +102,7 @@ async function loadStore(opts = {}) {
       extra: { Notify: notify },
     },
   });
-  const content = initApp(loaded.app, { window: loaded.window, state: {} });
+  const content = initStore(loaded);
   // Attach like the real WM does — the detail view's async enrichment
   // bails out when the panel isn't connected (detail.isConnected check).
   loaded.document.body.appendChild(content);
@@ -139,7 +160,7 @@ describe("'Store' app (js/apps/store)", () => {
         extra: { Notify: makeNotify() },
       },
     });
-    const content = initApp(loaded.app, { window: loaded.window, state: {} });
+    const content = initStore(loaded);
     await settle(50);
 
     expect(cardOf(content, 'com.example.notes')).toBeTruthy();
@@ -203,8 +224,13 @@ describe("'Store' app (js/apps/store)", () => {
     const loaded = await loadWindowApp('store', {
       stubs: { fetch: makeFetch(), extra: { Notify: makeNotify() } },
     });
+    const uninstallApp = vi.fn(async appId => {
+      const current = JSON.parse(loaded.window.localStorage.getItem(APPS_KEY) || '[]');
+      loaded.window.localStorage.setItem(APPS_KEY, JSON.stringify(current.filter(app => app.id !== appId)));
+      return { cleanupErrors: [] };
+    });
     loaded.window.localStorage.setItem(APPS_KEY, JSON.stringify(seeded));
-    const content = initApp(loaded.app, { window: loaded.window, state: {} });
+    const content = initStore(loaded, { 'os.app-management': { uninstallApp } });
     await settle(50);
 
     const card = cardOf(content, 'com.example.notes');
@@ -214,6 +240,7 @@ describe("'Store' app (js/apps/store)", () => {
     await settle(80);
 
     expect(JSON.parse(loaded.window.localStorage.getItem(APPS_KEY))).toEqual([]);
+    expect(uninstallApp).toHaveBeenCalledWith('com.example.notes');
     expect(btnOf(cardOf(content, 'com.example.notes'), 'Get')).toBeTruthy();
   });
 
@@ -226,7 +253,7 @@ describe("'Store' app (js/apps/store)", () => {
       stubs: { fetch: makeFetch(), extra: { Notify: makeNotify() } },
     });
     loaded.window.localStorage.setItem(APPS_KEY, JSON.stringify(seeded));
-    const content = initApp(loaded.app, { window: loaded.window, state: {} });
+    const content = initStore(loaded);
     await settle(50);
 
     const updateBtn = [...cardOf(content, 'com.example.notes').querySelectorAll('button')]
@@ -252,7 +279,7 @@ describe("'Store' app (js/apps/store)", () => {
       stubs: { fetch: makeFetch(), extra: { Notify: makeNotify() } },
     });
     loaded.window.localStorage.setItem(APPS_KEY, JSON.stringify(seeded));
-    const content = initApp(loaded.app, { window: loaded.window, state: {} });
+    const content = initStore(loaded);
     await settle(50);
 
     const card = cardOf(content, 'com.example.notes');

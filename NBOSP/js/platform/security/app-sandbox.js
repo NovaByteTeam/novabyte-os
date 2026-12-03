@@ -13382,7 +13382,209 @@ const AppSandbox = (() => {
     });
   }
 
-  function injectCapabilityShim(html, app, launchOptions = {}) {
+  function safeScriptJson(value) {
+    return JSON.stringify(value)
+      .replace(/</g, '\\u003c')
+      .replace(/>/g, '\\u003e')
+      .replace(/&/g, '\\u0026')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029');
+  }
+
+  function libraryLoaderScript(data) {
+    return `<script>
+      (function (definition) {
+        const modules = new Map();
+        const pending = new Map();
+        const load = async (id) => {
+          if (modules.has(id)) return modules.get(id);
+          if (pending.has(id)) return pending.get(id);
+          const library = definition.libraries.find(item => item.id === id);
+          if (!library) throw new Error('Library is not available to this app: ' + id);
+          const task = (async () => {
+            await Promise.all(library.uses.map(use => load(use.id)));
+            for (const css of library.styles) {
+              const style = document.createElement('style');
+              style.textContent = css;
+              (document.head || document.documentElement).appendChild(style);
+            }
+            const url = URL.createObjectURL(new Blob([library.entry], { type: 'text/javascript' }));
+            let module;
+            try {
+              module = await import(url);
+            } finally {
+              URL.revokeObjectURL(url);
+            }
+            for (const name of library.exports) {
+              if (!Object.prototype.hasOwnProperty.call(module, name)) {
+                throw new Error('Library ' + id + ' is missing export ' + name);
+              }
+            }
+            modules.set(id, module);
+            return module;
+          })();
+          pending.set(id, task);
+          try { return await task; }
+          finally { pending.delete(id); }
+        };
+        const api = Object.freeze({
+          import: load,
+          ready: Promise.all(definition.initial.map(use => load(use.id))),
+        });
+        api.ready.catch(error => console.error('[NovaLibraries]', error));
+        Object.defineProperty(window, 'NovaLibraries', {
+          value: api,
+          configurable: false,
+          writable: false,
+        });
+      })(${safeScriptJson(data)});
+    </script>`;
+  }
+
+  async function buildLibraryBootstrap(app) {
+    if (!Array.isArray(app?.manifest?.uses) || app.manifest.uses.length === 0) return '';
+    try {
+      const store = window.NovaAppPackageStore;
+      if (typeof store?.getLibraries !== 'function') throw new Error('Shared library store is unavailable');
+      if (typeof AppPackage?.resolveLibraries !== 'function') throw new Error('Library verifier is unavailable');
+      const stored = await store.getLibraries(app);
+      const systemLibraryCatalog = stored
+        .filter(record => record.package?.manifest?.id?.startsWith('os.'))
+        .map(record => ({
+          id: record.package.manifest.id,
+          file: `js/libraries/${record.package.manifest.id}.novalib`,
+          package: record.package,
+          raw: record.raw,
+        }));
+      const resolved = await AppPackage.resolveLibraries({
+        manifest: app.manifest,
+        files: app.files,
+        signature: app.signature,
+        signing: app.signing,
+        novabyte_app: app.novabyte_app,
+        compiled_at: app.compiled_at,
+      }, {
+        trustStore: TrustStore.list(),
+        revocationCheck: TrustStore.isRevoked,
+        systemLibraryCatalog,
+      });
+      const availableHashes = new Set(stored.map(record => record.hash));
+      for (const record of resolved.packages) {
+        if (!availableHashes.has(record.hash)) {
+          throw new Error(`Resolved library "${record.id}" is missing from shared storage`);
+        }
+      }
+
+      const libraries = resolved.packages.map(record => {
+        const manifest = record.package.manifest;
+        const styles = (manifest.styles || []).map(file => decodeBase64Utf8(record.package.files[file]));
+        return {
+          id: manifest.id,
+          exports: manifest.exports,
+          entry: decodeBase64Utf8(record.package.files[manifest.entry]),
+          styles,
+          uses: manifest.uses || [],
+        };
+      });
+      return libraryLoaderScript({ libraries, initial: app.manifest.uses });
+    } catch (error) {
+      const failure = new Error(`Library loading failed: ${error?.message || error}`, { cause: error });
+      failure.code = 'LIBRARY_LOAD_FAILED';
+      throw failure;
+    }
+  }
+
+  async function importLibraryModule(source) {
+    const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+    try {
+      return await import(url);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  async function buildUnrestrictedLibraryApi(app, options = {}) {
+    const uses = app?.manifest?.uses;
+    if (!Array.isArray(uses) || uses.length === 0) return null;
+    if (typeof AppPackage === 'undefined' || typeof AppPackage.resolveLibraries !== 'function') {
+      throw new Error('Library verifier is unavailable');
+    }
+    if (typeof TrustStore === 'undefined'
+        || typeof TrustStore.list !== 'function'
+        || typeof TrustStore.isRevoked !== 'function') {
+      throw new Error('Package trust store is unavailable');
+    }
+
+    const resolved = await AppPackage.resolveLibraries(app, {
+      trustStore: options.trustStore || TrustStore.list(),
+      revocationCheck: options.revocationCheck || TrustStore.isRevoked,
+      systemLibraryCatalog: options.systemLibraryCatalog,
+      fetchImpl: options.fetchImpl,
+    });
+    const packagesByHash = new Map(resolved.packages.map(record => [record.hash, record]));
+    const packagesById = new Map(resolved.packages.map(record => [record.id, record]));
+    const modules = new Map();
+    const pending = new Map();
+    const styles = [];
+    const moduleImporter = options.moduleImporter || importLibraryModule;
+
+    async function load(id) {
+      if (modules.has(id)) return modules.get(id);
+      if (pending.has(id)) return pending.get(id);
+      const record = packagesById.get(id);
+      if (!record) throw new Error(`Resolved library "${id}" is unavailable`);
+
+      const task = (async () => {
+        for (const hash of record.dependencies) {
+          const dependency = packagesByHash.get(hash);
+          if (!dependency) throw new Error(`Resolved dependency ${hash} for "${id}" is unavailable`);
+          await load(dependency.id);
+        }
+        const manifest = record.package.manifest;
+        for (const file of manifest.styles || []) {
+          const style = document.createElement('style');
+          style.dataset.novaLibrary = `${app.id}:${manifest.id}`;
+          style.textContent = decodeBase64Utf8(record.package.files[file]);
+          document.head.appendChild(style);
+          styles.push(style);
+        }
+
+        const entry = decodeBase64Utf8(record.package.files[manifest.entry]);
+        const module = await moduleImporter(entry);
+        for (const name of manifest.exports) {
+          if (!Object.prototype.hasOwnProperty.call(module, name)) {
+            throw new Error(`Library "${id}" is missing export "${name}"`);
+          }
+        }
+        modules.set(id, module);
+        return module;
+      })();
+      pending.set(id, task);
+      try {
+        return await task;
+      } finally {
+        pending.delete(id);
+      }
+    }
+
+    const api = Object.freeze({
+      import: load,
+      ready: Promise.all(uses.map(use => load(use.id))),
+      dispose() {
+        for (const style of styles) style.remove();
+        styles.length = 0;
+      },
+    });
+    try {
+      await api.ready;
+      return api;
+    } catch (error) {
+      api.dispose();
+      throw error;
+    }
+  }
+
+  function injectCapabilityShim(html, app, launchOptions = {}, libraryBootstrap = '') {
     if (typeof html !== 'string') return html;
     html = deferPackagedScripts(html);
     const restrictDirectNetwork = isVpnProviderGranted(app);
@@ -13409,20 +13611,15 @@ const AppSandbox = (() => {
     // strings must produce literal backslash-u sequences in the output; using
     // '\u003c' at runtime would merely replace '<' with itself and leave
     // a caller-controlled </script> able to terminate the script element.
-    const safeOptions = JSON.stringify(launchOptions || {})
-      .replace(/</g, '\\u003c')
-      .replace(/>/g, '\\u003e')
-      .replace(/&/g, '\\u0026')
-      .replace(/\u2028/g, '\\u2028')
-      .replace(/\u2029/g, '\\u2029');
+    const safeOptions = safeScriptJson(launchOptions || {});
     const launchOptionsShim = '<script>window.__NOVA_APP_OPTIONS__=' + safeOptions + ';<\/script>';
     const doctypeMatch = html.match(LEADING_DOCTYPE_RE);
     if (doctypeMatch) {
       const doctype = doctypeMatch[0];
       const rest = html.slice(doctype.length);
-      return doctype + '\n' + transparentStyle + launchOptionsShim + '\n' + shim + '\n' + cspMeta + '\n' + rest;
+      return doctype + '\n' + transparentStyle + launchOptionsShim + '\n' + shim + '\n' + libraryBootstrap + '\n' + cspMeta + '\n' + rest;
     }
-    return transparentStyle + launchOptionsShim + '\n' + shim + '\n' + cspMeta + '\n' + html;
+    return transparentStyle + launchOptionsShim + '\n' + shim + '\n' + libraryBootstrap + '\n' + cspMeta + '\n' + html;
   }
 
   // App loading
@@ -13448,12 +13645,13 @@ const AppSandbox = (() => {
     if (app.entry && app.files && app.files[app.entry]) {
       try {
         const sandboxId = webview.dataset.sandboxId;
+        const libraryBootstrap = await buildLibraryBootstrap(app);
         // Inject the capability shim into the entry HTML before registering.
         // Use UTF-8-safe base64 so non-ASCII content survives the round-trip.
         const shimmedFiles = Object.assign({}, app.files);
         const rawHtml = decodeBase64Utf8(shimmedFiles[app.entry]);
         const allowExternalFrames = isExternalFramesPermitted(app);
-        shimmedFiles[app.entry] = encodeBase64Utf8(injectCapabilityShim(rawHtml, app, launchOptions));
+        shimmedFiles[app.entry] = encodeBase64Utf8(injectCapabilityShim(rawHtml, app, launchOptions, libraryBootstrap));
 
         const regRes = await fetch('/api/apps/serve/register', {
           method: 'POST',
@@ -13471,7 +13669,7 @@ const AppSandbox = (() => {
         if (typeof EventLog !== 'undefined') {
           EventLog.log({ app: 'AppSandbox', category: 'apps', severity: 'error', message: `Failed to load content for ${app.name}: ${error?.message || error}`, data: { appId: app.id } });
         }
-        showErrorPage(webview, app, 'Failed to load app content');
+        showErrorPage(webview, app, error?.code === 'LIBRARY_LOAD_FAILED' ? error.message : 'Failed to load app content');
       }
     } else {
       createDefaultAppShell(webview, app, state);
@@ -14311,15 +14509,18 @@ const AppSandbox = (() => {
   // can see the same host APIs, DOM, WM, FS, Notify, ContextMenu, etc. that
   // its original .js implementation saw. Eligibility is ONLY established by
   // UnrestrictedGate immediately before this function is called.
-  async function launchUnrestrictedHostApp(app, container, state, options = {}, reuseEntry = false) {
+  async function launchUnrestrictedHostApp(app, container, state, options = {}, reuseEntry = false, libraryOptions = {}) {
     const entryName = app?.unrestrictedEntry || app?.manifest?.unrestrictedEntry;
+    if (!reuseEntry && (!entryName || !app?.files?.[entryName])) {
+      throw new Error(`Trusted app ${app?.id || 'unknown'} has no unrestricted entry ${entryName || '(none)'}`);
+    }
+    const libraryApi = await buildUnrestrictedLibraryApi(app, libraryOptions);
     container.innerHTML = '';
     container.style.padding = '0';
     container.style.overflow = 'hidden';
 
     if (!reuseEntry) {
       const encoded = entryName && app?.files?.[entryName];
-      if (!encoded) throw new Error(`Trusted app ${app?.id || 'unknown'} has no unrestricted entry ${entryName || '(none)'}`);
       const source = decodeBase64Utf8(encoded);
 
       // Re-use a single marker so reopening an unrestricted app never leaves
@@ -14348,14 +14549,25 @@ const AppSandbox = (() => {
       script.dataset.novaUnrestrictedApp = String(app.id).replace(/[^a-zA-Z0-9_.-]/g, '_');
       script.textContent = source + `\n//# sourceURL=novaapp:${String(app.id).replace(/[^a-zA-Z0-9_.-]/g, '_')}/${String(entryName)}\n`;
       const previousUnrestrictedPackage = window.__novaUnrestrictedPackage;
+      const previousUnrestrictedLibraries = window.__novaUnrestrictedLibraries;
       window.__novaUnrestrictedPackage = app;
+      if (libraryApi) window.__novaUnrestrictedLibraries = libraryApi;
+      else delete window.__novaUnrestrictedLibraries;
       try {
         (document.body || document.documentElement).appendChild(script);
+      } catch (error) {
+        libraryApi?.dispose();
+        throw error;
       } finally {
         if (previousUnrestrictedPackage === undefined) {
           delete window.__novaUnrestrictedPackage;
         } else {
           window.__novaUnrestrictedPackage = previousUnrestrictedPackage;
+        }
+        if (previousUnrestrictedLibraries === undefined) {
+          delete window.__novaUnrestrictedLibraries;
+        } else {
+          window.__novaUnrestrictedLibraries = previousUnrestrictedLibraries;
         }
       }
     }
@@ -14363,6 +14575,7 @@ const AppSandbox = (() => {
     const registered = (typeof OS !== 'undefined' && OS?.apps?.[app.id]) ||
       (typeof AppRegistry !== 'undefined' && AppRegistry?.getApp?.(app.id)) || null;
     if (!registered || typeof registered.init !== 'function') {
+      libraryApi?.dispose();
       throw new Error(`Unrestricted app ${app.id} did not register an init() function`);
     }
 
@@ -14390,7 +14603,15 @@ const AppSandbox = (() => {
       allowNestedWebview: app.allowNestedWebview === true,
     });
 
-    await registered.init.call(registered, container, state, options);
+    const appOptions = { ...options };
+    delete appOptions.novaLibraries;
+    if (libraryApi) appOptions.novaLibraries = libraryApi;
+    try {
+      await registered.init.call(registered, container, state, appOptions);
+    } catch (error) {
+      libraryApi?.dispose();
+      throw error;
+    }
 
     // Host-rendered apps have no webview or sandbox to tear down. The app's
     // own onClose()/state cleanup remains the authoritative lifecycle hook,
@@ -14403,7 +14624,7 @@ const AppSandbox = (() => {
       hostRendered: true,
       iframe: null,
       webview: null,
-      cleanup: () => {},
+      cleanup: () => libraryApi?.dispose(),
     };
   }
 
@@ -15119,6 +15340,10 @@ const AppSandbox = (() => {
       escapeHtml,
       sanitizeSandboxAttr,
       injectCapabilityShim,
+      buildLibraryBootstrap,
+      buildUnrestrictedLibraryApi,
+      launchUnrestrictedHostApp,
+      loadAppContent,
       encodeBase64Utf8,
       decodeBase64Utf8,
       generateRequestId,

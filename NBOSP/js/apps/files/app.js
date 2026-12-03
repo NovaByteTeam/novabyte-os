@@ -2579,7 +2579,7 @@
     description: 'File Manager',
     defaultSize: [780, 520],
     minSize: [480, 340],
-    init(content, state, options) {
+    async init(content, state, options = {}) {
       if (typeof process !== 'undefined' && process.platform === 'linux') {
         const app = new LinuxFilesApp(content, state, options);
         // Test/hook affordance for the Linux backend (mirrors App Manager's

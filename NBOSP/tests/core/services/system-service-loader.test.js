@@ -160,6 +160,82 @@ describe('SystemServiceLoader — successful load path', () => {
     });
   });
 
+  it('resolves declared libraries for system services only during script evaluation', async () => {
+    const fixtures = validFixtures({
+      manifestExtra: { uses: [{ id: 'os.version', api: 1 }] },
+      scriptBodies: ['window.SVC_LIBRARY = window.__novaUnrestrictedLibraries;'],
+    });
+    const previousApi = { import: vi.fn() };
+    const libraryApi = { import: vi.fn(), dispose: vi.fn() };
+    w.__novaUnrestrictedLibraries = previousApi;
+    const buildLibraryApi = vi.fn(async () => libraryApi);
+    w.AppSandbox = { _internal: { buildUnrestrictedLibraryApi: buildLibraryApi } };
+
+    await bootLoader({
+      services: [fixtures.service],
+      bundles: [fixtures.bundle],
+      packages: { [fixtures.bundle.file]: fixtures.pkg },
+    });
+
+    expect(buildLibraryApi).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'com.example.svc',
+      manifest: expect.objectContaining({ uses: [{ id: 'os.version', api: 1 }] }),
+    }));
+    expect(w.SVC_LIBRARY).toBe(libraryApi);
+    expect(w.__novaUnrestrictedLibraries).toBe(previousApi);
+    expect(libraryApi.dispose).not.toHaveBeenCalled();
+  });
+
+  it('does not execute a system service when its requested library cannot be resolved', async () => {
+    const fixtures = validFixtures({
+      manifestExtra: { uses: [{ id: 'os.version', api: 1 }] },
+      scriptBodies: ['window.SVC_MARKERS = ["should-not-run"];'],
+    });
+    w.AppSandbox = {
+      _internal: {
+        buildUnrestrictedLibraryApi: vi.fn(async () => {
+          throw new Error('library hash mismatch');
+        }),
+      },
+    };
+
+    const result = await bootLoader({
+      services: [fixtures.service],
+      bundles: [fixtures.bundle],
+      packages: { [fixtures.bundle.file]: fixtures.pkg },
+    });
+
+    expect(result.failures[0].message).toContain('library hash mismatch');
+    expect(w.SVC_MARKERS).toBeUndefined();
+    expect(registered).toHaveLength(0);
+  });
+
+  it('restores the temporary library API and disposes resources after startup failure', async () => {
+    const fixtures = validFixtures({
+      manifestExtra: { uses: [{ id: 'os.version', api: 1 }] },
+      scriptBodies: ['throw new Error("service startup failed");'],
+    });
+    const previousApi = { import: vi.fn() };
+    const libraryApi = { import: vi.fn(), dispose: vi.fn() };
+    w.__novaUnrestrictedLibraries = previousApi;
+    w.AppSandbox = {
+      _internal: {
+        buildUnrestrictedLibraryApi: vi.fn(async () => libraryApi),
+      },
+    };
+
+    const result = await bootLoader({
+      services: [fixtures.service],
+      bundles: [fixtures.bundle],
+      packages: { [fixtures.bundle.file]: fixtures.pkg },
+    });
+
+    expect(result.failures[0].message).toContain('failed during startup');
+    expect(w.__novaUnrestrictedLibraries).toBe(previousApi);
+    expect(libraryApi.dispose).toHaveBeenCalledOnce();
+    expect(registered).toHaveLength(0);
+  });
+
   it('load() is a singleton — a second call reuses the same underlying boot', async () => {
     const { service, bundle, pkg } = validFixtures();
     const first = await bootLoader({ services: [service], bundles: [bundle], packages: { [bundle.file]: pkg } });

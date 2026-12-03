@@ -1,0 +1,233 @@
+// @vitest-environment happy-dom
+
+import { describe, expect, it, vi } from 'vitest';
+import { createHash, createPrivateKey, sign, webcrypto } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { URL as NodeURL } from 'node:url';
+import AppSandbox from '../../../js/platform/security/app-sandbox.js';
+import PackageSigning from '../../../js/platform/core/package-signing.js';
+
+const systemKey = JSON.parse(readFileSync(new NodeURL('../../../keys/test-system-key.json', import.meta.url), 'utf8'));
+const systemPrivateKey = createPrivateKey({ key: systemKey, format: 'jwk' });
+const trustStore = [{
+  name: 'NovaByte System',
+  method: 'ed25519',
+  publicKey: { kty: systemKey.kty, crv: systemKey.crv, x: systemKey.x },
+}];
+
+function signedSystemLibrary() {
+  const manifest = {
+    id: 'os.fixture',
+    name: 'Sandbox Fixture Library',
+    version: '1.0.0',
+    kind: 'library',
+    api: 1,
+    entry: 'index.js',
+    styles: ['fixture.css'],
+    exports: ['value'],
+    uses: [],
+  };
+  const pkg = {
+    novabyte_app: true,
+    manifest,
+    files: {
+      'index.js': Buffer.from("export const value = 'loaded';").toString('base64'),
+      'fixture.css': Buffer.from('.fixture { color: red; }').toString('base64'),
+    },
+    compiled_at: 1700000000000,
+    signing: { method: 'ed25519', signer: 'NovaByte System' },
+  };
+  pkg.signature = sign(null, Buffer.from(PackageSigning.createPayload(pkg)), systemPrivateKey).toString('hex');
+  pkg.signing.signature = pkg.signature;
+  return pkg;
+}
+
+function signedSystemApp(libraryId) {
+  const manifest = {
+    id: 'com.nbosp.library-fixture',
+    name: 'Library Fixture',
+    version: '1.0.0',
+    entry: 'index.html',
+    system: true,
+    uses: [{ id: libraryId, api: 1 }],
+  };
+  const pkg = {
+    novabyte_app: true,
+    manifest,
+    files: { 'index.html': Buffer.from('<!doctype html><title>fixture</title>').toString('base64') },
+    compiled_at: 1700000000000,
+    signing: { method: 'ed25519', signer: 'NovaByte System' },
+  };
+  pkg.signature = sign(null, Buffer.from(PackageSigning.createPayload(pkg)), systemPrivateKey).toString('hex');
+  pkg.signing.signature = pkg.signature;
+  return {
+    ...pkg,
+    ...manifest,
+    verified: true,
+    signer: 'NovaByte System',
+    system: true,
+    manifest,
+    files: pkg.files,
+  };
+}
+
+function signedUnrestrictedApp(libraryId) {
+  const manifest = {
+    id: 'com.nbosp.hostfixture',
+    name: 'Host Library Fixture',
+    version: '1.0.0',
+    entry: 'index.html',
+    unrestrictedEntry: 'host.js',
+    system: true,
+    uses: [{ id: libraryId, api: 1 }],
+  };
+  const source = `window.AppRegistry.registerApp({
+    id: 'com.nbosp.hostfixture',
+    async init(_container, _state, options) {
+      const library = await options.novaLibraries.import('${libraryId}');
+      window.__hostLibraryValue = library.value;
+    }
+  });`;
+  const pkg = {
+    novabyte_app: true,
+    manifest,
+    files: { 'host.js': Buffer.from(source).toString('base64') },
+    compiled_at: 1700000000000,
+    signing: { method: 'ed25519', signer: 'NovaByte System' },
+  };
+  pkg.signature = sign(null, Buffer.from(PackageSigning.createPayload(pkg)), systemPrivateKey).toString('hex');
+  pkg.signing.signature = pkg.signature;
+  return {
+    ...pkg,
+    ...manifest,
+    verified: true,
+    signer: 'NovaByte System',
+    system: true,
+    manifest,
+    files: pkg.files,
+  };
+}
+
+describe('AppSandbox shared libraries', () => {
+  it('executes an OS-signed system library export from the injected sandbox loader', async () => {
+    const previousCrypto = globalThis.crypto;
+    globalThis.crypto = webcrypto;
+    const libraryPackage = signedSystemLibrary();
+    const raw = JSON.stringify(libraryPackage);
+    const hash = createHash('sha256').update(raw).digest('hex');
+    const app = signedSystemApp(libraryPackage.manifest.id);
+    const store = { getLibraries: vi.fn(async () => [{ hash, package: libraryPackage, raw, dependencies: [] }]) };
+    vi.stubGlobal('AppPackage', require('../../../js/platform/core/app-package.js'));
+    vi.stubGlobal('TrustStore', {
+      list: () => trustStore,
+      isRevoked: () => false,
+    });
+    window.NovaAppPackageStore = store;
+
+    try {
+      const bootstrap = await AppSandbox._internal.buildLibraryBootstrap(app);
+      const script = bootstrap.replace(/^<script>\s*/, '').replace(/\s*<\/script>$/, '');
+      const mockWindow = {};
+      const styles = [];
+      const mockDocument = {
+        head: { appendChild: style => styles.push(style.textContent) },
+        createElement: () => ({ textContent: '' }),
+      };
+      class TestBlob {
+        constructor(parts) { this.source = parts.join(''); }
+      }
+      const mockUrl = {
+        createObjectURL: blob => `data:text/javascript;base64,${Buffer.from(blob.source).toString('base64')}`,
+        revokeObjectURL: vi.fn(),
+      };
+      vi.stubGlobal('__testImport', url => import(url));
+      const callFromApp = new Function(
+        'window',
+        'document',
+        'URL',
+        'Blob',
+        `${script.replace('await import(url)', 'await globalThis.__testImport(url)')}; return window.NovaLibraries.import('os.fixture');`,
+      );
+      const module = await callFromApp(mockWindow, mockDocument, mockUrl, TestBlob);
+
+      expect(module.value).toBe('loaded');
+      expect(styles.join('\n')).toContain('.fixture');
+      expect(store.getLibraries).toHaveBeenCalledWith(app);
+    } finally {
+      globalThis.crypto = previousCrypto;
+      vi.unstubAllGlobals();
+      delete window.NovaAppPackageStore;
+    }
+  });
+
+  it('passes verified library imports to unrestricted app init without exposing a persistent global', async () => {
+    const previousCrypto = globalThis.crypto;
+    globalThis.crypto = webcrypto;
+    const libraryPackage = signedSystemLibrary();
+    const raw = JSON.stringify(libraryPackage);
+    const app = signedUnrestrictedApp(libraryPackage.manifest.id);
+    const registry = new Map();
+    const appRegistry = {
+      getApp: id => registry.get(id) || null,
+      registerApp: config => {
+        registry.set(config.id, config);
+        return config;
+      },
+    };
+    const originalAppend = document.body.appendChild.bind(document.body);
+    const appendSpy = vi.spyOn(document.body, 'appendChild').mockImplementation(node => {
+      if (node.dataset?.novaUnrestrictedApp) {
+        new Function('window', node.textContent)(window);
+        return node;
+      }
+      return originalAppend(node);
+    });
+    vi.stubGlobal('AppPackage', require('../../../js/platform/core/app-package.js'));
+    vi.stubGlobal('AppRegistry', appRegistry);
+    vi.stubGlobal('TrustStore', {
+      list: () => trustStore,
+      isRevoked: () => false,
+    });
+    window.AppRegistry = appRegistry;
+
+    try {
+      const result = await AppSandbox._internal.launchUnrestrictedHostApp(
+        app,
+        document.createElement('div'),
+        { id: 'host-library-window', cleanups: [] },
+        {},
+        false,
+        {
+          trustStore,
+          revocationCheck: () => false,
+          systemLibraryCatalog: [{
+            id: libraryPackage.manifest.id,
+            api: libraryPackage.manifest.api,
+            file: `js/libraries/${libraryPackage.manifest.id}.novalib`,
+            package: libraryPackage,
+            raw,
+          }],
+          moduleImporter: async source => {
+            const exports = {};
+            new Function('exports', source.replace(
+              /^export const ([A-Za-z_$][\w$]*)\s*=/gm,
+              'exports.$1 =',
+            ))(exports);
+            return exports;
+          },
+        },
+      );
+
+      expect(window.__hostLibraryValue).toBe('loaded');
+      expect(window.__novaUnrestrictedLibraries).toBeUndefined();
+      expect(registry.has('com.nbosp.hostfixture')).toBe(true);
+      result.cleanup();
+    } finally {
+      appendSpy.mockRestore();
+      globalThis.crypto = previousCrypto;
+      vi.unstubAllGlobals();
+      delete window.AppRegistry;
+      delete window.__hostLibraryValue;
+    }
+  });
+});

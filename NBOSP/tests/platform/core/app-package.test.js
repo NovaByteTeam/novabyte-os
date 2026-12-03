@@ -19,6 +19,10 @@ describe('AppPackage (js/platform/core/app-package.js)', () => {
       registerApp: vi.fn((config) => config),
       unregisterApp: vi.fn(() => false),
     };
+    window.NovaAppPackageStore = {
+      installApp: vi.fn(async () => ({})),
+      removeApp: vi.fn(async () => true),
+    };
     globalThis.crypto = {
       randomUUID: () => 'test-uuid',
       getRandomValues: (arr) => { for (let i = 0; i < arr.length; i++) arr[i] = (Math.random() * 256) | 0; return arr; },

@@ -178,6 +178,45 @@ describe('NovaAppPackageStore (js/platform/core/nova-app-package-store.js)', () 
     expect(result[0].id).toBe('list-app');
   });
 
+  it('shares library files by hash and removes them only after the final app reference is removed', async () => {
+    const dependencyHash = 'b'.repeat(64);
+    const libraryHash = 'a'.repeat(64);
+    const dependency = {
+      id: 'com.example.dependency',
+      package: { manifest: { id: 'com.example.dependency', kind: 'library' } },
+      raw: JSON.stringify({ manifest: { id: 'com.example.dependency', kind: 'library' } }),
+      dependencies: [],
+    };
+    const library = {
+      id: 'com.example.library',
+      package: { manifest: { id: 'com.example.library', kind: 'library' } },
+      raw: JSON.stringify({ manifest: { id: 'com.example.library', kind: 'library' } }),
+      dependencies: [dependencyHash],
+    };
+    const install = id => window.NovaAppPackageStore.installApp({
+      id,
+      files: { 'index.html': btoa('<title>library user</title>') },
+      libraryPackages: [
+        { ...library, hash: libraryHash },
+        { ...dependency, hash: dependencyHash },
+      ],
+      libraryHashes: [libraryHash],
+    });
+
+    await install('library-user-one');
+    await install('library-user-two');
+    expect(await window.NovaAppPackageStore.getLibraries({ id: 'library-user-one' })).toHaveLength(2);
+    expect(await opfsMock.readText(`libraries/${libraryHash}/package.json`)).toBe(library.raw);
+
+    await window.NovaAppPackageStore.removeApp('library-user-one');
+    expect(await opfsMock.readText(`libraries/${libraryHash}/package.json`)).toBe(library.raw);
+    expect(await window.NovaAppPackageStore.getLibraries({ id: 'library-user-two' })).toHaveLength(2);
+
+    await window.NovaAppPackageStore.removeApp('library-user-two');
+    expect(await opfsMock.readText(`libraries/${libraryHash}/package.json`)).toBeNull();
+    expect(await opfsMock.readText(`libraries/${dependencyHash}/package.json`)).toBeNull();
+  });
+
   it('removeApp deletes OPFS files and updates registry', async () => {
     await window.NovaAppPackageStore.installApp({
       id: 'remove-me',

@@ -1,0 +1,36 @@
+{
+  "novabyte_app": true,
+  "manifest": {
+    "id": "os.media",
+    "name": "NovaByte Media Queries",
+    "version": "1.0.0",
+    "kind": "library",
+    "api": 1,
+    "systemOnly": true,
+    "entry": "media.js",
+    "exports": [
+      "queryAllFiles"
+    ],
+    "uses": []
+  },
+  "files": {
+    "manifest.json": "ew0KICAiaWQiOiAib3MubWVkaWEiLA0KICAibmFtZSI6ICJOb3ZhQnl0ZSBNZWRpYSBRdWVyaWVzIiwNCiAgInZlcnNpb24iOiAiMS4wLjAiLA0KICAia2luZCI6ICJsaWJyYXJ5IiwNCiAgImFwaSI6IDEsDQogICJzeXN0ZW1Pbmx5IjogdHJ1ZSwNCiAgImVudHJ5IjogIm1lZGlhLmpzIiwNCiAgImV4cG9ydHMiOiBbDQogICAgInF1ZXJ5QWxsRmlsZXMiDQogIF0sDQogICJ1c2VzIjogW10NCn0NCg==",
+    "media.js": "Y29uc3QgUEFHRV9TSVpFID0gNTAwOw0KY29uc3QgTUFYX0ZJTEVTID0gNTAwMDsNCg0KZXhwb3J0IGZ1bmN0aW9uIHF1ZXJ5QWxsRmlsZXModHlwZSwgbWVkaWFTdG9yZSwgZmlsZXMpIHsNCiAgaWYgKHR5cGVvZiBtZWRpYVN0b3JlPy5xdWVyeSAhPT0gJ2Z1bmN0aW9uJykgew0KICAgIHRocm93IG5ldyBFcnJvcignTm92YUJ5dGUgTWVkaWFTdG9yZSBpcyB1bmF2YWlsYWJsZScpOw0KICB9DQoNCiAgY29uc3QgZm91bmQgPSBbXTsNCiAgZm9yIChsZXQgb2Zmc2V0ID0gMDsgb2Zmc2V0IDwgTUFYX0ZJTEVTOyBvZmZzZXQgKz0gUEFHRV9TSVpFKSB7DQogICAgY29uc3QgcGFnZSA9IG1lZGlhU3RvcmUucXVlcnkoeyB0eXBlLCBsaW1pdDogUEFHRV9TSVpFLCBvZmZzZXQgfSk7DQogICAgaWYgKCFBcnJheS5pc0FycmF5KHBhZ2UpKSB0aHJvdyBuZXcgRXJyb3IoJ05vdmFCeXRlIE1lZGlhU3RvcmUgcmV0dXJuZWQgYW4gaW52YWxpZCBwYWdlJyk7DQogICAgZm91bmQucHVzaCguLi5wYWdlLm1hcChpdGVtID0+IGZpbGVzPy5nZXQ/LihpdGVtLmlkKSB8fCB7DQogICAgICAuLi5pdGVtLA0KICAgICAgdHlwZTogJ2ZpbGUnLA0KICAgICAgY29udGVudDogbnVsbCwNCiAgICAgIHBhcmVudElkOiBudWxsLA0KICAgIH0pKTsNCiAgICBpZiAocGFnZS5sZW5ndGggPCBQQUdFX1NJWkUpIGJyZWFrOw0KICB9DQogIHJldHVybiBmb3VuZDsNCn0NCg=="
+  },
+  "compiled_at": 1796322446325,
+  "signing": {
+    "method": "ed25519",
+    "signer": "NovaByte System",
+    "tier": "test",
+    "signature": "b352ae1d329e39e03656f7f5dab8fd267a33f909c8f66e32c70113a46ba7c6e384acd9a7433571ea720d5752a11d482a73b1118cc726d2dc8fca3d1edac31c0b"
+  },
+  "signature": "b352ae1d329e39e03656f7f5dab8fd267a33f909c8f66e32c70113a46ba7c6e384acd9a7433571ea720d5752a11d482a73b1118cc726d2dc8fca3d1edac31c0b",
+  "integrity": {
+    "method": "sha512",
+    "payloadHash": "c30768941c92f049392376b2df3398fc50fcc95c0b55281aabcb11e83048998a37fff521e344291a44d15f55cfdd80c0ffb02193dfbb2d8adb1377917728f2c4",
+    "fileHashes": {
+      "manifest.json": "e327df2adecb7ee54fa27d38ae04f101a5bb1a8321348a7dce72de880a731c6d4731db93220420f5172e7fdf15e1fffddc2448055d6450feb8ce8dcd7d581955",
+      "media.js": "acd089575669a166c31dcc07f292ed3677fedbf5f76cc7cb9f2af8d8ab81df9b66799d6fdb8a3fd190810b79fac35275d36c292c5fc2f1810088af3c8c6b3f7a"
+    }
+  }
+}

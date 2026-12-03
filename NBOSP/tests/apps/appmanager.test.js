@@ -17,7 +17,13 @@ function makeOS() {
 
 // Full host environment appmanager's init expects (registry, Notify, WM, …).
 // setInterval is stubbed because init() installs a 2s registry-poll timer.
-async function loadAppManager({ seedApps = [], systemDialogs = { open: vi.fn(async () => null) }, modalResult, extra = {} } = {}) {
+async function loadAppManager({
+  seedApps = [],
+  systemDialogs = { open: vi.fn(async () => null) },
+  modalResult,
+  novaLibraries,
+  extra = {},
+} = {}) {
   const showModal = vi.fn(() => Promise.resolve(modalResult));
   const loaded = await loadWindowApp('appmanager', {
     stubs: {
@@ -35,7 +41,7 @@ async function loadAppManager({ seedApps = [], systemDialogs = { open: vi.fn(asy
   });
   const { app, window } = loaded;
   if (seedApps.length) window.localStorage.setItem(APPS_KEY, JSON.stringify(seedApps));
-  const content = initApp(app, { window });
+  const content = initApp(app, { window, options: { novaLibraries } });
   await settle(); // init() is async: the UI is built after `await getStoredApps()`
   return { ...loaded, Notify: window.Notify, WM: window.WM, showModal, content, os: window.OS };
 }
@@ -187,6 +193,28 @@ describe('App Manager app (js/apps/appmanager)', () => {
     expect(buttons.some((t) => t.includes('App Info'))).toBe(true);
     expect(buttons.some((t) => t.includes('Clear App Data'))).toBe(true);
     expect(buttons.some((t) => t.includes('Force Stop'))).toBe(true);
+  });
+
+  it('uninstalls through the shared app-management library after confirmation', async () => {
+    const uninstallApp = vi.fn(async () => ({ cleanupErrors: [] }));
+    const novaLibraries = {
+      import: vi.fn(async () => ({ uninstallApp })),
+    };
+    const { content } = await loadAppManager({
+      seedApps: [{ id: 'com.example.notes', name: 'Notes', version: '1.0.0', system: false }],
+      modalResult: 'confirm',
+      novaLibraries,
+    });
+
+    content.querySelector('.app-manager-package-item').click();
+    const uninstallButton = [...content.querySelectorAll('button')]
+      .find(button => button.textContent.includes('Uninstall'));
+    uninstallButton.click();
+    await settle();
+
+    expect(novaLibraries.import).toHaveBeenCalledWith('os.app-management');
+    expect(uninstallApp).toHaveBeenCalledWith('com.example.notes');
+    expect(JSON.parse(content.ownerDocument.defaultView.localStorage.getItem(APPS_KEY))).toEqual([]);
   });
 
   it('filters the package list by the debounced search box', async () => {

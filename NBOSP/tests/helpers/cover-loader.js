@@ -21,6 +21,8 @@
 // they receive coverage from every app test that loads them.
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import pathModule from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { installCommonStubs } from './app-harness.js';
 
@@ -28,9 +30,9 @@ const nodeRequire = createRequire(import.meta.url);
 
 const APPS_BASE = new URL('../../js/apps/', import.meta.url);
 const NBOSP_BASE = new URL('../../', import.meta.url);
-const BASE_UTILS_PATH = new URL('../../js/core/utils/base-utils.js', import.meta.url).pathname;
-const REGISTRY_PREFS_PATH = new URL('../../js/platform/core/registry-prefs.js', import.meta.url).pathname;
-const I18N_CORE_PATH = new URL('../../js/core/core/i18n.js', import.meta.url).pathname;
+const BASE_UTILS_PATH = fileURLToPath(new URL('../../js/core/utils/base-utils.js', import.meta.url));
+const REGISTRY_PREFS_PATH = fileURLToPath(new URL('../../js/platform/core/registry-prefs.js', import.meta.url));
+const I18N_CORE_PATH = fileURLToPath(new URL('../../js/core/core/i18n.js', import.meta.url));
 const EN_LOCALE_URL = new URL('../../js/apps/localisation/locales/en.json', import.meta.url);
 
 // Window properties where the Node global must keep its own (more capable or
@@ -110,12 +112,12 @@ function mirrorI18nGlobals(w) {
  */
 export function requireFresh(spec) {
   let path;
-  if (spec.startsWith('/')) {
+  if (pathModule.isAbsolute(spec)) {
     path = spec;
   } else if (spec.startsWith('js/') || spec.startsWith('scripts/') || spec.startsWith('server/') || spec.startsWith('security/') || spec.startsWith('email/')) {
-    path = new URL(spec, NBOSP_BASE).pathname;
+    path = fileURLToPath(new URL(spec, NBOSP_BASE));
   } else {
-    path = new URL(spec, APPS_BASE).pathname;
+    path = fileURLToPath(new URL(spec, APPS_BASE));
   }
   delete nodeRequire.cache[nodeRequire.resolve(path)];
   return nodeRequire(path);
@@ -155,7 +157,7 @@ export async function coverLoadWindowApp(appName, opts = {}) {
   }
 
   for (const script of scripts) {
-    requireFresh(new URL(script, appBase).pathname);
+    requireFresh(fileURLToPath(new URL(script, appBase)));
   }
   mirrorStubs(dom.window, Object.keys(stubs.extra ?? {}));
   return {
@@ -198,7 +200,7 @@ export async function coverLoadServiceApp(appName, opts = {}) {
   }
 
   for (const script of scripts) {
-    requireFresh(new URL(script, appBase).pathname);
+    requireFresh(fileURLToPath(new URL(script, appBase)));
   }
   mirrorStubs(dom.window, Object.keys(stubs.extra ?? {}));
   return { dom, window: dom.window, document: dom.window.document, registered };

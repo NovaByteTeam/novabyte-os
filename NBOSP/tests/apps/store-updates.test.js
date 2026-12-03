@@ -1,9 +1,29 @@
 // tests/apps/store-updates.test.js — service app: catalog update checker.
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { resetTestStorage } from '../setup.js';
-import { loadServiceApp, settle } from '../helpers/app-harness.js';
+import { loadServiceApp as loadRawServiceApp, settle } from '../helpers/app-harness.js';
+import * as versionLibrary from '../../js/libraries/os.version/version.js';
 
 const CATALOG_URL = 'https://jcrptxtmieveoijdbtqa.supabase.co/rest/v1/publisher_catalog_apps';
+
+function loadServiceApp(appName, options = {}) {
+  const stubs = options.stubs || {};
+  return loadRawServiceApp(appName, {
+    ...options,
+    stubs: {
+      ...stubs,
+      extra: {
+        ...stubs.extra,
+        __novaUnrestrictedLibraries: {
+          import: async id => {
+            if (id !== 'os.version') throw new Error(`Unexpected library request: ${id}`);
+            return versionLibrary;
+          },
+        },
+      },
+    },
+  });
+}
 
 function fetchServing(catalog, calls = []) {
   return (url) => {

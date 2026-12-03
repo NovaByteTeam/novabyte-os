@@ -8,5 +8,8 @@
   "entry": "service.js",
   "unrestrictedEntry": "service.js",
   "system": true,
-  "systemService": true
+  "systemService": true,
+  "uses": [
+    { "id": "os.version", "api": 1 }
+  ]
 }

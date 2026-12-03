@@ -62,6 +62,7 @@
  */
 
 import {
+  mkdir,
   readdir,
   readFile,
   writeFile,
@@ -70,11 +71,15 @@ import {
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import {
   createHash,
   createPrivateKey,
-  sign,
 } from 'node:crypto';
+
+const require = createRequire(import.meta.url);
+const PackageSigning = require('./js/platform/core/package-signing.js');
+const LibraryPackage = require('./js/platform/core/library-package.js');
 
 const EXCLUDED_FILES = new Set([
   '_package-meta.json',
@@ -86,11 +91,13 @@ const scriptDir = path.dirname(
 
 const projectRoot = scriptDir;
 
+const buildLibrariesOnly = process.argv[2] === '--libraries-only';
 const appsDir = path.resolve(
-  process.argv[2] ??
-    path.join(projectRoot, 'js', 'apps')
+  buildLibrariesOnly
+    ? path.join(projectRoot, 'js', 'apps')
+    : process.argv[2] ?? path.join(projectRoot, 'js', 'apps')
 );
-const requestedApps = process.argv.slice(3);
+const requestedApps = buildLibrariesOnly ? [] : process.argv.slice(3);
 
 /*
  * ── Signing configuration ─────────────────────────────────────────────
@@ -285,15 +292,6 @@ async function loadSigningKey() {
  *
  * The verifier MUST construct this same payload before verification.
  */
-function createSigningPayload(pkg) {
-  return JSON.stringify({
-    novabyte_app: pkg.novabyte_app,
-    manifest: pkg.manifest,
-    files: pkg.files,
-    compiled_at: pkg.compiled_at,
-  });
-}
-
 /**
  * Signs the canonical payload using Ed25519. `tier` records HOW the
  * build was signed — 'test' (the committed AOSP-style public test key)
@@ -304,27 +302,11 @@ function createSigningPayload(pkg) {
  * signature bytes.
  */
 function signPackage(pkg, privateKey, tier) {
-  const payload = createSigningPayload(pkg);
-  const signature = sign(null, Buffer.from(payload, 'utf8'), privateKey);
-
-  return {
-    method: 'ed25519',
-    signer: DEFAULT_SIGNER,
-    tier: tier === 'release' ? 'release' : 'test',
-    signature: signature.toString('hex'),
-  };
+  return PackageSigning.signEd25519(pkg, privateKey, tier);
 }
 
 function computePackageIntegrity(pkg) {
-  const hash = (data) => createHash('sha512').update(data).digest('hex');
-  const payloadHash = hash(createSigningPayload(pkg));
-  const fileHashes = Object.fromEntries(
-    Object.entries(pkg.files).map(([file, encoded]) => [
-      file,
-      hash(Buffer.from(encoded, 'base64')),
-    ])
-  );
-  return { method: 'sha512', payloadHash, fileHashes };
+  return PackageSigning.computeSha512Integrity(pkg);
 }
 
 function computePackageCacheKey(pkg) {
@@ -567,7 +549,65 @@ async function buildOne(
   return { id: appId, cacheKey, systemService: manifest.systemService === true };
 }
 
+async function buildLibraries(signing) {
+  const librariesDir = path.join(projectRoot, 'js', 'libraries');
+  await mkdir(librariesDir, { recursive: true });
+  const entries = await readdir(librariesDir, { withFileTypes: true });
+  const directories = entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort();
+  const catalog = [];
+
+  for (const directory of directories) {
+    const sourceDir = path.join(librariesDir, directory);
+    const manifest = JSON.parse(await readFile(path.join(sourceDir, 'manifest.json'), 'utf8'));
+    const relPaths = await collectFiles(sourceDir, sourceDir);
+    const files = {};
+    for (const relPath of relPaths) {
+      if (relPath !== 'manifest.json' && !relPath.endsWith('.js') && !relPath.endsWith('.css')) {
+        throw new Error(`Unsupported file in library ${manifest.id}: ${relPath}`);
+      }
+      files[relPath] = (await readFile(path.join(sourceDir, relPath))).toString('base64');
+    }
+
+    const errors = LibraryPackage.validateLibraryManifest(manifest, files);
+    if (errors.length) throw new Error(`Invalid library ${manifest.id}: ${errors.join('; ')}`);
+    if (!manifest.id.startsWith('os.')) {
+      throw new Error(`Bundled OS library id must use the reserved "os." prefix: ${manifest.id}`);
+    }
+
+    const pkg = {
+      novabyte_app: true,
+      manifest,
+      files,
+      compiled_at: Date.now(),
+    };
+    pkg.signing = PackageSigning.signEd25519(pkg, signing.key, signing.tier);
+    pkg.signature = pkg.signing.signature;
+    pkg.integrity = PackageSigning.computeSha512Integrity(pkg);
+
+    const file = `${manifest.id}.novalib`;
+    await writeFile(path.join(librariesDir, file), JSON.stringify(pkg, null, 2));
+    catalog.push({
+      id: manifest.id,
+      api: manifest.api,
+      file: `js/libraries/${file}`,
+      systemOnly: manifest.systemOnly === true,
+    });
+    console.log(`✓ ${manifest.id} -> ${file} (signed as ${DEFAULT_SIGNER})`);
+  }
+
+  await writeFile(
+    path.join(librariesDir, 'novalib-manifest.json'),
+    `${JSON.stringify(catalog, null, 2)}\n`,
+  );
+}
+
 async function main() {
+  if (buildLibrariesOnly) {
+    const signing = await loadSigningKey();
+    await buildLibraries(signing);
+    return;
+  }
+
   const entries = await readdir(
     appsDir,
     {
@@ -646,6 +686,7 @@ async function main() {
     if (built) builtPackages.set(built.id, built);
   }
   await updatePackageCacheKeys(builtPackages);
+  if (appsDir === path.join(projectRoot, 'js', 'apps')) await buildLibraries(signing);
 }
 
 main().catch((err) => {

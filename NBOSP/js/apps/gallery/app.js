@@ -6,7 +6,7 @@ registerApp({
   // WM passes launch options as the third init() argument; the app tests
   // inject the opened-file id directly into `state`. Prefer options (the
   // real launch path) and keep state as the fallback so both callers work.
-  init(content, state, options = {}) {
+  async init(content, state, options = {}) {
     // Bugfix: opened-from-Files images never showed — this read only
     // state.fileId, but WM.createWindow hands launch options to init()
     // via the `options` argument.
@@ -23,6 +23,10 @@ registerApp({
       msg.append(bold, document.createElement('br'), _t('apps.gallery.appDataMissing'), document.createElement('br'), _t('apps.gallery.requiresNovaByte'));
       content.append(warn, msg);
       return;
+    }
+    const mediaLibrary = await options.novaLibraries?.import('os.media');
+    if (typeof mediaLibrary?.queryAllFiles !== 'function') {
+      throw new Error('OS library os.media is unavailable');
     }
 
     const linuxNative = typeof process !== 'undefined' && process.platform === 'linux'
@@ -232,27 +236,14 @@ registerApp({
 
     // ── render ───────────────────────────────────────────────────────────────
     function queryAllMedia() {
-      const found = [];
-      for (let offset = 0; offset < 5000; offset += 500) {
-        const page = window.NovaByteMediaStore.query({ type: 'image', limit: 500, offset });
-        found.push(...page);
-        if (page.length < 500) break;
-      }
-      return found;
+      return mediaLibrary.queryAllFiles('image', window.NovaByteMediaStore, FS?.files);
     }
 
     async function render() {
       const version = ++renderVersion;
       const next = [];
       try {
-        if (!window.NovaByteMediaStore?.query) throw new Error('NovaByte MediaStore is unavailable');
-        next.push(...queryAllMedia()
-          .map(item => FS.files.get(item.id) || {
-            ...item,
-            type: 'file',
-            content: null,
-            parentId: null,
-          }));
+        next.push(...queryAllMedia());
         const openedFile = openedFileId ? FS?.files?.get(openedFileId) : null;
         if (openedFile?.type === 'file' && (
           openedFile.mimeType?.startsWith('image/') ||

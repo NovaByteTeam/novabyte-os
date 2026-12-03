@@ -1,0 +1,14 @@
+{
+  "id": "com.example.palette",
+  "name": "Example Palette",
+  "version": "1.0.0",
+  "kind": "library",
+  "entry": "index.js",
+  "styles": [
+    "palette.css"
+  ],
+  "exports": [
+    "palette"
+  ],
+  "uses": []
+}

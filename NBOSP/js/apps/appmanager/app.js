@@ -1247,13 +1247,16 @@ registerApp({
       Notify.show({ title: _t('apps.appmanager.notReadyTitle'), body: _t('apps.appmanager.notReadyBody'), type: 'error', appName: 'App Manager' });
     }
   },
-  async init(content) {
+  async init(content, state, options = {}) {
     // ── NovaByte runtime guard — refuses to launch without AppDirs ──
     if (!window.AppDirs?.getAppDataPath(APP_MANAGER_ID, 'files')) {
       content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
       content.innerHTML = '<div style="font-size:32px">\u26A0\uFE0F</div><div style="font-size:14px;text-align:center"><b>com.nbosp.appmanager</b><br>' + _t('apps.appmanager.appDataMissing') + '<br>' + _t('apps.appmanager.requiresNovaByte') + '</div>';
       return;
     }
+    const appManagementLibrary = options.novaLibraries
+      ? await options.novaLibraries.import('os.app-management')
+      : null;
 
     const APPS_KEY = 'nova_installed_apps';
     const HIDDEN_SYSTEM_APP_IDS = new Set([
@@ -2794,29 +2797,14 @@ registerApp({
         );
         if (uninstallResult !== 'confirm') return;
 
-        // Close any open windows for this app before removing it — otherwise
-        // the window is left running against an app whose registry entry,
-        // files, and permissions are about to be deleted out from under it.
-        if (typeof WM !== 'undefined' && WM.closeWindow) {
-          const openWindowIds = [];
-          for (const [wid, wstate] of OS.windows) {
-            if (wstate.appId === appId) openWindowIds.push(wid);
-          }
-          await Promise.all(openWindowIds.map(wid => WM.closeWindow(wid)));
-        }
-
-        let removedByAppRegistry = false;
+        let removalResult;
         try {
-          if (typeof AppRegistry !== 'undefined' && AppRegistry.uninstallApp) {
-            removedByAppRegistry = await AppRegistry.uninstallApp(appId);
+          if (typeof appManagementLibrary?.uninstallApp !== 'function') {
+            throw new Error('OS library os.app-management is unavailable');
           }
-          if (!removedByAppRegistry) {
-            if (!PackageStore?.removeApp) throw new Error(_t('apps.appmanager.errorPackageStorage'));
-            const removed = await PackageStore.removeApp(appId, { updateRegistry: false });
-            if (!removed) throw new Error(_t('apps.appmanager.errorStorageRefused', { appId }));
-          }
+          removalResult = await appManagementLibrary.uninstallApp(appId);
         } catch (e) {
-          console.error('[AppManager] Failed to remove app package and registry entry for', appId, e);
+          console.error('[AppManager] Failed to uninstall app', appId, e);
           Notify.show({
             title: _t('apps.appmanager.uninstallFailedTitle'),
             body: e?.message || String(e),
@@ -2827,73 +2815,11 @@ registerApp({
         }
         pushLog({ action: 'uninstall', appId: app.id, label: `${app.name} v${app.version} uninstalled` });
 
-        try {
-          if (typeof AppSandbox !== 'undefined' && AppSandbox.clearAppPartition) {
-            await AppSandbox.clearAppPartition(appId);
-          }
-        } catch (e) {
-          console.warn('[AppManager] Failed to clear storage partition for', appId, e);
-        }
-        try {
-          if (typeof AppSandbox !== 'undefined' && AppSandbox.storageClear) {
-            await AppSandbox.storageClear(appId);
-          }
-        } catch (e) {
-          console.warn('[AppManager] Failed to clear nova:storage for', appId, e);
-        }
-        try {
-          if (typeof AppSandbox !== 'undefined' && AppSandbox.storageLedger?.removeApp) {
-            AppSandbox.storageLedger.removeApp(appId);
-          }
-        } catch (e) {
-          console.warn('[AppManager] Failed to clear storage ledger for', appId, e);
-        }
-        try {
-          if (typeof AppDirs !== 'undefined' && AppDirs.removeAppData) {
-            await AppDirs.removeAppData(appId);
-          }
-        } catch (e) {
-          console.warn('[AppManager] Failed to clear app data for', appId, e);
-        }
-        try {
-          await window.AppPermissionManager?.revokeAllPermissions?.(appId);
-        } catch (e) {
-          console.warn('[AppManager] Failed to revoke permissions for', appId, e);
-        }
         installedApps = installedApps.filter(a => a.id !== appId);
         saveStoredApps(installedApps);
         delete OS.apps[appId];
         const ri = APP_REGISTRY.findIndex(a => a.id === appId);
         if (ri > -1) APP_REGISTRY.splice(ri, 1);
-
-        // Remove from pinned, boot, disabled
-        OS.settings.set('pinnedApps', getPinned().filter(id => id !== appId));
-        setDisabled(getDisabled().filter(id => id !== appId));
-        setBootApps(getBootApps().filter(id => id !== appId));
-
-        // Remove any desktop shortcut (.lnk) files pointing to this app
-        try {
-          const desktopFolder = FS.specialFolders?.desktop;
-          if (desktopFolder) {
-            const files = FS.listDir(desktopFolder);
-            for (const f of files) {
-              if (f.name.endsWith('.lnk') && f.mimeType === 'application/x-app-shortcut') {
-                try {
-                  const data = JSON.parse(f.content || '{}');
-                  if (data?.type === 'app-shortcut' && data?.target === appId) {
-                    await FS.permanentDelete(f.id);
-                    const iconPositions = OS.settings.get('desktopIconPositions') || {};
-                    delete iconPositions['file:' + f.id];
-                    delete iconPositions['app:' + appId];
-                    OS.settings.set('desktopIconPositions', iconPositions);
-                  }
-                } catch { /* skip invalid shortcuts */ }
-              }
-            }
-          }
-        } catch (e) {
-          console.warn('[AppManager] Failed to clean up desktop shortcuts for', appId, e);
-        }
 
         if (WM.updateTaskbar) WM.updateTaskbar();
         if (typeof renderDesktopIcons === 'function') renderDesktopIcons();
@@ -2901,14 +2827,17 @@ registerApp({
         renderList();
         renderDetail();
         if (typeof refreshStats === 'function') refreshStats();
+        if (removalResult?.cleanupErrors?.length) {
+          Notify.show({
+            title: _t('apps.appmanager.appUninstalledTitle'),
+            body: removalResult.cleanupErrors.map(error => `${error.step}: ${error.message}`).join('; '),
+            type: 'warn',
+            appName: 'App Manager',
+          });
+        }
         Notify.show({ title: _t('apps.appmanager.appUninstalledTitle'), body: _t('apps.appmanager.appUninstalledBody', { app: app.name }), type: 'success', appName: 'App Manager' });
         return true;
       }
-
-      // Other system surfaces (Launchpad and desktop context menus) delegate
-      // here so every uninstall updates the same package registry and cleanup
-      // state as the App Manager UI.
-      content._novaAppUninstall = doUninstall;
 
       // ── Debounced search to avoid excessive re-renders ──
       searchEl.addEventListener('input', debounce(renderList, 150), listenerOpts);

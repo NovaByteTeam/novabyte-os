@@ -3,8 +3,14 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { resetTestStorage } from '../setup.js';
 import { loadWindowApp, initApp, settle } from '../helpers/app-harness.js';
+import { queryAllFiles } from '../../js/libraries/os.media/media.js';
 
 const PREFS_KEY = 'nova_music_prefs';
+const novaLibraries = { import: async () => ({ queryAllFiles }) };
+
+function initMusic(app, window, state = {}) {
+  return initApp(app, { window, state, options: { novaLibraries } });
+}
 
 // jsdom has no createObjectURL and media play()/pause() are "not implemented"
 // (play() returns undefined, which would crash `audio.play().catch(...)`).
@@ -52,7 +58,7 @@ async function loadMusic({ media = [], openedFile = null, state = {}, notify = m
     },
   });
   const play = patchBrowserMedia(loaded.window);
-  const content = initApp(loaded.app, { window: loaded.window, state });
+  const content = initMusic(loaded.app, loaded.window, state);
   await settle(10);
   return { ...loaded, content, play };
 }
@@ -168,7 +174,10 @@ describe("'Music' app (js/apps/music)", () => {
     });
     const play = patchBrowserMedia(loaded.window);
     const content = loaded.document.createElement('div');
-    loaded.app.init(content, { cleanups: [] }, { fileId: openedFile.id });
+    loaded.app.init(content, { cleanups: [] }, {
+      novaLibraries,
+      fileId: openedFile.id,
+    });
     await settle(10);
 
     const audio = content.querySelector('audio');
@@ -232,7 +241,7 @@ describe("'Music' app (js/apps/music)", () => {
       stubs: { extra: { FS: { files: new Map() }, Notify: notify } },
     });
     patchBrowserMedia(loaded.window);
-    initApp(loaded.app, { window: loaded.window, state: {} });
+    initMusic(loaded.app, loaded.window);
     await settle(20);
 
     expect(notify.calls.some((n) => n.title === 'Music' &&
@@ -288,7 +297,8 @@ describe("'Music' app (js/apps/music)", () => {
     });
     patchBrowserMedia(window);
     window.localStorage.setItem(PREFS_KEY, '{oops-not-json');
-    const content = initApp(app, { window, state: {} });
+    const content = initMusic(app, window);
+    await settle();
     expect(content.querySelector('input[type="range"][aria-label="Volume"]').value).toBe('1');
 
     // Out-of-range numeric volume is clamped into [0,1].
@@ -299,7 +309,8 @@ describe("'Music' app (js/apps/music)", () => {
     });
     patchBrowserMedia(loaded2.window);
     loaded2.window.localStorage.setItem(PREFS_KEY, JSON.stringify({ volume: 7 }));
-    const content2 = initApp(loaded2.app, { window: loaded2.window, state: {} });
+    const content2 = initMusic(loaded2.app, loaded2.window);
+    await settle();
     expect(content2.querySelector('input[type="range"][aria-label="Volume"]').value).toBe('1');
   });
 });

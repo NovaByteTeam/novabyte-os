@@ -1,0 +1,13 @@
+{
+  "id": "os.app-management",
+  "name": "NovaByte App Management",
+  "version": "1.0.0",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "app-management.js",
+  "exports": [
+    "uninstallApp"
+  ],
+  "uses": []
+}

@@ -2,7 +2,7 @@
   {
     "id": "com.nbosp.appmanager",
     "file": "js/apps/com.nbosp.appmanager.novaapp",
-    "cacheKey": "2d9c98dc9808b86768358b39eecabdec8ac7c765dc50cdd026dae191d67953e4"
+    "cacheKey": "07b60cdd57683a8d67310e5465266a041e45cc2e591a264a30df041fe21339fc"
   },
   {
     "id": "com.nbosp.browser",
@@ -52,7 +52,7 @@
   {
     "id": "com.nbosp.gallery",
     "file": "js/apps/com.nbosp.gallery.novaapp",
-    "cacheKey": "358b46fd06c8231a6bf38dad3a5c4d25d26c60cec5c015255fc13a47ae41c4d6"
+    "cacheKey": "f15bd735707d3f51feeece17de319dc1664bfd7a9dcd3efc202b81fde6b41162"
   },
   {
     "id": "com.nbosp.inspector",
@@ -72,7 +72,7 @@
   {
     "id": "com.nbosp.music",
     "file": "js/apps/com.nbosp.music.novaapp",
-    "cacheKey": "97fbcf8bc06343e37bd92a5f085f5c1edd1f144819c8fc2b602d2c1cbbf90de5"
+    "cacheKey": "edf2a2b68ed55a82a8fe75c10afba89e509dfecc7baf900f920681ddf572d72d"
   },
   {
     "id": "com.nbosp.packages",
@@ -102,12 +102,12 @@
   {
     "id": "com.nbosp.settings",
     "file": "js/apps/com.nbosp.settings.novaapp",
-    "cacheKey": "053495d582ef84877d4d24aa185d1b2897527fb13a843a0445983dba0b55f419"
+    "cacheKey": "6edd6e9a6919e5a9344e5c4c0630992dc1590dc15741dc2f343cb81a7e8d352e"
   },
   {
     "id": "com.nbosp.terminal",
     "file": "js/apps/com.nbosp.terminal.novaapp",
-    "cacheKey": "55db626387b7cbf21a75a742e700dcbdd177306f1dad0e886558d5cd50d7ebc7"
+    "cacheKey": "9c6877b28b927da84dc98adca7fa4bed5298d9a3bae8ecc7809c0ffd8f9c45ec"
   },
   {
     "id": "com.nbosp.sysaccess",
@@ -117,12 +117,12 @@
   {
     "id": "com.nbosp.files",
     "file": "js/apps/com.nbosp.files.novaapp",
-    "cacheKey": "238d17408a74d330122ff1e360d27e886f385539a27f4bf35b12bab0b605c93a"
+    "cacheKey": "2ba42a71423ba72a9293a48371511a5f2f4d2f09784eedbcadb10e14bedae083"
   },
   {
     "id": "com.nbosp.store",
     "file": "js/apps/com.nbosp.store.novaapp",
-    "cacheKey": "590d46a1a4d62bec2a55c1fd595dd88546a4182d47b71a126279d4b69c5a3794"
+    "cacheKey": "f4dc705c0b3f6783756d25112f0e90f5c9870c83c60d6bd75584f942658ec72f"
   },
   {
     "id": "com.nbosp.service.app-loader-optimiser",
@@ -169,7 +169,7 @@
   {
     "id": "com.nbosp.launcher",
     "file": "js/apps/com.nbosp.launcher.novaapp",
-    "cacheKey": "05bdbb1640dbbb026c6c0f123f35a8432bb003364e5424334b710f0c56d337aa"
+    "cacheKey": "c5dfe8036e9f548459c380e472681084683e6c83e268b994a8ca5fe5d1f63bc1"
   },
   {
     "id": "com.nbosp.service.lock-screen",
@@ -228,7 +228,7 @@
   {
     "id": "com.nbosp.service.store-updates",
     "file": "js/apps/com.nbosp.service.store-updates.novaapp",
-    "cacheKey": "696a84ac73cebd99cf94ceb4b97675a8e9f0b8cca18c5bc7e87e57edba212ad2",
+    "cacheKey": "a92fff03a470292d8d87fd2afe6d22f9265137bc979789406db3335b6e746906",
     "systemService": true
   },
   {

@@ -68,6 +68,15 @@ const AppPackage = (() => {
     return _nxf;
   }
 
+  let _libraryPackage = null;
+  function _getLibraryPackage() {
+    if (_libraryPackage) return _libraryPackage;
+    if (typeof LibraryPackage !== 'undefined') return (_libraryPackage = LibraryPackage);
+    try { _libraryPackage = require('./library-package.js'); }
+    catch (_) { _libraryPackage = null; }
+    return _libraryPackage;
+  }
+
   // ─── Supported methods ──────────────────────────────────────────────────────
 
   // `algo` is the SIGN/VERIFY-time algorithm identifier (what sign()/
@@ -96,6 +105,15 @@ const AppPackage = (() => {
 
   const DEFAULT_SIGNING_METHOD = 'ed25519';
   const DEFAULT_INTEGRITY_METHOD = 'blake3';
+
+  let _packageSigning = null;
+  function _getPackageSigning() {
+    if (_packageSigning) return _packageSigning;
+    if (typeof PackageSigning !== 'undefined') return (_packageSigning = PackageSigning);
+    try { _packageSigning = require('./package-signing.js'); }
+    catch (_) { _packageSigning = null; }
+    return _packageSigning;
+  }
 
   // ─── Noble hashes / post-quantum (lazy require) ────────────────────────────
 
@@ -133,12 +151,9 @@ const AppPackage = (() => {
   // ─── Canonical payload for signing ──────────────────────────────────────────
 
   function _signingPayload(pkg) {
-    return JSON.stringify({
-      novabyte_app: pkg.novabyte_app,
-      manifest:     pkg.manifest,
-      files:        pkg.files,
-      compiled_at:  pkg.compiled_at
-    });
+    const signing = _getPackageSigning();
+    if (!signing) throw new Error('Shared package-signing module is unavailable');
+    return signing.createPayload(pkg);
   }
 
   // Signature encoding helpers.
@@ -155,29 +170,11 @@ const AppPackage = (() => {
   // string is ambiguous (hex chars are also valid base64).
 
   function _bytesToBase64Url(bytes) {
-    let bin = '';
-    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return _getPackageSigning().bytesToBase64Url(bytes);
   }
 
   function _signatureCandidates(signature) {
-    const s = String(signature || '').trim();
-    if (!s) return [];
-    const candidates = [];
-    if (/^[0-9a-fA-F]+$/.test(s) && s.length >= 2 && s.length % 2 === 0) {
-      candidates.push(new Uint8Array(s.match(/.{2}/g).map(b => parseInt(b, 16))));
-    }
-    if (/^[A-Za-z0-9+/_-]+={0,2}$/.test(s) && s.length >= 2) {
-      const b64 = s.replace(/-/g, '+').replace(/_/g, '/');
-      try {
-        const padded = b64.padEnd(Math.ceil(b64.length / 4) * 4, '=');
-        const bin = atob(padded);
-        const out = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-        candidates.push(out);
-      } catch (_) { /* not base64 either — hex candidate (if any) stands */ }
-    }
-    return candidates;
+    return _getPackageSigning().signatureCandidates(signature);
   }
 
   // ─── Key material helpers ───────────────────────────────────────────────────
@@ -508,6 +505,200 @@ const AppPackage = (() => {
     return { trusted: false, signer: null };
   }
 
+  async function resolveLibraries(pkg, options = {}) {
+    const support = _getLibraryPackage();
+    const uses = pkg?.manifest?.uses;
+    const useErrors = support.validateUses(uses);
+    if (useErrors.length) throw new Error(`Invalid library references: ${useErrors.join('; ')}`);
+    if (!Array.isArray(uses) || uses.length === 0) return { packages: [], hashes: [] };
+
+    const trustStore = options.trustStore
+      || (typeof TrustStore !== 'undefined' && typeof TrustStore.list === 'function' ? TrustStore.list() : []);
+    const revocationCheck = options.revocationCheck
+      || (typeof TrustStore !== 'undefined' && typeof TrustStore.isRevoked === 'function' ? TrustStore.isRevoked : undefined);
+    const appTrust = await verifyAgainstTrustStore(pkg, trustStore, revocationCheck);
+    if (!appTrust.trusted) throw new Error('Apps using libraries must have a valid trusted package signature');
+    const appSystem = appTrust.signer === 'NovaByte System' && pkg.manifest?.system === true;
+
+    const hash = async bytes => {
+      if (typeof _crypto?.subtle?.digest === 'function') {
+        const digest = new Uint8Array(await _crypto.subtle.digest('SHA-256', bytes));
+        return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+      }
+      const nodeCrypto = _getNodeCrypto();
+      if (nodeCrypto?.createHash) return nodeCrypto.createHash('sha256').update(bytes).digest('hex');
+      throw new Error('SHA-256 is unavailable for library pin verification');
+    };
+    const packaged = [];
+    for (const [file, encoded] of Object.entries(pkg.files || {})) {
+      if (typeof encoded !== 'string') continue;
+      let decoded;
+      try {
+        decoded = support.decodePackageFile(encoded);
+      } catch { continue; }
+      if (!decoded.text.trimStart().startsWith('{')) continue;
+      let candidatePackage;
+      try { candidatePackage = JSON.parse(decoded.text); }
+      catch { continue; }
+      if (!candidatePackage || typeof candidatePackage.manifest !== 'object') continue;
+      packaged.push({ hash: await hash(decoded.bytes), text: decoded.text });
+    }
+
+    let systemCatalog = options.systemLibraryCatalog;
+    async function ensureSystemCatalog() {
+      if (systemCatalog) {
+        if (!Array.isArray(systemCatalog)) throw new Error('System library catalog is invalid');
+        return systemCatalog;
+      }
+      const fetchImpl = options.fetchImpl || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
+      if (!fetchImpl) throw new Error('System library catalog is unavailable');
+      let response;
+      try {
+        response = await fetchImpl('js/libraries/novalib-manifest.json', { cache: 'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        systemCatalog = await response.json();
+      } catch (error) {
+        throw new Error(`Could not load the system library catalog: ${error.message}`);
+      }
+      if (!Array.isArray(systemCatalog)) throw new Error('System library catalog is invalid');
+      return systemCatalog;
+    }
+
+    const resolved = new Map();
+    const activeIds = new Set();
+    const pinnedById = new Map();
+    const maxDepth = 8;
+    const maxLibraries = 32;
+
+    async function readSystemPackage(id) {
+      await ensureSystemCatalog();
+      const entry = systemCatalog.find(item => item?.id === id);
+      if (!entry || typeof entry.file !== 'string' || !/^js\/libraries\/[A-Za-z0-9._-]+\.novalib$/.test(entry.file)) {
+        throw new Error(`System library "${id}" is missing from the OS catalog`);
+      }
+      if (entry.api !== undefined && !Number.isSafeInteger(entry.api)) {
+        throw new Error(`System library catalog entry "${id}" has an invalid API`);
+      }
+      if (entry.package && typeof entry.package === 'object') {
+        return {
+          package: entry.package,
+          raw: typeof entry.raw === 'string' ? entry.raw : JSON.stringify(entry.package),
+          api: entry.api,
+        };
+      }
+      const fetchImpl = options.fetchImpl || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
+      if (!fetchImpl) throw new Error(`System library "${id}" is unavailable`);
+      try {
+        const response = await fetchImpl(entry.file, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const raw = await response.text();
+        return { package: JSON.parse(raw), raw, api: entry.api };
+      } catch (error) {
+        throw new Error(`Could not load system library "${id}": ${error.message}`);
+      }
+    }
+
+    async function resolveOne(use, depth, parentIsSystem) {
+      if (depth > maxDepth) throw new Error(`Library dependency depth exceeds ${maxDepth}`);
+      const systemId = use.id.startsWith('os.');
+      if (parentIsSystem && !systemId) {
+        throw new Error(`System library dependencies must be system libraries; "${use.id}" is not allowed`);
+      }
+      if (appSystem && !systemId) throw new Error('System apps cannot load third-party libraries');
+
+      let library;
+      let raw;
+      let digest = null;
+      let catalogApi = null;
+      if (systemId) {
+        const loaded = await readSystemPackage(use.id);
+        library = loaded.package;
+        raw = loaded.raw;
+        catalogApi = loaded.api ?? null;
+      } else {
+        const candidate = packaged.find(item => item.hash === use.sha256);
+        if (!candidate) throw new Error(`Third-party library "${use.id}" with hash ${use.sha256} is missing`);
+        digest = candidate.hash;
+        raw = candidate.text;
+        try { library = JSON.parse(candidate.text); }
+        catch (error) { throw new Error(`Third-party library "${use.id}" is not valid JSON: ${error.message}`); }
+      }
+      const manifest = library?.manifest;
+      const isSystemLibrary = typeof manifest?.id === 'string' && manifest.id.startsWith('os.');
+      if (!library || !manifest || manifest.kind !== 'library') {
+        throw new Error(`Package for library "${use.id}" does not have signed kind "library"`);
+      }
+      if (manifest.id !== use.id) throw new Error(`Library id mismatch: requested "${use.id}", received "${manifest.id}"`);
+      if (isSystemLibrary !== systemId) {
+        throw new Error(`Library "${use.id}" has the wrong system/third-party identity`);
+      }
+      const libraryTrust = await verifyAgainstTrustStore(library, trustStore, revocationCheck);
+      if (!libraryTrust.trusted) throw new Error(`Library "${use.id}" has an invalid or untrusted signature`);
+      if (systemId && libraryTrust.signer !== 'NovaByte System') {
+        throw new Error(`System library "${use.id}" is not signed by NovaByte System`);
+      }
+      if (!systemId && libraryTrust.signer === 'NovaByte System') {
+        throw new Error(`System-signed library "${use.id}" must use an os.* id`);
+      }
+      if (!systemId && libraryTrust.signer !== use.signer) {
+        throw new Error(`Library "${use.id}" signer mismatch: expected "${use.signer}", received "${libraryTrust.signer}"`);
+      }
+      if (systemId && manifest.api !== use.api) {
+        throw new Error(`System library "${use.id}" API mismatch: requested ${use.api}, available ${manifest.api}`);
+      }
+      if (systemId && catalogApi !== null && manifest.api !== catalogApi) {
+        throw new Error(`System library "${use.id}" API does not match the OS catalog`);
+      }
+      if (systemId && manifest.systemOnly === true && !appSystem) {
+        throw new Error(`Library "${use.id}" is restricted to system apps`);
+      }
+      if (parentIsSystem && !isSystemLibrary) {
+        throw new Error(`System library "${manifest.id}" cannot depend on third-party libraries`);
+      }
+      const manifestErrors = support.validateLibraryManifest(manifest, library.files);
+      if (manifestErrors.length) {
+        throw new Error(`Invalid library "${use.id}": ${manifestErrors.join('; ')}`);
+      }
+
+      const identity = systemId ? `system:${use.id}:${manifest.api}` : `${use.id}:${digest}`;
+      if (activeIds.has(identity)) throw new Error(`Circular library dependency detected at "${use.id}"`);
+      const previousIdentity = pinnedById.get(use.id);
+      if (previousIdentity && previousIdentity !== identity) {
+        throw new Error(`Conflicting library pins for "${use.id}"`);
+      }
+      pinnedById.set(use.id, identity);
+      const existing = resolved.get(identity);
+      if (existing) return existing.hash;
+      if (resolved.size >= maxLibraries) throw new Error(`Library dependency count exceeds ${maxLibraries}`);
+      activeIds.add(identity);
+      const dependencies = [];
+      try {
+        for (const dependency of manifest.uses || []) {
+          dependencies.push(await resolveOne(dependency, depth + 1, isSystemLibrary));
+        }
+      } finally {
+        activeIds.delete(identity);
+      }
+      const packageHash = digest || await hash(new TextEncoder().encode(raw));
+      const record = {
+        hash: packageHash,
+        id: manifest.id,
+        system: isSystemLibrary,
+        package: library,
+        raw,
+        dependencies,
+      };
+      resolved.set(identity, record);
+      return packageHash;
+    }
+
+    const hashes = [];
+    for (const use of uses) hashes.push(await resolveOne(use, 1, false));
+    const byHash = new Map();
+    for (const record of resolved.values()) byHash.set(record.hash, record);
+    return { packages: [...byHash.values()], hashes: [...new Set(hashes)] };
+  }
+
   // ─── Package creation ────────────────────────────────────────────────────────
 
   async function createPackage(manifest, files, options = {}) {
@@ -600,6 +791,9 @@ const AppPackage = (() => {
   async function installPackage(pkg, options = {}) {
     let verified = false;
     let signer = null;
+    if (pkg?.manifest?.kind === 'library') {
+      throw new Error('Library packages must be installed through an app library reference');
+    }
 
     if (!options.skipVerify) {
       // Settings is shipped as a first-party built-in system bundle. This
@@ -640,6 +834,13 @@ const AppPackage = (() => {
       }
       }
     }
+
+    const resolvedLibraries = await resolveLibraries(pkg, {
+      trustStore: options.trustStore,
+      revocationCheck: options.revocationCheck,
+      systemLibraryCatalog: options.systemLibraryCatalog,
+      fetchImpl: options.fetchImpl,
+    });
 
     const validation = validateManifest(pkg.manifest);
     const unitFileErrors = _getNxf()?.validatePackageFiles(pkg.manifest, pkg.files) || [];
@@ -732,6 +933,7 @@ const AppPackage = (() => {
       signature:     pkg.signature,
       signing:       pkg.signing,
       integrity:     pkg.integrity,
+      libraryHashes: resolvedLibraries.hashes,
       novabyte_app:  pkg.novabyte_app,
       compiled_at:   pkg.compiled_at,
       verified,
@@ -777,6 +979,8 @@ const AppPackage = (() => {
         manifest: pkg.manifest,
         signing: pkg.signing,
         integrity: pkg.integrity,
+        libraryPackages: resolvedLibraries.packages,
+        libraryHashes: resolvedLibraries.hashes,
       });
     } catch (error) {
       console.error('[AppPackage] Failed to persist installed app to NovaAppPackageStore:', error);
@@ -1147,6 +1351,7 @@ const AppPackage = (() => {
   return {
     validateManifest, createPackage, signPackage, verifyPackage,
     verifyAgainstTrustStore, generateSigningKeyPair,
+    resolveLibraries,
     installPackage, uninstallPackage, extractPackage, inspectPackage,
     computeIntegrity, verifyIntegrity,
     closeRunningAppInstances,

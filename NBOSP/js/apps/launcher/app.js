@@ -6,6 +6,7 @@
   // evaluated long before the launcher mounts; the identity fallback keeps
   // this file safe when the engine is absent (stripped-down test hosts).
   const _t = (typeof window._t === 'function') ? window._t : (key, vars) => key;
+  const unrestrictedLibraries = window.__novaUnrestrictedLibraries || null;
   function getLauncherDeveloperMode() {
     const settings = window.NovaByteSystem?.settings;
     if (!settings || typeof settings.get !== 'function') {
@@ -392,36 +393,62 @@ async function unpinAppFromDesktop(app) {
 }
 
 async function uninstallApp(app) {
-  toggleLaunchpad();
-  try {
-    await uninstallThroughAppManager(app.id, 'Launchpad');
-  } catch (err) {
-    Notify.show({ title: _t('common.error'), body: _t('shell.desktop.failedUninstall', { message: err?.message || err }), type: 'error', appName: 'Launchpad' });
-  }
+  if (await uninstallInstalledApp(app.id, 'Launchpad')) toggleLaunchpad();
 }
 
-async function uninstallThroughAppManager(appId, source) {
+async function uninstallInstalledApp(appId, source) {
   try {
-    const appManagerId = 'com.nbosp.appmanager';
-    let managerWindow = [...(window.OS?.windows?.values() ?? [])].find(w => w.appId === appManagerId);
-    managerWindow ??= WM.createWindow(appManagerId);
-    if (!managerWindow) throw new Error(_t('shell.desktop.managerUnavailable'));
-
-    const deadline = Date.now() + 8000;
-    while (typeof managerWindow.content?._novaAppUninstall !== 'function') {
-      if (Date.now() > deadline) throw new Error(_t('shell.desktop.managerTimeout'));
-      await new Promise(resolve => setTimeout(resolve, 100));
+    const app = readInstalledApps().find(record => record?.id === appId)
+      || window.AppRegistry?.getApp?.(appId)
+      || window.OS?.apps?.[appId];
+    if (!app) throw new Error(`Installed app "${appId}" was not found`);
+    if (app.system === true || app.manifest?.system === true) {
+      throw new Error(`System app "${appId}" cannot be uninstalled`);
     }
-    await managerWindow.content._novaAppUninstall(appId);
-    if (source === 'Desktop') renderDesktopIcons();
+
+    const confirmed = await window.showModal(
+      _t('apps.appmanager.uninstallDialogTitle'),
+      _t('apps.appmanager.uninstallDialogBody', { app: app.name, version: app.version }),
+      [
+        { label: _t('common.cancel') },
+        { label: _t('apps.appmanager.uninstallLabel'), value: 'confirm', danger: true },
+      ]
+    );
+    if (confirmed !== 'confirm') return false;
+
+    if (typeof unrestrictedLibraries?.import !== 'function') {
+      throw new Error('OS library os.app-management is unavailable');
+    }
+    const library = await unrestrictedLibraries.import('os.app-management');
+    if (typeof library?.uninstallApp !== 'function') {
+      throw new Error('OS library os.app-management does not export uninstallApp');
+    }
+    const result = await library.uninstallApp(appId);
+    if (result?.cleanupErrors?.length) {
+      console.warn('[Launcher] App removed with cleanup warnings:', result.cleanupErrors);
+      Notify.show({
+        title: _t('apps.appmanager.appUninstalledTitle'),
+        body: result.cleanupErrors.map(error => `${error.step}: ${error.message}`).join('; '),
+        type: 'warn',
+        appName: source,
+      });
+    }
+    Notify.show({
+      title: _t('apps.appmanager.appUninstalledTitle'),
+      body: _t('apps.appmanager.appUninstalledBody', { app: app.name }),
+      type: 'success',
+      appName: source,
+    });
+    return true;
   } catch (error) {
-    console.error(`[${source}] App Manager uninstall failed:`, error);
+    console.error(`[${source}] Shared app uninstall failed:`, error);
     Notify.show({
       title: _t('shell.desktop.cannotUninstall'),
       body: error?.message || String(error),
       type: 'error',
       appName: source,
     });
+    return false;
   }
 }
 
@@ -1315,7 +1342,7 @@ function renderDesktopIcons() {
       } else if (isUserApp) {
         items.push({ separator: true }, {
           label: _t('shell.desktop.uninstall'), icon: 'trash', danger: true,
-          action: () => uninstallThroughAppManager(app.id, 'Desktop')
+          action: () => uninstallInstalledApp(app.id, 'Desktop')
         });
       }
       ContextMenu.show(e.clientX, e.clientY, items);
@@ -1546,7 +1573,7 @@ function renderDesktopIcons() {
         } else if (isUserApp) {
           menuItems.push({
             label: _t('shell.desktop.uninstall'), icon: 'trash', danger: true,
-            action: () => uninstallThroughAppManager(shortcutData.target, 'Desktop')
+            action: () => uninstallInstalledApp(shortcutData.target, 'Desktop')
           });
         }
       } else if (!viewOnly) {

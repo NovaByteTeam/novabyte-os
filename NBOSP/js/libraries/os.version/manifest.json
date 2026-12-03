@@ -1,0 +1,15 @@
+{
+  "id": "os.version",
+  "name": "NovaByte Version Utilities",
+  "version": "1.0.0",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "version.js",
+  "exports": [
+    "compareVersions",
+    "getLatestReleaseNotes",
+    "getReleaseTrack"
+  ],
+  "uses": []
+}

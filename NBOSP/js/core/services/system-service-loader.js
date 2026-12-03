@@ -108,6 +108,7 @@
     const scriptEntries = service.scripts ?? [entry];
     if (manifest?.id !== service.id || manifest?.system !== true ||
         manifest?.systemService !== true || entry !== service.entry ||
+        (manifest.uses !== undefined && !Array.isArray(manifest.uses)) ||
         !Array.isArray(scriptEntries) || scriptEntries.length === 0 ||
         scriptEntries[0] !== entry ||
         scriptEntries.some(scriptEntry =>
@@ -129,49 +130,70 @@
       throw new Error(`Trusted execution denied for ${service.id}: ${result.reason}`);
     }
 
-    for (const scriptEntry of scriptEntries) {
-      const script = document.createElement('script');
-      script.dataset.novaSystemService = service.id;
-      script.dataset.novaSystemServiceEntry = scriptEntry;
-      script.textContent = decodePackageFile(pkg.files[scriptEntry]);
-      let runtimeError = null;
-      const onScriptError = event => {
-        runtimeError = event.error || new Error(event.message || 'Unknown script error');
+    let libraryApi = null;
+    if (manifest.uses?.length) {
+      const buildLibraryApi = window.AppSandbox?._internal?.buildUnrestrictedLibraryApi;
+      if (typeof buildLibraryApi !== 'function') {
+        throw new Error(`Library loader is unavailable for system service ${service.id}`);
+      }
+      libraryApi = await buildLibraryApi(runtimeApp);
+      if (typeof libraryApi?.import !== 'function') {
+        throw new Error(`Library loading failed for system service ${service.id}`);
+      }
+    }
+    try {
+      for (const scriptEntry of scriptEntries) {
+        const script = document.createElement('script');
+        script.dataset.novaSystemService = service.id;
+        script.dataset.novaSystemServiceEntry = scriptEntry;
+        script.textContent = decodePackageFile(pkg.files[scriptEntry]);
+        let runtimeError = null;
+        const onScriptError = event => {
+          runtimeError = event.error || new Error(event.message || 'Unknown script error');
+        };
+        const previousLibraryApi = window.__novaUnrestrictedLibraries;
+        if (libraryApi) window.__novaUnrestrictedLibraries = libraryApi;
+        else delete window.__novaUnrestrictedLibraries;
+        window.addEventListener('error', onScriptError, true);
+        try {
+          document.head.appendChild(script);
+        } finally {
+          window.removeEventListener('error', onScriptError, true);
+          script.remove();
+          if (previousLibraryApi === undefined) delete window.__novaUnrestrictedLibraries;
+          else window.__novaUnrestrictedLibraries = previousLibraryApi;
+        }
+        if (runtimeError) {
+          throw new Error(`System service ${service.id} entry ${scriptEntry} failed during startup: ${runtimeError.message || runtimeError}`);
+        }
+      }
+      const registeredService = {
+        id: manifest.id,
+        name: manifest.name,
+        version: manifest.version,
+        description: manifest.description,
+        author: manifest.author,
+        icon: manifest.icon,
+        permissions: manifest.permissions || [],
+        optionalPermissions: manifest.optionalPermissions || [],
+        manifest,
+        system: true,
+        verified: true,
+        signer: 'NovaByte System',
+        source: 'system-bundle',
+        headlessSystemService: manifest.headless !== false,
       };
-      window.addEventListener('error', onScriptError, true);
-      try {
-        document.head.appendChild(script);
-      } finally {
-        window.removeEventListener('error', onScriptError, true);
-        script.remove();
+      if (typeof AppRegistry === 'undefined' ||
+          typeof AppRegistry.registerSystemService !== 'function') {
+        throw new Error('AppRegistry system-service support is unavailable');
       }
-      if (runtimeError) {
-        throw new Error(`System service ${service.id} entry ${scriptEntry} failed during startup: ${runtimeError.message || runtimeError}`);
-      }
+      AppRegistry.registerSystemService(registeredService);
+      loadedServices.push(registeredService);
+      console.info(`[SystemServiceLoader] Started ${service.id}`);
+    } catch (error) {
+      libraryApi?.dispose?.();
+      throw error;
     }
-    const registeredService = {
-      id: manifest.id,
-      name: manifest.name,
-      version: manifest.version,
-      description: manifest.description,
-      author: manifest.author,
-      icon: manifest.icon,
-      permissions: manifest.permissions || [],
-      optionalPermissions: manifest.optionalPermissions || [],
-      manifest,
-      system: true,
-      verified: true,
-      signer: 'NovaByte System',
-      source: 'system-bundle',
-      headlessSystemService: manifest.headless !== false,
-    };
-    if (typeof AppRegistry === 'undefined' ||
-        typeof AppRegistry.registerSystemService !== 'function') {
-      throw new Error('AppRegistry system-service support is unavailable');
-    }
-    AppRegistry.registerSystemService(registeredService);
-    loadedServices.push(registeredService);
-    console.info(`[SystemServiceLoader] Started ${service.id}`);
   }
 
   function showUnavailableServices(failures) {

@@ -1,0 +1,13 @@
+{
+  "id": "os.media",
+  "name": "NovaByte Media Queries",
+  "version": "1.0.0",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "media.js",
+  "exports": [
+    "queryAllFiles"
+  ],
+  "uses": []
+}

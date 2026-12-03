@@ -32,11 +32,13 @@ function makeLauncherOS(values = {}) {
   };
 }
 
-async function loadLauncher({ osValues = {}, devMode = false } = {}) {
+async function loadLauncher({ osValues = {}, devMode = false, libraries = null } = {}) {
   const OS = makeLauncherOS(osValues);
+  const ContextMenu = { show: vi.fn() };
   const mocks = {
     Notify: { show: vi.fn() },
     showModal: vi.fn(() => Promise.resolve('confirm')),
+    ContextMenu,
     WM: { createWindow: vi.fn(), focusWindow: vi.fn(), minimizeWindow: vi.fn(), closeWindow: vi.fn(), updateTaskbar: vi.fn(), attachTaskbar: vi.fn() },
     openFileWithDefaultApp: vi.fn(),
     EventLog: { log: vi.fn() },
@@ -47,6 +49,8 @@ async function loadLauncher({ osValues = {}, devMode = false } = {}) {
         OS,
         Notify: mocks.Notify,
         showModal: mocks.showModal,
+        ContextMenu,
+        __novaUnrestrictedLibraries: libraries,
         WM: mocks.WM,
         EventLog: mocks.EventLog,
         openFileWithDefaultApp: mocks.openFileWithDefaultApp,
@@ -66,7 +70,7 @@ async function loadLauncher({ osValues = {}, devMode = false } = {}) {
       return this.get(key);
     };
   window.APP_REGISTRY = window.APP_REGISTRY || [];
-  return { ...loaded, OS, ...mocks };
+  return { ...loaded, OS, ContextMenu, ...mocks };
 }
 
 describe('Launcher shell (js/apps/launcher)', () => {
@@ -122,6 +126,30 @@ describe('Launcher shell (js/apps/launcher)', () => {
     expect(launchpad.classList.contains('active')).toBe(true);
     window.toggleLaunchpad();
     expect(launchpad.classList.contains('active')).toBe(false);
+  });
+
+  it('uninstalls directly through the shared library without opening App Manager', async () => {
+    const uninstallApp = vi.fn(async () => ({ cleanupErrors: [] }));
+    const library = { uninstallApp };
+    const libraries = { import: vi.fn(async () => library) };
+    const { window, document, ContextMenu, showModal, WM } = await loadLauncher({ libraries });
+    const app = { id: 'com.example.notes', name: 'Notes', version: '1.0.0', system: false };
+    window.APP_REGISTRY = [app];
+    window.NovaAppPackageStore = { loadRegistry: () => [app] };
+
+    window.toggleLaunchpad();
+    const item = document.querySelector('.launchpad-item');
+    item.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    const uninstallAction = ContextMenu.show.mock.calls.at(-1)[2].find(entry => entry.label === 'Uninstall');
+    expect(uninstallAction).toBeTruthy();
+
+    await uninstallAction.action();
+
+    expect(showModal).toHaveBeenCalledOnce();
+    expect(libraries.import).toHaveBeenCalledWith('os.app-management');
+    expect(uninstallApp).toHaveBeenCalledWith(app.id);
+    expect(WM.createWindow).not.toHaveBeenCalled();
+    expect(document.getElementById('launchpad').classList.contains('active')).toBe(false);
   });
 
   it('renders the launchpad grid pinned-first, hiding dev-only apps and itself', async () => {

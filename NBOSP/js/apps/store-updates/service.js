@@ -9,40 +9,26 @@
   const SETTINGS_EVENT = 'nova-store-update-settings-changed';
   const DEFAULT_INTERVAL_MINUTES = 60;
   const ALLOWED_INTERVALS = new Set([0, 15, 30, 60, 120, 360, 720, 1440]);
+  const unrestrictedLibraries = typeof window !== 'undefined'
+    ? window.__novaUnrestrictedLibraries
+    : null;
+  let versionLibraryPromise = null;
 
-  function parseVersion(value) {
-    if (typeof value !== 'string') return null;
-    const match = value.match(/^[v=]?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/);
-    if (!match) return null;
-    return {
-      core: match.slice(1, 4).map(Number),
-      prerelease: match[4] ? match[4].split('.') : null,
-    };
-  }
-
-  function compareVersions(left, right) {
-    const a = parseVersion(left);
-    const b = parseVersion(right);
-    if (!a || !b) return null;
-
-    for (let index = 0; index < a.core.length; index++) {
-      if (a.core[index] !== b.core[index]) return a.core[index] > b.core[index] ? 1 : -1;
+  function loadVersionLibrary() {
+    if (!versionLibraryPromise) {
+      const libraries = unrestrictedLibraries;
+      if (typeof libraries?.import !== 'function') {
+        throw new Error('OS library loader is unavailable for os.version');
+      }
+      versionLibraryPromise = libraries.import('os.version').then(library => {
+        if (typeof library?.compareVersions !== 'function' ||
+            typeof library?.getLatestReleaseNotes !== 'function') {
+          throw new Error('OS library os.version is unavailable');
+        }
+        return library;
+      });
     }
-    if (!a.prerelease || !b.prerelease) {
-      if (a.prerelease === b.prerelease) return 0;
-      return a.prerelease ? -1 : 1;
-    }
-    for (let index = 0; index < Math.max(a.prerelease.length, b.prerelease.length); index++) {
-      if (a.prerelease[index] === undefined) return -1;
-      if (b.prerelease[index] === undefined) return 1;
-      if (a.prerelease[index] === b.prerelease[index]) continue;
-      const aNumeric = /^\d+$/.test(a.prerelease[index]);
-      const bNumeric = /^\d+$/.test(b.prerelease[index]);
-      if (aNumeric && bNumeric) return Number(a.prerelease[index]) > Number(b.prerelease[index]) ? 1 : -1;
-      if (aNumeric !== bNumeric) return aNumeric ? -1 : 1;
-      return a.prerelease[index] > b.prerelease[index] ? 1 : -1;
-    }
-    return 0;
+    return versionLibraryPromise;
   }
 
   function readArray(key) {
@@ -122,28 +108,12 @@
     }
   }
 
-  function getLatestReleaseNotes(app) {
-    const currentNotes = [app.releaseNotes, app.release_notes]
-      .find(notes => typeof notes === 'string' && notes.trim());
-    if (currentNotes) return currentNotes.trim();
-
-    const history = Array.isArray(app.versionHistory)
-      ? app.versionHistory
-      /* v8 ignore start — unreachable: versionHistory is mapped from
-         version_history in checkNow (same value), so if versionHistory is not
-         an array, version_history never is either. */
-      : Array.isArray(app.version_history) ? app.version_history : [];
-      /* v8 ignore stop */
-    const currentRelease = history.find(entry => entry?.version === app.version);
-    return typeof currentRelease?.notes === 'string' ? currentRelease.notes.trim() : '';
-  }
-
-  function notifyUpdate(app, installed) {
+  function notifyUpdate(app, installed, versionLibrary) {
     if (typeof Notify === 'undefined' || typeof Notify.show !== 'function') {
       console.warn('[StoreUpdateService] Notifications are unavailable; update notification will be retried.');
       return false;
     }
-    const releaseNotes = getLatestReleaseNotes(app);
+    const releaseNotes = versionLibrary.getLatestReleaseNotes(app);
     Notify.show({
       title: _t('apps.storeUpdates.needsUpdating', { app: app.name }),
       body: _t('apps.storeUpdates.updateAvailableBody', { version: app.version,
@@ -171,6 +141,7 @@
   async function checkNow() {
     if (checking) return checking;
     checking = (async () => {
+      const versionLibrary = await loadVersionLibrary();
       const params = new URLSearchParams({
         select: 'app_id,name,version,release_notes,version_history',
       });
@@ -197,15 +168,15 @@
       for (const installed of readInstalledApps()) {
         if (!installed || typeof installed.id !== 'string' || installed.system === true) continue;
         const app = catalogById.get(installed.id);
-        if (!app || compareVersions(app.version, installed.version) !== 1) continue;
+        if (!app || versionLibrary.compareVersions(app.version, installed.version) !== 1) continue;
         updates.push({
           id: app.id,
           name: app.name,
           installedVersion: installed.version,
           version: app.version,
-          releaseNotes: getLatestReleaseNotes(app),
+          releaseNotes: versionLibrary.getLatestReleaseNotes(app),
         });
-        if (notified[app.id] === app.version || !notifyUpdate(app, installed)) continue;
+        if (notified[app.id] === app.version || !notifyUpdate(app, installed, versionLibrary)) continue;
         notified[app.id] = app.version;
         notificationHistoryChanged = true;
       }

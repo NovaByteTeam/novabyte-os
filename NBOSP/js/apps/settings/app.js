@@ -8,8 +8,7 @@ registerApp({
   description: 'System Settings',
   defaultSize: [700, 500],
   minSize: [500, 400],
-  init(content, state, options) {
-    'use strict';
+  init(content, state, options = {}) {
 
     const systemSettings = window.NovaByteSystem?.settings;
     if (!systemSettings) {

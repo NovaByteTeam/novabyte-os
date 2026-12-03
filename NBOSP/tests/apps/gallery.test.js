@@ -3,8 +3,10 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { resetTestStorage } from '../setup.js';
 import { loadWindowApp, initApp, settle } from '../helpers/app-harness.js';
+import { queryAllFiles } from '../../js/libraries/os.media/media.js';
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]); // PNG magic
+const novaLibraries = { import: async () => ({ queryAllFiles }) };
 
 // Minimal in-memory FS covering the gallery surface: files Map + trash folder.
 function makeFS(nodes = []) {
@@ -44,7 +46,7 @@ async function loadGallery({ fsNodes = [], mediaItems = [], state = {} } = {}) {
   window.FS = FS;
   window.NovaByteMediaStore = makeMediaStore(mediaItems);
   const created = stubBlobURLs(window);
-  const content = initApp(app, { window, state });
+  const content = initApp(app, { window, state, options: { novaLibraries } });
   await settle(); // render() is async
   return { ...loaded, app, window, FS, created, content };
 }
@@ -66,7 +68,7 @@ describe('Gallery app (js/apps/gallery)', () => {
 
   it('shows the missing-data-directory fallback when AppDirs is absent', async () => {
     const { app, window } = await loadWindowApp('gallery', { stubs: { AppDirs: null } });
-    const content = initApp(app, { window });
+    const content = initApp(app, { window, options: { novaLibraries } });
     expect(content.textContent).toContain('App data directory missing');
     expect(content.textContent).toContain('com.nbosp.gallery');
   });
@@ -86,7 +88,7 @@ describe('Gallery app (js/apps/gallery)', () => {
     window.FS = makeFS();
     const notify = loaded.window.Notify;
     window.NovaByteMediaStore = {}; // no .query → render throws
-    const content = initApp(app, { window });
+    const content = initApp(app, { window, options: { novaLibraries } });
     await settle();
     expect(content.textContent).toContain('No images found');
     expect(notify.show).toHaveBeenCalledTimes(1);

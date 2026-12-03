@@ -8,6 +8,8 @@
   const packageCache = new Map();
   const verificationCache = new Map();
   let rerenderCurrentView = null;
+  let appManagementLibrary = null;
+  let versionLibrary = null;
 
   // reads from the same localStorage key appmanager writes —
   // installed state is shared between the two
@@ -41,80 +43,17 @@
     return getInstalledApps().find(app => app.id === appId) || null;
   }
 
-  function compareVersions(left, right) {
-    const parse = value => {
-      if (typeof value !== 'string') return null;
-      const match = value.match(/^[v=]?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/);
-      if (!match) return null;
-      return {
-        core: match.slice(1, 4).map(Number),
-        prerelease: match[4] ? match[4].split('.') : null,
-      };
-    };
-    const a = parse(left);
-    const b = parse(right);
-    if (!a || !b) return null;
-
-    for (let index = 0; index < a.core.length; index++) {
-      if (a.core[index] !== b.core[index]) return a.core[index] > b.core[index] ? 1 : -1;
-    }
-    if (!a.prerelease || !b.prerelease) {
-      if (a.prerelease === b.prerelease) return 0;
-      return a.prerelease ? -1 : 1;
-    }
-    for (let index = 0; index < Math.max(a.prerelease.length, b.prerelease.length); index++) {
-      if (a.prerelease[index] === undefined) return -1;
-      if (b.prerelease[index] === undefined) return 1;
-      if (a.prerelease[index] === b.prerelease[index]) continue;
-      const aNumeric = /^\d+$/.test(a.prerelease[index]);
-      const bNumeric = /^\d+$/.test(b.prerelease[index]);
-      if (aNumeric && bNumeric) return Number(a.prerelease[index]) > Number(b.prerelease[index]) ? 1 : -1;
-      if (aNumeric !== bNumeric) return aNumeric ? -1 : 1;
-      return a.prerelease[index] > b.prerelease[index] ? 1 : -1;
-    }
-    return 0;
-  }
-
   function hasUpdate(app) {
     const installed = getInstalledApp(app.id);
     return Boolean(
       installed &&
       installed.system !== true &&
-      compareVersions(app.version, installed.version) === 1
+      versionLibrary.compareVersions(app.version, installed.version) === 1
     );
   }
 
-  function getReleaseTrack(app, manifestReleaseNotes = '') {
-    const history = Array.isArray(app.versionHistory)
-      ? app.versionHistory
-      : Array.isArray(app.version_history) ? app.version_history : [];
-    const entries = history
-      .filter(entry => entry && typeof entry === 'object' && typeof entry.version === 'string')
-      .map(entry => ({
-        version: entry.version,
-        date: typeof entry.date === 'string' ? entry.date : '',
-        notes: typeof entry.notes === 'string' ? entry.notes.trim() : '',
-      }));
-    const currentNotes = [app.releaseNotes, app.release_notes, manifestReleaseNotes]
-      .find(notes => typeof notes === 'string' && notes.trim())?.trim() || '';
-    const currentIndex = entries.findIndex(entry => entry.version === app.version);
-
-    if (currentIndex !== -1) {
-      const [currentEntry] = entries.splice(currentIndex, 1);
-      if (currentNotes) currentEntry.notes = currentNotes;
-      entries.push(currentEntry);
-    } else if (typeof app.version === 'string' && app.version) {
-      entries.push({ version: app.version, date: '', notes: currentNotes });
-    }
-
-    return {
-      entries,
-      latest: entries.length ? entries[entries.length - 1] : null,
-    };
-  }
-
   function createReleaseTrack(app, manifestReleaseNotes = '') {
-    const { entries, latest } = getReleaseTrack(app, manifestReleaseNotes);
+    const { entries, latest } = versionLibrary.getReleaseTrack(app, manifestReleaseNotes);
     const section = document.createElement('section');
     section.className = 'detail-panel detail-release-track';
     const heading = document.createElement('h2');
@@ -547,7 +486,7 @@
       if (updating && pkg.manifest?.version !== app.version) {
         throw new Error(_t('apps.store.versionMismatch'));
       }
-      if (updating && compareVersions(pkg.manifest?.version, existingApp.version) !== 1) {
+      if (updating && versionLibrary.compareVersions(pkg.manifest?.version, existingApp.version) !== 1) {
         throw new Error(_t('apps.store.notNewer'));
       }
       btn.textContent = _t('apps.store.installing');
@@ -603,7 +542,7 @@
       if (typeof WM !== 'undefined' && WM.updateTaskbar) WM.updateTaskbar();
 
       const releaseNotes = updating
-        ? getReleaseTrack(app, pkg.manifest?.releaseNotes).latest?.notes
+        ? versionLibrary.getReleaseTrack(app, pkg.manifest?.releaseNotes).latest?.notes
         : '';
       notify(
         updating ? _t('apps.store.appUpdated') : _t('apps.store.appInstalled'),
@@ -628,51 +567,22 @@
 
     try {
       const appId = app.id;
-
-      // close any open windows before pulling the rug out from under them
-      if (typeof WM !== 'undefined' && WM.closeWindow && typeof OS !== 'undefined') {
-        const toClose = [];
-        for (const [wid, wstate] of OS.windows) {
-          if (wstate.appId === appId) toClose.push(wid);
-        }
-        await Promise.all(toClose.map(wid => WM.closeWindow(wid)));
+      if (typeof appManagementLibrary?.uninstallApp !== 'function') {
+        throw new Error('OS library os.app-management is unavailable');
+      }
+      const result = await appManagementLibrary.uninstallApp(appId);
+      if (result?.cleanupErrors?.length) {
+        console.warn('[AppStore] App removed with cleanup warnings:', result.cleanupErrors);
       }
 
-      try {
-        const PackageStore = window.NovaAppPackageStore || null;
-        if (PackageStore?.removeApp) await PackageStore.removeApp(appId, { updateRegistry: false });
-      } catch (e) { console.warn('[AppStore] PackageStore.removeApp:', e); }
-
-      try {
-        if (typeof AppSandbox !== 'undefined' && AppSandbox.clearAppPartition) {
-          await AppSandbox.clearAppPartition(appId);
-        }
-      } catch (e) { console.warn('[AppStore] clearAppPartition:', e); }
-
-      try {
-        if (typeof AppSandbox !== 'undefined' && AppSandbox.storageClear) {
-          await AppSandbox.storageClear(appId);
-        }
-      } catch (e) { console.warn('[AppStore] storageClear:', e); }
-
-      try {
-        if (typeof AppDirs !== 'undefined' && AppDirs.removeAppData) {
-          await AppDirs.removeAppData(appId);
-        }
-      } catch (e) { console.warn('[AppStore] removeAppData:', e); }
-
-      saveInstalledApps(getInstalledApps().filter(a => a.id !== appId));
-
-      if (typeof OS !== 'undefined') delete OS.apps[appId];
-      if (typeof APP_REGISTRY !== 'undefined') {
-        const ri = APP_REGISTRY.findIndex(a => a.id === appId);
-        if (ri > -1) APP_REGISTRY.splice(ri, 1);
-      }
-
-      if (typeof renderDesktopIcons === 'function') renderDesktopIcons();
-      if (typeof WM !== 'undefined' && WM.updateTaskbar) WM.updateTaskbar();
-
-      notify(_t('apps.store.appRemoved'), _t('apps.store.uninstalledBody', { app: app.name }), 'success');
+      const cleanupWarning = result?.cleanupErrors?.length
+        ? ` Cleanup warnings: ${result.cleanupErrors.map(error => `${error.step}: ${error.message}`).join('; ')}`
+        : '';
+      notify(
+        _t('apps.store.appRemoved'),
+        _t('apps.store.uninstalledBody', { app: app.name }) + cleanupWarning,
+        cleanupWarning ? 'warn' : 'success'
+      );
 
       btn.textContent = _t('apps.store.install');
       btn.className = 'app-btn btn-install';
@@ -791,7 +701,15 @@
     defaultSize: [1020, 680],
     minSize: [720, 480],
 
-    async init(content, state) {
+    async init(content, state, options = {}) {
+      versionLibrary = await options.novaLibraries?.import('os.version');
+      if (typeof versionLibrary?.compareVersions !== 'function' ||
+          typeof versionLibrary?.getReleaseTrack !== 'function') {
+        throw new Error('OS library os.version is unavailable');
+      }
+      appManagementLibrary = options.novaLibraries
+        ? await options.novaLibraries.import('os.app-management')
+        : null;
       content.replaceChildren();
       content.className = 'store-root';
       content.setAttribute('data-store-app', STORE_ID);

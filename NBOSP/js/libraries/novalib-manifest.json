@@ -1,0 +1,20 @@
+[
+  {
+    "id": "os.app-management",
+    "api": 1,
+    "file": "js/libraries/os.app-management.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.media",
+    "api": 1,
+    "file": "js/libraries/os.media.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.version",
+    "api": 1,
+    "file": "js/libraries/os.version.novalib",
+    "systemOnly": true
+  }
+]
