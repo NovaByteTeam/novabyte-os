@@ -51,7 +51,7 @@ jobs:
 
       - name: Update and push Settings build date
         env:
-          TARGET_BRANCH: gl-debug
+          TARGET_BRANCH: main
         run: |
           BUILD_DATE="$(TZ=Europe/London date +'%Y-%m-%d')"
           export BUILD_DATE
