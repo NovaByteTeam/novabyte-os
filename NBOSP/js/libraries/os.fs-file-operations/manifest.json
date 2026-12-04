@@ -1,0 +1,36 @@
+{
+  "id": "os.fs-file-operations",
+  "name": "NovaByte FS File Operations",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "file-operations.js",
+  "exports": [
+    "createFile",
+    "createFolder",
+    "writeFile",
+    "rename",
+    "move",
+    "copyNodeInto",
+    "pasteInto"
+  ],
+  "uses": [
+    {
+      "id": "os.fs-memory-tree",
+      "api": 1
+    },
+    {
+      "id": "os.fs-quota",
+      "api": 1
+    },
+    {
+      "id": "os.fs-user-ownership",
+      "api": 1
+    },
+    {
+      "id": "os.fs-protection",
+      "api": 1
+    }
+  ]
+}

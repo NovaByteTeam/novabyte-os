@@ -3,6 +3,8 @@ import { resetTestStorage } from '../../setup.js';
 import nodeFs from 'node:fs';
 import nodePath from 'node:path';
 import nodeOs from 'node:os';
+import { createRequire as nodeCreateRequire } from 'node:module';
+const nodeRequire = nodeCreateRequire(import.meta.url);
 
 // ── Mock OPFS before FS loads ───────────────────────────────────────────────
 const _opfsFiles = new Map();
@@ -75,27 +77,57 @@ vi.mock('../../../js/platform/core/opfs.js', () => ({
 // suite's beforeEach/beforeAll reset it exactly like the old inert mock.
 const mockWorker = { call: vi.fn(() => Promise.resolve()) };
 
+// fs.js was split into ten NovaLib libraries (os.fs-*) during the
+// shared-JavaScript-to-NovaLib refactor; the FS facade is still the single
+// public surface and the backend is still chosen AT LOAD TIME by the
+// os.fs-native-backend entry (process.platform === 'linux' with a usable
+// native require — vitest's ESM realm has no bare `require`, so the harness
+// installs globalThis.require through createRequire first, exactly like
+// NW.js exposes window.require to the kiosk page).
+const FS_LIBRARY_ENTRIES = [
+  'os.fs-memory-tree/memory-tree.js',
+  'os.fs-quota/quota.js',
+  'os.fs-user-ownership/user-ownership.js',
+  'os.fs-protection/protection.js',
+  'os.fs-file-operations/file-operations.js',
+  'os.fs-trash/trash.js',
+  'os.fs-search/search.js',
+  'os.fs-native-backend/native-backend.js',
+  'os.fs-migration/migration.js',
+  'os.fs-import-export/import-export.js',
+];
+
 // ── Backend pinning ─────────────────────────────────────────────────────────
-// fs.js chooses its backend AT LOAD TIME: process.platform === 'linux' swaps
-// the whole service for the native disk backend rooted at os.homedir()
-// (the real NBOSP kiosk behavior); anything else gets the in-memory virtual
-// FS (dev machines). Both contracts are pinned explicitly below so a Linux
-// CI box cannot silently skip the virtual suite and a dev mac cannot skip
-// the native one — each suite runs the code it names.
+// process.platform === 'linux' swaps the whole service for the native disk
+// backend rooted at os.homedir() (the real NBOSP kiosk behavior); anything
+// else gets the in-memory virtual FS (dev machines). Both contracts are
+// pinned explicitly below so a Linux CI box cannot silently skip the
+// virtual suite and a dev mac cannot skip the native one — each suite runs
+// the code it names.
 async function loadFsBackend(platform, fakeHome) {
   vi.resetModules();
   const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform');
   Object.defineProperty(process, 'platform', { value: platform, configurable: true });
   let homedirSpy;
+  const hadGlobalRequire = typeof globalThis.require === 'function';
+  if (!hadGlobalRequire) {
+    globalThis.require = nodeRequire;
+  }
   try {
     if (fakeHome) homedirSpy = vi.spyOn(nodeOs, 'homedir').mockReturnValue(fakeHome);
-    // Dynamic import re-executes the module after vi.resetModules(); a plain
-    // require() would hit the transformed-module cache and hand back the
-    // previous backend's instance.
-    await import('../../../js/core/services/fs.js');
+    // Dynamic imports re-execute every entry after vi.resetModules() in
+    // dependency order (memory-tree creates FS; native-backend decides the
+    // backend and installs the FSNativeInternals bridge; migration and
+    // import-export consume it).
+    for (const entry of FS_LIBRARY_ENTRIES) {
+      await import(`../../../js/libraries/${entry}`);
+    }
   } finally {
     homedirSpy?.mockRestore();
     Object.defineProperty(process, 'platform', platformDescriptor);
+    if (!hadGlobalRequire) {
+      delete globalThis.require;
+    }
   }
   return globalThis.window.FS;
 }

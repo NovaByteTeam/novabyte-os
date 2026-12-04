@@ -1,0 +1,28 @@
+{
+  "id": "os.fs-trash",
+  "name": "NovaByte FS Trash",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "trash.js",
+  "exports": [
+    "deleteToTrash",
+    "permanentDelete",
+    "emptyTrash"
+  ],
+  "uses": [
+    {
+      "id": "os.fs-memory-tree",
+      "api": 1
+    },
+    {
+      "id": "os.fs-protection",
+      "api": 1
+    },
+    {
+      "id": "os.fs-user-ownership",
+      "api": 1
+    }
+  ]
+}

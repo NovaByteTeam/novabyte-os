@@ -1,0 +1,19 @@
+{
+  "id": "os.fs-import-export",
+  "name": "NovaByte FS Import Export",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "import-export.js",
+  "exports": [
+    "exportNodes",
+    "importNodes"
+  ],
+  "uses": [
+    {
+      "id": "os.fs-native-backend",
+      "api": 1
+    }
+  ]
+}

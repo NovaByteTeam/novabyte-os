@@ -1,0 +1,18 @@
+{
+  "id": "os.fs-migration",
+  "name": "NovaByte FS Legacy VFS Migration",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "migration.js",
+  "exports": [
+    "migrateLegacyVfs"
+  ],
+  "uses": [
+    {
+      "id": "os.fs-native-backend",
+      "api": 1
+    }
+  ]
+}

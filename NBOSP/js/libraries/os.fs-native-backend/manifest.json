@@ -1,0 +1,18 @@
+{
+  "id": "os.fs-native-backend",
+  "name": "NovaByte FS Native Backend",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "native-backend.js",
+  "exports": [
+    "FSNativeInternals"
+  ],
+  "uses": [
+    {
+      "id": "os.fs-memory-tree",
+      "api": 1
+    }
+  ]
+}

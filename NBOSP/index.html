@@ -287,7 +287,25 @@
        activates the persisted language before any shell surface renders.
        Must load after kernel.js (reads OS lazily) and before boot.js. -->
   <script src="js/core/core/i18n.js" defer></script>
-  <script src="js/core/services/fs.js" defer></script>
+  <!-- fs.js was split into focused NovaLib libraries (one per independent
+       job) during the shared-JavaScript-to-NovaLib refactor. Module tags are
+       deferred like the classic tag they replace and keep the same effective
+       dependency order: os.fs-memory-tree creates the window.FS facade and
+       the shared state; the focused libraries attach their methods to that
+       same object; os.fs-native-backend overrides it on Linux hosts (and
+       installs the FSNativeInternals bridge consumed by os.fs-migration and
+       os.fs-import-export). Callers (shell, boot, apps, tests) keep calling
+       the single window.FS surface exactly as before. -->
+  <script type="module" src="js/libraries/os.fs-memory-tree/memory-tree.js"></script>
+  <script type="module" src="js/libraries/os.fs-quota/quota.js"></script>
+  <script type="module" src="js/libraries/os.fs-user-ownership/user-ownership.js"></script>
+  <script type="module" src="js/libraries/os.fs-protection/protection.js"></script>
+  <script type="module" src="js/libraries/os.fs-file-operations/file-operations.js"></script>
+  <script type="module" src="js/libraries/os.fs-trash/trash.js"></script>
+  <script type="module" src="js/libraries/os.fs-search/search.js"></script>
+  <script type="module" src="js/libraries/os.fs-native-backend/native-backend.js"></script>
+  <script type="module" src="js/libraries/os.fs-migration/migration.js"></script>
+  <script type="module" src="js/libraries/os.fs-import-export/import-export.js"></script>
 
   <script src="js/platform/core/nxf.js" defer></script>
   <script src="js/platform/core/package-signing.js" defer></script>

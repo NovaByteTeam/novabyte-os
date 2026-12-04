@@ -72,7 +72,16 @@ describe("'Modules' app (js/apps/modules)", () => {
     expect(rowPaths(content)).toEqual([
       'js/core/core/boot.js',
       'js/apps/shell-ui/wm.js',
-      'js/core/services/fs.js',
+      'js/libraries/os.fs-memory-tree/memory-tree.js',
+      'js/libraries/os.fs-quota/quota.js',
+      'js/libraries/os.fs-user-ownership/user-ownership.js',
+      'js/libraries/os.fs-protection/protection.js',
+      'js/libraries/os.fs-file-operations/file-operations.js',
+      'js/libraries/os.fs-trash/trash.js',
+      'js/libraries/os.fs-search/search.js',
+      'js/libraries/os.fs-native-backend/native-backend.js',
+      'js/libraries/os.fs-migration/migration.js',
+      'js/libraries/os.fs-import-export/import-export.js',
       'js/platform/core/app-registry.js',
       'js/platform/security/app-permission-manager.js',
       'js/apps/system-events/service.js',
@@ -188,7 +197,7 @@ describe("'Modules' app (js/apps/modules)", () => {
 
     expect(reloadAllBtn.textContent).toBe('Reload All'); // restored after the run
     expect(reloadAllBtn.disabled).toBe(false);
-    expect(summary.textContent).toBe('Last run: 0 ok, 24 failed (24 total)');
+    expect(summary.textContent).toBe('Last run: 0 ok, 33 failed (33 total)');
     expect(summary.style.color).toBe('var(--text-danger)');
   });
 
@@ -232,7 +241,7 @@ describe("'Modules' app (js/apps/modules)", () => {
     const second = await loadModules();
     window.localStorage.setItem(LIST_KEY, 'not-json');
     const content = initModules(second);
-    expect(rowPaths(content).length).toBe(24); // DEFAULT_MODULES again
+    expect(rowPaths(content).length).toBe(33); // DEFAULT_MODULES again
   });
 
   it('imports a module list via SystemDialogs and merges by path', async () => {
@@ -253,9 +262,9 @@ describe("'Modules' app (js/apps/modules)", () => {
     expect(paths).toContain('js/apps/extra.js');
     const stored = JSON.parse(window.localStorage.getItem(LIST_KEY));
     expect(stored.find((m) => m.path === 'js/core/core/boot.js').id).toBe('boot-renamed');
-    // 24 defaults (7 classic modules + 17 NovaLib entries) + 1 new entry
+    // 33 defaults (6 classic modules + 27 NovaLib entries) + 1 new entry
     // (boot conflict merged, not duplicated).
-    expect(stored.length).toBe(25);
+    expect(stored.length).toBe(34);
   });
 
   it('reports a malformed import inline without corrupting the list', async () => {
@@ -270,7 +279,7 @@ describe("'Modules' app (js/apps/modules)", () => {
 
     expect(content.textContent).toContain('Import failed: Expected a JSON array');
     // Original list untouched.
-    expect(rowPaths(content).length).toBe(24);
+    expect(rowPaths(content).length).toBe(33);
   });
 
   // ── Live code editor ──────────────────────────────────────────────────────
@@ -383,7 +392,7 @@ describe("'Modules' app (js/apps/modules)", () => {
     await settle(10);
 
     expect(content.querySelector('[data-module-editor]')).toBeNull();
-    expect(rowPaths(content).length).toBe(24);
+    expect(rowPaths(content).length).toBe(33);
   });
 
   it('live editor: a save that cannot write the file surfaces the failure inline', async () => {

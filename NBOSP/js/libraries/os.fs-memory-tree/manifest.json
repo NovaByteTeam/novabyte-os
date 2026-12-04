@@ -1,0 +1,41 @@
+{
+  "id": "os.fs-memory-tree",
+  "name": "NovaByte FS Memory Tree",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "memory-tree.js",
+  "exports": [
+    "FS",
+    "_indexFile",
+    "_unindexFile",
+    "init",
+    "_ensureSharedFolder",
+    "findSpecialFolders",
+    "createDefaultFS",
+    "listDir",
+    "uniqueName",
+    "getPath",
+    "getByPath",
+    "getMimeIcon"
+  ],
+  "uses": [
+    {
+      "id": "os.ids",
+      "api": 1
+    },
+    {
+      "id": "os.worker-filesystem",
+      "api": 1
+    },
+    {
+      "id": "os.worker-search",
+      "api": 1
+    },
+    {
+      "id": "os.fs-search",
+      "api": 1
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "id": "os.fs-quota",
+  "name": "NovaByte FS Quota",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "quota.js",
+  "exports": [
+    "assertStorageQuota",
+    "accountStorageUsageBytes"
+  ],
+  "uses": []
+}

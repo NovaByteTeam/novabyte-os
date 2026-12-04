@@ -1,0 +1,24 @@
+{
+  "id": "os.fs-user-ownership",
+  "name": "NovaByte FS User Ownership",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "user-ownership.js",
+  "exports": [
+    "setUserRoot",
+    "_hideSharedForGuest",
+    "creatorOf",
+    "_stampSharedEntry",
+    "_isSharedParent",
+    "_prepareOwnershipTransfer",
+    "assertSharedWriteAllowed"
+  ],
+  "uses": [
+    {
+      "id": "os.fs-memory-tree",
+      "api": 1
+    }
+  ]
+}

@@ -48,6 +48,66 @@
     "systemOnly": true
   },
   {
+    "id": "os.fs-file-operations",
+    "api": 1,
+    "file": "js/libraries/os.fs-file-operations.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.fs-import-export",
+    "api": 1,
+    "file": "js/libraries/os.fs-import-export.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.fs-memory-tree",
+    "api": 1,
+    "file": "js/libraries/os.fs-memory-tree.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.fs-migration",
+    "api": 1,
+    "file": "js/libraries/os.fs-migration.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.fs-native-backend",
+    "api": 1,
+    "file": "js/libraries/os.fs-native-backend.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.fs-protection",
+    "api": 1,
+    "file": "js/libraries/os.fs-protection.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.fs-quota",
+    "api": 1,
+    "file": "js/libraries/os.fs-quota.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.fs-search",
+    "api": 1,
+    "file": "js/libraries/os.fs-search.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.fs-trash",
+    "api": 1,
+    "file": "js/libraries/os.fs-trash.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.fs-user-ownership",
+    "api": 1,
+    "file": "js/libraries/os.fs-user-ownership.novalib",
+    "systemOnly": true
+  },
+  {
     "id": "os.icons",
     "api": 1,
     "file": "js/libraries/os.icons.novalib",

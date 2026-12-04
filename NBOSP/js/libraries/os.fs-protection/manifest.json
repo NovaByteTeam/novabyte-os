@@ -1,0 +1,21 @@
+{
+  "id": "os.fs-protection",
+  "name": "NovaByte FS Protection",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "protection.js",
+  "exports": [
+    "_isProtectedRoot",
+    "_isProtectedSystemFile",
+    "_assertNotProtectedSystemFile",
+    "_subtreeNodes"
+  ],
+  "uses": [
+    {
+      "id": "os.fs-memory-tree",
+      "api": 1
+    }
+  ]
+}
