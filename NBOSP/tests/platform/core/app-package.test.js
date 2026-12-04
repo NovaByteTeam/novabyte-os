@@ -407,6 +407,62 @@ describe('AppPackage (js/platform/core/app-package.js)', () => {
       }
     });
 
+    it('does not content-scan verified system packages', async () => {
+      const { installPackage } = await import('../../../js/platform/core/app-package.js');
+      const previousWindowScanner = window.Scanner;
+      const previousGlobalScanner = globalThis.Scanner;
+      const scanBase64 = vi.fn(async () => ({ safe: false, reason: 'test detection' }));
+      window.Scanner = { scanBase64 };
+      globalThis.Scanner = window.Scanner;
+
+      try {
+        await installPackage({
+          novabyte_app: '1.0',
+          compiled_at: 123456789,
+          manifest: { ...validManifest, id: 'com.nbosp.test', entry: 'app.js', system: true },
+          files: { 'app.js': 'eval("bundled system app")' },
+          signature: null,
+          signing: null,
+          integrity: { method: 'none' },
+        }, { source: 'system-bundle' });
+
+        expect(scanBase64).not.toHaveBeenCalled();
+      } finally {
+        if (previousWindowScanner === undefined) delete window.Scanner;
+        else window.Scanner = previousWindowScanner;
+        if (previousGlobalScanner === undefined) delete globalThis.Scanner;
+        else globalThis.Scanner = previousGlobalScanner;
+      }
+    });
+
+    it('still scans an unverified package that claims to be a system app', async () => {
+      const { installPackage } = await import('../../../js/platform/core/app-package.js');
+      const previousWindowScanner = window.Scanner;
+      const previousGlobalScanner = globalThis.Scanner;
+      const scanBase64 = vi.fn(async () => ({ safe: true }));
+      window.Scanner = { scanBase64 };
+      globalThis.Scanner = window.Scanner;
+
+      try {
+        await installPackage({
+          novabyte_app: '1.0',
+          compiled_at: 123456789,
+          manifest: { ...validManifest, system: true },
+          files: { 'index.html': '<h1>Test</h1>' },
+          signature: null,
+          signing: null,
+          integrity: { method: 'none' },
+        }, { trustStore: [], allowUnverified: true });
+
+        expect(scanBase64).toHaveBeenCalled();
+      } finally {
+        if (previousWindowScanner === undefined) delete window.Scanner;
+        else window.Scanner = previousWindowScanner;
+        if (previousGlobalScanner === undefined) delete globalThis.Scanner;
+        else globalThis.Scanner = previousGlobalScanner;
+      }
+    });
+
     describe('close-before-replace (2026-11-16)', () => {
       // installPackage() funnels every force-replace of an already-installed
       // .novaapp (Packages tool "Force overwrite", MyAppsManager forced

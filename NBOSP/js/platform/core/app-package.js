@@ -918,7 +918,11 @@ const AppPackage = (() => {
       }
       throw new Error(msg);
     }
-    await scanPackageContent(pkg);
+    // The heuristic scanner is for app packages from external sources.
+    // System packages are trusted only after OS-signature verification or
+    // through the boot-only system-bundle provenance path above.
+    const system = verified && signer === 'NovaByte System' && pkg.manifest?.system === true;
+    if (!system) await scanPackageContent(pkg);
     // SECURITY (2026-11-15 audit, finding L5): every pkg.files key must pass
     // the same shape gate as entry/guestEntry. NovaAppPackageStore.installApp
     // already rejects bad keys (normalizePackagePath) — but its throw was
@@ -1011,8 +1015,6 @@ const AppPackage = (() => {
     // third-party app claim system: true, which defeats the point of
     // having a separate system key at all. The manifest flag is part of
     // the signed payload, so it cannot be changed after signing.
-    const system = verified && signer === 'NovaByte System' && pkg.manifest?.system === true;
-
     const appConfig = {
       ...pkg.manifest,
       manifest:      pkg.manifest,
