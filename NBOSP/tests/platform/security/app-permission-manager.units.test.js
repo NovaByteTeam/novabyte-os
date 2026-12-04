@@ -53,6 +53,22 @@ describe('AppPermissionManager.isGrantedForUnit', () => {
     expect(APM.isGrantedForUnit('push:receive', APP_ID, 'push')).toBe(true);
   });
 
+  it('resolves NXF manifests from OS.apps when the app is not in AppRegistry', async () => {
+    globalThis.AppRegistry.getApp.mockReturnValue(null);
+    vi.stubGlobal('OS', {
+      apps: {
+        [APP_ID]: { id: APP_ID, manifest: currentManifest },
+      },
+    });
+
+    try {
+      await APM.grantPermission('push:receive', APP_ID);
+      expect(APM.isGrantedForUnit('push:receive', APP_ID, 'push')).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('stops a unit using a permission the app holds but the unit does not list', async () => {
     await APM.grantPermission('fs:read:images', APP_ID);
     await APM.grantPermission('push:receive', APP_ID);

@@ -2406,6 +2406,65 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     ]);
   });
 
+  it('uses the host clipboard when Chromium denies navigator clipboard writes', async () => {
+    const responses = [];
+    const app = {
+      id: 'com.example.nxftest',
+      manifest: {
+        nxf: 1,
+        permissions: ['clipboard:write', 'device:notifications'],
+        units: [{
+          name: 'ui',
+          run: 'window',
+          file: 'index.html',
+          can: ['clipboard:write'],
+        }],
+      },
+      unit: 'ui',
+    };
+    const setClipboard = vi.fn();
+    vi.stubGlobal('AppPermissionManager', {
+      isGrantedForUnit: (permission, appId, unitName) =>
+        permission === 'clipboard:write' && appId === app.id && unitName === 'ui',
+    });
+    vi.stubGlobal('navigator', {
+      clipboard: {
+        writeText: vi.fn().mockRejectedValue(new Error('Permission denied')),
+      },
+    });
+    vi.stubGlobal('nw', {
+      Clipboard: {
+        get: () => ({ set: setClipboard }),
+      },
+    });
+    vi.stubGlobal('OS', { clipboardHistory: [] });
+
+    try {
+      await AppSandbox._internal.handleAPICall(
+        'nova:clipboard:write',
+        { text: 'nxf works' },
+        'nxf-clipboard-write',
+        app,
+        { __directResponder: message => responses.push(message) },
+        {}
+      );
+      await AppSandbox._internal.handleAPICall(
+        'nova:notifications:show',
+        { title: 'NXF test', body: 'Should be denied' },
+        'nxf-notifications-show',
+        app,
+        { __directResponder: message => responses.push(message) },
+        {}
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(setClipboard).toHaveBeenCalledWith('nxf works', 'text');
+    expect(responses[0].result).toEqual({ success: true });
+    expect(responses[1].error.code).toBe('PERMISSION_DENIED');
+  });
+
   it('JSON-stringifies object content written to an existing app data file (no "[object Object]")', async () => {
     const responses = [];
     const ownFile = { id: 'own-state', name: 'state.json', type: 'file', content: '{"count":1}' };

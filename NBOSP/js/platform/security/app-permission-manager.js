@@ -753,8 +753,10 @@ const AppPermissionManager = (() => {
   function isGrantedForUnit(permission, appId, unitName) {
     if (typeof unitName !== 'string' || !unitName) return false;
     const nxf = typeof NXF !== 'undefined' ? NXF : null;
-    const record = typeof AppRegistry !== 'undefined' ? AppRegistry.getApp?.(appId) : null;
+    const record = (typeof AppRegistry !== 'undefined' ? AppRegistry.getApp?.(appId) : null)
+      || (typeof OS !== 'undefined' ? OS.apps?.[appId] : null);
     if (!nxf || !record) return false;
+    if (record.id !== appId) return false;
     const manifest = record.manifest || record;
     if (!nxf.unitAllows(manifest, unitName, permission, canonicalPermission)) return false;
     return isGranted(permission, appId);

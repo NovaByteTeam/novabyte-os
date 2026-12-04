@@ -545,7 +545,7 @@ One merged surface on purpose — an earlier draft's second media key clobbered 
 | Method | Channel | Returns | Errors / limits |
 |---|---|---|---|
 | `clipboard.readText` | `nova:clipboard:read` | text, or `null` when nothing readable | `clipboard:read`; falls back to the host's last written value when the browser clipboard fails |
-| `clipboard.writeText(text)` | `nova:clipboard:write` | `undefined` | `clipboard:write`; `text ?? ''` (0/false preserved); `CLIPBOARD_UNAVAILABLE` on write failure; history capped at 30 |
+| `clipboard.writeText(text)` | `nova:clipboard:write` | `undefined` | `clipboard:write`; `text ?? ''` (0/false preserved); falls back to the host clipboard if Chromium denies clipboard access, then to `execCommand`; `CLIPBOARD_UNAVAILABLE` if all write paths fail; history capped at 30 |
 
 ### 4.6 `notifications` (7 methods)
 

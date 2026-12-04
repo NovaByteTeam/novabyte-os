@@ -4069,29 +4069,38 @@ const AppSandbox = (() => {
     // write a real value, not silently become the empty-string default.
     const text = payload?.text ?? '';
     try {
-      // Actually write to the real system clipboard. navigator.clipboard
-      // requires a secure context + (usually) a recent user gesture; if it
-      // rejects (no focus, no gesture, permission denied), fall back to the
-      // legacy execCommand path before giving up entirely.
+      // Prefer the browser API, then use the host clipboard when Chromium
+      // denies access, before trying the legacy execCommand fallback.
       await navigator.clipboard.writeText(text);
     } catch (err) {
       // try/finally ensures the textarea is always removed from the DOM
       // even if select() or execCommand throws — the previous version
       // leaked the element on a select() failure.
       let ok = false;
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
       try {
-        ta.focus();
-        ta.select();
-        ok = document.execCommand('copy');
+        const clipboard = typeof nw !== 'undefined' ? nw.Clipboard?.get?.() : null;
+        if (clipboard && typeof clipboard.set === 'function') {
+          clipboard.set(text, 'text');
+          ok = true;
+        }
       } catch {
-        ok = false;
-      } finally {
-        ta.remove();
+        // Continue to the browser fallback when native clipboard access fails.
+      }
+      if (!ok) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        try {
+          ta.focus();
+          ta.select();
+          ok = document.execCommand('copy');
+        } catch {
+          ok = false;
+        } finally {
+          ta.remove();
+        }
       }
       if (!ok) {
         return respondError(webview, 'nova:clipboard:write', requestId, 'CLIPBOARD_UNAVAILABLE', 'Could not write to the system clipboard: ' + (err && err.message ? err.message : String(err)));
