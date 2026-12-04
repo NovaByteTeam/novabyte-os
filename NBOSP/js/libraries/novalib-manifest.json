@@ -1,0 +1,98 @@
+[
+  {
+    "id": "os.app-management",
+    "api": 1,
+    "file": "js/libraries/os.app-management.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.arithmetic",
+    "api": 1,
+    "file": "js/libraries/os.arithmetic.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.async",
+    "api": 1,
+    "file": "js/libraries/os.async.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.browser-detection",
+    "api": 1,
+    "file": "js/libraries/os.browser-detection.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.byte-format",
+    "api": 1,
+    "file": "js/libraries/os.byte-format.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.date-time-format",
+    "api": 1,
+    "file": "js/libraries/os.date-time-format.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.dom-elements",
+    "api": 1,
+    "file": "js/libraries/os.dom-elements.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.element-contrast",
+    "api": 1,
+    "file": "js/libraries/os.element-contrast.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.icons",
+    "api": 1,
+    "file": "js/libraries/os.icons.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.ids",
+    "api": 1,
+    "file": "js/libraries/os.ids.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.image-error-ui",
+    "api": 1,
+    "file": "js/libraries/os.image-error-ui.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.media",
+    "api": 1,
+    "file": "js/libraries/os.media.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.select-popup",
+    "api": 1,
+    "file": "js/libraries/os.select-popup.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.storage-compat",
+    "api": 1,
+    "file": "js/libraries/os.storage-compat.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.text-safety",
+    "api": 1,
+    "file": "js/libraries/os.text-safety.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.version",
+    "api": 1,
+    "file": "js/libraries/os.version.novalib",
+    "systemOnly": true
+  }
+]
