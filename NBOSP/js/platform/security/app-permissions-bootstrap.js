@@ -237,6 +237,32 @@
 
   const WEB_APP_DANGEROUS = ['device:camera', 'device:microphone', 'device:geolocation'];
 
+  // Permissions the app itself declared. Launch must never prompt for a
+  // device permission the publisher did not ask for; undeclared requests from
+  // page content are denied silently by the sandbox's permissionrequest gate.
+  function _declaredPermissions(appId, entry) {
+    const declared = new Set();
+    const add = list => { if (Array.isArray(list)) for (const p of list) if (typeof p === 'string') declared.add(p); };
+    try {
+      const record = (typeof AppRegistry !== 'undefined' && AppRegistry?.getApp) ? AppRegistry.getApp(appId) : null;
+      add(record?.permissions);
+      add(record?.manifest?.permissions);
+    } catch (_) { /* fall back to the OS.apps entry below */ }
+    add(entry?.permissions);
+    add(entry?.manifest?.permissions);
+    return declared;
+  }
+
+  async function _prepareWebAppLaunch(appId, entry) {
+    const mgr = AppPermissionManager;
+    await mgr.autoGrantLowRisk?.('net:external', appId);
+    await mgr.autoGrantLowRisk?.('net:websocket', appId);
+    const declared = _declaredPermissions(appId, entry);
+    const missing = WEB_APP_DANGEROUS.filter(p =>
+      declared.has(p) && !mgr.isGranted(p, appId) && !(mgr.isDenied && mgr.isDenied(p, appId)));
+    if (missing.length > 0) await mgr.requestAll(missing, appId, entry.name || appId);
+  }
+
   function _gateThirdPartyApps() {
     if (typeof OS === 'undefined' || !OS?.apps) return;
     for (const [appId, entry] of Object.entries(OS.apps)) {
@@ -247,14 +273,7 @@
       entry.__isWebApp = true;
       const originalInit = entry.init;
       entry.init = async function (content, state, options) {
-        const mgr     = AppPermissionManager;
-        const appName = entry.name || appId;
-        await mgr.autoGrantLowRisk?.('net:external', appId);
-        await mgr.autoGrantLowRisk?.('net:websocket', appId);
-        const missing = WEB_APP_DANGEROUS.filter(p => !mgr.isGranted(p, appId) && !mgr.isDenied(p, appId));
-        if (missing.length > 0) {
-          await mgr.requestAll(missing, appId, appName);
-        }
+        await _prepareWebAppLaunch(appId, entry);
         return originalInit.call(this, content, state, options);
       };
       entry.__permWrapped = true;
@@ -272,14 +291,9 @@
         const isWebApp = appId.startsWith('webapp_') || appId.startsWith('wa_') || entry.__isWebApp;
         if (!entry.__permWrapped && isWebApp && entry.init) {
           const originalInit = entry.init;
-          const appName      = entry.name || appId;
           entry.__isWebApp = true;
           entry.init = async function (content, state, options) {
-            const mgr     = AppPermissionManager;
-            await mgr.autoGrantLowRisk?.('net:external', appId);
-            await mgr.autoGrantLowRisk?.('net:websocket', appId);
-            const missing = WEB_APP_DANGEROUS.filter(p => !mgr.isGranted(p, appId) && !mgr.isDenied(p, appId));
-            if (missing.length > 0) await mgr.requestAll(missing, appId, appName);
+            await _prepareWebAppLaunch(appId, entry);
             return originalInit.call(this, content, state, options);
           };
           entry.__permWrapped = true;

@@ -4496,6 +4496,10 @@ describe('stable per-app serving alias (sandbox_<appId>)', () => {
     installSandboxStubs();
     const fetchStub = vi.fn();
     vi.stubGlobal('fetch', fetchStub);
+    vi.stubGlobal('AppPermissionManager', {
+      isGranted: permission => permission === 'net:external',
+      autoGrantLowRisk: vi.fn(async () => true),
+    });
 
     try {
       const webview = { dataset: { sandboxId: 'sandbox_com.test.webapp_1' } };
@@ -4510,6 +4514,43 @@ describe('stable per-app serving alias (sandbox_<appId>)', () => {
 
       expect(webview.src).toBe('https://example.com/app');
       expect(fetchStub).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('refuses webapp URLs that are relative, credentialed, local, or not granted', async () => {
+    installSandboxStubs();
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, text: () => Promise.resolve('') })));
+    const requestPermission = vi.fn(async () => false);
+    vi.stubGlobal('AppPermissionManager', {
+      isGranted: permission => permission === 'net:external',
+      autoGrantLowRisk: vi.fn(async () => true),
+      requestPermission,
+    });
+
+    const load = async url => {
+      const webview = { dataset: { sandboxId: 'sandbox_com.test.webapp_2' } };
+      await AppSandbox._internal.loadAppContent(webview, {
+        id: 'com.test.webapp', name: 'External Web App', type: 'webapp', url,
+      }, {});
+      return webview;
+    };
+
+    try {
+      expect((await load('/api/apps')).src).toBeUndefined();
+      expect((await load('https://user:pw@example.com/')).src).toBeUndefined();
+      expect((await load('http://192.168.1.1/admin')).src).toBeUndefined();
+      expect(requestPermission).toHaveBeenCalledWith(
+        'net:internal', 'com.test.webapp', expect.objectContaining({ reason: expect.stringContaining('192.168.1.1') }),
+      );
+
+      // Once the user grants local network access the same URL loads.
+      vi.stubGlobal('AppPermissionManager', {
+        isGranted: permission => permission === 'net:internal',
+        autoGrantLowRisk: vi.fn(async () => true),
+      });
+      expect((await load('http://192.168.1.1/admin')).src).toBe('http://192.168.1.1/admin');
     } finally {
       vi.unstubAllGlobals();
     }

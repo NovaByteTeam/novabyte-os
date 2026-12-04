@@ -68,8 +68,8 @@ From `NBOSP/os`, build the ISO:
 bash build-iso.sh
 ```
 
-The script downloads Buildroot 2025.02 once, configures the x86_64 target,
-builds the Linux 6.12.18 kernel, compressed live initramfs, and a root
+The script downloads Buildroot 2026.11 once, configures the x86_64 target,
+builds the Linux 7.3.7 kernel, compressed live initramfs, and a root
 filesystem archive for the installer, and creates:
 
 ```text

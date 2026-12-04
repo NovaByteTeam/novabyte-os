@@ -211,6 +211,16 @@ function getDb() {
     db = new Database(USERS_DB_PATH);
     db.pragma('journal_mode = WAL');
     migrate(db);
+    // Outside migrate(): that one is gated on user_version and this table
+    // arrived later. IF NOT EXISTS makes it safe on every open.
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS permission_seals (
+        uid        TEXT PRIMARY KEY,
+        tag        TEXT NOT NULL,
+        prev_tag   TEXT,
+        updated_at INTEGER NOT NULL
+      );
+    `);
     db.prepare('UPDATE users SET quota_bytes = ? WHERE quota_bytes < ?')
         .run(MIN_USER_QUOTA_BYTES, MIN_USER_QUOTA_BYTES);
     return db;
@@ -539,12 +549,111 @@ function deleteUser(uid, mode, actorUid) {
     const tx = database.transaction(() => {
         database.prepare('DELETE FROM webauthn_credentials WHERE uid = ?').run(uid);
         database.prepare('DELETE FROM session_map WHERE uid = ?').run(uid);
+        database.prepare('DELETE FROM permission_seals WHERE uid = ?').run(uid);
         database.prepare('DELETE FROM users WHERE uid = ?').run(uid);
         resetAuthFailures(uid);
     });
     tx();
     logEvent(actorUid, 'account.delete', row.username, 'warn', target);
     return target;
+}
+
+// ── Permission-grant seals ────────────────────────────────────────────────
+//
+// The client keeps the grant table in registry/localStorage, which anything
+// with host-page storage access can edit. The server holds an HMAC of each
+// account's table, keyed with a secret that never leaves this process, so a
+// storage edit can't be made to look legitimate. prev_tag is accepted too:
+// the client writes locally and seals second, so an interrupted save leaves
+// the server one step behind and shouldn't read as tampering.
+
+const SEAL_KEY_PATH = path.join(DATA_DIR, 'permission-seal.key');
+const MAX_SEAL_GRANTS = 5000;
+let sealKey = null;
+
+function getSealKey() {
+    if (sealKey) return sealKey;
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    try {
+        const existing = Buffer.from(fs.readFileSync(SEAL_KEY_PATH, 'utf8').trim(), 'hex');
+        if (existing.length === 32) {
+            sealKey = existing;
+            return sealKey;
+        }
+    } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+    }
+    const fresh = crypto.randomBytes(32);
+    // wx: if two processes race on first start, the loser re-reads the winner's key.
+    try {
+        fs.writeFileSync(SEAL_KEY_PATH, fresh.toString('hex'), { mode: 0o600, flag: 'wx' });
+        sealKey = fresh;
+    } catch (error) {
+        if (error.code !== 'EEXIST') throw error;
+        sealKey = Buffer.from(fs.readFileSync(SEAL_KEY_PATH, 'utf8').trim(), 'hex');
+    }
+    return sealKey;
+}
+
+function stableStringify(value) {
+    if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
+    if (value && typeof value === 'object') {
+        return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${stableStringify(value[k])}`).join(',')}}`;
+    }
+    return JSON.stringify(value) ?? 'null';
+}
+
+function sealTag(uid, grants) {
+    const rows = grants
+        .map(g => [`${g.appId}:${g.ownerId ?? ''}:${g.permission}`, stableStringify(g)])
+        .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+        .map(row => row[1]);
+    return crypto.createHmac('sha256', getSealKey())
+        .update(`perm-seal:${uid}\n[${rows.join(',')}]`)
+        .digest('hex');
+}
+
+function validSealInput(grants) {
+    return Array.isArray(grants) && grants.length <= MAX_SEAL_GRANTS
+        && grants.every(g => g && typeof g === 'object' && !Array.isArray(g)
+            && typeof g.appId === 'string' && typeof g.permission === 'string');
+}
+
+function tagsMatch(a, b) {
+    const x = Buffer.from(String(a || ''), 'hex');
+    const y = Buffer.from(String(b || ''), 'hex');
+    return x.length === 32 && x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+/** Record the current grant table for an account. */
+function sealPermissions(uid, grants) {
+    if (!validSealInput(grants)) {
+        const error = new Error('grants must be an array of grant records');
+        error.code = 'INVALID_ARGS';
+        throw error;
+    }
+    const tag = sealTag(uid, grants);
+    getDb().prepare(`
+      INSERT INTO permission_seals (uid, tag, prev_tag, updated_at) VALUES (?, ?, NULL, ?)
+      ON CONFLICT(uid) DO UPDATE SET
+        prev_tag = CASE WHEN excluded.tag = permission_seals.tag THEN permission_seals.prev_tag ELSE permission_seals.tag END,
+        tag = excluded.tag,
+        updated_at = excluded.updated_at
+    `).run(uid, tag, Date.now());
+    return true;
+}
+
+/** 'ok' | 'tampered' | 'unsealed' (no seal yet: accounts from before this existed). */
+function checkPermissions(uid, grants) {
+    if (!validSealInput(grants)) {
+        const error = new Error('grants must be an array of grant records');
+        error.code = 'INVALID_ARGS';
+        throw error;
+    }
+    const row = getDb().prepare('SELECT tag, prev_tag FROM permission_seals WHERE uid = ?').get(uid);
+    if (!row) return 'unsealed';
+    const tag = sealTag(uid, grants);
+    return tagsMatch(tag, row.tag) || tagsMatch(tag, row.prev_tag) ? 'ok' : 'tampered';
 }
 
 /** Legacy import: creates the owner from the 3.0.2 single-user state. */
@@ -1054,7 +1163,7 @@ function eventsToCsv({ uid, severity, action } = {}) {
 function wipeAll(actorUid) {
     const database = getDb();
     const tx = database.transaction(() => {
-        database.exec('DELETE FROM webauthn_credentials; DELETE FROM user_events; DELETE FROM session_map; DELETE FROM policies; DELETE FROM users;');
+        database.exec('DELETE FROM webauthn_credentials; DELETE FROM user_events; DELETE FROM session_map; DELETE FROM policies; DELETE FROM permission_seals; DELETE FROM users;');
     });
     tx();
     lockoutState.clear();
@@ -1113,6 +1222,8 @@ module.exports = {
     // webauthn
     listWebauthnCredentials, addWebauthnCredential, removeWebauthnCredential,
     getWebauthnCredential, touchWebauthnUse, allowCredentialsForUser, webauthnCount,
+    // permission seals
+    sealPermissions, checkPermissions,
     // audit
     logEvent, queryEvents, eventsToCsv,
     // maintenance

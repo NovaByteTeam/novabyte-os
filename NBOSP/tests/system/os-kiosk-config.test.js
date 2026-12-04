@@ -239,30 +239,29 @@ describe('NBOSP VMware kiosk device configuration', () => {
     expect(build).toContain('labwc-dirclean');
   });
 
-  it('uses Buildroot 2026.08.1 stock Xwayland and overrides wlroots for labwc', () => {
+  it('uses Buildroot 2026.11 stock Xwayland and stock wlroots for labwc', () => {
     const build = readFileSync(new URL('../../os/build-iso.sh', import.meta.url), 'utf8');
     const defconfig = readFileSync(new URL('../../os/configs/nbosp_x86_64_defconfig', import.meta.url), 'utf8');
-    const wlrootsMk = readFileSync(new URL('../../os/overrides/wlroots/wlroots.mk', import.meta.url), 'utf8');
     const wlrootsPatch = readFileSync(
       new URL('../../os/patches/wlroots/0001-dmabuf-tolerate-close-handle-failure.patch', import.meta.url),
       'utf8',
     );
 
-    // Buildroot 2026.08.1 ships Xwayland 24.1.13 with a wl_drm-free glamor
-    // fix already included, so the old xwayland override is gone; wlroots is
-    // overridden to 0.20.2 because labwc 0.20.3 requires >= 0.20.1.
-    expect(build).toContain('BUILDROOT_VERSION="2026.08.1"');
+    // Buildroot 2026.11 ships wlroots 0.20.2 (labwc 0.20.3 needs >= 0.20.1)
+    // and an Xwayland with the wl_drm-free glamor fix, so neither needs an
+    // override; only our vmwgfx dmabuf patch is layered on top of stock wlroots.
+    expect(build).toContain('BUILDROOT_VERSION="2026.11"');
     expect(build).not.toContain('overrides/xwayland');
     expect(build).not.toContain('overrides/host-m4');
     expect(build).toContain('overrides/wlroots');
     expect(build).toContain('"$BUILDROOT_DIR/package/wlroots/"');
     expect(wlrootsMk).toMatch(/^WLROOTS_VERSION = 0\.20\.2$/m);
-    // The vmwgfx dmabuf close-handle tolerance patch is rebased for 0.20.x:
+    // The vmwgfx dmabuf close-handle tolerance patch is written for 0.20.x:
     // close-handle failure is only logged (WLR_DEBUG), never fatal.
     expect(wlrootsPatch).toContain('drmCloseBufferHandle');
     expect(wlrootsPatch).toContain('wlr_log_errno(WLR_DEBUG');
     expect(wlrootsPatch).not.toContain('+\t\t\treturn false');
     expect(defconfig).toContain('BR2_PACKAGE_LABWC=y');
-    expect(defconfig).toContain('BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="7.3.4"');
+    expect(defconfig).toContain('BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="7.3.7"');
   });
 });

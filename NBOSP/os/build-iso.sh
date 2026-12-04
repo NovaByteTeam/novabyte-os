@@ -2,7 +2,7 @@
 set -euo pipefail
 
 OS_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-BUILDROOT_VERSION="2026.08.1"
+BUILDROOT_VERSION="2026.11"
 BUILDROOT_DIR="$OS_DIR/.buildroot/buildroot-$BUILDROOT_VERSION"
 DOWNLOAD_DIR="$OS_DIR/.downloads"
 ARCHIVE="$DOWNLOAD_DIR/buildroot-$BUILDROOT_VERSION.tar.xz"
@@ -37,18 +37,11 @@ if [[ ! -d "$BUILDROOT_DIR" ]]; then
   tar -xJf "$ARCHIVE" --strip-components=1 -C "$BUILDROOT_DIR"
 fi
 
-# Buildroot 2026.08 ships wlroots 0.20.0, but labwc 0.20.3 requires wlroots
-# >= 0.20.1. Copy in Buildroot master's wlroots recipe (0.20.2) on every run
-# because the extracted Buildroot tree is cached.
-WLROOTS_OVERRIDE_DIR="$OS_DIR/overrides/wlroots"
-cp "$WLROOTS_OVERRIDE_DIR/wlroots.mk" "$WLROOTS_OVERRIDE_DIR/wlroots.hash" \
-  "$BUILDROOT_DIR/package/wlroots/"
-
-# Buildroot 2026.08 ships open-vm-tools 11.3.5 built --without-x, which drops the
-# drag and drop and clipboard plugins, and whose configure needs libfuse2 for
-# vmhgfs-fuse (this image only has libfuse3). The override is the 13.1.0 recipe
-# from Buildroot master plus a DESKTOP option. Its patches replace the old
-# ones; leftover 11.3.5 patches would fail to apply, so they are removed first.
+# Buildroot 2026.11 ships open-vm-tools 13.1.0 built --without-x, which drops the
+# drag and drop and clipboard plugins. The override is that same recipe plus a
+# DESKTOP option, and one extra patch (HgfsConvertFromNtTimeNsec 64-bit time_t)
+# that stock no longer carries. Its patch set replaces the stock one, so the
+# stock patches are removed first to avoid applying anything twice.
 OPENVMTOOLS_OVERRIDE_DIR="$OS_DIR/overrides/openvmtools"
 OPENVMTOOLS_PKG_DIR="$BUILDROOT_DIR/package/openvmtools"
 rm -f "$OPENVMTOOLS_PKG_DIR"/*.patch
@@ -71,7 +64,7 @@ fi
 make -C "$BUILDROOT_DIR" O="$OUTPUT_DIR" BR2_EXTERNAL="$OS_DIR" nbosp_x86_64_defconfig
 for option in \
   BR2_TOOLCHAIN_BUILDROOT \
-  BR2_PACKAGE_HOST_LINUX_HEADERS_CUSTOM_7_1 \
+  BR2_PACKAGE_HOST_LINUX_HEADERS_CUSTOM_7_3 \
   BR2_TOOLCHAIN_BUILDROOT_GLIBC \
   BR2_TOOLCHAIN_BUILDROOT_CXX \
   BR2_INSTALL_LIBSTDCPP \
@@ -183,8 +176,8 @@ GRAPHICS_SIGNATURE_FILE="$OUTPUT_DIR/.nbosp-graphics-signature"
 GRAPHICS_SIGNATURE="$(
   {
     printf '%s\n' 'nbosp-graphics-stack-v5'
-    cat "$WLROOTS_OVERRIDE_DIR/wlroots.mk" "$WLROOTS_OVERRIDE_DIR/wlroots.hash" \
-      "$OS_DIR/patches/wlroots/0001-dmabuf-tolerate-close-handle-failure.patch"
+    printf '%s\n' "$BUILDROOT_VERSION"
+    cat "$OS_DIR/patches/wlroots/0001-dmabuf-tolerate-close-handle-failure.patch"
     # mesa3d-demos only adds debug tools; it must not force a Mesa/XWayland rebuild.
     grep -E '^BR2_PACKAGE_(LABWC|WLROOTS_XWAYLAND|XWAYLAND|XORGPROTO|LIBDRM|LIBGLVND|LIBEPOXY|MESA3D)(_|=)' "$OUTPUT_DIR/.config" \
       | grep -v '^BR2_PACKAGE_MESA3D_DEMOS='
@@ -233,6 +226,17 @@ if grep -qx "BR2_PACKAGE_LIBGTK3_X11=y" "$OUTPUT_DIR/.config" && [[ ! -f "$GDK_X
   echo "Cached gtk3 lacks the X11 backend; rebuilding libgtk3, gtkmm3 and openvmtools." >&2
   make -C "$BUILDROOT_DIR" O="$OUTPUT_DIR" BR2_EXTERNAL="$OS_DIR" \
     openvmtools-dirclean gtkmm3-dirclean libgtk3-dirclean
+fi
+
+# glibmm2_66 is patched by package/nbosp-glibmm-compat so it builds against
+# glib >= 2.86. A cached tree that was already patched (or half built) before
+# that hook existed keeps the old headers, because Buildroot skips the patch
+# step once .stamp_patched is there. Throw it away so the hook runs.
+if grep -rqs --include=emblem.h '^using GEmblemClass = struct _GEmblemClass;' \
+    "$OUTPUT_DIR"/build/glibmm2_66-* 2>/dev/null; then
+  echo "Cached glibmm2_66 predates the glib 2.86 compat patch; rebuilding glibmm2_66 and gtkmm3." >&2
+  make -C "$BUILDROOT_DIR" O="$OUTPUT_DIR" BR2_EXTERNAL="$OS_DIR" \
+    openvmtools-dirclean gtkmm3-dirclean glibmm2_66-dirclean
 fi
 
 OPENVMTOOLS_SIGNATURE_FILE="$OUTPUT_DIR/.nbosp-openvmtools-signature"
