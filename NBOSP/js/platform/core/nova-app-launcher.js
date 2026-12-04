@@ -764,7 +764,8 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
         unrestrictedEntry: appData.unrestrictedEntry || appData.manifest?.unrestrictedEntry || null,
         files: appData.files || {},
         sandbox: appData.sandbox || { allowScripts: true, allowForms: true, allowPopups: false },
-        type: appData.type || 'package',
+        type: appData.type || (appData.manifest?.type === 'webapp' ? 'webapp' : 'package'),
+        url: appData.url || appData.manifest?.url || undefined,
         // Keep developer tools hidden and unlaunchable unless Developer Mode is enabled.
         devOnly: appData.devOnly === true || appData.manifest?.devOnly === true,
         // Preserve the package lifecycle/trust metadata on the live OS.app
@@ -898,7 +899,8 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
               sandbox: appData.sandbox || { allowScripts: true, allowForms: true, allowPopups: false },
               permissions: appData.permissions || [],
               optionalPermissions: appData.optionalPermissions || [],
-              type: appData.type || 'package',
+              type: appData.type || (appData.manifest?.type === 'webapp' ? 'webapp' : 'package'),
+              url: appData.url || appData.manifest?.url || undefined,
               // Keep developer tools hidden and unlaunchable unless Developer Mode is enabled.
               devOnly: appData.devOnly === true || appData.manifest?.devOnly === true,
               // Preserve the signed-package identity required by the unrestricted

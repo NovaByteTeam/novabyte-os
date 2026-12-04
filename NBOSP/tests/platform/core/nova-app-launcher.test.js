@@ -143,6 +143,24 @@ describe('buildNovaAppConfig (js/platform/core/nova-app-launcher.js)', () => {
       // manifest for the fields the OS reads from it.
     });
 
+    it('preserves webapp type and URL from the package manifest', async () => {
+      const sandbox = stubSandbox();
+      const manifest = {
+        ...makePackageApp().manifest,
+        type: 'webapp',
+        url: 'https://example.com/app',
+      };
+      const cfg = build(makePackageApp({ type: undefined, url: undefined, manifest }));
+
+      expect(cfg.type).toBe('webapp');
+      expect(cfg.url).toBe('https://example.com/app');
+
+      await cfg.init(env.document.createElement('div'), null, null);
+      const [sandboxApp] = sandbox.launch.mock.calls[0];
+      expect(sandboxApp.type).toBe('webapp');
+      expect(sandboxApp.url).toBe('https://example.com/app');
+    });
+
     it('preserves trust/lifecycle metadata through to the live app config', () => {
       const cfg = build(makePackageApp({
         verified: true,

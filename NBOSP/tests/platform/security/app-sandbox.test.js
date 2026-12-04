@@ -4433,6 +4433,29 @@ describe('stable per-app serving alias (sandbox_<appId>)', () => {
     }
   });
 
+  it('loads a declared webapp URL directly instead of its bundled redirect page', async () => {
+    installSandboxStubs();
+    const fetchStub = vi.fn();
+    vi.stubGlobal('fetch', fetchStub);
+
+    try {
+      const webview = { dataset: { sandboxId: 'sandbox_com.test.webapp_1' } };
+      await AppSandbox._internal.loadAppContent(webview, {
+        id: 'com.test.webapp',
+        name: 'External Web App',
+        type: 'webapp',
+        url: 'https://example.com/app',
+        entry: 'index.html',
+        files: { 'index.html': Buffer.from('<p>Redirecting to external URL...</p>').toString('base64') },
+      }, {});
+
+      expect(webview.src).toBe('https://example.com/app');
+      expect(fetchStub).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('degrades to session-only registration for ids that are not alias-eligible', async () => {
     expect(AppSandbox._internal.stableServeAppId('com.test.oauth')).toBe('com.test.oauth');
     expect(AppSandbox._internal.stableServeAppId('webapp_github_123')).toBe('webapp_github_123');
