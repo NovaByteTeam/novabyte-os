@@ -1,0 +1,25 @@
+{
+  "id": "os.registry-events",
+  "name": "NovaByte Registry Events",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "events.js",
+  "exports": [
+    "emitChanged",
+    "actorOf",
+    "auditAppend",
+    "audit"
+  ],
+  "uses": [
+    {
+      "id": "os.registry-paths",
+      "api": 1
+    },
+    {
+      "id": "os.registry-storage",
+      "api": 1
+    }
+  ]
+}

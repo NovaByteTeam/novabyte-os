@@ -1,0 +1,41 @@
+{
+  "id": "os.registry-settings-bridge",
+  "name": "NovaByte Registry Settings Bridge",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "settings-bridge.js",
+  "exports": [
+    "ensureDefaults",
+    "migrateLegacySettings",
+    "adoptLegacySettings",
+    "attachSettingsMirror"
+  ],
+  "uses": [
+    {
+      "id": "os.registry-paths",
+      "api": 1
+    },
+    {
+      "id": "os.registry-storage",
+      "api": 1
+    },
+    {
+      "id": "os.registry-events",
+      "api": 1
+    },
+    {
+      "id": "os.registry-transactions",
+      "api": 1
+    },
+    {
+      "id": "os.registry-keys",
+      "api": 1
+    },
+    {
+      "id": "os.registry-values",
+      "api": 1
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "id": "os.registry-storage",
+  "name": "NovaByte Registry Storage",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "storage.js",
+  "exports": [
+    "NovaRegistry",
+    "state",
+    "freshState",
+    "logWarn",
+    "createDefaultStorage",
+    "decodeHive",
+    "storageDocFor",
+    "ensureReady"
+  ],
+  "uses": [
+    {
+      "id": "os.registry-paths",
+      "api": 1
+    }
+  ]
+}

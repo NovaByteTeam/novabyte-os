@@ -1,0 +1,31 @@
+{
+  "id": "os.registry-paths",
+  "name": "NovaByte Registry Paths",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "paths.js",
+  "exports": [
+    "HIVES",
+    "HIVE_SET",
+    "HIVE_ALIASES",
+    "USER_HIVES",
+    "USER_DOC_RE",
+    "VALUE_TYPES",
+    "TYPE_SET",
+    "DEFAULT_VALUE_NAME",
+    "DEFAULT_VALUE_NAME_QUOTA_NOTE",
+    "LIMITS",
+    "SETTINGS_KEY_TO_PATH",
+    "SETTINGS_PATH_TO_KEY",
+    "SETTINGS_EXCLUDED_KEYS",
+    "SETTINGS_PATH_PREFIXES",
+    "settingsPathFor",
+    "pathToSettingsKey",
+    "BOOT_DEFAULTS",
+    "regError",
+    "parsePath"
+  ],
+  "uses": []
+}

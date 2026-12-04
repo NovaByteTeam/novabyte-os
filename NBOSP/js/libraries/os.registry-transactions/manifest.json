@@ -1,0 +1,33 @@
+{
+  "id": "os.registry-transactions",
+  "name": "NovaByte Registry Transactions",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "transactions.js",
+  "exports": [
+    "commitMutation",
+    "batch",
+    "saveSnapshot",
+    "snapshots",
+    "restoreSnapshot",
+    "deleteSnapshot",
+    "hiveSnapshot",
+    "init"
+  ],
+  "uses": [
+    {
+      "id": "os.registry-paths",
+      "api": 1
+    },
+    {
+      "id": "os.registry-storage",
+      "api": 1
+    },
+    {
+      "id": "os.registry-events",
+      "api": 1
+    }
+  ]
+}

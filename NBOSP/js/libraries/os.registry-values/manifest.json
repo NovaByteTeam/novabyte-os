@@ -1,0 +1,41 @@
+{
+  "id": "os.registry-values",
+  "name": "NovaByte Registry Values",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "values.js",
+  "exports": [
+    "byteLength",
+    "detectType",
+    "coerceValue",
+    "expandString",
+    "resolveValueTarget",
+    "stat",
+    "get",
+    "set"
+  ],
+  "uses": [
+    {
+      "id": "os.registry-paths",
+      "api": 1
+    },
+    {
+      "id": "os.registry-storage",
+      "api": 1
+    },
+    {
+      "id": "os.registry-events",
+      "api": 1
+    },
+    {
+      "id": "os.registry-transactions",
+      "api": 1
+    },
+    {
+      "id": "os.registry-keys",
+      "api": 1
+    }
+  ]
+}

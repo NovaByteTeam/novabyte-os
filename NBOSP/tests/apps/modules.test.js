@@ -104,6 +104,15 @@ describe("'Modules' app (js/apps/modules)", () => {
       'js/libraries/os.app-registry-state/state.js',
       'js/libraries/os.app-registration/registration.js',
       'js/libraries/os.app-launch/launch.js',
+      'js/libraries/os.registry-paths/paths.js',
+      'js/libraries/os.registry-storage/storage.js',
+      'js/libraries/os.registry-events/events.js',
+      'js/libraries/os.registry-transactions/transactions.js',
+      'js/libraries/os.registry-keys/keys.js',
+      'js/libraries/os.registry-values/values.js',
+      'js/libraries/os.registry-acl/acl.js',
+      'js/libraries/os.registry-settings-bridge/settings-bridge.js',
+      'js/libraries/os.registry-user-hives/user-hives.js',
       'js/platform/security/app-permission-manager.js',
       'js/apps/system-events/service.js',
       'js/apps/debug-overlay/service.js',
@@ -221,7 +230,7 @@ describe("'Modules' app (js/apps/modules)", () => {
 
     expect(reloadAllBtn.textContent).toBe('Reload All'); // restored after the run
     expect(reloadAllBtn.disabled).toBe(false);
-    expect(summary.textContent).toBe('Last run: 0 ok, 54 failed (54 total)');
+    expect(summary.textContent).toBe('Last run: 0 ok, 63 failed (63 total)');
     expect(summary.style.color).toBe('var(--text-danger)');
   });
 
@@ -265,7 +274,7 @@ describe("'Modules' app (js/apps/modules)", () => {
     const second = await loadModules();
     window.localStorage.setItem(LIST_KEY, 'not-json');
     const content = initModules(second);
-    expect(rowPaths(content).length).toBe(54); // DEFAULT_MODULES again
+    expect(rowPaths(content).length).toBe(63); // DEFAULT_MODULES again
   });
 
   it('imports a module list via SystemDialogs and merges by path', async () => {
@@ -288,7 +297,7 @@ describe("'Modules' app (js/apps/modules)", () => {
     expect(stored.find((m) => m.path === 'js/libraries/os.boot-state/boot-state.js').id).toBe('boot-renamed');
     // 54 defaults (3 classic modules + 51 NovaLib entries) + 1 new entry
     // (boot conflict merged, not duplicated).
-    expect(stored.length).toBe(55);
+    expect(stored.length).toBe(64);
   });
 
   it('reports a malformed import inline without corrupting the list', async () => {
@@ -303,7 +312,7 @@ describe("'Modules' app (js/apps/modules)", () => {
 
     expect(content.textContent).toContain('Import failed: Expected a JSON array');
     // Original list untouched.
-    expect(rowPaths(content).length).toBe(54);
+    expect(rowPaths(content).length).toBe(63);
   });
 
   // ── Live code editor ──────────────────────────────────────────────────────
@@ -416,7 +425,7 @@ describe("'Modules' app (js/apps/modules)", () => {
     await settle(10);
 
     expect(content.querySelector('[data-module-editor]')).toBeNull();
-    expect(rowPaths(content).length).toBe(54);
+    expect(rowPaths(content).length).toBe(63);
   });
 
   it('live editor: a save that cannot write the file surfaces the failure inline', async () => {

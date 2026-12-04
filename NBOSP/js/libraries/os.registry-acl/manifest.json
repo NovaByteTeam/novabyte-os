@@ -1,0 +1,38 @@
+{
+  "id": "os.registry-acl",
+  "name": "NovaByte Registry ACL",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "acl.js",
+  "exports": [
+    "validateAcl",
+    "setAcl",
+    "getAcl",
+    "effectiveAcl",
+    "checkAccess"
+  ],
+  "uses": [
+    {
+      "id": "os.registry-paths",
+      "api": 1
+    },
+    {
+      "id": "os.registry-storage",
+      "api": 1
+    },
+    {
+      "id": "os.registry-events",
+      "api": 1
+    },
+    {
+      "id": "os.registry-transactions",
+      "api": 1
+    },
+    {
+      "id": "os.registry-keys",
+      "api": 1
+    }
+  ]
+}

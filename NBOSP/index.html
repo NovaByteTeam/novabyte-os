@@ -355,7 +355,25 @@
   <!-- NovaByte Registry: OS config store (hives on disk, nova:reg:* IPC,
        change events). Must load before boot.js so shell lookups can prefer
        registry values over the OS.settings fallback. -->
-  <script src="/js/platform/core/nova-registry.js" defer></script>
+  <!-- nova-registry.js was split into focused NovaLib libraries (one per
+       independent job) during the shared-JavaScript-to-NovaLib refactor;
+       the flat file remains only as a composed re-export module for its CJS
+       test importers. Module tags are deferred like the classic tag they
+       replace and keep the same effective dependency order: paths installs
+       the constant tables; storage creates the window.NovaRegistry facade,
+       the engine state holder and the storage adapters; events, keys,
+       values and acl const-bind what they need; user-hives loads last and
+       assembles the flat api surface onto the facade. Callers keep the
+       single window.NovaRegistry surface exactly as before. -->
+  <script type="module" src="js/libraries/os.registry-paths/paths.js"></script>
+  <script type="module" src="js/libraries/os.registry-storage/storage.js"></script>
+  <script type="module" src="js/libraries/os.registry-events/events.js"></script>
+  <script type="module" src="js/libraries/os.registry-transactions/transactions.js"></script>
+  <script type="module" src="js/libraries/os.registry-keys/keys.js"></script>
+  <script type="module" src="js/libraries/os.registry-values/values.js"></script>
+  <script type="module" src="js/libraries/os.registry-acl/acl.js"></script>
+  <script type="module" src="js/libraries/os.registry-settings-bridge/settings-bridge.js"></script>
+  <script type="module" src="js/libraries/os.registry-user-hives/user-hives.js"></script>
   <!-- .nvreg text interchange format for the registry (NovaReg export/import,
        devconsole reg export/import). Depends only on Web APIs. -->
   <script src="/js/platform/core/nova-reg-file.js" defer></script>

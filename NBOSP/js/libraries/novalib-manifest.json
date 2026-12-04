@@ -252,6 +252,60 @@
     "systemOnly": true
   },
   {
+    "id": "os.registry-acl",
+    "api": 1,
+    "file": "js/libraries/os.registry-acl.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.registry-events",
+    "api": 1,
+    "file": "js/libraries/os.registry-events.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.registry-keys",
+    "api": 1,
+    "file": "js/libraries/os.registry-keys.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.registry-paths",
+    "api": 1,
+    "file": "js/libraries/os.registry-paths.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.registry-settings-bridge",
+    "api": 1,
+    "file": "js/libraries/os.registry-settings-bridge.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.registry-storage",
+    "api": 1,
+    "file": "js/libraries/os.registry-storage.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.registry-transactions",
+    "api": 1,
+    "file": "js/libraries/os.registry-transactions.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.registry-user-hives",
+    "api": 1,
+    "file": "js/libraries/os.registry-user-hives.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.registry-values",
+    "api": 1,
+    "file": "js/libraries/os.registry-values.novalib",
+    "systemOnly": true
+  },
+  {
     "id": "os.release-history",
     "api": 1,
     "file": "js/libraries/os.release-history.novalib",
