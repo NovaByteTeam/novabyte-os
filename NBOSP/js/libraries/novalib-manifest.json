@@ -72,6 +72,18 @@
     "systemOnly": true
   },
   {
+    "id": "os.media-bytes",
+    "api": 1,
+    "file": "js/libraries/os.media-bytes.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.release-history",
+    "api": 1,
+    "file": "js/libraries/os.release-history.novalib",
+    "systemOnly": true
+  },
+  {
     "id": "os.select-popup",
     "api": 1,
     "file": "js/libraries/os.select-popup.novalib",
@@ -93,6 +105,30 @@
     "id": "os.version",
     "api": 1,
     "file": "js/libraries/os.version.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.worker-crypto",
+    "api": 1,
+    "file": "js/libraries/os.worker-crypto.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.worker-factory",
+    "api": 1,
+    "file": "js/libraries/os.worker-factory.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.worker-filesystem",
+    "api": 1,
+    "file": "js/libraries/os.worker-filesystem.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.worker-search",
+    "api": 1,
+    "file": "js/libraries/os.worker-search.novalib",
     "systemOnly": true
   }
 ]

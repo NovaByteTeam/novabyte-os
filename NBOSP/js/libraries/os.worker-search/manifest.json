@@ -1,0 +1,13 @@
+{
+  "id": "os.worker-search",
+  "name": "NovaByte Search Worker",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "worker-search.js",
+  "exports": [
+    "SEARCH_WORKER_CODE"
+  ],
+  "uses": []
+}

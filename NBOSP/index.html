@@ -271,7 +271,16 @@
   <script type="module" src="js/libraries/os.select-popup/select-popup.js"></script>
   <script type="module" src="js/libraries/os.element-contrast/element-contrast.js"></script>
   <script type="module" src="js/libraries/os.ids/ids.js"></script>
-  <script src="js/core/services/workers.js" defer></script>
+  <!-- workers.js was split into focused NovaLib libraries (one per worker
+       payload plus the factory) during the shared-JavaScript-to-NovaLib
+       refactor. Module tags are deferred like the classic tag they replace
+       and keep the same effective position: fs.js, boot.js and the tests
+       resolve FS_WORKER_CODE / SEARCH_WORKER_CODE / CRYPTO_WORKER_CODE /
+       createWorker through the installed globals exactly as before. -->
+  <script type="module" src="js/libraries/os.worker-filesystem/worker-filesystem.js"></script>
+  <script type="module" src="js/libraries/os.worker-search/worker-search.js"></script>
+  <script type="module" src="js/libraries/os.worker-crypto/worker-crypto.js"></script>
+  <script type="module" src="js/libraries/os.worker-factory/worker-factory.js"></script>
   <script src="js/core/core/kernel.js" defer></script>
   <!-- NovaI18n core localisation engine: the com.nbosp.localisation system
        service registers language catalogues before boot() runs, and boot()

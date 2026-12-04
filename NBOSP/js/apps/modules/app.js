@@ -73,6 +73,10 @@ registerApp({
       { id: 'os.select-popup', path: 'js/libraries/os.select-popup/select-popup.js' },
       { id: 'os.element-contrast', path: 'js/libraries/os.element-contrast/element-contrast.js' },
       { id: 'os.ids', path: 'js/libraries/os.ids/ids.js' },
+      { id: 'os.worker-filesystem', path: 'js/libraries/os.worker-filesystem/worker-filesystem.js' },
+      { id: 'os.worker-search', path: 'js/libraries/os.worker-search/worker-search.js' },
+      { id: 'os.worker-crypto', path: 'js/libraries/os.worker-crypto/worker-crypto.js' },
+      { id: 'os.worker-factory', path: 'js/libraries/os.worker-factory/worker-factory.js' },
     ];
     const LEGACY_DEBUG_OVERLAY_PATH = 'js/core/utils/debug-overlay.js';
     const DEBUG_OVERLAY_PATH = 'js/apps/debug-overlay/service.js';

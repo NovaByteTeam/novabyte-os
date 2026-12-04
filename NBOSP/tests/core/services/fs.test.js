@@ -67,11 +67,13 @@ vi.mock('../../../js/platform/core/opfs.js', () => ({
   default: opfsMock,
 }));
 
+// workers.js was split into the os.worker-* NovaLib libraries (one payload
+// per library) during the shared-JavaScript-to-NovaLib refactor; fs.js
+// resolves the worker payloads and the factory through the installed
+// globals, which stubOsGlobals below provides, so no module-graph mock is
+// needed here. The mockWorker handle stays as a no-op stub because the
+// suite's beforeEach/beforeAll reset it exactly like the old inert mock.
 const mockWorker = { call: vi.fn(() => Promise.resolve()) };
-vi.mock('../../../js/core/services/workers.js', () => ({
-  createWorker: vi.fn(() => mockWorker),
-  get OS() { return { workers: { fs: mockWorker, crypto: mockWorker, search: mockWorker } }; },
-}));
 
 // ── Backend pinning ─────────────────────────────────────────────────────────
 // fs.js chooses its backend AT LOAD TIME: process.platform === 'linux' swaps

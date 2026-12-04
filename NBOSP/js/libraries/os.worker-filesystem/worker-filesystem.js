@@ -1,3 +1,16 @@
+'use strict';
+
+// os.worker-filesystem — filesystem worker payload (inline blob).
+//
+// Extracted verbatim from js/core/services/workers.js (shared-JavaScript-to-
+// NovaLib refactor). Owns exactly one job: the FS worker source string — the
+// IndexedDB layer with multi-user owner scoping (the '__shared__' drop box,
+// guest mounts, the one-time stampOwner migration) that js/core/services/
+// fs.js builds OS.workers.fs from. The entry keeps the classic-script
+// contract: the payload is installed on window at load time exactly like the
+// flat script it replaces, and the same binding is exported for ES-module
+// consumers (NovaLibraries loader, vitest).
+
 // WEB WORKERS (INLINE BLOB)
 
 const FS_WORKER_CODE = `
@@ -235,155 +248,11 @@ self.onmessage = async (e) => {
 };
 `;
 
-      const SEARCH_WORKER_CODE = `
-'use strict';
-let index = new Map();
-
-function buildIndex(files) {
-  index.clear();
-  for (const f of files) {
-    // Deduplicate terms per file first — cuts index size and memory use significantly
-    const termSet = new Set(
-      ((f.name || '') + ' ' + (f.content || '')).toLowerCase().split(/\\W+/).filter(t => t.length >= 2)
-    );
-    for (const t of termSet) {
-      if (!index.has(t)) index.set(t, new Set());
-      index.get(t).add(f.id);
-    }
-  }
+// --- Classic-script global surface (preserved from workers.js) -------------
+if (typeof window !== 'undefined') {
+  window.FS_WORKER_CODE = FS_WORKER_CODE;
+} else if (typeof globalThis !== 'undefined') {
+  globalThis.FS_WORKER_CODE = FS_WORKER_CODE;
 }
 
-function search(query, files) {
-  const q = query.toLowerCase().trim();
-  if (!q) return [];
-  const fileMap = new Map(files.map(f => [f.id, f]));
-  const results = new Map();
-  for (const [term, ids] of index) {
-    if (term.includes(q)) {
-      for (const id of ids) {
-        results.set(id, (results.get(id) || 0) + 1);
-      }
-    }
-  }
-  return Array.from(results.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 50)
-    .map(([id]) => fileMap.get(id))
-    .filter(Boolean);
-}
-
-self.onmessage = (e) => {
-  const { id, method, args } = e.data;
-  try {
-    let result;
-    switch (method) {
-      case 'buildIndex': buildIndex(args[0]); result = true; break;
-      case 'search': result = search(args[0], args[1]); break;
-      default: result = null;
-    }
-    self.postMessage({ id, result });
-  } catch (err) {
-    self.postMessage({ id, error: err.message });
-  }
-};
-`;
-
-      const CRYPTO_WORKER_CODE = `
-'use strict';
-
-async function sha256(data) {
-  const encoder = new TextEncoder();
-  const buffer = encoder.encode(data);
-  const hash = await crypto.subtle.digest('SHA-256', buffer);
-  const array = Array.from(new Uint8Array(hash));
-  return array.map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
-async function pbkdf2Hash(pin, salt) {
-  const enc = new TextEncoder();
-  const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(pin), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({
-    name: 'PBKDF2', salt: enc.encode(salt), iterations: 100000, hash: 'SHA-256'
-  }, keyMaterial, 256);
-  return Array.from(new Uint8Array(bits)).map(b => b.toString(16).padStart(2,'0')).join('');
-}
-
-self.onmessage = async (e) => {
-  const { id, method, args } = e.data;
-  try {
-    let result;
-    switch (method) {
-      case 'sha256': result = await sha256(args[0]); break;
-      case 'pbkdf2': result = await pbkdf2Hash(args[0], args[1]); break;
-      default: result = null;
-    }
-    self.postMessage({ id, result });
-  } catch (err) {
-    self.postMessage({ id, error: err.message });
-  }
-};
-`;
-
-      function createWorker(code, name) {
-        const blob = new Blob([code], { type: 'application/javascript' });
-        const url = URL.createObjectURL(blob);
-        const worker = new Worker(url);
-        const workerName = name || 'worker';
-        let _id = 0;
-        const pending = new Map();
-        worker.onmessage = (e) => {
-          const { id, result, error } = e.data;
-          const p = pending.get(id);
-          if (p) {
-            pending.delete(id);
-            if (error) p.reject(new Error(error));
-            else p.resolve(result);
-          }
-        };
-        worker.onerror = (e) => {
-          console.error(`[Workers] Uncaught error in ${workerName} worker:`, e.message);
-          if (typeof EventLog !== 'undefined') {
-            EventLog.log({ app: 'Workers', category: 'system', severity: 'error', message: `Uncaught error in ${workerName} worker: ${e.message}`, data: { worker: workerName } });
-          }
-        };
-        return {
-          call(method, ...args) {
-            const id = ++_id;
-            return new Promise((resolve, reject) => {
-              pending.set(id, {
-                resolve,
-                reject: (err) => {
-                  if (typeof EventLog !== 'undefined') {
-                    /* v8 ignore start */
-                    // err is always the `new Error(error)` built at the
-                    // onmessage site above, so err.message is never empty and
-                    // the `|| err` fallback is unreachable in practice.
-                    EventLog.log({ app: 'Workers', category: 'system', severity: 'error', message: `${workerName}.${method} failed: ${err?.message || err}`, data: { worker: workerName, method } });
-                    /* v8 ignore stop */
-                  }
-                  reject(err);
-                },
-              });
-              worker.postMessage({ id, method, args });
-            });
-          },
-          terminate() {
-            worker.terminate();
-            if (typeof EventLog !== 'undefined') {
-              EventLog.log({ app: 'Workers', category: 'system', severity: 'info', message: `Terminated ${workerName} worker`, data: { worker: workerName } });
-            }
-          }
-        };
-      }
-
-// ── EXPOSE TO GLOBAL RUNTIME SCOPE ───────────────────────────────────────────
-/* v8 ignore start */
-// The typeof guards below are defensive against concatenation-based loaders
-// where an earlier fragment may have failed to define its const; inside this
-// file every name is unconditionally declared above, so the false side of
-// each guard is unreachable by construction.
-if (typeof FS_WORKER_CODE !== 'undefined') window.FS_WORKER_CODE = FS_WORKER_CODE;
-if (typeof CRYPTO_WORKER_CODE !== 'undefined') window.CRYPTO_WORKER_CODE = CRYPTO_WORKER_CODE;
-if (typeof SEARCH_WORKER_CODE !== 'undefined') window.SEARCH_WORKER_CODE = SEARCH_WORKER_CODE;
-if (typeof createWorker !== 'undefined') window.createWorker = createWorker;
-/* v8 ignore stop */
+export { FS_WORKER_CODE };

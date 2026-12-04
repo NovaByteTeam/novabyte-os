@@ -1,10 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { installLibraryGlobals } from '../../helpers/novalib-entries.js';
 
 // ── workers.js — inline-blob web worker definitions + createWorker wrapper ──
-// workers.js is a window-attach script (no module.exports): it publishes
-// window.FS_WORKER_CODE / CRYPTO_WORKER_CODE / SEARCH_WORKER_CODE and
-// window.createWorker. The worker payloads are plain JS strings, so each one
-// is evaluated here against controlled globals:
+// workers.js was split into four NovaLib libraries (os.worker-filesystem,
+// os.worker-search, os.worker-crypto, os.worker-factory) during the
+// shared-JavaScript-to-NovaLib refactor; each entry keeps the classic-script
+// contract and publishes window.FS_WORKER_CODE / CRYPTO_WORKER_CODE /
+// SEARCH_WORKER_CODE and window.createWorker at load time. The worker payloads
+// are plain JS strings, so each one is evaluated here against controlled
+// globals:
 //   • FS worker  → indexedDB.open() throws, exercising the source's built-in
 //                  in-memory IDB fallback (exactly what a sandboxed VM hits)
 //   • CRYPTO     → Node's real webcrypto, so digests/PBKDF2 are verified
@@ -12,7 +16,12 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 //   • SEARCH     → pure JS, exercised directly
 // createWorker is exercised with a fake Worker global.
 
-const WORKERS_PATH = '../../../js/core/services/workers.js';
+const WORKER_LIBRARIES = [
+  'os.worker-filesystem',
+  'os.worker-search',
+  'os.worker-crypto',
+  'os.worker-factory',
+];
 const { webcrypto } = require('node:crypto');
 
 // Evaluate a worker payload string and capture its postMessage output.
@@ -31,13 +40,12 @@ const blockedIndexedDB = {
   open: () => { throw new Error('SecurityError: IDB blocked in sandboxed VM context'); },
 };
 
-describe('workers.js (js/core/services/workers.js)', () => {
-  beforeEach(() => {
-    // Evict the CJS require cache so the window-attach IIFE re-runs cleanly.
-    const resolved = require.resolve(WORKERS_PATH);
-    if (require.cache && require.cache[resolved]) delete require.cache[resolved];
-    require(WORKERS_PATH);
-  });
+// Install the split entries' classic-script global surface once at module
+// scope (the payloads are constants; the flat file's beforeEach re-require
+// only re-ran the same window attaches).
+await installLibraryGlobals(WORKER_LIBRARIES);
+
+describe('workers.js (os.worker-* libraries)', () => {
 
   describe('surface', () => {
     it('exposes the three worker payloads and the createWorker factory on window', () => {

@@ -1,0 +1,13 @@
+{
+  "id": "os.worker-crypto",
+  "name": "NovaByte Crypto Worker",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "worker-crypto.js",
+  "exports": [
+    "CRYPTO_WORKER_CODE"
+  ],
+  "uses": []
+}
