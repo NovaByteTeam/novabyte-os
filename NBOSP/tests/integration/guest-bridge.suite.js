@@ -1250,6 +1250,15 @@ async function ga14() {
   //    before creation), so the guest side dispatches without a second
   //    permission check. Drive the real respond() push path — respond()
   //    appends the ':response' wire suffix itself (see AppScheduler.wake).
+  // The host pushes right after nova:ready, which can beat the app's own
+  // onBackgroundWake() call. The push has to be held and replayed.
+  let earlyWake = null;
+  INTERNAL.respond(g.webview, 'nova:background:wake', INTERNAL.generateRequestId(), { reason: 'early-wake' });
+  await sleep(300);
+  g.nova.onBackgroundWake((info) => { earlyWake = info; });
+  await sleep(300);
+  check('wake pushed before onBackgroundWake registers is replayed on registration', earlyWake && earlyWake.reason === 'early-wake', JSON.stringify(earlyWake).slice(0, 140));
+
   let wake = null;
   g.nova.onBackgroundWake((info) => { wake = info; });
   INTERNAL.respond(g.webview, 'nova:background:wake', INTERNAL.generateRequestId(), { reason: 'scheduled-wake' });

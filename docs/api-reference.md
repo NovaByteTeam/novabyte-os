@@ -493,7 +493,7 @@ Host-side IndexedDB (`NovaByte_AppStorage`, store `kv2`), rows keyed `[ownerUid,
 
 | Method | Channel | Returns | Errors / limits |
 |---|---|---|---|
-| `storage.get(key)` | `nova:storage:get` | stored value, or `null` when absent (**fail-open read**: IndexedDB outage also resolves `null`, ) | `INVALID_ARGS` `Invalid storage key` |
+| `storage.get(key)` | `nova:storage:get` | stored value, or `null` when absent; an IndexedDB outage rejects, so a failed read is distinguishable from a missing key | `INVALID_ARGS` `Invalid storage key`; `STORAGE_READ_FAILED` `Could not read app storage: <reason>` |
 | `storage.set(key, value)` | `nova:storage:set` | `undefined` | `INVALID_ARGS` (bad key / not JSON-serializable); `STORAGE_FULL` (value > **5 MB**, quota **256 MB/app**, **2 GB/user**) |
 | `storage.remove(key)` | `nova:storage:delete` | `undefined` | `INVALID_ARGS`, `ERROR` |
 | `storage.clear` | `nova:storage:clear` | `undefined` (clears only this owner+app's rows) | `ERROR` |
@@ -788,7 +788,7 @@ IndexedDB `NovaByte_AppStorage` / store `kv2`, composite key `[ownerUid, appId, 
 
 | Channel | Facade | Permission | Rate limit | Payload | Response | Errors |
 |---|---|---|---|---|---|---|
-| `nova:storage:get` | `novaOS.storage.get` | ungated (advisory family) | none | `{key}` | `{success, value}` — **IndexedDB failure resolves `{success:true, value:null}`** (fail-open read) | `INVALID_ARGS` `Invalid storage key` |
+| `nova:storage:get` | `novaOS.storage.get` | ungated (advisory family) | none | `{key}` | `{success, value}` — `value` is `null` only when the key is absent | `INVALID_ARGS` `Invalid storage key`; `STORAGE_READ_FAILED` (IndexedDB failure) |
 | `nova:storage:set` | `novaOS.storage.set` | ungated | none | `{key, value}` | `{success}` | `INVALID_ARGS` (key, `Value is not JSON-serializable: …`); `STORAGE_FULL` (`Value exceeds 5242880 byte limit`, per-(owner,app) quota `Storage quota exceeded`, per-user `Account storage quota exceeded`) |
 | `nova:storage:delete` | `novaOS.storage.remove` | ungated | none | `{key}` | `{success}` | `INVALID_ARGS`; `ERROR` |
 | `nova:storage:clear` | `novaOS.storage.clear` | ungated | none | `{}` | `{success}` (own owner+app rows only) | `ERROR` |
@@ -1106,7 +1106,7 @@ Delivery pipeline: host `respond(webview, type, requestId, result)` → isolated
 | 8 | `nova:net:ws:message` | `{wsId, data}` | handle `onMessage(cb)` (v1 + v2 registries) | inbound frame on your socket  |
 | 9 | `nova:net:ws:error` | `{wsId, …}` | handle `onError(cb)` | socket error |
 | 10 | `nova:net:ws:close` | `{wsId, code, reason, clean}` | handle `onClose(cb)` (both registries deleted on close) | socket closed. Apps using raw `nova.ipc` + events instead receive the mirrored OS-bus events `nova:net:ws:message/error/close` (own sockets only, filtered by appId) |
-| 11 | `nova:background:wake` | `{wokeAt (ISO), deadlineMs}` | `nova.onBackgroundWake(cb)` (v1, no off) / `novaOS.background.onWake(cb)` (v2, off) | Tier-1 scheduler wake cycle for this sandbox ; can race page load — no re-delivery |
+| 11 | `nova:background:wake` | `{wokeAt (ISO), deadlineMs}` | `nova.onBackgroundWake(cb)` (v1, no off) / `novaOS.background.onWake(cb)` (v2, off) | Tier-1 scheduler wake cycle for this sandbox. If it arrives before the app has registered a handler, the guest holds it and replays it (asynchronously, once) when `onBackgroundWake`/`onWake` is first called; at most 4 are held |
 | 12 | `nova:fs:changed` | `{watcherId, path, kind: created\|changed\|deleted, timestamp}` | `novaOS.fs.watch(path, cb)` (registry keyed by watcherId) | watcher poll (2000 ms, 300 ms debounce) detects a change; **60 pushes/min, over-budget events silently dropped** |
 | 13 | `nova:background:alarm` | `{name, alarm:{name, when, periodMinutes, scheduledTime}, firedAt, queued?}` | `novaOS.alarms.onAlarm(cb)` | alarm fires in a live sandbox ; queued one-shots delivered right after the next `nova:ready` with `queued:true`  |
 | 14 | `nova:share:inbound` | `{title, text, url, sourceAppId, firedAt, queued?}` | `novaOS.share.onInbound(cb)` | another app's share sheet delivered to you (live , or queued flush ); requires `system:share-target` |

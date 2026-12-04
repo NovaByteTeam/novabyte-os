@@ -11141,6 +11141,19 @@ const AppSandbox = (() => {
   // null when this source is evaluated standalone (the test harness).
   const novaOSEventListeners = {}; // eventName -> [callback, ...]
   const novaOSWakeListeners = [];
+  // The host pushes the wake right after the ready handshake, which can land
+  // before the app has called onWake(). Hold it and replay on registration.
+  // Capped: one sandbox only ever gets one wake per cycle.
+  const pendingWakePayloads = [];
+  function replayPendingWakes(callback) {
+    if (!pendingWakePayloads.length) return;
+    const queued = pendingWakePayloads.splice(0);
+    setTimeout(function() {
+      for (let q = 0; q < queued.length; q++) {
+        try { callback(queued[q]); } catch (_) {}
+      }
+    }, 0);
+  }
   // Per-socket listeners for the v2 net facade (novaOS.net.websocket) —
   // wsId -> { message: [...], error: [...], close: [...] }. Separate from
   // the v1 wrapper's wsEventListeners for the same reason as above: the
@@ -11753,6 +11766,7 @@ const AppSandbox = (() => {
       onWake: function(callback) {
         if (typeof callback !== 'function') return Promise.reject(new TypeError('callback must be a function'));
         novaOSWakeListeners.push(callback);
+        replayPendingWakes(callback);
         return function() {
           const index = novaOSWakeListeners.indexOf(callback);
           if (index >= 0) novaOSWakeListeners.splice(index, 1);
@@ -12159,6 +12173,10 @@ const AppSandbox = (() => {
       // source below) independently of the v1 registrations.
       for (let w = 0; w < novaOSWakeListeners.length; w++) {
         try { novaOSWakeListeners[w](msg.result || {}); } catch (_) {}
+      }
+      if (!backgroundWakeListeners.length && !novaOSWakeListeners.length
+        && pendingWakePayloads.length < 4) {
+        pendingWakePayloads.push(msg.result || {});
       }
       return;
     }
@@ -12596,6 +12614,7 @@ const AppSandbox = (() => {
     // system:background:live instead, which is a different, bigger grant.
     onBackgroundWake: function(callback) {
       backgroundWakeListeners.push(callback);
+      replayPendingWakes(callback);
     },
     // Lets a wake handler tell the host it finished early, so the host
     // doesn't have to sit through the full deadline before tearing the

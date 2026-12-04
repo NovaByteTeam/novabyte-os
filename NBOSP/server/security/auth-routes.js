@@ -705,6 +705,34 @@ function verifyAssertionSignature({ alg, publicKeyJwk, authenticatorDataB64u, cl
 }
 
 // Registration, step 1: challenge + user entity + policy.
+// Permission-grant seals. The client posts its grant table; the server keeps
+// an HMAC of it (see users-db.js) so edits made directly in browser storage
+// can be told apart from real ones. Same session + CSRF gate as every other
+// self-service route.
+router.post('/permissions/check', requireActiveSession, (req, res) => {
+    try {
+        const status = usersDb.checkPermissions(req.session.uid, (req.body || {}).grants);
+        res.json({ success: true, data: { status } });
+    } catch (err) {
+        if (err.code === 'INVALID_ARGS') {
+            return res.status(400).json({ success: false, code: 'INVALID_ARGS', message: err.message });
+        }
+        res.status(500).json({ success: false, code: 'SEAL_ERROR', message: 'Could not check permission grants' });
+    }
+});
+
+router.put('/permissions/seal', requireActiveSession, (req, res) => {
+    try {
+        usersDb.sealPermissions(req.session.uid, (req.body || {}).grants);
+        res.json({ success: true, data: { sealed: true } });
+    } catch (err) {
+        if (err.code === 'INVALID_ARGS') {
+            return res.status(400).json({ success: false, code: 'INVALID_ARGS', message: err.message });
+        }
+        res.status(500).json({ success: false, code: 'SEAL_ERROR', message: 'Could not seal permission grants' });
+    }
+});
+
 router.post('/webauthn/register/options', requireActiveSession, (req, res) => {
     // Admins may enroll on behalf of another account; self-enrollment for
     // standard users is their own uid.

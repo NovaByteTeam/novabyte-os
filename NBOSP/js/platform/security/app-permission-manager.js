@@ -487,12 +487,97 @@ const AppPermissionManager = (() => {
     return typeof window !== 'undefined' && window ? window.RegistrySystemState : null;
   }
 
+  // The server keeps an HMAC of each account's grant table (see
+  // permission-seals in users-db.js) and the key never reaches the browser,
+  // so editing registry/localStorage can't produce a table that passes. A
+  // compromised host page with a live session can still call the seal route,
+  // so this covers storage tampering, not a compromised host.
+  let loadGeneration = 0;
+  let integrityChain = Promise.resolve();
+  let integrityReady = Promise.resolve('unavailable');
+
+  function sessionFetch() {
+    const fn = typeof window !== 'undefined' && window?.SessionManager?.authFetch;
+    return typeof fn === 'function' ? fn : null;
+  }
+
+  async function sealRequest(path, method, grants) {
+    const authFetch = sessionFetch();
+    if (!authFetch) return { kind: 'unavailable' };
+    const res = await authFetch(`/api/auth/permissions/${path}`, { method, body: { grants } });
+    if (res.status === 0) return { kind: 'network' };
+    if (res.status === 401 || res.status === 403) return { kind: 'no-session' };
+    if (!res.ok || !res.json?.success) return { kind: 'rejected', status: res.status };
+    return { kind: 'ok', data: res.json.data || {} };
+  }
+
+  function enqueueIntegrity(task) {
+    const run = integrityChain.then(task);
+    integrityChain = run.catch(() => {});
+    return run;
+  }
+
+  // Snapshot is taken synchronously: grants are mutated in place (lastUsed),
+  // and the seal has to match the JSON that was actually written.
+  function queueIntegritySeal(grants) {
+    if (!sessionFetch()) return;
+    const snapshot = JSON.parse(JSON.stringify(grants));
+    enqueueIntegrity(async () => {
+      const result = await sealRequest('seal', 'PUT', snapshot);
+      if (result.kind === 'network' || result.kind === 'rejected') {
+        console.warn('[AppPermissionManager] could not seal grant table:', result);
+      }
+    }).catch(error => console.error('[AppPermissionManager] seal failed:', error));
+  }
+
+  // Resolves to 'ok' | 'adopted' | 'tampered' | 'unavailable' | 'no-session' |
+  // 'error' | 'stale'. 'adopted' is an account from before seals existed
+  // (the server has none yet), so we seal what's on disk. Only 'tampered'
+  // discards anything: a network error or missing session keeps the grants
+  // rather than wiping them on a transient failure.
+  function verifyLoadedGrants(rawGrants, loadedEntries, generation) {
+    if (!sessionFetch()) return Promise.resolve('unavailable');
+    const snapshot = JSON.parse(JSON.stringify(rawGrants));
+    return enqueueIntegrity(async () => {
+      const result = await sealRequest('check', 'POST', snapshot);
+      if (generation !== loadGeneration) return 'stale';
+      if (result.kind === 'no-session') return 'no-session';
+      if (result.kind !== 'ok') return result.kind === 'unavailable' ? 'unavailable' : 'error';
+      const status = result.data.status;
+      if (status === 'unsealed') {
+        await sealRequest('seal', 'PUT', snapshot);
+        return 'adopted';
+      }
+      if (status === 'tampered') {
+        // Drop what came from storage; grants made since load stay.
+        for (const [key, grant] of loadedEntries) {
+          if (permissionGrants.get(key) === grant) permissionGrants.delete(key);
+        }
+        persistGrants();
+        console.error('[AppPermissionManager] stored grants failed server integrity check, discarded');
+        if (typeof EventLog !== 'undefined') {
+          EventLog.log({
+            app: 'AppPermissionManager', category: 'security', severity: 'warn',
+            message: 'Stored permission grants failed integrity check and were discarded',
+            data: { discarded: loadedEntries.size },
+          });
+        }
+        return 'tampered';
+      }
+      return 'ok';
+    }).catch(error => {
+      console.error('[AppPermissionManager] integrity check could not run:', error);
+      return 'error';
+    });
+  }
+
   function persistGrants() {
     const grants = [...permissionGrants.values()];
     const state = registryState();
     if (state && typeof state.setAppPermissions === 'function') {
       try {
         state.setAppPermissions(grants);
+        queueIntegritySeal(grants);
         return;
       } catch (error) {
         console.error('[AppPermissionManager] registry save failed:', error);
@@ -502,6 +587,7 @@ const AppPermissionManager = (() => {
     if (!storage) return;
     try {
       storage.setItem(STORAGE_KEY, JSON.stringify(grants));
+      queueIntegritySeal(grants);
     } catch (e) {
       if (e.name === 'SecurityError') return;
       if (e.name === 'QuotaExceededError') {
@@ -595,6 +681,8 @@ const AppPermissionManager = (() => {
   // Initialization
 
   function initialize() {
+    const generation = ++loadGeneration;
+    integrityReady = Promise.resolve('unavailable');
     // Registry-first hydration (HKNS/security/appPermissions); the legacy
     // localStorage key is the pre-registry adoption source and fallback.
     let raw = null;
@@ -638,9 +726,15 @@ const AppPermissionManager = (() => {
           });
         }
         normalized.sort((a, b) => Number(b.isLegacy) - Number(a.isLegacy));
+        const loadedEntries = new Map();
         for (const { grant } of normalized) {
-          permissionGrants.set(`${grant.appId}:${grant.ownerId}:${grant.permission}`, grant);
+          const key = `${grant.appId}:${grant.ownerId}:${grant.permission}`;
+          permissionGrants.set(key, grant);
+          loadedEntries.set(key, grant);
         }
+        // Queued before the migration persist below so the tag is checked
+        // against what was on disk, not what we're about to write.
+        integrityReady = verifyLoadedGrants(grants, loadedEntries, generation);
         if (migratedLegacyIds || migratedLegacyPermissions) {
           try {
             persistGrants();
@@ -1441,6 +1535,7 @@ const AppPermissionManager = (() => {
 
   return {
     initialize,
+    whenIntegrityChecked: () => integrityReady,
     reloadForUser,
     isGranted,
     isGrantedForUnit,

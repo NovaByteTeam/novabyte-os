@@ -162,7 +162,7 @@ Nothing — storage is silent. Settings' storage dashboard reads the same ledger
 | Single value > 5 MB | `STORAGE_FULL: Value exceeds 5242880 byte limit` |
 | Namespace > 256 MB (or user > 2 GB) | `STORAGE_FULL: Per-app storage quota exceeded` / `Account storage quota exceeded` |
 
-Quirk worth knowing: a host-side IndexedDB outage makes `get` fail **open** (`{success:true, value:null}`, ) — a storage break looks like missing data, not an error.
+A host-side IndexedDB outage makes `get` reject with `STORAGE_READ_FAILED`, so catch it separately from the `null` you get for a missing key. Don't treat a rejected read as "empty" and write defaults over the top of data that may still be there.
 
 For anything bigger than key/value or for file-shaped data, use Example 3 or Example 17.
 
