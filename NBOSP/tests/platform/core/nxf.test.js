@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 
-const NXF = require('../../../js/platform/core/nxf.js');
+const NXF = require('../../../js/platform/core/nxf.js').NXF;
 
 function manifest(extra = {}) {
   return {

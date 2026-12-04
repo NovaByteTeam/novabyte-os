@@ -5,8 +5,8 @@ import nodeOs from 'node:os';
 import nodePath from 'node:path';
 
 // ── kernel.js is a window-attach script (no module.exports): it publishes
-// window.OS and window.getPinSalt. We require() it fresh per test (with
-// vi.resetModules) so every test gets a pristine OS singleton.
+// window.OS and window.getPinSalt. Every test gets a pristine OS singleton by
+// evaluating the library entry fresh (see the phase-I note below).
 //
 // kernel.js's settings.set() persists to the REAL Linux home directory
 // (~/.config/novabyte/settings.json) when process.platform === 'linux'.
@@ -14,24 +14,28 @@ import nodePath from 'node:path';
 // so the native write path can be exercised without touching the real
 // user profile or the repo working tree.
 
-const KERNEL_PATH = '../../../js/core/core/kernel.js';
+// kernel moved verbatim into the os.kernel NovaLib library (phase I
+// whole-file conversion). The flat path is now a composed ESM module and the
+// ESM cache cannot be busted like require.cache could — so loadKernel()
+// evaluates the library ENTRY as a CommonJS-style module (require/module/
+// exports provided, require anchored at the entry file) — exactly the
+// fresh-evaluation requireFresh gave the flat script (each call re-runs the
+// whole source, so window.OS points at a pristine OS singleton every time).
+import { prepareEntryCjsFactory } from '../../helpers/novalib-entries.js';
+const freshKernel = await prepareEntryCjsFactory('os.kernel');
 
 let fakeFsWorker;
 let savedHome;
 let tmpHome;
 let savedConsoleError;
 
-// vi.resetModules() does not bust the CJS require() cache in vitest, so
-// re-require requires an explicit cache eviction to get a pristine OS.
-function requireFresh(path) {
-  const resolved = require.resolve(path);
-  if (require.cache && require.cache[resolved]) delete require.cache[resolved];
-  return require(path);
-}
-
 function loadKernel() {
   fakeFsWorker = { call: vi.fn(async () => ({})) };
-  requireFresh(KERNEL_PATH);
+  // Fresh CJS-style evaluation of the entry (require/module/exports provided,
+  // require anchored at the entry file) — the pristine-singleton guarantee
+  // the old requireFresh cache eviction used to provide; kernel's internal
+  // require('fs'/'path'/'os') calls resolve exactly like the flat's did.
+  freshKernel();
   // The freshly created OS singleton is the same object window.OS points at.
   const OS = window.OS;
   OS.workers.fs = fakeFsWorker;

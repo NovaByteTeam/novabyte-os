@@ -22,13 +22,16 @@ import { evalBaseUtilsEntries } from './base-utils-libraries.js';
 import { evalEntries } from './novalib-entries.js';
 
 const APPS_BASE = new URL('../../js/apps/', import.meta.url);
-// Localisation — the OS page loads js/core/core/i18n.js before any app or
-// service script, and the com.nbosp.localisation service registers the
-// English catalogue before boot(). Mirror that ordering here: evaluate the
-// real engine, then register the real en.json, so app tests exercise the
-// same translation path the shell does (instead of asserting on stale
-// hardcoded copies of the English strings).
-const I18N_CORE_URL = new URL('../../js/core/core/i18n.js', import.meta.url);
+// Localisation — the OS page loads the i18n engine before any app or service
+// script, and the com.nbosp.localisation service registers the English
+// catalogue before boot(). Mirror that ordering here: evaluate the real
+// engine, then register the real en.json, so app tests exercise the same
+// translation path the shell does (instead of asserting on stale hardcoded
+// copies of the English strings). i18n moved verbatim into the os.i18n
+// NovaLib library (phase I whole-file conversion), so the harness evaluates
+// that library ENTRY (classic script, export statement stripped) inside each
+// window — the exact treatment the flat file's w.eval received.
+const I18N_LIB = 'os.i18n';
 const EN_LOCALE_URL = new URL('../../js/apps/localisation/locales/en.json', import.meta.url);
 let enCataloguePromise = null;
 function enCatalogue() {
@@ -134,7 +137,7 @@ async function evalScripts(dom, appBase, scripts, extraFirst = []) {
  * stay honest against the shipped locale bundle.
  */
 async function installI18n(w) {
-  w.eval(await readFile(I18N_CORE_URL, 'utf8'));
+  await evalEntries(w, [I18N_LIB]);
   w.NovaI18n.registerResources({ en: await enCatalogue() });
 }
 

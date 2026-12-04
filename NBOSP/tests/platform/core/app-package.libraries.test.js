@@ -10,7 +10,7 @@ Object.defineProperty(globalThis, 'crypto', {
   writable: true,
 });
 const AppPackage = require('../../../js/platform/core/app-package.js');
-const PackageSigning = require('../../../js/platform/core/package-signing.js');
+const PackageSigning = require('../../../js/platform/core/package-signing.js').PackageSigning;
 const fixtureKey = generateKeyPairSync('ed25519');
 const fixturePublicJwk = fixtureKey.publicKey.export({ format: 'jwk' });
 const systemPrivateJwk = JSON.parse(readFileSync(new URL('../../../keys/test-system-key.json', import.meta.url), 'utf8'));
@@ -327,7 +327,7 @@ describe('shared library package resolution', () => {
       entry: 'index.js',
       exports: ['value'],
     };
-    const support = require('../../../js/platform/core/library-package.js');
+    const support = require('../../../js/platform/core/library-package.js').LibraryPackage;
     expect(support.validateLibraryManifest({ ...valid, can: [] }, { 'index.js': 'YQ==' }))
       .toContain('Libraries cannot declare "can"');
     expect(support.validateLibraryManifest({ ...valid, units: [] }, { 'index.js': 'YQ==' }))

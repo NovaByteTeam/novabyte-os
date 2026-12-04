@@ -1,0 +1,13 @@
+{
+  "id": "os.library-package",
+  "name": "NovaByte Library Package",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "library-package.js",
+  "exports": [
+    "LibraryPackage"
+  ],
+  "uses": []
+}

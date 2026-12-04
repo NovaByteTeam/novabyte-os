@@ -39,8 +39,11 @@ const FIXTURES = path.join(__dirname, 'fixtures');
 const fixture = (name) => path.join(FIXTURES, name);
 
 // Full scans spawn child processes (js) or parse hundreds of files — give
-// them generous timeouts so slow CI machines don't flake.
-const SCAN_TIMEOUT = 180_000;
+// them generous timeouts so slow CI machines don't flake. The NovaLib
+// refactor keeps growing the ESM-file count (each one costs a failed CJS
+// parse plus the .mjs re-parse fallback), so the scan's runtime grows with
+// the library catalog — keep the headroom generous.
+const SCAN_TIMEOUT = 300_000;
 
 // ---------------------------------------------------------------------------
 // 1. js-syntax.js — Node's built-in syntax checker for every .js file

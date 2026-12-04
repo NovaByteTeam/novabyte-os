@@ -11,7 +11,12 @@ import { JSDOM } from 'jsdom';
 // changeLanguage() from Settings, and applyStaticDom() re-labelling.
 // The English catalogue assertions run against the REAL shipped en.json.
 
-const SCRIPT_URL = new URL('../../../js/core/core/i18n.js', import.meta.url);
+// i18n moved verbatim into the os.i18n NovaLib library (phase I whole-file
+// conversion); evaluating the library ENTRY (classic script, export statement
+// stripped) inside the JSDOM window is the exact treatment the flat source's
+// w.eval received.
+import { evalEntries } from '../../helpers/novalib-entries.js';
+
 const EN_URL = new URL('../../../js/apps/localisation/locales/en.json', import.meta.url);
 const DE_URL = new URL('../../../js/apps/localisation/locales/de.json', import.meta.url);
 const AR_URL = new URL('../../../js/apps/localisation/locales/ar.json', import.meta.url);
@@ -35,7 +40,7 @@ beforeEach(async () => {
     url: 'https://localhost/index.html',
   });
   w = dom.window;
-  w.eval(await readFile(SCRIPT_URL, 'utf8'));
+  await evalEntries(w, ['os.i18n']);
 });
 
 afterEach(() => {

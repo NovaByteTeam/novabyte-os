@@ -24,7 +24,9 @@
   function ownership() {
     if (_ownership) return _ownership;
     if (typeof AppOwnership !== 'undefined') return (_ownership = AppOwnership);
-    _ownership = _entryRequire('../../platform/core/app-ownership.js');
+        const resolvedOwnership = _entryRequire('../../platform/core/app-ownership.js');
+    _ownership = resolvedOwnership && resolvedOwnership.AppOwnership
+      ? resolvedOwnership.AppOwnership : resolvedOwnership;
       if (!_ownership) return null;
     return _ownership;
   }

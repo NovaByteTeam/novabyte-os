@@ -1,0 +1,13 @@
+{
+  "id": "os.package-signing",
+  "name": "NovaByte Package Signing",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "package-signing.js",
+  "exports": [
+    "PackageSigning"
+  ],
+  "uses": []
+}

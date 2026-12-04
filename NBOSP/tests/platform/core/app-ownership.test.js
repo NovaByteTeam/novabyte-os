@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-const AppOwnership = require('../../../js/platform/core/app-ownership.js');
+const AppOwnership = require('../../../js/platform/core/app-ownership.js').AppOwnership;
 
 describe('AppOwnership', () => {
   it('distinguishes different signing keys even when publisher names match', () => {

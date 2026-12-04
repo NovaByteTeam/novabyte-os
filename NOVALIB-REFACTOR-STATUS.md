@@ -150,7 +150,7 @@ the DEFAULT_MODULES path list, the row-count assertions (71 → 71+N,
 
 ## Inventory
 
-83 signed libraries after the phase-I first tranche (72 at phase 8 + 11):
+95 signed libraries after phase-I tranche 2 (72 at phase 8 + 11 + 12):
 `os.app-launch`, `os.app-management`, `os.app-registration`,
 `os.app-registry-events`, `os.app-registry-ownership`, `os.app-registry-state`,
 13× `os.<base-utils>`, `os.autostart`, `os.boot-orchestrator`, `os.boot-state`,
@@ -162,15 +162,29 @@ the DEFAULT_MODULES path list, the row-count assertions (71 → 71+N,
 8× phase-H sandbox libraries (`os.sandbox-permissions`, `os.root-audit`,
 `os.sandbox-ipc`, `os.sandbox-network`, `os.sandbox-vpn`, `os.sandbox-storage`,
 `os.sandbox-webview`, `os.sandbox-lifecycle`),
-11× phase-I whole-file conversions (`os.app-config`, `os.connectivity`,
-`os.factory-reset`, `os.multiuser-migration`, `os.nova-reg-cli`,
-`os.nova-reg-file`, `os.popup-coordinator`, `os.registry-boot-state`,
-`os.registry-prefs`, `os.registry-system-state`, `os.settings-shim` —
-each flat file became a composed module re-exporting the library entry;
-index.html script tags replaced in place; popup-coordinator.js deleted
-outright, its importers now reference the library entry).
+11× phase-I tranche-1 whole-file conversions (`os.app-config`,
+`os.connectivity`, `os.factory-reset`, `os.multiuser-migration`,
+`os.nova-reg-cli`, `os.nova-reg-file`, `os.popup-coordinator`,
+`os.registry-boot-state`, `os.registry-prefs`, `os.registry-system-state`,
+`os.settings-shim` — each flat file became a composed module re-exporting
+the library entry; index.html script tags replaced in place;
+popup-coordinator.js deleted outright, its importers now reference the
+library entry),
+12× phase-I tranche-2 whole-file conversions (`os.frame-security`,
+`os.user-scope`, `os.app-ownership`, `os.kernel`, `os.i18n`, `os.nxf`,
+`os.package-signing`, `os.library-package`, `os.nova-app-package-store`,
+`os.app-id-aliases`, `os.app-secrets`, `os.nova-package-watcher` — same
+verbatim-move + composed-flat pattern; require(esm) consumers take the
+named binding from the returned namespace (package-packer.js, build-apps.mjs,
+nxf.mjs and the CJS test harnesses); the internal lazy require fallbacks in
+os.app-secrets and app-permission-manager re-anchored to the new entry
+location and destructure the composed flat's named binding; the i18n
+harness/cover-loader/VM-context tests evaluate the os.i18n entry per
+window (evalEntries); kernel/app-secrets tests freshly evaluate their
+entries through prepareEntryCjsFactory (entry-anchored require, module,
+exports — the requireFresh replacement)).
 
-Full suite after the phase-I first tranche: 3227 total, 3092 passed / 135
+Full suite after phase-I tranche 2: 3227 total, 3092 passed / 135
 failed — the failure set is byte-identical to the pre-refactor baseline (135
 environment-dependent failures; the 2 catalog baseline failures were fixed
 by rebuilding the `.novalib` artifacts that commit `a95381d` stopped
@@ -178,4 +192,16 @@ tracking). Group-B VM-context tests that read+eval a converted flat file now
 source it via `readStrippedEntrySource(id)` from tests/helpers/novalib-entries.js
 (recovery-request.test.js was the first; system-fetch / root-broker /
 system-service-loader / nova-app-launcher follow the same pattern when their
-flats convert).
+flats convert). CJS-flavoured flats (entries whose internals use bare
+`require` — kernel, app-secrets) load through `prepareEntryCjsFactory(id)` /
+`loadEntryAsCjs(id)` from the same helper: a sync factory that re-evaluates
+the stripped entry inside new Function('require','module','exports', ...)
+with a require ANCHORED AT THE ENTRY FILE — the requireFresh replacement,
+since the ESM cache cannot be busted.
+
+Environment note (2026-12-04): full-suite runs leak `nbosp-startup-*`
+server children; once ~80 have accumulated the 4 GB cgroup memory cap makes
+every further child spawn fail (npm pack under vitest dies with SIGABRT,
+vitest workers fail with EAGAIN spawn errors, and process-spawn-heavy scans
+time out). pkill -f nbosp-startup before a suite run when that recurs —
+those symptoms are environmental, not refactor regressions.

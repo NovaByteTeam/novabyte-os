@@ -11,23 +11,30 @@ globalThis.window ??= globalThis;
 // filesystem persistence paths (master key file + app-secrets.json) run
 // without touching the repo or the user profile.
 
-const APP_SECRETS_PATH = '../../../js/platform/security/app-secrets.js';
 
 let secretsDir;
 let AppSecrets;
 
-// vi.resetModules() does not bust the CJS require() cache in vitest.
-function requireFresh(path) {
-  const resolved = require.resolve(path);
-  if (require.cache && require.cache[resolved]) delete require.cache[resolved];
-  return require(path);
-}
+// app-secrets moved verbatim into the os.app-secrets NovaLib library (phase
+// I whole-file conversion); the flat path is now a composed ESM module and
+// the ESM cache cannot be busted the way require.cache could — so each
+// beforeEach freshly evaluates the library ENTRY as a CommonJS-style module
+// (require/module/exports provided, require anchored at the entry file),
+// the exact fresh-CJS treatment the flat's requireFresh provided.
+import { prepareEntryCjsFactory } from '../../helpers/novalib-entries.js';
+const freshAppSecrets = await prepareEntryCjsFactory('os.app-secrets');
+// AppOwnership reaches the entry through the classic global surface — the
+// browser path. (The flat's old CJS require('../core/app-ownership.js')
+// fallback cannot load the composed ESM flat under Node's CJS parser, so
+// the ownership() global branch is the reachable one in this realm.)
+const { AppOwnership } = await import('../../../js/platform/core/app-ownership.js');
+globalThis.AppOwnership = AppOwnership;
 
 describe('AppSecrets (js/platform/security/app-secrets.js)', () => {
   beforeEach(() => {
     secretsDir = nodeFs.mkdtempSync(nodePath.join(nodeOs.tmpdir(), 'nbosp-secrets-'));
     process.env.NOVA_SECRETS_DIR = secretsDir;
-    AppSecrets = requireFresh(APP_SECRETS_PATH);
+    AppSecrets = freshAppSecrets().exports;
   });
 
   afterEach(() => {
@@ -109,7 +116,7 @@ describe('AppSecrets (js/platform/security/app-secrets.js)', () => {
       AppSecrets.set('com.example.mail', 'pw', 'after-reboot');
       // A reboot is exactly "module state gone, disk state remains": the fresh
       // instance must recover the persisted master key, not mint a new one.
-      const fresh = requireFresh(APP_SECRETS_PATH);
+      const fresh = freshAppSecrets().exports;
       expect(fresh.get('com.example.mail', 'pw')).toBe('after-reboot');
     });
 

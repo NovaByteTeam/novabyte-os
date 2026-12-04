@@ -92,7 +92,7 @@ function makeDeps({ watchers, pkg = makePackage(), verify = async () => true } =
 // The watcher is a singleton script (dual window/module export) — require
 // once per file and read the export; vi.resetModules does not clear the
 // CJS require cache, so re-requiring returns the same live object.
-const watcher = require('../../../js/platform/core/nova-package-watcher.js');
+const watcher = require('../../../js/platform/core/nova-package-watcher.js').NovaPackageWatcher;
 
 describe('NovaPackageWatcher (js/platform/core/nova-package-watcher.js)', () => {
   beforeEach(() => {

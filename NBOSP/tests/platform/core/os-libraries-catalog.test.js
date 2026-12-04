@@ -12,7 +12,7 @@ Object.defineProperty(globalThis, 'crypto', {
 
 const PackagePacker = require('../../../js/platform/core/package-packer.js');
 const AppPackage = require('../../../js/platform/core/app-package.js');
-const LibraryPackage = require('../../../js/platform/core/library-package.js');
+const LibraryPackage = require('../../../js/platform/core/library-package.js').LibraryPackage;
 
 const systemPrivateJwk = JSON.parse(readFileSync(new URL('../../../keys/test-system-key.json', import.meta.url), 'utf8'));
 const systemPublicJwk = { kty: systemPrivateJwk.kty, crv: systemPrivateJwk.crv, x: systemPrivateJwk.x };

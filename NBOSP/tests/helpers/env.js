@@ -137,7 +137,11 @@ global.updateNotificationBadge = () => {};
 // ── load the real permission manager ──
 const AppPermissionManager = require(path.join(NBOSP, 'js/platform/security/app-permission-manager.js'));
 global.AppPermissionManager = AppPermissionManager;
-const AppSecrets = require(path.join(NBOSP, 'js/platform/security/app-secrets.js'));
+// app-secrets moved verbatim into the os.app-secrets NovaLib library (phase
+// I whole-file conversion); evaluate the ENTRY as a CommonJS-style module so
+// its internal require('fs'/'path'/'crypto') bootstrapping keeps this
+// environment in the fs-backed mode the flat's CJS require provided.
+const AppSecrets = await loadEntryAsCjs('os.app-secrets');
 global.AppSecrets = AppSecrets;
 
 // ── load the real NovaByte Registry engine (window.NovaRegistry) ──

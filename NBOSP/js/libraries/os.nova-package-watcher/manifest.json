@@ -1,0 +1,13 @@
+{
+  "id": "os.nova-package-watcher",
+  "name": "NovaByte Nova Package Watcher",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "nova-package-watcher.js",
+  "exports": [
+    "NovaPackageWatcher"
+  ],
+  "uses": []
+}

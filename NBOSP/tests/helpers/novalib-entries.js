@@ -90,6 +90,38 @@ export async function readStrippedEntrySource(id) {
   return stripExportStatement(source, rel);
 }
 
+/** Evaluate the stripped entry as a CommonJS-style module: the classic
+ *  script runs inside new Function('require','module','exports', ...) with a
+ *  require ANCHORED AT THE ENTRY FILE (relative requires inside the entry
+ *  resolve exactly like the flat script's own CJS location), and the entry's
+ *  `if (typeof module !== 'undefined' && module.exports)` guard populates
+ *  module.exports — so the return value is the object the flat's CJS
+ *  module.exports carried. Fresh evaluation on every call: the replacement
+ *  for tests that used to delete require.cache and re-require the flat
+ *  (the ESM cache cannot be busted that way). */
+/** Prepare a SYNC factory that freshly evaluates the stripped entry as a
+ *  CommonJS-style module (see loadEntryAsCjs). The factory returns the whole
+ *  module object (`{ exports }`) so callers pick either the module.exports
+ *  surface (flats that had it) or the window attach. */
+export async function prepareEntryCjsFactory(id) {
+  const { createRequire } = await import('node:module');
+  const rel = await entryPathFor(id);
+  const source = await readFile(new URL(rel, NBOSP_BASE), 'utf8');
+  const stripped = stripExportStatement(source, rel);
+  const req = createRequire(new URL(rel, NBOSP_BASE));
+  return () => {
+    const mod = { exports: {} };
+    new Function('require', 'module', 'exports', stripped)(req, mod, mod.exports);
+    return mod;
+  };
+}
+
+/** One-shot convenience: fresh CJS evaluation, returns module.exports. */
+export async function loadEntryAsCjs(id) {
+  const factory = await prepareEntryCjsFactory(id);
+  return factory().exports;
+}
+
 /** Evaluate each entry as a classic script inside the given window. */
 export async function evalEntries(w, ids) {
   for (const id of ids) {

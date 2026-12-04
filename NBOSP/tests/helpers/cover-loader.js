@@ -47,7 +47,13 @@ async function ensureBaseUtilsModules() {
 // ENTRY (stripped of its export statement) inside that window, the exact
 // treatment this loader's requireFresh gave the flat script.
 const REGISTRY_PREFS_LIB = 'os.registry-prefs';
-const I18N_CORE_PATH = fileURLToPath(new URL('../../js/core/core/i18n.js', import.meta.url));
+// i18n moved verbatim into the os.i18n NovaLib library (phase I whole-file
+// conversion). Its flat path is now a composed ESM module, and the ESM cache
+// cannot be busted like require.cache could — so each fresh JSDOM window gets
+// the classic engine by eval-ing the library ENTRY (stripped of its export
+// statement) inside that window, the exact treatment this loader's
+// requireFresh gave the flat script.
+const I18N_LIB = 'os.i18n';
 const EN_LOCALE_URL = new URL('../../js/apps/localisation/locales/en.json', import.meta.url);
 
 // Window properties where the Node global must keep its own (more capable or
@@ -170,7 +176,7 @@ export async function coverLoadWindowApp(appName, opts = {}) {
   // sources whose "engine absent" fallback branch must run (a fresh JSDOM
   // window has no _t, so their `typeof window._t === 'function'` guard
   // takes the identity-fallback path).
-  if (i18n) requireFresh(I18N_CORE_PATH);
+  if (i18n) await evalEntries(dom.window, [I18N_LIB]);
   mirrorI18nGlobals(dom.window);
   if (i18n && dom.window.NovaI18n) {
     dom.window.NovaI18n.registerResources({ en: await enCatalogue() });
@@ -218,7 +224,7 @@ export async function coverLoadServiceApp(appName, opts = {}) {
   // Prelude — evaluated per window like requireFresh did (see note above
   // REGISTRY_PREFS_LIB).
   await evalEntries(dom.window, [REGISTRY_PREFS_LIB]);
-  if (i18n) requireFresh(I18N_CORE_PATH);
+  if (i18n) await evalEntries(dom.window, [I18N_LIB]);
   mirrorI18nGlobals(dom.window);
   if (i18n && dom.window.NovaI18n) {
     dom.window.NovaI18n.registerResources({ en: await enCatalogue() });

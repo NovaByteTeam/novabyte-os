@@ -412,7 +412,7 @@ const AppPermissionManager = (() => {
   function ownership() {
     if (ownershipModule) return ownershipModule;
     if (typeof AppOwnership !== 'undefined') return (ownershipModule = AppOwnership);
-    try { ownershipModule = require('../core/app-ownership.js'); } catch (_) { return null; }
+    try { ownershipModule = require('../core/app-ownership.js').AppOwnership; } catch (_) { return null; }
     return ownershipModule;
   }
 

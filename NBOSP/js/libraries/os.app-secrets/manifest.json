@@ -1,0 +1,13 @@
+{
+  "id": "os.app-secrets",
+  "name": "NovaByte App Secrets",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "app-secrets.js",
+  "exports": [
+    "AppSecrets"
+  ],
+  "uses": []
+}

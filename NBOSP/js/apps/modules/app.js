@@ -135,6 +135,18 @@ registerApp({
       { id: 'os.registry-system-state', path: 'js/libraries/os.registry-system-state/registry-system-state.js' },
       { id: 'os.registry-boot-state', path: 'js/libraries/os.registry-boot-state/registry-boot-state.js' },
       { id: 'os.app-config', path: 'js/libraries/os.app-config/app-config.js' },
+      { id: 'os.frame-security', path: 'js/libraries/os.frame-security/frame-security.js' },
+      { id: 'os.user-scope', path: 'js/libraries/os.user-scope/user-scope.js' },
+      { id: 'os.app-ownership', path: 'js/libraries/os.app-ownership/app-ownership.js' },
+      { id: 'os.kernel', path: 'js/libraries/os.kernel/kernel.js' },
+      { id: 'os.i18n', path: 'js/libraries/os.i18n/i18n.js' },
+      { id: 'os.nxf', path: 'js/libraries/os.nxf/nxf.js' },
+      { id: 'os.package-signing', path: 'js/libraries/os.package-signing/package-signing.js' },
+      { id: 'os.library-package', path: 'js/libraries/os.library-package/library-package.js' },
+      { id: 'os.nova-app-package-store', path: 'js/libraries/os.nova-app-package-store/nova-app-package-store.js' },
+      { id: 'os.app-id-aliases', path: 'js/libraries/os.app-id-aliases/app-id-aliases.js' },
+      { id: 'os.app-secrets', path: 'js/libraries/os.app-secrets/app-secrets.js' },
+      { id: 'os.nova-package-watcher', path: 'js/libraries/os.nova-package-watcher/nova-package-watcher.js' },
     ];
     const LEGACY_DEBUG_OVERLAY_PATH = 'js/core/utils/debug-overlay.js';
     const DEBUG_OVERLAY_PATH = 'js/apps/debug-overlay/service.js';

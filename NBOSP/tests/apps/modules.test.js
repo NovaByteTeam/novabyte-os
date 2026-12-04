@@ -152,6 +152,18 @@ describe("'Modules' app (js/apps/modules)", () => {
       'js/libraries/os.registry-system-state/registry-system-state.js',
       'js/libraries/os.registry-boot-state/registry-boot-state.js',
       'js/libraries/os.app-config/app-config.js',
+      'js/libraries/os.frame-security/frame-security.js',
+      'js/libraries/os.user-scope/user-scope.js',
+      'js/libraries/os.app-ownership/app-ownership.js',
+      'js/libraries/os.kernel/kernel.js',
+      'js/libraries/os.i18n/i18n.js',
+      'js/libraries/os.nxf/nxf.js',
+      'js/libraries/os.package-signing/package-signing.js',
+      'js/libraries/os.library-package/library-package.js',
+      'js/libraries/os.nova-app-package-store/nova-app-package-store.js',
+      'js/libraries/os.app-id-aliases/app-id-aliases.js',
+      'js/libraries/os.app-secrets/app-secrets.js',
+      'js/libraries/os.nova-package-watcher/nova-package-watcher.js',
     ]);
     // Nothing fetched yet → every badge shows the "unknown" state.
     for (const badge of content.querySelectorAll('[data-mod-path] span[title]')) {
@@ -250,7 +262,7 @@ describe("'Modules' app (js/apps/modules)", () => {
 
     expect(reloadAllBtn.textContent).toBe('Reload All'); // restored after the run
     expect(reloadAllBtn.disabled).toBe(false);
-    expect(summary.textContent).toBe('Last run: 0 ok, 82 failed (82 total)');
+    expect(summary.textContent).toBe('Last run: 0 ok, 94 failed (94 total)');
     expect(summary.style.color).toBe('var(--text-danger)');
   });
 
@@ -294,7 +306,7 @@ describe("'Modules' app (js/apps/modules)", () => {
     const second = await loadModules();
     window.localStorage.setItem(LIST_KEY, 'not-json');
     const content = initModules(second);
-    expect(rowPaths(content).length).toBe(82); // DEFAULT_MODULES again
+    expect(rowPaths(content).length).toBe(94); // DEFAULT_MODULES again
   });
 
   it('imports a module list via SystemDialogs and merges by path', async () => {
@@ -315,9 +327,9 @@ describe("'Modules' app (js/apps/modules)", () => {
     expect(paths).toContain('js/apps/extra.js');
     const stored = JSON.parse(window.localStorage.getItem(LIST_KEY));
     expect(stored.find((m) => m.path === 'js/libraries/os.boot-state/boot-state.js').id).toBe('boot-renamed');
-    // 63 defaults (3 classic modules + 60 NovaLib entries) + 1 new entry
+    // 74 defaults (3 classic modules + 71 NovaLib entries) + 1 new entry
     // (boot conflict merged, not duplicated).
-    expect(stored.length).toBe(83);
+    expect(stored.length).toBe(95);
   });
 
   it('reports a malformed import inline without corrupting the list', async () => {
@@ -332,7 +344,7 @@ describe("'Modules' app (js/apps/modules)", () => {
 
     expect(content.textContent).toContain('Import failed: Expected a JSON array');
     // Original list untouched.
-    expect(rowPaths(content).length).toBe(82);
+    expect(rowPaths(content).length).toBe(94);
   });
 
   // ── Live code editor ──────────────────────────────────────────────────────
@@ -445,7 +457,7 @@ describe("'Modules' app (js/apps/modules)", () => {
     await settle(10);
 
     expect(content.querySelector('[data-module-editor]')).toBeNull();
-    expect(rowPaths(content).length).toBe(82);
+    expect(rowPaths(content).length).toBe(94);
   });
 
   it('live editor: a save that cannot write the file surfaces the failure inline', async () => {

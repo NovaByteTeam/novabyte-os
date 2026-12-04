@@ -3,7 +3,10 @@
 const { mkdir, readFile, readdir, writeFile } = require('node:fs/promises');
 const path = require('node:path');
 const { createHash, createPrivateKey } = require('node:crypto');
-const PackageSigning = require('./package-signing.js');
+// package-signing moved verbatim into the os.package-signing NovaLib library
+// (phase I whole-file conversion); the flat path is now a composed ESM module,
+// so require(esm) returns the module namespace — take the named binding.
+const { PackageSigning } = require('./package-signing.js');
 
 const EXCLUDED_FILES = new Set(['_package-meta.json']);
 
@@ -152,9 +155,9 @@ async function loadSigningKey(options = {}) {
 }
 
 function signPackage(pkg, signing) {
-  pkg.signing = PackageSigning.signEd25519(pkg, signing.key, signing.tier);
+  pkg.signing = PackageSigning.signEd25519(pkg, signing.key, signing.tier, require('node:crypto'));
   pkg.signature = pkg.signing.signature;
-  pkg.integrity = PackageSigning.computeSha512Integrity(pkg);
+  pkg.integrity = PackageSigning.computeSha512Integrity(pkg, require('node:crypto'));
   return pkg;
 }
 

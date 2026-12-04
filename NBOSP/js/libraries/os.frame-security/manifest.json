@@ -1,0 +1,13 @@
+{
+  "id": "os.frame-security",
+  "name": "NovaByte Frame Security",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "frame-security.js",
+  "exports": [
+    "FrameSecurity"
+  ],
+  "uses": []
+}

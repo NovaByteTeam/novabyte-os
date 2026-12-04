@@ -221,11 +221,11 @@
   <!-- Performance & Efficiency Optimization Modules -->
   <!-- Performance Configuration (must load first) -->
   <!-- NW.js Frame Security (must load early, before app sandbox) -->
-  <script src="/js/platform/security/frame-security.js" defer></script>
+  <script type="module" src="js/libraries/os.frame-security/frame-security.js"></script>
   <!-- Per-user scoping must load before every storage consumer (sandbox,
        registry, FS, AppDirs) so owner stamping is available from the first
        byte of boot. -->
-  <script src="/js/platform/core/user-scope.js" defer></script>
+  <script type="module" src="js/libraries/os.user-scope/user-scope.js"></script>
   <!-- Signs same-origin /api/ fetches with the per-launch system secret so
        OS-UI traffic (launcher, shell, Settings) is trusted by the server's
        rate limiter instead of competing for the untrusted per-IP budget.
@@ -233,7 +233,7 @@
   <script src="/js/platform/security/system-fetch.js" defer></script>
   <!-- App Registry and Permission Manager (must load before app sandbox) -->
 
-  <script src="/js/platform/core/app-ownership.js" defer></script>
+  <script type="module" src="js/libraries/os.app-ownership/app-ownership.js"></script>
   <!-- App Sandbox with Frame Security Validation — app-sandbox.js was split
        into eight focused NovaLib libraries (one per independent job) during
        the shared-JavaScript-to-NovaLib refactor. Module tags are deferred
@@ -295,12 +295,12 @@
   <script type="module" src="js/libraries/os.worker-search/worker-search.js"></script>
   <script type="module" src="js/libraries/os.worker-crypto/worker-crypto.js"></script>
   <script type="module" src="js/libraries/os.worker-factory/worker-factory.js"></script>
-  <script src="js/core/core/kernel.js" defer></script>
+  <script type="module" src="js/libraries/os.kernel/kernel.js"></script>
   <!-- NovaI18n core localisation engine: the com.nbosp.localisation system
        service registers language catalogues before boot() runs, and boot()
        activates the persisted language before any shell surface renders.
        Must load after kernel.js (reads OS lazily) and before boot.js. -->
-  <script src="js/core/core/i18n.js" defer></script>
+  <script type="module" src="js/libraries/os.i18n/i18n.js"></script>
   <!-- fs.js was split into focused NovaLib libraries (one per independent
        job) during the shared-JavaScript-to-NovaLib refactor. Module tags are
        deferred like the classic tag they replace and keep the same effective
@@ -321,9 +321,9 @@
   <script type="module" src="js/libraries/os.fs-migration/migration.js"></script>
   <script type="module" src="js/libraries/os.fs-import-export/import-export.js"></script>
 
-  <script src="js/platform/core/nxf.js" defer></script>
-  <script src="js/platform/core/package-signing.js" defer></script>
-  <script src="js/platform/core/library-package.js" defer></script>
+  <script type="module" src="js/libraries/os.nxf/nxf.js"></script>
+  <script type="module" src="js/libraries/os.package-signing/package-signing.js"></script>
+  <script type="module" src="js/libraries/os.library-package/library-package.js"></script>
   <!-- app-package.js was split into focused NovaLib libraries (one per
        independent job) during the shared-JavaScript-to-NovaLib refactor;
        the flat file remains only as a composed re-export module for its
@@ -347,10 +347,10 @@
   <script type="module" src="js/libraries/os.package-install/install.js"></script>
   <script src="js/platform/security/trust-store.js" defer></script>
   <script src="js/platform/security/unrestricted-gate.js" defer></script>
-  <script src="js/platform/core/nova-app-package-store.js" defer></script>
+  <script type="module" src="js/libraries/os.nova-app-package-store/nova-app-package-store.js"></script>
       <script src="js/platform/core/nova-app-launcher.js" defer></script>
 
-  <script src="/js/platform/core/app-id-aliases.js" defer></script>
+  <script type="module" src="js/libraries/os.app-id-aliases/app-id-aliases.js"></script>
   <!-- app-registry.js was split into focused NovaLib libraries (one per
        independent job) during the shared-JavaScript-to-NovaLib refactor;
        the flat file remains only as a composed re-export module for its
@@ -415,7 +415,7 @@
        legacy localStorage keys are adopted once per path. -->
   <script type="module" src="js/libraries/os.app-config/app-config.js"></script>
   <script src="/js/platform/security/app-permission-manager.js" defer></script>
-  <script src="/js/platform/security/app-secrets.js" defer></script>
+  <script type="module" src="js/libraries/os.app-secrets/app-secrets.js"></script>
   <script src="/js/platform/security/root-broker.js" defer></script>
   <script src="/js/platform/security/app-permissions-bootstrap.js" defer></script>
   <script src="/js/platform/security/app-scheduler.js" defer></script>
@@ -443,7 +443,7 @@
        (verify → close → reinstall → evict → background relaunch). Loaded
        after boot.js so it can register on Boot.hooks.after at eval time;
        all its package-pipeline dependencies are resolved at start() time. -->
-  <script src="js/platform/core/nova-package-watcher.js" defer></script>
+  <script type="module" src="js/libraries/os.nova-package-watcher/nova-package-watcher.js"></script>
   <!-- Shell popup coordinator: one-flyout-at-a-time registry shared by the
        tray flyouts (volume/wifi/calendar/power), the notification panel and
        the taskbar window preview. Deliberately NOT part of the

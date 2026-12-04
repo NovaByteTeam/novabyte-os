@@ -27,7 +27,7 @@ describe('AppPermissionManager.isGrantedForUnit', () => {
     resetTestStorage();
     vi.resetModules();
     currentManifest = unitManifest;
-    globalThis.NXF = require('../../../js/platform/core/nxf.js');
+    globalThis.NXF = require('../../../js/platform/core/nxf.js').NXF;
     globalThis.AppRegistry = {
       getApp: vi.fn((id) => (id === APP_ID ? { id, name: 'Notes', manifest: currentManifest } : { id, name: id })),
     };

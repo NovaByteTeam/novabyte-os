@@ -5,13 +5,13 @@ import { readFile } from 'node:fs/promises';
 import { describe, expect, it, vi } from 'vitest';
 import { JSDOM } from 'jsdom';
 import { evalBaseUtilsEntries } from '../helpers/base-utils-libraries.js';
+import { evalEntries } from '../helpers/novalib-entries.js';
 
 const read = rel => readFile(new URL(rel, import.meta.url), 'utf8');
 
 async function mountUsersApp(users, { events = [], save = vi.fn(async () => null), writeFile = vi.fn(), authFetch = null, sessionState = null, lockScreen = null } = {}) {
-  const [appSource, i18nSource, enCatalogue] = await Promise.all([
+  const [appSource, enCatalogue] = await Promise.all([
     read('../../js/apps/users/app.js'),
-    read('../../js/core/core/i18n.js'),
     read('../../js/apps/localisation/locales/en.json'),
   ]);
   const dom = new JSDOM('<!doctype html><body><div id="host"></div></body>', { runScripts: 'outside-only' });
@@ -19,7 +19,10 @@ async function mountUsersApp(users, { events = [], save = vi.fn(async () => null
 
   // Bring the NovaI18n engine online exactly like the app harness does, so
   // the app's _t() calls resolve the genuine shipped English catalogue.
-  window.eval(i18nSource);
+  // i18n moved verbatim into the os.i18n NovaLib library (phase I
+  // whole-file conversion); eval-ing the library ENTRY inside this window is
+  // the exact treatment the flat source eval received.
+  await evalEntries(window, ['os.i18n']);
   window.NovaI18n.registerResources({ en: JSON.parse(enCatalogue) });
 
   let config;

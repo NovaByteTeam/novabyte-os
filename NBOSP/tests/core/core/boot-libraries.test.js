@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const LibraryPackage = require('../../../js/platform/core/library-package.js');
+const LibraryPackage = require('../../../js/platform/core/library-package.js').LibraryPackage;
 
 const BOOT_LIBRARY_IDS = [
   'os.boot-state', 'os.shell-clock', 'os.system-recovery', 'os.autostart',

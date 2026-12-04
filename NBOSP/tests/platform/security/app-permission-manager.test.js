@@ -177,7 +177,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
     };
     AppRegistry.getApp.mockImplementation(() => appRecord);
     const APM = require('../../../js/platform/security/app-permission-manager.js');
-    const AppOwnership = require('../../../js/platform/core/app-ownership.js');
+    const AppOwnership = require('../../../js/platform/core/app-ownership.js').AppOwnership;
 
     await APM.grantPermission('net:external', appRecord.id);
     const legacyOwnerId = AppOwnership.ownerIdForRecord(appRecord);

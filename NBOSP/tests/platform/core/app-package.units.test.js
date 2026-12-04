@@ -24,7 +24,7 @@ describe('AppPackage.validateManifest with NXF units', () => {
   });
 
   describe.each([
-    ['the browser global', () => { globalThis.NXF = require('../../../js/platform/core/nxf.js'); }],
+    ['the browser global', () => { globalThis.NXF = require('../../../js/platform/core/nxf.js').NXF; }],
     ['the Node require fallback', () => { delete globalThis.NXF; }],
   ])('loaded through %s', (_label, setup) => {
     beforeEach(setup);

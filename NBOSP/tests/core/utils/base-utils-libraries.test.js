@@ -20,7 +20,7 @@ import { installHideOnErrorListener } from '../../../js/libraries/os.image-error
 import { generateId } from '../../../js/libraries/os.ids/ids.js';
 
 const require = createRequire(import.meta.url);
-const LibraryPackage = require('../../../js/platform/core/library-package.js');
+const LibraryPackage = require('../../../js/platform/core/library-package.js').LibraryPackage;
 
 const LIBRARY_IDS = [
   'os.text-safety', 'os.arithmetic', 'os.browser-detection', 'os.byte-format',

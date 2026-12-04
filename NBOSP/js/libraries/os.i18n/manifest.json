@@ -1,0 +1,14 @@
+{
+  "id": "os.i18n",
+  "name": "NovaByte I18n",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "i18n.js",
+  "exports": [
+    "NovaI18n",
+    "_t"
+  ],
+  "uses": []
+}

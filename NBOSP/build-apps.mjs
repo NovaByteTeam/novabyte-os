@@ -74,7 +74,10 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const PackagePacker = require('./js/platform/core/package-packer.js');
-const LibraryPackage = require('./js/platform/core/library-package.js');
+// library-package moved verbatim into the os.library-package NovaLib library
+// (phase I whole-file conversion); the flat path is now a composed ESM module,
+// so require(esm) returns the module namespace — take the named binding.
+const { LibraryPackage } = require('./js/platform/core/library-package.js');
 
 const scriptDir = path.dirname(
   fileURLToPath(import.meta.url)

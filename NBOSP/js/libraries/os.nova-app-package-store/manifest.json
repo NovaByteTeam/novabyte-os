@@ -1,0 +1,13 @@
+{
+  "id": "os.nova-app-package-store",
+  "name": "NovaByte Nova App Package Store",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "nova-app-package-store.js",
+  "exports": [
+    "NovaAppPackageStore"
+  ],
+  "uses": []
+}

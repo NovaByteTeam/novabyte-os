@@ -14,7 +14,7 @@ Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true
 import { FS as MemoryTreeFS } from '../../../js/libraries/os.fs-memory-tree/memory-tree.js';
 
 const require = createRequire(import.meta.url);
-const LibraryPackage = require('../../../js/platform/core/library-package.js');
+const LibraryPackage = require('../../../js/platform/core/library-package.js').LibraryPackage;
 
 const FS_LIBRARY_IDS = [
   'os.fs-memory-tree', 'os.fs-quota', 'os.fs-user-ownership',

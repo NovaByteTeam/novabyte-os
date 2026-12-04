@@ -9,7 +9,7 @@ import { CRYPTO_WORKER_CODE } from '../../../js/libraries/os.worker-crypto/worke
 import { createWorker } from '../../../js/libraries/os.worker-factory/worker-factory.js';
 
 const require = createRequire(import.meta.url);
-const LibraryPackage = require('../../../js/platform/core/library-package.js');
+const LibraryPackage = require('../../../js/platform/core/library-package.js').LibraryPackage;
 
 const LIBRARY_IDS = [
   'os.worker-filesystem', 'os.worker-search', 'os.worker-crypto', 'os.worker-factory',

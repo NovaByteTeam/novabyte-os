@@ -78,7 +78,8 @@ function _entryRequire(id) {
   function _getNxf() {
     if (_nxf) return _nxf;
     if (typeof NXF !== 'undefined') return (_nxf = NXF);
-    _nxf = _entryRequire('../../platform/core/nxf.js');
+        const resolvedNxf = _entryRequire('../../platform/core/nxf.js');
+    _nxf = resolvedNxf && resolvedNxf.NXF ? resolvedNxf.NXF : resolvedNxf;
     return _nxf;
   }
 
@@ -86,7 +87,9 @@ function _entryRequire(id) {
   function _getLibraryPackage() {
     if (_libraryPackage) return _libraryPackage;
     if (typeof LibraryPackage !== 'undefined') return (_libraryPackage = LibraryPackage);
-    _libraryPackage = _entryRequire('../../platform/core/library-package.js');
+        const resolvedLibraryPackage = _entryRequire('../../platform/core/library-package.js');
+    _libraryPackage = resolvedLibraryPackage && resolvedLibraryPackage.LibraryPackage
+      ? resolvedLibraryPackage.LibraryPackage : resolvedLibraryPackage;
     return _libraryPackage;
   }
 
@@ -123,7 +126,9 @@ function _entryRequire(id) {
   function _getPackageSigning() {
     if (_packageSigning) return _packageSigning;
     if (typeof PackageSigning !== 'undefined') return (_packageSigning = PackageSigning);
-    _packageSigning = _entryRequire('../../platform/core/package-signing.js');
+        const resolvedPackageSigning = _entryRequire('../../platform/core/package-signing.js');
+    _packageSigning = resolvedPackageSigning && resolvedPackageSigning.PackageSigning
+      ? resolvedPackageSigning.PackageSigning : resolvedPackageSigning;
     return _packageSigning;
   }
 

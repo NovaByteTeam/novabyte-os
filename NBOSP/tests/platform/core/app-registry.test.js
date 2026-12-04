@@ -99,7 +99,7 @@ describe('AppRegistry (js/platform/core/app-registry.js)', () => {
     expect(replacement.legacyDataOwnerId).toBe(ownerA);
     expect(replacement.partitionId).not.toBe(oldPartition);
     expect(mod.getOwnerBinding(appId).ownerId).toBe(replacement.ownerId);
-    const AppOwnership = require('../../../js/platform/core/app-ownership.js');
+    const AppOwnership = require('../../../js/platform/core/app-ownership.js').AppOwnership;
     expect(AppOwnership.dataSegmentForAppId(appId)).not.toBe(appId);
   });
 
