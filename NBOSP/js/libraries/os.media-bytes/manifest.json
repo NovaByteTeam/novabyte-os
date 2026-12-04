@@ -1,0 +1,13 @@
+{
+  "id": "os.media-bytes",
+  "name": "NovaByte Media Byte Utilities",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "media-bytes.js",
+  "exports": [
+    "normalizeMediaBytes"
+  ],
+  "uses": []
+}

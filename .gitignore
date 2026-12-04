@@ -28,6 +28,8 @@ server.log
 
 # prebuilt app packages — source lives in NBOSP/js/apps/<name>/, build with repackage.js
 /NBOSP/js/apps/*.novaapp
+# prebuilt library packages — source lives in NBOSP/js/libraries/<name>/, build with build-apps.mjs --libraries-only
+/NBOSP/js/libraries/*.novalib
 # Supabase CLI local state
 supabase/.temp/
 
