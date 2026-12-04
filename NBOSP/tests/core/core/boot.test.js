@@ -88,6 +88,40 @@ describe('Boot (js/core/core/boot.js)', () => {
     }
   });
 
+  it('removes the installer shortcut from each mounted account after installation', async () => {
+    if (!window.Boot) return;
+    const shortcut = {
+      id: 'installer-shortcut',
+      name: 'Install NovaByte.lnk',
+      content: JSON.stringify({ target: 'com.nbosp.install' }),
+    };
+    const originalMarker = window.__novaInstallCompleted;
+    const originalFs = window.FS;
+    const permanentDelete = vi.fn(async () => {});
+    window.__novaInstallCompleted = true;
+    window.FS = {
+      specialFolders: { desktop: 'desktop' },
+      listDir: vi.fn(() => [shortcut]),
+      permanentDelete,
+    };
+    vi.stubGlobal('process', { platform: 'linux' });
+    vi.stubGlobal('require', name => {
+      if (name !== 'fs') throw new Error(`Unexpected module: ${name}`);
+      return { readFileSync: () => 'quiet boot' };
+    });
+
+    try {
+      await expect(window.Boot.ensureLiveInstallerShortcut()).resolves.toBe(false);
+      expect(permanentDelete).toHaveBeenCalledWith('installer-shortcut');
+    } finally {
+      vi.unstubAllGlobals();
+      if (originalFs === undefined) delete window.FS;
+      else window.FS = originalFs;
+      if (originalMarker === undefined) delete window.__novaInstallCompleted;
+      else window.__novaInstallCompleted = originalMarker;
+    }
+  });
+
   it('caches DOM references and populates Boot._dom', () => {
     if (!window.Boot) {
       expect(true).toBe(true);

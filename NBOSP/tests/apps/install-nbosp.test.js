@@ -95,6 +95,21 @@ describe('NBOSP installer availability', () => {
     expect(installedRoot.registeredApps[0].id).toBe('com.nbosp.install');
   });
 
+  it('does not expose disk installation to non-owner accounts', async () => {
+    const loaded = await loadWindowApp('install-nbosp', {
+      stubs: {
+        extra: {
+          process: { platform: 'linux' },
+          SessionManager: { state: () => ({ role: 'standard' }) },
+          require: () => { throw new Error('installer must not inspect disks for non-owners'); },
+        },
+      },
+    });
+    const content = initApp(loaded.app, { window: loaded.window });
+
+    expect(content.textContent).toBe('Only the owner account can install NovaByte to disk.');
+  });
+
   it('uses a native disk dropdown and keeps confirmation controls responsive', async () => {
     const fs = {
       readdirSync: () => ['vda', 'sr0'],
@@ -105,6 +120,7 @@ describe('NBOSP installer availability', () => {
       stubs: {
         extra: {
           process: { platform: 'linux' },
+          SessionManager: { state: () => ({ role: 'owner' }) },
           require: name => {
             if (name === 'fs') return fs;
             throw new Error(`Unexpected module: ${name}`);

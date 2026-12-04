@@ -45,6 +45,9 @@ let config = {
         '/health',
         '/api/health',
         '/api/info',
+        // The OS console mirror is a bounded diagnostic sink, not a
+        // state-changing endpoint. It runs before a user session exists too.
+        '/api/os/log',
 
         // Browser proxy service
         '/api/security/strip-tracking',

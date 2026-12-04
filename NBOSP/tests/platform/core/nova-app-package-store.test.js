@@ -148,6 +148,27 @@ describe('NovaAppPackageStore (js/platform/core/nova-app-package-store.js)', () 
     await expect(window.NovaAppPackageStore.installApp({ id: 'x' })).rejects.toThrow('Package files are required');
   });
 
+  it('replaces a registered package whose stored payload is missing', async () => {
+    const original = await window.NovaAppPackageStore.installApp({
+      id: 'missing-payload',
+      version: '1.0.0',
+      files: { 'index.html': btoa('old') },
+    });
+    window.NovaAppPackageStore.saveRegistry([original]);
+    await opfsMock.deletePath(original.storagePath, true);
+
+    await expect(window.NovaAppPackageStore.installApp({
+      id: 'missing-payload',
+      version: '2.0.0',
+      files: { 'index.html': btoa('new') },
+    })).resolves.toMatchObject({ id: 'missing-payload', version: '2.0.0' });
+
+    const hydrated = await window.NovaAppPackageStore.hydrateApp(
+      window.NovaAppPackageStore.loadRegistry()[0]
+    );
+    expect(hydrated.files).toEqual({ 'index.html': btoa('new') });
+  });
+
   it('hydrateApp returns merged object for in-memory packages', async () => {
     const pkg = { id: 'hydrate-mem', name: 'HM', files: { 'a.txt': btoa('test') } };
     const result = await window.NovaAppPackageStore.hydrateApp(pkg);

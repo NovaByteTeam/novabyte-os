@@ -117,6 +117,35 @@ const Boot = {
     window.__NB_RUNTIME.ready = true;
   },
 
+  async ensureLiveInstallerShortcut() {
+    if (typeof process === 'undefined' || process.platform !== 'linux') return false;
+    const commandLine = require('fs').readFileSync('/proc/cmdline', 'utf8');
+    if (/(?:^|\s)root=/.test(commandLine)) return false;
+    const desktop = FS.specialFolders?.desktop;
+    if (!desktop) return false;
+    const shortcuts = FS.listDir(desktop).filter(file => {
+      if (!file.name.endsWith('.lnk')) return false;
+      try {
+        return JSON.parse(file.content?.toString?.() || file.content || '{}')?.target === 'com.nbosp.install';
+      } catch {
+        return false;
+      }
+    });
+    if (window.__novaInstallCompleted) {
+      for (const file of shortcuts) await FS.permanentDelete(file.id);
+      return false;
+    }
+    const alreadyPinned = shortcuts.length > 0;
+    if (!alreadyPinned) {
+      await FS.createFile(desktop, 'Install NovaByte.lnk', JSON.stringify({
+        target: 'com.nbosp.install',
+        type: 'app-shortcut',
+        icon: 'hard-drive'
+      }), 'application/x-app-shortcut');
+    }
+    return true;
+  },
+
   /**
    * @private
    * Set up the stuck-boot watchdog timer. //TODO: I might remove watchdog entirely or at least improve it; it doesn't work reliably, such as not even syntax error refreshes 2 times.
@@ -246,31 +275,9 @@ const Boot = {
     await window.OPFS?.init?.();
     await FS.init();
     await window.AppDirs?.bootstrap?.();
-    if (linuxNative) {
-      try {
-        const commandLine = require('fs').readFileSync('/proc/cmdline', 'utf8');
-        const isLiveBoot = !/(?:^|\s)root=/.test(commandLine);
-        if (isLiveBoot) {
-          const desktop = FS.specialFolders?.desktop;
-          const alreadyPinned = desktop && FS.listDir(desktop).some(file => {
-            if (!file.name.endsWith('.lnk')) return false;
-            try {
-              return JSON.parse(file.content?.toString?.() || file.content || '{}')?.target === 'com.nbosp.install';
-            } catch {
-              return false;
-            }
-          });
-          if (desktop && !alreadyPinned) {
-            await FS.createFile(desktop, 'Install NovaByte.lnk', JSON.stringify({
-              target: 'com.nbosp.install',
-              type: 'app-shortcut',
-              icon: 'hard-drive'
-            }), 'application/x-app-shortcut');
-          }
-        }
-      } catch (error) {
-        console.warn('[BOOT] Could not pin Install NovaByte to the live desktop:', error);
-      }
+    if (linuxNative && !window.NovaUserScope?.enabled?.()) {
+      try { await Boot.ensureLiveInstallerShortcut(); }
+      catch (error) { console.warn('[BOOT] Could not pin Install NovaByte to the live desktop:', error); }
     }
     if (linuxNative && OS.workers.fs) {
       OS.workers.fs.terminate?.();

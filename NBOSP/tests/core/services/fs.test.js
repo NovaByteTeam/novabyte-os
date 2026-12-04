@@ -134,6 +134,8 @@ describe('FS virtual backend (non-Linux contract)', () => {
     FS.rootId = null;
     FS.specialFolders = {};
     FS._searchTimeout = null;
+    FS._guestMounted = false;
+    FS._mountedOwnerUid = undefined;
     mockWorker.call.mockClear();
     stubOsGlobals();
   });
@@ -205,6 +207,38 @@ describe('FS virtual backend (non-Linux contract)', () => {
       expect(file.content).toBe('hello');
       expect(file.parentId).toBe('root');
       expect(FS.files.has(file.id)).toBe(true);
+    });
+
+    it('refuses to create the protected browser state file in the home root', async () => {
+      FS.rootId = 'root';
+      FS.files.set('root', { id: 'root', name: '/', parentId: null });
+      await expect(FS.createFile('root', '.browser-state.json', '{}'))
+        .rejects.toThrow(/system file is protected/);
+    });
+
+    it('refuses mutations to the protected browser state file', async () => {
+      FS.rootId = 'root';
+      const protectedFile = {
+        id: 'browser-state',
+        name: '.browser-state.json',
+        type: 'file',
+        parentId: 'root',
+        content: '{}',
+      };
+      FS.files.set('root', { id: 'root', name: '/', parentId: null });
+      FS.files.set(protectedFile.id, protectedFile);
+
+      await expect(FS.writeFile(protectedFile.id, '{"changed":true}'))
+        .rejects.toThrow(/system file is protected/);
+      await expect(FS.rename(protectedFile.id, 'state.json'))
+        .rejects.toThrow(/system file is protected/);
+      await expect(FS.move(protectedFile.id, 'root'))
+        .rejects.toThrow(/system file is protected/);
+      await expect(FS.deleteToTrash(protectedFile.id))
+        .rejects.toThrow(/system file is protected/);
+      await expect(FS.permanentDelete(protectedFile.id))
+        .rejects.toThrow(/system file is protected/);
+      expect(FS.files.get(protectedFile.id).content).toBe('{}');
     });
   });
 
@@ -498,6 +532,9 @@ describe('FS virtual backend (non-Linux contract)', () => {
         // Second guest mount: the previous guest's rows are gone.
         await FS.setUserRoot('guest', { guest: true });
         expect(FS.listDir(FS.specialFolders.documents).map((f) => f.name)).toEqual([]);
+        await FS.setUserRoot(null);
+        expect(fake.rows.size).toBeGreaterThan(0);
+        expect([...fake.rows.values()].some((row) => row.ownerUid?.startsWith('guest_'))).toBe(false);
         // The account tree + shared drop box survived the guest purges.
         mountedUid = 'uA';
         await FS.setUserRoot('uA', { username: 'ada' });
@@ -686,6 +723,50 @@ describe('FS linux-native backend (real disk contract)', () => {
     } finally {
       await FS.setUserRoot('', {});
       nodeFs.rmSync(nodePath.join(fakeHome, 'users'), { recursive: true, force: true });
+      if (previousScope === undefined) delete globalThis.NovaUserScope;
+      else globalThis.NovaUserScope = previousScope;
+    }
+  });
+
+  it('removes the temporary native guest home when the session is torn down', async () => {
+    const previousScope = globalThis.NovaUserScope;
+    globalThis.NovaUserScope = { enabled: () => true, uid: () => 'guest', activeUsername: () => '' };
+    try {
+      await FS.setUserRoot('guest', { guest: true });
+      const guestHome = FS.rootId;
+      const scratch = await FS.createFile(FS.specialFolders.documents, 'scratch.txt', 'temporary');
+      expect(nodeFs.existsSync(scratch.id)).toBe(true);
+
+      await FS.setUserRoot(null);
+
+      expect(FS.rootId).toBe(nodePath.resolve(fakeHome));
+      expect(nodeFs.existsSync(guestHome)).toBe(false);
+    } finally {
+      await FS.setUserRoot('', {});
+      if (previousScope === undefined) delete globalThis.NovaUserScope;
+      else globalThis.NovaUserScope = previousScope;
+    }
+  });
+
+  it('protects the account browser state file from native Files operations', async () => {
+    const previousScope = globalThis.NovaUserScope;
+    globalThis.NovaUserScope = { enabled: () => true, uid: () => 'u-owner', activeUsername: () => 'ada' };
+    const userRoot = nodePath.join(fakeHome, 'users', 'ada');
+    const browserState = nodePath.join(userRoot, '.browser-state.json');
+    try {
+      await FS.setUserRoot('u-owner', { username: 'ada' });
+      nodeFs.writeFileSync(browserState, '{}');
+      await expect(FS.writeFile(browserState, '{"broken":true}')).rejects.toThrow(/system file is protected/);
+      await expect(FS.rename(browserState, 'state.json')).rejects.toThrow(/system file is protected/);
+      await expect(FS.deleteToTrash(browserState)).rejects.toThrow(/system file is protected/);
+      await expect(FS.permanentDelete(browserState)).rejects.toThrow(/system file is protected/);
+      await expect(FS.createFile(userRoot, '.browser-state.json', '{}')).rejects.toThrow(/system file is protected/);
+      await expect(FS.copyNodeInto({ id: browserState, name: '.browser-state.json' }, userRoot, '.browser-state.json'))
+        .rejects.toThrow(/system file is protected/);
+      expect(nodeFs.readFileSync(browserState, 'utf8')).toBe('{}');
+    } finally {
+      await FS.setUserRoot('', {});
+      nodeFs.rmSync(userRoot, { recursive: true, force: true });
       if (previousScope === undefined) delete globalThis.NovaUserScope;
       else globalThis.NovaUserScope = previousScope;
     }

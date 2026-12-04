@@ -4,6 +4,8 @@ const FS = {
   specialFolders: {},
   _childrenByParent: new Map(), // O(1) Fast folder-tree index tracking
   _searchTimeout: null,         // Debounce state holder
+  _guestMounted: false,
+  _mountedOwnerUid: undefined,
 
   async assertStorageQuota(incomingBytes, existingBytes = 0, shared = false) {
     if (shared) return;
@@ -73,6 +75,9 @@ const FS = {
   async setUserRoot(uid, options = {}) {
     const scope = (typeof NovaUserScope !== 'undefined' && NovaUserScope) || null;
     if (!scope || !scope.enabled()) return false;
+    const guest = !!options.guest;
+    const wasGuestMounted = this._guestMounted;
+    this._mountedOwnerUid = undefined;
     // Drop the previous mount before changing the worker's owner. If the
     // worker call fails, keeping the old cache would expose the departed
     // account's tree to the newly active session.
@@ -81,16 +86,22 @@ const FS = {
     this.rootId = null;
     this.specialFolders = {};
     this.updateSearchIndex();
-    if (options && options.guest) {
-      // Guest trees are volatile and unique per session — never reused, and
-      // previous sessions' rows are dead weight (their owner id can never
-      // be re-mounted), so wipe them before minting the fresh one.
-      try {
-        await OS.workers.fs.call('purgeGuestOwners');
-      } catch (err) {
-        console.warn('[FS] Guest tree cleanup failed:', err);
+    if (this.backend !== 'linux-native') {
+      if (guest || wasGuestMounted) {
+        try {
+          await OS.workers.fs.call('purgeGuestOwners');
+        } catch (err) {
+          console.warn('[FS] Guest tree cleanup failed:', err);
+        }
       }
-      await OS.workers.fs.call('setOwner', 'guest_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
+      const ownerUid = guest
+        ? 'guest_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+        : uid == null || uid === '' ? null : String(uid);
+      await OS.workers.fs.call('setOwner', ownerUid);
+      this._mountedOwnerUid = ownerUid;
+    }
+    this._guestMounted = guest;
+    if (guest) {
       await this.init();
       this._hideSharedForGuest();
     } else if (uid === null || uid === undefined || uid === '') {
@@ -100,10 +111,8 @@ const FS = {
       // account's tree (and a guest desktop rode straight onto it) — the
       // "filesystem shared as one" leak. Nothing personal is mounted while
       // the picker is up; the next login re-roots onto the right account.
-      await OS.workers.fs.call('setOwner', null);
       await this.init();
     } else {
-      await OS.workers.fs.call('setOwner', String(uid));
       await this.init();
     }
     return true;
@@ -164,6 +173,16 @@ const FS = {
       id === this.specialFolders.trash ||
       id === this.specialFolders.shared ||
       id === this.specialFolders.data;
+  },
+
+  _isProtectedSystemFile(node) {
+    return !!node && node.name === '.browser-state.json' && node.parentId === this.rootId;
+  },
+
+  _assertNotProtectedSystemFile(node) {
+    if (this._isProtectedSystemFile(node)) {
+      throw new Error('This NovaByte system file is protected from filesystem changes.');
+    }
   },
 
   _subtreeNodes(root) {
@@ -228,16 +247,66 @@ const FS = {
       const files = await OS.workers.fs.call('getAllFiles');
       this.files.clear();
       this._childrenByParent.clear();
-      if (files && files.length > 0) {
+      const scope = (typeof NovaUserScope !== 'undefined' && NovaUserScope) || null;
+      const uid = this._mountedOwnerUid !== undefined
+        ? this._mountedOwnerUid
+        : scope?.enabled?.() ? String(scope.uid?.() || '') : null;
+      const hasCurrentRoot = files?.some(file =>
+        file?.parentId === null &&
+        file.type === 'folder' &&
+        (this._guestMounted
+          ? typeof file.ownerUid === 'string' && file.ownerUid.startsWith('guest_')
+          : uid
+            ? file.ownerUid === uid
+            : !file.ownerUid)
+      );
+      if (files?.length && hasCurrentRoot) {
         for (let i = 0; i < files.length; i++) {
           const f = files[i];
           this.files.set(f.id, f);
           this._indexFile(f);
         }
         this.findSpecialFolders();
+        const sharedRoot = files.find(file =>
+          file?.ownerUid === '__shared__' &&
+          file.name?.toLowerCase() === 'shared' &&
+          file.type === 'folder'
+        );
+        if (sharedRoot) {
+          if (sharedRoot.parentId !== this.rootId) {
+            this._unindexFile(sharedRoot.id);
+            sharedRoot.parentId = this.rootId;
+            this._indexFile(sharedRoot);
+            await OS.workers.fs.call('putFiles', [sharedRoot]);
+          }
+          this.specialFolders.shared = sharedRoot.id;
+        }
         this._ensureSharedFolder();
       } else {
+        const sharedFiles = (files || []).filter(file => file?.ownerUid === '__shared__');
         await this.createDefaultFS();
+        if (sharedFiles.length) {
+          const defaultShared = this.files.get(this.specialFolders.shared);
+          if (defaultShared) {
+            this._unindexFile(defaultShared.id);
+            this.files.delete(defaultShared.id);
+            await OS.workers.fs.call('deleteFile', defaultShared.id);
+          }
+          for (const file of sharedFiles) {
+            this.files.set(file.id, file);
+            this._indexFile(file);
+          }
+          const sharedRoot = sharedFiles.find(file =>
+            file.name?.toLowerCase() === 'shared' && file.type === 'folder'
+          );
+          if (sharedRoot) {
+            this._unindexFile(sharedRoot.id);
+            sharedRoot.parentId = this.rootId;
+            this._indexFile(sharedRoot);
+            this.specialFolders.shared = sharedRoot.id;
+            await OS.workers.fs.call('putFiles', [sharedRoot]);
+          }
+        }
       }
       this.updateSearchIndex();
     } catch (e) {
@@ -433,6 +502,9 @@ const FS = {
   },
 
   async createFile(parentId, name, content, mimeType) {
+    if (parentId === this.rootId && name === '.browser-state.json') {
+      throw new Error('This NovaByte system file is protected from filesystem changes.');
+    }
     const node = {
       id: generateId(), name, type: 'file', parentId,
       content: content || '', blobKey: null,
@@ -456,6 +528,9 @@ const FS = {
   },
 
   async createFolder(parentId, name) {
+    if (parentId === this.rootId && name === '.browser-state.json') {
+      throw new Error('This NovaByte system file is protected from filesystem changes.');
+    }
     const node = {
       id: generateId(), name, type: 'folder', parentId,
       content: null, blobKey: null, size: 0,
@@ -478,6 +553,7 @@ const FS = {
   async writeFile(id, content, mimeType) {
     const node = this.files.get(id);
     if (!node) return null;
+    this._assertNotProtectedSystemFile(node);
     this.assertSharedWriteAllowed(node);
     const size = new Blob([content]).size;
     await this.assertStorageQuota(size, node.size || 0, node.ownerUid === '__shared__');
@@ -502,6 +578,10 @@ const FS = {
       const error = new Error('Cannot rename a filesystem root');
       error.code = 'EBUSY';
       throw error;
+    }
+    this._assertNotProtectedSystemFile(node);
+    if (node.parentId === this.rootId && newName === '.browser-state.json') {
+      throw new Error('This NovaByte system file is protected from filesystem changes.');
     }
     this.assertSharedWriteAllowed(node);
     const oldName = node.name;
@@ -530,6 +610,10 @@ const FS = {
       const error = new Error('Cannot move a filesystem root');
       error.code = 'EBUSY';
       throw error;
+    }
+    this._assertNotProtectedSystemFile(node);
+    if (newParentId === this.rootId && node.name === '.browser-state.json') {
+      throw new Error('This NovaByte system file is protected from filesystem changes.');
     }
     const nodes = this._subtreeNodes(node);
     if (node.type === 'folder' && nodes.some(item => item.id === newParentId)) {
@@ -607,6 +691,7 @@ const FS = {
       error.code = 'EBUSY';
       throw error;
     }
+    this._assertNotProtectedSystemFile(node);
     this.assertSharedWriteAllowed(node);
     const nodes = this._subtreeNodes(node);
     const ownershipChanged = await this._prepareOwnershipTransfer(nodes, this.specialFolders.trash);
@@ -630,6 +715,7 @@ const FS = {
       error.code = 'EBUSY';
       throw error;
     }
+    this._assertNotProtectedSystemFile(node);
     this.assertSharedWriteAllowed(node);
     if (node.type === 'folder') {
       const parentMap = this._childrenByParent.get(id);
@@ -722,6 +808,7 @@ if (typeof process !== 'undefined' && process.platform === 'linux') {
   let allowedRoots = [home];
   let scopedUser = '';
   let guestRoots = false;
+  let guestHome = null;
 
   /* The on-disk segment for an account: the USERNAME (users/sam/),
    * matching what a person sees when they open /home/<linux-user>/users.
@@ -749,6 +836,7 @@ if (typeof process !== 'undefined' && process.platform === 'linux') {
     homePrefix = home.endsWith(nativePath.sep) ? home : home + nativePath.sep;
     scopedUser = scoped ? String(uid) : '';
     guestRoots = guest;
+    guestHome = guest ? home : null;
     if (scoped || guest) {
       // The account tree owns its Trash and its app data directly: both
       // are first-class children of ~/users/<name>/ (.apps is dot-hidden
@@ -787,6 +875,14 @@ if (typeof process !== 'undefined' && process.platform === 'linux') {
     });
     if (!realRoots.some(root => insideRoot(root, realPath))) {
       throw new Error(`Filesystem operation traverses a path outside the user home directory: ${resolved}`);
+    }
+    return resolved;
+  };
+  const protectedSystemPath = () => nativePath.join(home, '.browser-state.json');
+  const assertNotProtectedSystemPath = path => {
+    const resolved = nativePath.resolve(path);
+    if (resolved === protectedSystemPath()) {
+      throw new Error('This NovaByte system file is protected from filesystem changes.');
     }
     return resolved;
   };
@@ -1090,6 +1186,7 @@ if (typeof process !== 'undefined' && process.platform === 'linux') {
     async setUserRoot(uid, options = {}) {
       const scope = (typeof NovaUserScope !== 'undefined' && NovaUserScope) || null;
       if (!scope || !scope.enabled()) return false;
+      const previousGuestHome = guestHome;
       const guest = !!(options && options.guest);
       // Prefer the explicit username from the SessionManager; fall back to
       // the scope module (set at mount), then the uid (legacy layout).
@@ -1105,6 +1202,13 @@ if (typeof process !== 'undefined' && process.platform === 'linux') {
         applyRoots(machineHome, '', {});
       }
       await this.init();
+      if (previousGuestHome && previousGuestHome !== home) {
+        try {
+          nativeFs.rmSync(previousGuestHome, { recursive: true, force: true });
+        } catch (error) {
+          console.warn('[LinuxFS] Could not remove the departing guest home:', error);
+        }
+      }
       return true;
     },
 
@@ -1180,7 +1284,7 @@ if (typeof process !== 'undefined' && process.platform === 'linux') {
     },
 
     async createFile(parentId, name, content, mimeType) {
-      const path = safeChild(parentId, name);
+      const path = assertNotProtectedSystemPath(safeChild(parentId, name));
       const bytes = await fileContent(content);
       const size = typeof bytes === 'string' ? Buffer.byteLength(bytes) : bytes.length;
       await this.assertStorageQuota(size, 0, isSharedPath(path));
@@ -1192,14 +1296,14 @@ if (typeof process !== 'undefined' && process.platform === 'linux') {
       return node;
     },
     async createFolder(parentId, name) {
-      const path = safeChild(parentId, name);
+      const path = assertNotProtectedSystemPath(safeChild(parentId, name));
       const node = createFolderAt(path);
       this._noteSharedCreator(path);
       OS.events.emit('fs:created', node);
       return node;
     },
     async writeFile(id, content, mimeType) {
-      const path = assertHomePath(id);
+      const path = assertNotProtectedSystemPath(assertHomePath(id));
       this.assertSharedWriteAllowed(path);
       const previous = nodeForPath(path);
       if (previous.type !== 'file') throw new Error(`Not a regular file: ${path}`);
@@ -1213,14 +1317,14 @@ if (typeof process !== 'undefined' && process.platform === 'linux') {
       return node;
     },
     async rename(id, newName) {
-      const source = assertHomePath(id);
+      const source = assertNotProtectedSystemPath(assertHomePath(id));
       this.assertSharedWriteAllowed(source);
       if (source === trashPath || source === appDataRoot || allowedRoots.includes(source)) {
         const error = new Error('Cannot rename a filesystem root');
         error.code = 'EBUSY';
         throw error;
       }
-      const destination = safeChild(nativePath.dirname(source), newName);
+      const destination = assertNotProtectedSystemPath(safeChild(nativePath.dirname(source), newName));
       if (nativeFs.existsSync(destination)) {
         const error = new Error(`A file or folder named "${newName}" already exists in this location.`);
         error.code = 'EEXIST';
@@ -1235,14 +1339,14 @@ if (typeof process !== 'undefined' && process.platform === 'linux') {
       return node;
     },
     async move(id, newParentId, nameOverride) {
-      const source = assertHomePath(id);
+      const source = assertNotProtectedSystemPath(assertHomePath(id));
       this.assertSharedWriteAllowed(source);
       if (source === trashPath || source === appDataRoot || allowedRoots.includes(source)) {
         const error = new Error('Cannot move a filesystem root');
         error.code = 'EBUSY';
         throw error;
       }
-      const destination = safeChild(newParentId, nameOverride || nativePath.basename(source));
+      const destination = assertNotProtectedSystemPath(safeChild(newParentId, nameOverride || nativePath.basename(source)));
       if (destination === source) {
         // Cut-pasted into the folder it already sits in, with the same name:
         // a no-op paste, not a collision with itself.
@@ -1272,7 +1376,7 @@ if (typeof process !== 'undefined' && process.platform === 'linux') {
     },
     async copyNodeInto(node, destParentId, name) {
       const source = assertHomePath(node.id);
-      const destination = safeChild(destParentId, name ?? node.name);
+      const destination = assertNotProtectedSystemPath(safeChild(destParentId, name ?? node.name));
       await this.assertStorageQuota(directorySizeBytes(source), 0, isSharedPath(destination));
       nativeFs.cpSync(source, destination, { recursive: true, errorOnExist: true });
       this._noteSharedCreator(destination);
@@ -1293,7 +1397,7 @@ if (typeof process !== 'undefined' && process.platform === 'linux') {
       return this.copyNodeInto(source, destParentId, name);
     },
     async deleteToTrash(id) {
-      const source = assertHomePath(id);
+      const source = assertNotProtectedSystemPath(assertHomePath(id));
       this.assertSharedWriteAllowed(source);
       if (source === trashPath || source === appDataRoot || allowedRoots.includes(source)) {
         const error = new Error('Cannot move a filesystem root to Trash');
@@ -1312,7 +1416,7 @@ if (typeof process !== 'undefined' && process.platform === 'linux') {
       return node;
     },
     async permanentDelete(id) {
-      const path = assertHomePath(id);
+      const path = assertNotProtectedSystemPath(assertHomePath(id));
       this.assertSharedWriteAllowed(path);
       if (path === home) throw new Error('Refusing to delete the user home directory');
       if (path === trashPath || path === appDataRoot || allowedRoots.includes(path)) {

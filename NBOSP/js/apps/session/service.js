@@ -236,6 +236,10 @@
       console.error('[SessionManager] VFS re-root failed:', err);
       throw err;
     }
+    if (!isGuest && typeof Boot !== 'undefined' && Boot?.ensureLiveInstallerShortcut) {
+      try { await Boot.ensureLiveInstallerShortcut(); }
+      catch (err) { console.warn('[SessionManager] Could not pin Install NovaByte to the account desktop:', err); }
+    }
 
     // 4. Re-apply the account's shell appearance.
     try {
@@ -487,6 +491,7 @@
    */
   async function logout() {
     if (state.status === 'loggedout') return { ok: true };
+    const hadServerSession = Boolean(state.token);
     const uid = state.uid;
     const uname = state.uname;
     await teardownDesktop();
@@ -511,7 +516,12 @@
       console.warn('[SessionManager] VFS re-root to machine tree failed:', err);
     }
     suspendedSessions.clear();
-    await authFetch('/api/auth/logout', { method: 'POST' });
+    if (hadServerSession) {
+      const result = await authFetch('/api/auth/logout', { method: 'POST' });
+      if (!result.ok && !['AUTH_REQUIRED', 'NO_SESSION'].includes(result.json?.code)) {
+        console.error('[SessionManager] Server logout failed:', result.error || result.json?.message || result.status);
+      }
+    }
     state.status = 'loggedout';
     state.uid = state.uname = state.displayName = state.role = null;
     state.token = state.csrfToken = null;

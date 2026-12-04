@@ -513,11 +513,14 @@ describe('security/middleware.js — csrfProtection', () => {
     a.use(express.json());
     a.use(mw.csrfProtection);
     a.post('/health', (req, res) => res.json({ ok: true }));
+    a.post('/api/os/log', (req, res) => res.json({ ok: true }));
     a.post('/api/email/send', (req, res) => res.json({ ok: true }));
     a.post('/api/emailX', (req, res) => res.json({ ok: true }));
 
     const health = await request(a).post('/health').send({});
     expect(health.status).toBe(200);
+    const osLog = await request(a).post('/api/os/log').send({ lines: [] });
+    expect(osLog.status).toBe(200);
     const email = await request(a).post('/api/email/send').send({});
     expect(email.status).toBe(200);
     // Prefix matching requires the slash: /api/emailX is NOT exempt.
@@ -539,6 +542,7 @@ describe('security/middleware.js — csrfProtection', () => {
     expect(mw.csrfExempt).toContain('/health');
     expect(mw.csrfExempt).toContain('/api/security/strip-tracking');
     expect(mw.csrfExempt).toContain('/api/push/subscribe');
+    expect(mw.csrfExempt).toContain('/api/os/log');
 
     const a = express();
     a.use(express.json());

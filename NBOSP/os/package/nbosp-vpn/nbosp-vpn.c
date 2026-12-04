@@ -477,6 +477,93 @@ static int run_ip(char *const argv[])
 	return run_command("ip", argv);
 }
 
+static int vpn_route_table_has_entries(void)
+{
+	int pipe_fds[2], status;
+	char buffer[4096];
+	bool has_entries = false;
+	pid_t child;
+	ssize_t count;
+
+	if (pipe(pipe_fds) == -1) {
+		report("Cannot inspect VPN routes: %s", strerror(errno));
+		return -1;
+	}
+	child = fork();
+	if (child == -1) {
+		report("Cannot inspect VPN routes: %s", strerror(errno));
+		close(pipe_fds[0]);
+		close(pipe_fds[1]);
+		return -1;
+	}
+	if (child == 0) {
+		close(pipe_fds[0]);
+		if (dup2(pipe_fds[1], STDOUT_FILENO) == -1)
+			_exit(126);
+		close(pipe_fds[1]);
+		if (setuid(0) == -1)
+			_exit(126);
+		clearenv();
+		setenv("PATH", "/usr/sbin:/usr/bin:/sbin:/bin", 1);
+		execlp("ip", "ip", "-4", "route", "show", "table",
+		       VPN_ROUTE_TABLE, (char *)NULL);
+		_exit(127);
+	}
+	close(pipe_fds[1]);
+	while ((count = read(pipe_fds[0], buffer, sizeof(buffer))) != 0) {
+		ssize_t i;
+		if (count < 0) {
+			if (errno == EINTR)
+				continue;
+			report("Cannot read VPN routes: %s", strerror(errno));
+			close(pipe_fds[0]);
+			while (waitpid(child, &status, 0) == -1 && errno == EINTR)
+				;
+			return -1;
+		}
+		for (i = 0; i < count; i++) {
+			if (!isspace((unsigned char)buffer[i])) {
+				has_entries = true;
+				break;
+			}
+		}
+	}
+	close(pipe_fds[0]);
+	while (waitpid(child, &status, 0) == -1) {
+		if (errno != EINTR) {
+			report("Cannot wait for VPN route query: %s", strerror(errno));
+			return -1;
+		}
+	}
+	if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+		report("Cannot verify VPN routes");
+		return -1;
+	}
+	return has_entries ? 1 : 0;
+}
+
+static int flush_vpn_routes(void)
+{
+	char *argv[] = { "ip", "-4", "route", "flush", "table",
+			 VPN_ROUTE_TABLE, NULL };
+	int attempt;
+
+	for (attempt = 0; attempt < 3; attempt++) {
+		int remaining;
+
+		run_ip(argv);
+		remaining = vpn_route_table_has_entries();
+		if (remaining == 0)
+			return 0;
+		if (remaining < 0)
+			return -1;
+		usleep(100000);
+	}
+	report("VPN routing table %s still contains routes after cleanup",
+	       VPN_ROUTE_TABLE);
+	return -1;
+}
+
 static bool rule_uses_vpn_table(const char *line)
 {
 	static const char needle[] = "lookup " VPN_ROUTE_TABLE;
@@ -633,7 +720,6 @@ static int bring_down(void)
 	bool cleanup_failed = false;
 	char source[INET_ADDRSTRLEN + 4];
 	char *rule_argv[11];
-	char *route_argv[] = { "ip", "-4", "route", "flush", "table", VPN_ROUTE_TABLE, NULL };
 	char *down_argv[] = { "wg-quick", "down", RUNTIME_CONFIG, NULL };
 
 	if (!has_active && lstat(ACTIVE_PATH, &active_stat) == 0) {
@@ -663,7 +749,7 @@ static int bring_down(void)
 		    (rule_exists == 1 && run_ip(rule_argv) == -1))
 			cleanup_failed = true;
 	}
-	if (run_ip(route_argv) == -1)
+	if (flush_vpn_routes() == -1)
 		cleanup_failed = true;
 	if (stat("/sys/class/net/wg0", &interface_stat) == 0) {
 		if (run_command("/usr/bin/wg-quick", down_argv) == -1)
@@ -808,8 +894,7 @@ failed:
 				rule_cleanup_failed = true;
 			}
 		}
-		if (run_ip((char *const[]){"ip", "-4", "route", "flush",
-					    "table", VPN_ROUTE_TABLE, NULL}) == -1)
+		if (flush_vpn_routes() == -1)
 			cleanup_failed = true;
 		if (stat("/sys/class/net/wg0", &interface_stat) == 0) {
 			if (run_command("/usr/bin/wg-quick",

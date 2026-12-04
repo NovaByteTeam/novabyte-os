@@ -1494,6 +1494,7 @@
         "notAFolder": "That path is not a folder.",
         "typePackage": "NovaByte Package",
         "typeExecutable": "Executable",
+        "typeData": "Data",
         "typeFile": "File",
         "unavailable": "Unavailable",
         "openFolder": "Open folder",
@@ -1748,7 +1749,8 @@
     },
     "install": {
       "guard": {
-        "linuxOnly": "Disk installation is available only in the NBOSP Linux image."
+        "linuxOnly": "Disk installation is available only in the NBOSP Linux image.",
+        "ownerOnly": "Only the owner account can install NovaByte to disk."
       },
       "header": {
         "title": "Install NovaByte OS",

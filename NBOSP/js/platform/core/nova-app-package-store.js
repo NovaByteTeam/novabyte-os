@@ -370,9 +370,14 @@
       previousStoragePath = resolveStoragePath(previous);
       previousPackage = await hydrateApp(previous, { migrateLegacy: false });
       if (!previousPackage?.files || typeof previousPackage.files !== 'object') {
-        throw new Error(`Cannot safely replace ${appData.id}: the previous package contents are unavailable`);
+        // A missing/corrupt previous payload must not permanently block a
+        // verified reinstall. resolveStoragePath above still enforces the
+        // current account boundary; only the unavailable payload is treated
+        // as a fresh install, without promising rollback to missing bytes.
+        previousPackage = null;
+      } else {
+        previousFiles = preparePackageFiles(previousPackage);
       }
-      previousFiles = preparePackageFiles(previousPackage);
     }
 
     try {

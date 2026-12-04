@@ -1635,26 +1635,10 @@ registerApp({
         'aria-live': 'polite',
         style: 'font-size:13px;color:var(--text-muted);margin-bottom:12px;'
       });
-      const statusGroup = createEl('section', { className: 'nook-group' });
-      statusGroup.appendChild(createEl('div', {
-        className: 'nook-group-title',
-        textContent: _t('settings.vpn.statusTitle')
-      }));
-      const toggle = createEl('button', {
-        className: 'btn btn-sm',
-        textContent: _t('settings.vpn.loading'),
-        disabled: true
-      });
       const refreshButton = createEl('button', {
         className: 'btn btn-sm',
         textContent: _t('settings.vpn.refresh')
       });
-      const statusControls = createEl('div', {
-        className: 'nook-row',
-        style: 'gap:8px;flex-wrap:wrap;'
-      });
-      statusControls.append(toggle, refreshButton);
-      statusGroup.appendChild(statusControls);
 
       const deviceGroup = createEl('section', { className: 'nook-group' });
       deviceGroup.appendChild(createEl('div', {
@@ -1679,9 +1663,9 @@ registerApp({
         textContent: _t('settings.vpn.connect'),
         disabled: true
       });
-      actionRow.appendChild(deviceToggle);
-      deviceGroup.append(providerSelect, actionRow);
-      mainContent.append(statusText, statusGroup, deviceGroup);
+      actionRow.append(deviceToggle, refreshButton);
+      deviceGroup.append(statusText, providerSelect, actionRow);
+      mainContent.appendChild(deviceGroup);
 
       const service = window.NovaVPNService;
       if (!service) {
@@ -1692,7 +1676,6 @@ registerApp({
       let currentStatus = { active: false, providerId: null };
       let providers = [];
       const refresh = async () => {
-        toggle.disabled = true;
         deviceToggle.disabled = true;
         refreshButton.disabled = true;
         statusText.textContent = _t('settings.vpn.loading');
@@ -1717,11 +1700,7 @@ registerApp({
           statusText.textContent = currentStatus.active
             ? _t('settings.vpn.activeFor', { name: providers.find((provider) => provider.id === currentStatus.providerId)?.name || currentStatus.providerId })
             : _t('settings.vpn.inactive');
-          toggle.textContent = currentStatus.active ? _t('settings.vpn.disconnect') : _t('settings.vpn.connect');
-          toggle.disabled = !currentStatus.active;
-          deviceToggle.textContent = currentStatus.active && currentStatus.providerId === providerSelect.value
-            ? _t('settings.vpn.disconnect')
-            : _t('settings.vpn.connect');
+          deviceToggle.textContent = currentStatus.active ? _t('settings.vpn.disconnect') : _t('settings.vpn.connect');
           deviceToggle.disabled = !currentStatus.active && !providers.length;
           if (!providers.length) {
             providerSelect.appendChild(createEl('option', {
@@ -1735,7 +1714,6 @@ registerApp({
         } catch (error) {
           if (!isAlive()) return;
           statusText.textContent = _t('settings.vpn.error', { error: error?.message || String(error) });
-          toggle.disabled = true;
           deviceToggle.disabled = true;
         } finally {
           refreshButton.disabled = false;
@@ -1743,21 +1721,11 @@ registerApp({
       };
 
       refreshButton.addEventListener('click', () => { void refresh(); }, { signal: lifecycle.signal });
-      toggle.addEventListener('click', async () => {
-        toggle.disabled = true;
-        try {
-          await service.deactivate();
-          await refresh();
-        } catch (error) {
-          statusText.textContent = _t('settings.vpn.error', { error: error?.message || String(error) });
-          toggle.disabled = false;
-        }
-      }, { signal: lifecycle.signal });
       deviceToggle.addEventListener('click', async () => {
         const selectedId = providerSelect.value;
         deviceToggle.disabled = true;
         try {
-          if (currentStatus.active && currentStatus.providerId === selectedId) {
+          if (currentStatus.active) {
             await service.deactivate();
           } else {
             await service.activate(selectedId);
@@ -1767,11 +1735,6 @@ registerApp({
           statusText.textContent = _t('settings.vpn.error', { error: error?.message || String(error) });
           deviceToggle.disabled = false;
         }
-      }, { signal: lifecycle.signal });
-      providerSelect.addEventListener('change', () => {
-        deviceToggle.textContent = currentStatus.active && currentStatus.providerId === providerSelect.value
-          ? _t('settings.vpn.disconnect')
-          : _t('settings.vpn.connect');
       }, { signal: lifecycle.signal });
 
       void refresh();

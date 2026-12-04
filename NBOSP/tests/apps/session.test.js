@@ -77,7 +77,7 @@ async function loadSessionManager({ routes = {}, mountEnabled = true, settingsVa
         OS: osStub,
         ...(extraWindow || {}),
         FS: {
-          setUserRoot: async (uid, opts) => { mounts.userRoots.push(uid); mounts.userRootArgs.push({ uid, opts }); },
+          setUserRoot: async (uid, opts) => { mounts.userRoots.push(uid); mounts.userRootArgs.push({ uid, opts }); return true; },
         },
         Boot: {
           applyOSVars: () => () => undefined,
@@ -365,6 +365,16 @@ describe('SessionManager (js/apps/session service)', () => {
     // logged-out user's files (and a guest desktop rode straight onto them).
     expect(mounts.userRoots).toEqual(['u1', null]);
     expect(calls.some(c => c.url === '/api/auth/logout' && c.method === 'POST')).toBe(true);
+  });
+
+  it('guest logout cleans up locally without calling the server logout endpoint', async () => {
+    const { manager, calls } = await loadSessionManager({ routes: {} });
+    await manager.guestLogin();
+    const result = await manager.logout();
+
+    expect(result.ok).toBe(true);
+    expect(manager.state()).toMatchObject({ status: 'loggedout', uid: null });
+    expect(calls.some(c => c.url === '/api/auth/logout')).toBe(false);
   });
 
   it('bootGate: zero accounts → first-boot; accounts → picker', async () => {

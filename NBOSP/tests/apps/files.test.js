@@ -120,7 +120,7 @@ describe('Files app (js/apps/files)', () => {
     expect(content.querySelector('.vault-app-root')).toBeNull();
   });
 
-  it('opens the Linux filesystem at the mounted user home', async () => {
+  it('confines Linux Files to the mounted user home', async () => {
     const userHome = '/home/nbosp/users/sam';
     const fsPromises = {
       readdir: vi.fn(async () => []),
@@ -132,6 +132,7 @@ describe('Files app (js/apps/files)', () => {
         extra: {
           process: { platform: 'linux' },
           FS: { rootId: userHome },
+          Notify: { show: vi.fn() },
           SystemDialogs: {
             getMountedVolumes: () => [{ label: 'Data Drive', path: '/mnt/data', icon: 'hard-drive' }],
           },
@@ -152,17 +153,40 @@ describe('Files app (js/apps/files)', () => {
 
     const pathInput = content.querySelector('[aria-label="Linux filesystem path"]');
     expect(pathInput.value).toBe(userHome);
-    const mounted = content.querySelector('.system-file-dialog-side-item[aria-label="Data Drive"]');
-    expect(mounted).toBeTruthy();
-    expect(mounted.querySelector('.system-file-dialog-side-icon').innerHTML).not.toBe('');
-    mounted.click();
+    expect(content.querySelector('.system-file-dialog-side-item[aria-label="Data Drive"]')).toBeNull();
+    await content._linuxFilesApp.navigate('/home/other/Documents');
     await settle();
-    expect(state._linuxPath).toBe('/mnt/data');
+    expect(state._linuxPath).toBe(userHome);
+    expect(fsPromises.stat).not.toHaveBeenCalledWith('/home/other/Documents');
+    expect(fsPromises.readdir).not.toHaveBeenCalledWith('/home/other/Documents', expect.anything());
     content.querySelector('[aria-label="Open home folder"]').click();
     await settle();
     expect(state._linuxPath).toBe(userHome);
     expect(fsPromises.stat).toHaveBeenCalledWith(userHome);
     state.cleanups.forEach(cleanup => cleanup());
+  });
+
+  it('labels unrecognized non-executable Linux files as data', async () => {
+    const root = '/home/nbosp/users/sam';
+    const entries = [
+      { name: 'opaque.bin', isDirectory: () => false, isFile: () => true, isSymbolicLink: () => false },
+    ];
+    const fsPromises = {
+      readdir: vi.fn(async () => entries),
+      lstat: vi.fn(async () => ({
+        size: 12,
+        mode: 0,
+        mtime: new Date(0),
+        isDirectory: () => false,
+      })),
+    };
+    const { content } = await loadFiles({
+      fs: { rootId: root, specialFolders: {} },
+      linuxModules: { fs: { promises: fsPromises, constants: {} } },
+    });
+    await settle();
+
+    expect(content.querySelector('[data-path$="opaque.bin"] span:nth-child(2)').textContent).toBe('Data');
   });
 
   it('deletes the full Linux multi-selection, including non-empty directories', async () => {

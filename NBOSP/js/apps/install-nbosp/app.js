@@ -69,6 +69,7 @@
   }
 
   async function removeInstallerFromSession() {
+    window.__novaInstallCompleted = true;
     let cleanupError = null;
     try {
       await removeInstallerDesktopShortcut();
@@ -114,6 +115,10 @@
       content.replaceChildren();
       if (typeof process === 'undefined' || process.platform !== 'linux') {
         content.textContent = _t('apps.install.guard.linuxOnly');
+        return;
+      }
+      if (window.SessionManager?.state?.().role !== 'owner') {
+        content.textContent = _t('apps.install.guard.ownerOnly');
         return;
       }
       Object.assign(content.style, {
@@ -313,6 +318,10 @@
       };
       const startInstallation = status => {
         if (running) return;
+        if (window.SessionManager?.state?.().role !== 'owner') {
+          status.textContent = _t('apps.install.guard.ownerOnly');
+          return;
+        }
         running = true;
         backButton.hidden = true;
         installOutput = '';

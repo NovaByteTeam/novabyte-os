@@ -197,6 +197,9 @@ describe("'Settings' app (js/apps/settings)", () => {
     sidebarBtn(content, 'VPN').click();
     await settle();
 
+    expect(content.querySelectorAll('.nook-group')).toHaveLength(1);
+    expect([...content.querySelectorAll('.nook-group button')]
+      .filter(button => button.textContent === 'Connect')).toHaveLength(1);
     expect(content.querySelector('.nook-content').textContent).toContain('VPN is disconnected.');
     const providerSelect = content.querySelector('select[aria-label="VPN provider app"]');
     expect(providerSelect.options).toHaveLength(1);

@@ -1635,8 +1635,39 @@
       return isPathWithin(this.path, FS?.specialFolders?.shared, target);
     }
 
+    assertBrowsablePath(target) {
+      const resolved = this.path.resolve(target);
+      const inUserHome = this.isUserPath(resolved);
+      const inShared = this.isSharedPath(resolved);
+      if (!inUserHome && !inShared) {
+        throw new Error('Files can only browse this account’s home folder.');
+      }
+
+      const root = inUserHome ? this.homePath : FS.specialFolders.shared;
+      if (typeof this.fsSync.existsSync === 'function' &&
+          typeof this.fsSync.realpathSync === 'function' &&
+          this.fsSync.existsSync(root)) {
+        let existing = resolved;
+        while (!this.fsSync.existsSync(existing)) {
+          const parent = this.path.dirname(existing);
+          if (parent === existing) break;
+          existing = parent;
+        }
+        const realRoot = this.fsSync.realpathSync(root);
+        const realExisting = this.fsSync.realpathSync(existing);
+        if (!isPathWithin(this.path, realRoot, realExisting)) {
+          throw new Error('Files cannot follow paths outside this account’s home folder.');
+        }
+      }
+      return resolved;
+    }
+
     isManagedPath(target) {
       return this.isUserPath(target) || this.isSharedPath(target);
+    }
+
+    isProtectedSystemPath(target) {
+      return this.path.resolve(target) === this.path.join(this.path.resolve(this.homePath), '.browser-state.json');
     }
 
     async assertQuotaForPath(target, incomingBytes = 0, existingBytes = 0) {
@@ -1646,6 +1677,7 @@
     }
 
     async pathSizeBytes(target) {
+      this.assertBrowsablePath(target);
       const stack = [target];
       let total = 0;
       while (stack.length) {
@@ -1816,8 +1848,8 @@
     }
 
     async navigate(target) {
-      const nextPath = this.path.resolve(this.currentPath, target || '.');
       try {
+        const nextPath = this.assertBrowsablePath(this.path.resolve(this.currentPath, target || '.'));
         const stat = await this.fs.stat(nextPath);
         if (!stat.isDirectory()) throw new Error(_t('apps.files.linux.notAFolder'));
         this.currentPath = nextPath;
@@ -1846,13 +1878,16 @@
         style: 'padding:12px;color:var(--text-muted);'
       }));
       try {
+        this.assertBrowsablePath(this.currentPath);
         const entries = await this.fs.readdir(this.currentPath, { withFileTypes: true });
         if (version !== this.renderVersion) return;
         const query = this.searchInput.value.trim().toLocaleLowerCase();
         const rows = await Promise.all(entries
           .filter(entry => !query || entry.name.toLocaleLowerCase().includes(query))
           .map(async entry => {
+            if (entry.isSymbolicLink?.()) return null;
             const fullPath = this.path.join(this.currentPath, entry.name);
+            this.assertBrowsablePath(fullPath);
             // A dead FUSE mount (/mnt/hgfs with shared folders off) lists fine
             // but lstat()s with EIO. Keep the row instead of failing the folder.
             let stat = null;
@@ -1873,7 +1908,8 @@
               size: stat?.size ?? 0,
               modified: stat ? stat.mtime.toLocaleString() : _t('apps.files.linux.unavailable')
             };
-          }));
+          }))
+          .then(items => items.filter(Boolean));
         if (version !== this.renderVersion) return;
         rows.sort((a, b) => Number(b.isDirectory) - Number(a.isDirectory) || a.name.localeCompare(b.name));
         const fragment = document.createDocumentFragment();
@@ -1888,7 +1924,7 @@
           row._entry = entry;
           row.append(
             createEl('span', { textContent: `${entry.isDirectory ? '📁' : isNovaPackage(entry.name) ? '📦' : entry.executable ? '⚙' : '📄'}  ${entry.name}` }),
-            createEl('span', { textContent: entry.isDirectory ? _t('apps.files.list.folder') : isNovaPackage(entry.name) ? _t('apps.files.linux.typePackage') : entry.executable ? _t('apps.files.linux.typeExecutable') : _t('apps.files.linux.typeFile'), style: 'color:var(--text-secondary);' }),
+            createEl('span', { textContent: entry.isDirectory ? _t('apps.files.list.folder') : isNovaPackage(entry.name) ? _t('apps.files.linux.typePackage') : entry.executable ? _t('apps.files.linux.typeExecutable') : _t('apps.files.linux.typeData'), style: 'color:var(--text-secondary);' }),
             createEl('span', { textContent: entry.modified, style: 'color:var(--text-muted);font-size:11px;' })
           );
           fragment.appendChild(row);
@@ -1980,7 +2016,9 @@
       const quickPaths = new Set(this.sideTargets.map(item => item.target));
       const pinnedPaths = this.pinnedHostPaths.filter(target => {
         try {
-          return this.path.isAbsolute(target) && this.fsSync.statSync(target).isDirectory()
+          return this.path.isAbsolute(target) &&
+            (this.isUserPath(target) || this.isSharedPath(target)) &&
+            this.fsSync.statSync(target).isDirectory()
             && !quickPaths.has(this.path.resolve(target));
         } catch { return false; }
       });
@@ -2002,6 +2040,7 @@
       const mountedPaths = new Set();
       const uniqueMounts = mountedVolumes.filter(volume => {
         const target = this.path.resolve(volume.path);
+        if (!this.isUserPath(target) && !this.isSharedPath(target)) return false;
         if (quickPaths.has(target) || pinnedPaths.some(pin => this.path.resolve(pin) === target) || mountedPaths.has(target)) return false;
         mountedPaths.add(target);
         return true;
@@ -2025,6 +2064,7 @@
       const normalized = this.path.resolve(target);
       if (pinned) {
         try {
+          this.assertBrowsablePath(normalized);
           if (!this.fsSync.statSync(normalized).isDirectory()) throw new Error(_t('apps.files.notifications.quickAccessNotFolder'));
         } catch (error) {
           Notify.show({
@@ -2187,6 +2227,10 @@
 
     async createEntry(isDirectory) {
       if (this.guardWrite()) return;
+      try { this.assertBrowsablePath(this.currentPath); } catch (error) {
+        Notify.show({ title: _t('apps.files.notifications.createFailed'), body: error.message, type: 'error', appName: 'Files' });
+        return;
+      }
       const name = await showPrompt(isDirectory ? _t('apps.files.linux.newFolder') : _t('apps.files.linux.newFile'), isDirectory ? 'New folder' : 'untitled.txt');
       if (!name || !isValidFileName(name)) return;
       const target = this.path.join(this.currentPath, name);
@@ -2219,6 +2263,7 @@
 
     async previewFile(filePath) {
       try {
+        this.assertBrowsablePath(filePath);
         const stat = await this.fs.stat(filePath);
         if (stat.size > 256 * 1024) throw new Error(_t('apps.files.linux.previewTooLarge'));
         const data = await this.fs.readFile(filePath);
@@ -2233,6 +2278,7 @@
       const MAX_PACKAGE_BYTES = 32 * 1024 * 1024;
       const appManagerId = 'com.nbosp.appmanager';
       try {
+        this.assertBrowsablePath(filePath);
         const stat = await this.fs.stat(filePath);
         if (!stat.isFile()) throw new Error(_t('apps.files.linux.onlyRegularFilesInstall'));
         if (stat.size > MAX_PACKAGE_BYTES) throw new Error(_t('apps.files.linux.packageTooLarge'));
@@ -2282,9 +2328,10 @@
 
     // Right-clicking inside a multi-selection acts on the whole selection.
     actionTargets(entry) {
-      return this.selectedPaths.has(entry.path) && this.selectedPaths.size > 1
+      const paths = this.selectedPaths.has(entry.path) && this.selectedPaths.size > 1
         ? [...this.selectedPaths]
         : [entry.path];
+      return paths.map(path => this.assertBrowsablePath(path));
     }
 
     copyOrMove(entry, type) {
@@ -2321,7 +2368,9 @@
       const clip = this.clipboard;
       if (!clip?.paths?.length) return;
       try {
+        this.assertBrowsablePath(destinationPath);
         for (const source of clip.paths) {
+          this.assertBrowsablePath(source);
           const stat = await this.fs.lstat(source);
           if (stat.isDirectory()) {
             const relative = this.path.relative(source, destinationPath);
@@ -2448,6 +2497,7 @@
 
     async extractZip(zipPath) {
       if (this.guardWrite()) return;
+      this.assertBrowsablePath(zipPath);
       const dir = this.path.dirname(zipPath);
       let dest = null;
       try {
@@ -2469,6 +2519,7 @@
 
     async browseIso(filePath) {
       try {
+        this.assertBrowsablePath(filePath);
         const output = await new Promise((resolve, reject) => {
           this.childProcess.execFile('/usr/bin/bsdtar', ['-tf', '--', filePath], {
             timeout: 15000,
@@ -2488,6 +2539,7 @@
 
     async runExecutable(filePath) {
       try {
+        this.assertBrowsablePath(filePath);
         const stat = await this.fs.stat(filePath);
         if (!stat.isFile()) throw new Error(_t('apps.files.linux.onlyRegularFilesRun'));
         await this.fs.access(filePath, this.fsConstants.X_OK);
@@ -2516,10 +2568,19 @@
 
     async renameEntry(entry) {
       if (this.guardWrite()) return;
+      try {
+        this.assertBrowsablePath(entry.path);
+        if (this.isProtectedSystemPath(entry.path)) throw new Error('This NovaByte system file is protected from filesystem changes.');
+      } catch (error) {
+        Notify.show({ title: _t('apps.files.notifications.renameFailed'), body: error.message, type: 'error', appName: 'Files' });
+        return;
+      }
       const name = await showPrompt(_t('common.rename'), entry.name);
       if (!name || name === entry.name || name === '.' || name === '..' || /[\\/]/.test(name)) return;
       try {
         const target = this.path.join(this.currentPath, name);
+        this.assertBrowsablePath(target);
+        if (this.isProtectedSystemPath(target)) throw new Error('This NovaByte system file is protected from filesystem changes.');
         try {
           await this.fs.lstat(target);
           throw new Error(_t('apps.files.linux.nameExists'));
@@ -2543,7 +2604,16 @@
 
     async deleteEntry(entry) {
       if (this.guardWrite()) return;
-      const targets = this.actionTargets(entry);
+      let targets;
+      try {
+        targets = this.actionTargets(entry);
+        if (targets.some(target => this.isProtectedSystemPath(target))) {
+          throw new Error('This NovaByte system file is protected from filesystem changes.');
+        }
+      } catch (error) {
+        Notify.show({ title: _t('apps.files.notifications.deleteFailed'), body: error.message, type: 'error', appName: 'Files' });
+        return;
+      }
       const confirmed = await showModal(
         _t('apps.files.dialogs.deleteItemTitle'),
         targets.length === 1
