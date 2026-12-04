@@ -1,0 +1,13 @@
+{
+  "id": "os.multiuser-migration",
+  "name": "NovaByte Multi-User Migration",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "multiuser-migration.js",
+  "exports": [
+    "MultiUserMigration"
+  ],
+  "uses": []
+}

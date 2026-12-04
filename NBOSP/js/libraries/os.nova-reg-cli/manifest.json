@@ -1,0 +1,13 @@
+{
+  "id": "os.nova-reg-cli",
+  "name": "NovaByte Reg CLI",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "nova-reg-cli.js",
+  "exports": [
+    "NovaRegCLI"
+  ],
+  "uses": []
+}

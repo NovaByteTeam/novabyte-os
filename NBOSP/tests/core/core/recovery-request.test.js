@@ -1,9 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
+import { readStrippedEntrySource } from '../../helpers/novalib-entries.js';
 
 const initSource = readFileSync(new URL('../../../js/core/core/init.js', import.meta.url), 'utf8');
-const prefsSource = readFileSync(new URL('../../../js/platform/core/registry-prefs.js', import.meta.url), 'utf8');
+// registry-prefs moved verbatim into the os.registry-prefs NovaLib library
+// (phase I whole-file conversion); its flat path is now a composed ESM
+// module, so the classic script comes from the library ENTRY with the
+// trailing export statement stripped — byte-identical evaluation.
+const prefsSource = await readStrippedEntrySource('os.registry-prefs');
 const recoverySource = readFileSync(new URL('../../../os/board/nbosp/nbosp-recovery', import.meta.url), 'utf8');
 const bootServiceSource = readFileSync(new URL('../../../os/board/nbosp/S99nbosp', import.meta.url), 'utf8');
 
@@ -48,8 +53,9 @@ function load({ platform = 'linux', home = '/home/nbosp', store = {}, hasPower =
   };
   context.window = context;
   context.window.addEventListener = (type, fn) => { listeners[type] = fn; };
-  // registry-prefs.js first — init.js reads/writes disabled apps through it
-  // (with no window in this context it takes the legacy localStorage path).
+  // os.registry-prefs entry first — init.js reads/writes disabled apps
+  // through it (with no window in this context it takes the legacy
+  // localStorage path).
   runInNewContext(prefsSource, context);
   runInNewContext(initSource, context);
   return { context, store, writes, execs, bootScreen, listeners };

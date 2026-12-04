@@ -124,6 +124,17 @@ registerApp({
       { id: 'os.sandbox-storage', path: 'js/libraries/os.sandbox-storage/storage.js' },
       { id: 'os.sandbox-webview', path: 'js/libraries/os.sandbox-webview/webview.js' },
       { id: 'os.sandbox-lifecycle', path: 'js/libraries/os.sandbox-lifecycle/lifecycle.js' },
+      { id: 'os.popup-coordinator', path: 'js/libraries/os.popup-coordinator/popup-coordinator.js' },
+      { id: 'os.connectivity', path: 'js/libraries/os.connectivity/connectivity.js' },
+      { id: 'os.factory-reset', path: 'js/libraries/os.factory-reset/factory-reset.js' },
+      { id: 'os.multiuser-migration', path: 'js/libraries/os.multiuser-migration/multiuser-migration.js' },
+      { id: 'os.nova-reg-file', path: 'js/libraries/os.nova-reg-file/nova-reg-file.js' },
+      { id: 'os.nova-reg-cli', path: 'js/libraries/os.nova-reg-cli/nova-reg-cli.js' },
+      { id: 'os.settings-shim', path: 'js/libraries/os.settings-shim/settings-shim.js' },
+      { id: 'os.registry-prefs', path: 'js/libraries/os.registry-prefs/registry-prefs.js' },
+      { id: 'os.registry-system-state', path: 'js/libraries/os.registry-system-state/registry-system-state.js' },
+      { id: 'os.registry-boot-state', path: 'js/libraries/os.registry-boot-state/registry-boot-state.js' },
+      { id: 'os.app-config', path: 'js/libraries/os.app-config/app-config.js' },
     ];
     const LEGACY_DEBUG_OVERLAY_PATH = 'js/core/utils/debug-overlay.js';
     const DEBUG_OVERLAY_PATH = 'js/apps/debug-overlay/service.js';

@@ -19,6 +19,7 @@
 import { readFile } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
 import { evalBaseUtilsEntries } from './base-utils-libraries.js';
+import { evalEntries } from './novalib-entries.js';
 
 const APPS_BASE = new URL('../../js/apps/', import.meta.url);
 // Localisation — the OS page loads js/core/core/i18n.js before any app or
@@ -37,8 +38,11 @@ function enCatalogue() {
 // Platform prefs helper — index.html loads it globally, so every app harness
 // gets it too. Without window.NovaRegistry it falls back to the legacy
 // localStorage keys, matching the pre-registry behavior these tests wrote
-// their assertions against.
-const REGISTRY_PREFS_URL = new URL('../../js/platform/core/registry-prefs.js', import.meta.url);
+// their assertions against. registry-prefs moved verbatim into the
+// os.registry-prefs NovaLib library (phase I whole-file conversion), so the
+// harness evaluates that library ENTRY (classic script, export statement
+// stripped) inside each window — the exact treatment the flat file received.
+const REGISTRY_PREFS_LIB = 'os.registry-prefs';
 
 // Host-provided globals every window app may touch. Overridable per test via
 // the `stubs` option (keys listed here win unless overridden).
@@ -157,7 +161,8 @@ export async function loadWindowApp(appName, opts = {}) {
   // window after stripping its trailing export statement — the exact
   // classic-script treatment BASE_UTILS_URL received.
   if (withBaseUtils) await evalBaseUtilsEntries(dom.window);
-  await evalScripts(dom, appBase, scripts, [REGISTRY_PREFS_URL]);
+  await evalEntries(dom.window, [REGISTRY_PREFS_LIB]);
+  await evalScripts(dom, appBase, scripts);
   return { dom, window: dom.window, document: dom.window.document, registered, app: registered[0] ?? null };
 }
 
@@ -181,7 +186,8 @@ export async function loadServiceApp(appName, opts = {}) {
   await installI18n(dom.window);
   // Same split-library prelude as loadWindowApp (see above).
   if (withBaseUtils) await evalBaseUtilsEntries(dom.window);
-  await evalScripts(dom, appBase, scripts, [REGISTRY_PREFS_URL]);
+  await evalEntries(dom.window, [REGISTRY_PREFS_LIB]);
+  await evalScripts(dom, appBase, scripts);
   return { dom, window: dom.window, document: dom.window.document, registered };
 }
 

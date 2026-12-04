@@ -1,0 +1,13 @@
+{
+  "id": "os.connectivity",
+  "name": "NovaByte Connectivity",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "connectivity.js",
+  "exports": [
+    "NovaConnectivity"
+  ],
+  "uses": []
+}

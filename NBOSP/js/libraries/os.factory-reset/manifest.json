@@ -1,0 +1,13 @@
+{
+  "id": "os.factory-reset",
+  "name": "NovaByte Factory Reset",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "factory-reset.js",
+  "exports": [
+    "NovaFactoryReset"
+  ],
+  "uses": []
+}

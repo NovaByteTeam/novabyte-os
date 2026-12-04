@@ -1,0 +1,13 @@
+{
+  "id": "os.popup-coordinator",
+  "name": "NovaByte Shell Popup Coordinator",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "popup-coordinator.js",
+  "exports": [
+    "ShellPopupCoordinator"
+  ],
+  "uses": []
+}

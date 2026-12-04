@@ -1,5 +1,11 @@
 [
   {
+    "id": "os.app-config",
+    "api": 1,
+    "file": "js/libraries/os.app-config.novalib",
+    "systemOnly": true
+  },
+  {
     "id": "os.app-launch",
     "api": 1,
     "file": "js/libraries/os.app-launch.novalib",
@@ -78,6 +84,12 @@
     "systemOnly": true
   },
   {
+    "id": "os.connectivity",
+    "api": 1,
+    "file": "js/libraries/os.connectivity.novalib",
+    "systemOnly": true
+  },
+  {
     "id": "os.date-time-format",
     "api": 1,
     "file": "js/libraries/os.date-time-format.novalib",
@@ -93,6 +105,12 @@
     "id": "os.element-contrast",
     "api": 1,
     "file": "js/libraries/os.element-contrast.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.factory-reset",
+    "api": 1,
+    "file": "js/libraries/os.factory-reset.novalib",
     "systemOnly": true
   },
   {
@@ -204,6 +222,24 @@
     "systemOnly": true
   },
   {
+    "id": "os.multiuser-migration",
+    "api": 1,
+    "file": "js/libraries/os.multiuser-migration.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.nova-reg-cli",
+    "api": 1,
+    "file": "js/libraries/os.nova-reg-cli.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.nova-reg-file",
+    "api": 1,
+    "file": "js/libraries/os.nova-reg-file.novalib",
+    "systemOnly": true
+  },
+  {
     "id": "os.package-content-scan",
     "api": 1,
     "file": "js/libraries/os.package-content-scan.novalib",
@@ -252,9 +288,21 @@
     "systemOnly": true
   },
   {
+    "id": "os.popup-coordinator",
+    "api": 1,
+    "file": "js/libraries/os.popup-coordinator.novalib",
+    "systemOnly": true
+  },
+  {
     "id": "os.registry-acl",
     "api": 1,
     "file": "js/libraries/os.registry-acl.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.registry-boot-state",
+    "api": 1,
+    "file": "js/libraries/os.registry-boot-state.novalib",
     "systemOnly": true
   },
   {
@@ -276,6 +324,12 @@
     "systemOnly": true
   },
   {
+    "id": "os.registry-prefs",
+    "api": 1,
+    "file": "js/libraries/os.registry-prefs.novalib",
+    "systemOnly": true
+  },
+  {
     "id": "os.registry-settings-bridge",
     "api": 1,
     "file": "js/libraries/os.registry-settings-bridge.novalib",
@@ -285,6 +339,12 @@
     "id": "os.registry-storage",
     "api": 1,
     "file": "js/libraries/os.registry-storage.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.registry-system-state",
+    "api": 1,
+    "file": "js/libraries/os.registry-system-state.novalib",
     "systemOnly": true
   },
   {
@@ -369,6 +429,12 @@
     "id": "os.select-popup",
     "api": 1,
     "file": "js/libraries/os.select-popup.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.settings-shim",
+    "api": 1,
+    "file": "js/libraries/os.settings-shim.novalib",
     "systemOnly": true
   },
   {

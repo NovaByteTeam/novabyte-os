@@ -81,6 +81,15 @@ export async function installLibraryGlobals(ids) {
   attachEntries((typeof window !== 'undefined' && window) || globalThis, await importEntries(ids));
 }
 
+/** Read an entry with its trailing export statement stripped — for VM-context
+ *  harnesses that runInNewContext the classic script (e.g. recovery-request).
+ *  Same stripping rule as evalEntries, delivered as source text. */
+export async function readStrippedEntrySource(id) {
+  const rel = await entryPathFor(id);
+  const source = await readFile(new URL(rel, NBOSP_BASE), 'utf8');
+  return stripExportStatement(source, rel);
+}
+
 /** Evaluate each entry as a classic script inside the given window. */
 export async function evalEntries(w, ids) {
   for (const id of ids) {

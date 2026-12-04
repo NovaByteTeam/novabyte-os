@@ -258,13 +258,13 @@
   <script src="/js/purify.min.js" defer></script>
   <script src="ui-init.js" defer></script>
 
-  <script src="js/core/services/connectivity.js" defer></script>
-  <script src="js/core/services/factory-reset.js" defer></script>
+  <script type="module" src="js/libraries/os.connectivity/connectivity.js"></script>
+  <script type="module" src="js/libraries/os.factory-reset/factory-reset.js"></script>
   <script src="js/core/core/init.js" defer></script>
   <!-- The 3.0.2 → accounts migration must run inside boot() BEFORE the
        subsystems open the storage schemas — it needs NovaUserScope (loaded
        first) and NovaRegistry (opened at boot step 0). -->
-  <script src="js/core/services/multiuser-migration.js" defer></script>
+  <script type="module" src="js/libraries/os.multiuser-migration/multiuser-migration.js"></script>
   <!-- base-utils.js was split into focused NovaLib libraries (one per
        independent job) during the shared-JavaScript-to-NovaLib refactor.
        Module tags are deferred like the classic tag they replace and keep
@@ -390,30 +390,30 @@
   <script type="module" src="js/libraries/os.registry-user-hives/user-hives.js"></script>
   <!-- .nvreg text interchange format for the registry (NovaReg export/import,
        devconsole reg export/import). Depends only on Web APIs. -->
-  <script src="/js/platform/core/nova-reg-file.js" defer></script>
+  <script type="module" src="js/libraries/os.nova-reg-file/nova-reg-file.js"></script>
   <!-- reg CLI (reg.exe flavor) — the dev Console routes `reg ...` lines here. -->
-  <script src="/js/platform/core/nova-reg-cli.js" defer></script>
+  <script type="module" src="js/libraries/os.nova-reg-cli/nova-reg-cli.js"></script>
   <!-- Settings shim: turns OS.settings into a registry client (the registry
        is the config source of truth). Boot attaches it right after the
        registry engine inits; must load before boot.js. -->
-  <script src="/js/platform/core/settings-shim.js" defer></script>
+  <script type="module" src="js/libraries/os.settings-shim/settings-shim.js"></script>
   <!-- Registry-backed platform prefs (disabled/boot apps, shortcuts,
        notification channels, overlay position). Replaces the old
        nova_* localStorage keys; legacy values are adopted once. -->
-  <script src="/js/platform/core/registry-prefs.js" defer></script>
+  <script type="module" src="js/libraries/os.registry-prefs/registry-prefs.js"></script>
   <!-- Registry-backed system state (installed apps, permission grants,
        background alarms, push subscriptions, Store update interval).
        Replaces the remaining nova_* localStorage keys; legacy values are
        adopted once. -->
-  <script src="/js/platform/core/registry-system-state.js" defer></script>
+  <script type="module" src="js/libraries/os.registry-system-state/registry-system-state.js"></script>
   <!-- Registry-backed boot/recovery machine state (HKNS/system/boot/*).
        boot() opens the hives before the watchdog consumes these; the legacy
        nova_* keys stay as the pre-boot handoff channel to init.js and the
        fail-soft fallback. Must load before boot.js. -->
-  <script src="/js/platform/core/registry-boot-state.js" defer></script>
+  <script type="module" src="js/libraries/os.registry-boot-state/registry-boot-state.js"></script>
   <!-- Per-app config accessor for built-in apps (HKNA/<appId>/...);
        legacy localStorage keys are adopted once per path. -->
-  <script src="/js/platform/core/app-config.js" defer></script>
+  <script type="module" src="js/libraries/os.app-config/app-config.js"></script>
   <script src="/js/platform/security/app-permission-manager.js" defer></script>
   <script src="/js/platform/security/app-secrets.js" defer></script>
   <script src="/js/platform/security/root-broker.js" defer></script>
@@ -451,7 +451,7 @@
        below): loading it as a plain tag guarantees
        window.ShellPopupCoordinator exists before any service script that
        registers with it is evaluated. -->
-  <script src="js/apps/shell-ui/popup-coordinator.js" defer></script>
+  <script type="module" src="js/libraries/os.popup-coordinator/popup-coordinator.js"></script>
   <script src="js/core/services/system-service-loader.js" defer></script>
 </body>
 </html>

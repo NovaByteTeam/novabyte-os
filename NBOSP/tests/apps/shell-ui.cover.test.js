@@ -1,7 +1,7 @@
 // tests/apps/shell-ui.cover.test.js
 //
 // Coverage-attributed e2e suites for the small shell-ui surfaces:
-//   js/apps/shell-ui/popup-coordinator.js
+//   js/libraries/os.popup-coordinator/popup-coordinator.js
 //   js/apps/shell-ui/menu.js
 //   js/apps/shell-ui/modals.js
 // desktop.js and wm.js get their own suites (they need the full OS/WM host).
@@ -10,12 +10,23 @@
 // (cover-loader), then driven through real DOM events exactly like the shell.
 import { describe, it, expect, vi } from 'vitest';
 import { coverLoadServiceApp } from '../helpers/cover-loader.js';
+import { evalEntries } from '../helpers/novalib-entries.js';
 
 afterEach(() => { vi.restoreAllMocks(); });
 
 // ─────────────────────────────────────────────────────────────────────────────
-describe('ShellPopupCoordinator (js/apps/shell-ui/popup-coordinator.js) — e2e coverage', () => {
-  const load = () => coverLoadServiceApp('shell-ui', { scripts: ['popup-coordinator.js'], withBaseUtils: false });
+describe('ShellPopupCoordinator (js/apps/shell-ui/popup-coordinator.js → os.popup-coordinator) — e2e coverage', () => {
+  // popup-coordinator moved verbatim into the os.popup-coordinator NovaLib
+  // library (phase I whole-file conversion; nothing imports the old flat
+  // path, so it is gone). The ESM cache cannot be busted per window like
+  // require.cache could, so the entry is evaluated as a classic script
+  // (export statement stripped) inside each fresh window — the exact
+  // treatment requireFresh gave the flat file.
+  const load = async () => {
+    const loaded = await coverLoadServiceApp('shell-ui', { scripts: [], withBaseUtils: false });
+    await evalEntries(loaded.window, ['os.popup-coordinator']);
+    return loaded;
+  };
 
   it('exposes a frozen coordinator on the window', async () => {
     const { window } = await load();

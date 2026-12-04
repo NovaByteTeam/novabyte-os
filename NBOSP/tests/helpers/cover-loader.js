@@ -25,6 +25,7 @@ import pathModule from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { installCommonStubs } from './app-harness.js';
+import { evalEntries } from './novalib-entries.js';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -39,7 +40,13 @@ async function ensureBaseUtilsModules() {
   baseUtilsModules ??= await import('./base-utils-libraries.js').then(m => m.importBaseUtilsEntries());
   return baseUtilsModules;
 }
-const REGISTRY_PREFS_PATH = fileURLToPath(new URL('../../js/platform/core/registry-prefs.js', import.meta.url));
+// registry-prefs moved verbatim into the os.registry-prefs NovaLib library
+// (phase I whole-file conversion). Its flat path is now a composed ESM
+// module, and the ESM cache cannot be busted like require.cache could — so
+// each fresh JSDOM window gets the classic behavior by eval-ing the library
+// ENTRY (stripped of its export statement) inside that window, the exact
+// treatment this loader's requireFresh gave the flat script.
+const REGISTRY_PREFS_LIB = 'os.registry-prefs';
 const I18N_CORE_PATH = fileURLToPath(new URL('../../js/core/core/i18n.js', import.meta.url));
 const EN_LOCALE_URL = new URL('../../js/apps/localisation/locales/en.json', import.meta.url);
 
@@ -156,7 +163,9 @@ export async function coverLoadWindowApp(appName, opts = {}) {
     const { attachBaseUtils } = await import('./base-utils-libraries.js');
     attachBaseUtils(dom.window, await ensureBaseUtilsModules());
   }
-  requireFresh(REGISTRY_PREFS_PATH);
+  // registry-prefs: evaluated per window like requireFresh did (see note
+  // above REGISTRY_PREFS_LIB).
+  await evalEntries(dom.window, [REGISTRY_PREFS_LIB]);
   // i18n:false loads the context WITHOUT the translation engine — for
   // sources whose "engine absent" fallback branch must run (a fresh JSDOM
   // window has no _t, so their `typeof window._t === 'function'` guard
@@ -206,7 +215,9 @@ export async function coverLoadServiceApp(appName, opts = {}) {
     const { attachBaseUtils } = await import('./base-utils-libraries.js');
     attachBaseUtils(dom.window, await ensureBaseUtilsModules());
   }
-  requireFresh(REGISTRY_PREFS_PATH);
+  // Prelude — evaluated per window like requireFresh did (see note above
+  // REGISTRY_PREFS_LIB).
+  await evalEntries(dom.window, [REGISTRY_PREFS_LIB]);
   if (i18n) requireFresh(I18N_CORE_PATH);
   mirrorI18nGlobals(dom.window);
   if (i18n && dom.window.NovaI18n) {

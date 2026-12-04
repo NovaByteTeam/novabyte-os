@@ -150,7 +150,7 @@ the DEFAULT_MODULES path list, the row-count assertions (71 → 71+N,
 
 ## Inventory
 
-72 signed libraries after phase 8:
+83 signed libraries after the phase-I first tranche (72 at phase 8 + 11):
 `os.app-launch`, `os.app-management`, `os.app-registration`,
 `os.app-registry-events`, `os.app-registry-ownership`, `os.app-registry-state`,
 13× `os.<base-utils>`, `os.autostart`, `os.boot-orchestrator`, `os.boot-state`,
@@ -161,10 +161,21 @@ the DEFAULT_MODULES path list, the row-count assertions (71 → 71+N,
 4× `os.worker-*`, `os.version`,
 8× phase-H sandbox libraries (`os.sandbox-permissions`, `os.root-audit`,
 `os.sandbox-ipc`, `os.sandbox-network`, `os.sandbox-vpn`, `os.sandbox-storage`,
-`os.sandbox-webview`, `os.sandbox-lifecycle`).
+`os.sandbox-webview`, `os.sandbox-lifecycle`),
+11× phase-I whole-file conversions (`os.app-config`, `os.connectivity`,
+`os.factory-reset`, `os.multiuser-migration`, `os.nova-reg-cli`,
+`os.nova-reg-file`, `os.popup-coordinator`, `os.registry-boot-state`,
+`os.registry-prefs`, `os.registry-system-state`, `os.settings-shim` —
+each flat file became a composed module re-exporting the library entry;
+index.html script tags replaced in place; popup-coordinator.js deleted
+outright, its importers now reference the library entry).
 
-Full suite after phase 8: 3227 total, 3092 passed / 135 failed — the
-failure set is byte-identical to the pre-refactor baseline (135
+Full suite after the phase-I first tranche: 3227 total, 3092 passed / 135
+failed — the failure set is byte-identical to the pre-refactor baseline (135
 environment-dependent failures; the 2 catalog baseline failures were fixed
 by rebuilding the `.novalib` artifacts that commit `a95381d` stopped
-tracking).
+tracking). Group-B VM-context tests that read+eval a converted flat file now
+source it via `readStrippedEntrySource(id)` from tests/helpers/novalib-entries.js
+(recovery-request.test.js was the first; system-fetch / root-broker /
+system-service-loader / nova-app-launcher follow the same pattern when their
+flats convert).
