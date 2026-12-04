@@ -1,0 +1,21 @@
+{
+  "id": "os.revocation-recovery",
+  "name": "NovaByte Revocation Recovery",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "revocation-recovery.js",
+  "exports": [
+    "scanForRevokedApps",
+    "markAppRevokedInStorage",
+    "removeRevokedApp",
+    "showRevokedAppRemovalDialog"
+  ],
+  "uses": [
+    {
+      "id": "os.boot-state",
+      "api": 1
+    }
+  ]
+}

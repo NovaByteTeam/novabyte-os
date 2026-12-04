@@ -1,0 +1,18 @@
+{
+  "id": "os.shell-clock",
+  "name": "NovaByte Shell Clock",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "shell-clock.js",
+  "exports": [
+    "startShellClock"
+  ],
+  "uses": [
+    {
+      "id": "os.date-time-format",
+      "api": 1
+    }
+  ]
+}

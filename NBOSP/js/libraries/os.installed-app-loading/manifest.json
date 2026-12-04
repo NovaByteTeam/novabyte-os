@@ -1,0 +1,25 @@
+{
+  "id": "os.installed-app-loading",
+  "name": "NovaByte Installed App Loading",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "installed-app-loading.js",
+  "exports": [
+    "registerWithFiles",
+    "refreshInstalledAppTrust",
+    "loadInstalledNovaApps",
+    "reloadUserNovaApps"
+  ],
+  "uses": [
+    {
+      "id": "os.boot-state",
+      "api": 1
+    },
+    {
+      "id": "os.revocation-recovery",
+      "api": 1
+    }
+  ]
+}

@@ -18,6 +18,24 @@
     "systemOnly": true
   },
   {
+    "id": "os.autostart",
+    "api": 1,
+    "file": "js/libraries/os.autostart.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.boot-orchestrator",
+    "api": 1,
+    "file": "js/libraries/os.boot-orchestrator.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.boot-state",
+    "api": 1,
+    "file": "js/libraries/os.boot-state.novalib",
+    "systemOnly": true
+  },
+  {
     "id": "os.browser-detection",
     "api": 1,
     "file": "js/libraries/os.browser-detection.novalib",
@@ -108,6 +126,12 @@
     "systemOnly": true
   },
   {
+    "id": "os.home-launch",
+    "api": 1,
+    "file": "js/libraries/os.home-launch.novalib",
+    "systemOnly": true
+  },
+  {
     "id": "os.icons",
     "api": 1,
     "file": "js/libraries/os.icons.novalib",
@@ -123,6 +147,12 @@
     "id": "os.image-error-ui",
     "api": 1,
     "file": "js/libraries/os.image-error-ui.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.installed-app-loading",
+    "api": 1,
+    "file": "js/libraries/os.installed-app-loading.novalib",
     "systemOnly": true
   },
   {
@@ -144,15 +174,39 @@
     "systemOnly": true
   },
   {
+    "id": "os.revocation-recovery",
+    "api": 1,
+    "file": "js/libraries/os.revocation-recovery.novalib",
+    "systemOnly": true
+  },
+  {
     "id": "os.select-popup",
     "api": 1,
     "file": "js/libraries/os.select-popup.novalib",
     "systemOnly": true
   },
   {
+    "id": "os.shell-clock",
+    "api": 1,
+    "file": "js/libraries/os.shell-clock.novalib",
+    "systemOnly": true
+  },
+  {
     "id": "os.storage-compat",
     "api": 1,
     "file": "js/libraries/os.storage-compat.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.system-app-reconciliation",
+    "api": 1,
+    "file": "js/libraries/os.system-app-reconciliation.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.system-recovery",
+    "api": 1,
+    "file": "js/libraries/os.system-recovery.novalib",
     "systemOnly": true
   },
   {

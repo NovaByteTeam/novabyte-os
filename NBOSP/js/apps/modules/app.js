@@ -53,7 +53,15 @@ registerApp({
     // becomes one row per library entry (reload uses dynamic import(), so
     // the ES-module entries re-execute and re-install their globals).
     const DEFAULT_MODULES = [
-      { id: 'boot', path: 'js/core/core/boot.js' },
+      { id: 'os.boot-state', path: 'js/libraries/os.boot-state/boot-state.js' },
+      { id: 'os.shell-clock', path: 'js/libraries/os.shell-clock/shell-clock.js' },
+      { id: 'os.system-recovery', path: 'js/libraries/os.system-recovery/system-recovery.js' },
+      { id: 'os.autostart', path: 'js/libraries/os.autostart/autostart.js' },
+      { id: 'os.home-launch', path: 'js/libraries/os.home-launch/home-launch.js' },
+      { id: 'os.revocation-recovery', path: 'js/libraries/os.revocation-recovery/revocation-recovery.js' },
+      { id: 'os.system-app-reconciliation', path: 'js/libraries/os.system-app-reconciliation/system-app-reconciliation.js' },
+      { id: 'os.installed-app-loading', path: 'js/libraries/os.installed-app-loading/installed-app-loading.js' },
+      { id: 'os.boot-orchestrator', path: 'js/libraries/os.boot-orchestrator/boot-orchestrator.js' },
       { id: 'wm', path: 'js/apps/shell-ui/wm.js' },
       { id: 'os.fs-memory-tree', path: 'js/libraries/os.fs-memory-tree/memory-tree.js' },
       { id: 'os.fs-quota', path: 'js/libraries/os.fs-quota/quota.js' },

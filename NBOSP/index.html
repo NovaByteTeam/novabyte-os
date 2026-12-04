@@ -353,7 +353,26 @@
   <script src="/js/platform/security/root-broker.js" defer></script>
   <script src="/js/platform/security/app-permissions-bootstrap.js" defer></script>
   <script src="/js/platform/security/app-scheduler.js" defer></script>
-  <script src="js/core/core/boot.js" defer></script>
+  <!-- boot.js was split into focused NovaLib libraries (one per independent
+       job) during the shared-JavaScript-to-NovaLib refactor. Module tags are
+       deferred like the classic tag they replace and keep the same effective
+       dependency order: os.boot-state installs BootState/storage first; the
+       provider entries (clock, recovery, autostart, home launch, revocation,
+       reconciliation, installed-app loading) install their globals; the
+       orchestrator loads LAST, const-binds those globals, creates the Boot
+       object, and installs window.boot/window.Boot — so nova-package-watcher
+       (next tag) still sees Boot.hooks, and init.js still calls window.boot().
+       The boot-time syntax-error listener stays installed at load time by
+       os.system-recovery exactly like the flat file did. -->
+  <script type="module" src="js/libraries/os.boot-state/boot-state.js"></script>
+  <script type="module" src="js/libraries/os.shell-clock/shell-clock.js"></script>
+  <script type="module" src="js/libraries/os.system-recovery/system-recovery.js"></script>
+  <script type="module" src="js/libraries/os.autostart/autostart.js"></script>
+  <script type="module" src="js/libraries/os.home-launch/home-launch.js"></script>
+  <script type="module" src="js/libraries/os.revocation-recovery/revocation-recovery.js"></script>
+  <script type="module" src="js/libraries/os.system-app-reconciliation/system-app-reconciliation.js"></script>
+  <script type="module" src="js/libraries/os.installed-app-loading/installed-app-loading.js"></script>
+  <script type="module" src="js/libraries/os.boot-orchestrator/boot-orchestrator.js"></script>
   <!-- Runtime hot-reload of physically replaced system .novaapp bundles
        (verify → close → reinstall → evict → background relaunch). Loaded
        after boot.js so it can register on Boot.hooks.after at eval time;

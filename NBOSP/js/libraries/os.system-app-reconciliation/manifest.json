@@ -1,0 +1,13 @@
+{
+  "id": "os.system-app-reconciliation",
+  "name": "NovaByte System App Reconciliation",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "system-app-reconciliation.js",
+  "exports": [
+    "reconcileBundledNovaApps"
+  ],
+  "uses": []
+}

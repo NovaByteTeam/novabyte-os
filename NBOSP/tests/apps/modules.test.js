@@ -70,7 +70,15 @@ describe("'Modules' app (js/apps/modules)", () => {
     // The DEFAULT_MODULES entries from the source (base-utils.js was split
     // into NovaLib libraries; its row became one row per library entry).
     expect(rowPaths(content)).toEqual([
-      'js/core/core/boot.js',
+      'js/libraries/os.boot-state/boot-state.js',
+      'js/libraries/os.shell-clock/shell-clock.js',
+      'js/libraries/os.system-recovery/system-recovery.js',
+      'js/libraries/os.autostart/autostart.js',
+      'js/libraries/os.home-launch/home-launch.js',
+      'js/libraries/os.revocation-recovery/revocation-recovery.js',
+      'js/libraries/os.system-app-reconciliation/system-app-reconciliation.js',
+      'js/libraries/os.installed-app-loading/installed-app-loading.js',
+      'js/libraries/os.boot-orchestrator/boot-orchestrator.js',
       'js/apps/shell-ui/wm.js',
       'js/libraries/os.fs-memory-tree/memory-tree.js',
       'js/libraries/os.fs-quota/quota.js',
@@ -121,7 +129,10 @@ describe("'Modules' app (js/apps/modules)", () => {
 
     filter.value = 'boot';
     filter.dispatchEvent(new window.Event('input', { bubbles: true }));
-    expect(rowPaths(content)).toEqual(['js/core/core/boot.js']);
+    expect(rowPaths(content)).toEqual([
+      'js/libraries/os.boot-state/boot-state.js',
+      'js/libraries/os.boot-orchestrator/boot-orchestrator.js',
+    ]);
 
     filter.value = 'app-permission';
     filter.dispatchEvent(new window.Event('input', { bubbles: true }));
@@ -160,27 +171,27 @@ describe("'Modules' app (js/apps/modules)", () => {
     const { app, window } = await loadModules();
     const content = initModules({ app, window });
     const before = rowPaths(content).length;
-    const firstRow = content.querySelector('[data-mod-path="js/core/core/boot.js"]');
+    const firstRow = content.querySelector('[data-mod-path="js/libraries/os.boot-state/boot-state.js"]');
     const removeBtn = [...firstRow.querySelectorAll('button')].find((b) => b.textContent === '✕');
     removeBtn.click();
 
-    expect(rowPaths(content)).not.toContain('js/core/core/boot.js');
+    expect(rowPaths(content)).not.toContain('js/libraries/os.boot-state/boot-state.js');
     expect(rowPaths(content).length).toBe(before - 1);
     const stored = JSON.parse(window.localStorage.getItem(LIST_KEY));
-    expect(stored.some((m) => m.path === 'js/core/core/boot.js')).toBe(false);
+    expect(stored.some((m) => m.path === 'js/libraries/os.boot-state/boot-state.js')).toBe(false);
   });
 
   it('surfaces reload failures on the row button (HTTP error from fetch)', async () => {
     const { app, window } = await loadModules(); // default harness fetch → 404
     const content = initModules({ app, window });
-    const row = content.querySelector('[data-mod-path="js/core/core/boot.js"]');
+    const row = content.querySelector('[data-mod-path="js/libraries/os.boot-state/boot-state.js"]');
     const reloadBtn = row.querySelector('[data-role="reload"]');
 
     reloadBtn.click();
     await settle(30);
 
     expect(reloadBtn.textContent).toBe('✗');
-    expect(reloadBtn.title).toBe('HTTP 404 fetching js/core/core/boot.js');
+    expect(reloadBtn.title).toBe('HTTP 404 fetching js/libraries/os.boot-state/boot-state.js');
     expect(Number(reloadBtn.style.opacity)).toBeLessThan(1);
   });
 
@@ -197,33 +208,33 @@ describe("'Modules' app (js/apps/modules)", () => {
 
     expect(reloadAllBtn.textContent).toBe('Reload All'); // restored after the run
     expect(reloadAllBtn.disabled).toBe(false);
-    expect(summary.textContent).toBe('Last run: 0 ok, 33 failed (33 total)');
+    expect(summary.textContent).toBe('Last run: 0 ok, 41 failed (41 total)');
     expect(summary.style.color).toBe('var(--text-danger)');
   });
 
   it('cycles the safety override on badge click and persists it', async () => {
     const { app, window } = await loadModules();
     const content = initModules({ app, window });
-    const row = content.querySelector('[data-mod-path="js/core/core/boot.js"]');
+    const row = content.querySelector('[data-mod-path="js/libraries/os.boot-state/boot-state.js"]');
     const badge = [...row.querySelectorAll('span')].find((s) => s.textContent === '? unknown');
     expect(badge).toBeTruthy();
 
     badge.click(); // auto → forced safe
     let stored = JSON.parse(window.localStorage.getItem(SAFETY_KEY));
-    expect(stored['js/core/core/boot.js']).toBe('safe');
-    let row2 = content.querySelector('[data-mod-path="js/core/core/boot.js"]');
+    expect(stored['js/libraries/os.boot-state/boot-state.js']).toBe('safe');
+    let row2 = content.querySelector('[data-mod-path="js/libraries/os.boot-state/boot-state.js"]');
     expect([...row2.querySelectorAll('span')].some((s) => s.textContent === '✓ safe')).toBe(true);
 
     row2.querySelector('span[title*="Manually marked safe"]').click(); // safe → unsafe
     stored = JSON.parse(window.localStorage.getItem(SAFETY_KEY));
-    expect(stored['js/core/core/boot.js']).toBe('unsafe');
-    row2 = content.querySelector('[data-mod-path="js/core/core/boot.js"]');
+    expect(stored['js/libraries/os.boot-state/boot-state.js']).toBe('unsafe');
+    row2 = content.querySelector('[data-mod-path="js/libraries/os.boot-state/boot-state.js"]');
     expect([...row2.querySelectorAll('span')].some((s) => s.textContent === '⚠ stateful')).toBe(true);
 
     row2.querySelector('span[title*="Manually marked unsafe"]').click(); // unsafe → auto
     stored = JSON.parse(window.localStorage.getItem(SAFETY_KEY));
-    expect(stored['js/core/core/boot.js']).toBeUndefined();
-    row2 = content.querySelector('[data-mod-path="js/core/core/boot.js"]');
+    expect(stored['js/libraries/os.boot-state/boot-state.js']).toBeUndefined();
+    row2 = content.querySelector('[data-mod-path="js/libraries/os.boot-state/boot-state.js"]');
     expect([...row2.querySelectorAll('span')].some((s) => s.textContent === '? unknown')).toBe(true);
   });
 
@@ -241,12 +252,12 @@ describe("'Modules' app (js/apps/modules)", () => {
     const second = await loadModules();
     window.localStorage.setItem(LIST_KEY, 'not-json');
     const content = initModules(second);
-    expect(rowPaths(content).length).toBe(33); // DEFAULT_MODULES again
+    expect(rowPaths(content).length).toBe(41); // DEFAULT_MODULES again
   });
 
   it('imports a module list via SystemDialogs and merges by path', async () => {
     const imported = [
-      { id: 'boot-renamed', path: 'js/core/core/boot.js' }, // conflicts — imported wins
+      { id: 'boot-renamed', path: 'js/libraries/os.boot-state/boot-state.js' }, // conflicts — imported wins
       { id: 'extra', path: 'js/apps/extra.js' },
     ];
     const { app, window } = await loadModules({
@@ -261,10 +272,10 @@ describe("'Modules' app (js/apps/modules)", () => {
     const paths = rowPaths(content);
     expect(paths).toContain('js/apps/extra.js');
     const stored = JSON.parse(window.localStorage.getItem(LIST_KEY));
-    expect(stored.find((m) => m.path === 'js/core/core/boot.js').id).toBe('boot-renamed');
-    // 33 defaults (6 classic modules + 27 NovaLib entries) + 1 new entry
+    expect(stored.find((m) => m.path === 'js/libraries/os.boot-state/boot-state.js').id).toBe('boot-renamed');
+    // 41 defaults (5 classic modules + 36 NovaLib entries) + 1 new entry
     // (boot conflict merged, not duplicated).
-    expect(stored.length).toBe(34);
+    expect(stored.length).toBe(42);
   });
 
   it('reports a malformed import inline without corrupting the list', async () => {
@@ -279,7 +290,7 @@ describe("'Modules' app (js/apps/modules)", () => {
 
     expect(content.textContent).toContain('Import failed: Expected a JSON array');
     // Original list untouched.
-    expect(rowPaths(content).length).toBe(33);
+    expect(rowPaths(content).length).toBe(41);
   });
 
   // ── Live code editor ──────────────────────────────────────────────────────
@@ -330,7 +341,7 @@ describe("'Modules' app (js/apps/modules)", () => {
     const host = makeHost();
     const { app, window } = await loadModules({ extra: host.extra });
     const content = initModules({ app, window });
-    const editBtn = content.querySelector('[data-mod-path="js/core/core/boot.js"] [data-role="edit"]');
+    const editBtn = content.querySelector('[data-mod-path="js/libraries/os.boot-state/boot-state.js"] [data-role="edit"]');
     expect(editBtn).toBeTruthy();
     expect(editBtn.textContent).toBe('Edit');
   });
@@ -342,17 +353,17 @@ describe("'Modules' app (js/apps/modules)", () => {
     armBlobUrls(window);
     const content = initModules({ app, window });
 
-    content.querySelector('[data-mod-path="js/core/core/boot.js"] [data-role="edit"]').click();
+    content.querySelector('[data-mod-path="js/libraries/os.boot-state/boot-state.js"] [data-role="edit"]').click();
     await settle(30);
 
     // the editor pane replaces the module list and carries the served source
-    const editor = content.querySelector('[data-module-editor="js/core/core/boot.js"]');
+    const editor = content.querySelector('[data-module-editor="js/libraries/os.boot-state/boot-state.js"]');
     expect(editor).toBeTruthy();
     const textarea = editor.querySelector('textarea');
     expect(textarea.value).toBe('// module source\nlet a = 1;\n');
     expect(content.textContent).toContain('3 lines');
     // the list view is hidden while editing (its container, which holds the rows)
-    const listContainer = content.querySelector('[data-mod-path="js/core/core/boot.js"]').parentElement;
+    const listContainer = content.querySelector('[data-mod-path="js/libraries/os.boot-state/boot-state.js"]').parentElement;
     expect(listContainer.style.display).toBe('none');
 
     // an edit flips the unsaved marker
@@ -368,9 +379,9 @@ describe("'Modules' app (js/apps/modules)", () => {
 
     // written to the per-user override folder, never into the read-only install
     const overrideDir = '/home/tester/.local/share/novabyte/module-overrides';
-    expect(host.dirs).toEqual([[`${overrideDir}/js/core/core`, { recursive: true }]]);
+    expect(host.dirs).toEqual([[`${overrideDir}/js/libraries/os.boot-state`, { recursive: true }]]);
     expect(host.writes).toEqual([[
-      `${overrideDir}/js/core/core/boot.js`,
+      `${overrideDir}/js/libraries/os.boot-state/boot-state.js`,
       '// module source\nlet a = 2;\nconsole.log(a);\n',
       'utf8',
     ]]);
@@ -384,7 +395,7 @@ describe("'Modules' app (js/apps/modules)", () => {
     const host = makeHost();
     const { app, window } = await loadModules({ extra: host.extra });
     const content = initModules({ app, window });
-    content.querySelector('[data-mod-path="js/core/core/boot.js"] [data-role="edit"]').click();
+    content.querySelector('[data-mod-path="js/libraries/os.boot-state/boot-state.js"] [data-role="edit"]').click();
     await settle(30);
     expect(content.querySelector('[data-module-editor]')).toBeTruthy();
 
@@ -392,7 +403,7 @@ describe("'Modules' app (js/apps/modules)", () => {
     await settle(10);
 
     expect(content.querySelector('[data-module-editor]')).toBeNull();
-    expect(rowPaths(content).length).toBe(33);
+    expect(rowPaths(content).length).toBe(41);
   });
 
   it('live editor: a save that cannot write the file surfaces the failure inline', async () => {
@@ -409,9 +420,9 @@ describe("'Modules' app (js/apps/modules)", () => {
     };
     const { app, window } = await loadModules({ extra: host.extra });
     const content = initModules({ app, window });
-    content.querySelector('[data-mod-path="js/core/core/boot.js"] [data-role="edit"]').click();
+    content.querySelector('[data-mod-path="js/libraries/os.boot-state/boot-state.js"] [data-role="edit"]').click();
     await settle(30);
-    const editor = content.querySelector('[data-module-editor="js/core/core/boot.js"]');
+    const editor = content.querySelector('[data-module-editor="js/libraries/os.boot-state/boot-state.js"]');
 
     editor.querySelector('[data-role="save"]').click();
     await settle(30);
@@ -425,9 +436,9 @@ describe("'Modules' app (js/apps/modules)", () => {
     const host = makeHost();
     const { app, window } = await loadModules({ extra: host.extra });
     const content = initModules({ app, window });
-    content.querySelector('[data-mod-path="js/core/core/boot.js"] [data-role="edit"]').click();
+    content.querySelector('[data-mod-path="js/libraries/os.boot-state/boot-state.js"] [data-role="edit"]').click();
     await settle(30);
-    const editor = content.querySelector('[data-module-editor="js/core/core/boot.js"]');
+    const editor = content.querySelector('[data-module-editor="js/libraries/os.boot-state/boot-state.js"]');
     const textarea = editor.querySelector('textarea');
     textarea.value = '  \n';
     textarea.dispatchEvent(new window.Event('input', { bubbles: true }));

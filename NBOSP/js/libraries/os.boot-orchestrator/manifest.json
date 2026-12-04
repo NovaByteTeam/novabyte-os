@@ -1,0 +1,50 @@
+{
+  "id": "os.boot-orchestrator",
+  "name": "NovaByte Boot Orchestrator",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "boot-orchestrator.js",
+  "exports": [
+    "Boot",
+    "boot",
+    "setCSSVars",
+    "BOOT_TIMEOUT_MS",
+    "BOOT_THRESHOLD"
+  ],
+  "uses": [
+    {
+      "id": "os.boot-state",
+      "api": 1
+    },
+    {
+      "id": "os.home-launch",
+      "api": 1
+    },
+    {
+      "id": "os.system-app-reconciliation",
+      "api": 1
+    },
+    {
+      "id": "os.installed-app-loading",
+      "api": 1
+    },
+    {
+      "id": "os.autostart",
+      "api": 1
+    },
+    {
+      "id": "os.revocation-recovery",
+      "api": 1
+    },
+    {
+      "id": "os.system-recovery",
+      "api": 1
+    },
+    {
+      "id": "os.shell-clock",
+      "api": 1
+    }
+  ]
+}

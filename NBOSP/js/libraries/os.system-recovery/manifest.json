@@ -1,0 +1,21 @@
+{
+  "id": "os.system-recovery",
+  "name": "NovaByte System Recovery",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "system-recovery.js",
+  "exports": [
+    "triggerRecovery",
+    "requestSystemRecovery",
+    "consumeSafeModeFile",
+    "SAFE_MODE_FILE"
+  ],
+  "uses": [
+    {
+      "id": "os.boot-state",
+      "api": 1
+    }
+  ]
+}

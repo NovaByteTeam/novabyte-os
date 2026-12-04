@@ -1,0 +1,23 @@
+{
+  "id": "os.home-launch",
+  "name": "NovaByte Home Launch",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "home-launch.js",
+  "exports": [
+    "startBundledLauncher",
+    "startConfiguredHomeApp",
+    "launchWithTimeout",
+    "consumeSessionHomeOverride",
+    "HOME_START_TIMEOUT_MS",
+    "HOME_ONCE_SESSION_KEY"
+  ],
+  "uses": [
+    {
+      "id": "os.boot-state",
+      "api": 1
+    }
+  ]
+}

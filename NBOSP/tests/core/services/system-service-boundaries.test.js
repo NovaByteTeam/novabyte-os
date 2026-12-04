@@ -99,7 +99,9 @@ describe('built-in service boundaries', () => {
   });
 
   it('reconciles unchanged system packages when persisted trusted metadata is stale', () => {
-    const bootSource = readWorkspaceFile('../../../js/core/core/boot.js');
+    // boot.js was split into NovaLib libraries (os.boot-*); the bundled-
+    // package reconciliation contract now lives in os.system-app-reconciliation.
+    const bootSource = readWorkspaceFile('../../../js/libraries/os.system-app-reconciliation/system-app-reconciliation.js');
     expect(bootSource).toContain('stored?.system === true');
     expect(bootSource).toContain("stored?.source === 'system-bundle'");
     expect(bootSource).toContain("stored?.signer === 'NovaByte System'");
@@ -113,7 +115,8 @@ describe('built-in service boundaries', () => {
     // boot.js must park the tray node on the body BEFORE that wipe and the
     // launcher must re-parent it (display:contents) afterwards. Regression
     // guard for the "tray items missing after log off + log back in" bug.
-    const bootSource = readWorkspaceFile('../../../js/core/core/boot.js');
+    // startBundledLauncher (the tray-park owner) lives in os.home-launch now.
+    const bootSource = readWorkspaceFile('../../../js/libraries/os.home-launch/home-launch.js');
     const launcherSource = readWorkspaceFile('../../../js/apps/launcher/app.js');
 
     const parkAt = bootSource.indexOf("document.getElementById('system-tray-root')");
@@ -165,7 +168,9 @@ describe('built-in service boundaries', () => {
 
   it('keeps core service dependencies ordered before boot', () => {
     const runtimeServices = JSON.parse(readWorkspaceFile('../../../js/apps/system-service-manifest.json'));
-    const bootSource = readWorkspaceFile('../../../js/core/core/boot.js');
+    // The ordered boot procedure (Boot.startServices) lives in
+    // os.boot-orchestrator now.
+    const bootSource = readWorkspaceFile('../../../js/libraries/os.boot-orchestrator/boot-orchestrator.js');
     const notificationsIndex = runtimeServices.findIndex(service =>
       service.id === 'com.nbosp.service.notifications'
     );
