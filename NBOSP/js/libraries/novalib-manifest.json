@@ -156,6 +156,12 @@
     "systemOnly": true
   },
   {
+    "id": "os.library-resolution",
+    "api": 1,
+    "file": "js/libraries/os.library-resolution.novalib",
+    "systemOnly": true
+  },
+  {
     "id": "os.media",
     "api": 1,
     "file": "js/libraries/os.media.novalib",
@@ -165,6 +171,54 @@
     "id": "os.media-bytes",
     "api": 1,
     "file": "js/libraries/os.media-bytes.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.package-content-scan",
+    "api": 1,
+    "file": "js/libraries/os.package-content-scan.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.package-creation",
+    "api": 1,
+    "file": "js/libraries/os.package-creation.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.package-inspection",
+    "api": 1,
+    "file": "js/libraries/os.package-inspection.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.package-install",
+    "api": 1,
+    "file": "js/libraries/os.package-install.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.package-integrity",
+    "api": 1,
+    "file": "js/libraries/os.package-integrity.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.package-key-operations",
+    "api": 1,
+    "file": "js/libraries/os.package-key-operations.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.package-trust",
+    "api": 1,
+    "file": "js/libraries/os.package-trust.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.package-validation",
+    "api": 1,
+    "file": "js/libraries/os.package-validation.novalib",
     "systemOnly": true
   },
   {

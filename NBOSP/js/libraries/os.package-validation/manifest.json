@@ -1,0 +1,19 @@
+{
+  "id": "os.package-validation",
+  "name": "NovaByte Package Validation",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "validation.js",
+  "exports": [
+    "validateManifest",
+    "validatePackageFiles"
+  ],
+  "uses": [
+    {
+      "id": "os.package-key-operations",
+      "api": 1
+    }
+  ]
+}

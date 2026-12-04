@@ -1,0 +1,22 @@
+{
+  "id": "os.library-resolution",
+  "name": "NovaByte Library Resolution",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "library-resolution.js",
+  "exports": [
+    "resolveLibraries"
+  ],
+  "uses": [
+    {
+      "id": "os.package-key-operations",
+      "api": 1
+    },
+    {
+      "id": "os.package-trust",
+      "api": 1
+    }
+  ]
+}

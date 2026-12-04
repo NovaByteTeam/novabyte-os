@@ -1,0 +1,18 @@
+{
+  "id": "os.package-content-scan",
+  "name": "NovaByte Package Content Scan",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "content-scan.js",
+  "exports": [
+    "scanPackageContent"
+  ],
+  "uses": [
+    {
+      "id": "os.package-key-operations",
+      "api": 1
+    }
+  ]
+}

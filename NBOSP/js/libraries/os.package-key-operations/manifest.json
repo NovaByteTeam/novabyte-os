@@ -1,0 +1,25 @@
+{
+  "id": "os.package-key-operations",
+  "name": "NovaByte Package Key Operations",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "key-operations.js",
+  "exports": [
+    "AppPackage",
+    "NOVAAPP_FORMAT_VERSION",
+    "SIGNING_METHODS",
+    "INTEGRITY_METHODS",
+    "DEFAULT_SIGNING_METHOD",
+    "DEFAULT_INTEGRITY_METHOD",
+    "generateSigningKeyPair",
+    "signPackage",
+    "verifyPackage",
+    "getSigningMethod",
+    "getIntegrityMethod",
+    "listSigningMethods",
+    "listIntegrityMethods"
+  ],
+  "uses": []
+}

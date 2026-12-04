@@ -1,0 +1,43 @@
+{
+  "id": "os.package-install",
+  "name": "NovaByte Package Install",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "install.js",
+  "exports": [
+    "installPackage",
+    "assertBuildCounter",
+    "compareVersions",
+    "assertVersionNotDowngrade",
+    "uninstallPackage",
+    "closeRunningAppInstances"
+  ],
+  "uses": [
+    {
+      "id": "os.package-key-operations",
+      "api": 1
+    },
+    {
+      "id": "os.package-integrity",
+      "api": 1
+    },
+    {
+      "id": "os.package-validation",
+      "api": 1
+    },
+    {
+      "id": "os.package-trust",
+      "api": 1
+    },
+    {
+      "id": "os.package-content-scan",
+      "api": 1
+    },
+    {
+      "id": "os.library-resolution",
+      "api": 1
+    }
+  ]
+}

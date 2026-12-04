@@ -90,6 +90,15 @@ describe("'Modules' app (js/apps/modules)", () => {
       'js/libraries/os.fs-native-backend/native-backend.js',
       'js/libraries/os.fs-migration/migration.js',
       'js/libraries/os.fs-import-export/import-export.js',
+      'js/libraries/os.package-key-operations/key-operations.js',
+      'js/libraries/os.package-integrity/integrity.js',
+      'js/libraries/os.package-validation/validation.js',
+      'js/libraries/os.package-inspection/inspection.js',
+      'js/libraries/os.package-trust/trust.js',
+      'js/libraries/os.package-content-scan/content-scan.js',
+      'js/libraries/os.package-creation/creation.js',
+      'js/libraries/os.library-resolution/library-resolution.js',
+      'js/libraries/os.package-install/install.js',
       'js/platform/core/app-registry.js',
       'js/platform/security/app-permission-manager.js',
       'js/apps/system-events/service.js',
@@ -208,7 +217,7 @@ describe("'Modules' app (js/apps/modules)", () => {
 
     expect(reloadAllBtn.textContent).toBe('Reload All'); // restored after the run
     expect(reloadAllBtn.disabled).toBe(false);
-    expect(summary.textContent).toBe('Last run: 0 ok, 41 failed (41 total)');
+    expect(summary.textContent).toBe('Last run: 0 ok, 50 failed (50 total)');
     expect(summary.style.color).toBe('var(--text-danger)');
   });
 
@@ -252,7 +261,7 @@ describe("'Modules' app (js/apps/modules)", () => {
     const second = await loadModules();
     window.localStorage.setItem(LIST_KEY, 'not-json');
     const content = initModules(second);
-    expect(rowPaths(content).length).toBe(41); // DEFAULT_MODULES again
+    expect(rowPaths(content).length).toBe(50); // DEFAULT_MODULES again
   });
 
   it('imports a module list via SystemDialogs and merges by path', async () => {
@@ -273,9 +282,9 @@ describe("'Modules' app (js/apps/modules)", () => {
     expect(paths).toContain('js/apps/extra.js');
     const stored = JSON.parse(window.localStorage.getItem(LIST_KEY));
     expect(stored.find((m) => m.path === 'js/libraries/os.boot-state/boot-state.js').id).toBe('boot-renamed');
-    // 41 defaults (5 classic modules + 36 NovaLib entries) + 1 new entry
+    // 50 defaults (4 classic modules + 46 NovaLib entries) + 1 new entry
     // (boot conflict merged, not duplicated).
-    expect(stored.length).toBe(42);
+    expect(stored.length).toBe(51);
   });
 
   it('reports a malformed import inline without corrupting the list', async () => {
@@ -290,7 +299,7 @@ describe("'Modules' app (js/apps/modules)", () => {
 
     expect(content.textContent).toContain('Import failed: Expected a JSON array');
     // Original list untouched.
-    expect(rowPaths(content).length).toBe(41);
+    expect(rowPaths(content).length).toBe(50);
   });
 
   // ── Live code editor ──────────────────────────────────────────────────────
@@ -403,7 +412,7 @@ describe("'Modules' app (js/apps/modules)", () => {
     await settle(10);
 
     expect(content.querySelector('[data-module-editor]')).toBeNull();
-    expect(rowPaths(content).length).toBe(41);
+    expect(rowPaths(content).length).toBe(50);
   });
 
   it('live editor: a save that cannot write the file surfaces the failure inline', async () => {

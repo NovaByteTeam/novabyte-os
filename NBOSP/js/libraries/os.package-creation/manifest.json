@@ -1,0 +1,26 @@
+{
+  "id": "os.package-creation",
+  "name": "NovaByte Package Creation",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "creation.js",
+  "exports": [
+    "createPackage"
+  ],
+  "uses": [
+    {
+      "id": "os.package-key-operations",
+      "api": 1
+    },
+    {
+      "id": "os.package-validation",
+      "api": 1
+    },
+    {
+      "id": "os.package-integrity",
+      "api": 1
+    }
+  ]
+}

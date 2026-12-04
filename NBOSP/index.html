@@ -310,7 +310,27 @@
   <script src="js/platform/core/nxf.js" defer></script>
   <script src="js/platform/core/package-signing.js" defer></script>
   <script src="js/platform/core/library-package.js" defer></script>
-  <script src="js/platform/core/app-package.js" defer></script>
+  <!-- app-package.js was split into focused NovaLib libraries (one per
+       independent job) during the shared-JavaScript-to-NovaLib refactor;
+       the flat file remains only as a composed re-export module for its
+       path importers (tests + package-packer's build-time require), so its
+       classic tag is gone. Module tags are deferred like the classic tag
+       they replace and keep the same effective dependency order:
+       os.package-key-operations loads first, creating the window.AppPackage
+       facade and the AppPackageKit internals bridge; the focused libraries
+       const-bind what they need and attach their functions to the facade;
+       os.package-install loads last (it composes validation, trust,
+       integrity, content scan and library resolution). Callers keep the
+       single window.AppPackage surface exactly as before. -->
+  <script type="module" src="js/libraries/os.package-key-operations/key-operations.js"></script>
+  <script type="module" src="js/libraries/os.package-integrity/integrity.js"></script>
+  <script type="module" src="js/libraries/os.package-validation/validation.js"></script>
+  <script type="module" src="js/libraries/os.package-inspection/inspection.js"></script>
+  <script type="module" src="js/libraries/os.package-trust/trust.js"></script>
+  <script type="module" src="js/libraries/os.package-content-scan/content-scan.js"></script>
+  <script type="module" src="js/libraries/os.package-creation/creation.js"></script>
+  <script type="module" src="js/libraries/os.library-resolution/library-resolution.js"></script>
+  <script type="module" src="js/libraries/os.package-install/install.js"></script>
   <script src="js/platform/security/trust-store.js" defer></script>
   <script src="js/platform/security/unrestricted-gate.js" defer></script>
   <script src="js/platform/core/nova-app-package-store.js" defer></script>

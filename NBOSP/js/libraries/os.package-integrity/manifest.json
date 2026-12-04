@@ -1,0 +1,21 @@
+{
+  "id": "os.package-integrity",
+  "name": "NovaByte Package Integrity",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "integrity.js",
+  "exports": [
+    "computeIntegrity",
+    "verifyIntegrity",
+    "mapWithConcurrency",
+    "_getHasher"
+  ],
+  "uses": [
+    {
+      "id": "os.package-key-operations",
+      "api": 1
+    }
+  ]
+}
