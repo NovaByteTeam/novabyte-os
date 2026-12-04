@@ -1,0 +1,13 @@
+{
+  "id": "os.select-popup",
+  "name": "NovaByte Select Popup",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "select-popup.js",
+  "exports": [
+    "installSelectPopup"
+  ],
+  "uses": []
+}

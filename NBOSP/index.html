@@ -251,7 +251,26 @@
        subsystems open the storage schemas — it needs NovaUserScope (loaded
        first) and NovaRegistry (opened at boot step 0). -->
   <script src="js/core/services/multiuser-migration.js" defer></script>
-  <script src="js/core/utils/base-utils.js" defer></script>
+  <!-- base-utils.js was split into focused NovaLib libraries (one per
+       independent job) during the shared-JavaScript-to-NovaLib refactor.
+       Module tags are deferred like the classic tag they replace and keep
+       the same effective dependency order: os.text-safety installs the
+       escaping surface os.icons consumes; os.image-error-ui and
+       os.select-popup install their delegated listeners at load exactly
+       like the original flat-module script did. -->
+  <script type="module" src="js/libraries/os.text-safety/text-safety.js"></script>
+  <script type="module" src="js/libraries/os.arithmetic/arithmetic.js"></script>
+  <script type="module" src="js/libraries/os.browser-detection/browser-detection.js"></script>
+  <script type="module" src="js/libraries/os.byte-format/byte-format.js"></script>
+  <script type="module" src="js/libraries/os.date-time-format/date-time-format.js"></script>
+  <script type="module" src="js/libraries/os.async/async.js"></script>
+  <script type="module" src="js/libraries/os.storage-compat/storage-compat.js"></script>
+  <script type="module" src="js/libraries/os.dom-elements/dom-elements.js"></script>
+  <script type="module" src="js/libraries/os.image-error-ui/image-error-ui.js"></script>
+  <script type="module" src="js/libraries/os.icons/icons.js"></script>
+  <script type="module" src="js/libraries/os.select-popup/select-popup.js"></script>
+  <script type="module" src="js/libraries/os.element-contrast/element-contrast.js"></script>
+  <script type="module" src="js/libraries/os.ids/ids.js"></script>
   <script src="js/core/services/workers.js" defer></script>
   <script src="js/core/core/kernel.js" defer></script>
   <!-- NovaI18n core localisation engine: the com.nbosp.localisation system

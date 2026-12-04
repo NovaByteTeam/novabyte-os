@@ -1,0 +1,13 @@
+{
+  "id": "os.image-error-ui",
+  "name": "NovaByte Image Error UI",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "image-error-ui.js",
+  "exports": [
+    "installHideOnErrorListener"
+  ],
+  "uses": []
+}

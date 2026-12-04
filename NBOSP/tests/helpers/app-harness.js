@@ -18,9 +18,9 @@
 //   window.WallpaperService.apply(...)
 import { readFile } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
+import { evalBaseUtilsEntries } from './base-utils-libraries.js';
 
 const APPS_BASE = new URL('../../js/apps/', import.meta.url);
-const BASE_UTILS_URL = new URL('../../js/core/utils/base-utils.js', import.meta.url);
 // Localisation — the OS page loads js/core/core/i18n.js before any app or
 // service script, and the com.nbosp.localisation service registers the
 // English catalogue before boot(). Mirror that ordering here: evaluate the
@@ -152,8 +152,12 @@ export async function loadWindowApp(appName, opts = {}) {
   const registered = [];
   dom.window.registerApp = (config) => registered.push(config);
   await installI18n(dom.window);
-  const extras = withBaseUtils ? [BASE_UTILS_URL, REGISTRY_PREFS_URL] : [REGISTRY_PREFS_URL];
-  await evalScripts(dom, appBase, scripts, extras);
+  // base-utils was split into NovaLib libraries (tests/helpers/
+  // base-utils-libraries.js). Each entry is evaluated inside the JSDOM
+  // window after stripping its trailing export statement — the exact
+  // classic-script treatment BASE_UTILS_URL received.
+  if (withBaseUtils) await evalBaseUtilsEntries(dom.window);
+  await evalScripts(dom, appBase, scripts, [REGISTRY_PREFS_URL]);
   return { dom, window: dom.window, document: dom.window.document, registered, app: registered[0] ?? null };
 }
 
@@ -175,8 +179,9 @@ export async function loadServiceApp(appName, opts = {}) {
   const registered = [];
   dom.window.registerApp = (config) => registered.push(config);
   await installI18n(dom.window);
-  const extras = withBaseUtils ? [BASE_UTILS_URL, REGISTRY_PREFS_URL] : [REGISTRY_PREFS_URL];
-  await evalScripts(dom, appBase, scripts, extras);
+  // Same split-library prelude as loadWindowApp (see above).
+  if (withBaseUtils) await evalBaseUtilsEntries(dom.window);
+  await evalScripts(dom, appBase, scripts, [REGISTRY_PREFS_URL]);
   return { dom, window: dom.window, document: dom.window.document, registered };
 }
 

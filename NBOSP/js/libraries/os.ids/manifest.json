@@ -1,0 +1,13 @@
+{
+  "id": "os.ids",
+  "name": "NovaByte Identifier Generation",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "ids.js",
+  "exports": [
+    "generateId"
+  ],
+  "uses": []
+}

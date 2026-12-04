@@ -1,14 +1,20 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BASE_UTILS_ENTRIES } from '../../helpers/base-utils-libraries.js';
 
 describe('in-page native select popups', () => {
   let select;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     document.body.innerHTML = '';
     vi.resetModules();
     delete window.__novaSelectPopupInstalled;
-    require('../../../js/core/utils/base-utils.js');
+    // base-utils.js was split into NovaLib libraries; the select popup now
+    // lives in js/libraries/os.select-popup. Re-import after resetModules so
+    // each test gets a fresh install exactly like the old require() did.
+    for (const rel of BASE_UTILS_ENTRIES) {
+      await import(`../../../${rel}`);
+    }
 
     select = document.createElement('select');
     select.innerHTML = [

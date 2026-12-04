@@ -60,14 +60,15 @@ describe("'Modules' app (js/apps/modules)", () => {
     expect(content.textContent).toContain('Enable Developer Mode in Settings to use Modules.');
   });
 
-  it('renders the toolbar and the 8 default module rows with unknown safety badges', async () => {
+  it('renders the toolbar and the default module rows with unknown safety badges', async () => {
     const { app, window } = await loadModules();
     const content = initModules({ app, window });
     const reloadAllBtn = [...content.querySelectorAll('button')].find((b) => b.textContent === 'Reload All');
     expect(reloadAllBtn).toBeTruthy();
     const filter = content.querySelector('input[placeholder="Filter by id or path…"]');
     expect(filter).toBeTruthy();
-    // The 8 DEFAULT_MODULES entries from the source.
+    // The DEFAULT_MODULES entries from the source (base-utils.js was split
+    // into NovaLib libraries; its row became one row per library entry).
     expect(rowPaths(content)).toEqual([
       'js/core/core/boot.js',
       'js/apps/shell-ui/wm.js',
@@ -75,8 +76,20 @@ describe("'Modules' app (js/apps/modules)", () => {
       'js/platform/core/app-registry.js',
       'js/platform/security/app-permission-manager.js',
       'js/apps/system-events/service.js',
-      'js/core/utils/base-utils.js',
       'js/apps/debug-overlay/service.js',
+      'js/libraries/os.text-safety/text-safety.js',
+      'js/libraries/os.arithmetic/arithmetic.js',
+      'js/libraries/os.browser-detection/browser-detection.js',
+      'js/libraries/os.byte-format/byte-format.js',
+      'js/libraries/os.date-time-format/date-time-format.js',
+      'js/libraries/os.async/async.js',
+      'js/libraries/os.storage-compat/storage-compat.js',
+      'js/libraries/os.dom-elements/dom-elements.js',
+      'js/libraries/os.image-error-ui/image-error-ui.js',
+      'js/libraries/os.icons/icons.js',
+      'js/libraries/os.select-popup/select-popup.js',
+      'js/libraries/os.element-contrast/element-contrast.js',
+      'js/libraries/os.ids/ids.js',
     ]);
     // Nothing fetched yet → every badge shows the "unknown" state.
     for (const badge of content.querySelectorAll('[data-mod-path] span[title]')) {
@@ -171,7 +184,7 @@ describe("'Modules' app (js/apps/modules)", () => {
 
     expect(reloadAllBtn.textContent).toBe('Reload All'); // restored after the run
     expect(reloadAllBtn.disabled).toBe(false);
-    expect(summary.textContent).toBe('Last run: 0 ok, 8 failed (8 total)');
+    expect(summary.textContent).toBe('Last run: 0 ok, 20 failed (20 total)');
     expect(summary.style.color).toBe('var(--text-danger)');
   });
 
@@ -215,7 +228,7 @@ describe("'Modules' app (js/apps/modules)", () => {
     const second = await loadModules();
     window.localStorage.setItem(LIST_KEY, 'not-json');
     const content = initModules(second);
-    expect(rowPaths(content).length).toBe(8); // DEFAULT_MODULES again
+    expect(rowPaths(content).length).toBe(20); // DEFAULT_MODULES again
   });
 
   it('imports a module list via SystemDialogs and merges by path', async () => {
@@ -236,8 +249,9 @@ describe("'Modules' app (js/apps/modules)", () => {
     expect(paths).toContain('js/apps/extra.js');
     const stored = JSON.parse(window.localStorage.getItem(LIST_KEY));
     expect(stored.find((m) => m.path === 'js/core/core/boot.js').id).toBe('boot-renamed');
-    // 8 defaults + 1 new entry (boot conflict merged, not duplicated).
-    expect(stored.length).toBe(9);
+    // 20 defaults (7 classic modules + 13 NovaLib entries) + 1 new entry
+    // (boot conflict merged, not duplicated).
+    expect(stored.length).toBe(21);
   });
 
   it('reports a malformed import inline without corrupting the list', async () => {
@@ -252,7 +266,7 @@ describe("'Modules' app (js/apps/modules)", () => {
 
     expect(content.textContent).toContain('Import failed: Expected a JSON array');
     // Original list untouched.
-    expect(rowPaths(content).length).toBe(8);
+    expect(rowPaths(content).length).toBe(20);
   });
 
   // ── Live code editor ──────────────────────────────────────────────────────
@@ -365,7 +379,7 @@ describe("'Modules' app (js/apps/modules)", () => {
     await settle(10);
 
     expect(content.querySelector('[data-module-editor]')).toBeNull();
-    expect(rowPaths(content).length).toBe(8);
+    expect(rowPaths(content).length).toBe(20);
   });
 
   it('live editor: a save that cannot write the file surfaces the failure inline', async () => {

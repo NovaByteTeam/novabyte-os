@@ -1,0 +1,14 @@
+{
+  "id": "os.element-contrast",
+  "name": "NovaByte Element Contrast",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "element-contrast.js",
+  "exports": [
+    "detectLightBackground",
+    "applyContrastClass"
+  ],
+  "uses": []
+}

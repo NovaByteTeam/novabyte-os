@@ -1,0 +1,24 @@
+{
+  "id": "os.icons",
+  "name": "NovaByte Icon Rendering",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "icons.js",
+  "exports": [
+    "svgIcon",
+    "coerceIconSize",
+    "isEmoji"
+  ],
+  "uses": [
+    {
+      "id": "os.text-safety",
+      "api": 1
+    },
+    {
+      "id": "os.image-error-ui",
+      "api": 1
+    }
+  ]
+}

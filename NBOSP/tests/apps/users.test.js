@@ -4,12 +4,12 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it, vi } from 'vitest';
 import { JSDOM } from 'jsdom';
+import { evalBaseUtilsEntries } from '../helpers/base-utils-libraries.js';
 
 const read = rel => readFile(new URL(rel, import.meta.url), 'utf8');
 
 async function mountUsersApp(users, { events = [], save = vi.fn(async () => null), writeFile = vi.fn(), authFetch = null, sessionState = null, lockScreen = null } = {}) {
-  const [baseUtils, appSource, i18nSource, enCatalogue] = await Promise.all([
-    read('../../js/core/utils/base-utils.js'),
+  const [appSource, i18nSource, enCatalogue] = await Promise.all([
     read('../../js/apps/users/app.js'),
     read('../../js/core/core/i18n.js'),
     read('../../js/apps/localisation/locales/en.json'),
@@ -52,7 +52,10 @@ async function mountUsersApp(users, { events = [], save = vi.fn(async () => null
   };
   if (lockScreen) window.LockScreenService = lockScreen;
 
-  window.eval(baseUtils);
+  // base-utils.js was split into NovaLib libraries; evaluate every entry
+  // as a classic script in this window (export statements stripped — the
+  // same treatment the original flat-module file received via eval).
+  await evalBaseUtilsEntries(window);
   window.eval(appSource);
   const host = window.document.getElementById('host');
   await config.init(host, { cleanups: [] }, {});

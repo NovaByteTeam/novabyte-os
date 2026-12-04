@@ -1,10 +1,19 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { resetTestStorage } from '../../setup.js';
+import { installBaseUtilsGlobals } from '../../helpers/base-utils-libraries.js';
 
-// base-utils is an IIFE that attaches to window when loaded.
-// We explicitly require it so the side-effects run before assertions.
+// base-utils.js was split into focused NovaLib libraries during the
+// shared-JavaScript-to-NovaLib refactor; each entry still installs the
+// classic-script globals the original IIFE did. We import the libraries
+// once (top-level await) so the side-effects run before assertions.
 
-describe('base-utils (js/core/utils/base-utils.js)', () => {
+// Load the split libraries once so they attach to window. In the node
+// environment `document` is still undefined here, so the escaper falls back
+// to the regex path exactly like the original require() before the stub
+// document was created inside beforeEach.
+await installBaseUtilsGlobals();
+
+describe('base-utils libraries (js/libraries/os.*)', () => {
   beforeEach(() => {
     resetTestStorage();
     vi.clearAllMocks();
@@ -33,8 +42,6 @@ describe('base-utils (js/core/utils/base-utils.js)', () => {
         removeEventListener: vi.fn(),
       };
     }
-    // Load the module so it attaches to window
-    require('../../../js/core/utils/base-utils.js');
   });
 
   it('attaches generateId to window', () => {

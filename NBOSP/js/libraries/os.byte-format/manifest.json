@@ -1,0 +1,13 @@
+{
+  "id": "os.byte-format",
+  "name": "NovaByte Byte Formatting",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "byte-format.js",
+  "exports": [
+    "formatBytes"
+  ],
+  "uses": []
+}

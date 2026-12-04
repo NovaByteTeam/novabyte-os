@@ -1,0 +1,13 @@
+{
+  "id": "os.storage-compat",
+  "name": "NovaByte Storage Compatibility",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "storage-compat.js",
+  "exports": [
+    "lsSave"
+  ],
+  "uses": []
+}

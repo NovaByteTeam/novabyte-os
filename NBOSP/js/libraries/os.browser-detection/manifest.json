@@ -1,0 +1,13 @@
+{
+  "id": "os.browser-detection",
+  "name": "NovaByte Browser Detection",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "browser-detection.js",
+  "exports": [
+    "detectBrowser"
+  ],
+  "uses": []
+}

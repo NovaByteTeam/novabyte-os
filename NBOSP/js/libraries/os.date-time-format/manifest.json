@@ -1,0 +1,15 @@
+{
+  "id": "os.date-time-format",
+  "name": "NovaByte Date and Time Formatting",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "date-time-format.js",
+  "exports": [
+    "isValidDate",
+    "formatTime",
+    "formatDate"
+  ],
+  "uses": []
+}

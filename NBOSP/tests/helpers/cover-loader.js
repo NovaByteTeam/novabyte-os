@@ -30,7 +30,15 @@ const nodeRequire = createRequire(import.meta.url);
 
 const APPS_BASE = new URL('../../js/apps/', import.meta.url);
 const NBOSP_BASE = new URL('../../', import.meta.url);
-const BASE_UTILS_PATH = fileURLToPath(new URL('../../js/core/utils/base-utils.js', import.meta.url));
+// base-utils.js was split into NovaLib libraries; cover-loader imports the
+// entries through the vitest ESM pipeline (real-file execution keeps v8
+// coverage attribution, the whole point of this loader) and re-attaches the
+// classic-script global surface onto each fresh JSDOM window.
+let baseUtilsModules = null;
+async function ensureBaseUtilsModules() {
+  baseUtilsModules ??= await import('./base-utils-libraries.js').then(m => m.importBaseUtilsEntries());
+  return baseUtilsModules;
+}
 const REGISTRY_PREFS_PATH = fileURLToPath(new URL('../../js/platform/core/registry-prefs.js', import.meta.url));
 const I18N_CORE_PATH = fileURLToPath(new URL('../../js/core/core/i18n.js', import.meta.url));
 const EN_LOCALE_URL = new URL('../../js/apps/localisation/locales/en.json', import.meta.url);
@@ -143,8 +151,11 @@ export async function coverLoadWindowApp(appName, opts = {}) {
   mirrorStubs(dom.window, Object.keys(stubs.extra ?? {}));
   globalThis.registerApp = dom.window.registerApp;
 
-  // Prelude — required in the Node realm so these get coverage too.
-  if (withBaseUtils) requireFresh(BASE_UTILS_PATH);
+  // Prelude — imported in the Node realm so these get coverage too.
+  if (withBaseUtils) {
+    const { attachBaseUtils } = await import('./base-utils-libraries.js');
+    attachBaseUtils(dom.window, await ensureBaseUtilsModules());
+  }
   requireFresh(REGISTRY_PREFS_PATH);
   // i18n:false loads the context WITHOUT the translation engine — for
   // sources whose "engine absent" fallback branch must run (a fresh JSDOM
@@ -191,7 +202,10 @@ export async function coverLoadServiceApp(appName, opts = {}) {
   mirrorStubs(dom.window, Object.keys(stubs.extra ?? {}));
   globalThis.registerApp = dom.window.registerApp;
 
-  if (withBaseUtils) requireFresh(BASE_UTILS_PATH);
+  if (withBaseUtils) {
+    const { attachBaseUtils } = await import('./base-utils-libraries.js');
+    attachBaseUtils(dom.window, await ensureBaseUtilsModules());
+  }
   requireFresh(REGISTRY_PREFS_PATH);
   if (i18n) requireFresh(I18N_CORE_PATH);
   mirrorI18nGlobals(dom.window);

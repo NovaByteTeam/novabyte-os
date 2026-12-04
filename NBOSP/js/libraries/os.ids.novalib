@@ -1,0 +1,36 @@
+{
+  "novabyte_app": true,
+  "manifest": {
+    "id": "os.ids",
+    "name": "NovaByte Identifier Generation",
+    "version": "3.0.2",
+    "kind": "library",
+    "api": 1,
+    "systemOnly": true,
+    "entry": "ids.js",
+    "exports": [
+      "generateId"
+    ],
+    "uses": []
+  },
+  "files": {
+    "ids.js": "J3VzZSBzdHJpY3QnOwoKLy8gb3MuaWRzIOKAlCBVVUlEIC8gaWRlbnRpZmllciBnZW5lcmF0aW9uLgovLwovLyBFeHRyYWN0ZWQgdmVyYmF0aW0gZnJvbSBqcy9jb3JlL3V0aWxzL2Jhc2UtdXRpbHMuanMuCgpjb25zdCBoYXNXaW5kb3cgPSAodHlwZW9mIHdpbmRvdyAhPT0gJ3VuZGVmaW5lZCcpOwoKLy8gR2VuZXJhdGUgYSBVVUlELiBQcmVmZXJzIHRoZSBuYXRpdmUgY3J5cHRvLnJhbmRvbVVVSUQgZm9yIGNyeXB0b2dyYXBoaWMKLy8gcXVhbGl0eTsgZmFsbHMgYmFjayB0byBhIE1hdGgucmFuZG9tLWJhc2VkIFJGQyA0MTIyIHY0IGxheW91dCBmb3IKLy8gbm9uLXNlY3VyZSBjb250ZXh0cyAoZS5nLiBIVFRQLCBzYW5kYm94ZWQgaWZyYW1lcyB3aXRob3V0IGNyeXB0bykuCmZ1bmN0aW9uIGdlbmVyYXRlSWQoKSB7CiAgaWYgKGhhc1dpbmRvdyAmJiB3aW5kb3cuY3J5cHRvICYmIHR5cGVvZiB3aW5kb3cuY3J5cHRvLnJhbmRvbVVVSUQgPT09ICdmdW5jdGlvbicpIHsKICAgIHJldHVybiB3aW5kb3cuY3J5cHRvLnJhbmRvbVVVSUQoKTsKICB9CiAgcmV0dXJuICd4eHh4eHh4eC14eHh4LTR4eHgteXh4eC14eHh4eHh4eHh4eHgnLnJlcGxhY2UoL1t4eV0vZywgKGMpID0+IHsKICAgIGNvbnN0IHIgPSBNYXRoLnJhbmRvbSgpICogMTYgfCAwOwogICAgY29uc3QgdiA9IGMgPT09ICd4JyA/IHIgOiAociAmIDB4MyB8IDB4OCk7CiAgICByZXR1cm4gdi50b1N0cmluZygxNik7CiAgfSk7Cn0KCi8vIC0tLSBDbGFzc2ljLXNjcmlwdCBnbG9iYWwgc3VyZmFjZSAocHJlc2VydmVkIGZyb20gYmFzZS11dGlscy5qcykgLS0tLS0tLS0tCmlmICh0eXBlb2Ygd2luZG93ICE9PSAndW5kZWZpbmVkJykgewogIHdpbmRvdy5nZW5lcmF0ZUlkID0gZ2VuZXJhdGVJZDsKfSBlbHNlIGlmICh0eXBlb2YgZ2xvYmFsVGhpcyAhPT0gJ3VuZGVmaW5lZCcpIHsKICBnbG9iYWxUaGlzLmdlbmVyYXRlSWQgPSBnZW5lcmF0ZUlkOwp9CgpleHBvcnQgeyBnZW5lcmF0ZUlkIH07Cg==",
+    "manifest.json": "ewogICJpZCI6ICJvcy5pZHMiLAogICJuYW1lIjogIk5vdmFCeXRlIElkZW50aWZpZXIgR2VuZXJhdGlvbiIsCiAgInZlcnNpb24iOiAiMy4wLjIiLAogICJraW5kIjogImxpYnJhcnkiLAogICJhcGkiOiAxLAogICJzeXN0ZW1Pbmx5IjogdHJ1ZSwKICAiZW50cnkiOiAiaWRzLmpzIiwKICAiZXhwb3J0cyI6IFsKICAgICJnZW5lcmF0ZUlkIgogIF0sCiAgInVzZXMiOiBbXQp9Cg=="
+  },
+  "compiled_at": 1796408752526,
+  "signing": {
+    "method": "ed25519",
+    "signer": "NovaByte System",
+    "tier": "test",
+    "signature": "5f9034c82802f8452d7256f6db9e5155e459e7035c2070cbc11026ea2e2e445c2d6c08a274aea86b48badb1185cd404cdbb360d917f045377980e33f25196607"
+  },
+  "signature": "5f9034c82802f8452d7256f6db9e5155e459e7035c2070cbc11026ea2e2e445c2d6c08a274aea86b48badb1185cd404cdbb360d917f045377980e33f25196607",
+  "integrity": {
+    "method": "sha512",
+    "payloadHash": "b842bb144cf66c5f5c6cba279e926c2897e1f0a13df996bb16f658be1bcdf790e002436d79f0c5bccbfa4272d651e5ea4d0486ef515835fe8c7d2357db664402",
+    "fileHashes": {
+      "ids.js": "9bbb2742418c5a5b4062fe4085e1a438717f4f2456bd779054db7bfb83d7c0c160f21265119f6e3ba5661dde543a347338f5c6d1c1c2aa7ff4607edb67b7c370",
+      "manifest.json": "357e537f4c1b6977ac537ef503aa732aafe96989187c6eb81066cc4ad40751a9481ff9f202e7f50f6006a3f0b818ca1365ade9811f75d5b841001eb1810a5bc7"
+    }
+  }
+}

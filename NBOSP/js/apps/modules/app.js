@@ -48,6 +48,10 @@ registerApp({
     const SAFETY_KEY = 'nbosp_modules_safety';   // { [path]: 'safe' | 'unsafe' } manual overrides
     const HISTORY_KEY = 'nbosp_modules_history'; // { [path]: { prevCode, newCode, ts } } last reload only
     const MODULES_REG_SLICE = 'com.nbosp.modules';
+    // base-utils.js was split into NovaLib libraries during the
+    // shared-JavaScript-to-NovaLib refactor; the single flat-module row
+    // becomes one row per library entry (reload uses dynamic import(), so
+    // the ES-module entries re-execute and re-install their globals).
     const DEFAULT_MODULES = [
       { id: 'boot', path: 'js/core/core/boot.js' },
       { id: 'wm', path: 'js/apps/shell-ui/wm.js' },
@@ -55,8 +59,20 @@ registerApp({
       { id: 'app-registry', path: 'js/platform/core/app-registry.js' },
       { id: 'app-permission-manager', path: 'js/platform/security/app-permission-manager.js' },
       { id: 'system-events', path: 'js/apps/system-events/service.js' },
-      { id: 'base-utils', path: 'js/core/utils/base-utils.js' },
       { id: 'debug-overlay', path: 'js/apps/debug-overlay/service.js' },
+      { id: 'os.text-safety', path: 'js/libraries/os.text-safety/text-safety.js' },
+      { id: 'os.arithmetic', path: 'js/libraries/os.arithmetic/arithmetic.js' },
+      { id: 'os.browser-detection', path: 'js/libraries/os.browser-detection/browser-detection.js' },
+      { id: 'os.byte-format', path: 'js/libraries/os.byte-format/byte-format.js' },
+      { id: 'os.date-time-format', path: 'js/libraries/os.date-time-format/date-time-format.js' },
+      { id: 'os.async', path: 'js/libraries/os.async/async.js' },
+      { id: 'os.storage-compat', path: 'js/libraries/os.storage-compat/storage-compat.js' },
+      { id: 'os.dom-elements', path: 'js/libraries/os.dom-elements/dom-elements.js' },
+      { id: 'os.image-error-ui', path: 'js/libraries/os.image-error-ui/image-error-ui.js' },
+      { id: 'os.icons', path: 'js/libraries/os.icons/icons.js' },
+      { id: 'os.select-popup', path: 'js/libraries/os.select-popup/select-popup.js' },
+      { id: 'os.element-contrast', path: 'js/libraries/os.element-contrast/element-contrast.js' },
+      { id: 'os.ids', path: 'js/libraries/os.ids/ids.js' },
     ];
     const LEGACY_DEBUG_OVERLAY_PATH = 'js/core/utils/debug-overlay.js';
     const DEBUG_OVERLAY_PATH = 'js/apps/debug-overlay/service.js';
