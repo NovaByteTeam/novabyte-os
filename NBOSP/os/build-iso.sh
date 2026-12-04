@@ -2,7 +2,7 @@
 set -euo pipefail
 
 OS_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-BUILDROOT_VERSION="2026.08.1"
+BUILDROOT_VERSION="2026.11"
 BUILDROOT_DIR="$OS_DIR/.buildroot/buildroot-$BUILDROOT_VERSION"
 DOWNLOAD_DIR="$OS_DIR/.downloads"
 ARCHIVE="$DOWNLOAD_DIR/buildroot-$BUILDROOT_VERSION.tar.xz"
@@ -37,18 +37,11 @@ if [[ ! -d "$BUILDROOT_DIR" ]]; then
   tar -xJf "$ARCHIVE" --strip-components=1 -C "$BUILDROOT_DIR"
 fi
 
-# Buildroot 2026.08 ships wlroots 0.20.0, but labwc 0.20.3 requires wlroots
-# >= 0.20.1. Copy in Buildroot master's wlroots recipe (0.20.2) on every run
-# because the extracted Buildroot tree is cached.
-WLROOTS_OVERRIDE_DIR="$OS_DIR/overrides/wlroots"
-cp "$WLROOTS_OVERRIDE_DIR/wlroots.mk" "$WLROOTS_OVERRIDE_DIR/wlroots.hash" \
-  "$BUILDROOT_DIR/package/wlroots/"
-
-# Buildroot 2026.08 ships open-vm-tools 11.3.5 built --without-x, which drops the
-# drag and drop and clipboard plugins, and whose configure needs libfuse2 for
-# vmhgfs-fuse (this image only has libfuse3). The override is the 13.1.0 recipe
-# from Buildroot master plus a DESKTOP option. Its patches replace the old
-# ones; leftover 11.3.5 patches would fail to apply, so they are removed first.
+# Buildroot 2026.11 ships open-vm-tools 13.1.0 built --without-x, which drops the
+# drag and drop and clipboard plugins. The override is that same recipe plus a
+# DESKTOP option, and one extra patch (HgfsConvertFromNtTimeNsec 64-bit time_t)
+# that stock no longer carries. Its patch set replaces the stock one, so the
+# stock patches are removed first to avoid applying anything twice.
 OPENVMTOOLS_OVERRIDE_DIR="$OS_DIR/overrides/openvmtools"
 OPENVMTOOLS_PKG_DIR="$BUILDROOT_DIR/package/openvmtools"
 rm -f "$OPENVMTOOLS_PKG_DIR"/*.patch
@@ -183,8 +176,8 @@ GRAPHICS_SIGNATURE_FILE="$OUTPUT_DIR/.nbosp-graphics-signature"
 GRAPHICS_SIGNATURE="$(
   {
     printf '%s\n' 'nbosp-graphics-stack-v5'
-    cat "$WLROOTS_OVERRIDE_DIR/wlroots.mk" "$WLROOTS_OVERRIDE_DIR/wlroots.hash" \
-      "$OS_DIR/patches/wlroots/0001-dmabuf-tolerate-close-handle-failure.patch"
+    printf '%s\n' "$BUILDROOT_VERSION"
+    cat "$OS_DIR/patches/wlroots/0001-dmabuf-tolerate-close-handle-failure.patch"
     # mesa3d-demos only adds debug tools; it must not force a Mesa/XWayland rebuild.
     grep -E '^BR2_PACKAGE_(LABWC|WLROOTS_XWAYLAND|XWAYLAND|XORGPROTO|LIBDRM|LIBGLVND|LIBEPOXY|MESA3D)(_|=)' "$OUTPUT_DIR/.config" \
       | grep -v '^BR2_PACKAGE_MESA3D_DEMOS='

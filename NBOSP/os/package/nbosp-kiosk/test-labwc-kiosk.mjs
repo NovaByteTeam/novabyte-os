@@ -18,22 +18,19 @@ describe('NBOSP labwc kiosk configuration', () => {
     assert.doesNotMatch(build, /target\/usr\/bin\/weston/);
   });
 
-  it('uses the Buildroot 2026.08.1 release and the 7.3.4 kernel', () => {
+  it('uses the Buildroot 2026.11 release and the 7.3.4 kernel', () => {
     const build = read('../../build-iso.sh');
     const config = read('../../configs/nbosp_x86_64_defconfig');
 
-    assert.match(build, /^BUILDROOT_VERSION="2026\.08\.1"$/m);
+    assert.match(build, /^BUILDROOT_VERSION="2026\.11"$/m);
     assert.match(config, /^BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="7\.3\.4"$/m);
   });
 
-  it('overrides wlroots to 0.20.2 for labwc 0.20.3 and keeps no fixed-upstream patches', () => {
-    const wlrootsMk = read('../../overrides/wlroots/wlroots.mk');
-    const wlrootsHash = read('../../overrides/wlroots/wlroots.hash');
+  it('uses stock wlroots 0.20.2 for labwc 0.20.3 and keeps no fixed-upstream overrides', () => {
     const build = read('../../build-iso.sh');
 
-    assert.match(wlrootsMk, /^WLROOTS_VERSION = 0\.20\.2$/m);
-    assert.match(wlrootsHash, /80c567d2ed4efb2cfa6b077f22c7a710d9c78ba4e185a75e8694001114af0733/);
-    assert.match(build, /overrides\/wlroots/);
+    // Stock wlroots in Buildroot 2026.11 is already 0.20.2.
+    assert.doesNotMatch(build, /overrides\/wlroots/);
     // The retired overrides (Xwayland glamor fix, host-m4 gnulib fix) are
     // fixed upstream in Buildroot 2026.08 and must not come back.
     assert.doesNotMatch(build, /overrides\/xwayland/);
