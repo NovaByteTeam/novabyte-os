@@ -73,31 +73,80 @@ byte-identical failure set vs the pre-refactor baseline (135 environment
 failures), plus a babel-based static check proving every identifier in
 every entry resolves to a module binding or a pre-existing global.
 
-### Phase I — remaining index.html references → ~33 libraries
+### Phase I — remaining index.html references → ~33 libraries (READY, survey done)
 
-Whole-file conversions (one coherent job each): `os.frame-security`,
-`os.user-scope`, `os.system-fetch`, `os.app-ownership` (the
-`js/platform/core/app-ownership.js` FILE — the registry's ownership
-bindings already live in `os.app-registry-ownership`), `os.connectivity`,
-`os.factory-reset`, `os.multiuser-migration`, `os.kernel`, `os.i18n`,
-`os.nxf`, `os.package-signing`, `os.library-package`, `os.trust-store`,
-`os.unrestricted-gate`, `os.nova-app-package-store`, `os.nova-app-launcher`,
-`os.app-id-aliases`, `os.app-permission-manager`, `os.app-secrets`,
-`os.root-broker`, `os.app-scheduler`, `os.nova-package-watcher`,
-`os.popup-coordinator`, `os.system-service-loader`, `os.init`,
-`os.app-config`, `os.nova-reg-file`, `os.nova-reg-cli`, `os.settings-shim`,
-`os.registry-prefs`, `os.registry-system-state`, `os.registry-boot-state`,
-`os.app-permissions-bootstrap`.
+Whole-file conversions (one coherent job each). The survey below is done
+and verified; execution is mechanical per file. Not converted:
+`/js/purify.min.js` (vendored DOMPurify), `ui-init.js` (page shell),
+`package-packer.js` (build-time tool, never in index.html).
 
-Not converted: `/js/purify.min.js` (vendored DOMPurify), `ui-init.js` (page
-shell), `package-packer.js` (build-time tool, never in index.html).
+For each: entry = verbatim file + appended surface binding +
+`export { ... };`, manifest.json (exports non-empty per
+validateLibraryManifest), index.html classic tag → module tag at the same
+position, modules-app row + pinned DEFAULT_MODULES row + count bumps
+(71 → N). The flat path then depends on its importers:
 
-For each: entry = verbatim file + `export` of its public surface (the
-`window.*` installs already exist in these files), `manifest.json` with
-`uses` declaring cross-library globals already converted, index.html tag →
-module tag at the same position, modules app +test rows, and — for files
-with CJS importers (i18n.js, registry-prefs.js, trust-store.js, …) — the
-composed-module pattern from phase 5/7.
+**Group A — plain `import` / `require` importers only** (flat becomes an
+ESM composed module: `import '<entry>'; export { X as default, X } from
+'<entry>';` — require(esm) returns the namespace with the named bindings,
+default imports get the aggregate):
+os.popup-coordinator (js/apps/shell-ui/popup-coordinator.js — NO
+importers at all), os.connectivity (dynamic import in its test),
+os.factory-reset, os.multiuser-migration, os.user-scope (default import),
+os.app-config, os.settings-shim (default import), os.registry-prefs
+(default import), os.registry-system-state, os.registry-boot-state,
+os.nova-reg-file, os.nova-reg-cli, os.package-signing, os.library-package
+(require(esm) namespace consumers incl. nxf.mjs), os.nxf, os.app-ownership,
+os.app-secrets, os.app-id-aliases, os.nova-package-watcher,
+os.nova-app-package-store (require for side-effect + window global),
+os.frame-security (require for side-effect + window global),
+os.i18n (window attach NovaI18n/_t; 15 test-harness/app importers),
+os.kernel (top-level OS const; window attach).
+
+**Group B — tests use requireFresh (`delete require.cache` — ESM cache
+cannot be busted) or read+eval the flat source** — those tests must first
+switch to the novalib-entries evalEntries-style loader (read the ENTRY,
+strip the trailing `export {...};`, eval fresh), then the flat becomes a
+composed module like Group A:
+os.trust-store (requireFresh), os.unrestricted-gate (requireFresh),
+os.app-scheduler (requireFresh), os.kernel test (KERNEL_PATH requireFresh
+— kernel itself is Group A but its test needs the eval loader),
+os.system-fetch (requireFresh SF_PATH), os.app-permission-manager
+(requireFresh + many importers incl. tests/helpers/env.js),
+os.root-broker (w.eval(readFile(FLAT))), os.init /
+recovery-request (readFileSync + context eval), os.system-service-loader
+(readFile + eval), os.nova-app-launcher (require-fresh harness:
+tests/platform/core/nova-app-launcher-harness.js `delete
+require.cache[LAUNCHER_PATH]` — harness must read+strip+eval the entry).
+
+Surface bindings per file (aggregate const → export directly; window
+attach → append `const Name = (typeof window !== 'undefined' ? window :
+globalThis).<attach>;`):
+FrameSecurity→window.FrameSecurity; UserScope→window.NovaUserScope (CJS
+UserScope); SystemFetch→window.fetch install (marker
+__novaSystemFetchInstalled); AppOwnership (top-level const);
+NovaConnectivity→window.NovaConnectivity; NovaFactoryReset→
+window.NovaFactoryReset; MultiUserMigration→window.MultiUserMigration;
+OS (top-level const, window.OS); NovaI18n→window.NovaI18n; NXF
+(top-level const); PackageSigning (top-level); LibraryPackage
+(top-level); TrustStore (top-level); UnrestrictedGate (top-level);
+NovaAppPackageStore→window.NovaAppPackageStore; buildNovaAppConfig→
+window.buildNovaAppConfig (nova-app-launcher); NovaAppIdAliases→
+window.NovaAppIdAliases; AppPermissionManager (top-level + window);
+AppSecrets (top-level + window); NovaRoot→window.NovaRoot;
+AppScheduler (top-level + window); NovaPackageWatcher→
+window.NovaPackageWatcher; ShellPopupCoordinator→
+window.ShellPopupCoordinator; SystemServiceLoader→
+window.SystemServiceLoader; NovaRecovery→window.NovaRecovery (init);
+NovaAppConfig→window.NovaAppConfig; NovaRegFile (top-level); NovaRegCLI
+(top-level); NovaSettingsShim→window.NovaSettingsShim; RegistryPrefs→
+window.RegistryPrefs; RegistrySystemState→window.RegistrySystemState;
+RegistryBootState→window.RegistryBootState; AppPermissionsMap→
+window.AppPermissionsMap.
+
+Test count pins to bump when rows are added (tests/apps/modules.test.js):
+the DEFAULT_MODULES path list, the row-count assertions (71 → 71+N,
+72 → 72+N), and the "Last run: 0 ok, 71 failed (71 total)" summary.
 
 ## Inventory
 
