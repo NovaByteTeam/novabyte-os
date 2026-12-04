@@ -1,0 +1,25 @@
+{
+  "id": "os.app-registry-state",
+  "name": "NovaByte App Registry State",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "state.js",
+  "exports": [
+    "AppRegistry",
+    "STORAGE_KEY",
+    "initialize",
+    "_saveToStorage",
+    "translateLegacyPermissions",
+    "KNOWN_PERMISSIONS",
+    "LEGACY_PERMISSION_ALIASES",
+    "RESERVED_APP_IDS"
+  ],
+  "uses": [
+    {
+      "id": "os.app-registry-ownership",
+      "api": 1
+    }
+  ]
+}

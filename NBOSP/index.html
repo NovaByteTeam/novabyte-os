@@ -337,7 +337,21 @@
       <script src="js/platform/core/nova-app-launcher.js" defer></script>
 
   <script src="/js/platform/core/app-id-aliases.js" defer></script>
-  <script src="/js/platform/core/app-registry.js" defer></script>
+  <!-- app-registry.js was split into focused NovaLib libraries (one per
+       independent job) during the shared-JavaScript-to-NovaLib refactor;
+       the flat file remains only as a composed re-export module for its
+       path importers (the CJS test suites). Module tags are deferred like
+       the classic tag they replace and keep the same effective dependency
+       order: ownership and events install their kits first; state creates
+       the window.AppRegistry facade + registry state; registration and
+       launch attach their methods and const-bind the kits. The
+       auto-initialize tail runs at os.app-launch's load (the last of the
+       group), exactly where the flat file's tail ran. -->
+  <script type="module" src="js/libraries/os.app-registry-ownership/ownership.js"></script>
+  <script type="module" src="js/libraries/os.app-registry-events/events.js"></script>
+  <script type="module" src="js/libraries/os.app-registry-state/state.js"></script>
+  <script type="module" src="js/libraries/os.app-registration/registration.js"></script>
+  <script type="module" src="js/libraries/os.app-launch/launch.js"></script>
   <!-- NovaByte Registry: OS config store (hives on disk, nova:reg:* IPC,
        change events). Must load before boot.js so shell lookups can prefer
        registry values over the OS.settings fallback. -->

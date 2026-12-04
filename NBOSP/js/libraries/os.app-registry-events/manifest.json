@@ -1,0 +1,14 @@
+{
+  "id": "os.app-registry-events",
+  "name": "NovaByte App Registry Events",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "events.js",
+  "exports": [
+    "onInstall",
+    "onUninstall"
+  ],
+  "uses": []
+}

@@ -1,8 +1,38 @@
 [
   {
+    "id": "os.app-launch",
+    "api": 1,
+    "file": "js/libraries/os.app-launch.novalib",
+    "systemOnly": true
+  },
+  {
     "id": "os.app-management",
     "api": 1,
     "file": "js/libraries/os.app-management.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.app-registration",
+    "api": 1,
+    "file": "js/libraries/os.app-registration.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.app-registry-events",
+    "api": 1,
+    "file": "js/libraries/os.app-registry-events.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.app-registry-ownership",
+    "api": 1,
+    "file": "js/libraries/os.app-registry-ownership.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.app-registry-state",
+    "api": 1,
+    "file": "js/libraries/os.app-registry-state.novalib",
     "systemOnly": true
   },
   {

@@ -1,0 +1,29 @@
+{
+  "id": "os.app-launch",
+  "name": "NovaByte App Launch",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "launch.js",
+  "exports": [
+    "launchApp",
+    "checkPermissions",
+    "getApp",
+    "isRegistered",
+    "isInstalled",
+    "getAllApps",
+    "getAppsByCategory",
+    "getStats"
+  ],
+  "uses": [
+    {
+      "id": "os.app-registry-state",
+      "api": 1
+    },
+    {
+      "id": "os.app-registry-ownership",
+      "api": 1
+    }
+  ]
+}
