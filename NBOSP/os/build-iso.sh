@@ -228,6 +228,17 @@ if grep -qx "BR2_PACKAGE_LIBGTK3_X11=y" "$OUTPUT_DIR/.config" && [[ ! -f "$GDK_X
     openvmtools-dirclean gtkmm3-dirclean libgtk3-dirclean
 fi
 
+# glibmm2_66 is patched by package/nbosp-glibmm-compat so it builds against
+# glib >= 2.86. A cached tree that was already patched (or half built) before
+# that hook existed keeps the old headers, because Buildroot skips the patch
+# step once .stamp_patched is there. Throw it away so the hook runs.
+if grep -rqs --include=emblem.h '^using GEmblemClass = struct _GEmblemClass;' \
+    "$OUTPUT_DIR"/build/glibmm2_66-* 2>/dev/null; then
+  echo "Cached glibmm2_66 predates the glib 2.86 compat patch; rebuilding glibmm2_66 and gtkmm3." >&2
+  make -C "$BUILDROOT_DIR" O="$OUTPUT_DIR" BR2_EXTERNAL="$OS_DIR" \
+    openvmtools-dirclean gtkmm3-dirclean glibmm2_66-dirclean
+fi
+
 OPENVMTOOLS_SIGNATURE_FILE="$OUTPUT_DIR/.nbosp-openvmtools-signature"
 OPENVMTOOLS_SIGNATURE="$(
   {
