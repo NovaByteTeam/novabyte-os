@@ -64,6 +64,15 @@ describe('AppPackage (js/platform/core/app-package.js)', () => {
       expect(result.valid).toBe(true);
     });
 
+    it('requires webapp packages to declare an absolute http(s) url without credentials', async () => {
+      const { validateManifest } = await import('../../../js/platform/core/app-package.js');
+      const webapp = { ...validManifest, type: 'webapp' };
+      expect(validateManifest({ ...webapp, url: 'https://example.com/app' }).valid).toBe(true);
+      for (const url of [undefined, '', '/api/apps', 'javascript:alert(1)', 'file:///etc/passwd', 'https://u:p@example.com/']) {
+        expect(validateManifest({ ...webapp, url }).valid).toBe(false);
+      }
+    });
+
     it('accepts well-formed file handler declarations and rejects malformed ones', async () => {
       const { validateManifest } = await import('../../../js/platform/core/app-package.js');
       expect(validateManifest({

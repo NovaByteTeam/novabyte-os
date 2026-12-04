@@ -14296,15 +14296,69 @@ const AppSandbox = (() => {
   // manifest could specify javascript: or file: URLs.
   async function loadAppContent(webview, app, state, launchOptions = {}) {
     if (app.type === 'webapp' && app.url) {
-      const classified = resolveAndClassifyUrl(app.url);
-      if (!classified.valid) {
-        log('error', `Invalid webapp URL for ${app.name}: ${classified.error}`);
+      const rejectWebapp = (message, logMessage) => {
+        log('error', `Rejected webapp URL for ${app.name}: ${logMessage || message}`);
         if (typeof EventLog !== 'undefined') {
-          EventLog.log({ app: 'AppSandbox', category: 'security', severity: 'error', message: `Rejected invalid webapp URL for ${app.name}: ${classified.error}`, data: { appId: app.id, url: app.url } });
+          EventLog.log({ app: 'AppSandbox', category: 'security', severity: 'error', message: `Rejected webapp URL for ${app.name}: ${logMessage || message}`, data: { appId: app.id, url: app.url } });
         }
-        showErrorPage(webview, app, `Invalid URL: ${classified.error}`);
+        showErrorPage(webview, app, message);
+      };
+
+      // Web apps must name an absolute remote target. A relative URL would
+      // resolve against the OS's own origin, and credentials in the URL are
+      // never legitimate for a launcher.
+      let target;
+      try {
+        target = new URL(app.url);
+      } catch {
+        rejectWebapp('Invalid URL: a web app needs an absolute http(s) URL');
         return;
       }
+      if (target.username || target.password) {
+        rejectWebapp('Invalid URL: credentials are not allowed');
+        return;
+      }
+      if (target.origin === window.location.origin) {
+        rejectWebapp('Invalid URL: a web app cannot open the OS itself');
+        return;
+      }
+
+      const classified = resolveAndClassifyUrl(app.url);
+      if (!classified.valid) {
+        rejectWebapp(`Invalid URL: ${classified.error}`, classified.error);
+        return;
+      }
+
+      // Same network gates a nested webview navigation has to pass.
+      // net:external is low risk, so policy grants it on first launch (a
+      // user revocation still sticks). Local/private targets are never
+      // auto-granted: the user is asked once, with the host spelled out.
+      let allowed = false;
+      try {
+        if (classified.isInternal) {
+          allowed = grantedFor(app, 'net:internal');
+          if (!allowed && typeof AppPermissionManager !== 'undefined') {
+            allowed = await AppPermissionManager.requestPermission('net:internal', app.id, {
+              reason: `${app.name} wants to open ${target.host}, a device or service on your local network.`,
+              permanent: true,
+            }) === true;
+          }
+        } else {
+          await AppPermissionManager?.autoGrantLowRisk?.('net:external', app.id);
+          allowed = grantedFor(app, 'net:external');
+        }
+      } catch (error) {
+        log('warn', `Webapp permission check failed for ${app.name}:`, error?.message || error);
+        allowed = false;
+      }
+      if (!allowed) {
+        rejectWebapp(
+          classified.isInternal ? 'Local network access was not granted for this app' : 'Internet access is turned off for this app',
+          `${classified.isInternal ? 'net:internal' : 'net:external'} not granted`,
+        );
+        return;
+      }
+
       webview.src = classified.url;
       return;
     }
@@ -14784,6 +14838,12 @@ const AppSandbox = (() => {
         popupWebview.setAttribute('enableremotemodule', 'false');
         popupWebview.setAttribute('partition', `persist:${partitionId}`);
 
+        // Popups are separate webviews, so the opener's permission gate does
+        // not cover them. Without this, geolocation/camera/mic requests from a
+        // popup fall through to the runtime's own prompt even for apps that
+        // never declared those permissions.
+        const detachPopupPermissionGate = setupPermissionRequestGate(popupWebview, app);
+
         card.append(bar, popupWebview);
         backdrop.appendChild(card);
 
@@ -14798,6 +14858,7 @@ const AppSandbox = (() => {
 
         const closePopup = source => () => {
           logPopup(`overlay closed (${source}) lastUrl=${shortUrl(lastPopupUrl)}`);
+          try { detachPopupPermissionGate(); } catch (_) { /* popup already torn down */ }
           closeOverlay(backdrop);
         };
         barClose.addEventListener('click', closePopup('titlebar'));

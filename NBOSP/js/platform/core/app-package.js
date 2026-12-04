@@ -1386,6 +1386,26 @@ const AppPackage = (() => {
         errors.push(`Invalid app ID "${manifest.id}". Must be reverse domain format.`);
       }
     }
+    if (manifest.type === 'webapp') {
+      // A webapp package is only a launcher for a remote site, so the target
+      // must be explicit: absolute http(s), no embedded credentials. Relative
+      // URLs would resolve against the OS's own origin.
+      if (typeof manifest.url !== 'string' || !manifest.url.trim()) {
+        errors.push('webapp packages must declare an absolute "url"');
+      } else {
+        try {
+          const target = new URL(manifest.url);
+          if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+            errors.push('webapp url must use http: or https:');
+          }
+          if (target.username || target.password) {
+            errors.push('webapp url must not contain credentials');
+          }
+        } catch {
+          errors.push('webapp url must be an absolute URL');
+        }
+      }
+    }
     if (manifest.version && !/^\d+\.\d+\.\d+$/.test(manifest.version))
       warnings.push(`Version "${manifest.version}" doesn't follow semver (x.y.z)`);
     if (manifest.handles !== undefined) {
