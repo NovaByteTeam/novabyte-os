@@ -1,0 +1,43 @@
+{
+  "id": "os.sandbox-lifecycle",
+  "name": "NovaByte Sandbox Lifecycle",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "lifecycle.js",
+  "exports": [
+    "AppSandbox",
+    "SandboxLifecycleKit"
+  ],
+  "uses": [
+    {
+      "id": "os.sandbox-permissions",
+      "api": 1
+    },
+    {
+      "id": "os.root-audit",
+      "api": 1
+    },
+    {
+      "id": "os.sandbox-ipc",
+      "api": 1
+    },
+    {
+      "id": "os.sandbox-network",
+      "api": 1
+    },
+    {
+      "id": "os.sandbox-vpn",
+      "api": 1
+    },
+    {
+      "id": "os.sandbox-storage",
+      "api": 1
+    },
+    {
+      "id": "os.sandbox-webview",
+      "api": 1
+    }
+  ]
+}

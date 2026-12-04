@@ -116,6 +116,14 @@ registerApp({
       { id: 'os.worker-search', path: 'js/libraries/os.worker-search/worker-search.js' },
       { id: 'os.worker-crypto', path: 'js/libraries/os.worker-crypto/worker-crypto.js' },
       { id: 'os.worker-factory', path: 'js/libraries/os.worker-factory/worker-factory.js' },
+      { id: 'os.sandbox-permissions', path: 'js/libraries/os.sandbox-permissions/permissions.js' },
+      { id: 'os.root-audit', path: 'js/libraries/os.root-audit/root-audit.js' },
+      { id: 'os.sandbox-ipc', path: 'js/libraries/os.sandbox-ipc/ipc.js' },
+      { id: 'os.sandbox-network', path: 'js/libraries/os.sandbox-network/network.js' },
+      { id: 'os.sandbox-vpn', path: 'js/libraries/os.sandbox-vpn/vpn.js' },
+      { id: 'os.sandbox-storage', path: 'js/libraries/os.sandbox-storage/storage.js' },
+      { id: 'os.sandbox-webview', path: 'js/libraries/os.sandbox-webview/webview.js' },
+      { id: 'os.sandbox-lifecycle', path: 'js/libraries/os.sandbox-lifecycle/lifecycle.js' },
     ];
     const LEGACY_DEBUG_OVERLAY_PATH = 'js/core/utils/debug-overlay.js';
     const DEBUG_OVERLAY_PATH = 'js/apps/debug-overlay/service.js';

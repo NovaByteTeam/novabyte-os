@@ -7,7 +7,7 @@ full suite green at every step) and ends with
 `node build-apps.mjs --libraries-only` regenerating the signed `.novalib`
 catalog and `git diff --check` clean.
 
-## Completed phases (64 signed libraries)
+## Completed phases (72 signed libraries)
 
 | phase | source → libraries | commit |
 | --- | --- | --- |
@@ -18,6 +18,7 @@ catalog and `git diff --check` clean.
 | 5 | `js/platform/core/app-package.js` → 9 (`os.package-*`, `os.library-resolution`; flat path stays as composed re-export module for tests + `package-packer.js`'s build-time `require`) | `3bdff5c` |
 | 6 | `js/platform/core/app-registry.js` → 5 (`os.app-registry-ownership/events/state`, `os.app-registration`, `os.app-launch`) | `311cabd` |
 | 7 | `js/platform/core/nova-registry.js` → 9 (`os.registry-*`; state-holder + kits; flat path stays as CJS composed surface) | `e46dc67` |
+| 8 | `js/platform/security/app-sandbox.js` → 8 (`os.sandbox-permissions`/`root-audit`/`ipc`/`network`/`vpn`/`storage`/`webview`/`lifecycle`; flat path stays as composed module) | this commit |
 
 Patterns established by the completed phases (follow them for the rest):
 
@@ -43,27 +44,34 @@ Patterns established by the completed phases (follow them for the rest):
 
 ## Remaining work
 
-### Phase H — `js/platform/security/app-sandbox.js` → 8 libraries (16,214 lines)
+### Phase H — `js/platform/security/app-sandbox.js` → 8 libraries (COMPLETED)
 
 Map: `os.sandbox-lifecycle`, `os.sandbox-permissions`, `os.sandbox-ipc`,
 `os.sandbox-network`, `os.sandbox-storage`, `os.sandbox-webview`,
-`os.sandbox-vpn`, `os.root-audit`. The file interleaves the subsystems
-around one large closure (StorageLedger ~490, MacPolicy ~748, serialMirror
-~1434, network classification ~1513+, webview popup/controller, VPN
-handlers ~159-210, root audit ~109-280, IPC/pending-call maps, the sandbox
-factory and the api surface at ~16046). Sub-state objects (StorageLedger,
-MacPolicy, serialMirror) are self-contained IIFEs inside the closure and
-split out cleanly; the rest needs the kit pattern above, with
-`activeSandboxes`/pending-IPC maps/root-audit state on a shared kit and
-`_resetState` (test-only surface) split across owners.
-
-The split map also calls for loader consolidation: the unrestricted-context
-library loader (`buildUnrestrictedLibraryApi`) should delegate to the
-single bootstrap (`libraryLoaderScript`-style loader) — AppSandbox must
-not keep a second loader implementation. `boot.js`'s
-`startBundledLauncher` consumes `AppSandbox._internal
-.buildUnrestrictedLibraryApi` (see `os.home-launch`) — keep that entry
-point working while consolidating.
+`os.sandbox-vpn`, `os.root-audit`. Done as planned: the three sub-state
+IIFEs (StorageLedger → os.sandbox-storage, MacPolicy →
+os.sandbox-permissions, serialMirror → os.sandbox-ipc) split out
+verbatim; the rest through the kit pattern. `activeSandboxes` lives on
+SandboxStateKit (created by os.sandbox-permissions, the first tag) and
+every entry const-binds the Map itself — its identity never changes.
+`respond`/`respondError`/`log`/codecs are installed by os.sandbox-ipc
+(third tag) and const-bound by the subsystem libraries that follow.
+API_HANDLERS keeps its literal shape, with the 35 cross-library handler
+entries as getters (`get 'nova:fs:read'() { return
+g.SandboxStorageKit.handleFsRead; }`) so the dispatch resolves at lookup
+time. `_resetState` is split across owners: each library installs a
+`_resetState` on its kit (same statement order inside its own state) and
+the facade's reset calls them in the original global order. The
+library-loading code (libraryLoaderScript, buildLibraryBootstrap,
+importLibraryModule, buildUnrestrictedLibraryApi) lives solely in
+os.sandbox-webview — one loader implementation, with
+`AppSandbox._internal.buildUnrestrictedLibraryApi` preserved for
+boot.js's `startBundledLauncher` (see os.home-launch). The flat
+`app-sandbox.js` path remains as the composed module for the test suites
+and the server's build-identity probe. Verified: full suite green with a
+byte-identical failure set vs the pre-refactor baseline (135 environment
+failures), plus a babel-based static check proving every identifier in
+every entry resolves to a module binding or a pre-existing global.
 
 ### Phase I — remaining index.html references → ~33 libraries
 
@@ -93,7 +101,7 @@ composed-module pattern from phase 5/7.
 
 ## Inventory
 
-64 signed libraries after phase 7:
+72 signed libraries after phase 8:
 `os.app-launch`, `os.app-management`, `os.app-registration`,
 `os.app-registry-events`, `os.app-registry-ownership`, `os.app-registry-state`,
 13× `os.<base-utils>`, `os.autostart`, `os.boot-orchestrator`, `os.boot-state`,
@@ -101,9 +109,12 @@ composed-module pattern from phase 5/7.
 `os.library-resolution`, `os.media`, `os.media-bytes`, 9× `os.package-*`,
 9× `os.registry-*`, `os.release-history`, `os.revocation-recovery`,
 `os.shell-clock`, `os.system-app-reconciliation`, `os.system-recovery`,
-4× `os.worker-*`, `os.version`.
+4× `os.worker-*`, `os.version`,
+8× phase-H sandbox libraries (`os.sandbox-permissions`, `os.root-audit`,
+`os.sandbox-ipc`, `os.sandbox-network`, `os.sandbox-vpn`, `os.sandbox-storage`,
+`os.sandbox-webview`, `os.sandbox-lifecycle`).
 
-Full suite after phase 7: 3227 total, 3092 passed / 135 failed — the
+Full suite after phase 8: 3227 total, 3092 passed / 135 failed — the
 failure set is byte-identical to the pre-refactor baseline (135
 environment-dependent failures; the 2 catalog baseline failures were fixed
 by rebuilding the `.novalib` artifacts that commit `a95381d` stopped

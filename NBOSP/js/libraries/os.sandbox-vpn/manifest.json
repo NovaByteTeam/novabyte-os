@@ -1,0 +1,30 @@
+{
+  "id": "os.sandbox-vpn",
+  "name": "NovaByte Sandbox VPN",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "vpn.js",
+  "exports": [
+    "SandboxVpnKit"
+  ],
+  "uses": [
+    {
+      "id": "os.sandbox-permissions",
+      "api": 1
+    },
+    {
+      "id": "os.sandbox-ipc",
+      "api": 1
+    },
+    {
+      "id": "os.sandbox-webview",
+      "api": 1
+    },
+    {
+      "id": "os.sandbox-lifecycle",
+      "api": 1
+    }
+  ]
+}

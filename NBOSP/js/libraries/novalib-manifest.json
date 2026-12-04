@@ -318,6 +318,54 @@
     "systemOnly": true
   },
   {
+    "id": "os.root-audit",
+    "api": 1,
+    "file": "js/libraries/os.root-audit.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.sandbox-ipc",
+    "api": 1,
+    "file": "js/libraries/os.sandbox-ipc.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.sandbox-lifecycle",
+    "api": 1,
+    "file": "js/libraries/os.sandbox-lifecycle.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.sandbox-network",
+    "api": 1,
+    "file": "js/libraries/os.sandbox-network.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.sandbox-permissions",
+    "api": 1,
+    "file": "js/libraries/os.sandbox-permissions.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.sandbox-storage",
+    "api": 1,
+    "file": "js/libraries/os.sandbox-storage.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.sandbox-vpn",
+    "api": 1,
+    "file": "js/libraries/os.sandbox-vpn.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.sandbox-webview",
+    "api": 1,
+    "file": "js/libraries/os.sandbox-webview.novalib",
+    "systemOnly": true
+  },
+  {
     "id": "os.select-popup",
     "api": 1,
     "file": "js/libraries/os.select-popup.novalib",

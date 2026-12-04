@@ -1,0 +1,34 @@
+{
+  "id": "os.sandbox-webview",
+  "name": "NovaByte Sandbox Webview",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "webview.js",
+  "exports": [
+    "SandboxWebviewKit"
+  ],
+  "uses": [
+    {
+      "id": "os.sandbox-permissions",
+      "api": 1
+    },
+    {
+      "id": "os.sandbox-ipc",
+      "api": 1
+    },
+    {
+      "id": "os.sandbox-network",
+      "api": 1
+    },
+    {
+      "id": "os.sandbox-storage",
+      "api": 1
+    },
+    {
+      "id": "os.sandbox-vpn",
+      "api": 1
+    }
+  ]
+}

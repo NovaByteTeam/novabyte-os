@@ -1,0 +1,26 @@
+{
+  "id": "os.sandbox-network",
+  "name": "NovaByte Sandbox Network",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "network.js",
+  "exports": [
+    "SandboxNetworkKit"
+  ],
+  "uses": [
+    {
+      "id": "os.sandbox-permissions",
+      "api": 1
+    },
+    {
+      "id": "os.sandbox-ipc",
+      "api": 1
+    },
+    {
+      "id": "os.sandbox-storage",
+      "api": 1
+    }
+  ]
+}

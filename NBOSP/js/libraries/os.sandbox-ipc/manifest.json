@@ -1,0 +1,38 @@
+{
+  "id": "os.sandbox-ipc",
+  "name": "NovaByte Sandbox IPC Bridge",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "ipc.js",
+  "exports": [
+    "SandboxIpcKit"
+  ],
+  "uses": [
+    {
+      "id": "os.sandbox-permissions",
+      "api": 1
+    },
+    {
+      "id": "os.sandbox-network",
+      "api": 1
+    },
+    {
+      "id": "os.sandbox-vpn",
+      "api": 1
+    },
+    {
+      "id": "os.sandbox-storage",
+      "api": 1
+    },
+    {
+      "id": "os.sandbox-webview",
+      "api": 1
+    },
+    {
+      "id": "os.sandbox-lifecycle",
+      "api": 1
+    }
+  ]
+}

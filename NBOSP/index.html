@@ -234,8 +234,22 @@
   <!-- App Registry and Permission Manager (must load before app sandbox) -->
 
   <script src="/js/platform/core/app-ownership.js" defer></script>
-  <!-- App Sandbox with Frame Security Validation -->
-  <script src="/js/platform/security/app-sandbox.js" defer></script>
+  <!-- App Sandbox with Frame Security Validation — app-sandbox.js was split
+       into eight focused NovaLib libraries (one per independent job) during
+       the shared-JavaScript-to-NovaLib refactor. Module tags are deferred
+       like the classic tag they replace and keep the same effective
+       dependency order: permissions creates the shared state kit first,
+       root-audit is self-contained, ipc installs respond/respondError and
+       the API dispatch before the subsystem libraries const-bind them,
+       and lifecycle assembles the AppSandbox facade last. -->
+  <script type="module" src="js/libraries/os.sandbox-permissions/permissions.js"></script>
+  <script type="module" src="js/libraries/os.root-audit/root-audit.js"></script>
+  <script type="module" src="js/libraries/os.sandbox-ipc/ipc.js"></script>
+  <script type="module" src="js/libraries/os.sandbox-network/network.js"></script>
+  <script type="module" src="js/libraries/os.sandbox-vpn/vpn.js"></script>
+  <script type="module" src="js/libraries/os.sandbox-storage/storage.js"></script>
+  <script type="module" src="js/libraries/os.sandbox-webview/webview.js"></script>
+  <script type="module" src="js/libraries/os.sandbox-lifecycle/lifecycle.js"></script>
   <!-- IndexedDB Manager for large app data storage -->
   <!-- Memory Manager for app unload on inactivity and garbage collection -->
   <!-- Shared Worker Pool for background tasks and parallel processing -->

@@ -133,6 +133,14 @@ describe("'Modules' app (js/apps/modules)", () => {
       'js/libraries/os.worker-search/worker-search.js',
       'js/libraries/os.worker-crypto/worker-crypto.js',
       'js/libraries/os.worker-factory/worker-factory.js',
+      'js/libraries/os.sandbox-permissions/permissions.js',
+      'js/libraries/os.root-audit/root-audit.js',
+      'js/libraries/os.sandbox-ipc/ipc.js',
+      'js/libraries/os.sandbox-network/network.js',
+      'js/libraries/os.sandbox-vpn/vpn.js',
+      'js/libraries/os.sandbox-storage/storage.js',
+      'js/libraries/os.sandbox-webview/webview.js',
+      'js/libraries/os.sandbox-lifecycle/lifecycle.js',
     ]);
     // Nothing fetched yet → every badge shows the "unknown" state.
     for (const badge of content.querySelectorAll('[data-mod-path] span[title]')) {
@@ -230,7 +238,7 @@ describe("'Modules' app (js/apps/modules)", () => {
 
     expect(reloadAllBtn.textContent).toBe('Reload All'); // restored after the run
     expect(reloadAllBtn.disabled).toBe(false);
-    expect(summary.textContent).toBe('Last run: 0 ok, 63 failed (63 total)');
+    expect(summary.textContent).toBe('Last run: 0 ok, 71 failed (71 total)');
     expect(summary.style.color).toBe('var(--text-danger)');
   });
 
@@ -274,7 +282,7 @@ describe("'Modules' app (js/apps/modules)", () => {
     const second = await loadModules();
     window.localStorage.setItem(LIST_KEY, 'not-json');
     const content = initModules(second);
-    expect(rowPaths(content).length).toBe(63); // DEFAULT_MODULES again
+    expect(rowPaths(content).length).toBe(71); // DEFAULT_MODULES again
   });
 
   it('imports a module list via SystemDialogs and merges by path', async () => {
@@ -297,7 +305,7 @@ describe("'Modules' app (js/apps/modules)", () => {
     expect(stored.find((m) => m.path === 'js/libraries/os.boot-state/boot-state.js').id).toBe('boot-renamed');
     // 54 defaults (3 classic modules + 51 NovaLib entries) + 1 new entry
     // (boot conflict merged, not duplicated).
-    expect(stored.length).toBe(64);
+    expect(stored.length).toBe(72);
   });
 
   it('reports a malformed import inline without corrupting the list', async () => {
@@ -312,7 +320,7 @@ describe("'Modules' app (js/apps/modules)", () => {
 
     expect(content.textContent).toContain('Import failed: Expected a JSON array');
     // Original list untouched.
-    expect(rowPaths(content).length).toBe(63);
+    expect(rowPaths(content).length).toBe(71);
   });
 
   // ── Live code editor ──────────────────────────────────────────────────────
@@ -425,7 +433,7 @@ describe("'Modules' app (js/apps/modules)", () => {
     await settle(10);
 
     expect(content.querySelector('[data-module-editor]')).toBeNull();
-    expect(rowPaths(content).length).toBe(63);
+    expect(rowPaths(content).length).toBe(71);
   });
 
   it('live editor: a save that cannot write the file surfaces the failure inline', async () => {
