@@ -262,6 +262,6 @@ describe('NBOSP VMware kiosk device configuration', () => {
     expect(wlrootsPatch).toContain('wlr_log_errno(WLR_DEBUG');
     expect(wlrootsPatch).not.toContain('+\t\t\treturn false');
     expect(defconfig).toContain('BR2_PACKAGE_LABWC=y');
-    expect(defconfig).toContain('BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="7.3.4"');
+    expect(defconfig).toContain('BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="7.3.7"');
   });
 });

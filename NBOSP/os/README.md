@@ -69,7 +69,7 @@ bash build-iso.sh
 ```
 
 The script downloads Buildroot 2026.11 once, configures the x86_64 target,
-builds the Linux 7.3.4 kernel, compressed live initramfs, and a root
+builds the Linux 7.3.7 kernel, compressed live initramfs, and a root
 filesystem archive for the installer, and creates:
 
 ```text

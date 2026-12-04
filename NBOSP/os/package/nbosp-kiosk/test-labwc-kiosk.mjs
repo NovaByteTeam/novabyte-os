@@ -18,12 +18,12 @@ describe('NBOSP labwc kiosk configuration', () => {
     assert.doesNotMatch(build, /target\/usr\/bin\/weston/);
   });
 
-  it('uses the Buildroot 2026.11 release and the 7.3.4 kernel', () => {
+  it('uses the Buildroot 2026.11 release and the 7.3.7 kernel', () => {
     const build = read('../../build-iso.sh');
     const config = read('../../configs/nbosp_x86_64_defconfig');
 
     assert.match(build, /^BUILDROOT_VERSION="2026\.11"$/m);
-    assert.match(config, /^BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="7\.3\.4"$/m);
+    assert.match(config, /^BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="7\.3\.7"$/m);
   });
 
   it('uses stock wlroots 0.20.2 for labwc 0.20.3 and keeps no fixed-upstream overrides', () => {
