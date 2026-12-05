@@ -32,7 +32,7 @@ define NBOSP_GEOCLUE_BUILD_LOCATION_HELPER
 		$(TARGET_LDFLAGS) \
 		$(BR2_EXTERNAL_NBOSP_PATH)/package/nbosp-geoclue/nbosp-geolocation.c \
 		-L$(STAGING_DIR)/usr/lib \
-		-lgeoclue-2.0 -lgio-2.0 -lgobject-2.0 -lglib-2.0 -lm \
+		-lgeoclue-2 -lgio-2.0 -lgobject-2.0 -lglib-2.0 -lm \
 		-o $(@D)/nbosp-geolocation
 endef
 NBOSP_GEOCLUE_POST_INSTALL_STAGING_HOOKS += NBOSP_GEOCLUE_BUILD_LOCATION_HELPER
