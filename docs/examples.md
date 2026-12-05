@@ -150,10 +150,10 @@ const s = window.novaOS.storage;
 await s.set('greeting', 'hello');            // mutation → undefined
 await s.set('prefs', { theme: 'dark' });     // any JSON value
 const v = await s.get('greeting');           // 'hello' (or null when absent)
-const keys = await s.keys;                 // ['greeting', 'prefs'] (ordered)
-const { usage, budget } = await s.usage;   // bytes; budget = your 256 MB default
+const keys = await s.keys();               // ['greeting', 'prefs'] (ordered)
+const { usage, budget } = await s.usage(); // bytes; budget = your 256 MB default
 await s.remove('greeting');
-await s.clear;                             // wipes ONLY this app's namespace
+await s.clear();                           // wipes ONLY this app's namespace
 ```
 
 Raw-channel equivalents (identical store, unnormalized results):
@@ -318,7 +318,7 @@ await n.post({
   progress: { value: 25, max: 200 },   // or { indeterminate: true }
 });
 
-const done = await n.consumeActions;
+const done = await n.consumeActions();
 // → { success: true, actions: [ { appId, notifId, tag, actionId, label,
 //                                title, clickedAt } ] }   (drains exactly once)
 ```
@@ -424,7 +424,7 @@ async function syncData() {
 
 await a.create({ name: 'reminder', when: Date.now() + 60_000 }); // one-shot
 await a.create({ name: 'sync', periodMinutes: 30 });               // periodic
-const all = await a.getAll;   // [{ name, when, periodMinutes, scheduledTime }]
+const all = await a.getAll(); // [{ name, when, periodMinutes, scheduledTime }]
 
 const off = a.onAlarm((fire) => {
   if (fire.name === 'sync') {
@@ -517,7 +517,7 @@ Once opted in, closing the window reparents the webview into a hidden host conta
 ```js
 const p = window.novaOS.push;
 
-const { token, endpoint, subscribed } = await p.register;
+const { token, endpoint, subscribed } = await p.register();
 // token: 'nps_<32 hex>' (idempotent per install), endpoint: '/api/push/publish'
 // Hand `token` to YOUR backend. If subscribed === false (offline), retry.
 
@@ -526,7 +526,7 @@ const off = p.onMessage((message) => {
   if (message.queued) drainAfterRelaunch(message.data);
 });
 
-await p.unregister;   // revokes the token and drops the queue
+await p.unregister(); // revokes the token and drops the queue
 ```
 
 ### Backend side
@@ -692,7 +692,7 @@ const sec = window.novaOS.secrets;
 
 await sec.set('api-token', 'dN0tARealToken');        // → undefined
 const token = await sec.get('api-token');             // plaintext | null
-const labels = await sec.keys;                      // your key names, sorted
+const labels = await sec.keys();                    // your key names, sorted
 await sec.delete('api-token');
 ```
 
@@ -935,8 +935,8 @@ view.addEventListener('navigation-error', (e) => {
 });
 
 await view.navigate('https://example.org/docs');
-await view.back;  await view.reload;
-await view.destroy;
+await view.back();  await view.reload();
+await view.destroy();
 ```
 
 `window.nova.browser` is available only when the manifest opts in. Creating or using a view requires the live `sandbox:nested-webview` grant; navigation also requires the appropriate network permission. Handle `PERMISSION_DENIED` and navigation errors in your UI.
@@ -961,7 +961,7 @@ const { envelope } = await d.export({ prefix: 'recipes.' });   // or { keys: [..
 await d.import(envelope);   // MERGE only — never deletes keys it doesn't contain
 
 // Full backup (requires data:backup)
-const { envelope: snapshot } = await d.backup;
+const { envelope: snapshot } = await d.backup();
 const result = await d.restore(snapshot, { clearFirst: true });
 // → { success: true, restoredKeys: 2, cleared: true, failedKeys: [] }
 ```
