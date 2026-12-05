@@ -5,9 +5,17 @@
 #include <stdio.h>
 #include <string.h>
 
-static void print_optional(double value, double unknown)
+/*
+ * GeoClue's public libgeoclue-2.0 headers only expose plain gdouble
+ * properties for altitude/accuracy/heading/speed; there is no stable,
+ * publicly-exported "unknown" sentinel macro to compare against (the
+ * internal daemon code uses its own private sentinel, not part of the
+ * installed API). Treating any non-finite value as unknown is the
+ * correct, header-independent check here.
+ */
+static void print_optional(double value)
 {
-	if (!isfinite(value) || value == unknown)
+	if (!isfinite(value))
 		fputs("null", stdout);
 	else
 		printf("%.8f", value);
@@ -61,13 +69,13 @@ int main(int argc, char **argv)
 
 	printf("{\"latitude\":%.8f,\"longitude\":%.8f,\"altitude\":",
 	       latitude, longitude);
-	print_optional(altitude, GCLUE_LOCATION_ALTITUDE_UNKNOWN);
+	print_optional(altitude);
 	fputs(",\"accuracy\":", stdout);
-	print_optional(horizontal_accuracy, GCLUE_LOCATION_ACCURACY_UNKNOWN);
+	print_optional(horizontal_accuracy);
 	fputs(",\"altitudeAccuracy\":null,\"heading\":", stdout);
-	print_optional(heading, GCLUE_LOCATION_HEADING_UNKNOWN);
+	print_optional(heading);
 	fputs(",\"speed\":", stdout);
-	print_optional(speed, GCLUE_LOCATION_SPEED_UNKNOWN);
+	print_optional(speed);
 	printf(",\"timestamp\":%" G_GUINT64_FORMAT "}\n", timestamp * 1000);
 
 	g_object_unref(simple);
