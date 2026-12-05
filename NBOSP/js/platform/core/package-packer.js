@@ -154,8 +154,8 @@ async function loadSigningKey(options = {}) {
   };
 }
 
-function signPackage(pkg, signing) {
-  pkg.signing = PackageSigning.signEd25519(pkg, signing.key, signing.tier, require('node:crypto'));
+function signPackage(pkg, signing, signer = 'NovaByte System') {
+  pkg.signing = PackageSigning.signEd25519(pkg, signing.key, signing.tier, require('node:crypto'), signer);
   pkg.signature = pkg.signing.signature;
   pkg.integrity = PackageSigning.computeSha512Integrity(pkg, require('node:crypto'));
   return pkg;

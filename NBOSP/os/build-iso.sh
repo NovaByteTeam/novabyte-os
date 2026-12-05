@@ -79,6 +79,7 @@ for option in \
   BR2_PACKAGE_LIBNSPR \
   BR2_PACKAGE_CA_CERTIFICATES \
   BR2_PACKAGE_OPENSSL \
+  BR2_PACKAGE_LIBOPENSSL_BIN \
   BR2_PACKAGE_LIBCURL \
   BR2_PACKAGE_LIBCURL_CURL \
   BR2_PACKAGE_LIBCURL_OPENSSL \
@@ -175,6 +176,33 @@ if [[ ! -f "$CURL_TLS_SIGNATURE_FILE" ]] \
   echo "cURL TLS configuration changed; rebuilding libcurl."
   make -C "$BUILDROOT_DIR" O="$OUTPUT_DIR" BR2_EXTERNAL="$OS_DIR" libcurl-dirclean
   printf '%s\n' "$CURL_TLS_SIGNATURE" > "$CURL_TLS_SIGNATURE_FILE"
+fi
+
+OPENSSL_BIN_SIGNATURE_FILE="$OUTPUT_DIR/.nbosp-openssl-bin-signature"
+OPENSSL_BIN_SIGNATURE="$(
+  grep -E '^BR2_PACKAGE_LIBOPENSSL_BIN=' "$OUTPUT_DIR/.config" \
+    | sha256sum | cut -d ' ' -f 1
+)"
+if [[ ! -f "$OPENSSL_BIN_SIGNATURE_FILE" ]] \
+  || [[ "$(cat "$OPENSSL_BIN_SIGNATURE_FILE")" != "$OPENSSL_BIN_SIGNATURE" ]]; then
+  echo "OpenSSL command-line tool configuration changed; rebuilding libopenssl."
+  make -C "$BUILDROOT_DIR" O="$OUTPUT_DIR" BR2_EXTERNAL="$OS_DIR" libopenssl-dirclean
+  printf '%s\n' "$OPENSSL_BIN_SIGNATURE" > "$OPENSSL_BIN_SIGNATURE_FILE"
+fi
+
+BUSYBOX_COMMANDS_SIGNATURE_FILE="$OUTPUT_DIR/.nbosp-busybox-commands-signature"
+BUSYBOX_COMMANDS_SIGNATURE="$(
+  {
+    printf '%s\n' "$BUILDROOT_VERSION"
+    cat "$OS_DIR/board/nbosp/busybox.fragment"
+    grep -E '^BR2_PACKAGE_(OPENSSL|LIBOPENSSL|LIBCURL)(_|=)' "$OUTPUT_DIR/.config"
+  } | sha256sum | cut -d ' ' -f 1
+)"
+if [[ ! -f "$BUSYBOX_COMMANDS_SIGNATURE_FILE" ]] \
+  || [[ "$(cat "$BUSYBOX_COMMANDS_SIGNATURE_FILE")" != "$BUSYBOX_COMMANDS_SIGNATURE" ]]; then
+  echo "BusyBox diagnostic applets changed; rebuilding BusyBox."
+  make -C "$BUILDROOT_DIR" O="$OUTPUT_DIR" BR2_EXTERNAL="$OS_DIR" busybox-dirclean
+  printf '%s\n' "$BUSYBOX_COMMANDS_SIGNATURE" > "$BUSYBOX_COMMANDS_SIGNATURE_FILE"
 fi
 
 GRAPHICS_SIGNATURE_FILE="$OUTPUT_DIR/.nbosp-graphics-signature"
@@ -332,6 +360,16 @@ if ! tar -tf "$OUTPUT_DIR/images/rootfs.tar" \
 fi
 if ! tar -tf "$OUTPUT_DIR/images/rootfs.tar" ./bin/sh >/dev/null 2>&1; then
   echo "BusyBox /bin/sh is missing from the generated rootfs." >&2
+  exit 1
+fi
+for command in curl openssl; do
+  if [[ ! -x "$OUTPUT_DIR/target/usr/bin/$command" ]]; then
+    echo "Required diagnostic command is missing from the generated rootfs: $command" >&2
+    exit 1
+  fi
+done
+if ! tar -tf "$OUTPUT_DIR/images/rootfs.tar" ./etc/default/syslogd >/dev/null 2>&1; then
+  echo "BusyBox syslogd configuration is missing from the generated rootfs." >&2
   exit 1
 fi
 if [[ ! -x "$OUTPUT_DIR/target/usr/bin/nbosp-geolocation" ]]; then
@@ -583,11 +621,31 @@ if [[ ! -x "$OUTPUT_DIR/target/usr/bin/bsdtar" ]]; then
   exit 1
 fi
 target_has_command() {
-  [[ -x "$OUTPUT_DIR/target/bin/$1" || -x "$OUTPUT_DIR/target/usr/bin/$1" ]]
+  [[ -x "$OUTPUT_DIR/target/bin/$1" || -x "$OUTPUT_DIR/target/sbin/$1" \
+    || -x "$OUTPUT_DIR/target/usr/bin/$1" || -x "$OUTPUT_DIR/target/usr/sbin/$1" ]]
+}
+busybox_has_diagnostic_applets() {
+  local config option
+  config="$(find "$OUTPUT_DIR/build" -maxdepth 2 -type f \
+    -path '*/busybox-*/.config' -print -quit 2>/dev/null || true)"
+  [[ -n "$config" ]] || return 1
+  for option in \
+    CONFIG_TIMEOUT=y \
+    CONFIG_FEATURE_WGET_HTTPS=y \
+    CONFIG_FEATURE_WGET_OPENSSL=y \
+    CONFIG_SYSLOGD=y \
+    CONFIG_KLOGD=y \
+    CONFIG_FEATURE_IPC_SYSLOG=y \
+    CONFIG_LOGREAD=y
+  do
+    grep -qx "$option" "$config" || return 1
+  done
+  target_has_command timeout && target_has_command logread
 }
 remove_stale_busybox_applet() {
   local path target
-  for path in "$OUTPUT_DIR/target/bin/$1" "$OUTPUT_DIR/target/usr/bin/$1"; do
+  for path in "$OUTPUT_DIR/target/bin/$1" "$OUTPUT_DIR/target/sbin/$1" \
+    "$OUTPUT_DIR/target/usr/bin/$1" "$OUTPUT_DIR/target/usr/sbin/$1"; do
     if [[ -L "$path" && ! -e "$path" ]]; then
       target="$(readlink "$path")"
       if [[ "$target" == "busybox" || "$target" == "/bin/busybox" \
@@ -597,10 +655,13 @@ remove_stale_busybox_applet() {
     fi
   done
 }
-if ! target_has_command tar || ! target_has_command gzip; then
-  echo "Cached BusyBox output has missing tar or gzip applets; rebuilding BusyBox." >&2
+if ! target_has_command tar || ! target_has_command gzip \
+  || ! busybox_has_diagnostic_applets; then
+  echo "Cached BusyBox output is missing required utilities; rebuilding BusyBox." >&2
   remove_stale_busybox_applet tar
   remove_stale_busybox_applet gzip
+  remove_stale_busybox_applet timeout
+  remove_stale_busybox_applet logread
   make -C "$BUILDROOT_DIR" O="$OUTPUT_DIR" BR2_EXTERNAL="$OS_DIR" \
     busybox-dirclean
   make -C "$BUILDROOT_DIR" O="$OUTPUT_DIR" BR2_EXTERNAL="$OS_DIR" busybox
@@ -608,10 +669,12 @@ if ! target_has_command tar || ! target_has_command gzip; then
     "$OUTPUT_DIR/images/rootfs.cpio.gz" \
     "$OUTPUT_DIR/images/rootfs.tar"
   make -C "$BUILDROOT_DIR" O="$OUTPUT_DIR" BR2_EXTERNAL="$OS_DIR" -j"$JOBS"
-  if ! target_has_command tar || ! target_has_command gzip; then
-    echo "BusyBox tar or gzip is still missing after rebuilding BusyBox." >&2
+  if ! target_has_command tar || ! target_has_command gzip \
+    || ! busybox_has_diagnostic_applets; then
+    echo "Required BusyBox utilities are still missing after rebuilding BusyBox." >&2
     find "$OUTPUT_DIR/target/bin" "$OUTPUT_DIR/target/usr/bin" \
-      -maxdepth 1 \( -name tar -o -name gzip -o -name busybox \) -ls >&2
+      "$OUTPUT_DIR/target/sbin" "$OUTPUT_DIR/target/usr/sbin" \
+      -maxdepth 1 \( -name tar -o -name gzip -o -name timeout -o -name logread -o -name busybox \) -ls >&2
     exit 1
   fi
 fi

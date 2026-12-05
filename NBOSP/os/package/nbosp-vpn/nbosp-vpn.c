@@ -780,8 +780,6 @@ static int bring_down(void)
 		    (rule_exists == 1 && run_ip(rule_argv) == -1))
 			cleanup_failed = true;
 	}
-	if (flush_vpn_routes() == -1)
-		cleanup_failed = true;
 	if (stat("/sys/class/net/wg0", &interface_stat) == 0) {
 		if (run_command("/usr/bin/wg-quick", down_argv) == -1)
 			cleanup_failed = true;
@@ -925,8 +923,6 @@ failed:
 				cleanup_failed = true;
 			}
 		}
-		if (flush_vpn_routes() == -1)
-			cleanup_failed = true;
 		if (stat("/sys/class/net/wg0", &interface_stat) == 0) {
 			if (run_command("/usr/bin/wg-quick",
 					(char *const[]){"wg-quick", "down",

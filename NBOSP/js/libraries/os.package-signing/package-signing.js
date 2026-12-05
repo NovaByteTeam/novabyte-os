@@ -58,7 +58,7 @@ const PackageSigning = (() => {
     return false;
   }
 
-  function signEd25519(pkg, privateKey, tier, cryptoImpl = require('node:crypto')) {
+  function signEd25519(pkg, privateKey, tier, cryptoImpl = require('node:crypto'), signer = 'NovaByte System') {
     const signature = cryptoImpl.sign(
       null,
       Buffer.from(createPayload(pkg), 'utf8'),
@@ -66,7 +66,7 @@ const PackageSigning = (() => {
     );
     return {
       method: 'ed25519',
-      signer: 'NovaByte System',
+      signer,
       tier: tier === 'release' ? 'release' : 'test',
       signature: signature.toString('hex'),
     };

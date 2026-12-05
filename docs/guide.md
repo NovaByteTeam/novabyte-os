@@ -239,16 +239,101 @@ NovaByte OS test-key package as your own release.
 An app may list shared-library dependencies in `uses`. A system library is
 requested by its `os.*` id and API version. A third-party dependency should
 be pinned to its publisher and package SHA-256 digest. Import only exports
-listed by the library:
+listed by the library. Third-party libraries use a separate `.novalib` source
+folder and package; they are not built with `build-apps.mjs`.
+
+#### Create and sign a third-party library
+
+Create a directory containing `manifest.json` and one bundled JavaScript
+entry. The entry must use ES module named exports, and every public export
+must be listed in `exports`. Bundle imported JavaScript into this one entry
+file. Libraries may also include CSS files listed in `styles`; other file
+types and additional JavaScript files are rejected.
+
+Example `format-library/manifest.json`:
+
+```json
+{
+  "kind": "library",
+  "id": "com.example.format",
+  "version": "1.0.0",
+  "entry": "index.js",
+  "exports": ["formatDate"]
+}
+```
+
+Example `format-library/index.js`:
+
+```js
+export function formatDate(date) {
+  return new Intl.DateTimeFormat('en-US').format(date);
+}
+```
+
+Generate and protect an Ed25519 publisher key pair. Keep the private JWK
+secret; share only the public JWK with users who need to trust your publisher:
+
+```sh
+node -e 'const fs=require("node:fs"); const {generateKeyPairSync}=require("node:crypto"); const pair=generateKeyPairSync("ed25519"); fs.writeFileSync("publisher-private.jwk", JSON.stringify(pair.privateKey.export({format:"jwk"}))); fs.writeFileSync("publisher-public.jwk", JSON.stringify(pair.publicKey.export({format:"jwk"})));'
+```
+
+From the NovaByte OS repository's `NBOSP` directory, package the library with
+your own key and publisher name (never use the default System test key for a
+third-party release):
+
+```sh
+node nxf.mjs pack ./format-library --key ./publisher-private.jwk --signer "Example Publisher" --output ./com.example.format.novalib
+node nxf.mjs info ./com.example.format.novalib
+node nxf.mjs verify ./com.example.format.novalib --public-key ./publisher-public.jwk
+```
+
+The package's `manifest.id` and signer name are its stable identity. Increment
+`version` for releases. Consumers must trust your publisher's public key; the
+signature alone does not establish trust.
+
+#### Embed and pin the library in an app
+
+Put the finished `.novalib` file inside the app's source directory (for
+example, `vendor/com.example.format.novalib`) so the app package includes it.
+Compute SHA-256 over the exact `.novalib` file bytes:
+
+```powershell
+(Get-FileHash .\vendor\com.example.format.novalib -Algorithm SHA256).Hash.ToLowerInvariant()
+```
+
+On Linux or macOS:
+
+```sh
+sha256sum ./vendor/com.example.format.novalib
+```
+
+Add the resulting lowercase digest and exact signer name to the app manifest:
+
+```json
+{
+  "uses": [
+    {
+      "id": "com.example.format",
+      "signer": "Example Publisher",
+      "sha256": "<64-character lowercase SHA-256 digest>"
+    }
+  ]
+}
+```
+
+Export the app with NovaByte Studio and verify that the package contains the
+`.novalib` file at the path used for hashing. The app itself must also have a
+trusted signature. At runtime, wait for the loader and import the declared
+library:
 
 ```js
 await NovaLibraries.ready;
 const { formatDate } = await NovaLibraries.import('com.example.format');
 ```
 
-The library must be installed or included for offline installation, and its
-signature, hash, and declared API must match the app's dependency. See
-[`examples.md`](examples.md) for a dependency manifest.
+The loader verifies the app signature, library signature and signer, SHA-256
+pin, manifest id, and exported names before returning code. A mismatched hash,
+untrusted publisher, missing library file, or undeclared export fails loading.
 
 ## 6. Installation and trust prompts
 

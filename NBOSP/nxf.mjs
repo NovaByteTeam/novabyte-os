@@ -16,7 +16,7 @@ const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 function usage() {
   return [
     'Usage:',
-    '  nxf pack <directory> [--output <package-file>] [--key <private-jwk-file>]',
+    '  nxf pack <directory> [--output <package-file>] [--key <private-jwk-file> --signer <publisher-name>]',
     '  nxf info <package-file>',
     '  nxf verify <package-file> --public-key <public-jwk-file>',
   ].join('\n');
@@ -42,8 +42,18 @@ function parseOptions(args, allowed) {
 }
 
 async function pack(args) {
-  const { positional, options } = parseOptions(args, ['output', 'key']);
+  const { positional, options } = parseOptions(args, ['output', 'key', 'signer']);
   if (positional.length !== 1) throw new Error(usage());
+  const customKey = Boolean(options.key);
+  if (customKey && (!options.signer || !options.signer.trim())) {
+    throw new Error('--signer is required when using a custom signing key');
+  }
+  if (options.signer && !customKey) {
+    throw new Error('--signer requires a custom --key');
+  }
+  if (options.signer && (options.signer.trim() !== options.signer || options.signer.length > 128)) {
+    throw new Error('--signer must be a trimmed name of at most 128 characters');
+  }
   const sourceDir = path.resolve(positional[0]);
   const pkg = await PackagePacker.packageDirectory(sourceDir);
   if (pkg.manifest.kind === 'library') {
@@ -60,7 +70,7 @@ async function pack(args) {
       ? { ...process.env, NBOSP_SYSTEM_SIGNING_KEY_PATH: path.resolve(options.key) }
       : process.env,
   });
-  PackagePacker.signPackage(pkg, signing);
+  PackagePacker.signPackage(pkg, signing, options.signer || 'NovaByte System');
   const extension = pkg.manifest.kind === 'library' ? '.novalib' : '.novaapp';
   const output = path.resolve(options.output || `${id}${extension}`);
   await PackagePacker.writePackage(output, pkg);

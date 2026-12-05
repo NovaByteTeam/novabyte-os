@@ -11,8 +11,12 @@ isolation are not part of this image. The Linux Terminal runs commands through
 `/bin/sh`. In multi-user mode, Terminal launches that shell inside bubblewrap's
 mount and PID namespaces, masking sibling account homes while keeping the
 active home and Shared available. Bubblewrap and kernel user namespace support
-are included in the image. The image also includes the `curl` command-line
-client for HTTP(S) requests.
+are included in the image. For shell diagnostics, the image keeps BusyBox's
+common process, network, and system tools (`ps`, `top`, `free`, `ip`, `ping`,
+`nslookup`, and `dmesg`) and adds `curl`, HTTPS-enabled `wget`, the `openssl`
+CLI, `timeout`, and `logread`. `syslogd` keeps a 16 KiB in-memory log buffer
+for `logread`, while `klogd` forwards kernel messages. DNS checks use
+`nslookup`; a separate `getent` binary is not needed.
 
 The image supplies an explicit BusyBox `/etc/inittab` and `rcS` script so init
 runs the standard `/etc/init.d/S*` service sequence instead of BusyBox's
