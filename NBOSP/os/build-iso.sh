@@ -267,7 +267,8 @@ GEOCLUE_SIGNATURE="$(
       "$OS_DIR/package/nbosp-geoclue/nbosp-geoclue.mk" \
       "$OS_DIR/package/nbosp-geoclue/nbosp-geoclue.hash" \
       "$OS_DIR/package/nbosp-geoclue/novabyte-geoclue.conf" \
-      "$OS_DIR/package/nbosp-geoclue/nbosp-geolocation.c"
+      "$OS_DIR/package/nbosp-geoclue/nbosp-geolocation.c" \
+      "$OS_DIR"/package/nbosp-geoclue/*.patch
     grep -E '^BR2_PACKAGE_(NBOSP_GEOCLUE|JSON_GLIB|LIBSOUP3)(_|=)' "$OUTPUT_DIR/.config"
   } | sha256sum | cut -d ' ' -f 1
 )"
