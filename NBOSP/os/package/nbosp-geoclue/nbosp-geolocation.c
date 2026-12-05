@@ -29,7 +29,8 @@ int main(int argc, char **argv)
 	GError *error = NULL;
 	double latitude, longitude, horizontal_accuracy;
 	double altitude, heading, speed;
-	guint64 timestamp;
+	GVariant *timestamp_variant;
+	guint64 timestamp_sec = 0, timestamp_usec = 0;
 
 	if (argc == 2 && strcmp(argv[1], "--high-accuracy") == 0)
 		accuracy = GCLUE_ACCURACY_LEVEL_EXACT;
@@ -65,7 +66,17 @@ int main(int argc, char **argv)
 	altitude = gclue_location_get_altitude(location);
 	heading = gclue_location_get_heading(location);
 	speed = gclue_location_get_speed(location);
-	timestamp = gclue_location_get_timestamp(location);
+
+	/*
+	 * "Timestamp" is a GVariant of type (tt): seconds and microseconds
+	 * since the Epoch (see org.freedesktop.GeoClue2.Location and
+	 * gclue_location_get_timestamp()). The returned GVariant is owned
+	 * by location (transfer none) -- do not unref it.
+	 */
+	timestamp_variant = gclue_location_get_timestamp(location);
+	if (timestamp_variant != NULL)
+		g_variant_get(timestamp_variant, "(tt)",
+		              &timestamp_sec, &timestamp_usec);
 
 	printf("{\"latitude\":%.8f,\"longitude\":%.8f,\"altitude\":",
 	       latitude, longitude);
@@ -76,7 +87,8 @@ int main(int argc, char **argv)
 	print_optional(heading);
 	fputs(",\"speed\":", stdout);
 	print_optional(speed);
-	printf(",\"timestamp\":%" G_GUINT64_FORMAT "}\n", timestamp * 1000);
+	printf(",\"timestamp\":%" G_GUINT64_FORMAT "}\n",
+	       timestamp_sec * 1000 + timestamp_usec / 1000);
 
 	g_object_unref(simple);
 	return 0;
