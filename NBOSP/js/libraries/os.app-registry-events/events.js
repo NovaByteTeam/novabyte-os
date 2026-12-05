@@ -20,6 +20,6 @@ const _onUninstalled = [];
   function onUninstall(cb) { if (typeof cb === 'function') _onUninstalled.push(cb); }
 
 const g = (typeof window !== 'undefined' ? window : globalThis);
-g.AppRegistryEventsKit = { _onInstalled, _onUninstalled };
+g.AppRegistryEventsKit = { _onInstalled, _onUninstalled, onInstall, onUninstall };
 
 export { onInstall, onUninstall };

@@ -20,6 +20,10 @@
     {
       "id": "os.app-registry-ownership",
       "api": 1
+    },
+    {
+      "id": "os.app-registry-events",
+      "api": 1
     }
   ]
 }

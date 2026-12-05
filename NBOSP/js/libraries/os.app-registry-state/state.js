@@ -19,6 +19,7 @@
 const AppRegistry = {};
 
 const { ownerBindings, loadOwnerBindings, saveOwnerBindings, rememberOwnerBinding, ownerIdFor, isSafeStoredName, normalizeOwnerMap, ownership } = (typeof window !== 'undefined' ? window : globalThis).AppRegistryOwnershipKit;
+const { onInstall, onUninstall } = (typeof window !== 'undefined' ? window : globalThis).AppRegistryEventsKit;
 
 
   const STORAGE_KEY = 'nova_registry_meta';
@@ -327,5 +328,7 @@ g.AppRegistryKit = {
 
 // --- Facade attachment ------------------------------------------------------
 AppRegistry.initialize = initialize;
+AppRegistry.onInstall = onInstall;
+AppRegistry.onUninstall = onUninstall;
 
 export { AppRegistry, STORAGE_KEY, initialize, _saveToStorage, translateLegacyPermissions, KNOWN_PERMISSIONS, LEGACY_PERMISSION_ALIASES, RESERVED_APP_IDS };

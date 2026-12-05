@@ -433,6 +433,8 @@ describe('AppRegistry (js/platform/core/app-registry.js)', () => {
     const mod = require('../../../js/platform/core/app-registry.js');
     const installed = [];
     const uninstalled = [];
+    expect(mod.AppRegistry.onInstall).toBe(mod.onInstall);
+    expect(mod.AppRegistry.onUninstall).toBe(mod.onUninstall);
     mod.onInstall((app) => installed.push(app.id));
     mod.onUninstall((app) => uninstalled.push(app.id));
     mod.registerApp({ id: 'hook-app', name: 'Hook' });
