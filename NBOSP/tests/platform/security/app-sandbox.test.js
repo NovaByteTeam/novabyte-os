@@ -4732,27 +4732,27 @@ describe('wallpaper settings keys — value validation (wallpaperId / customWall
 
   it('keeps the exemption on nova:settings:set (no system:settings needed)', async () => {
     const set = stubOs();
-    // Called via the raw handler: nova:settings:set is an isolated-process
-    // API type, so handleAPICall would route it through the host-side
-    // dispatch shim instead of our capture webview — the permission gate we
-    // are asserting on lives in the handler itself.
-    const viaHandler = (key, value, requestId) => {
+    const throughBridge = (key, value, requestId) => {
       const responses = [];
-      return AppSandbox._internal.API_HANDLERS['nova:settings:set']({
-        payload: { key, value },
+      return AppSandbox._internal.handleAPICall(
+        'nova:settings:set',
+        { key, value },
         requestId,
-        app: { id: 'com.test.wallpaper-app' },
-        webview: { __directResponder: (m) => responses.push(m) },
-      }).then(() => responses[0]);
+        { id: 'com.test.wallpaper-app' },
+        { __directResponder: (m) => responses.push(m) },
+        {}
+      ).then(() => responses[0]);
     };
 
-    // AppPermissionManager.isGranted is false in this describe, so a non-
-    // wallpaper key must still fail with PERMISSION_DENIED…
-    const denied = await viaHandler('theme', 'nord', 'settings-theme');
+    const denied = await throughBridge('theme', 'nord', 'settings-theme');
     expect(denied.error).toMatchObject({ code: 'PERMISSION_DENIED' });
-    // …while the wallpaper keys pass through without any grant.
-    const ok = await viaHandler('customWallpaper', DATA_URL, 'settings-wallpaper');
+    const invalidPreset = await throughBridge('wallpaperId', DATA_URL, 'settings-bad-wallpaper');
+    expect(invalidPreset.error).toMatchObject({ code: 'INVALID_ARGS' });
+    const preset = await throughBridge('wallpaperId', 'stock-teal', 'settings-wallpaper-preset');
+    expect(preset.result).toMatchObject({ success: true });
+    const ok = await throughBridge('customWallpaper', DATA_URL, 'settings-wallpaper');
     expect(ok.result).toMatchObject({ success: true });
+    expect(set).toHaveBeenCalledWith('wallpaperId', 'stock-teal');
     expect(set).toHaveBeenCalledWith('customWallpaper', DATA_URL);
   });
 

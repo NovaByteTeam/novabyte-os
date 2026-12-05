@@ -6146,7 +6146,7 @@ const { activeSandboxes } = g.SandboxStateKit;
       // produce, so app-visible behavior is unchanged for seeded rules; the
       // denial is avc-audited in MacPolicy. Permissive domains are audited
       // as would-be denials and passed through to the handler as today.
-      const macVerdict = MacPolicy.checkIpc(app, type);
+      const macVerdict = MacPolicy.checkIpc(app, type, payload);
       if (!macVerdict.allowed) {
         const required = macVerdict.rule && macVerdict.rule.length
           ? `requires ${macVerdict.rule.join(' | ')}`

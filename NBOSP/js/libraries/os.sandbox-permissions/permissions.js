@@ -179,7 +179,8 @@ const { activeSandboxes } = g.SandboxStateKit;
       'nova:data:import': ['data:export'],
       'nova:data:backup': ['data:backup'],
       'nova:data:restore': ['data:backup'],
-      // System settings read/write.
+      // System settings read/write. checkIpc removes this requirement for
+      // the wallpaper keys because the handler has a narrower exemption.
       'nova:settings:get': ['system:info'],
       'nova:settings:set': ['system:settings'],
       // App management (launch is any-of launch|apps, as in the handler).
@@ -465,30 +466,39 @@ const { activeSandboxes } = g.SandboxStateKit;
     }
 
     // The bridge front-door check. Pure decision + audit; throws nothing.
-    function checkIpc(appOrId, endpointType) {
+    function checkIpc(appOrId, endpointType, payload) {
       const id = String(typeof appOrId === 'object' ? appOrId?.id || '' : appOrId || '');
       const type = String(endpointType || '');
       const domain = domainFor(id);
       const mode = modeFor(domain);
       const row = resolveRow(type);
-      if (row.grants !== undefined) {
-        if (row.grants === null) {
+      let grants = row.grants;
+      // The settings handler exempts wallpaper keys from system:settings;
+      // preserve that key-aware exception at the MAC front door too.
+      if (type === 'nova:settings:set'
+          && (payload?.key === 'wallpaperId' || payload?.key === 'customWallpaper')
+          && Array.isArray(grants)) {
+        grants = grants.filter(permission => permission !== 'system:settings');
+        if (!grants.length) grants = null;
+      }
+      if (grants !== undefined) {
+        if (grants === null) {
           return { allowed: true, advisory: true, domain, mode, endpoint: type };
         }
-        const held = row.grants.some((p) => safeIsGranted(p, appOrId));
+        const held = grants.some((p) => safeIsGranted(p, appOrId));
         if (held) {
-          return { allowed: true, domain, mode, endpoint: type, rule: [...row.grants] };
+          return { allowed: true, domain, mode, endpoint: type, rule: [...grants] };
         }
         const denial = {
           appId: id, domain, mode, endpoint: type, action: 'call',
-          perms: [...row.grants], enforced: mode !== 'permissive',
-          avc: `avc: denied { call } for app=${id || '(anonymous)'} endpoint=${type} domain=${domain} mode=${mode} required=${row.grants.join('|')}`,
+          perms: [...grants], enforced: mode !== 'permissive',
+          avc: `avc: denied { call } for app=${id || '(anonymous)'} endpoint=${type} domain=${domain} mode=${mode} required=${grants.join('|')}`,
         };
         recordAudit(denial);
         if (mode === 'permissive') {
-          return { allowed: true, wouldDeny: true, domain, mode, endpoint: type, rule: [...row.grants] };
+          return { allowed: true, wouldDeny: true, domain, mode, endpoint: type, rule: [...grants] };
         }
-        return { allowed: false, code: 'PERMISSION_DENIED', domain, mode, endpoint: type, rule: [...row.grants] };
+        return { allowed: false, code: 'PERMISSION_DENIED', domain, mode, endpoint: type, rule: [...grants] };
       }
       // No policy row: default-deny for enforcing domains (this is the
       // property that keeps future endpoints locked until policy allows
