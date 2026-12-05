@@ -4205,6 +4205,8 @@ describe('sandbox popup display (setupSandboxPopupHandler)', () => {
     const contentEl = makeFakeElement('div');
     const attach = vi.fn();
     const discard = vi.fn();
+    const deferInitialNavigation = vi.fn((_, start) => start());
+    window.NovaSystemWebview = { deferInitialNavigation };
 
     // The attr carries the escape token, so the per-popup consent check
     // consults the manager — this test covers the granted path.
@@ -4225,6 +4227,7 @@ describe('sandbox popup display (setupSandboxPopupHandler)', () => {
     });
 
     expect(attach).toHaveBeenCalledOnce();
+    expect(deferInitialNavigation).not.toHaveBeenCalled();
     expect(discard).not.toHaveBeenCalled();
     expect(contentEl.children).toHaveLength(1);
     const popupWebview = created.find(el => el.tagName === 'webview');

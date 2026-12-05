@@ -4223,11 +4223,7 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
             throw error;
           }
         };
-        if (typeof window.NovaSystemWebview?.deferInitialNavigation === 'function') {
-          window.NovaSystemWebview.deferInitialNavigation(popupWebview, attachPopup);
-        } else {
-          attachPopup();
-        }
+        attachPopup();
       } catch (e) {
         log('warn', `Could not display popup for ${app?.name || app?.id || 'unknown app'}`, e);
         if (backdrop) closeOverlay(backdrop);

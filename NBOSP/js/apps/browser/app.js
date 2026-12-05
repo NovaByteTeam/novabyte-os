@@ -2906,15 +2906,13 @@ registerApp({
             }
           });
           popWv.addEventListener('close', closePopup);
-          deferInitialWebviewStart(popWv, () => {
-            try {
-              e.window.attach(popWv);
-              popupAttached = true;
-            } catch (error) {
-              closePopup();
-              throw error;
-            }
-          });
+          try {
+            e.window.attach(popWv);
+            popupAttached = true;
+          } catch (error) {
+            closePopup();
+            throw error;
+          }
         } else {
           // For tabs: discard the NW native window, open as a new tab instead.
           try { if (e.window?.discard) e.window.discard(); } catch { /* ignore */ }

@@ -4229,13 +4229,12 @@ const { activeSandboxes } = g.SandboxStateKit;
     }
 
     const timeout = Math.min(Math.ceil(options.timeout ?? 30000), 30000);
-    const args = options.enableHighAccuracy === true ? ['--high-accuracy'] : [];
-
-    return new Promise((resolve, reject) => {
+    const highAccuracy = options.enableHighAccuracy === true;
+    const run = (args, requestTimeout) => new Promise((resolve, reject) => {
       execFile(
         '/usr/bin/nbosp-geolocation',
         args,
-        { encoding: 'utf8', maxBuffer: 4096, timeout },
+        { encoding: 'utf8', maxBuffer: 4096, timeout: requestTimeout },
         (error, stdout, stderr) => {
           if (error) {
             const timedOut = error.killed || error.code === 'ETIMEDOUT';
@@ -4243,7 +4242,7 @@ const { activeSandboxes } = g.SandboxStateKit;
               ? 'UNAVAILABLE'
               : timedOut ? 'TIMEOUT' : 'GEOLOCATION_ERROR';
             const message = timedOut
-              ? `No native location fix was available within ${timeout} ms`
+              ? `No native location fix was available within ${requestTimeout} ms`
               : String(stderr || error.message || 'Native location request failed').trim().slice(0, 500);
             reject(nativeGeolocationError(code, message));
             return;
@@ -4280,6 +4279,23 @@ const { activeSandboxes } = g.SandboxStateKit;
           });
         }
       );
+    });
+
+    if (!highAccuracy) return run([], timeout);
+
+    // Accuracy is a preference. If GeoClue cannot satisfy an exact request
+    // (common in VMs without GPS or Wi-Fi scans), spend part of the deadline
+    // on a city-level IP fix before reporting a timeout.
+    const exactTimeout = Math.min(5000, Math.max(1, Math.floor(timeout / 3)));
+    return run(['--high-accuracy'], exactTimeout).catch(error => {
+      const fallbackTimeout = timeout - exactTimeout;
+      if (error?.code !== 'TIMEOUT' || fallbackTimeout <= 0) throw error;
+      return run([], fallbackTimeout).catch(fallbackError => {
+        if (fallbackError?.code === 'TIMEOUT') {
+          fallbackError.message = `No native location fix was available within ${timeout} ms`;
+        }
+        throw fallbackError;
+      });
     });
   }
 

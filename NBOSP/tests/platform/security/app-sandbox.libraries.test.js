@@ -153,7 +153,7 @@ describe('AppSandbox shared libraries', () => {
     expect(execFile).toHaveBeenCalledWith(
       '/usr/bin/nbosp-geolocation',
       ['--high-accuracy'],
-      expect.objectContaining({ encoding: 'utf8', maxBuffer: 4096, timeout: 5000 }),
+      expect.objectContaining({ encoding: 'utf8', maxBuffer: 4096, timeout: 1666 }),
       expect.any(Function)
     );
     expect(position).toEqual({
@@ -168,6 +168,33 @@ describe('AppSandbox shared libraries', () => {
       },
       timestamp: 1730000000000,
     });
+  });
+
+  it('falls back to a city-level fix when a high-accuracy native request times out', async () => {
+    const execFile = vi.fn((_command, args, _options, callback) => {
+      if (args.includes('--high-accuracy')) {
+        callback({ code: 'ETIMEDOUT', killed: true, message: 'timed out' }, '', '');
+        return;
+      }
+      callback(null, JSON.stringify({
+        latitude: 47.6,
+        longitude: -122.3,
+        accuracy: 25000,
+        timestamp: 1730000000000,
+      }), '');
+    });
+
+    const position = await window.SandboxIpcKit.getNativeGeolocation(
+      { enableHighAccuracy: true, timeout: 5000 },
+      execFile
+    );
+
+    expect(execFile).toHaveBeenCalledTimes(2);
+    expect(execFile.mock.calls.map(([, args, options]) => [args, options.timeout])).toEqual([
+      [['--high-accuracy'], 1666],
+      [[], 3334],
+    ]);
+    expect(position.coords.accuracy).toBe(25000);
   });
 
   it('returns permission denied before requesting a location', async () => {

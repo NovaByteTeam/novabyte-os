@@ -349,7 +349,7 @@ describe('Browser app (js/apps/browser)', () => {
     app.onClose(state);
   });
 
-  it('cancels pending tab and popup starts during app teardown', async () => {
+  it('cancels pending tab navigation but attaches popup synchronously', async () => {
     const os = makeOS();
     os.settings.set('block_popup_windows', false);
     const { app, window } = await loadWindowApp('browser', { stubs: browserStubs({
@@ -388,17 +388,17 @@ describe('Browser app (js/apps/browser)', () => {
       const popupWindow = { attach: vi.fn() };
       const newWindow = new window.Event('newwindow');
       Object.defineProperties(newWindow, {
-        targetUrl: { value: 'https://popup.example.test/' },
+        targetUrl: { value: 'https://github.com/login/oauth/authorize' },
         windowOpenDisposition: { value: 'new_popup' },
         window: { value: popupWindow },
       });
       webview.dispatchEvent(newWindow);
-      expect(popupWindow.attach).not.toHaveBeenCalled();
+      expect(popupWindow.attach).toHaveBeenCalledOnce();
 
       app.onClose(state);
       vi.advanceTimersByTime(250);
       expect(webview.src).toBeUndefined();
-      expect(popupWindow.attach).not.toHaveBeenCalled();
+      expect(popupWindow.attach).toHaveBeenCalledOnce();
     } finally {
       vi.useRealTimers();
     }
