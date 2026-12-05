@@ -4238,12 +4238,13 @@ const { activeSandboxes } = g.SandboxStateKit;
         { encoding: 'utf8', maxBuffer: 4096, timeout },
         (error, stdout, stderr) => {
           if (error) {
+            const timedOut = error.killed || error.code === 'ETIMEDOUT';
             const code = error.code === 'ENOENT'
               ? 'UNAVAILABLE'
-              : error.killed || error.code === 'ETIMEDOUT'
-                ? 'TIMEOUT'
-                : 'GEOLOCATION_ERROR';
-            const message = String(stderr || error.message || 'Native location request failed').trim().slice(0, 500);
+              : timedOut ? 'TIMEOUT' : 'GEOLOCATION_ERROR';
+            const message = timedOut
+              ? `No native location fix was available within ${timeout} ms`
+              : String(stderr || error.message || 'Native location request failed').trim().slice(0, 500);
             reject(nativeGeolocationError(code, message));
             return;
           }

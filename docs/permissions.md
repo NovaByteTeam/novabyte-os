@@ -478,7 +478,7 @@ method signatures and API-specific errors.
 
 ### `device:geolocation` — Risk: high — Category: device
 - **User-visible label:** "Access location"
-- **What it unlocks:** `novaOS.geolocation.getCurrentPosition(options)` for a single location fix. On NBOSP Linux, this uses native GeoClue with BeaconDB; it does not use Chromium's Google network provider. Direct browser geolocation requests from app pages are denied; use the OS API. Continuous `watchPosition` is not available.
+- **What it unlocks:** `novaOS.geolocation.getCurrentPosition(options)` for a single location fix. On NBOSP Linux, this uses native GeoClue with BeaconDB; it does not use Chromium's Google network provider. Non-high-accuracy requests accept city-level IP fixes for systems without Wi-Fi hardware; `enableHighAccuracy: true` requests an exact fix and may time out if the hardware or provider cannot supply one. Direct browser geolocation requests from app pages are denied; use the OS API. Continuous `watchPosition` is not available.
 - **Location-service privacy:** GeoClue may send nearby Wi-Fi identifiers and signal levels, and the device's public IP address, to BeaconDB to estimate location. Automatic location-data submission is disabled.
 - **Extra gates:** none.
 - **How to request:** declare the permission or request it at runtime.

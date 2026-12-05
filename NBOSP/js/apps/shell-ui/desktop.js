@@ -362,7 +362,7 @@ function syncNativeColorScheme(colorScheme) {
     const configDir = path.join(os.homedir(), '.config', 'novabyte');
     const configPath = path.join(configDir, 'xsettingsd.conf');
     const temporaryPath = `${configPath}.${process.pid}.tmp`;
-    const gtkTheme = colorScheme === 'light' ? 'Adwaita' : 'Adwaita:dark';
+    const gtkTheme = colorScheme === 'light' ? 'Adwaita' : 'Adwaita-dark';
 
     fs.mkdirSync(configDir, { recursive: true, mode: 0o700 });
     fs.writeFileSync(temporaryPath, `Net/ThemeName "${gtkTheme}"\n`, { mode: 0o600 });
@@ -383,7 +383,7 @@ function syncNativeColorScheme(colorScheme) {
     nativeColorSchemeManager = manager;
     manager.stderr?.setEncoding?.('utf8');
     manager.stderr?.on?.('data', output => {
-      console.error(`[NBOSP Theme] xsettingsd: ${String(output).trim()}`);
+      console.info(`[NBOSP Theme] xsettingsd: ${String(output).trim()}`);
     });
     manager.on('error', error => {
       if (nativeColorSchemeManager === manager) nativeColorSchemeManager = null;

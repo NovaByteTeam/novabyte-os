@@ -1491,11 +1491,15 @@ describe('Desktop shell (js/apps/shell-ui/desktop.js)', () => {
   });
 
   it('publishes the selected color scheme to the native XSettings manager', async () => {
+    const stderrHandlers = {};
     const daemon = {
       exitCode: null,
       signalCode: null,
       kill: vi.fn(() => true),
-      stderr: { setEncoding: vi.fn(), on: vi.fn() },
+      stderr: {
+        setEncoding: vi.fn(),
+        on: vi.fn((event, handler) => { stderrHandlers[event] = handler; }),
+      },
       on: vi.fn(),
     };
     const fs = {
@@ -1516,8 +1520,13 @@ describe('Desktop shell (js/apps/shell-ui/desktop.js)', () => {
         }),
       },
     });
+    const infoSpy = vi.spyOn(window.console, 'info');
+    const errorSpy = vi.spyOn(window.console, 'error');
 
     window.applyTheme('nova-light');
+    stderrHandlers.data('xsettingsd: Loaded 1 setting');
+    expect(infoSpy).toHaveBeenCalledWith('[NBOSP Theme] xsettingsd: xsettingsd: Loaded 1 setting');
+    expect(errorSpy).not.toHaveBeenCalled();
     expect(fs.writeFileSync).toHaveBeenLastCalledWith(
       '/home/nbosp/.config/novabyte/xsettingsd.conf.42.tmp',
       'Net/ThemeName "Adwaita"\n',
@@ -1536,7 +1545,7 @@ describe('Desktop shell (js/apps/shell-ui/desktop.js)', () => {
     window.applyTheme('nord');
     expect(fs.writeFileSync).toHaveBeenLastCalledWith(
       '/home/nbosp/.config/novabyte/xsettingsd.conf.42.tmp',
-      'Net/ThemeName "Adwaita:dark"\n',
+      'Net/ThemeName "Adwaita-dark"\n',
       { mode: 0o600 }
     );
     expect(daemon.kill).toHaveBeenCalledOnce();

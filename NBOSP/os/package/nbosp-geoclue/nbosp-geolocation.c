@@ -23,7 +23,11 @@ static void print_optional(double value)
 
 int main(int argc, char **argv)
 {
-	GClueAccuracyLevel accuracy = GCLUE_ACCURACY_LEVEL_STREET;
+	/*
+	 * Non-high-accuracy requests should work with IP-only providers too.
+	 * A virtual machine may have no Wi-Fi scan for BeaconDB to locate.
+	 */
+	GClueAccuracyLevel accuracy = GCLUE_ACCURACY_LEVEL_CITY;
 	GClueSimple *simple;
 	GClueLocation *location;
 	GError *error = NULL;

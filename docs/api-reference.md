@@ -553,7 +553,7 @@ Both styles only ever hand the app what the user actively chose — that is the 
 | `events.on(name, cb)` | Promise<off>; host unsubscribes when the last listener for the name goes (and no v1 listener holds it) | see §6.2 for names/gates; rejects the host error on refusal (local listener rolled back) |
 | `events.subscribe(name)` | raw | rejects `ALREADY_SUBSCRIBED` if `on`/v1 already subscribed the name |
 | `events.unsubscribe(name)` | `undefined` | none (own-sandbox only) |
-| `geolocation.getCurrentPosition(options?)` | `{coords:{latitude, longitude, altitude, accuracy, altitudeAccuracy, heading, speed}, timestamp}` | `device:geolocation`; Linux uses GeoClue/BeaconDB; `timeout` defaults to 30 s and is capped at 30 s; `enableHighAccuracy` requests exact accuracy; `maximumAge` is not applied; `GEOLOCATION_ERROR`, `TIMEOUT`; **no watchPosition by design** |
+| `geolocation.getCurrentPosition(options?)` | `{coords:{latitude, longitude, altitude, accuracy, altitudeAccuracy, heading, speed}, timestamp}` | `device:geolocation`; Linux uses GeoClue/BeaconDB; ordinary requests accept city-level IP fixes when Wi-Fi is unavailable; `enableHighAccuracy` requests exact accuracy and may time out without suitable hardware/provider data; `timeout` defaults to 30 s and is capped at 30 s; `maximumAge` is not applied; `GEOLOCATION_ERROR`, `TIMEOUT`; **no watchPosition by design** |
 
 ### 4.13 `calendar` / `contacts`
 

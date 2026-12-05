@@ -278,7 +278,8 @@ describe('Browser app (js/apps/browser)', () => {
       urlBar.value = 'https://first.example.test/';
       enter(window, urlBar);
       const webview = content.querySelector('webview');
-      webview.executeScript = () => {};
+      const executeScript = vi.fn();
+      webview.executeScript = executeScript;
 
       expect(earlyScripts).toHaveLength(1);
       expect(earlyScripts[0].css.code).toBe(':root{color-scheme:dark!important}');
@@ -288,6 +289,8 @@ describe('Browser app (js/apps/browser)', () => {
       expect(webview.src).toBeUndefined();
       vi.advanceTimersByTime(1);
       expect(webview.src).toBe('https://first.example.test/');
+      vi.advanceTimersByTime(250);
+      expect(executeScript).not.toHaveBeenCalled();
 
       const load = new window.Event('loadcommit');
       Object.defineProperties(load, {
@@ -296,6 +299,7 @@ describe('Browser app (js/apps/browser)', () => {
       });
       webview.dispatchEvent(load);
       webview.dispatchEvent(new window.Event('loadstop'));
+      expect(executeScript).toHaveBeenCalled();
       expect(earlyScripts).toHaveLength(1);
       expect(preloadRemovals).toBe(0);
 

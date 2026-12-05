@@ -199,8 +199,15 @@ describe('AppSandbox shared libraries', () => {
         if (result) callback(result, '', 'request timed out');
         else callback(null, 'not json', '');
       });
-      await expect(window.SandboxIpcKit.getNativeGeolocation({}, execFile))
-        .rejects.toMatchObject({ code: expectedCode });
+      const request = window.SandboxIpcKit.getNativeGeolocation({}, execFile);
+      if (expectedCode === 'TIMEOUT') {
+        await expect(request).rejects.toMatchObject({
+          code: expectedCode,
+          message: 'No native location fix was available within 30000 ms',
+        });
+      } else {
+        await expect(request).rejects.toMatchObject({ code: expectedCode });
+      }
     }
   });
 

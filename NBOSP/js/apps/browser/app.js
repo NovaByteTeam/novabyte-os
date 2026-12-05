@@ -669,7 +669,7 @@ registerApp({
 
     function fillSavedLogin(wv) {
       if (passwordVaultKey && Date.now() - passwordVaultLastUsed >= 5 * 60 * 1000) lockPasswordVault();
-      if (!getSetting('autofill_enabled', true) || !passwordVaultEntries || !wv) return;
+      if (!getSetting('autofill_enabled', true) || !passwordVaultEntries || !wv || !wv._nbGuestReady) return;
       const tabId = wv._nbTabId;
       if (tabs.find(tab => tab.id === tabId)?.incognito) return;
       armPasswordVaultLock();
@@ -2080,7 +2080,7 @@ registerApp({
     const _lastPolledUrls = new Map(); // tabId → string
     const _urlPollTimer = setInterval(() => {
       const wv = tabWebviews.get(activeTabId);
-      if (!wv) return;
+      if (!wv || !wv._nbGuestReady) return;
       try {
         const polledTabId = activeTabId;
         wv.executeScript({ code: `(() => {
@@ -2535,12 +2535,14 @@ registerApp({
       });
 
       wv.addEventListener('contentload', () => {
-        try {
-          wv.executeScript({ code: 'location.href' }, r => {
-            if (chrome.runtime?.lastError || !r?.[0]) return;
-            syncUrlForTab(r[0], tabId, 'contentload+executeScript');
-          });
-        } catch { /* ignore */ }
+        if (wv._nbGuestReady) {
+          try {
+            wv.executeScript({ code: 'location.href' }, r => {
+              if (chrome.runtime?.lastError || !r?.[0]) return;
+              syncUrlForTab(r[0], tabId, 'contentload+executeScript');
+            });
+          } catch { /* ignore */ }
+        }
         // New page load — apply the current system volume to whatever
         // <audio>/<video> it just created, instead of leaving them at
         // the page's own default until the tray slider is next touched.
@@ -2859,6 +2861,11 @@ registerApp({
           popWv.addEventListener('loadcommit', event => {
             if (!event.isTopLevel) return;
             popWv._nbHasCommitted = true;
+            popWv._nbGuestReady = false;
+            applyBrowserColorScheme(popWv);
+          });
+          popWv.addEventListener('loadstop', () => {
+            popWv._nbGuestReady = true;
             applyBrowserColorScheme(popWv);
           });
           const _parentTab = tabs.find(t => t.id === tabId);
