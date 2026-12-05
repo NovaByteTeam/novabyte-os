@@ -1401,9 +1401,14 @@ function selectAllInOutput(tab) {
 function initLinuxTerminal(content, state) {
   const { spawn } = require('child_process');
   const os = require('os');
+  const path = require('path');
   const home = typeof FS !== 'undefined' && typeof FS.rootId === 'string'
-    ? FS.rootId
-    : os.homedir();
+    ? path.resolve(FS.rootId)
+    : path.resolve(os.homedir());
+  const scope = window.NovaUserScope;
+  const isolated = typeof scope?.enabled === 'function' && scope.enabled();
+  const usersRoot = path.join(path.resolve(os.homedir()), 'users');
+  const sharedRoot = FS?.specialFolders?.shared;
   const controller = new AbortController();
   const root = createEl('div', { style: 'height:100%;display:flex;flex-direction:column;background:var(--bg-base);color:var(--text-primary);font:13px monospace;' });
   const output = createEl('pre', {
@@ -1430,8 +1435,6 @@ function initLinuxTerminal(content, state) {
   const logNode = document.createTextNode('');
   output.replaceChildren(logNode);
 
-  // Chunks are queued and flushed once per frame. Appending per chunk made
-  // chatty commands (find /, yes) freeze the window.
   let pending = '';
   let flushQueued = false;
   const flush = () => {
@@ -1452,21 +1455,53 @@ function initLinuxTerminal(content, state) {
     }
   };
 
+  const sandboxArgs = () => {
+    const args = [
+      '--unshare-user',
+      '--unshare-pid',
+      '--bind', '/', '/',
+      '--dev', '/dev',
+      '--proc', '/proc',
+      '--tmpfs', '/tmp',
+      '--dir', '/tmp/.novabyte-terminal',
+      '--bind', home, '/tmp/.novabyte-terminal/home',
+      '--tmpfs', usersRoot
+    ];
+    const relativeHome = path.relative(usersRoot, home);
+    if (relativeHome && !relativeHome.startsWith('..' + path.sep) &&
+        relativeHome !== '..' && !path.isAbsolute(relativeHome)) {
+      args.push('--dir', home);
+    }
+    args.push('--bind', '/tmp/.novabyte-terminal/home', home);
+    if (typeof sharedRoot === 'string' && path.isAbsolute(sharedRoot)) {
+      args.push('--bind', sharedRoot, sharedRoot);
+    }
+    args.push(
+      '--chdir', home,
+      '--setenv', 'HOME', home,
+      '--setenv', 'TMPDIR', '/tmp',
+      '--', '/bin/sh'
+    );
+    return args;
+  };
+
   let shell = null;
-  // Keep the shell in its own process group so signals can reach whatever it
-  // is running. The app supplies the prompt, so the shell itself need not be
-  // interactive (which would warn that stdin has no controlling terminal).
   const startShell = () => {
-    const child = spawn('/bin/sh', [], {
-      cwd: home,
-      env: { ...process.env, HOME: home, TERM: process.env.TERM || 'xterm-256color', PS1: '' },
-      stdio: ['pipe', 'pipe', 'pipe'],
-      detached: true
-    });
+    const child = isolated
+      ? spawn('bwrap', sandboxArgs(), {
+        cwd: home,
+        env: { ...process.env, HOME: home, TERM: process.env.TERM || 'xterm-256color', PS1: '' },
+        stdio: ['pipe', 'pipe', 'pipe'],
+        detached: true
+      })
+      : spawn('/bin/sh', [], {
+        cwd: home,
+        env: { ...process.env, HOME: home, TERM: process.env.TERM || 'xterm-256color', PS1: '' },
+        stdio: ['pipe', 'pipe', 'pipe'],
+        detached: true
+      });
     child.stdout.on('data', append);
     child.stderr.on('data', append);
-    // Writing to a dead shell raises EPIPE on stdin; swallow it, the exit
-    // handler already told the user.
     child.stdin.on('error', () => {});
     child.on('error', error => append(_t('apps.terminal.terminalError', { message: error.message })));
     child.on('close', code => {
@@ -1512,13 +1547,9 @@ function initLinuxTerminal(content, state) {
   state.cleanups = Array.isArray(state.cleanups) ? state.cleanups : [];
   state.cleanups.push(() => {
     controller.abort();
-    // Interactive sh ignores SIGTERM, so SIGTERM leaked a shell per window.
     signalGroup('SIGKILL');
   });
 
-  // Live re-localisation — the session output (scrollback, held by logNode)
-  // and the command input value are live user data and are never re-rendered;
-  // only the static chrome's aria labels are re-translated in place.
   const relabelUI = () => {
     output.setAttribute('aria-label', _t('apps.terminal.outputAria'));
     input.setAttribute('aria-label', _t('apps.terminal.shellCommandAria'));

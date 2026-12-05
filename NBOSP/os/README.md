@@ -8,8 +8,11 @@ SELinux boot integration have been removed; the image boots with Buildroot's
 standard BusyBox init and launches the kiosk in labwc. The newer per-app Linux
 UID supervisor, process launcher, and associated seccomp, cgroup, and firewall
 isolation are not part of this image. The Linux Terminal runs commands through
-`/bin/sh`, and the image includes the `curl` command-line client for HTTP(S)
-requests.
+`/bin/sh`. In multi-user mode, Terminal launches that shell inside bubblewrap's
+mount and PID namespaces, masking sibling account homes while keeping the
+active home and Shared available. Bubblewrap and kernel user namespace support
+are included in the image. The image also includes the `curl` command-line
+client for HTTP(S) requests.
 
 The image supplies an explicit BusyBox `/etc/inittab` and `rcS` script so init
 runs the standard `/etc/init.d/S*` service sequence instead of BusyBox's

@@ -8,6 +8,7 @@
 // js/core/services/fs.js) is injected via stubs.extra.
 import { describe, expect, it, beforeEach } from 'vitest';
 import { EventEmitter } from 'node:events';
+import { posix as linuxPath } from 'node:path';
 import { resetTestStorage } from '../setup.js';
 import { loadWindowApp, initApp, settle } from '../helpers/app-harness.js';
 
@@ -208,38 +209,48 @@ describe('Terminal app (js/apps/terminal)', () => {
     expect(content.textContent).toContain('com.nbosp.terminal');
   });
 
-  it('starts the Linux shell in the mounted user home and sets HOME', async () => {
+  it('keeps the Linux shell while masking other account homes in its mount namespace', async () => {
     const calls = [];
     const stdinWrites = [];
     const child = new EventEmitter();
     child.pid = 123;
     child.stdout = new EventEmitter();
     child.stderr = new EventEmitter();
-    child.stdin = { on() {}, write: (text) => stdinWrites.push(text) };
-    const processStub = { platform: 'linux', env: {}, kill() {} };
+    child.stdin = { on() {}, write: text => stdinWrites.push(text) };
     const { app, window } = await loadWindowApp('terminal', {
       stubs: terminalStubs({
         extra: {
-          process: processStub,
-          FS: { rootId: '/home/nbosp/users/sam' },
-          require: (name) => {
+          process: { platform: 'linux', env: {}, kill() {} },
+          FS: {
+            rootId: '/home/nbosp/users/sam',
+            specialFolders: { shared: '/home/nbosp/.local/share/novabyte/shared' },
+          },
+          NovaUserScope: { enabled: () => true },
+          require: name => {
             if (name === 'child_process') return { spawn: (...args) => { calls.push(args); return child; } };
-            if (name === 'os') return { homedir: () => '/home/nbosp', userInfo: () => ({ username: 'nbosp' }) };
+            if (name === 'os') return {
+              homedir: () => '/home/nbosp',
+              userInfo: () => ({ username: 'nbosp' }),
+            };
+            if (name === 'path') return linuxPath;
             throw new Error(`Unexpected module: ${name}`);
           },
         },
       }),
     });
     const state = { cleanups: [] };
-    initApp(app, { window, state });
+    const content = initApp(app, { window, state });
 
-    expect(calls[0][2]).toMatchObject({
-      cwd: '/home/nbosp/users/sam',
-      env: { HOME: '/home/nbosp/users/sam' },
-    });
+    expect(content.querySelector('[role="log"]')).not.toBeNull();
+    expect(content.querySelector('.shell-input')).not.toBeNull();
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0]).toBe('bwrap');
+    expect(calls[0][1]).toContain('--tmpfs');
+    expect(calls[0][1]).toContain('/home/nbosp/users');
+    expect(calls[0][1]).toContain('/home/nbosp/users/sam');
+    expect(calls[0][1]).toContain('/home/nbosp/.local/share/novabyte/shared');
+    expect(calls[0][1].slice(-2)).toEqual(['--', '/bin/sh']);
     expect(stdinWrites[0]).toContain('Common commands: ls cd pwd mkdir rm cp mv cat grep find echo printf');
-    expect(stdinWrites[0]).not.toContain('compgen -c');
-    expect(stdinWrites[0]).not.toContain('for dir in $PATH');
     state.cleanups.forEach(cleanup => cleanup());
   });
 

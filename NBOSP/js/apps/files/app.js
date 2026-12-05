@@ -1604,11 +1604,12 @@
       // the desktop/launcher passes folderId, and the FS node id there IS the
       // absolute path — treat it as the start path. (Browser-mode FilesApp
       // already honors folderId; this mirrors that for the Linux backend.)
-      this.currentPath = this.path.resolve(
+      const requestedPath = this.path.resolve(
         options.path
         || (typeof options.folderId === 'string' && options.folderId.startsWith('/') ? options.folderId : null)
         || this.homePath
       );
+      this.currentPath = this.isOtherAccountPath(requestedPath) ? this.homePath : requestedPath;
       this.state._linuxPath = this.currentPath;
       this.selectedPath = null;
       this.selectedPaths = new Set();
@@ -1635,31 +1636,90 @@
       return isPathWithin(this.path, FS?.specialFolders?.shared, target);
     }
 
+    canonicalPath(target) {
+      const resolved = this.path.resolve(target);
+      if (typeof this.fsSync.existsSync !== 'function' ||
+          typeof this.fsSync.realpathSync !== 'function') return resolved;
+      let existing = resolved;
+      while (!this.fsSync.existsSync(existing)) {
+        const parent = this.path.dirname(existing);
+        if (parent === existing) return resolved;
+        existing = parent;
+      }
+      return this.path.resolve(
+        this.fsSync.realpathSync(existing),
+        this.path.relative(existing, resolved),
+      );
+    }
+
+    accountHomePath(usersRoot) {
+      const mountedHome = this.path.resolve(this.homePath);
+      if (isPathWithin(this.path, usersRoot, mountedHome) && mountedHome !== usersRoot) {
+        return mountedHome;
+      }
+      const scope = typeof NovaUserScope !== 'undefined' ? NovaUserScope : null;
+      const username = typeof scope?.activeUsername === 'function'
+        ? String(scope.activeUsername() || '')
+        : '';
+      if (!username || username === '.' || username === '..' || /[\\/]/.test(username)) return null;
+      return this.path.join(usersRoot, username);
+    }
+
+    isOtherAccountPath(target) {
+      const usersRoot = this.path.resolve(this.os.homedir(), 'users');
+      const canonicalUsersRoot = this.canonicalPath(usersRoot);
+      const ownHome = this.accountHomePath(usersRoot);
+      const ownHomes = ownHome
+        ? [this.path.resolve(ownHome), this.canonicalPath(ownHome)]
+        : [];
+      const candidates = [this.path.resolve(target), this.canonicalPath(target)];
+      return candidates.some(candidate =>
+        [usersRoot, canonicalUsersRoot].some(root =>
+          candidate !== root && isPathWithin(this.path, root, candidate) &&
+          !ownHomes.some(home => isPathWithin(this.path, home, candidate))
+        )
+      );
+    }
+
     assertBrowsablePath(target) {
       const resolved = this.path.resolve(target);
-      const inUserHome = this.isUserPath(resolved);
-      const inShared = this.isSharedPath(resolved);
-      if (!inUserHome && !inShared) {
-        throw new Error('Files can only browse this account’s home folder.');
-      }
-
-      const root = inUserHome ? this.homePath : FS.specialFolders.shared;
-      if (typeof this.fsSync.existsSync === 'function' &&
-          typeof this.fsSync.realpathSync === 'function' &&
-          this.fsSync.existsSync(root)) {
-        let existing = resolved;
-        while (!this.fsSync.existsSync(existing)) {
-          const parent = this.path.dirname(existing);
-          if (parent === existing) break;
-          existing = parent;
-        }
-        const realRoot = this.fsSync.realpathSync(root);
-        const realExisting = this.fsSync.realpathSync(existing);
-        if (!isPathWithin(this.path, realRoot, realExisting)) {
-          throw new Error('Files cannot follow paths outside this account’s home folder.');
-        }
+      if (this.isOtherAccountPath(resolved)) {
+        throw new Error('Files cannot access another account’s home folder.');
       }
       return resolved;
+    }
+
+    assertWritablePath(target) {
+      const resolved = this.assertBrowsablePath(target);
+      const scope = typeof NovaUserScope !== 'undefined' ? NovaUserScope : null;
+      const usersRoot = this.path.resolve(this.os.homedir(), 'users');
+      const scopedHome = this.accountHomePath(usersRoot);
+      const userHome = scopedHome && scope?.enabled?.()
+        ? scopedHome
+        : this.homePath;
+      const inUserHome = isPathWithin(this.path, userHome, resolved);
+      const inShared = this.isSharedPath(resolved);
+      if (!inUserHome && !inShared) {
+        throw new Error('Files can browse outside this account, but can only change files in its home or Shared.');
+      }
+      const root = inUserHome ? userHome : FS.specialFolders.shared;
+      if (typeof this.fsSync.existsSync === 'function' &&
+          typeof this.fsSync.realpathSync === 'function' &&
+          this.fsSync.existsSync(root) &&
+          !isPathWithin(this.path, this.canonicalPath(root), this.canonicalPath(resolved))) {
+        throw new Error('Files cannot change files outside this account’s home folder.');
+      }
+      return resolved;
+    }
+
+    assertNoOtherAccountDescendants(target) {
+      const usersRoot = this.path.resolve(this.os.homedir(), 'users');
+      const candidate = this.canonicalPath(target);
+      const canonicalUsersRoot = this.canonicalPath(usersRoot);
+      if (candidate === canonicalUsersRoot ||
+          isPathWithin(this.path, candidate, canonicalUsersRoot)) {
+        throw new Error('Files cannot copy or archive a folder containing other accounts’ home folders.');
+      }
     }
 
     isManagedPath(target) {
@@ -1678,6 +1738,7 @@
 
     async pathSizeBytes(target) {
       this.assertBrowsablePath(target);
+      this.assertNoOtherAccountDescendants(target);
       const stack = [target];
       let total = 0;
       while (stack.length) {
@@ -1690,9 +1751,13 @@
         const entries = await this.fs.readdir(current, { withFileTypes: true });
         for (const entry of entries) {
           if (entry.isDirectory() && !entry.isSymbolicLink()) {
-            stack.push(this.path.join(current, entry.name));
+            const child = this.path.join(current, entry.name);
+            this.assertBrowsablePath(child);
+            stack.push(child);
           } else {
-            const child = await this.fs.stat(this.path.join(current, entry.name));
+            const childPath = this.path.join(current, entry.name);
+            this.assertBrowsablePath(childPath);
+            const child = await this.fs.stat(childPath);
             total += child.size;
           }
         }
@@ -1884,6 +1949,7 @@
         const query = this.searchInput.value.trim().toLocaleLowerCase();
         const rows = await Promise.all(entries
           .filter(entry => !query || entry.name.toLocaleLowerCase().includes(query))
+          .filter(entry => !this.isOtherAccountPath(this.path.join(this.currentPath, entry.name)))
           .map(async entry => {
             if (entry.isSymbolicLink?.()) return null;
             const fullPath = this.path.join(this.currentPath, entry.name);
@@ -2227,7 +2293,7 @@
 
     async createEntry(isDirectory) {
       if (this.guardWrite()) return;
-      try { this.assertBrowsablePath(this.currentPath); } catch (error) {
+      try { this.assertWritablePath(this.currentPath); } catch (error) {
         Notify.show({ title: _t('apps.files.notifications.createFailed'), body: error.message, type: 'error', appName: 'Files' });
         return;
       }
@@ -2235,6 +2301,7 @@
       if (!name || !isValidFileName(name)) return;
       const target = this.path.join(this.currentPath, name);
       try {
+        this.assertWritablePath(target);
         if (this.isManagedPath(this.currentPath) &&
             (isDirectory ? typeof FS?.createFolder === 'function' : typeof FS?.createFile === 'function')) {
           if (isDirectory) {
@@ -2369,16 +2436,19 @@
       if (!clip?.paths?.length) return;
       try {
         this.assertBrowsablePath(destinationPath);
+        this.assertWritablePath(destinationPath);
         for (const source of clip.paths) {
           this.assertBrowsablePath(source);
           const stat = await this.fs.lstat(source);
           if (stat.isDirectory()) {
+            this.assertNoOtherAccountDescendants(source);
             const relative = this.path.relative(source, destinationPath);
             if (relative && !relative.startsWith('..' + this.path.sep) &&
                 relative !== '..' && !this.path.isAbsolute(relative)) {
               throw new Error(_t('apps.files.linux.folderIntoItself'));
             }
           }
+          if (clip.type === 'cut') this.assertWritablePath(source);
           if (clip.type === 'cut' && this.path.dirname(source) === destinationPath) continue;
 
           if (this.isManagedPath(source)) FS?.assertSharedWriteAllowed?.(source);
@@ -2481,7 +2551,11 @@
       const names = paths.map(p => this.path.basename(p));
       let target = null;
       try {
+        for (const source of paths) {
+          if ((await this.fs.lstat(source)).isDirectory()) this.assertNoOtherAccountDescendants(source);
+        }
         target = await this.uniquePath(dir, names.length === 1 ? names[0] : 'Archive', '.zip');
+        this.assertWritablePath(target);
         // "./" keeps a name that starts with "-" from being read as an option.
         await this.runBsdtar(['--format', 'zip', '-cf', target, '-C', dir, ...names.map(name => `./${name}`)]);
         await this.assertQuotaForPath(target);
@@ -2503,6 +2577,7 @@
       try {
         // Always into a new folder, never straight into the current one.
         dest = await this.uniquePath(dir, this.path.basename(zipPath).replace(/\.zip$/i, ''), '');
+        this.assertWritablePath(dest);
         await this.fs.mkdir(dest);
         await this.runBsdtar(['-xf', zipPath, '-C', dest]);
         await this.assertQuotaForPath(dest);
@@ -2569,7 +2644,7 @@
     async renameEntry(entry) {
       if (this.guardWrite()) return;
       try {
-        this.assertBrowsablePath(entry.path);
+        this.assertWritablePath(entry.path);
         if (this.isProtectedSystemPath(entry.path)) throw new Error('This NovaByte system file is protected from filesystem changes.');
       } catch (error) {
         Notify.show({ title: _t('apps.files.notifications.renameFailed'), body: error.message, type: 'error', appName: 'Files' });
@@ -2579,7 +2654,7 @@
       if (!name || name === entry.name || name === '.' || name === '..' || /[\\/]/.test(name)) return;
       try {
         const target = this.path.join(this.currentPath, name);
-        this.assertBrowsablePath(target);
+        this.assertWritablePath(target);
         if (this.isProtectedSystemPath(target)) throw new Error('This NovaByte system file is protected from filesystem changes.');
         try {
           await this.fs.lstat(target);
@@ -2606,7 +2681,7 @@
       if (this.guardWrite()) return;
       let targets;
       try {
-        targets = this.actionTargets(entry);
+        targets = this.actionTargets(entry).map(target => this.assertWritablePath(target));
         if (targets.some(target => this.isProtectedSystemPath(target))) {
           throw new Error('This NovaByte system file is protected from filesystem changes.');
         }

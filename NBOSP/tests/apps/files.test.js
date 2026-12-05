@@ -120,11 +120,16 @@ describe('Files app (js/apps/files)', () => {
     expect(content.querySelector('.vault-app-root')).toBeNull();
   });
 
-  it('confines Linux Files to the mounted user home', async () => {
+  it('browses outside the home while hiding and blocking other user homes', async () => {
     const userHome = '/home/nbosp/users/sam';
+    const usersRoot = '/home/nbosp/users';
+    const entries = [
+      { name: 'sam', isDirectory: () => true, isFile: () => false, isSymbolicLink: () => false },
+      { name: 'alex', isDirectory: () => true, isFile: () => false, isSymbolicLink: () => false },
+    ];
     const fsPromises = {
-      readdir: vi.fn(async () => []),
-      lstat: vi.fn(),
+      readdir: vi.fn(async target => target === usersRoot ? entries : []),
+      lstat: vi.fn(async () => ({ isDirectory: () => true, size: 0, mode: 0, mtime: new Date(0) })),
       stat: vi.fn(async () => ({ isDirectory: () => true })),
     };
     const loaded = await loadWindowApp('files', {
@@ -153,16 +158,59 @@ describe('Files app (js/apps/files)', () => {
 
     const pathInput = content.querySelector('[aria-label="Linux filesystem path"]');
     expect(pathInput.value).toBe(userHome);
-    expect(content.querySelector('.system-file-dialog-side-item[aria-label="Data Drive"]')).toBeNull();
-    await content._linuxFilesApp.navigate('/home/other/Documents');
+    await content._linuxFilesApp.navigate('/home/nbosp/Documents');
+    await settle();
+    expect(state._linuxPath).toBe('/home/nbosp/Documents');
+    expect(fsPromises.stat).toHaveBeenCalledWith('/home/nbosp/Documents');
+
+    await content._linuxFilesApp.navigate(usersRoot);
+    await settle();
+    expect(content.querySelectorAll('[data-path$="/sam"]')).toHaveLength(1);
+    expect(content.querySelector('[data-path$="/alex"]')).toBeNull();
+
+    await content._linuxFilesApp.navigate(`${usersRoot}/alex/Documents`);
+    await settle();
+    expect(state._linuxPath).toBe(usersRoot);
+    expect(fsPromises.stat).not.toHaveBeenCalledWith(`${usersRoot}/alex/Documents`);
+    state.cleanups.forEach(cleanup => cleanup());
+  });
+
+  it('blocks symlink paths that resolve into another user home', async () => {
+    const userHome = '/home/nbosp/users/sam';
+    const linkPath = '/home/nbosp/users/other-link';
+    const fsPromises = {
+      readdir: vi.fn(async () => []),
+      stat: vi.fn(async () => ({ isDirectory: () => true })),
+    };
+    const loaded = await loadWindowApp('files', {
+      stubs: {
+        extra: {
+          process: { platform: 'linux' },
+          FS: { rootId: userHome },
+          Notify: { show: vi.fn() },
+          require: name => {
+            if (name === 'fs') return {
+              promises: fsPromises,
+              constants: {},
+              existsSync: target => target === linkPath,
+              realpathSync: target => target === linkPath ? '/home/nbosp/users/alex' : target,
+            };
+            if (name === 'path') return linuxPath;
+            if (name === 'os') return { homedir: () => '/home/nbosp' };
+            if (name === 'child_process') return {};
+            throw new Error(`Unexpected module: ${name}`);
+          },
+        },
+      },
+    });
+    const state = { cleanups: [] };
+    const content = initApp(loaded.app, { window: loaded.window, state });
+    await settle();
+
+    await content._linuxFilesApp.navigate(`${linkPath}/Documents`);
     await settle();
     expect(state._linuxPath).toBe(userHome);
-    expect(fsPromises.stat).not.toHaveBeenCalledWith('/home/other/Documents');
-    expect(fsPromises.readdir).not.toHaveBeenCalledWith('/home/other/Documents', expect.anything());
-    content.querySelector('[aria-label="Open home folder"]').click();
-    await settle();
-    expect(state._linuxPath).toBe(userHome);
-    expect(fsPromises.stat).toHaveBeenCalledWith(userHome);
+    expect(fsPromises.stat).not.toHaveBeenCalledWith(`${linkPath}/Documents`);
     state.cleanups.forEach(cleanup => cleanup());
   });
 
