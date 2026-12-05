@@ -2,8 +2,7 @@
 
 // os.fs-native-backend — the real-disk (linux-native) filesystem backend.
 //
-// Extracted from js/core/services/fs.js (shared-JavaScript-to-NovaLib
-// refactor, split map item 3): everything behind the original
+// Extracted from js/core/services/fs.js: everything behind the original
 // `if (typeof process !== 'undefined' && process.platform === 'linux')`
 // block — the per-user root jail (~/users/<name>, machine dot-state, the
 // /Shared drop box, volatile guest homes), the path assertions, the

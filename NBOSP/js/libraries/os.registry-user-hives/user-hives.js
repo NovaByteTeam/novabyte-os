@@ -2,8 +2,8 @@
 
 // os.registry-user-hives — mounted per-account hives.
 //
-// Extracted verbatim from js/platform/core/nova-registry.js (shared-
-// JavaScript-to-NovaLib refactor, split map item 7): mountedUserUid,
+// Extracted verbatim from js/platform/core/nova-registry.js.
+// mountedUserUid,
 // flushUserHives, mountUserHives (per-uid segment swap with seal/volatile
 // semantics), unmountUserHives and peekUserValue — the SessionManager-only
 // surface.

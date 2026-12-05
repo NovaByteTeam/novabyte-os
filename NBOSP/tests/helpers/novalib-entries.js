@@ -1,8 +1,8 @@
 // tests/helpers/novalib-entries.js
 //
-// Generic loader utilities for NovaLib library entries produced by the
-// shared-JavaScript-to-NovaLib refactor (base-utils was the first group; the
-// worker/fs/boot/package/registry/sandbox splits follow the same contract).
+// Generic loader utilities for NovaLib library entries.
+// Base-utils was the first group; worker/fs/boot/package/registry/sandbox
+// splits follow the same contract.
 //
 // An entry is a classic-script-compatible ES module: it installs its public
 // surface onto window at load time AND exports the same bindings. Two

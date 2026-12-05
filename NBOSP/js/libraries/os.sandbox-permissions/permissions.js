@@ -2,8 +2,8 @@
 
 // os.sandbox-permissions — manifest/permission helpers + MAC policy.
 //
-// Extracted verbatim from js/platform/security/app-sandbox.js (shared-
-// JavaScript-to-NovaLib refactor, split map item H): t (i18n helper),
+// Extracted verbatim from js/platform/security/app-sandbox.js.
+// t (i18n helper),
 // manifestForApp/hasNxfDeclaration, the grantedFor family (grantedFor,
 // grantedForSandbox, executionAppForUnit, grantedForRun), the permission
 // gates (isFullyUnrestricted, secretsPermitted, clipboard read/write,

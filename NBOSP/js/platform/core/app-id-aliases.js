@@ -2,8 +2,7 @@
 
 // js/platform/core/app-id-aliases.js — composed NovaAppIdAliases surface.
 //
-// app-id-aliases.js moved verbatim into the NovaLib library os.app-id-aliases
-// (shared-JavaScript-to-NovaLib refactor, phase I whole-file conversion);
+// app-id-aliases.js moved verbatim into the NovaLib library os.app-id-aliases.
 // every implementation now lives in js/libraries/. This file remains as
 // the composed module for the importers of this exact path (the test
 // suites; Node's require(esm) and the vite import() pipeline both get the

@@ -2,8 +2,7 @@
 
 // js/platform/security/app-permission-manager.js — composed AppPermissionManager surface.
 //
-// app-permission-manager.js moved verbatim into the NovaLib library os.app-permission-manager
-// (shared-JavaScript-to-NovaLib refactor, phase I whole-file conversion);
+// app-permission-manager.js moved verbatim into the NovaLib library os.app-permission-manager.
 // every implementation now lives in js/libraries/. This file remains as
 // the composed module for the importers of this exact path (the test
 // suites; Node's require(esm) and the vite import() pipeline both get the

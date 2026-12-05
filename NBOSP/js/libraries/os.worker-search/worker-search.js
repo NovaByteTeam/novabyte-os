@@ -2,8 +2,7 @@
 
 // os.worker-search — search worker payload (inline blob).
 //
-// Extracted verbatim from js/core/services/workers.js (shared-JavaScript-to-
-// NovaLib refactor). Owns exactly one job: the search worker source string —
+// Extracted verbatim from js/core/services/workers.js. Owns exactly one job: the search worker source string —
 // the term-set index builder and ranked query engine that js/core/services/
 // fs.js builds OS.workers.search from. The entry keeps the classic-script
 // contract: the payload is installed on window at load time exactly like the

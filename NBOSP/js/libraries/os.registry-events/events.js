@@ -2,8 +2,8 @@
 
 // os.registry-events — change notifications and the audit ring.
 //
-// Extracted verbatim from js/platform/core/nova-registry.js (shared-
-// JavaScript-to-NovaLib refactor, split map item 7): emitChanged (the
+// Extracted verbatim from js/platform/core/nova-registry.js.
+// emitChanged (the
 // events bus fan-out incl. the mirror's nova:reg:changed channel), actorOf
 // and the audit ring (auditPush/persistAudit/auditAppend/audit/preview)
 // with the batch-log interplay.

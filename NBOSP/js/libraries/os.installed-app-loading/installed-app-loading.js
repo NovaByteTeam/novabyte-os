@@ -2,8 +2,7 @@
 
 // os.installed-app-loading — installed-package trust refresh and app loading.
 //
-// Extracted verbatim from js/core/core/boot.js (shared-JavaScript-to-
-// NovaLib refactor, split map item 4): registerWithFiles,
+// Extracted verbatim from js/core/core/boot.js: registerWithFiles,
 // refreshInstalledAppTrust (the every-boot signature/integrity re-check),
 // loadInstalledNovaApps (user/system app loading + the post-install
 // revocation scan), and reloadUserNovaApps (the account-switch pass).

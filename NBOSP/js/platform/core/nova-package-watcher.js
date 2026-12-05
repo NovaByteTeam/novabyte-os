@@ -2,8 +2,7 @@
 
 // js/platform/core/nova-package-watcher.js — composed NovaPackageWatcher surface.
 //
-// nova-package-watcher.js moved verbatim into the NovaLib library os.nova-package-watcher
-// (shared-JavaScript-to-NovaLib refactor, phase I whole-file conversion);
+// nova-package-watcher.js moved verbatim into the NovaLib library os.nova-package-watcher.
 // every implementation now lives in js/libraries/. This file remains as
 // the composed module for the importers of this exact path (the test
 // suites; Node's require(esm) and the vite import() pipeline both get the

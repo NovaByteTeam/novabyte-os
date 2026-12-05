@@ -2,8 +2,8 @@
 
 // os.registry-values — value typing, reads and writes.
 //
-// Extracted verbatim from js/platform/core/nova-registry.js (shared-
-// JavaScript-to-NovaLib refactor, split map item 7): byteLength,
+// Extracted verbatim from js/platform/core/nova-registry.js.
+// byteLength,
 // detectType, coerceValue, expandString (REG_EXPAND_SZ against HKNS/env/*),
 // resolveValueTarget, stat, get and set (with quota enforcement).
 

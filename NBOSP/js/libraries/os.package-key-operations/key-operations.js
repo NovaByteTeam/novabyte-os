@@ -2,8 +2,7 @@
 
 // os.package-key-operations — key material, signing methods, package signing.
 //
-// Extracted verbatim from js/platform/core/app-package.js (shared-JavaScript-
-// to-NovaLib refactor, split map item 5). This is the foundation of the
+// Extracted verbatim from js/platform/core/app-package.js.. This is the foundation of the
 // AppPackage surface: the method tables (SIGNING_METHODS/INTEGRITY_METHODS,
 // ed25519 / ml-dsa-65 / ed448 / custom + blake3 / sha256 / sha512 / none),
 // the lazy module getters (Node crypto, @noble/hashes, @noble/post-quantum,

@@ -2,8 +2,8 @@
 
 // os.package-inspection — package extraction and inspection.
 //
-// Extracted verbatim from js/platform/core/app-package.js (shared-
-// JavaScript-to-NovaLib refactor, split map item 5): extractPackage (base64
+// Extracted verbatim from js/platform/core/app-package.js.
+// extractPackage (base64
 // file decode) and inspectPackage (the metadata summary). The
 // signing/integrity METHOD READERS moved to os.package-key-operations —
 // documented correction — they read that library's method tables and are

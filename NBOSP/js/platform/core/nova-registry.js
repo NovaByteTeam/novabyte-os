@@ -3,7 +3,7 @@
 // js/platform/core/nova-registry.js — composed NovaRegistry surface (CJS/UMD).
 //
 // nova-registry.js was split into the nine os.registry-* NovaLib libraries
-// (shared-JavaScript-to-NovaLib refactor, split map item 7); every
+//; every
 // implementation lives in js/libraries/ and the page loads them through
 // module tags (see index.html). This file remains for the importers of this
 // exact path — every one of them takes the engine object as the default

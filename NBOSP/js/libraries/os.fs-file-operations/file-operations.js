@@ -2,8 +2,7 @@
 
 // os.fs-file-operations — virtual-backend file and folder operations: create, write, rename, move, copy, paste
 //
-// Extracted verbatim from js/core/services/fs.js (shared-JavaScript-to-
-// NovaLib refactor, split map item 3). The FS facade stays the single
+// Extracted verbatim from js/core/services/fs.js. The FS facade stays the single
 // public object: state and the virtual-backend tree methods are created by
 // os.fs-memory-tree; every other library attaches its methods to that same
 // object (FS.x = function), so `this` semantics for FS.x() callers are

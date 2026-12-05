@@ -2,8 +2,8 @@
 
 // os.package-install — installation and uninstall coordination.
 //
-// Extracted verbatim from js/platform/core/app-package.js (shared-
-// JavaScript-to-NovaLib refactor, split map item 5): installPackage
+// Extracted verbatim from js/platform/core/app-package.js.
+// installPackage
 // (verification, integrity-only rescue, validation, content scan, downgrade
 // and build-counter checks, close-first replacement, registry + package
 // store persistence), closeRunningAppInstances, assertBuildCounter,

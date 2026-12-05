@@ -260,11 +260,8 @@ const TrustStore = (() => {
    * revoked-signatures.json is read from next to trust-store.js — not
    * from wherever the NBOSP process happened to be launched from.
    *
-   * Preferred: document.currentScript.src, captured above while this
-   * script was still synchronously executing. That's the actual DOM
-   * script element for THIS file, so its resolved `src` is the real
-   * answer regardless of what launched the process or which directory
-   * it started in.
+   * Prefer the current script URL, or the package entry URL while a
+   * signed NovaLib is being evaluated from a blob.
    *
    * Fallback: process.cwd(). Only reached if currentScript wasn't
    * available when this module loaded (e.g. genuine plain-Node require(),
@@ -274,9 +271,10 @@ const TrustStore = (() => {
    * anyone hitting it sees why.
    */
   function _resolveOwnDirectory() {
-    if (OWN_SCRIPT_ELEMENT && OWN_SCRIPT_ELEMENT.src) {
+    const scriptUrl = OWN_SCRIPT_ELEMENT?.src || globalThis.__NOVALIB_ACTIVE_ENTRY_URL;
+    if (scriptUrl) {
       try {
-        const ownDir = _path.dirname(new URL(OWN_SCRIPT_ELEMENT.src).pathname);
+        const ownDir = _path.dirname(new URL(scriptUrl).pathname);
         // The entry moved into js/libraries/os.trust-store/ (three hops
         // below js/), but the revocation store keeps its historical
         // js/platform/security/ location — same file, same path as before
@@ -287,7 +285,7 @@ const TrustStore = (() => {
         return ownDir;
       } catch (err) {
         console.warn(
-          `[TrustStore] Couldn't parse currentScript.src (${OWN_SCRIPT_ELEMENT.src}): ${err.message}. Falling back to process.cwd(), which may not be this file's actual directory.`
+          `[TrustStore] Couldn't parse the active script URL (${scriptUrl}): ${err.message}. Falling back to process.cwd(), which may not be this file's actual directory.`
         );
       }
     }

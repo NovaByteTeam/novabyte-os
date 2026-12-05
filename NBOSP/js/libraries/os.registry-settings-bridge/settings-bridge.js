@@ -2,8 +2,8 @@
 
 // os.registry-settings-bridge — legacy settings adoption and mirroring.
 //
-// Extracted verbatim from js/platform/core/nova-registry.js (shared-
-// JavaScript-to-NovaLib refactor, split map item 7): ensureDefaults
+// Extracted verbatim from js/platform/core/nova-registry.js.
+// ensureDefaults
 // (seed-once), migrateLegacySettings, adoptLegacySettings and
 // attachSettingsMirror (OS.settings as a registry client with the
 // settings:changed → registry write-back).

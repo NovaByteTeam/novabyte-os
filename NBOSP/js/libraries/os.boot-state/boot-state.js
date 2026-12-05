@@ -2,8 +2,7 @@
 
 // os.boot-state — boot flags, storage helpers, and safe-mode/recovery state.
 //
-// Extracted verbatim from js/core/core/boot.js (shared-JavaScript-to-
-// NovaLib refactor, split map item 4): KEYS, the localStorage Storage
+// Extracted verbatim from js/core/core/boot.js: KEYS, the localStorage Storage
 // helpers, LEGACY_FLAG_KEYS and the BootState façade (delegating to
 // RegistryBootState when the platform script loaded; the inline stand-in
 // only matters when that script failed to load entirely). BOOT_TIMEOUT_MS

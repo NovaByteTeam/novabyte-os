@@ -2,8 +2,8 @@
 
 // os.sandbox-vpn — VPN provider handlers + boundary enforcement.
 //
-// Extracted verbatim from js/platform/security/app-sandbox.js (shared-
-// JavaScript-to-NovaLib refactor, split map item H): handleVpnRegister/
+// Extracted verbatim from js/platform/security/app-sandbox.js.
+// handleVpnRegister/
 // handleVpnRemove/handleVpnStatus, isVpnProviderGranted, isVpnBoundaryRequired,
 // isExternalFramesPermitted, buildVpnBoundaryPolicy and enforceVpnBoundary.
 

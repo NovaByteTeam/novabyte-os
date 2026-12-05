@@ -49,7 +49,7 @@ registerApp({
     const HISTORY_KEY = 'nbosp_modules_history'; // { [path]: { prevCode, newCode, ts } } last reload only
     const MODULES_REG_SLICE = 'com.nbosp.modules';
     // base-utils.js was split into NovaLib libraries during the
-    // shared-JavaScript-to-NovaLib refactor; the single flat-module row
+    // The single flat-module row
     // becomes one row per library entry (reload uses dynamic import(), so
     // the ES-module entries re-execute and re-install their globals).
     const DEFAULT_MODULES = [

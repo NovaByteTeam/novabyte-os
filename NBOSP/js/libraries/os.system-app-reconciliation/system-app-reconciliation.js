@@ -2,8 +2,7 @@
 
 // os.system-app-reconciliation — bundled NovaApp reconciliation.
 //
-// Extracted verbatim from js/core/core/boot.js (shared-JavaScript-to-
-// NovaLib refactor, split map item 4): reconcileBundledNovaApps —
+// Extracted verbatim from js/core/core/boot.js: reconcileBundledNovaApps —
 // re-register every bundled .novaapp package against the package store,
 // remove stale bundled system apps, and stamp trusted runtime metadata.
 //

@@ -2,8 +2,7 @@
 
 // os.revocation-recovery — revoked-app scanning, removal, and user flow.
 //
-// Extracted verbatim from js/core/core/boot.js (shared-JavaScript-to-
-// NovaLib refactor, split map item 4): scanForRevokedApps (the every-boot
+// Extracted verbatim from js/core/core/boot.js: scanForRevokedApps (the every-boot
 // TrustStore.isRevoked sweep), markAppRevokedInStorage, removeRevokedApp,
 // and showRevokedAppRemovalDialog (the Remove/Cancel security notice).
 //

@@ -465,8 +465,6 @@
 })();
 
 
-// ── NovaLib whole-file conversion (shared-JavaScript-to-NovaLib refactor,
-//    phase I) ─────────────────────────────────────────────────────────────
 // js/platform/core/registry-system-state.js moved verbatim into this library entry. The classic window install
 // above is unchanged; the binding below re-exposes the installed surface as
 // ES-module exports so the entry serves module importers and the classic

@@ -2,8 +2,8 @@
 
 // os.app-launch — app launch, permission checks and read accessors.
 //
-// Extracted verbatim from js/platform/core/app-registry.js (shared-
-// JavaScript-to-NovaLib refactor, split map item 6): launchApp (permission
+// Extracted verbatim from js/platform/core/app-registry.js.
+// launchApp (permission
 // checks, background/windowed launch), checkPermissions, and the read
 // accessors getApp/isRegistered/isInstalled/getAllApps/getAppsByCategory/
 // getStats. getOwnerBinding lives in os.app-registry-ownership with the

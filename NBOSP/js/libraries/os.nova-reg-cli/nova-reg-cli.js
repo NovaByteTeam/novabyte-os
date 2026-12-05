@@ -409,8 +409,6 @@ if (typeof window !== 'undefined' && window) window.RegCLI = NovaRegCLI;
 if (typeof module !== 'undefined' && module.exports) module.exports = NovaRegCLI;
 
 
-// ── NovaLib whole-file conversion (shared-JavaScript-to-NovaLib refactor,
-//    phase I) ─────────────────────────────────────────────────────────────
 // js/platform/core/nova-reg-cli.js moved verbatim into this library entry. The top-level const above
 // is unchanged; the export below re-exposes it as an ES-module binding so
 // the entry serves module importers and the classic page identically

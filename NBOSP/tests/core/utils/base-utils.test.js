@@ -3,7 +3,7 @@ import { resetTestStorage } from '../../setup.js';
 import { installBaseUtilsGlobals } from '../../helpers/base-utils-libraries.js';
 
 // base-utils.js was split into focused NovaLib libraries during the
-// shared-JavaScript-to-NovaLib refactor; each entry still installs the
+// Each entry still installs the
 // classic-script globals the original IIFE did. We import the libraries
 // once (top-level await) so the side-effects run before assertions.
 

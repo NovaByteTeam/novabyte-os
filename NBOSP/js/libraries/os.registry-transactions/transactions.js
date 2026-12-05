@@ -2,8 +2,8 @@
 
 // os.registry-transactions — commit core, batch, snapshots and init.
 //
-// Extracted verbatim from js/platform/core/nova-registry.js (shared-
-// JavaScript-to-NovaLib refactor, split map item 7): commitMutation (the
+// Extracted verbatim from js/platform/core/nova-registry.js.
+// commitMutation (the
 // clone → mutate → swap → persist core with user-seal and volatile rules),
 // batch (all-or-nothing cross-hive transactions), the snapshot store
 // (save/restore/delete/list), hiveSnapshot, and init/ensureDefaults wiring

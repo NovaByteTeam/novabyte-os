@@ -2,8 +2,7 @@
 
 // js/platform/core/nova-reg-file.js — composed NovaRegFile surface.
 //
-// nova-reg-file.js moved verbatim into the NovaLib library os.nova-reg-file
-// (shared-JavaScript-to-NovaLib refactor, phase I whole-file conversion);
+// nova-reg-file.js moved verbatim into the NovaLib library os.nova-reg-file.
 // every implementation now lives in js/libraries/. This file remains as
 // the composed module for the importers of this exact path (the test
 // suites; Node's require(esm) and the vite import() pipeline both get the

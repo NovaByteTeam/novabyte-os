@@ -281,8 +281,6 @@
 })(typeof window !== 'undefined' ? window : globalThis);
 
 
-// ── NovaLib whole-file conversion (shared-JavaScript-to-NovaLib refactor,
-//    phase I) ─────────────────────────────────────────────────────────────
 // js/core/services/connectivity.js moved verbatim into this library entry. The classic window install
 // above is unchanged; the binding below re-exposes the installed surface as
 // ES-module exports so the entry serves module importers and the classic

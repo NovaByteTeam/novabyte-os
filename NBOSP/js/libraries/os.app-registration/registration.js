@@ -2,8 +2,8 @@
 
 // os.app-registration — app and system-service registration.
 //
-// Extracted verbatim from js/platform/core/app-registry.js (shared-
-// JavaScript-to-NovaLib refactor, split map item 6): registerApp (with the
+// Extracted verbatim from js/platform/core/app-registry.js.
+// registerApp (with the
 // permission sanitization, KNOWN_PERMISSIONS strip, legacy alias
 // translation, reserved-id guard, owner binding and OS.apps rebuild),
 // registerSystemService, unregisterSystemService, unregisterApp (with the

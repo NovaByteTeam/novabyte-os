@@ -2,8 +2,8 @@
 
 // os.sandbox-network — URL classification + net handlers + authed fetch.
 //
-// Extracted verbatim from js/platform/security/app-sandbox.js (shared-
-// JavaScript-to-NovaLib refactor, split map item H): the host/IP
+// Extracted verbatim from js/platform/security/app-sandbox.js.
+// the host/IP
 // classification tables (INTERNAL_HOSTS, private-range checks,
 // resolveAndClassifyUrl/resolveAndClassifyWebSocketUrl), the app proxy
 // header builder, csrfToken, authedJsonFetch, the fetch/websocket

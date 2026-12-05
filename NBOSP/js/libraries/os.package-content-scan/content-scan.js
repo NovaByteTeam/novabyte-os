@@ -2,8 +2,8 @@
 
 // os.package-content-scan — heuristic content scanner integration.
 //
-// Extracted verbatim from js/platform/core/app-package.js (shared-
-// JavaScript-to-NovaLib refactor, split map item 5): scanPackageContent —
+// Extracted verbatim from js/platform/core/app-package.js.
+// scanPackageContent —
 // every base64 file through window.Scanner with fail-closed behavior.
 
 const { AppPackage } = (typeof window !== 'undefined' ? window : globalThis).AppPackageKit;

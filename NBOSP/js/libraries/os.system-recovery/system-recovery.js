@@ -2,8 +2,7 @@
 
 // os.system-recovery — recovery triggers and safe-mode file handling.
 //
-// Extracted verbatim from js/core/core/boot.js (shared-JavaScript-to-
-// NovaLib refactor, split map item 4): triggerRecovery (attempt tracking +
+// Extracted verbatim from js/core/core/boot.js: triggerRecovery (attempt tracking +
 // the 2-failure escalation), the boot-time window 'error' listener that
 // routes syntax errors into recovery (still installed at LOAD time, exactly
 // like the flat file did), requestSystemRecovery (the NovaRecovery handoff

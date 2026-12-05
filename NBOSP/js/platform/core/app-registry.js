@@ -3,7 +3,7 @@
 // js/platform/core/app-registry.js — composed AppRegistry surface.
 //
 // app-registry.js was split into the five os.app-registry-* NovaLib
-// libraries (shared-JavaScript-to-NovaLib refactor, split map item 6);
+// libraries;
 // every implementation lives in js/libraries/. This file remains as the
 // composed module for the importers of this exact path (the test suites'
 // require()/import()): it imports the entries in dependency order (they

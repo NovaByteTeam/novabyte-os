@@ -70,7 +70,7 @@ vi.mock('../../../js/platform/core/opfs.js', () => ({
 }));
 
 // workers.js was split into the os.worker-* NovaLib libraries (one payload
-// per library) during the shared-JavaScript-to-NovaLib refactor; fs.js
+// per library); fs.js
 // resolves the worker payloads and the factory through the installed
 // globals, which stubOsGlobals below provides, so no module-graph mock is
 // needed here. The mockWorker handle stays as a no-op stub because the
@@ -78,7 +78,7 @@ vi.mock('../../../js/platform/core/opfs.js', () => ({
 const mockWorker = { call: vi.fn(() => Promise.resolve()) };
 
 // fs.js was split into ten NovaLib libraries (os.fs-*) during the
-// shared-JavaScript-to-NovaLib refactor; the FS facade is still the single
+// The FS facade is still the single
 // public surface and the backend is still chosen AT LOAD TIME by the
 // os.fs-native-backend entry (process.platform === 'linux' with a usable
 // native require — vitest's ESM realm has no bare `require`, so the harness

@@ -3,7 +3,7 @@
 // js/platform/security/app-sandbox.js — composed AppSandbox surface.
 //
 // app-sandbox.js was split into the eight Phase-H NovaLib libraries
-// (shared-JavaScript-to-NovaLib refactor, split map item H):
+//:
 //   os.sandbox-permissions, os.root-audit, os.sandbox-ipc,
 //   os.sandbox-network, os.sandbox-vpn, os.sandbox-storage,
 //   os.sandbox-webview, os.sandbox-lifecycle

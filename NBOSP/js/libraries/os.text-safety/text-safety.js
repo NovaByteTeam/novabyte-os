@@ -2,8 +2,7 @@
 
 // os.text-safety — canonical HTML/text escaping for the whole shell.
 //
-// Extracted verbatim from js/core/utils/base-utils.js (shared-JavaScript-to-
-// NovaLib refactor). The entry keeps the classic-script contract: every
+// Extracted verbatim from js/core/utils/base-utils.js. The entry keeps the classic-script contract: every
 // public function is installed on window (or globalThis outside a browser)
 // at load time exactly like the flat-module script it replaces, and the same
 // functions are exported for ES-module consumers (NovaLibraries loader,

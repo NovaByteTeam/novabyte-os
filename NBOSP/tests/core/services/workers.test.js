@@ -4,7 +4,7 @@ import { installLibraryGlobals } from '../../helpers/novalib-entries.js';
 // ── workers.js — inline-blob web worker definitions + createWorker wrapper ──
 // workers.js was split into four NovaLib libraries (os.worker-filesystem,
 // os.worker-search, os.worker-crypto, os.worker-factory) during the
-// shared-JavaScript-to-NovaLib refactor; each entry keeps the classic-script
+// Each entry keeps the classic-script
 // contract and publishes window.FS_WORKER_CODE / CRYPTO_WORKER_CODE /
 // SEARCH_WORKER_CODE and window.createWorker at load time. The worker payloads
 // are plain JS strings, so each one is evaluated here against controlled

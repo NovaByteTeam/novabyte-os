@@ -1,7 +1,7 @@
 // tests/helpers/base-utils-libraries.js
 //
 // Loader utilities for the thirteen NovaLib libraries that replaced
-// js/core/utils/base-utils.js (shared-JavaScript-to-NovaLib refactor).
+// js/core/utils/base-utils.js.
 //
 // Two execution modes mirror the two pre-existing harness styles:
 //

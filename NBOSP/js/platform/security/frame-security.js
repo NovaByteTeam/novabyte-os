@@ -2,8 +2,7 @@
 
 // js/platform/security/frame-security.js — composed FrameSecurity surface.
 //
-// frame-security.js moved verbatim into the NovaLib library os.frame-security
-// (shared-JavaScript-to-NovaLib refactor, phase I whole-file conversion);
+// frame-security.js moved verbatim into the NovaLib library os.frame-security.
 // every implementation now lives in js/libraries/. This file remains as
 // the composed module for the importers of this exact path (the test
 // suites; Node's require(esm) and the vite import() pipeline both get the

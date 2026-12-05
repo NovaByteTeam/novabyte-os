@@ -2,8 +2,8 @@
 
 // os.app-registry-state — registry initialization, persistence and tables.
 //
-// Extracted verbatim from js/platform/core/app-registry.js (shared-
-// JavaScript-to-NovaLib refactor, split map item 6): the STORAGE_KEY, the
+// Extracted verbatim from js/platform/core/app-registry.js.
+// the STORAGE_KEY, the
 // installedApps/systemServices maps, the KNOWN_PERMISSIONS /
 // LEGACY_PERMISSION_ALIASES / RESERVED_APP_IDS tables with
 // translateLegacyPermissions, _saveToStorage, and initialize() (registry-

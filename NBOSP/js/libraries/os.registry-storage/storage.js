@@ -2,8 +2,8 @@
 
 // os.registry-storage — engine state, storage adapters and hive decode.
 //
-// Extracted verbatim from js/platform/core/nova-registry.js (shared-
-// JavaScript-to-NovaLib refactor, split map item 7): the engine state
+// Extracted verbatim from js/platform/core/nova-registry.js.
+// the engine state
 // holder (the flat closure `let state`), freshState, logWarn,
 // createDefaultStorage (the localStorage-backed per-hive doc store with
 // quotas, versioning and quarantine), decodeHive, storageDocFor, and

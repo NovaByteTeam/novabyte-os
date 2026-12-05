@@ -2,8 +2,7 @@
 
 // os.worker-factory — inline-blob web worker creation and lifecycle.
 //
-// Extracted verbatim from js/core/services/workers.js (shared-JavaScript-to-
-// NovaLib refactor). Owns exactly one job: createWorker — turning a worker
+// Extracted verbatim from js/core/services/workers.js. Owns exactly one job: createWorker — turning a worker
 // payload string into a live Worker with a pending-call map (id → resolve/
 // reject), an onmessage drain, an onerror EventLog report, and a terminate()
 // path. The entry keeps the classic-script contract: the factory is

@@ -2,8 +2,7 @@
 
 // js/platform/core/library-package.js — composed LibraryPackage surface.
 //
-// library-package.js moved verbatim into the NovaLib library os.library-package
-// (shared-JavaScript-to-NovaLib refactor, phase I whole-file conversion);
+// library-package.js moved verbatim into the NovaLib library os.library-package.
 // every implementation now lives in js/libraries/. This file remains as
 // the composed module for the importers of this exact path (the test
 // suites; Node's require(esm) and the vite import() pipeline both get the

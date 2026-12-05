@@ -25,7 +25,7 @@ afterAll(() => {
   }
 });
 
-/** The libraries the OS ships after the shared-JavaScript-to-NovaLib refactor. */
+/** The libraries the OS ships . */
 export const EXPECTED_LIBRARY_IDS = [
   'os.app-management', 'os.media', 'os.version', // pre-existing worktree libraries
   'os.text-safety', 'os.arithmetic', 'os.browser-detection', 'os.byte-format',

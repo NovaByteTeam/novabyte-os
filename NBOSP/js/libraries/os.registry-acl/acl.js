@@ -2,8 +2,8 @@
 
 // os.registry-acl — per-key access control.
 //
-// Extracted verbatim from js/platform/core/nova-registry.js (shared-
-// JavaScript-to-NovaLib refactor, split map item 7): ACL_RIGHTS,
+// Extracted verbatim from js/platform/core/nova-registry.js.
+// ACL_RIGHTS,
 // validateAcl, aclNode, setAcl, getAcl, effectiveAcl (the inherited
 // effective-rights walk) and checkAccess.
 

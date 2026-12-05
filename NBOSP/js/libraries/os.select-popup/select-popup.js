@@ -2,8 +2,7 @@
 
 // os.select-popup — custom in-page listbox popup for <select> controls.
 //
-// Extracted verbatim from js/core/utils/base-utils.js (shared-JavaScript-to-
-// NovaLib refactor), including the load-time auto-installation that the
+// Extracted verbatim from js/core/utils/base-utils.js, including the load-time auto-installation that the
 // original file performed. All private select-popup helpers (positioning,
 // typeahead, keyboard/pointer handling, commit logic) stay with this job.
 

@@ -2,8 +2,8 @@
 
 // os.root-audit — root-execution audit trail + revocation reload.
 //
-// Extracted verbatim from js/platform/security/app-sandbox.js (shared-
-// JavaScript-to-NovaLib refactor, split map item H): the root audit store
+// Extracted verbatim from js/platform/security/app-sandbox.js.
+// the root audit store
 // (getRootAuditEntries/recordRootAudit/persistRootAudit/flushRootAudit),
 // identifyRootCaller, isRootExecutionApp/rootExecutionApps, the installRootApiAudit
 // instrumentation and reloadAfterRootRevocation. rootRevocationReloadScheduled

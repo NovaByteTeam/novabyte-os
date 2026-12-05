@@ -3,8 +3,7 @@
 // os.fs-migration — one-time legacy virtual-filesystem migration.
 //
 // Extracted verbatim from js/core/services/fs.js (the migrateLegacyVfs
-// closure of the linux-native block; shared-JavaScript-to-NovaLib refactor,
-// split map item 3). Imports every entry of the old IndexedDB virtual
+// closure of the linux-native block. Imports every entry of the old IndexedDB virtual
 // filesystem into the account's real home directory the first time the
 // native backend boots, guarded by the on-disk marker file so it runs once.
 //

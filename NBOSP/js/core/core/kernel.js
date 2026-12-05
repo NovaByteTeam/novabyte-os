@@ -2,8 +2,7 @@
 
 // js/core/core/kernel.js — composed OS, getPinSalt surface.
 //
-// kernel.js moved verbatim into the NovaLib library os.kernel
-// (shared-JavaScript-to-NovaLib refactor, phase I whole-file conversion);
+// kernel.js moved verbatim into the NovaLib library os.kernel.
 // every implementation now lives in js/libraries/. This file remains as
 // the composed module for the importers of this exact path (the test
 // suites; Node's require(esm) and the vite import() pipeline both get the

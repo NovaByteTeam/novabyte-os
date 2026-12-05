@@ -2,8 +2,8 @@
 
 // os.sandbox-webview — webview setup + injected script builders.
 //
-// Extracted verbatim from js/platform/security/app-sandbox.js (shared-
-// JavaScript-to-NovaLib refactor, split map item H): the nested-webview and
+// Extracted verbatim from js/platform/security/app-sandbox.js.
+// the nested-webview and
 // popup opt-in gates, the isolated-transport script builder, the
 // buildNovaOSFacadeSource guest facade, the capability shim, the CSP meta
 // builders, deferPackagedScripts, the NovaLib library bootstrap

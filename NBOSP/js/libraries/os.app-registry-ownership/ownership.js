@@ -2,9 +2,8 @@
 
 // os.app-registry-ownership — app ownership bindings and owner lookup.
 //
-// Extracted verbatim from js/platform/core/app-registry.js (shared-
-// JavaScript-to-NovaLib refactor, split map item 6, with the documented id
-// correction from the split map: the registry's ownership BINDINGS live here
+// Extracted verbatim from js/platform/core/app-registry.js.
+// The registry's ownership BINDINGS live here
 // as os.app-registry-ownership; js/platform/core/app-ownership.js — a
 // different file — keeps the id os.app-ownership in the remaining-files
 // phase). Owns the owner-binding store (nova_app_owner_bindings): the lazy

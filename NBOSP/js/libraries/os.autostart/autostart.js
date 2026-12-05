@@ -2,8 +2,7 @@
 
 // os.autostart — configured app autostart.
 //
-// Extracted from js/core/core/boot.js (shared-JavaScript-to-NovaLib
-// refactor, split map item 4): launchAutostartApps — every app on the
+// Extracted from js/core/core/boot.js: launchAutostartApps — every app on the
 // registry boot list (HKNU/apps/boot via RegistryPrefs) that also holds
 // the system:autostart grant, deferring to the unlock pass when a lock
 // screen is up. The pending flag and the resume pass used to live in

@@ -2,8 +2,7 @@
 
 // js/core/core/init.js — composed NovaRecovery surface.
 //
-// init.js moved verbatim into the NovaLib library os.init
-// (shared-JavaScript-to-NovaLib refactor, phase I whole-file conversion);
+// init.js moved verbatim into the NovaLib library os.init.
 // every implementation now lives in js/libraries/. This file remains as
 // the composed module for the importers of this exact path (the test
 // suites; Node's require(esm) and the vite import() pipeline both get the

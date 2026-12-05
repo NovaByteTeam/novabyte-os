@@ -2,8 +2,7 @@
 
 // os.boot-orchestrator — the ordered boot procedure and boot-success handling.
 //
-// Extracted verbatim from js/core/core/boot.js (shared-JavaScript-to-
-// NovaLib refactor, split map item 4): BOOT_TIMEOUT_MS, BOOT_THRESHOLD,
+// Extracted verbatim from js/core/core/boot.js: BOOT_TIMEOUT_MS, BOOT_THRESHOLD,
 // setCSSVars, the Boot object (hooks, DOM caching, watchdog, registry
 // bootstrap, subsystem init, settings/theme/version stages, services
 // start), and boot() — the ordered procedure with attempt tracking,

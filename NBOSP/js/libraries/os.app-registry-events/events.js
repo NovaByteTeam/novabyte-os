@@ -2,8 +2,8 @@
 
 // os.app-registry-events — install/uninstall subscriptions and notifications.
 //
-// Extracted verbatim from js/platform/core/app-registry.js (shared-
-// JavaScript-to-NovaLib refactor, split map item 6): the _onInstalled /
+// Extracted verbatim from js/platform/core/app-registry.js.
+// the _onInstalled /
 // _onUninstalled hook arrays (FIX [R4] — arrays, not single overwriteable
 // references) and the onInstall/onUninstall registration functions. The
 // notification fan-out loops stay inside registerApp/unregisterApp

@@ -2,8 +2,8 @@
 
 // os.library-resolution — library catalog lookup and dependency resolution.
 //
-// Extracted verbatim from js/platform/core/app-package.js (shared-
-// JavaScript-to-NovaLib refactor, split map item 5): resolveLibraries —
+// Extracted verbatim from js/platform/core/app-package.js.
+// resolveLibraries —
 // validate the uses list, verify the app's own trusted signature, decode
 // embedded third-party candidates, walk the system catalog with depth/size
 // limits, trust/revocation/API checks per library, and produce the

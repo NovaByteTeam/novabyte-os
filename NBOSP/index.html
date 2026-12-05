@@ -221,35 +221,35 @@
   <!-- Performance & Efficiency Optimization Modules -->
   <!-- Performance Configuration (must load first) -->
   <!-- NW.js Frame Security (must load early, before app sandbox) -->
-  <script type="module" src="js/libraries/os.frame-security/frame-security.js"></script>
+  <script type="application/json" data-novalib-id="os.frame-security"></script>
+  <script type="module" src="js/novalib-loader.js"></script>
   <!-- Per-user scoping must load before every storage consumer (sandbox,
        registry, FS, AppDirs) so owner stamping is available from the first
        byte of boot. -->
-  <script type="module" src="js/libraries/os.user-scope/user-scope.js"></script>
+  <script type="application/json" data-novalib-id="os.user-scope"></script>
   <!-- Signs same-origin /api/ fetches with the per-launch system secret so
        OS-UI traffic (launcher, shell, Settings) is trusted by the server's
        rate limiter instead of competing for the untrusted per-IP budget.
        Must load before any module that fetches. -->
-  <script type="module" src="js/libraries/os.system-fetch/system-fetch.js"></script>
+  <script type="application/json" data-novalib-id="os.system-fetch"></script>
   <!-- App Registry and Permission Manager (must load before app sandbox) -->
 
-  <script type="module" src="js/libraries/os.app-ownership/app-ownership.js"></script>
+  <script type="application/json" data-novalib-id="os.app-ownership"></script>
   <!-- App Sandbox with Frame Security Validation — app-sandbox.js was split
-       into eight focused NovaLib libraries (one per independent job) during
-       the shared-JavaScript-to-NovaLib refactor. Module tags are deferred
+       into eight focused NovaLib libraries (one per independent job). Module tags are deferred
        like the classic tag they replace and keep the same effective
        dependency order: permissions creates the shared state kit first,
        root-audit is self-contained, ipc installs respond/respondError and
        the API dispatch before the subsystem libraries const-bind them,
        and lifecycle assembles the AppSandbox facade last. -->
-  <script type="module" src="js/libraries/os.sandbox-permissions/permissions.js"></script>
-  <script type="module" src="js/libraries/os.root-audit/root-audit.js"></script>
-  <script type="module" src="js/libraries/os.sandbox-ipc/ipc.js"></script>
-  <script type="module" src="js/libraries/os.sandbox-network/network.js"></script>
-  <script type="module" src="js/libraries/os.sandbox-vpn/vpn.js"></script>
-  <script type="module" src="js/libraries/os.sandbox-storage/storage.js"></script>
-  <script type="module" src="js/libraries/os.sandbox-webview/webview.js"></script>
-  <script type="module" src="js/libraries/os.sandbox-lifecycle/lifecycle.js"></script>
+  <script type="application/json" data-novalib-id="os.sandbox-permissions"></script>
+  <script type="application/json" data-novalib-id="os.root-audit"></script>
+  <script type="application/json" data-novalib-id="os.sandbox-ipc"></script>
+  <script type="application/json" data-novalib-id="os.sandbox-network"></script>
+  <script type="application/json" data-novalib-id="os.sandbox-vpn"></script>
+  <script type="application/json" data-novalib-id="os.sandbox-storage"></script>
+  <script type="application/json" data-novalib-id="os.sandbox-webview"></script>
+  <script type="application/json" data-novalib-id="os.sandbox-lifecycle"></script>
   <!-- IndexedDB Manager for large app data storage -->
   <!-- Memory Manager for app unload on inactivity and garbage collection -->
   <!-- Shared Worker Pool for background tasks and parallel processing -->
@@ -258,51 +258,50 @@
   <script src="/js/purify.min.js" defer></script>
   <script src="ui-init.js" defer></script>
 
-  <script type="module" src="js/libraries/os.connectivity/connectivity.js"></script>
-  <script type="module" src="js/libraries/os.factory-reset/factory-reset.js"></script>
-  <script type="module" src="js/libraries/os.init/init.js"></script>
+  <script type="application/json" data-novalib-id="os.connectivity"></script>
+  <script type="application/json" data-novalib-id="os.factory-reset"></script>
+  <script type="application/json" data-novalib-id="os.init"></script>
   <!-- The 3.0.2 → accounts migration must run inside boot() BEFORE the
        subsystems open the storage schemas — it needs NovaUserScope (loaded
        first) and NovaRegistry (opened at boot step 0). -->
-  <script type="module" src="js/libraries/os.multiuser-migration/multiuser-migration.js"></script>
+  <script type="application/json" data-novalib-id="os.multiuser-migration"></script>
   <!-- base-utils.js was split into focused NovaLib libraries (one per
-       independent job) during the shared-JavaScript-to-NovaLib refactor.
+       independent job).
        Module tags are deferred like the classic tag they replace and keep
        the same effective dependency order: os.text-safety installs the
        escaping surface os.icons consumes; os.image-error-ui and
        os.select-popup install their delegated listeners at load exactly
        like the original flat-module script did. -->
-  <script type="module" src="js/libraries/os.text-safety/text-safety.js"></script>
-  <script type="module" src="js/libraries/os.arithmetic/arithmetic.js"></script>
-  <script type="module" src="js/libraries/os.browser-detection/browser-detection.js"></script>
-  <script type="module" src="js/libraries/os.byte-format/byte-format.js"></script>
-  <script type="module" src="js/libraries/os.date-time-format/date-time-format.js"></script>
-  <script type="module" src="js/libraries/os.async/async.js"></script>
-  <script type="module" src="js/libraries/os.storage-compat/storage-compat.js"></script>
-  <script type="module" src="js/libraries/os.dom-elements/dom-elements.js"></script>
-  <script type="module" src="js/libraries/os.image-error-ui/image-error-ui.js"></script>
-  <script type="module" src="js/libraries/os.icons/icons.js"></script>
-  <script type="module" src="js/libraries/os.select-popup/select-popup.js"></script>
-  <script type="module" src="js/libraries/os.element-contrast/element-contrast.js"></script>
-  <script type="module" src="js/libraries/os.ids/ids.js"></script>
+  <script type="application/json" data-novalib-id="os.text-safety"></script>
+  <script type="application/json" data-novalib-id="os.arithmetic"></script>
+  <script type="application/json" data-novalib-id="os.browser-detection"></script>
+  <script type="application/json" data-novalib-id="os.byte-format"></script>
+  <script type="application/json" data-novalib-id="os.date-time-format"></script>
+  <script type="application/json" data-novalib-id="os.async"></script>
+  <script type="application/json" data-novalib-id="os.storage-compat"></script>
+  <script type="application/json" data-novalib-id="os.dom-elements"></script>
+  <script type="application/json" data-novalib-id="os.image-error-ui"></script>
+  <script type="application/json" data-novalib-id="os.icons"></script>
+  <script type="application/json" data-novalib-id="os.select-popup"></script>
+  <script type="application/json" data-novalib-id="os.element-contrast"></script>
+  <script type="application/json" data-novalib-id="os.ids"></script>
   <!-- workers.js was split into focused NovaLib libraries (one per worker
-       payload plus the factory) during the shared-JavaScript-to-NovaLib
-       refactor. Module tags are deferred like the classic tag they replace
+       payload plus the factory). Module tags are deferred like the classic tag they replace
        and keep the same effective position: fs.js, boot.js and the tests
        resolve FS_WORKER_CODE / SEARCH_WORKER_CODE / CRYPTO_WORKER_CODE /
        createWorker through the installed globals exactly as before. -->
-  <script type="module" src="js/libraries/os.worker-filesystem/worker-filesystem.js"></script>
-  <script type="module" src="js/libraries/os.worker-search/worker-search.js"></script>
-  <script type="module" src="js/libraries/os.worker-crypto/worker-crypto.js"></script>
-  <script type="module" src="js/libraries/os.worker-factory/worker-factory.js"></script>
-  <script type="module" src="js/libraries/os.kernel/kernel.js"></script>
+  <script type="application/json" data-novalib-id="os.worker-filesystem"></script>
+  <script type="application/json" data-novalib-id="os.worker-search"></script>
+  <script type="application/json" data-novalib-id="os.worker-crypto"></script>
+  <script type="application/json" data-novalib-id="os.worker-factory"></script>
+  <script type="application/json" data-novalib-id="os.kernel"></script>
   <!-- NovaI18n core localisation engine: the com.nbosp.localisation system
        service registers language catalogues before boot() runs, and boot()
        activates the persisted language before any shell surface renders.
        Must load after kernel.js (reads OS lazily) and before boot.js. -->
-  <script type="module" src="js/libraries/os.i18n/i18n.js"></script>
+  <script type="application/json" data-novalib-id="os.i18n"></script>
   <!-- fs.js was split into focused NovaLib libraries (one per independent
-       job) during the shared-JavaScript-to-NovaLib refactor. Module tags are
+       job). Module tags are
        deferred like the classic tag they replace and keep the same effective
        dependency order: os.fs-memory-tree creates the window.FS facade and
        the shared state; the focused libraries attach their methods to that
@@ -310,22 +309,22 @@
        installs the FSNativeInternals bridge consumed by os.fs-migration and
        os.fs-import-export). Callers (shell, boot, apps, tests) keep calling
        the single window.FS surface exactly as before. -->
-  <script type="module" src="js/libraries/os.fs-memory-tree/memory-tree.js"></script>
-  <script type="module" src="js/libraries/os.fs-quota/quota.js"></script>
-  <script type="module" src="js/libraries/os.fs-user-ownership/user-ownership.js"></script>
-  <script type="module" src="js/libraries/os.fs-protection/protection.js"></script>
-  <script type="module" src="js/libraries/os.fs-file-operations/file-operations.js"></script>
-  <script type="module" src="js/libraries/os.fs-trash/trash.js"></script>
-  <script type="module" src="js/libraries/os.fs-search/search.js"></script>
-  <script type="module" src="js/libraries/os.fs-native-backend/native-backend.js"></script>
-  <script type="module" src="js/libraries/os.fs-migration/migration.js"></script>
-  <script type="module" src="js/libraries/os.fs-import-export/import-export.js"></script>
+  <script type="application/json" data-novalib-id="os.fs-memory-tree"></script>
+  <script type="application/json" data-novalib-id="os.fs-quota"></script>
+  <script type="application/json" data-novalib-id="os.fs-user-ownership"></script>
+  <script type="application/json" data-novalib-id="os.fs-protection"></script>
+  <script type="application/json" data-novalib-id="os.fs-file-operations"></script>
+  <script type="application/json" data-novalib-id="os.fs-trash"></script>
+  <script type="application/json" data-novalib-id="os.fs-search"></script>
+  <script type="application/json" data-novalib-id="os.fs-native-backend"></script>
+  <script type="application/json" data-novalib-id="os.fs-migration"></script>
+  <script type="application/json" data-novalib-id="os.fs-import-export"></script>
 
-  <script type="module" src="js/libraries/os.nxf/nxf.js"></script>
-  <script type="module" src="js/libraries/os.package-signing/package-signing.js"></script>
-  <script type="module" src="js/libraries/os.library-package/library-package.js"></script>
+  <script type="application/json" data-novalib-id="os.nxf"></script>
+  <script type="application/json" data-novalib-id="os.package-signing"></script>
+  <script type="application/json" data-novalib-id="os.library-package"></script>
   <!-- app-package.js was split into focused NovaLib libraries (one per
-       independent job) during the shared-JavaScript-to-NovaLib refactor;
+       independent job);
        the flat file remains only as a composed re-export module for its
        path importers (tests + package-packer's build-time require), so its
        classic tag is gone. Module tags are deferred like the classic tag
@@ -336,23 +335,23 @@
        os.package-install loads last (it composes validation, trust,
        integrity, content scan and library resolution). Callers keep the
        single window.AppPackage surface exactly as before. -->
-  <script type="module" src="js/libraries/os.package-key-operations/key-operations.js"></script>
-  <script type="module" src="js/libraries/os.package-integrity/integrity.js"></script>
-  <script type="module" src="js/libraries/os.package-validation/validation.js"></script>
-  <script type="module" src="js/libraries/os.package-inspection/inspection.js"></script>
-  <script type="module" src="js/libraries/os.package-trust/trust.js"></script>
-  <script type="module" src="js/libraries/os.package-content-scan/content-scan.js"></script>
-  <script type="module" src="js/libraries/os.package-creation/creation.js"></script>
-  <script type="module" src="js/libraries/os.library-resolution/library-resolution.js"></script>
-  <script type="module" src="js/libraries/os.package-install/install.js"></script>
-  <script type="module" src="js/libraries/os.trust-store/trust-store.js"></script>
-  <script type="module" src="js/libraries/os.unrestricted-gate/unrestricted-gate.js"></script>
-  <script type="module" src="js/libraries/os.nova-app-package-store/nova-app-package-store.js"></script>
-      <script type="module" src="js/libraries/os.nova-app-launcher/nova-app-launcher.js"></script>
+  <script type="application/json" data-novalib-id="os.package-key-operations"></script>
+  <script type="application/json" data-novalib-id="os.package-integrity"></script>
+  <script type="application/json" data-novalib-id="os.package-validation"></script>
+  <script type="application/json" data-novalib-id="os.package-inspection"></script>
+  <script type="application/json" data-novalib-id="os.package-trust"></script>
+  <script type="application/json" data-novalib-id="os.package-content-scan"></script>
+  <script type="application/json" data-novalib-id="os.package-creation"></script>
+  <script type="application/json" data-novalib-id="os.library-resolution"></script>
+  <script type="application/json" data-novalib-id="os.package-install"></script>
+  <script type="application/json" data-novalib-id="os.trust-store"></script>
+  <script type="application/json" data-novalib-id="os.unrestricted-gate"></script>
+  <script type="application/json" data-novalib-id="os.nova-app-package-store"></script>
+      <script type="application/json" data-novalib-id="os.nova-app-launcher"></script>
 
-  <script type="module" src="js/libraries/os.app-id-aliases/app-id-aliases.js"></script>
+  <script type="application/json" data-novalib-id="os.app-id-aliases"></script>
   <!-- app-registry.js was split into focused NovaLib libraries (one per
-       independent job) during the shared-JavaScript-to-NovaLib refactor;
+       independent job);
        the flat file remains only as a composed re-export module for its
        path importers (the CJS test suites). Module tags are deferred like
        the classic tag they replace and keep the same effective dependency
@@ -361,16 +360,16 @@
        launch attach their methods and const-bind the kits. The
        auto-initialize tail runs at os.app-launch's load (the last of the
        group), exactly where the flat file's tail ran. -->
-  <script type="module" src="js/libraries/os.app-registry-ownership/ownership.js"></script>
-  <script type="module" src="js/libraries/os.app-registry-events/events.js"></script>
-  <script type="module" src="js/libraries/os.app-registry-state/state.js"></script>
-  <script type="module" src="js/libraries/os.app-registration/registration.js"></script>
-  <script type="module" src="js/libraries/os.app-launch/launch.js"></script>
+  <script type="application/json" data-novalib-id="os.app-registry-ownership"></script>
+  <script type="application/json" data-novalib-id="os.app-registry-events"></script>
+  <script type="application/json" data-novalib-id="os.app-registry-state"></script>
+  <script type="application/json" data-novalib-id="os.app-registration"></script>
+  <script type="application/json" data-novalib-id="os.app-launch"></script>
   <!-- NovaByte Registry: OS config store (hives on disk, nova:reg:* IPC,
        change events). Must load before boot.js so shell lookups can prefer
        registry values over the OS.settings fallback. -->
   <!-- nova-registry.js was split into focused NovaLib libraries (one per
-       independent job) during the shared-JavaScript-to-NovaLib refactor;
+       independent job);
        the flat file remains only as a composed re-export module for its CJS
        test importers. Module tags are deferred like the classic tag they
        replace and keep the same effective dependency order: paths installs
@@ -379,48 +378,48 @@
        values and acl const-bind what they need; user-hives loads last and
        assembles the flat api surface onto the facade. Callers keep the
        single window.NovaRegistry surface exactly as before. -->
-  <script type="module" src="js/libraries/os.registry-paths/paths.js"></script>
-  <script type="module" src="js/libraries/os.registry-storage/storage.js"></script>
-  <script type="module" src="js/libraries/os.registry-events/events.js"></script>
-  <script type="module" src="js/libraries/os.registry-transactions/transactions.js"></script>
-  <script type="module" src="js/libraries/os.registry-keys/keys.js"></script>
-  <script type="module" src="js/libraries/os.registry-values/values.js"></script>
-  <script type="module" src="js/libraries/os.registry-acl/acl.js"></script>
-  <script type="module" src="js/libraries/os.registry-settings-bridge/settings-bridge.js"></script>
-  <script type="module" src="js/libraries/os.registry-user-hives/user-hives.js"></script>
+  <script type="application/json" data-novalib-id="os.registry-paths"></script>
+  <script type="application/json" data-novalib-id="os.registry-storage"></script>
+  <script type="application/json" data-novalib-id="os.registry-events"></script>
+  <script type="application/json" data-novalib-id="os.registry-transactions"></script>
+  <script type="application/json" data-novalib-id="os.registry-keys"></script>
+  <script type="application/json" data-novalib-id="os.registry-values"></script>
+  <script type="application/json" data-novalib-id="os.registry-acl"></script>
+  <script type="application/json" data-novalib-id="os.registry-settings-bridge"></script>
+  <script type="application/json" data-novalib-id="os.registry-user-hives"></script>
   <!-- .nvreg text interchange format for the registry (NovaReg export/import,
        devconsole reg export/import). Depends only on Web APIs. -->
-  <script type="module" src="js/libraries/os.nova-reg-file/nova-reg-file.js"></script>
+  <script type="application/json" data-novalib-id="os.nova-reg-file"></script>
   <!-- reg CLI (reg.exe flavor) — the dev Console routes `reg ...` lines here. -->
-  <script type="module" src="js/libraries/os.nova-reg-cli/nova-reg-cli.js"></script>
+  <script type="application/json" data-novalib-id="os.nova-reg-cli"></script>
   <!-- Settings shim: turns OS.settings into a registry client (the registry
        is the config source of truth). Boot attaches it right after the
        registry engine inits; must load before boot.js. -->
-  <script type="module" src="js/libraries/os.settings-shim/settings-shim.js"></script>
+  <script type="application/json" data-novalib-id="os.settings-shim"></script>
   <!-- Registry-backed platform prefs (disabled/boot apps, shortcuts,
        notification channels, overlay position). Replaces the old
        nova_* localStorage keys; legacy values are adopted once. -->
-  <script type="module" src="js/libraries/os.registry-prefs/registry-prefs.js"></script>
+  <script type="application/json" data-novalib-id="os.registry-prefs"></script>
   <!-- Registry-backed system state (installed apps, permission grants,
        background alarms, push subscriptions, Store update interval).
        Replaces the remaining nova_* localStorage keys; legacy values are
        adopted once. -->
-  <script type="module" src="js/libraries/os.registry-system-state/registry-system-state.js"></script>
+  <script type="application/json" data-novalib-id="os.registry-system-state"></script>
   <!-- Registry-backed boot/recovery machine state (HKNS/system/boot/*).
        boot() opens the hives before the watchdog consumes these; the legacy
        nova_* keys stay as the pre-boot handoff channel to init.js and the
        fail-soft fallback. Must load before boot.js. -->
-  <script type="module" src="js/libraries/os.registry-boot-state/registry-boot-state.js"></script>
+  <script type="application/json" data-novalib-id="os.registry-boot-state"></script>
   <!-- Per-app config accessor for built-in apps (HKNA/<appId>/...);
        legacy localStorage keys are adopted once per path. -->
-  <script type="module" src="js/libraries/os.app-config/app-config.js"></script>
-  <script type="module" src="js/libraries/os.app-permission-manager/app-permission-manager.js"></script>
-  <script type="module" src="js/libraries/os.app-secrets/app-secrets.js"></script>
-  <script type="module" src="js/libraries/os.root-broker/root-broker.js"></script>
-  <script type="module" src="js/libraries/os.app-permissions-bootstrap/app-permissions-bootstrap.js"></script>
-  <script type="module" src="js/libraries/os.app-scheduler/app-scheduler.js"></script>
+  <script type="application/json" data-novalib-id="os.app-config"></script>
+  <script type="application/json" data-novalib-id="os.app-permission-manager"></script>
+  <script type="application/json" data-novalib-id="os.app-secrets"></script>
+  <script type="application/json" data-novalib-id="os.root-broker"></script>
+  <script type="application/json" data-novalib-id="os.app-permissions-bootstrap"></script>
+  <script type="application/json" data-novalib-id="os.app-scheduler"></script>
   <!-- boot.js was split into focused NovaLib libraries (one per independent
-       job) during the shared-JavaScript-to-NovaLib refactor. Module tags are
+       job). Module tags are
        deferred like the classic tag they replace and keep the same effective
        dependency order: os.boot-state installs BootState/storage first; the
        provider entries (clock, recovery, autostart, home launch, revocation,
@@ -430,20 +429,20 @@
        (next tag) still sees Boot.hooks, and init.js still calls window.boot().
        The boot-time syntax-error listener stays installed at load time by
        os.system-recovery exactly like the flat file did. -->
-  <script type="module" src="js/libraries/os.boot-state/boot-state.js"></script>
-  <script type="module" src="js/libraries/os.shell-clock/shell-clock.js"></script>
-  <script type="module" src="js/libraries/os.system-recovery/system-recovery.js"></script>
-  <script type="module" src="js/libraries/os.autostart/autostart.js"></script>
-  <script type="module" src="js/libraries/os.home-launch/home-launch.js"></script>
-  <script type="module" src="js/libraries/os.revocation-recovery/revocation-recovery.js"></script>
-  <script type="module" src="js/libraries/os.system-app-reconciliation/system-app-reconciliation.js"></script>
-  <script type="module" src="js/libraries/os.installed-app-loading/installed-app-loading.js"></script>
-  <script type="module" src="js/libraries/os.boot-orchestrator/boot-orchestrator.js"></script>
+  <script type="application/json" data-novalib-id="os.boot-state"></script>
+  <script type="application/json" data-novalib-id="os.shell-clock"></script>
+  <script type="application/json" data-novalib-id="os.system-recovery"></script>
+  <script type="application/json" data-novalib-id="os.autostart"></script>
+  <script type="application/json" data-novalib-id="os.home-launch"></script>
+  <script type="application/json" data-novalib-id="os.revocation-recovery"></script>
+  <script type="application/json" data-novalib-id="os.system-app-reconciliation"></script>
+  <script type="application/json" data-novalib-id="os.installed-app-loading"></script>
+  <script type="application/json" data-novalib-id="os.boot-orchestrator"></script>
   <!-- Runtime hot-reload of physically replaced system .novaapp bundles
        (verify → close → reinstall → evict → background relaunch). Loaded
        after boot.js so it can register on Boot.hooks.after at eval time;
        all its package-pipeline dependencies are resolved at start() time. -->
-  <script type="module" src="js/libraries/os.nova-package-watcher/nova-package-watcher.js"></script>
+  <script type="application/json" data-novalib-id="os.nova-package-watcher"></script>
   <!-- Shell popup coordinator: one-flyout-at-a-time registry shared by the
        tray flyouts (volume/wifi/calendar/power), the notification panel and
        the taskbar window preview. Deliberately NOT part of the
@@ -451,7 +450,7 @@
        below): loading it as a plain tag guarantees
        window.ShellPopupCoordinator exists before any service script that
        registers with it is evaluated. -->
-  <script type="module" src="js/libraries/os.popup-coordinator/popup-coordinator.js"></script>
-  <script type="module" src="js/libraries/os.system-service-loader/system-service-loader.js"></script>
+  <script type="application/json" data-novalib-id="os.popup-coordinator"></script>
+  <script type="application/json" data-novalib-id="os.system-service-loader"></script>
 </body>
 </html>

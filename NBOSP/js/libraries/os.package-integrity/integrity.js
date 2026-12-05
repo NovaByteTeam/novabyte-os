@@ -2,8 +2,8 @@
 
 // os.package-integrity — integrity computation and verification.
 //
-// Extracted verbatim from js/platform/core/app-package.js (shared-
-// JavaScript-to-NovaLib refactor, split map item 5): _getHasher, the
+// Extracted verbatim from js/platform/core/app-package.js.
+// _getHasher, the
 // bounded-concurrency mapper, computeIntegrity and verifyIntegrity (with the
 // fail-closed 'none'/missing-digest rule). Kit internals (_crypto,
 // _getNobleHashes, _getPackageSigning, _signingPayload and the integrity

@@ -3,7 +3,7 @@
 // js/platform/core/app-package.js — composed AppPackage surface.
 //
 // app-package.js was split into the nine os.package-* NovaLib libraries
-// (shared-JavaScript-to-NovaLib refactor, split map item 5); every
+//; every
 // implementation now lives in js/libraries/. This file remains as the
 // composed module for the importers of this exact path (the test suites and
 // package-packer.js's build-time require — Node 24's require(esm) handles

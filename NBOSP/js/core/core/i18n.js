@@ -2,8 +2,7 @@
 
 // js/core/core/i18n.js — composed NovaI18n, _t surface.
 //
-// i18n.js moved verbatim into the NovaLib library os.i18n
-// (shared-JavaScript-to-NovaLib refactor, phase I whole-file conversion);
+// i18n.js moved verbatim into the NovaLib library os.i18n.
 // every implementation now lives in js/libraries/. This file remains as
 // the composed module for the importers of this exact path (the test
 // suites; Node's require(esm) and the vite import() pipeline both get the

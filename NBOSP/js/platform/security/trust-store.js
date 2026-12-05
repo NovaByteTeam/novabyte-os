@@ -2,8 +2,7 @@
 
 // js/platform/security/trust-store.js — composed TrustStore surface.
 //
-// trust-store.js moved verbatim into the NovaLib library os.trust-store
-// (shared-JavaScript-to-NovaLib refactor, phase I whole-file conversion);
+// trust-store.js moved verbatim into the NovaLib library os.trust-store.
 // every implementation now lives in js/libraries/. This file remains as
 // the composed module for the importers of this exact path (the test
 // suites; Node's require(esm) and the vite import() pipeline both get the

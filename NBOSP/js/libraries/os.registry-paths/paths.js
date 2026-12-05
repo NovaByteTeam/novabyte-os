@@ -2,8 +2,8 @@
 
 // os.registry-paths — registry path parsing, settings-path mapping, tables.
 //
-// Extracted verbatim from js/platform/core/nova-registry.js (shared-
-// JavaScript-to-NovaLib refactor, split map item 7): HIVES/HIVE_SET/
+// Extracted verbatim from js/platform/core/nova-registry.js.
+// HIVES/HIVE_SET/
 // HIVE_ALIASES/USER_HIVES/USER_DOC_RE, VALUE_TYPES/TYPE_SET/
 // DEFAULT_VALUE_NAME, LIMITS, the settings key↔path tables and
 // settingsPathFor/pathToSettingsKey, BOOT_DEFAULTS, regError, and parsePath

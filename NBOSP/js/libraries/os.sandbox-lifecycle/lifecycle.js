@@ -2,8 +2,8 @@
 
 // os.sandbox-lifecycle — sandbox factory + lifecycle + facade.
 //
-// Extracted verbatim from js/platform/security/app-sandbox.js (shared-
-// JavaScript-to-NovaLib refactor, split map item H): createSandbox,
+// Extracted verbatim from js/platform/security/app-sandbox.js.
+// createSandbox,
 // cleanupSandboxRecord, launch/launchHome/launchRootApp/launchUnrestrictedHostApp,
 // background lifecycle (detach/terminate/reattach/dispatchBackgroundWake),
 // destroy, permission revocation, storage partition cleanup and

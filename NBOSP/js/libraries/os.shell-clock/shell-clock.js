@@ -2,8 +2,7 @@
 
 // os.shell-clock — the taskbar clock update interval.
 //
-// Extracted from js/core/core/boot.js (shared-JavaScript-to-NovaLib
-// refactor, split map item 4): the updateClock closure startServices used
+// Extracted from js/core/core/boot.js: the updateClock closure startServices used
 // to install — one immediate update plus the 1s interval, formatting
 // through the os.date-time-format globals (formatTime/formatDate). The
 // orchestrator's startServices() calls startShellClock() at exactly the

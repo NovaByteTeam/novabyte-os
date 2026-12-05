@@ -2,8 +2,8 @@
 
 // os.package-validation — manifest and package-file validation.
 //
-// Extracted verbatim from js/platform/core/app-package.js (shared-
-// JavaScript-to-NovaLib refactor, split map item 5): validateManifest (the
+// Extracted verbatim from js/platform/core/app-package.js.
+// validateManifest (the
 // full manifest contract incl. icon size cap, IPC endpoint/action patterns
 // and permission surfaces) and validatePackageFiles (with the nxf unit-file
 // pass). _getNxf resolves through the AppPackageKit installed by

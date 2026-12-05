@@ -2,8 +2,7 @@
 
 // js/platform/core/nxf.js — composed NXF surface.
 //
-// nxf.js moved verbatim into the NovaLib library os.nxf
-// (shared-JavaScript-to-NovaLib refactor, phase I whole-file conversion);
+// nxf.js moved verbatim into the NovaLib library os.nxf.
 // every implementation now lives in js/libraries/. This file remains as
 // the composed module for the importers of this exact path (the test
 // suites; Node's require(esm) and the vite import() pipeline both get the

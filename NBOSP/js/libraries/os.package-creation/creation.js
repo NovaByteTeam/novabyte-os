@@ -2,8 +2,8 @@
 
 // os.package-creation — package creation.
 //
-// Extracted verbatim from js/platform/core/app-package.js (shared-
-// JavaScript-to-NovaLib refactor, split map item 5): createPackage — manifest
+// Extracted verbatim from js/platform/core/app-package.js.
+// createPackage — manifest
 // validation, file encoding, optional signing and opt-in integrity stamp.
 // validateManifest (os.package-validation) and computeIntegrity
 // (os.package-integrity) resolve through the AppPackage facade those

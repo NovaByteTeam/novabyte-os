@@ -3,8 +3,7 @@
 // os.fs-import-export — native-backend filesystem import/export surface.
 //
 // Extracted verbatim from js/core/services/fs.js (exportNodes/importNodes
-// inside the linux-native Object.assign; shared-JavaScript-to-NovaLib
-// refactor, split map item 3): the tree exporter (base64 file contents) and
+// inside the linux-native Object.assign; the tree exporter (base64 file contents) and
 // the importer (validated relative paths, 'Imported Data <timestamp>'
 // destination under Documents).
 //

@@ -2,8 +2,7 @@
 
 // os.worker-crypto — crypto worker payload (inline blob).
 //
-// Extracted verbatim from js/core/services/workers.js (shared-JavaScript-to-
-// NovaLib refactor). Owns exactly one job: the crypto worker source string —
+// Extracted verbatim from js/core/services/workers.js. Owns exactly one job: the crypto worker source string —
 // SHA-256 digests and the PBKDF2 (100k iterations, SHA-256, 256-bit)
 // derivation that js/core/core/boot.js builds OS.workers.crypto from (the
 // lock screen and app-secrets flows consume it). The entry keeps the

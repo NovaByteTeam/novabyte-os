@@ -2,8 +2,8 @@
 
 // os.package-trust — trust-store verification and key fingerprinting.
 //
-// Extracted verbatim from js/platform/core/app-package.js (shared-
-// JavaScript-to-NovaLib refactor, split map item 5): verifyAgainstTrustStore
+// Extracted verbatim from js/platform/core/app-package.js.
+// verifyAgainstTrustStore
 // (signature check against every trust entry with revocation pre-check) and
 // fingerprintPublicKey (the canonicalized SHA-256 signer identity).
 

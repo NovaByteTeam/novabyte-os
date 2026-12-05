@@ -2,8 +2,7 @@
 
 // js/core/services/factory-reset.js — composed NovaFactoryReset surface.
 //
-// factory-reset.js moved verbatim into the NovaLib library os.factory-reset
-// (shared-JavaScript-to-NovaLib refactor, phase I whole-file conversion);
+// factory-reset.js moved verbatim into the NovaLib library os.factory-reset.
 // every implementation now lives in js/libraries/. This file remains as
 // the composed module for the importers of this exact path (the test
 // suites; Node's require(esm) and the vite import() pipeline both get the

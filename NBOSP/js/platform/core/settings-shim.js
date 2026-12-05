@@ -2,8 +2,7 @@
 
 // js/platform/core/settings-shim.js — composed NovaSettingsShim surface.
 //
-// settings-shim.js moved verbatim into the NovaLib library os.settings-shim
-// (shared-JavaScript-to-NovaLib refactor, phase I whole-file conversion);
+// settings-shim.js moved verbatim into the NovaLib library os.settings-shim.
 // every implementation now lives in js/libraries/. This file remains as
 // the composed module for the importers of this exact path (the test
 // suites; Node's require(esm) and the vite import() pipeline both get the

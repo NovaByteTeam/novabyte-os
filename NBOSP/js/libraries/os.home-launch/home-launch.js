@@ -2,8 +2,7 @@
 
 // os.home-launch — bundled launcher and configured home-app launch.
 //
-// Extracted verbatim from js/core/core/boot.js (shared-JavaScript-to-
-// NovaLib refactor, split map item 4): startBundledLauncher (the trusted
+// Extracted verbatim from js/core/core/boot.js: startBundledLauncher (the trusted
 // in-OS-page launcher with tray preservation and the unrestricted library
 // bootstrap), startConfiguredHomeApp (saved / one-session / interrupted
 // home choice, root-access gate, the AppSandbox home surface and the

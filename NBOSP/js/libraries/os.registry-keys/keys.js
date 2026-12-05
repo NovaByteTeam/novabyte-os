@@ -2,8 +2,8 @@
 
 // os.registry-keys — tree model and key/tree operations.
 //
-// Extracted verbatim from js/platform/core/nova-registry.js (shared-
-// JavaScript-to-NovaLib refactor, split map item 7): emptyNode, ensureHive,
+// Extracted verbatim from js/platform/core/nova-registry.js.
+// emptyNode, ensureHive,
 // walk, resolveNode, assertSameHiveTarget, countNodes, and the key ops
 // remove/rename/setLink/list. validateSubtreeNode and exportTree/
 // importTree live here too (documented correction: the map listed neither;

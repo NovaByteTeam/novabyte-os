@@ -2,8 +2,7 @@
 
 // os.worker-filesystem — filesystem worker payload (inline blob).
 //
-// Extracted verbatim from js/core/services/workers.js (shared-JavaScript-to-
-// NovaLib refactor). Owns exactly one job: the FS worker source string — the
+// Extracted verbatim from js/core/services/workers.js. Owns exactly one job: the FS worker source string — the
 // IndexedDB layer with multi-user owner scoping (the '__shared__' drop box,
 // guest mounts, the one-time stampOwner migration) that js/core/services/
 // fs.js builds OS.workers.fs from. The entry keeps the classic-script

@@ -2,8 +2,8 @@
 
 // os.sandbox-storage — sandbox FS access + app storage + ledger.
 //
-// Extracted verbatim from js/platform/security/app-sandbox.js (shared-
-// JavaScript-to-NovaLib refactor, split map item H): the StorageLedger,
+// Extracted verbatim from js/platform/security/app-sandbox.js.
+// the StorageLedger,
 // the sandbox filesystem surface (path resolution/permissions, file
 // dialogs, picker, fs watch), the nova:storage IndexedDB store with owner
 // scoping/quotas/migration, and the data envelope backup/restore/export/

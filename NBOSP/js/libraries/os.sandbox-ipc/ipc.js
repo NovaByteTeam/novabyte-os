@@ -2,8 +2,8 @@
 
 // os.sandbox-ipc — IPC plumbing + the host-service API surface.
 //
-// Extracted verbatim from js/platform/security/app-sandbox.js (shared-
-// JavaScript-to-NovaLib refactor, split map item H): respond/respondError,
+// Extracted verbatim from js/platform/security/app-sandbox.js.
+// respond/respondError,
 // request-id generation, logging (log + serialMirror), the codec helpers,
 // the app-ipc provider/service system, the events bus, API_HANDLERS with
 // handleAPICall (the nova:* dispatch front door), dispatchIsolatedProcessRequest,
