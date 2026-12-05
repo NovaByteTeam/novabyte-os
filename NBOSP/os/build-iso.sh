@@ -296,6 +296,8 @@ GEOCLUE_SIGNATURE="$(
       "$OS_DIR/package/nbosp-geoclue/nbosp-geoclue.hash" \
       "$OS_DIR/package/nbosp-geoclue/novabyte-geoclue.conf" \
       "$OS_DIR/package/nbosp-geoclue/nbosp-geolocation.c" \
+      "$OS_DIR/package/nbosp-geoclue/nbosp-geoclue-agent.c" \
+      "$OS_DIR/package/nbosp-geoclue/S46nbosp-geoclue-agent" \
       "$OS_DIR"/package/nbosp-geoclue/*.patch
     grep -E '^BR2_PACKAGE_(NBOSP_GEOCLUE|JSON_GLIB|LIBSOUP3)(_|=)' "$OUTPUT_DIR/.config"
   } | sha256sum | cut -d ' ' -f 1
@@ -372,15 +374,19 @@ if ! tar -tf "$OUTPUT_DIR/images/rootfs.tar" ./etc/default/syslogd >/dev/null 2>
   echo "BusyBox syslogd configuration is missing from the generated rootfs." >&2
   exit 1
 fi
-if [[ ! -x "$OUTPUT_DIR/target/usr/bin/nbosp-geolocation" ]]; then
+if [[ ! -x "$OUTPUT_DIR/target/usr/bin/nbosp-geolocation" \
+   || ! -x "$OUTPUT_DIR/target/usr/bin/nbosp-geoclue-agent" ]]; then
   echo "Native GeoClue/BeaconDB location support is missing from the generated rootfs." >&2
   exit 1
 fi
 for geolocation_file in \
   ./usr/bin/nbosp-geolocation \
+  ./usr/bin/nbosp-geoclue-agent \
+  ./etc/init.d/S46nbosp-geoclue-agent \
   ./etc/geoclue/conf.d/20-novabyte.conf \
   ./usr/share/dbus-1/system-services/org.freedesktop.GeoClue2.service \
-  ./usr/share/dbus-1/system.d/org.freedesktop.GeoClue2.conf
+  ./usr/share/dbus-1/system.d/org.freedesktop.GeoClue2.conf \
+  ./usr/share/dbus-1/system.d/org.freedesktop.GeoClue2.Agent.conf
 do
   if ! tar -tf "$OUTPUT_DIR/images/rootfs.tar" "$geolocation_file" 2>/dev/null \
     | grep -Fxq "$geolocation_file"; then

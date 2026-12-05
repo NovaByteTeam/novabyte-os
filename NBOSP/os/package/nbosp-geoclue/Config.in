@@ -10,6 +10,6 @@ config BR2_PACKAGE_NBOSP_GEOCLUE
 	select BR2_PACKAGE_LIBSOUP3
 	select BR2_PACKAGE_LIBSOUP3_SSL
 	help
-	  Install GeoClue and a small host helper for native app geolocation.
-	  Location lookups use BeaconDB; automatic Wi-Fi data submission is
-	  disabled.
+	  Install GeoClue, a per-user authorization agent, and a small host
+	  helper for native app geolocation. Location lookups use BeaconDB;
+	  automatic Wi-Fi data submission is disabled.
