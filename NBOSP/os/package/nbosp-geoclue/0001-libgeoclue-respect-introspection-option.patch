@@ -1,0 +1,28 @@
+From: NovaByte OS buildroot overlay
+Subject: [PATCH] libgeoclue: honor -Dintrospection=false, not just g-ir-scanner presence
+
+libgeoclue/meson.build finds g-ir-scanner with
+`required: get_option('introspection')`, which correctly makes
+`gir.found()` false when g-ir-scanner is genuinely missing -- but if
+g-ir-scanner happens to be on PATH (as it is on most CI images, via
+some unrelated host package), `gir.found()` is true regardless of
+-Dintrospection, and generate_gir() is called anyway. That call pulls
+in gobject-introspection-1.0 via pkg-config, which fails hard on a
+build host without that dev package installed, even though
+-Dintrospection=false was explicitly passed.
+
+Guard the generate_gir() call on the option as well as the program.
+
+diff --git a/libgeoclue/meson.build b/libgeoclue/meson.build
+index 1111111..2222222 100644
+--- a/libgeoclue/meson.build
++++ b/libgeoclue/meson.build
+@@ -70,7 +70,7 @@ gir_sources = [ libgeoclue_sources,
+                 libgeoclue_headers,
+                 libgeoclue_public_api_gen_sources[1] ]
+ 
+-if gir.found()
++if gir.found() and get_option('introspection')
+   geo_gir = gnome.generate_gir(libgeoclue,
+                                sources: gir_sources,
+                                namespace: 'Geoclue',
