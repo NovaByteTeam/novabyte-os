@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
+import { readStrippedEntrySource } from '../../helpers/novalib-entries.js';
 
 // ── init.js tests — EARLY-BOOT HARDENING BEHAVIOR ───────────────────────────
 // tests/core/core/recovery-request.test.js already covers init.js's recovery
@@ -17,7 +18,11 @@ import { describe, expect, it, vi } from 'vitest';
 // in a fresh vm context with hand-built host globals, so nothing leaks into
 // or out of the vitest Node environment and no real filesystem is touched.
 
-const initSource = readFileSync(new URL('../../../js/core/core/init.js', import.meta.url), 'utf8');
+// init.js moved verbatim into the os.init NovaLib library (phase I
+// whole-file conversion); the VM-context harness evaluates the ENTRY
+// (classic script, export statement stripped) — byte-identical to the
+// flat source it used to readFileSync.
+const initSource = await readStrippedEntrySource('os.init');
 
 function makeConsole() {
   return {

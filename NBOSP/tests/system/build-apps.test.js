@@ -5,15 +5,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { readStrippedEntrySource } from '../helpers/novalib-entries.js';
 
 const projectDir = fileURLToPath(new URL('../..', import.meta.url));
 
-/** Extracts the System signing anchor JWK from trust-store.js source. */
-function systemAnchorJwk() {
-  const trustStoreSource = readFileSync(
-    path.join(projectDir, 'js', 'platform', 'security', 'trust-store.js'),
-    'utf8',
-  );
+// trust-store moved verbatim into the os.trust-store NovaLib library (phase
+// I whole-file conversion); the anchor extraction reads the library ENTRY —
+// the same source text the flat used to carry.
+async function systemAnchorJwk() {
+  const trustStoreSource = await readStrippedEntrySource('os.trust-store');
   const systemKeyMatch = trustStoreSource.match(
     /const NOVABYTE_SYSTEM_SIGNING_PUBLIC_JWK = (\{[\s\S]*?\n  \};)/,
   );
@@ -96,7 +96,7 @@ describe('NovaApp build signatures (AOSP-style test keys)', () => {
     }
   });
 
-  it('default build signs with the committed PUBLIC test key — the fresh-clone/fork story (2026-11-12 follow-up to audit F1)', () => {
+  it('default build signs with the committed PUBLIC test key — the fresh-clone/fork story (2026-11-12 follow-up to audit F1)', async () => {
     // The first F1 fix removed the committed key and required an env key for
     // every build, which produced UNSIGNED packages no trust anchor matched:
     // anyone forking the repo built an OS whose system apps could not verify
@@ -109,7 +109,7 @@ describe('NovaApp build signatures (AOSP-style test keys)', () => {
     expect(existsSync(path.join(projectDir, 'keys', 'test-system-key.json'))).toBe(true);
     const testKey = JSON.parse(readFileSync(path.join(projectDir, 'keys', 'test-system-key.json'), 'utf8'));
 
-    const anchor = systemAnchorJwk();
+    const anchor = await systemAnchorJwk();
     // The trust-store anchor IS the committed test key's public half.
     expect(anchor.x).toBe(testKey.x);
     expect(anchor).toMatchObject({ kty: 'OKP', crv: 'Ed25519' });
@@ -166,7 +166,7 @@ describe('NovaApp build signatures (AOSP-style test keys)', () => {
     }
   });
 
-  it('an env-supplied RELEASE key signs with tier "release" and does not verify against the default test anchor', () => {
+  it('an env-supplied RELEASE key signs with tier "release" and does not verify against the default test anchor', async () => {
     const appsDir = mkdtempSync(path.join(os.tmpdir(), 'novabyte-app-build-release-'));
     const app = {
       directory: 'shell-ui',
@@ -199,7 +199,7 @@ describe('NovaApp build signatures (AOSP-style test keys)', () => {
 
       // Against the DEFAULT (test) anchor the release signature must NOT
       // verify — that is the point of rotating.
-      const anchor = systemAnchorJwk();
+      const anchor = await systemAnchorJwk();
       expect(anchor.x).not.toBe(releasePublicJwk.x);
       const anchorKey = createPublicKey({ key: anchor, format: 'jwk' });
       expect(

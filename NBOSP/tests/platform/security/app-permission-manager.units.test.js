@@ -1,5 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { resetTestStorage } from '../../setup.js';
+import { prepareEntryCjsFactory } from '../../helpers/novalib-entries.js';
+// app-permission-manager moved verbatim into the os.app-permission-manager
+// NovaLib library (phase I whole-file conversion). The flat's require()
+// kept ONE cached instance across the whole file (see the comment below
+// about clearing leftover grants) — loadApm() keeps exactly that.
+const freshApmModule = await prepareEntryCjsFactory('os.app-permission-manager');
+let apmModule;
+function loadApm() { return (apmModule ??= freshApmModule().exports); }
 
 globalThis.Notify = { show: vi.fn() };
 globalThis.window = globalThis;
@@ -31,7 +39,7 @@ describe('AppPermissionManager.isGrantedForUnit', () => {
     globalThis.AppRegistry = {
       getApp: vi.fn((id) => (id === APP_ID ? { id, name: 'Notes', manifest: currentManifest } : { id, name: id })),
     };
-    APM = require('../../../js/platform/security/app-permission-manager.js');
+    APM = loadApm();
     // require() keeps the module cached across tests, so clear leftover grants.
     await APM.revokeAllPermissions(APP_ID);
   });

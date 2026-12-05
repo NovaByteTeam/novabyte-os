@@ -1,0 +1,13 @@
+{
+  "id": "os.app-permissions-bootstrap",
+  "name": "NovaByte App Permissions Bootstrap",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "app-permissions-bootstrap.js",
+  "exports": [
+    "AppPermissionsMap"
+  ],
+  "uses": []
+}

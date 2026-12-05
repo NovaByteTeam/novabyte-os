@@ -2,6 +2,13 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import nodeFs from 'node:fs';
 import nodeOs from 'node:os';
 import nodePath from 'node:path';
+import { prepareEntryCjsFactory } from '../../helpers/novalib-entries.js';
+// trust-store moved verbatim into the os.trust-store NovaLib library
+// (phase I whole-file conversion); a fresh CJS-style evaluation of the
+// ENTRY (require/module/exports provided, require anchored at the entry
+// file, process.cwd() still the documented fallback for the revocation
+// store) replaces the flat's requireFresh.
+const freshTrustStore = await prepareEntryCjsFactory('os.trust-store');
 
 // ── trust-store.js — root-CA-style signing-authority list + signature revocation
 // Plain CJS module (module.exports). In a plain-Node require() the module
@@ -10,7 +17,6 @@ import nodePath from 'node:path';
 // directory. That both isolates the persistence file AND lets us observe the
 // real read/write disk behavior.
 
-const TRUST_STORE_PATH = '../../../js/platform/security/trust-store.js';
 const REVOCATION_FILE = 'revoked-signatures.json';
 const TEST_KEY_PATH = '../../../keys/test-system-key.json';
 
@@ -18,12 +24,6 @@ let tmpDir;
 let cwdSpy;
 let TrustStore;
 
-// vi.resetModules() does not bust the CJS require() cache in vitest.
-function requireFresh(path) {
-  const resolved = require.resolve(path);
-  if (require.cache && require.cache[resolved]) delete require.cache[resolved];
-  return require(path);
-}
 
 // The trust-store module reads the release-key override from the page's
 // <meta name="nova-system-signing-jwk"> tag at load time. These tests run
@@ -52,7 +52,7 @@ describe('TrustStore (js/platform/security/trust-store.js)', () => {
   beforeEach(() => {
     tmpDir = nodeFs.mkdtempSync(nodePath.join(nodeOs.tmpdir(), 'nbosp-truststore-'));
     cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(tmpDir);
-    TrustStore = requireFresh(TRUST_STORE_PATH);
+    TrustStore = freshTrustStore().exports;
   });
 
   afterEach(() => {
@@ -111,7 +111,7 @@ describe('TrustStore (js/platform/security/trust-store.js)', () => {
       const releaseJwk = publicKey.export({ format: 'jwk' });
 
       withSystemKeyMeta(JSON.stringify(releaseJwk), () => {
-        const rotated = requireFresh(TRUST_STORE_PATH);
+        const rotated = freshTrustStore().exports;
         const system = rotated.list()[1];
         expect(system.publicKey.x).toBe(releaseJwk.x);
         expect(system.publicKey.x).not.toBe(
@@ -124,7 +124,7 @@ describe('TrustStore (js/platform/security/trust-store.js)', () => {
       });
 
       // Without the meta (default state) the test key is back.
-      const fresh = requireFresh(TRUST_STORE_PATH);
+      const fresh = freshTrustStore().exports;
       expect(fresh.systemSignatureTier()).toBe('test-keys');
     });
 
@@ -136,7 +136,7 @@ describe('TrustStore (js/platform/security/trust-store.js)', () => {
         '',
       ]) {
         withSystemKeyMeta(bad, () => {
-          const fresh = requireFresh(TRUST_STORE_PATH);
+          const fresh = freshTrustStore().exports;
           expect(fresh.systemSignatureTier()).toBe('test-keys');
           expect(fresh.list()[1].tier).toBe('test');
         });
@@ -238,7 +238,7 @@ describe('TrustStore (js/platform/security/trust-store.js)', () => {
         JSON.stringify([{ signature: 'SIG-XYZ', reason: 'bad app', revokedAt: 1700000000000 }]),
       );
       vi.resetModules();
-      const fresh = requireFresh(TRUST_STORE_PATH);
+      const fresh = freshTrustStore().exports;
 
       // Revocation must take effect immediately, without any in-session revoke().
       expect(fresh.isRevoked('SIG-XYZ')).toBe(true);

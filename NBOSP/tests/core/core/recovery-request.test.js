@@ -3,7 +3,11 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { readStrippedEntrySource } from '../../helpers/novalib-entries.js';
 
-const initSource = readFileSync(new URL('../../../js/core/core/init.js', import.meta.url), 'utf8');
+// init.js moved verbatim into the os.init NovaLib library (phase I
+// whole-file conversion); the VM-context harness evaluates the ENTRY
+// (classic script, export statement stripped) — byte-identical to the
+// flat source it used to readFileSync.
+const initSource = await readStrippedEntrySource('os.init');
 // registry-prefs moved verbatim into the os.registry-prefs NovaLib library
 // (phase I whole-file conversion); its flat path is now a composed ESM
 // module, so the classic script comes from the library ENTRY with the

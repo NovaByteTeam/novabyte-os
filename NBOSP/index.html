@@ -230,7 +230,7 @@
        OS-UI traffic (launcher, shell, Settings) is trusted by the server's
        rate limiter instead of competing for the untrusted per-IP budget.
        Must load before any module that fetches. -->
-  <script src="/js/platform/security/system-fetch.js" defer></script>
+  <script type="module" src="js/libraries/os.system-fetch/system-fetch.js"></script>
   <!-- App Registry and Permission Manager (must load before app sandbox) -->
 
   <script type="module" src="js/libraries/os.app-ownership/app-ownership.js"></script>
@@ -260,7 +260,7 @@
 
   <script type="module" src="js/libraries/os.connectivity/connectivity.js"></script>
   <script type="module" src="js/libraries/os.factory-reset/factory-reset.js"></script>
-  <script src="js/core/core/init.js" defer></script>
+  <script type="module" src="js/libraries/os.init/init.js"></script>
   <!-- The 3.0.2 → accounts migration must run inside boot() BEFORE the
        subsystems open the storage schemas — it needs NovaUserScope (loaded
        first) and NovaRegistry (opened at boot step 0). -->
@@ -345,10 +345,10 @@
   <script type="module" src="js/libraries/os.package-creation/creation.js"></script>
   <script type="module" src="js/libraries/os.library-resolution/library-resolution.js"></script>
   <script type="module" src="js/libraries/os.package-install/install.js"></script>
-  <script src="js/platform/security/trust-store.js" defer></script>
-  <script src="js/platform/security/unrestricted-gate.js" defer></script>
+  <script type="module" src="js/libraries/os.trust-store/trust-store.js"></script>
+  <script type="module" src="js/libraries/os.unrestricted-gate/unrestricted-gate.js"></script>
   <script type="module" src="js/libraries/os.nova-app-package-store/nova-app-package-store.js"></script>
-      <script src="js/platform/core/nova-app-launcher.js" defer></script>
+      <script type="module" src="js/libraries/os.nova-app-launcher/nova-app-launcher.js"></script>
 
   <script type="module" src="js/libraries/os.app-id-aliases/app-id-aliases.js"></script>
   <!-- app-registry.js was split into focused NovaLib libraries (one per
@@ -414,11 +414,11 @@
   <!-- Per-app config accessor for built-in apps (HKNA/<appId>/...);
        legacy localStorage keys are adopted once per path. -->
   <script type="module" src="js/libraries/os.app-config/app-config.js"></script>
-  <script src="/js/platform/security/app-permission-manager.js" defer></script>
+  <script type="module" src="js/libraries/os.app-permission-manager/app-permission-manager.js"></script>
   <script type="module" src="js/libraries/os.app-secrets/app-secrets.js"></script>
-  <script src="/js/platform/security/root-broker.js" defer></script>
-  <script src="/js/platform/security/app-permissions-bootstrap.js" defer></script>
-  <script src="/js/platform/security/app-scheduler.js" defer></script>
+  <script type="module" src="js/libraries/os.root-broker/root-broker.js"></script>
+  <script type="module" src="js/libraries/os.app-permissions-bootstrap/app-permissions-bootstrap.js"></script>
+  <script type="module" src="js/libraries/os.app-scheduler/app-scheduler.js"></script>
   <!-- boot.js was split into focused NovaLib libraries (one per independent
        job) during the shared-JavaScript-to-NovaLib refactor. Module tags are
        deferred like the classic tag they replace and keep the same effective
@@ -452,6 +452,6 @@
        window.ShellPopupCoordinator exists before any service script that
        registers with it is evaluated. -->
   <script type="module" src="js/libraries/os.popup-coordinator/popup-coordinator.js"></script>
-  <script src="js/core/services/system-service-loader.js" defer></script>
+  <script type="module" src="js/libraries/os.system-service-loader/system-service-loader.js"></script>
 </body>
 </html>

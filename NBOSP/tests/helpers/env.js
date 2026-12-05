@@ -135,7 +135,12 @@ global.svgIcon = () => '';
 global.updateNotificationBadge = () => {};
 
 // ── load the real permission manager ──
-const AppPermissionManager = require(path.join(NBOSP, 'js/platform/security/app-permission-manager.js'));
+// app-permission-manager moved verbatim into the os.app-permission-manager
+// NovaLib library (phase I whole-file conversion); evaluate the ENTRY as a
+// CommonJS-style module so its internal require('fs'/'path'/'crypto') and
+// the entry-anchored app-ownership fallback resolve like the flat's CJS
+// require provided.
+const AppPermissionManager = await loadEntryAsCjs('os.app-permission-manager');
 global.AppPermissionManager = AppPermissionManager;
 // app-secrets moved verbatim into the os.app-secrets NovaLib library (phase
 // I whole-file conversion); evaluate the ENTRY as a CommonJS-style module so

@@ -30,6 +30,18 @@
     "systemOnly": true
   },
   {
+    "id": "os.app-permission-manager",
+    "api": 1,
+    "file": "js/libraries/os.app-permission-manager.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.app-permissions-bootstrap",
+    "api": 1,
+    "file": "js/libraries/os.app-permissions-bootstrap.novalib",
+    "systemOnly": true
+  },
+  {
     "id": "os.app-registration",
     "api": 1,
     "file": "js/libraries/os.app-registration.novalib",
@@ -51,6 +63,12 @@
     "id": "os.app-registry-state",
     "api": 1,
     "file": "js/libraries/os.app-registry-state.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.app-scheduler",
+    "api": 1,
+    "file": "js/libraries/os.app-scheduler.novalib",
     "systemOnly": true
   },
   {
@@ -228,6 +246,12 @@
     "systemOnly": true
   },
   {
+    "id": "os.init",
+    "api": 1,
+    "file": "js/libraries/os.init.novalib",
+    "systemOnly": true
+  },
+  {
     "id": "os.installed-app-loading",
     "api": 1,
     "file": "js/libraries/os.installed-app-loading.novalib",
@@ -267,6 +291,12 @@
     "id": "os.multiuser-migration",
     "api": 1,
     "file": "js/libraries/os.multiuser-migration.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.nova-app-launcher",
+    "api": 1,
+    "file": "js/libraries/os.nova-app-launcher.novalib",
     "systemOnly": true
   },
   {
@@ -450,6 +480,12 @@
     "systemOnly": true
   },
   {
+    "id": "os.root-broker",
+    "api": 1,
+    "file": "js/libraries/os.root-broker.novalib",
+    "systemOnly": true
+  },
+  {
     "id": "os.sandbox-ipc",
     "api": 1,
     "file": "js/libraries/os.sandbox-ipc.novalib",
@@ -522,15 +558,39 @@
     "systemOnly": true
   },
   {
+    "id": "os.system-fetch",
+    "api": 1,
+    "file": "js/libraries/os.system-fetch.novalib",
+    "systemOnly": true
+  },
+  {
     "id": "os.system-recovery",
     "api": 1,
     "file": "js/libraries/os.system-recovery.novalib",
     "systemOnly": true
   },
   {
+    "id": "os.system-service-loader",
+    "api": 1,
+    "file": "js/libraries/os.system-service-loader.novalib",
+    "systemOnly": true
+  },
+  {
     "id": "os.text-safety",
     "api": 1,
     "file": "js/libraries/os.text-safety.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.trust-store",
+    "api": 1,
+    "file": "js/libraries/os.trust-store.novalib",
+    "systemOnly": true
+  },
+  {
+    "id": "os.unrestricted-gate",
+    "api": 1,
+    "file": "js/libraries/os.unrestricted-gate.novalib",
     "systemOnly": true
   },
   {

@@ -1,6 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { resetTestStorage } from '../../setup.js';
 import RegistryPrefs from '../../../js/platform/core/registry-prefs.js';
+import { prepareEntryCjsFactory } from '../../helpers/novalib-entries.js';
+// app-scheduler moved verbatim into the os.app-scheduler NovaLib library
+// (phase I whole-file conversion); a fresh CJS-style evaluation of the
+// ENTRY replaces the flat's requireFresh (see novalib-entries.js).
+const freshScheduler = await prepareEntryCjsFactory('os.app-scheduler');
 
 // ── app-scheduler.js — Tier 1 scheduled background wakes ────────────────────
 // CJS module (module.exports = AppScheduler) that also attaches window.AppScheduler.
@@ -8,18 +13,11 @@ import RegistryPrefs from '../../../js/platform/core/registry-prefs.js';
 // AppPermissionManager, OS.apps) are all stubbed per test. Fake timers drive
 // the 10s wake deadline and the 15-minute sweep interval deterministically.
 
-const SCHEDULER_PATH = '../../../js/platform/security/app-scheduler.js';
 
 const WAKE_INTERVAL_MS = 15 * 60 * 1000;
 const WAKE_DEADLINE_MS = 10 * 1000;
 const WAKE_READY_TIMEOUT_MS = 30 * 1000;
 
-// vi.resetModules() does not bust the CJS require() cache in vitest.
-function requireFresh(path) {
-  const resolved = require.resolve(path);
-  if (require.cache && require.cache[resolved]) delete require.cache[resolved];
-  return require(path);
-}
 
 function makeWrapperEl() {
   return { style: { cssText: '' }, isConnected: true, remove: vi.fn() };
@@ -60,7 +58,7 @@ describe('AppScheduler (js/platform/security/app-scheduler.js)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     resetTestStorage();
-    Scheduler = requireFresh(SCHEDULER_PATH);
+    Scheduler = freshScheduler().exports;
   });
 
   afterEach(() => {
@@ -282,7 +280,7 @@ describe('AppScheduler (js/platform/security/app-scheduler.js)', () => {
       expect(failedWrapper.remove).toHaveBeenCalled();
 
       // Launch throwing must also be contained (no exception escapes the sweep).
-      Scheduler = requireFresh(SCHEDULER_PATH);
+      Scheduler = freshScheduler().exports;
       globalThis.AppSandbox.launch = vi.fn(() => { throw new Error('sandbox exploded'); });
       expect(() => Scheduler.runWakeCycle()).not.toThrow();
       expect(Scheduler._pendingWakes.size).toBe(0);

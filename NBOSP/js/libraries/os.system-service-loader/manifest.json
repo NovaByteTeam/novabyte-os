@@ -1,0 +1,13 @@
+{
+  "id": "os.system-service-loader",
+  "name": "NovaByte System Service Loader",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "system-service-loader.js",
+  "exports": [
+    "SystemServiceLoader"
+  ],
+  "uses": []
+}

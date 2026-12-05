@@ -1,5 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { resetTestStorage } from '../../setup.js';
+import { prepareEntryCjsFactory } from '../../helpers/novalib-entries.js';
+// app-permission-manager moved verbatim into the os.app-permission-manager
+// NovaLib library (phase I whole-file conversion). loadApm() evaluates the
+// ENTRY as a CommonJS-style module ONCE and keeps returning the same
+// instance — the exact caching semantics the flat's CJS require provided
+// (vi.resetModules() never busted that cache; the suites reset state via
+// resetTestStorage() + APM.initialize()/revokeAllPermissions() instead).
+const freshApmModule = await prepareEntryCjsFactory('os.app-permission-manager');
+let apmModule;
+function loadApm() { return (apmModule ??= freshApmModule().exports); }
 
 // ── Mock globals for AppPermissionManager ─────────────────────────────────────
 const mockNotify = { show: vi.fn() };
@@ -19,7 +29,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
       getApp: vi.fn((id) => ({ id, name: id })),
     };
     // Clear grants via the public API
-    const APM = require('../../../js/platform/security/app-permission-manager.js');
+    const APM = loadApm();
     for (const key of [...APM.getAppPermissions('any').map((g) => `${g.appId}:${g.permission}`)]) {
       const [appId, permission] = key.split(':');
       APM.revokePermission(permission, appId);
@@ -32,7 +42,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
 
   describe('PERMISSION_TYPES / PERMISSION_CATEGORIES', () => {
     it('exposes all permission constants', () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       expect(APM.PERMISSION_TYPES.FS_READ_IMAGES).toBe('fs:read:images');
       expect(APM.PERMISSION_TYPES.APPS_COMMUNICATE).toBe('apps:communicate');
       expect(APM.PERMISSION_TYPES.NET_EXTERNAL).toBe('net:external');
@@ -42,7 +52,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
     });
 
     it('has categories for every permission type', () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       for (const [key, value] of Object.entries(APM.PERMISSION_TYPES)) {
         expect(APM.PERMISSION_CATEGORIES[value]).toBeDefined();
         expect(APM.PERMISSION_CATEGORIES[value].risk).toBeDefined();
@@ -50,7 +60,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
     });
 
     it('treats all-files access as a manually managed special permission', async () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       expect(APM.PERMISSION_CATEGORIES['fs:access'].specialAccess).toBe(true);
       expect(await APM.requestPermission('fs:access', 'special-access-app')).toBe(false);
       expect(APM.isGranted('fs:access', 'special-access-app')).toBe(false);
@@ -70,7 +80,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
     }]));
     vi.resetModules();
     require('../../../js/platform/core/app-id-aliases.js');
-    const APM = require('../../../js/platform/security/app-permission-manager.js');
+    const APM = loadApm();
     APM.initialize();
 
     expect(APM.getAppPermissions('com.nbosp.textedit')).toEqual([{
@@ -103,7 +113,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
       },
     ]));
     vi.resetModules();
-    const APM = require('../../../js/platform/security/app-permission-manager.js');
+    const APM = loadApm();
     APM.initialize();
 
     expect(APM.getAppPermissions('com.example.bad-permission')).toEqual([]);
@@ -119,7 +129,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
       grantedAt,
     }]));
     vi.resetModules();
-    const APM = require('../../../js/platform/security/app-permission-manager.js');
+    const APM = loadApm();
     APM.initialize();
 
     expect(APM.getAppPermissions('com.example.legacy-permission')).toEqual([
@@ -135,7 +145,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
       signerIdentity: `sha256:${'a'.repeat(64)}`,
     };
     AppRegistry.getApp.mockImplementation(() => appRecord);
-    const APM = require('../../../js/platform/security/app-permission-manager.js');
+    const APM = loadApm();
 
     await APM.grantPermission('net:external', appRecord.id);
     const ownerAGrant = APM.getAppPermissions(appRecord.id)[0];
@@ -158,7 +168,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
       signerIdentity: `sha256:${'c'.repeat(64)}`,
     };
     AppRegistry.getApp.mockImplementation(() => appRecord);
-    const APM = require('../../../js/platform/security/app-permission-manager.js');
+    const APM = loadApm();
 
     await APM.grantPermission('net:external', appRecord.id);
     appRecord = { id: appRecord.id, verified: false, signer: null, source: 'file' };
@@ -176,7 +186,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
       signer: 'Publisher',
     };
     AppRegistry.getApp.mockImplementation(() => appRecord);
-    const APM = require('../../../js/platform/security/app-permission-manager.js');
+    const APM = loadApm();
     const AppOwnership = require('../../../js/platform/core/app-ownership.js').AppOwnership;
 
     await APM.grantPermission('net:external', appRecord.id);
@@ -196,13 +206,13 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
 
   describe('isGranted / isDenied', () => {
     it('returns false when no grant exists', () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       expect(APM.isGranted('fs:read:images', 'app1')).toBe(false);
       expect(APM.isDenied('fs:read:images', 'app1')).toBe(false);
     });
 
     it('never grants root through the direct permission-management API', async () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       await expect(APM.grantPermission('system:root', 'app1')).rejects.toThrow(
         'Root access must be granted through its explicit confirmation prompt'
       );
@@ -210,14 +220,14 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
     });
 
     it('returns true after grantPermission', () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       APM.grantPermission('fs:read:images', 'app1');
       expect(APM.isGranted('fs:read:images', 'app1')).toBe(true);
       expect(APM.isDenied('fs:read:images', 'app1')).toBe(false);
     });
 
     it('returns true after requestPermission grants', async () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       vi.spyOn(APM, 'requestPermission').mockResolvedValue(true);
       const result = await APM.requestPermission('fs:read:images', 'app1', { appName: 'TestApp' });
       expect(result).toBe(true);
@@ -226,7 +236,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
 
   describe('low-risk auto-grants', () => {
     it('auto-grants only low-risk permissions', async () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       expect(await APM.autoGrantLowRisk('device:notifications', 'app1')).toBe(true);
       expect(APM.isGranted('device:notifications', 'app1')).toBe(true);
 
@@ -243,7 +253,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
     });
 
     it('does not silently re-grant a low-risk permission explicitly revoked by the user', async () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       await APM.grantPermission('net:external', 'app1');
       await APM.revokePermission('net:external', 'app1');
 
@@ -259,7 +269,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
 
   describe('revokePermission / revokeAllPermissions', () => {
     it('revokes a single permission grant as an explicit denial', async () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       APM.grantPermission('fs:read:images', 'app1');
       expect(APM.isGranted('fs:read:images', 'app1')).toBe(true);
       await APM.revokePermission('fs:read:images', 'app1');
@@ -268,7 +278,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
     });
 
     it('removes all permissions for an app', () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       APM.grantPermission('fs:read:images', 'app1');
       APM.grantPermission('fs:read:video', 'app1');
       APM.revokeAllPermissions('app1');
@@ -277,7 +287,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
     });
 
     it('notifies AppSandbox when revokeAllPermissions removes same-origin access', async () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       const handlePermissionRevoked = vi.fn();
       vi.stubGlobal('AppSandbox', { handlePermissionRevoked });
       try {
@@ -292,24 +302,24 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
 
   describe('getAppPermissions / getStats / getConsentLog', () => {
     it('returns grants for a specific app', () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       APM.grantPermission('fs:read:images', 'app1');
       const perms = APM.getAppPermissions('app1');
       expect(perms.some((p) => p.permission === 'fs:read:images' && p.appId === 'app1')).toBe(true);
     });
 
     it('returns an empty array for app with no grants', () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       expect(APM.getAppPermissions('nonexistent')).toEqual([]);
     });
 
     it('returns an empty array for consent log initially', () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       expect(Array.isArray(APM.getConsentLog())).toBe(true);
     });
 
     it('computes stats correctly', () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       APM.grantPermission('fs:read:images', 'app1');
       APM.grantPermission('fs:read:video', 'app1');
       const stats = APM.getStats();
@@ -319,7 +329,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
 
   describe('requestAll', () => {
     it('returns true when all permissions already granted', async () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       APM.grantPermission('fs:read:images', 'app1');
       APM.grantPermission('fs:read:video', 'app1');
       const result = await APM.requestAll(['fs:read:images', 'fs:read:video'], 'app1');
@@ -327,13 +337,13 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
     });
 
     it('returns true when input is empty', async () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       const result = await APM.requestAll([], 'app1');
       expect(result).toBe(true);
     });
 
     it('returns false when any permission is denied', async () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       // Grant only fs:read; fs:write will be pending and get denied
       APM.grantPermission('fs:read:images', 'app1');
       // requestAll calls the internal requestPermission, not the exported one,
@@ -350,7 +360,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
 
   describe('recordAppUse', () => {
     it('updates lastUsed timestamp for grants', () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       APM.grantPermission('fs:read:images', 'app1');
       APM.recordAppUse('app1');
       const after = APM.getAppPermissions('app1')[0].lastUsed;
@@ -360,7 +370,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
 
   describe('resetPermission', () => {
     it('removes a permission grant', () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       APM.grantPermission('fs:read:images', 'app1');
       APM.resetPermission('fs:read:images', 'app1');
       expect(APM.isGranted('fs:read:images', 'app1')).toBe(false);
@@ -369,12 +379,12 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
 
   describe('requestPermission rate limiting', () => {
     it('is not rate-limited before any requests are made', () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       expect(APM.isRateLimited('fs:read:images', 'burstApp').limited).toBe(false);
     });
 
     it('auto-denies without throwing once burst cap is exceeded', async () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       // No real DOM click available in this test env, so each call to the
       // live dialog path resolves false (denied) on its own; what we're
       // verifying is that after enough rapid calls, the manager starts
@@ -389,7 +399,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
     });
 
     it('tracks rate limit state independently per permission and per app', async () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       for (let i = 0; i < 6; i++) {
         await APM.requestPermission('fs:read:video', 'appA', { appName: 'AppA' });
       }
@@ -401,7 +411,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
     });
 
     it('clears rate limit state on resetPermission', async () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       for (let i = 0; i < 6; i++) {
         await APM.requestPermission('fs:read:video', 'resetApp', { appName: 'ResetApp' });
       }
@@ -411,7 +421,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
     });
 
     it('clears rate limit state on revokeAllPermissions', async () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       for (let i = 0; i < 6; i++) {
         await APM.requestPermission('fs:read:video', 'revokeApp', { appName: 'RevokeApp' });
       }
@@ -421,7 +431,7 @@ describe('AppPermissionManager (js/platform/security/app-permission-manager.js)'
     });
 
     it('does not rate-limit calls that are already granted (no dialog needed)', async () => {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       APM.grantPermission('fs:read:images', 'grantedApp');
       for (let i = 0; i < 10; i++) {
         const result = await APM.requestPermission('fs:read:images', 'grantedApp');
@@ -496,25 +506,25 @@ describe('AppPermissionManager — declared permission reasons', () => {
   describe('resolvePermissionReason', () => {
     it('prefers the runtime reason over the manifest declaration', () => {
       globalThis.AppRegistry = { getApp: vi.fn(() => ({ permissionReasons: { 'net:external': 'Manifest reason.' } })) };
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       expect(APM.resolvePermissionReason('net:external', 'app-x', 'Runtime reason.')).toBe('Runtime reason.');
     });
 
     it('falls back to the manifest declaration, trimmed', () => {
       globalThis.AppRegistry = { getApp: vi.fn(() => ({ permissionReasons: { 'net:external': '  Manifest reason.  ' } })) };
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       expect(APM.resolvePermissionReason('net:external', 'app-x')).toBe('Manifest reason.');
     });
 
     it('also reads the raw manifest copy for records that predate flattening', () => {
       globalThis.AppRegistry = { getApp: vi.fn(() => ({ manifest: { permissionReasons: { 'net:external': 'From manifest.' } } })) };
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       expect(APM.resolvePermissionReason('net:external', 'app-x')).toBe('From manifest.');
     });
 
     it('returns null when neither source declares a usable reason', () => {
       globalThis.AppRegistry = { getApp: vi.fn(() => ({ permissionReasons: { 'net:external': '   ' } })) };
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       expect(APM.resolvePermissionReason('net:external', 'app-x')).toBeNull();
       expect(APM.resolvePermissionReason('net:external', 'app-x', '   ')).toBeNull();
       expect(APM.resolvePermissionReason('net:external', 'app-x', 42)).toBeNull();
@@ -522,14 +532,14 @@ describe('AppPermissionManager — declared permission reasons', () => {
 
     it('caps runtime and declared reasons at MAX_REASON_LENGTH', () => {
       globalThis.AppRegistry = { getApp: vi.fn(() => ({ permissionReasons: { 'net:external': 'y'.repeat(600) } })) };
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       expect(APM.resolvePermissionReason('net:external', 'app-x')).toHaveLength(APM.MAX_REASON_LENGTH);
       expect(APM.resolvePermissionReason('net:external', 'app-x', 'z'.repeat(600))).toHaveLength(APM.MAX_REASON_LENGTH);
     });
 
     it('survives a hostile AppRegistry', () => {
       globalThis.AppRegistry = { getApp: () => { throw new Error('boom'); } };
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       expect(APM.resolvePermissionReason('net:external', 'app-x')).toBeNull();
     });
 
@@ -540,28 +550,28 @@ describe('AppPermissionManager — declared permission reasons', () => {
     it('resolves through the OS.apps launch config when AppRegistry has no record', () => {
       globalThis.AppRegistry = { getApp: vi.fn(() => null) };
       globalThis.OS = { apps: { 'app-x': { manifest: { permissionReasons: { 'net:external': 'From the launch config manifest.' } } } } };
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       expect(APM.resolvePermissionReason('net:external', 'app-x')).toBe('From the launch config manifest.');
     });
 
     it('also reads a flattened permissionReasons map from the OS.apps entry', () => {
       globalThis.AppRegistry = { getApp: vi.fn(() => null) };
       globalThis.OS = { apps: { 'app-x': { permissionReasons: { 'net:external': 'Flattened on the launch config.' } } } };
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       expect(APM.resolvePermissionReason('net:external', 'app-x')).toBe('Flattened on the launch config.');
     });
 
     it('translates legacy alias keys in a raw OS.apps manifest map', () => {
       globalThis.AppRegistry = { getApp: vi.fn(() => null) };
       globalThis.OS = { apps: { 'app-x': { manifest: { permissionReasons: { 'vfs:metadata': 'Raw manifest still uses the old name.' } } } } };
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       expect(APM.resolvePermissionReason('fs:metadata', 'app-x')).toBe('Raw manifest still uses the old name.');
     });
 
     it('still prefers the AppRegistry record over the OS.apps entry', () => {
       globalThis.AppRegistry = { getApp: vi.fn(() => ({ permissionReasons: { 'net:external': 'From the registry record.' } })) };
       globalThis.OS = { apps: { 'app-x': { manifest: { permissionReasons: { 'net:external': 'From the launch config.' } } } } };
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       expect(APM.resolvePermissionReason('net:external', 'app-x')).toBe('From the registry record.');
     });
   });
@@ -585,7 +595,7 @@ describe('AppPermissionManager — declared permission reasons', () => {
       resetTestStorage();
       vi.resetModules();
       globalThis.AppRegistry = { getApp: vi.fn(() => ({ name: 'Gallery', permissionReasons: { 'net:external': 'Calls the app\u2019s own API.' } })) };
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
 
       const promise = APM.requestPermission('net:external', 'manifest-app');
       await Promise.resolve();
@@ -601,7 +611,7 @@ describe('AppPermissionManager — declared permission reasons', () => {
       resetTestStorage();
       vi.resetModules();
       globalThis.AppRegistry = { getApp: vi.fn(() => ({ name: 'Silent App' })) };
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
 
       const promise = APM.requestPermission('net:external', 'fallback-app');
       await Promise.resolve();
@@ -617,7 +627,7 @@ describe('AppPermissionManager — declared permission reasons', () => {
       resetTestStorage();
       vi.resetModules();
       globalThis.AppRegistry = { getApp: vi.fn(() => ({ name: 'Scanner', permissionReasons: { 'device:camera': 'Standing explanation.' } })) };
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
 
       const promise = APM.requestPermission('device:camera', 'scanner-app', { reason: 'Scan this QR code.' });
       await Promise.resolve();
@@ -633,7 +643,7 @@ describe('AppPermissionManager — declared permission reasons', () => {
       resetTestStorage();
       vi.resetModules();
       globalThis.AppRegistry = { getApp: vi.fn(() => ({ name: 'Old App', permissionReasons: { 'fs:metadata': 'Lists shared file metadata.' } })) };
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
 
       expect(APM.resolvePermissionReason('vfs:metadata', 'app-x')).toBe('Lists shared file metadata.');
     });
@@ -642,7 +652,7 @@ describe('AppPermissionManager — declared permission reasons', () => {
       resetTestStorage();
       vi.resetModules();
       globalThis.AppRegistry = { getApp: vi.fn(() => ({ name: 'Silent App' })) };
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
 
       const promise = APM.requestPermission('net:external', 'denial-app');
       await Promise.resolve();
@@ -668,7 +678,7 @@ describe('AppPermissionManager — declared permission reasons', () => {
     window._t = () => undefined;
 
     try {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       const request = APM.requestPermission('system:root', 'verified-root-app');
       expect(createdElements.some((node) => node.textContent.includes('UNVERIFIED PUBLISHER'))).toBe(false);
       createdElements.find((node) => node.tagName === 'BUTTON' && node.textContent === 'Deny').click();
@@ -694,7 +704,7 @@ describe('AppPermissionManager — declared permission reasons', () => {
     window._t = () => undefined;
 
     try {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       const request = APM.requestPermission('system:root', 'unverified-root-app');
       expect(createdElements.some((node) => node.textContent.includes('UNVERIFIED PUBLISHER'))).toBe(true);
       createdElements.find((node) => node.tagName === 'BUTTON' && node.textContent === 'Deny').click();
@@ -720,7 +730,7 @@ describe('AppPermissionManager — declared permission reasons', () => {
     window._t = () => undefined;
 
     try {
-      const APM = require('../../../js/platform/security/app-permission-manager.js');
+      const APM = loadApm();
       const request = APM.requestPermission('system:root', 'integrity-only-root-app');
       expect(createdElements.some((node) => node.textContent.includes('UNVERIFIED PUBLISHER'))).toBe(true);
       createdElements.find((node) => node.tagName === 'BUTTON' && node.textContent === 'Deny').click();

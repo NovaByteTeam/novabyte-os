@@ -1,4 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { prepareEntryCjsFactory } from '../../helpers/novalib-entries.js';
+// unrestricted-gate moved verbatim into the os.unrestricted-gate NovaLib
+// library (phase I whole-file conversion); a fresh CJS-style evaluation of
+// the ENTRY replaces the flat's requireFresh (see novalib-entries.js).
+const freshGate = await prepareEntryCjsFactory('os.unrestricted-gate');
 
 // ── unrestricted-gate.js — identity gate for nova:system:* calls ────────────
 // Plain CJS module (module.exports = { checkUnrestrictedApp, isTrustedSettingsAppById }).
@@ -7,7 +12,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 // per test. Every deny ladder step is asserted explicitly: this gate is
 // fail-closed by design, and these tests pin that shut.
 
-const GATE_PATH = '../../../js/platform/security/unrestricted-gate.js';
 let UnrestrictedGate;
 
 // vi.resetModules() does not bust the CJS require() cache in vitest — and the
@@ -42,7 +46,7 @@ function validSystemApp(overrides = {}) {
 
 describe('UnrestrictedGate (js/platform/security/unrestricted-gate.js)', () => {
   beforeEach(() => {
-    UnrestrictedGate = requireFresh(GATE_PATH);
+    UnrestrictedGate = freshGate().exports;
     globalThis.fetch = vi.fn(async () => manifestResponse([
       { id: 'com.nbosp.settings' },
       { id: 'com.nbosp.email' },
@@ -330,7 +334,7 @@ describe('UnrestrictedGate (js/platform/security/unrestricted-gate.js)', () => {
       });
 
       // Case 2: the re-check itself explodes — still denied, never downgraded.
-      UnrestrictedGate = requireFresh(GATE_PATH);
+      UnrestrictedGate = freshGate().exports;
       globalThis.AppPackage = { verifyIntegrity: vi.fn(async () => { throw new Error('hasher unavailable'); }) };
       expect(await UnrestrictedGate.checkUnrestrictedApp(validSystemApp())).toEqual({
         allowed: false, reason: 'package integrity check failed',

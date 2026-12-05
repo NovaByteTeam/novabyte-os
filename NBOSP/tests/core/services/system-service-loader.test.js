@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFile } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
+import { evalEntries } from '../../helpers/novalib-entries.js';
 
 // ── js/core/services/system-service-loader.js — e2e in a real DOM ───────────
 //
@@ -13,7 +14,6 @@ import { JSDOM } from 'jsdom';
 // suite wires a controllable fetch + real fake IndexedDB and drives every
 // branch through the public SystemServiceLoader surface.
 
-const SCRIPT_URL = new URL('../../../js/core/services/system-service-loader.js', import.meta.url);
 const OPTIMIZER_ID = 'com.nbosp.service.app-loader-optimiser';
 
 const b64 = (str) => Buffer.from(str, 'utf8').toString('base64');
@@ -66,7 +66,7 @@ async function bootLoader({ services = [], bundles = [], packages = {}, bootImpl
     return { ok: false, status: 404, json: async () => ({}) };
   };
   w.boot = bootImpl ?? vi.fn(async () => {});
-  w.eval(await readFile(SCRIPT_URL, 'utf8'));
+  await evalEntries(w, ['os.system-service-loader']);
   return w.SystemServiceLoader.load();
 }
 
@@ -385,7 +385,7 @@ describe('SystemServiceLoader — manifest and transport failures', () => {
     dom.window.fetch = async () => jsonRoute({ nope: true });
     w.fetch = dom.window.fetch;
     w.boot = vi.fn(async () => {});
-    w.eval(await readFile(SCRIPT_URL, 'utf8'));
+    await evalEntries(w, ['os.system-service-loader']);
     const r = await w.SystemServiceLoader.load();
     expect(r.failures[0]).toMatchObject({ id: 'system-service-manifest' });
     expect(r.failures[0].message).toContain('must be an array');
@@ -400,7 +400,7 @@ describe('SystemServiceLoader — manifest and transport failures', () => {
       return jsonRoute('not-an-array');
     };
     w.boot = vi.fn(async () => {});
-    w.eval(await readFile(SCRIPT_URL, 'utf8'));
+    await evalEntries(w, ['os.system-service-loader']);
     const r = await w.SystemServiceLoader.load();
     expect(r.failures[0].id).toBe('system-service-manifest');
     expect(r.failures[0].message).toContain('HTTP 500');
@@ -415,7 +415,7 @@ describe('SystemServiceLoader — manifest and transport failures', () => {
       return { ok: false, status: 404, json: async () => ({}) };
     };
     w.boot = vi.fn(async () => {});
-    w.eval(await readFile(SCRIPT_URL, 'utf8'));
+    await evalEntries(w, ['os.system-service-loader']);
     const r = await w.SystemServiceLoader.load();
     expect(r.failures[0].message).toContain('Failed to fetch com.example.svc: HTTP 404');
   });
@@ -423,7 +423,7 @@ describe('SystemServiceLoader — manifest and transport failures', () => {
   it('records a boot() failure as an "OS boot" failure entry', async () => {
     w.fetch = async () => jsonRoute([]); // both manifests empty and healthy
     w.boot = async () => { throw new Error('kernel panic'); };
-    w.eval(await readFile(SCRIPT_URL, 'utf8'));
+    await evalEntries(w, ['os.system-service-loader']);
     const r = await w.SystemServiceLoader.load();
     expect(r.failures).toEqual([{ id: 'OS boot', message: 'kernel panic' }]);
   });
@@ -431,7 +431,7 @@ describe('SystemServiceLoader — manifest and transport failures', () => {
   it('records boot being undefined as a failure', async () => {
     w.fetch = async () => jsonRoute([]);
     delete w.boot;
-    w.eval(await readFile(SCRIPT_URL, 'utf8'));
+    await evalEntries(w, ['os.system-service-loader']);
     const r = await w.SystemServiceLoader.load();
     expect(r.failures[0]).toEqual({ id: 'OS boot', message: 'boot() is not defined' });
   });
@@ -442,7 +442,7 @@ describe('SystemServiceLoader — unavailable-services banner', () => {
     // First load: fully healthy, so no banner from run 1.
     w.fetch = async () => jsonRoute([]);
     w.boot = vi.fn(async () => {});
-    w.eval(await readFile(SCRIPT_URL, 'utf8'));
+    await evalEntries(w, ['os.system-service-loader']);
     await w.SystemServiceLoader.load();
     expect(w.document.querySelector('aside[role="status"]')).toBeNull();
 
@@ -454,7 +454,7 @@ describe('SystemServiceLoader — unavailable-services banner', () => {
       if (String(url).endsWith('novaapp-manifest.json')) return jsonRoute([]);
       return { ok: false, status: 404, json: async () => ({}) };
     };
-    w.eval(await readFile(SCRIPT_URL, 'utf8'));
+    await evalEntries(w, ['os.system-service-loader']);
     const r = await w.SystemServiceLoader.load();
 
     const banner = w.document.querySelector('aside[role="status"]');
@@ -524,7 +524,7 @@ describe('SystemServiceLoader — package sources (optimizer + IndexedDB cache)'
       return { ok: false, status: 404, json: async () => ({}) };
     };
     w.boot = vi.fn(async () => {});
-    w.eval(await readFile(SCRIPT_URL, 'utf8'));
+    await evalEntries(w, ['os.system-service-loader']);
     const r = await w.SystemServiceLoader.load();
     expect(r.failures).toEqual([]);
     expect(fetchCalls.filter((u) => u === bundle.file)).toHaveLength(0);
@@ -548,7 +548,7 @@ describe('SystemServiceLoader — package sources (optimizer + IndexedDB cache)'
       return { ok: false, status: 404, json: async () => ({}) };
     };
     w.boot = vi.fn(async () => {});
-    w.eval(await readFile(SCRIPT_URL, 'utf8'));
+    await evalEntries(w, ['os.system-service-loader']);
     await w.SystemServiceLoader.load();
     expect(fetchCalls.filter((u) => u === bundle.file)).toHaveLength(1);
   });

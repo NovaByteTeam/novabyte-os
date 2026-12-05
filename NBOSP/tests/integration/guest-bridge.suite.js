@@ -1,4 +1,5 @@
 'use strict';
+import { readStrippedEntrySource } from '../helpers/novalib-entries.js';
 // NovaByte OS — real guest-bridge audit suite.
 //
 // Where test_ipc_matrix.js drives the host dispatcher directly and
@@ -1038,7 +1039,10 @@ async function ga9() {
   section('[GA9] doc parity — NOVAAPP.md vs runtime');
 
   const doc = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'NOVAAPP.md'), 'utf8');
-  const mgrSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'js', 'platform', 'security', 'app-permission-manager.js'), 'utf8');
+  // app-permission-manager moved verbatim into the os.app-permission-manager
+  // NovaLib library (phase I whole-file conversion); the source parity scan
+  // reads the ENTRY (stripped of its trailing export statement).
+  const mgrSrc = await readStrippedEntrySource('os.app-permission-manager');
 
   // 1) The documented permission table matches the manager catalog exactly.
   //    [a-z.:-] — dotted names like registry.read are real permissions too.

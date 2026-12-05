@@ -1,0 +1,13 @@
+{
+  "id": "os.app-permission-manager",
+  "name": "NovaByte App Permission Manager",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "app-permission-manager.js",
+  "exports": [
+    "AppPermissionManager"
+  ],
+  "uses": []
+}

@@ -22,12 +22,21 @@ import { JSDOM } from 'jsdom';
 
 const require = createRequire(import.meta.url);
 
-export const LAUNCHER_PATH = require.resolve('../../../js/platform/core/nova-app-launcher.js');
+// nova-app-launcher moved verbatim into the os.nova-app-launcher NovaLib
+// library (phase I whole-file conversion). The flat path is now a composed
+// ESM module and the ESM cache cannot be busted the way require.cache could —
+// so a fresh launcher comes from freshly evaluating the library ENTRY
+// (classic script, export statement stripped) inside the global window —
+// the exact fresh-installation treatment the flat's requireFresh gave.
+import { readStrippedEntrySource } from '../../helpers/novalib-entries.js';
+const LAUNCHER_SOURCE = await readStrippedEntrySource('os.nova-app-launcher');
 
-// vi.resetModules() does not bust the CJS require() cache in vitest.
 export function requireFreshLauncher() {
-  delete require.cache[LAUNCHER_PATH];
-  require(LAUNCHER_PATH);
+  // Indirect eval — NODE realm global scope, the exact realm the flat's
+  // CJS require() evaluated in: OS / AppPackage / AppPermissionManager
+  // resolve against globalThis, while the `window` free variable resolves
+  // to globalThis.window (createEnv points it at the live JSDOM window).
+  (0, eval)(LAUNCHER_SOURCE);
   return globalThis.window.buildNovaAppConfig;
 }
 
@@ -37,7 +46,7 @@ export function requireFreshLauncher() {
 // via @noble/hashes) and the REAL AppPermissionManager (real grant table in
 // the setup.js localStorage, real consent dialogs in the jsdom document).
 export const RealAppPackage = require('../../../js/platform/core/app-package.js');
-export const RealAppPermissionManager = require('../../../js/platform/security/app-permission-manager.js');
+export const RealAppPermissionManager = require('../../../js/platform/security/app-permission-manager.js').AppPermissionManager;
 
 // ── base64 helpers matching the .novaapp encoding (build-apps.mjs) ─────────
 export const b64 = (str) => Buffer.from(str, 'utf8').toString('base64');

@@ -1,0 +1,13 @@
+{
+  "id": "os.trust-store",
+  "name": "NovaByte Trust Store",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "trust-store.js",
+  "exports": [
+    "TrustStore"
+  ],
+  "uses": []
+}

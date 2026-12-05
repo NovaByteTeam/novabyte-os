@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { JSDOM } from 'jsdom';
+import { evalEntries } from '../../helpers/novalib-entries.js';
 
 // ── js/platform/security/root-broker.js — NovaRoot broker, e2e ──────────────
 //
@@ -15,7 +16,6 @@ import { JSDOM } from 'jsdom';
 // prompt, caller-source gate, session cache, argv plumbing, base64 transport
 // and audit trail are all driven through the real public window.NovaRoot.
 
-const SCRIPT_URL = new URL('../../../js/platform/security/root-broker.js', import.meta.url);
 
 let dom;
 let w;
@@ -73,7 +73,11 @@ async function bootBroker(requireOpts) {
   installRequire(requireOpts);
   // The broker uses node's Buffer for base64 transport.
   w.Buffer = Buffer;
-  w.eval(await readFile(SCRIPT_URL, 'utf8'));
+  // root-broker moved verbatim into the os.root-broker NovaLib library
+  // (phase I whole-file conversion); evaluating the ENTRY (classic script,
+  // export statement stripped) inside the JSDOM window is the exact
+  // treatment the flat source's w.eval received.
+  await evalEntries(w, ['os.root-broker']);
   return w.NovaRoot;
 }
 

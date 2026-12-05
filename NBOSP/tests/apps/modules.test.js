@@ -113,7 +113,16 @@ describe("'Modules' app (js/apps/modules)", () => {
       'js/libraries/os.registry-acl/acl.js',
       'js/libraries/os.registry-settings-bridge/settings-bridge.js',
       'js/libraries/os.registry-user-hives/user-hives.js',
-      'js/platform/security/app-permission-manager.js',
+      'js/libraries/os.app-permission-manager/app-permission-manager.js',
+      'js/libraries/os.root-broker/root-broker.js',
+      'js/libraries/os.system-fetch/system-fetch.js',
+      'js/libraries/os.init/init.js',
+      'js/libraries/os.trust-store/trust-store.js',
+      'js/libraries/os.unrestricted-gate/unrestricted-gate.js',
+      'js/libraries/os.nova-app-launcher/nova-app-launcher.js',
+      'js/libraries/os.app-permissions-bootstrap/app-permissions-bootstrap.js',
+      'js/libraries/os.app-scheduler/app-scheduler.js',
+      'js/libraries/os.system-service-loader/system-service-loader.js',
       'js/apps/system-events/service.js',
       'js/apps/debug-overlay/service.js',
       'js/libraries/os.text-safety/text-safety.js',
@@ -185,12 +194,18 @@ describe("'Modules' app (js/apps/modules)", () => {
     expect(rowPaths(content)).toEqual([
       'js/libraries/os.boot-state/boot-state.js',
       'js/libraries/os.boot-orchestrator/boot-orchestrator.js',
+      // os.app-permissions-BOOTstrap matches the 'boot' substring too — the
+      // plain id/path substring filter the app has always used.
+      'js/libraries/os.app-permissions-bootstrap/app-permissions-bootstrap.js',
       'js/libraries/os.registry-boot-state/registry-boot-state.js',
     ]);
 
     filter.value = 'app-permission';
     filter.dispatchEvent(new window.Event('input', { bubbles: true }));
-    expect(rowPaths(content)).toEqual(['js/platform/security/app-permission-manager.js']);
+    expect(rowPaths(content)).toEqual([
+      'js/libraries/os.app-permission-manager/app-permission-manager.js',
+      'js/libraries/os.app-permissions-bootstrap/app-permissions-bootstrap.js',
+    ]);
 
     filter.value = 'no-such-module';
     filter.dispatchEvent(new window.Event('input', { bubbles: true }));
@@ -262,7 +277,7 @@ describe("'Modules' app (js/apps/modules)", () => {
 
     expect(reloadAllBtn.textContent).toBe('Reload All'); // restored after the run
     expect(reloadAllBtn.disabled).toBe(false);
-    expect(summary.textContent).toBe('Last run: 0 ok, 94 failed (94 total)');
+    expect(summary.textContent).toBe('Last run: 0 ok, 103 failed (103 total)');
     expect(summary.style.color).toBe('var(--text-danger)');
   });
 
@@ -306,7 +321,7 @@ describe("'Modules' app (js/apps/modules)", () => {
     const second = await loadModules();
     window.localStorage.setItem(LIST_KEY, 'not-json');
     const content = initModules(second);
-    expect(rowPaths(content).length).toBe(94); // DEFAULT_MODULES again
+    expect(rowPaths(content).length).toBe(103); // DEFAULT_MODULES again
   });
 
   it('imports a module list via SystemDialogs and merges by path', async () => {
@@ -327,9 +342,9 @@ describe("'Modules' app (js/apps/modules)", () => {
     expect(paths).toContain('js/apps/extra.js');
     const stored = JSON.parse(window.localStorage.getItem(LIST_KEY));
     expect(stored.find((m) => m.path === 'js/libraries/os.boot-state/boot-state.js').id).toBe('boot-renamed');
-    // 74 defaults (3 classic modules + 71 NovaLib entries) + 1 new entry
+    // 104 defaults (3 classic modules + 101 NovaLib entries) + 1 new entry
     // (boot conflict merged, not duplicated).
-    expect(stored.length).toBe(95);
+    expect(stored.length).toBe(104);
   });
 
   it('reports a malformed import inline without corrupting the list', async () => {
@@ -344,7 +359,7 @@ describe("'Modules' app (js/apps/modules)", () => {
 
     expect(content.textContent).toContain('Import failed: Expected a JSON array');
     // Original list untouched.
-    expect(rowPaths(content).length).toBe(94);
+    expect(rowPaths(content).length).toBe(103);
   });
 
   // ── Live code editor ──────────────────────────────────────────────────────
@@ -457,7 +472,7 @@ describe("'Modules' app (js/apps/modules)", () => {
     await settle(10);
 
     expect(content.querySelector('[data-module-editor]')).toBeNull();
-    expect(rowPaths(content).length).toBe(94);
+    expect(rowPaths(content).length).toBe(103);
   });
 
   it('live editor: a save that cannot write the file surfaces the failure inline', async () => {

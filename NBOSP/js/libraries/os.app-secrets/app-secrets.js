@@ -44,7 +44,7 @@ const AppSecrets = (() => {
   function ownership() {
     if (ownershipModule) return ownershipModule;
     if (typeof AppOwnership !== 'undefined') return (ownershipModule = AppOwnership);
-    try { ownershipModule = require('../../../platform/core/app-ownership.js').AppOwnership; } catch (_) { return null; }
+    try { ownershipModule = require('../../../js/platform/core/app-ownership.js').AppOwnership; } catch (_) { return null; }
     return ownershipModule;
   }
 

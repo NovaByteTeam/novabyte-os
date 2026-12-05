@@ -3,14 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import { readStrippedEntrySource } from '../helpers/novalib-entries.js';
 // Same CJS instance the server's auth-routes chain uses (uniform loading
 // style across workers keeps the v8 coverage merge honest).
 const { isTrustedSystemAppRequest } = createRequire(import.meta.url)('../../server/rate-limit-auth.js');
 
-const MODULE_CODE = fs.readFileSync(
-  path.resolve(__dirname, '../../js/platform/security/system-fetch.js'),
-  'utf8'
-);
+const MODULE_CODE = await readStrippedEntrySource('os.system-fetch');
 
 /* Loads the client-side system-fetch signing module (a plain browser script)
    inside a sandboxed context. `recorder` replaces the underlying fetch BEFORE

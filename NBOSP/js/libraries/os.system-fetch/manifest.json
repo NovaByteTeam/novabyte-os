@@ -1,0 +1,13 @@
+{
+  "id": "os.system-fetch",
+  "name": "NovaByte System Fetch",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "system-fetch.js",
+  "exports": [
+    "__novaSystemFetchInstalled"
+  ],
+  "uses": []
+}

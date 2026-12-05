@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import nodeCrypto from 'node:crypto';
+import { prepareEntryCjsFactory } from '../../helpers/novalib-entries.js';
 
 // ── system-fetch.js — trust-header-signing fetch wrapper for the OS UI ──────
 // Window-attach script with no module.exports: it wraps window.fetch once and
@@ -7,20 +8,21 @@ import nodeCrypto from 'node:crypto';
 // provides globalThis.window === globalThis and a vi.fn() fetch; each test
 // resets window.fetch back to a controllable mock before requiring the module.
 
-const SF_PATH = '../../../js/platform/security/system-fetch.js';
 const SECRET = 'unit-test-rate-limit-secret';
 
 let originalFetch;
 
-// vi.resetModules() does not bust the CJS require() cache in vitest.
-function requireFresh(path) {
-  const resolved = require.resolve(path);
-  if (require.cache && require.cache[resolved]) delete require.cache[resolved];
-  return require(path);
-}
 
+// system-fetch moved verbatim into the os.system-fetch NovaLib library
+// (phase I whole-file conversion); the flat path is now a composed ESM
+// module and the ESM cache cannot be busted the way require.cache could —
+// so each load freshly evaluates the library ENTRY as a CommonJS-style
+// module (require/module/exports provided — computeTrustHeaders's
+// typeof-require guard and its require('crypto') resolve exactly like the
+// flat's CJS requireFresh did).
+const freshSystemFetchModule = await prepareEntryCjsFactory('os.system-fetch');
 function loadSystemFetch() {
-  requireFresh(SF_PATH);
+  freshSystemFetchModule();
   return window.fetch;
 }
 

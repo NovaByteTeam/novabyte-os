@@ -150,7 +150,7 @@ the DEFAULT_MODULES path list, the row-count assertions (71 → 71+N,
 
 ## Inventory
 
-95 signed libraries after phase-I tranche 2 (72 at phase 8 + 11 + 12):
+105 signed libraries after phase-I tranche 3 (72 at phase 8 + 11 + 12 + 10):
 `os.app-launch`, `os.app-management`, `os.app-registration`,
 `os.app-registry-events`, `os.app-registry-ownership`, `os.app-registry-state`,
 13× `os.<base-utils>`, `os.autostart`, `os.boot-orchestrator`, `os.boot-state`,
@@ -162,6 +162,27 @@ the DEFAULT_MODULES path list, the row-count assertions (71 → 71+N,
 8× phase-H sandbox libraries (`os.sandbox-permissions`, `os.root-audit`,
 `os.sandbox-ipc`, `os.sandbox-network`, `os.sandbox-vpn`, `os.sandbox-storage`,
 `os.sandbox-webview`, `os.sandbox-lifecycle`),
+10× phase-I tranche-3 whole-file conversions (`os.system-fetch`,
+`os.root-broker`, `os.trust-store`, `os.unrestricted-gate`,
+`os.app-scheduler`, `os.system-service-loader`, `os.nova-app-launcher`,
+`os.app-permission-manager`, `os.app-permissions-bootstrap`, `os.init` —
+same verbatim-move + composed-flat pattern; index.html now loads EVERY
+library entry as a module tag — the only remaining classic tags are the
+vendored /js/purify.min.js and the ui-init.js page bootstrap wired into
+server.js's CSP nonce regex; the trust-store entry anchors its
+revocation store back to the historical js/platform/security/ location
+(document.currentScript is null under module scripts, so the entry finds
+its own tag by src signature and maps to the legacy directory);
+entries with internal relative require()s re-anchored to
+'../../../js/platform/...' from the new js/libraries location; the
+Modules app's classic app-permission-manager row became the
+os.app-permission-manager library row (103 defaults: 3 classic + 100
+NovaLib entries); CJS-flavoured test loaders use prepareEntryCjsFactory
+(trust-store, unrestricted-gate, app-scheduler, system-fetch,
+app-permission-manager suites + the launcher harness + env.js), JSDOM
+evals use evalEntries (root-broker, system-service-loader), and VM-context
+readers use readStrippedEntrySource (system-fetch-signing, init,
+recovery-request, guest-bridge GA9 parity scan)),
 11× phase-I tranche-1 whole-file conversions (`os.app-config`,
 `os.connectivity`, `os.factory-reset`, `os.multiuser-migration`,
 `os.nova-reg-cli`, `os.nova-reg-file`, `os.popup-coordinator`,
@@ -184,7 +205,7 @@ window (evalEntries); kernel/app-secrets tests freshly evaluate their
 entries through prepareEntryCjsFactory (entry-anchored require, module,
 exports — the requireFresh replacement)).
 
-Full suite after phase-I tranche 2: 3227 total, 3092 passed / 135
+Full suite after phase-I tranche 3: 3227 total, 3092 passed / 135
 failed — the failure set is byte-identical to the pre-refactor baseline (135
 environment-dependent failures; the 2 catalog baseline failures were fixed
 by rebuilding the `.novalib` artifacts that commit `a95381d` stopped

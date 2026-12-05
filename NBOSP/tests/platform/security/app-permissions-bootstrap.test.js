@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { resetTestStorage } from '../../setup.js';
+import { evalEntries } from '../../helpers/novalib-entries.js';
+// app-permissions-bootstrap moved verbatim into the os.app-permissions-
+// bootstrap NovaLib library (phase I whole-file conversion); evaluating
+// the ENTRY (classic script, export statement stripped) inside the
+// global window replaces the flat's requireFresh side effect.
 
 // ── app-permissions-bootstrap.js — boot-time permission bootstrap + web-app gate
 // Window-attach script (no module.exports; publishes window.AppPermissionsMap)
@@ -8,17 +13,10 @@ import { resetTestStorage } from '../../setup.js';
 // real 2s interval for 5 minutes — setInterval/setTimeout are no-op'd while
 // the module loads so no timer outlives a test.
 
-const BOOTSTRAP_PATH = '../../../js/platform/security/app-permissions-bootstrap.js';
 
 let realSetInterval;
 let realSetTimeout;
 
-// vi.resetModules() does not bust the CJS require() cache in vitest.
-function requireFresh(path) {
-  const resolved = require.resolve(path);
-  if (require.cache && require.cache[resolved]) delete require.cache[resolved];
-  return require(path);
-}
 
 function makeApm() {
   return {
@@ -42,7 +40,7 @@ async function loadBootstrap({ apps = {}, preStore = {}, noApm = false } = {}) {
   // The module reads document.readyState unguarded at load time.
   globalThis.document = { readyState: 'complete', addEventListener: vi.fn() };
 
-  requireFresh(BOOTSTRAP_PATH);
+  await evalEntries(window, ['os.app-permissions-bootstrap']);
   // bootstrap() is scheduled with Promise.resolve().then(...) — flush microtasks.
   await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));

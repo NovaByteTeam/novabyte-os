@@ -1,0 +1,13 @@
+{
+  "id": "os.root-broker",
+  "name": "NovaByte Root Broker",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "root-broker.js",
+  "exports": [
+    "NovaRoot"
+  ],
+  "uses": []
+}

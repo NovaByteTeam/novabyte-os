@@ -1,5 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { resetTestStorage } from '../../setup.js';
+import { prepareEntryCjsFactory } from '../../helpers/novalib-entries.js';
+// app-permission-manager moved verbatim into the os.app-permission-manager
+// NovaLib library (phase I whole-file conversion); loadApm() evaluates the
+// ENTRY as a CommonJS-style module with the flat require's cached-instance
+// semantics (vi.resetModules() never busted the CJS cache — the load()
+// indirection below just re-reads the same surface).
+const freshApmModule = await prepareEntryCjsFactory('os.app-permission-manager');
+let apmModule;
+function loadApm() { return (apmModule ??= freshApmModule().exports); }
 
 globalThis.window = globalThis;
 globalThis.Notify = { show: vi.fn() };
@@ -11,7 +20,7 @@ function load(authFetch) {
   vi.resetModules();
   if (authFetch) globalThis.SessionManager = { authFetch };
   else delete globalThis.SessionManager;
-  return require('../../../js/platform/security/app-permission-manager.js');
+  return loadApm();
 }
 
 const reply = (status, json) => ({ status, ok: status >= 200 && status < 300, json });
