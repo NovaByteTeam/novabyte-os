@@ -84,11 +84,9 @@ document.getElementById('greeting').textContent = value;
 
 ### Build and install
 
-
-
-The output is written beside the source folder as
-`my-apps/com.example.hello.novaapp`. Install it by dropping the file onto
-**App Manager**, choosing **Install** in App Manager, or using the Files app.
+Open the project in **NovaByte Studio** and export it as a `.novaapp`
+package. Install the exported package by dropping it onto **App Manager**,
+choosing **Install** in App Manager, or using the Files app.
 
 ### What the user sees
 
@@ -991,17 +989,10 @@ What the user sees: whatever file flow you build around it. Secrets are never in
 
 ## 18. Dev workflow — build, install, inspect
 
-Build from the `NBOSP` directory, passing the parent directory of your app and
-its folder name:
-
-```sh
-node build-apps.mjs ../my-apps hello
-```
-
-The builder writes `<manifest-id>.novaapp` next to the app folder. Install
+Build and export the project as a `.novaapp` in **NovaByte Studio**. Install
 that package through App Manager, launch it, and check the app console for
-errors. For the builder options, signing, and release checklist, see
-[`guide.md`](guide.md) §§5, 12, and 13.
+errors. For packaging, trust, and release guidance, see [`guide.md`](guide.md)
+§§5, 12, and 13.
 
 If a feature fails, check the relevant permission and manifest opt-in, verify
 the method and argument shapes in [`api-reference.md`](api-reference.md), and
@@ -1010,4 +1001,4 @@ permission states before distributing the package.
 
 ## Cross-reference
 
-Manifest fields, build, and signing tiers: [`guide.md`](guide.md) · every channel, facade method, and consolidated rate-limit table: [`api-reference.md`](api-reference.md) §§5–7 · permission catalog and prompt behavior: [`permissions.md`](permissions.md).
+Manifest fields, Studio export, and package trust: [`guide.md`](guide.md) · every channel, facade method, and consolidated rate-limit table: [`api-reference.md`](api-reference.md) §§5–7 · permission catalog and prompt behavior: [`permissions.md`](permissions.md).

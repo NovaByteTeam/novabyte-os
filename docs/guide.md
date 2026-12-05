@@ -103,27 +103,13 @@ automatically; `novaOS.ready.get` reads the launch snapshot and is safe to
 call again. Storage is per-app and needs no permission. See
 [`examples.md`](examples.md) for a runnable project and more recipes.
 
-### 3.2 Build
+### 3.2 Build and export
 
-From the `NBOSP` directory, pass the parent directory and optionally the
-source folder name(s):
-
-```sh
-node build-apps.mjs ../my-apps hello
-```
-
-The builder packages directories containing `manifest.json` and writes
-`<manifest-id>.novaapp` next to the source directory. It recursively includes
-the app's files; keep build outputs and secrets outside the app directory.
-Without an app-name argument, the builder processes all app directories in the
-given parent. With no arguments, it builds the repository's own apps.
-
-For an independent package build, the `nxf` CLI can pack an app directory:
-
-```sh
-node nxf.mjs pack ../my-apps/hello --output hello.novaapp
-node nxf.mjs info hello.novaapp
-```
+Use **NovaByte Studio** to import or create your project and export it as a
+`.novaapp` package. The repository's `build-apps.mjs` and `nxf pack` commands
+are for NovaByte OS development; they are not the third-party app build
+workflow and can produce packages using NovaByte's System test-signing key.
+Do not use those commands to build or publish a third-party app.
 
 ### 3.3 Install and launch
 
@@ -224,12 +210,12 @@ symptoms.
 
 ## 5. Build, sign, and verify
 
-### 5.1 Builder
+### 5.1 Third-party app packages
 
-`node build-apps.mjs [apps-directory] [app-folder...]` packages app folders
-and signs the resulting `.novaapp` file. The default source directory is
-`NBOSP/js/apps`. A named folder selects an app within the chosen source
-directory; the package output is written alongside that directory.
+Build and export third-party apps with **NovaByte Studio**. The build scripts
+in the NovaByte OS repository package the OS's own bundled apps and are not
+intended for third-party app projects. In particular, do not distribute
+packages made with the repository's default System test key.
 
 ### 5.2 Package format
 
@@ -239,20 +225,14 @@ edit a package after signing; any content change invalidates its integrity
 and/or signature checks. Keep your original source tree as the editable
 project.
 
-### 5.3 Signing keys and trust
+### 5.3 Publisher identity and trust
 
-The repository builder uses an explicitly supplied signing key when
-configured; otherwise it uses the repository's public test key. Test-key
-signatures are for development and must not be presented as a production
-publisher identity. A recipient's OS decides whether a signer is trusted.
-An untrusted signature can be installed through the manual App Manager
-review flow, subject to the install checks and user choice; it does not
-receive a verified badge or inherit another signing owner's private state.
-
-For release builds, protect the private signing key and coordinate the
-corresponding public trust key with the OS/distribution operator. Never put a
-private key in your app directory or source repository. The `nxf pack`
-command accepts `--key <private-jwk-file>` for an explicit signing key.
+Follow NovaByte Studio's signing and export flow for your publisher identity.
+A signature identifies the publisher and detects changes; it does not
+automatically make the signer trusted on every NovaByte OS installation.
+App Manager shows the package's trust status during installation. Never
+represent a third-party app as NovaByte System-signed, and never distribute a
+NovaByte OS test-key package as your own release.
 
 ### 5.4 Shared libraries
 
