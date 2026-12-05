@@ -85,10 +85,17 @@ my-apps/
 
 ```js
 const status = document.querySelector('#status');
-const info = await window.novaOS.ready.get;
 
-status.textContent = `Hello, ${info.appId}!`;
-await window.novaOS.storage.set('lastRun', new Date().toISOString());
+async function start() {
+  const info = await window.novaOS.ready.get;
+  status.textContent = `Hello, ${info.appId}!`;
+  await window.novaOS.storage.set('lastRun', new Date().toISOString());
+}
+
+start().catch(error => {
+  status.textContent = 'Could not start.';
+  console.error(error);
+});
 ```
 
 The bridge is injected before your app scripts run. The ready handshake runs
@@ -102,7 +109,7 @@ From the `NBOSP` directory, pass the parent directory and optionally the
 source folder name(s):
 
 ```sh
-node build-apps.mjs../my-apps hello
+node build-apps.mjs ../my-apps hello
 ```
 
 The builder packages directories containing `manifest.json` and writes
@@ -114,7 +121,7 @@ given parent. With no arguments, it builds the repository's own apps.
 For an independent package build, the `nxf` CLI can pack an app directory:
 
 ```sh
-node nxf.mjs pack../my-apps/hello --output hello.novaapp
+node nxf.mjs pack ../my-apps/hello --output hello.novaapp
 node nxf.mjs info hello.novaapp
 ```
 
@@ -317,6 +324,48 @@ Use the manifest for initial window size and behavior, and
 the app session. A background-live grant and explicit per-session opt-in can
 keep the app active after its window closes; the user sees that it remains
 active and can terminate it. See §10.
+
+### 7.3 Scripts, modules, and external resources
+
+Put JavaScript in files included in the `.novaapp` package and reference them
+with relative paths from your HTML:
+
+```html
+<script defer src="./app.js"></script>
+<script defer src="./features/search.js"></script>
+```
+
+These are packaged external scripts (separate files, not remote scripts).
+The installer accepts only relative script paths that stay inside the app
+package. At launch, the host defers packaged `<script src>` files until HTML
+parsing finishes and preserves their document order; `async` is normalized
+away so downloads cannot race app initialization. The capability bridge is
+inserted before app scripts run.
+
+Do not load JavaScript or ES modules from a remote URL, use remote CSS
+`@import`, or put executable `<script>...</script>` blocks directly in an
+HTML file. The package scanner rejects these patterns, and the Content
+Security Policy also does not allow remote script sources. Bundle dependencies
+into package files instead. `eval()` and `new Function()` are blocked;
+`'wasm-unsafe-eval'` permits WebAssembly compilation/instantiation without
+enabling JavaScript string evaluation.
+
+The effective app policy is:
+
+```text
+default-src 'self' blob: data: 'unsafe-inline';
+script-src  'self' blob: 'unsafe-inline' 'wasm-unsafe-eval';
+style-src   'self' 'unsafe-inline' blob: data:;
+img-src     'self' blob: data: https:;
+font-src    'self' blob: data:;
+connect-src 'self' blob:;
+```
+
+In practice, packaged scripts and same-origin assets work; HTTPS images are
+allowed, but remote scripts, stylesheets, fonts, and direct network requests
+are not. Use the permission-checked `fetch`/XHR/WebSocket APIs for network
+access. Package scanning is a fail-closed install check, so a flagged package
+cannot be installed through the normal flow.
 
 ## 8. Permissions and user consent
 
