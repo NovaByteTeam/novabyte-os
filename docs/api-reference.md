@@ -49,10 +49,10 @@ listed with the relevant API in §§3–5 and summarized in §8.
 ### 2.3 Ready state
 
 The OS initializes the app bridge before the entry page's scripts run. Read
-the launch snapshot with `novaOS.ready.get` (v2) or `nova.app.getInfo` (v1):
+the launch snapshot with `novaOS.ready.get()` (v2) or `nova.app.getInfo()` (v1):
 
 ```js
-const info = await window.novaOS.ready.get;
+const info = await window.novaOS.ready.get();
 console.log(info.appId, info.permissions, info.osVersion);
 ```
 
@@ -663,7 +663,7 @@ Calls can reject with `PERMISSION_DENIED`, `INVALID_ARGS`, `NOT_FOUND`, or other
 
 | Channel | Facade | Permission | Rate limit | Payload | Response | Errors |
 |---|---|---|---|---|---|---|
-| `nova:ready` | `nova.app.getInfo`, `novaOS.ready.get` | None | none | `{}` | `{success, appId, permissions[], optionalPermissions[], osVersion, securityPatch, username?}`; then flushes queued alarms, inbound shares, push | — |
+| `nova:ready` | `nova.app.getInfo()`, `novaOS.ready.get()` | None | none | `{}` | `{success, appId, permissions[], optionalPermissions[], osVersion, securityPatch, username?}`; then flushes queued alarms, inbound shares, push | — |
 | `nova:app:info` | `novaOS.app.info` | None | none | `{}` | `{id, name, version, icon, type, permissions, optionalPermissions}` | `UNAVAILABLE` `No app context` |
 
 ### 5.2 Filesystem
@@ -937,7 +937,7 @@ Embedded-page permission requests are limited: `media` allowed iff camera **OR**
 | Channel | Facade | Permission | Rate limit | Payload | Response | Errors |
 |---|---|---|---|---|---|---|
 | `nova:system:info` | — (raw only) | **`system:info`** | none | `{}` | `{success, os:{version, securityPatch, username, uptime}}` — note `username` is exposed to any app holding `system:info` (stricter than `nova:ready`) | `PERMISSION_DENIED` |
-| `nova:locale:get` | `novaOS.locale.get` | None | none | `{}` | `{success, locale, region, timeZone, firstDayOfWeek}` | — |
+| `nova:locale:get` | `novaOS.locale.get()` | None | none | `{}` | `{success, locale, region, timeZone, firstDayOfWeek}` | — |
 
 ### 5.27 Mail
 
@@ -1245,7 +1245,7 @@ supported API.
 
 | Task | Recommended call(s) | Gate / limit to know |
 |---|---|---|
-| Read my launch options / permission snapshot | `await novaOS.ready.get` (or `nova.app.getInfo`); options: `nova.app.getLaunchOptions` | automatic handshake already ran; re-reads are safe |
+| Read my launch options / permission snapshot | `await novaOS.ready.get()` (or `nova.app.getInfo()`); options: `nova.app.getLaunchOptions()` | automatic handshake already ran; re-reads are safe |
 | Persist a setting | `novaOS.storage.set(key, value)` | 5 MB/value, 256 MB/app; key `/^[\w\-. ]+$/` |
 | Save a file the user chooses | `novaOS.dialog.pickSave({ content, suggestedName })` | 10 MB content cap; interactive 10-min timeout |
 | Open a file the user chooses | `novaOS.dialog.pickOpen` or `nova.files.open` | picked id gains scoped read/write, no fs grant needed |
@@ -1264,7 +1264,7 @@ supported API.
 | Schedule work later (app running) | `novaOS.alarms.create({ name, periodMinutes: 15 })` + `onAlarm(cb)` | `system:schedule`; 32 alarms, ≥ 15 min; does **not** wake a closed app |
 | Survive window close | `novaOS.background.stayAlive` (each session) | `system:background:live`; user sees a pinned Terminate notification |
 | Handle a scheduled wake | `nova.onBackgroundWake(cb)` / `novaOS.background.onWake(cb)`; finish early with `wakeDone` | `system:background` (checked by the scheduler, not you); 10 s deadline |
-| Receive push from your backend | `const {token, endpoint} = await novaOS.push.register`; `novaOS.push.onMessage(cb)` | `push:receive`; hand the token to your server, publish to `/api/push/publish` |
+| Receive push from your backend | `const {token, endpoint} = await novaOS.push.register()`; `novaOS.push.onMessage(cb)` | `push:receive`; hand the token to your server, publish to `/api/push/publish` |
 | Store a credential | `novaOS.secrets.set(key, value)` | `secrets:store`; 64 secrets, 8 KB each; never in backups |
 | React to theme changes | `nova.appearance.onChange(cb)` | no permission; immediate first callback |
 | Set the window title | `novaOS.window.setTitle('Notes — draft')` | 200-char cap |

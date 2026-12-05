@@ -73,7 +73,7 @@ const allowed = await window.novaOS.permissions.request(
 );
 
 if (allowed) {
-  const text = await window.novaOS.clipboard.readText;
+  const text = await window.novaOS.clipboard.readText();
   // Use the text for the Paste action.
 }
 ```
@@ -291,7 +291,7 @@ method signatures and API-specific errors.
 - **Working example:**
   ```js
   await nova.vpn.registerProvider(wireGuardConfig);
-  const state = await nova.vpn.getStatus; // { registered, active }
+  const state = await nova.vpn.getStatus(); // { registered, active }
   ```
 - **What the user sees:** a critical-risk permission prompt. Connecting and disconnecting are separate user-controlled actions in Settings.
 - **On denial or revocation:** registration rejects with `PERMISSION_DENIED`; revocation removes the provider profile and disconnects its tunnel.
@@ -374,7 +374,7 @@ method signatures and API-specific errors.
 - **How to request:** manifest and/or runtime.
 - **Working example:**
   ```js
-  const events = await nova.calendar.list;
+  const events = await nova.calendar.list();
   ```
 - **What the user sees:** standard dialog — "Read calendar" · reason · Risk · MEDIUM · calendar.
 - **On denial:** app runs; `nova:calendar:read` rejects with `PERMISSION_DENIED`.
@@ -420,7 +420,7 @@ method signatures and API-specific errors.
 - **How to request:** manifest and/or runtime.
 - **Working example:**
   ```js
-  const all = await nova.contacts.list;
+  const all = await nova.contacts.list();
   ```
 - **What the user sees:** standard dialog — "Read contacts" · reason · Risk · MEDIUM · contacts.
 - **On denial:** app runs; `nova:contacts:read` rejects with `PERMISSION_DENIED`.
@@ -499,7 +499,7 @@ method signatures and API-specific errors.
 - **How to request:** declare the permission or request it at runtime.
 - **Working example:**
   ```js
-  if (await novaOS.media.checkCamera) {
+  if (await novaOS.media.checkCamera()) {
     const stream = await novaOS.media.getUserMedia({ video: true });
   }
   ```
@@ -529,7 +529,7 @@ method signatures and API-specific errors.
 - **How to request:** manifest and/or runtime.
 - **Working example:**
   ```js
-  const text = await novaOS.clipboard.readText;   // string | null
+  const text = await novaOS.clipboard.readText(); // string | null
   ```
 - **What the user sees:** standard dialog — "Read clipboard" · reason · Risk · HIGH · device.
 - **On denial:** the app runs; clipboard reads reject with `PERMISSION_DENIED`.
@@ -575,7 +575,7 @@ method signatures and API-specific errors.
 - **How to request:** manifest declaration is auto-granted at launch; runtime request shows the standard dialog.
 - **Working example:**
   ```js
-  const snapshot = await nova.data.backup;
+  const snapshot = await nova.data.backup();
   await nova.data.restore(snapshot, { clearFirst: true });
   ```
 - **What the user sees:** no dialog at launch; runtime request shows "Back up and restore this app’s data" with the standard anatomy.
@@ -592,7 +592,7 @@ method signatures and API-specific errors.
   ```js
   await novaOS.secrets.set('api_key', 's3cr3t-token');
   const key  = await novaOS.secrets.get('api_key');   // plaintext | null
-  const keys = await novaOS.secrets.keys;           // sorted names
+  const keys = await novaOS.secrets.keys();         // sorted names
   ```
 - **What the user sees:** standard dialog — "Securely store passwords and tokens" · reason · Risk · MEDIUM · data.
 - **On denial:** app runs; all four channels reject with `PERMISSION_DENIED`. Budget violations give `INVALID_ARGS` (key/value shape) or `RATE_LIMITED` 'Max 64'.
@@ -656,7 +656,7 @@ method signatures and API-specific errors.
 - **How to request:** manifest and/or runtime.
 - **Working example:**
   ```js
-  const apps = await nova.apps.list;
+  const apps = await nova.apps.list();
   ```
 - **What the user sees:** standard dialog — "Manage apps" · reason · Risk · MEDIUM · system.
 - **On denial:** app runs; all four channels reject with `PERMISSION_DENIED`.
@@ -777,8 +777,8 @@ method signatures and API-specific errors.
 - **Working example:**
   ```js
   nova.onBackgroundWake(async (wake) => {
-    await syncNow;                 // you have ~10 s (deadlineMs)
-    nova.backgroundWakeDone;
+    await syncNow(wake);           // you have ~10 s (deadlineMs)
+    await nova.backgroundWakeDone();
   });
   ```
 - **What the user sees:** standard dialog — "Run scheduled background tasks" · reason · Risk · MEDIUM · system.
@@ -809,7 +809,7 @@ method signatures and API-specific errors.
   ```js
   // No gated API exists. Declare in the manifest and handle a cold
   // launch: check how you were started via nova.app.getLaunchOptions.
-  const opts = await nova.app.getLaunchOptions;
+  const opts = await nova.app.getLaunchOptions();
   ```
 - **What the user sees:** standard dialog — "Start automatically when NovaByte starts" · reason · Risk · HIGH · system.
 - **On denial:** app runs normally when launched manually; it is simply not started at boot.
@@ -825,7 +825,7 @@ method signatures and API-specific errors.
   ```js
   await novaOS.badge.set(7);              // numeric count
   await novaOS.badge.set({ text: 'NEW' }); // 1–4 char label
-  await novaOS.badge.clear;
+  await novaOS.badge.clear();
   ```
 - **What the user sees:** no dialog at launch; runtime request shows "Show a badge on the taskbar" with the standard anatomy.
 - **On denial:** app runs; badge channels reject with `PERMISSION_DENIED`.
@@ -870,7 +870,7 @@ method signatures and API-specific errors.
 - **How to request:** manifest and/or runtime.
 - **Working example:**
   ```js
-  const { token, endpoint } = await novaOS.push.register;
+  const { token, endpoint } = await novaOS.push.register();
   // hand token + endpoint to YOUR backend; it POSTs to /api/push/publish
   novaOS.push.onMessage((msg) => render(msg));
   ```
@@ -934,7 +934,7 @@ All four `admin:*` permissions share one extra gate layer: the grant itself requ
 - **How to request:** manifest and/or runtime.
 - **Working example:**
   ```js
-  const managed = await nova.admin.appsList;
+  const managed = await nova.admin.appsList();
   ```
 - **What the user sees:** standard dialog — "Manage apps (admin)" · reason · Risk · HIGH · admin.
 - **On denial:** app runs; `nova:admin:apps` rejects with `PERMISSION_DENIED`.
@@ -948,7 +948,7 @@ All four `admin:*` permissions share one extra gate layer: the grant itself requ
 - **How to request:** manifest and/or runtime.
 - **Working example:**
   ```js
-  const users = await nova.admin.usersList;
+  const users = await nova.admin.usersList();
   await nova.admin.usersRevoke('sess_123');
   ```
 - **What the user sees:** standard dialog — "Manage users" · reason · Risk · CRITICAL · admin.
@@ -963,7 +963,7 @@ All four `admin:*` permissions share one extra gate layer: the grant itself requ
 - **How to request:** manifest and/or runtime.
 - **Working example:**
   ```js
-  const state = await nova.admin.systemGet;
+  const state = await nova.admin.systemGet();
   await nova.admin.systemSet({ maintenance: true });
   ```
 - **What the user sees:** standard dialog — "System administration" · reason · Risk · CRITICAL · admin.

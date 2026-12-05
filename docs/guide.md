@@ -87,7 +87,7 @@ my-apps/
 const status = document.querySelector('#status');
 
 async function start() {
-  const info = await window.novaOS.ready.get;
+  const info = await window.novaOS.ready.get();
   status.textContent = `Hello, ${info.appId}!`;
   await window.novaOS.storage.set('lastRun', new Date().toISOString());
 }
@@ -99,7 +99,7 @@ start().catch(error => {
 ```
 
 The bridge is injected before your app scripts run. The ready handshake runs
-automatically; `novaOS.ready.get` reads the launch snapshot and is safe to
+automatically; `novaOS.ready.get()` reads the launch snapshot and is safe to
 call again. Storage is per-app and needs no permission. See
 [`examples.md`](examples.md) for a runnable project and more recipes.
 
@@ -369,7 +369,7 @@ const allowed = await window.novaOS.permissions.request(
 );
 
 if (allowed) {
-  const text = await window.novaOS.clipboard.readText;
+  const text = await window.novaOS.clipboard.readText();
   // Use the text only for the requested feature.
 }
 ```

@@ -9,7 +9,7 @@ signatures and current limits are in [`api-reference.md`](api-reference.md).
 **Two rules that hold everywhere:**
 
 1. Facade choice: prefer `window.novaOS.*` (v2, frozen, normalized results); use `window.nova.*` for v1-only surfaces (`files`, `appearance`, `overlay`, `contextMenu`, `wallpaper`, `home`, `browser`, `ipc`); use `nova.ipc(type, payload)` only for channels with no facade method. Full mapping in [`api-reference.md` §1](api-reference.md).
-2. There is no `window.nova.ready` callback. The `nova:ready` handshake fires automatically before your scripts run; read the launch snapshot with `await novaOS.ready.get` → `{ appId, permissions, optionalPermissions, osVersion, securityPatch, username }`.
+2. There is no `window.nova.ready` callback. The `nova:ready` handshake fires automatically before your scripts run; read the launch snapshot with `await novaOS.ready.get()` → `{ appId, permissions, optionalPermissions, osVersion, securityPatch, username }`.
 
 ---
 
@@ -73,7 +73,7 @@ app id such as `com.example.hello`.
 ```js
 // window.nova / window.novaOS are injected before this file runs — no
 // import, no handshake needed. Re-read the launch snapshot if you want it:
-const info = await window.novaOS.ready.get;
+const info = await window.novaOS.ready.get();
 // → { appId: 'com.example.hello', permissions: [...], optionalPermissions: [...],
 //     osVersion, securityPatch, username: undefined }
 
@@ -216,7 +216,7 @@ Raw `nova:fs:*` paths start at `/data/` and are scoped to your app: `/data/notes
 
 ```js
 // OPEN: user-mediated, no permission. accept ≤ 20 MIME and/or '.ext' entries.
-const opened = await window.nova.files.open;
+const opened = await window.nova.files.open();
 if (!opened.cancelled) {
   const f = opened.file;               // { id, name, path, mimeType, size, content }
   // Binary files come back as base64 with f.encoding === 'base64'.
@@ -471,7 +471,7 @@ const stopListening = window.novaOS.background.onWake(async ({ wokeAt }) => {
   try {
     await doQuickSync(wokeAt);
   } finally {
-    await window.novaOS.background.wakeDone;
+    await window.novaOS.background.wakeDone();
   }
 });
 ```
@@ -485,7 +485,7 @@ Holding the grant is not enough; the app opts in **per session**:
 
 ```js
 // Requires system:background:live
-const { enabled } = await window.novaOS.background.stayAlive;     // → {enabled:true}
+const { enabled } = await window.novaOS.background.stayAlive();   // → {enabled:true}
 await window.novaOS.background.stayAlive(false);                    // opt back out
 // v1: window.nova.stayAliveInBackground / (false)
 ```
@@ -728,14 +728,14 @@ See [`guide.md`](guide.md) §11.3.
 ```js
 // Clipboard — write auto-granted (clipboard:write), read needs clipboard:read (high)
 await window.novaOS.clipboard.writeText('copied');
-const text = await window.novaOS.clipboard.readText;   // string | null
+const text = await window.novaOS.clipboard.readText(); // string | null
 // Write with no system clipboard → CLIPBOARD_UNAVAILABLE; a failed read
 // falls back to the last value this OS instance wrote. Raw: nova:clipboard:read/write
 
 // Taskbar badge — system:badge; 0–999 or {text} 1–4 chars; 30/min; session-only
 await window.novaOS.badge.set(3);
 await window.novaOS.badge.set({ text: 'new' });
-await window.novaOS.badge.clear;
+await window.novaOS.badge.clear();
 
 // Wallpaper — NO permission; two allowlisted settings keys (system:settings exempt)
 await window.novaOS.settings.set('wallpaperId', 'stock-teal');        // preset id only
@@ -746,7 +746,7 @@ await window.nova.wallpaper.set('wallpaperId', 'stock-purple');       // legacy 
 // Non-image values are rejected with INVALID_ARGS.
 
 // Appearance — get/onChange need no permission; set is allowlisted, 10/min
-const look = await window.nova.appearance.get;
+const look = await window.nova.appearance.get();
 const off = await window.nova.appearance.onChange((a) => renderTheme(a.theme));
 await window.nova.appearance.set({ theme: 'nord', accentColor: '#5e81ac',
                                    reduceMotion: true });
@@ -754,13 +754,13 @@ await window.nova.appearance.set({ theme: 'nord', accentColor: '#5e81ac',
 // theme is an OS id, NOT a light/dark token — map it, don't assign it raw.
 
 // Locale — no permission by design (same facts a web page gets)
-const { locale, region, timeZone, firstDayOfWeek } = await window.novaOS.locale.get;
+const { locale, region, timeZone, firstDayOfWeek } = await window.novaOS.locale.get();
 
 // Window controls — no permission
 await window.novaOS.window.setTitle('My App — Editing');
 await window.novaOS.window.resize(1200, 800);
-await window.novaOS.window.maximize;      // also close, minimize
-const ws = await window.novaOS.window.getState;
+await window.novaOS.window.maximize();    // also close, minimize
+const ws = await window.novaOS.window.getState();
 // → { id, x, y, width, height, maximized, minimized }
 ```
 
@@ -842,14 +842,14 @@ All four keys are optional and independent; arrays ≤ 100 strings; `roles` supp
 When the user opens a matching file through the desktop, **Open with...**, or a per-type default, the launch options carry a `fileIntent` and the host grants access to that file only. The handler is checked against your current declaration at launch:
 
 ```js
-const launchOptions = await window.nova.app.getLaunchOptions;
+const launchOptions = await window.nova.app.getLaunchOptions();
 const intent = launchOptions.fileIntent;
 // intent: { action: 'open', file: { id, name, mimeType } }
 if (intent?.action === 'open') {
   const file = await nova.ipc('nova:fs:read', { id: intent.file.id });   // file.data
   await nova.ipc('nova:fs:write', { id: intent.file.id, content: 'Updated' });
 }
-// Or the facade route: const opts = await nova.app.getLaunchOptions;
+// Or the facade route: const opts = await nova.app.getLaunchOptions();
 ```
 
 File-intent access is limited to the selected file id; it does not grant directory listing or access to sibling files. Cross-app launches cannot supply a file intent: file access must come from a user-selection flow.
@@ -868,7 +868,7 @@ Your app appears in Settings → Default Apps and in **Open with...** menus for 
 
 ```js
 // Calendar — calendar:read / calendar:write / calendar:delete
-const events = await window.novaOS.calendar.list;
+const events = await window.novaOS.calendar.list();
 await window.novaOS.calendar.save({
   id: 'standup-1', title: 'Standup', date: '2026-07-20',
   color: '#3fb950',   // optional; must be one of the 8 preset colors
@@ -876,13 +876,13 @@ await window.novaOS.calendar.save({
 const removed = await window.novaOS.calendar.remove('standup-1');  // boolean
 
 // Contacts — contacts:read / contacts:write / contacts:delete
-const contacts = await window.novaOS.contacts.list;
+const contacts = await window.novaOS.contacts.list();
 await window.novaOS.contacts.save({ id: 'c1', name: 'Jane Doe', email: 'jane@example.com' });
 await window.novaOS.contacts.remove('c1');   // false when absent
 
 // Mail — mail:read / mail:write / mail:send / mail:delete
 // Acts on the host Email app's ONE connected session (account-global).
-const acct = await window.nova.mail.account;       // { restored, type, host, user }
+const acct = await window.nova.mail.account();     // { restored, type, host, user }
 const { data } = await window.nova.mail.messages({ folder: 'INBOX', page: 1, limit: 20 });
 await window.nova.mail.send({
   to: 'someone@example.com', subject: 'Hello', text: 'Hi there',
