@@ -159,6 +159,9 @@ the standard user folders at the machine root, a login-time sweep adopts any
 legacy leftovers into the signing-in account, session logs live under
 `/var/log/nbosp`, and the runtime cache under `/var/cache/nbosp`
 (`XDG_CACHE_HOME`), so nothing user-visible ever piles up in the home root.
+The selected NovaByte color scheme is published through XSettings to GTK and
+Chromium, so external pages in Browser webviews receive the matching native
+`prefers-color-scheme` preference, including CSS media queries.
 The labwc kiosk configuration (`/etc/labwc/rc.xml`) binds NOTHING at the
 compositor level — no focus cycling, no window-menu, no compositor-owned
 shortcut of any kind — matching the cage-era lockdown: every shortcut is

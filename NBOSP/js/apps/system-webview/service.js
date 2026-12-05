@@ -4,13 +4,96 @@
 
   const sandboxStates = new Map();
   const CAPTURE_TIMEOUT_MS = 1500;
+  const INITIAL_WEBVIEW_START_DELAY_MS = 250;
   const MAX_ANNOTATION_EXPORT_LENGTH = 2_000_000;
+  const pendingInitialNavigations = [];
+  const pendingInitialNavigationsByView = new WeakMap();
+  const startedInitialNavigations = new WeakSet();
+  let initialNavigationTimer = null;
+  let lastInitialNavigationAt = 0;
   const WEBVIEW_EVENTS = [
     'loadstart', 'loadredirect', 'loadcommit', 'loadstop', 'contentload',
     'loadabort', 'loaderror', 'close', 'crashed', 'exit', 'did-fail-load',
     'enter-html-full-screen', 'leave-html-full-screen', 'unresponsive',
     'responsive', 'permissionrequest', 'consolemessage',
   ];
+
+  function scheduleInitialNavigation() {
+    if (initialNavigationTimer !== null || !pendingInitialNavigations.length) return;
+    const pending = pendingInitialNavigations[0];
+    const dueAt = Math.max(
+      pending.earliestAt,
+      lastInitialNavigationAt + INITIAL_WEBVIEW_START_DELAY_MS
+    );
+    initialNavigationTimer = setTimeout(() => {
+      initialNavigationTimer = null;
+      pendingInitialNavigations.shift();
+      if (pendingInitialNavigationsByView.get(pending.view) === pending) {
+        pendingInitialNavigationsByView.delete(pending.view);
+        if (pending.view.isConnected !== false) {
+          startedInitialNavigations.add(pending.view);
+          lastInitialNavigationAt = Date.now();
+          try {
+            pending.start();
+          } catch (error) {
+            console.error('[SystemWebview] Deferred guest start failed:', error);
+          } finally {
+            scheduleInitialNavigation();
+          }
+        } else {
+          scheduleInitialNavigation();
+        }
+      } else {
+        scheduleInitialNavigation();
+      }
+    }, Math.max(0, dueAt - Date.now()));
+  }
+
+  function deferInitialNavigation(view, start) {
+    if (!view || typeof start !== 'function') {
+      throw new TypeError('A webview and navigation callback are required');
+    }
+    if (startedInitialNavigations.has(view)) {
+      start();
+      return;
+    }
+
+    const existing = pendingInitialNavigationsByView.get(view);
+    if (existing) {
+      existing.start = start;
+      return;
+    }
+
+    const pending = {
+      view,
+      start,
+      earliestAt: Date.now() + INITIAL_WEBVIEW_START_DELAY_MS,
+    };
+    pendingInitialNavigationsByView.set(view, pending);
+    pendingInitialNavigations.push(pending);
+    scheduleInitialNavigation();
+  }
+
+  function navigateInitial(view, url) {
+    if (typeof url !== 'string') {
+      throw new TypeError('A webview URL must be a string');
+    }
+    deferInitialNavigation(view, () => { view.src = url; });
+  }
+
+  function cancelInitialNavigation(view) {
+    const pending = pendingInitialNavigationsByView.get(view);
+    if (!pending) return false;
+    pendingInitialNavigationsByView.delete(view);
+    const index = pendingInitialNavigations.indexOf(pending);
+    if (index !== -1) pendingInitialNavigations.splice(index, 1);
+    if (index === 0 && initialNavigationTimer !== null) {
+      clearTimeout(initialNavigationTimer);
+      initialNavigationTimer = null;
+    }
+    scheduleInitialNavigation();
+    return true;
+  }
 
   function getSandboxState(sandbox, appId) {
     let state = sandboxStates.get(sandbox);
@@ -321,8 +404,28 @@
     if (action === 'attach-popup') {
       const pending = state.pendingPopups.get(payload.popupId);
       if (!pending || !entry) return respondError(webview, 'nova:nested-webview', requestId, 'NOT_FOUND', 'Popup request or nested webview does not exist');
+      let popupPending = true;
+      const discardPendingPopup = () => {
+        if (!popupPending) return;
+        popupPending = false;
+        try { pending.discard(); } catch (error) {
+          log('warn', 'Nested popup discard failed during teardown', error);
+        }
+      };
+      entry.cleanups.push(discardPendingPopup);
       state.pendingPopups.delete(payload.popupId);
-      pending.attach(entry.view);
+      deferInitialNavigation(entry.view, () => {
+        try {
+          pending.attach(entry.view);
+          popupPending = false;
+        } catch (error) {
+          discardPendingPopup();
+          throw error;
+        } finally {
+          const cleanupIndex = entry.cleanups.indexOf(discardPendingPopup);
+          if (cleanupIndex !== -1) entry.cleanups.splice(cleanupIndex, 1);
+        }
+      });
       return respond(webview, 'nova:nested-webview', requestId, { success: true });
     }
 
@@ -509,7 +612,7 @@
       for (const name of ['allowfullscreen', 'allowpopups']) {
         if (typeof attrs[name] === 'string') child.setAttribute(name, attrs[name]);
       }
-      if (typeof attrs.src === 'string' && attrs.src) child.src = attrs.src;
+      if (typeof attrs.src === 'string' && attrs.src) navigateInitial(child, attrs.src);
       return respond(webview, 'nova:nested-webview', requestId, { success: true });
     }
 
@@ -577,9 +680,16 @@
         && (typeof payload.value !== 'string' || !canNavigate(payload.value))) {
         return respondError(webview, 'nova:nested-webview', requestId, 'PERMISSION_DENIED', 'The app needs the matching network permission to navigate this webview');
       }
-      if (payload.remove === true) child.removeAttribute(name);
+      if (name === 'src') {
+        if (payload.remove === true) {
+          child.removeAttribute(name);
+          cancelInitialNavigation(child);
+        } else if (typeof payload.value === 'string') {
+          child.removeAttribute(name);
+          navigateInitial(child, payload.value);
+        }
+      } else if (payload.remove === true) child.removeAttribute(name);
       else if (typeof payload.value === 'string') child.setAttribute(name, payload.value);
-      if (name === 'src' && payload.remove !== true && typeof payload.value === 'string') child.src = payload.value;
       return respond(webview, 'nova:nested-webview', requestId, { success: true });
     }
 
@@ -667,6 +777,7 @@
 
   function destroyView(state, id, entry, log = (...args) => console.warn(...args.slice(1))) {
     state.views.delete(id);
+    cancelInitialNavigation(entry.view);
     for (const cleanup of entry.cleanups) {
       try { cleanup(); } catch (error) { log('warn', 'Nested webview cleanup failed', error); }
     }
@@ -800,7 +911,7 @@
         if (typeof url !== 'string' || !url || BLOCKED_NAV_SCHEMES.test(url)) {
           throw Object.assign(new Error('Blocked navigation target'), { code: 'INVALID_ARGS' });
         }
-        view.src = url;
+        navigateInitial(view, url);
       },
       executeScript(code) {
         guard();
@@ -826,6 +937,7 @@
       destroy() {
         if (destroyed) return;
         destroyed = true;
+        cancelInitialNavigation(view);
         for (const [type, fn] of listeners) view.removeEventListener(type, fn);
         listeners.length = 0;
         try { view.remove(); } catch (_) { /* already detached */ }
@@ -861,6 +973,9 @@
     revokeApp,
     freezeSandbox,
     restoreSandbox,
+    deferInitialNavigation,
+    navigateInitial,
+    cancelInitialNavigation,
     createTrustedGuest,
     destroyTrustedGuests,
   });

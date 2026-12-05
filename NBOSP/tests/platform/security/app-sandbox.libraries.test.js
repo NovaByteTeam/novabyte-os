@@ -109,6 +109,101 @@ function signedUnrestrictedApp(libraryId) {
 }
 
 describe('AppSandbox shared libraries', () => {
+  it('denies guest browser geolocation so apps use the native OS API', () => {
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => true });
+    const listeners = new Map();
+    const webview = {
+      addEventListener: vi.fn((name, handler) => listeners.set(name, handler)),
+      removeEventListener: vi.fn((name, handler) => listeners.delete(name, handler)),
+    };
+    const teardown = window.SandboxWebviewKit.setupPermissionRequestGate(
+      webview,
+      { id: 'com.example.location' }
+    );
+    const request = { allow: vi.fn(), deny: vi.fn() };
+
+    try {
+      listeners.get('permissionrequest')({ permission: 'geolocation', request });
+      expect(request.allow).not.toHaveBeenCalled();
+      expect(request.deny).toHaveBeenCalledOnce();
+    } finally {
+      teardown();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('normalizes native geolocation results and applies the requested accuracy and timeout', async () => {
+    const execFile = vi.fn((_command, _args, _options, callback) => {
+      callback(null, JSON.stringify({
+        latitude: 52.52,
+        longitude: 13.405,
+        altitude: null,
+        accuracy: 18,
+        altitudeAccuracy: null,
+        heading: null,
+        speed: null,
+        timestamp: 1730000000000,
+      }), '');
+    });
+    const position = await window.SandboxIpcKit.getNativeGeolocation(
+      { enableHighAccuracy: true, timeout: 5000 },
+      execFile
+    );
+
+    expect(execFile).toHaveBeenCalledWith(
+      '/usr/bin/nbosp-geolocation',
+      ['--high-accuracy'],
+      expect.objectContaining({ encoding: 'utf8', maxBuffer: 4096, timeout: 5000 }),
+      expect.any(Function)
+    );
+    expect(position).toEqual({
+      coords: {
+        latitude: 52.52,
+        longitude: 13.405,
+        altitude: null,
+        accuracy: 18,
+        altitudeAccuracy: null,
+        heading: null,
+        speed: null,
+      },
+      timestamp: 1730000000000,
+    });
+  });
+
+  it('returns permission denied before requesting a location', async () => {
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => false });
+
+    try {
+      const responses = [];
+      await AppSandbox._internal.handleAPICall(
+        'nova:device:geolocation',
+        { options: {} },
+        'location-request',
+        { id: 'com.example.location' },
+        { __directResponder: response => responses.push(response) },
+        {}
+      );
+
+      expect(responses[0].error).toMatchObject({ code: 'PERMISSION_DENIED' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('reports timeout and malformed native location responses explicitly', async () => {
+    for (const [result, expectedCode] of [
+      [{ code: 'ETIMEDOUT', killed: true, message: 'timed out' }, 'TIMEOUT'],
+      [null, 'GEOLOCATION_ERROR'],
+    ]) {
+      const execFile = vi.fn((_command, _args, _options, callback) => {
+        if (result) callback(result, '', 'request timed out');
+        else callback(null, 'not json', '');
+      });
+      await expect(window.SandboxIpcKit.getNativeGeolocation({}, execFile))
+        .rejects.toMatchObject({ code: expectedCode });
+    }
+  });
+
   it('executes an OS-signed system library export from the injected sandbox loader', async () => {
     const previousCrypto = globalThis.crypto;
     globalThis.crypto = webcrypto;

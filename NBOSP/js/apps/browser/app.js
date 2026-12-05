@@ -157,6 +157,12 @@ registerApp({
       return OS.settings.get('theme') === 'nova-light' ? 'light' : 'dark';
     }
 
+    function browserColorSchemeCss(scheme) {
+      return `:root{color-scheme:${scheme}!important}`;
+    }
+
+    // This shim keeps JavaScript matchMedia() in sync; CSS media queries use
+    // Chromium's native preferred scheme, published by the OS theme bridge.
     function browserColorSchemeScript(scheme) {
       return `(function() {
         if (!window.__nbospNativeMatchMedia) {
@@ -200,69 +206,100 @@ registerApp({
           };
         }
         window.__nbospSetColorScheme(${JSON.stringify(scheme)});
-        if (document.documentElement) document.documentElement.style.colorScheme = ${JSON.stringify(scheme)};
       })();`;
     }
 
-    function browserColorSchemePreloadScript(scheme) {
-      const pageScript = browserColorSchemeScript(scheme);
-      return `(() => {
-        const inject = () => {
-          const root = document.documentElement;
-          if (!root) return false;
-          const script = document.createElement('script');
-          script.textContent = ${JSON.stringify(pageScript)};
-          root.appendChild(script);
-          script.remove();
-          return true;
-        };
-        if (!inject()) {
-          const observer = new MutationObserver(() => {
-            if (inject()) observer.disconnect();
-          });
-          observer.observe(document, { childList: true, subtree: true });
-        }
-      })();`;
-    }
+    const WEBVIEW_CONTENT_SCRIPT_REGISTRATION_DELAY_MS = 250;
 
     function installBrowserColorSchemePreload(wv, scheme) {
       if (typeof wv.addContentScripts !== 'function') return;
-      try {
-        wv.removeContentScripts?.(['nbosp-browser-color-scheme']);
-      } catch (error) {
-        console.warn('[NB Browser] Could not replace the guest color-scheme preload:', error);
+      if (wv._nbColorSchemePreload === scheme) return;
+      if (wv._nbColorSchemePreload) {
+        try {
+          wv.removeContentScripts?.(['nbosp-browser-color-scheme']);
+        } catch (error) {
+          console.warn('[NB Browser] Could not replace the guest color-scheme preload:', error);
+        }
       }
       try {
         wv.addContentScripts([{
           name: 'nbosp-browser-color-scheme',
           matches: ['<all_urls>'],
-          js: { code: browserColorSchemePreloadScript(scheme) },
+          css: { code: browserColorSchemeCss(scheme) },
           run_at: 'document_start',
           all_frames: false,
         }]);
+        wv._nbColorSchemePreload = scheme;
       } catch (error) {
         console.warn('[NB Browser] Could not install the guest color-scheme preload:', error);
       }
     }
 
+    function deferInitialWebviewStart(wv, start) {
+      if (wv._nbDestroyed) return;
+      const systemWebview = window.NovaSystemWebview;
+      if (typeof systemWebview?.deferInitialNavigation === 'function') {
+        systemWebview.deferInitialNavigation(wv, start);
+        return;
+      }
+
+      if (wv._nbInitialNavigationStarted || !wv._nbColorSchemePreload) {
+        wv._nbInitialNavigationStarted = true;
+        start();
+        return;
+      }
+
+      wv._nbPendingInitialNavigation = start;
+      if (wv._nbInitialNavigationTimer) return;
+      wv._nbInitialNavigationTimer = window.setTimeout(() => {
+        wv._nbInitialNavigationTimer = null;
+        const pendingStart = wv._nbPendingInitialNavigation;
+        wv._nbPendingInitialNavigation = null;
+        if (!pendingStart || wv._nbDestroyed) return;
+        wv._nbInitialNavigationStarted = true;
+        pendingStart();
+      }, WEBVIEW_CONTENT_SCRIPT_REGISTRATION_DELAY_MS);
+    }
+
+    function navigateWebview(wv, url) {
+      deferInitialWebviewStart(wv, () => { wv.src = url; });
+    }
+
+    function cancelPendingWebviewNavigation(wv) {
+      window.NovaSystemWebview?.cancelInitialNavigation?.(wv);
+      if (wv._nbInitialNavigationTimer) {
+        window.clearTimeout(wv._nbInitialNavigationTimer);
+        wv._nbInitialNavigationTimer = null;
+      }
+      wv._nbPendingInitialNavigation = null;
+      wv._nbDestroyed = true;
+    }
+
+    state.cleanups.push(() => {
+      for (const wv of tabWebviews.values()) cancelPendingWebviewNavigation(wv);
+      for (const wv of popupWebviews) cancelPendingWebviewNavigation(wv);
+    });
+
     function applyBrowserColorScheme(wv) {
       const scheme = browserColorScheme();
+      // This styles browser-provided controls and is CSP-independent. Chromium's
+      // preferred-color-scheme media feature is separate from CSS color-scheme.
       wv.style.colorScheme = scheme;
       wv.setAttribute('color-scheme', scheme);
       installBrowserColorSchemePreload(wv, scheme);
       if (wv._nbGuestReady) {
         if (typeof wv.insertCSS === 'function') {
           try {
-            wv.insertCSS({ code: `:root{color-scheme:${scheme}!important}` });
+            wv.insertCSS({ code: browserColorSchemeCss(scheme) });
           } catch (error) {
             console.warn('[NB Browser] Could not sync guest color scheme:', error);
           }
         }
         if (typeof wv.executeScript === 'function') {
           try {
-            wv.executeScript({ code: browserColorSchemeScript(scheme) });
+            wv.executeScript({ code: browserColorSchemeScript(scheme), mainWorld: true });
           } catch (error) {
-            console.warn('[NB Browser] Could not report guest color scheme:', error);
+            console.warn('[NB Browser] Could not sync guest JavaScript color preference:', error);
           }
         }
       }
@@ -1214,7 +1251,12 @@ registerApp({
       // Remove DOM elements BEFORE checking tabs.length — prevents zombie
       // viewport elements lingering in the DOM.
       const closedWv = tabWebviews.get(tabId);
-      if (closedWv) { closedWv._nbTrusted?.destroy(); closedWv.remove(); tabWebviews.delete(tabId); }
+      if (closedWv) {
+        cancelPendingWebviewNavigation(closedWv);
+        closedWv._nbTrusted?.destroy();
+        closedWv.remove();
+        tabWebviews.delete(tabId);
+      }
       const closedIfr = tabIframes.get(tabId);
       if (closedIfr) { closedIfr.remove(); tabIframes.delete(tabId); }
       const closedSource = tabSourcePages.get(tabId);
@@ -2829,7 +2871,17 @@ registerApp({
           backdrop.appendChild(card);
           container.appendChild(backdrop);
 
+          let popupAttached = false;
+          let popupClosed = false;
           const closePopup = () => {
+            if (popupClosed) return;
+            popupClosed = true;
+            cancelPendingWebviewNavigation(popWv);
+            if (!popupAttached) {
+              try { e.window.discard?.(); } catch (error) {
+                console.warn('[NB Browser] Could not discard an unattached popup:', error);
+              }
+            }
             popupWebviews.delete(popWv);
             backdrop.remove();
           };
@@ -2847,7 +2899,15 @@ registerApp({
             }
           });
           popWv.addEventListener('close', closePopup);
-          e.window.attach(popWv);
+          deferInitialWebviewStart(popWv, () => {
+            try {
+              e.window.attach(popWv);
+              popupAttached = true;
+            } catch (error) {
+              closePopup();
+              throw error;
+            }
+          });
         } else {
           // For tabs: discard the NW native window, open as a new tab instead.
           try { if (e.window?.discard) e.window.discard(); } catch { /* ignore */ }
@@ -2869,7 +2929,7 @@ registerApp({
               .trim();
             if (!/^(javascript|data|vbscript|about):/i.test(_bgCanonical) && !isLocalAddress(url)) {
               // Trusted built-in Browser loads external pages without an app-level permission gate.
-              bgWv.src = url;
+              navigateWebview(bgWv, url);
             }
           } else {
             switchToTab(newTab.id);
@@ -4318,7 +4378,8 @@ registerApp({
               finish(new Error(_t('apps.browser.notifications.loadClearPageFailed', { reason: event.errorDescription || _t('apps.browser.notifications.navigationFailed') })));
             });
             viewport.appendChild(wv);
-            wv.src = primerUrl;
+            // This temporary partition primer has no Browser preload registered.
+            navigateWebview(wv, primerUrl);
           })));
           const failure = results.find(result => result.status === 'rejected');
           if (failure?.status === 'rejected') throw failure.reason;
@@ -4923,7 +4984,7 @@ registerApp({
               ? Buffer.from(targetNode.content) : targetNode.content;
             nFs.writeFileSync(validTmpFile, contentToWrite);
             if (activeTabId === targetTabId) {
-              wv.src = nUrl.pathToFileURL(validTmpFile).href;
+              navigateWebview(wv, nUrl.pathToFileURL(validTmpFile).href);
             }
           } catch (err) {
             console.error('[NB Browser] Failed to load vault file via file:// URL:', err);
@@ -4933,7 +4994,7 @@ registerApp({
               : String(targetNode.content);
             const blob = new Blob([contentStr], { type: 'text/html' });
             const _blobUrl = URL.createObjectURL(blob);
-            if (activeTabId === targetTabId) wv.src = _blobUrl;
+            if (activeTabId === targetTabId) navigateWebview(wv, _blobUrl);
             const tab = tabs.find(t => t.id === targetTabId);
             if (tab) {
               if (tab.activeBlobUrl) URL.revokeObjectURL(tab.activeBlobUrl);
@@ -5008,7 +5069,7 @@ registerApp({
         const wv = getOrCreateWebview(activeTabId);
         if (!wv.parentNode) viewport.appendChild(wv);
         showViewForTab(activeTabId);
-        wv.src = url;
+        navigateWebview(wv, url);
       }
     }
 
@@ -5421,7 +5482,7 @@ registerApp({
           if (!validTmpFile) throw new Error('Invalid file path for vault extraction');
           nFs.writeFileSync(validTmpFile, htmlContent, 'utf8');
           const fileUrl = nUrl.pathToFileURL(validTmpFile).href;
-          wv.src = fileUrl;
+          navigateWebview(wv, fileUrl);
           currentUrl = fileUrl;
           loaded = true;
         } catch (err) {
@@ -5432,7 +5493,7 @@ registerApp({
           // restrictions). Uses the already-decoded htmlContent string.
           const blob = new Blob([htmlContent], { type: 'text/html' });
           const blobUrl = URL.createObjectURL(blob);
-          wv.src = blobUrl;
+          navigateWebview(wv, blobUrl);
           const tab = tabs.find(t => t.id === activeTabId);
           if (tab) {
             if (tab.activeBlobUrl) URL.revokeObjectURL(tab.activeBlobUrl);

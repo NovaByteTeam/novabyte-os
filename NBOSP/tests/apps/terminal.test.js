@@ -228,6 +228,12 @@ describe('Terminal app (js/apps/terminal)', () => {
           NovaUserScope: { enabled: () => true },
           require: name => {
             if (name === 'child_process') return { spawn: (...args) => { calls.push(args); return child; } };
+            if (name === 'fs') return {
+              readdirSync: () => [
+                { name: 'sam', isDirectory: () => true },
+                { name: 'ada', isDirectory: () => true },
+              ],
+            };
             if (name === 'os') return {
               homedir: () => '/home/nbosp',
               userInfo: () => ({ username: 'nbosp' }),
@@ -245,9 +251,13 @@ describe('Terminal app (js/apps/terminal)', () => {
     expect(content.querySelector('.shell-input')).not.toBeNull();
     expect(calls).toHaveLength(1);
     expect(calls[0][0]).toBe('bwrap');
-    expect(calls[0][1]).toContain('--tmpfs');
-    expect(calls[0][1]).toContain('/home/nbosp/users');
+    expect(calls[0][1]).toContain('/home/nbosp/users/ada');
     expect(calls[0][1]).toContain('/home/nbosp/users/sam');
+    expect(calls[0][1]).not.toContain('/tmp/.novabyte-terminal/home');
+    expect(calls[0][1].some((arg, index) =>
+      arg === '--tmpfs' && calls[0][1][index + 1] === '/home/nbosp/users/ada')).toBe(true);
+    expect(calls[0][1].some((arg, index) =>
+      arg === '--tmpfs' && calls[0][1][index + 1] === '/home/nbosp/users/sam')).toBe(false);
     expect(calls[0][1]).toContain('/home/nbosp/.local/share/novabyte/shared');
     expect(calls[0][1].slice(-2)).toEqual(['--', '/bin/sh']);
     expect(stdinWrites[0]).toContain('Common commands: ls cd pwd mkdir rm cp mv cat grep find echo printf');

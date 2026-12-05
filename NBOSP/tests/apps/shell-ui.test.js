@@ -1490,6 +1490,60 @@ describe('Desktop shell (js/apps/shell-ui/desktop.js)', () => {
     expect(events).toEqual(['nova-light', 'nord', 'nova-dark', 'not-a-theme']);
   });
 
+  it('publishes the selected color scheme to the native XSettings manager', async () => {
+    const daemon = {
+      exitCode: null,
+      signalCode: null,
+      kill: vi.fn(() => true),
+      stderr: { setEncoding: vi.fn(), on: vi.fn() },
+      on: vi.fn(),
+    };
+    const fs = {
+      mkdirSync: vi.fn(),
+      writeFileSync: vi.fn(),
+      renameSync: vi.fn(),
+    };
+    const spawn = vi.fn(() => daemon);
+    const { window } = await bootDesktop({
+      extra: {
+        process: { platform: 'linux', pid: 42 },
+        require: vi.fn(moduleName => {
+          if (moduleName === 'fs') return fs;
+          if (moduleName === 'path') return { join: (...parts) => parts.join('/') };
+          if (moduleName === 'os') return { homedir: () => '/home/nbosp' };
+          if (moduleName === 'child_process') return { spawn };
+          throw new Error(`Unexpected require: ${moduleName}`);
+        }),
+      },
+    });
+
+    window.applyTheme('nova-light');
+    expect(fs.writeFileSync).toHaveBeenLastCalledWith(
+      '/home/nbosp/.config/novabyte/xsettingsd.conf.42.tmp',
+      'Net/ThemeName "Adwaita"\n',
+      { mode: 0o600 }
+    );
+    expect(fs.renameSync).toHaveBeenLastCalledWith(
+      '/home/nbosp/.config/novabyte/xsettingsd.conf.42.tmp',
+      '/home/nbosp/.config/novabyte/xsettingsd.conf'
+    );
+    expect(spawn).toHaveBeenCalledWith(
+      '/usr/bin/xsettingsd',
+      ['--config', '/home/nbosp/.config/novabyte/xsettingsd.conf'],
+      { stdio: ['ignore', 'ignore', 'pipe'] }
+    );
+
+    window.applyTheme('nord');
+    expect(fs.writeFileSync).toHaveBeenLastCalledWith(
+      '/home/nbosp/.config/novabyte/xsettingsd.conf.42.tmp',
+      'Net/ThemeName "Adwaita:dark"\n',
+      { mode: 0o600 }
+    );
+    expect(daemon.kill).toHaveBeenCalledOnce();
+    expect(daemon.kill).toHaveBeenCalledWith('SIGHUP');
+    expect(spawn).toHaveBeenCalledOnce();
+  });
+
   it('keeps semantic text colors readable in every built-in theme', async () => {
     const { window } = await bootDesktop();
     const themes = [

@@ -5,7 +5,7 @@ import { Buffer } from 'node:buffer';
 
 const source = readFileSync(new URL('../../js/apps/vpn-service/service.js', import.meta.url), 'utf8');
 
-function installVpnService({ installedApps = [] } = {}) {
+function installVpnService({ installedApps = [], activeStatus = false, downFails = false } = {}) {
   const appId = 'com.example.vpntest';
   const registry = {
     getApp: vi.fn(() => null),
@@ -21,11 +21,18 @@ function installVpnService({ installedApps = [] } = {}) {
     child.stderr = Object.assign(new EventEmitter(), { setEncoding() {} });
     child.stdin = { on: vi.fn(), end: vi.fn() };
     queueMicrotask(() => {
+      if (args[0] === 'down' && downFails) {
+        child.stderr.emit('data', 'VPN cleanup incomplete; preserving active-state metadata');
+        child.emit('close', 1, null);
+        return;
+      }
       child.stdout.emit('data', args[0] === 'register'
         ? JSON.stringify({ registered: true, providerId: args[1] })
         : args[0] === 'list'
           ? JSON.stringify([appId])
-        : JSON.stringify({ active: false }));
+        : JSON.stringify(activeStatus
+          ? { active: true, providerId: appId, address: '10.0.0.2' }
+          : { active: false }));
       child.emit('close', 0, null);
     });
     return child;
@@ -34,12 +41,13 @@ function installVpnService({ installedApps = [] } = {}) {
     if (name === 'child_process') return { spawn };
     throw new Error(`Unexpected require: ${name}`);
   };
-  new Function('window', 'AppRegistry', 'AppPermissionManager', 'Buffer', 'require', source)(
+  new Function('window', 'AppRegistry', 'AppPermissionManager', 'Buffer', 'require', 'document', source)(
     windowObject,
     registry,
     permissionManager,
     Buffer,
-    fakeRequire
+    fakeRequire,
+    { getElementById: () => ({ classList: { toggle() {} } }) }
   );
   return { appId, service: windowObject.NovaVPNService, registry, spawn };
 }
@@ -83,5 +91,23 @@ describe('VPN provider registration', () => {
     await expect(service.registerProvider(appId, '[Interface]')).rejects.toThrow(/Only installed sandboxed/);
     await expect(service.registerProvider('com.example.web', '[Interface]')).rejects.toThrow(/Only installed sandboxed/);
     await expect(service.registerProvider('com.example.system', '[Interface]')).rejects.toThrow(/Only installed sandboxed/);
+  });
+});
+
+describe('VPN cleanup status', () => {
+  it('keeps the active status when native cleanup fails', async () => {
+    const { appId, service, spawn } = installVpnService({
+      activeStatus: true,
+      downFails: true,
+    });
+
+    await expect(service.getStatus()).resolves.toEqual({
+      active: true,
+      providerId: appId,
+      address: '10.0.0.2',
+    });
+    await expect(service.deactivate()).rejects.toThrow(/cleanup incomplete/);
+    expect(service.isActiveForSync(appId)).toBe(true);
+    expect(spawn).toHaveBeenCalledWith('/usr/bin/nbosp-vpn', ['down'], expect.any(Object));
   });
 });

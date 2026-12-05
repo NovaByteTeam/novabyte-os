@@ -1,0 +1,9 @@
+config BR2_PACKAGE_NBOSP_XSETTINGSD
+	bool "NBOSP XSettings manager"
+	depends on BR2_PACKAGE_XORG7
+	depends on BR2_USE_MMU
+	select BR2_PACKAGE_XLIB_LIBX11
+	select BR2_PACKAGE_XLIB_LIBXFIXES
+	help
+	  Install xsettingsd so the desktop can publish its GTK theme to X11
+	  clients, including Chromium and embedded webviews.

@@ -1298,16 +1298,20 @@ const AppPermissionManager = (() => {
 
   function buildPagerRow(current, total) {
     const row = el('div', {
-      style: 'display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;',
+      style: 'display:flex;align-items:center;gap:12px;margin-bottom:14px;min-width:0;',
     });
     row.append(el('span', {
-      style: 'font-size:11px;color:#8b949e;letter-spacing:.05em;text-transform:uppercase;',
+      style: 'font-size:11px;color:#8b949e;letter-spacing:.05em;text-transform:uppercase;flex:0 1 auto;min-width:0;',
       text : t('shell.permissions.dialog.pager', { current, total }) || `Permission ${current} of ${total}`,
     }));
-    const dots = el('div', { style: 'display:flex;gap:4px;' });
-    for (let i = 0; i < total; i++) {
+    const dotCount = Number.isSafeInteger(total) && total > 0 ? total : 1;
+    const dots = el('div', {
+      style: `display:grid;grid-template-columns:repeat(${dotCount},minmax(0,1fr));align-items:center;flex:1 1 0;min-width:0;`,
+      attrs: { 'aria-hidden': 'true' },
+    });
+    for (let i = 0; i < dotCount; i++) {
       dots.append(el('div', {
-        style: `width:6px;height:6px;border-radius:50%;background:${i < current ? '#58a6ff' : 'rgba(255,255,255,0.15)'}`,
+        style: `width:min(6px,100%);aspect-ratio:1;border-radius:50%;justify-self:center;background:${i < current ? '#58a6ff' : 'rgba(255,255,255,0.15)'}`,
       }));
     }
     row.append(dots);

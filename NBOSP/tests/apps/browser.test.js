@@ -5,7 +5,7 @@
 // takes the non-linux path; <webview> is an HTMLUnknownElement whose `.src`
 // ends up as a plain JS expando (readable after navigation). CSS/geometry
 // assertions stick to structural facts.
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { resetTestStorage } from '../setup.js';
 import { loadWindowApp, initApp, settle } from '../helpers/app-harness.js';
 import nodeFs from 'node:fs';
@@ -104,6 +104,7 @@ describe('Browser app (js/apps/browser)', () => {
     enter(window, urlBar);
     expect(urlBar.title).toBe('https://example.test/a/very/long/path?query=full');
     expect(urlBar.classList.contains('has-security-warning')).toBe(false);
+    expect(content.querySelector('webview').src).toBe('https://example.test/a/very/long/path?query=full');
 
     urlBar.value = 'http://example.test/a/very/long/path?query=full';
     enter(window, urlBar);
@@ -152,8 +153,9 @@ describe('Browser app (js/apps/browser)', () => {
     expect(injectedCode).toContain('color:#0969da');
   });
 
-  it('syncs the selected color scheme to guest webviews and theme changes', async () => {
+  it('syncs CSP-safe guest styles and main-world matchMedia JS on theme changes', async () => {
     const earlyScripts = [];
+    let preloadRemovals = 0;
     const os = makeOS();
     os.settings.set('theme', 'nova-dark');
     const { app, window } = await loadWindowApp('browser', { stubs: browserStubs({
@@ -163,7 +165,7 @@ describe('Browser app (js/apps/browser)', () => {
           createTrustedGuest(_app, { parent }) {
             const element = parent.ownerDocument.createElement('webview');
             element.addContentScripts = scripts => earlyScripts.push(...scripts);
-            element.removeContentScripts = () => {};
+            element.removeContentScripts = () => { preloadRemovals++; };
             parent.appendChild(element);
             return { element };
           },
@@ -177,14 +179,12 @@ describe('Browser app (js/apps/browser)', () => {
     const webview = content.querySelector('webview');
     const injectedStyles = [];
     const injectedScripts = [];
-    webview.executeScript = ({ code }) => injectedScripts.push(code);
+    webview.executeScript = details => injectedScripts.push(details);
     webview.insertCSS = ({ code }) => injectedStyles.push(code);
-
-    const guestListeners = new Map();
     const guestWindow = {
       matchMedia(query) {
         const listeners = new Set();
-        const list = {
+        return {
           media: query,
           matches: query === 'all',
           addEventListener: (_type, listener) => listeners.add(listener),
@@ -194,31 +194,27 @@ describe('Browser app (js/apps/browser)', () => {
             return true;
           },
         };
-        guestListeners.set(query, list);
-        return list;
       },
       MediaQueryListEvent: class {
         constructor(type, options) { Object.assign(this, { type }, options); }
       },
     };
-    const guestDocument = {
-      documentElement: {
-        style: {},
-        appendChild(script) {
-          new Function('window', 'document', script.textContent)(guestWindow, guestDocument);
-        },
-      },
-      createElement: () => ({ textContent: '', remove() {} }),
+    const runLastMainWorldScript = () => {
+      const script = injectedScripts.filter(details => details.mainWorld).at(-1);
+      expect(script).toBeTruthy();
+      new Function('window', script.code)(guestWindow);
     };
-    const runGuestScript = code => new Function('window', 'document', code)(guestWindow, guestDocument);
+
+    expect(webview.style.colorScheme).toBe('dark');
     expect(earlyScripts[0]).toMatchObject({
+      css: { code: ':root{color-scheme:dark!important}' },
       run_at: 'document_start',
       all_frames: false,
     });
-    expect(earlyScripts[0].js.code).toContain('__nbospSetColorScheme');
-    expect(earlyScripts[0].js.code).toContain('\\"dark\\"');
-    runGuestScript(earlyScripts[0].js.code);
-    expect(guestWindow.matchMedia('(prefers-color-scheme: dark)').matches).toBe(true);
+    expect(earlyScripts[0].js).toBeUndefined();
+    expect(webview.src).toBeUndefined();
+    await new Promise(resolve => window.setTimeout(resolve, 260));
+    expect(webview.src).toBe('https://example.test/');
 
     os.settings.set('theme', 'nova-light');
 
@@ -229,13 +225,14 @@ describe('Browser app (js/apps/browser)', () => {
     });
     webview.dispatchEvent(load);
     webview.dispatchEvent(new window.Event('loadstop'));
+    expect(earlyScripts).toHaveLength(2);
+    expect(preloadRemovals).toBe(1);
     expect(webview.style.colorScheme).toBe('light');
     expect(webview.getAttribute('color-scheme')).toBe('light');
     expect(injectedStyles).toEqual([':root{color-scheme:light!important}']);
-    const lastColorSchemeScript = () => injectedScripts.filter(code =>
-      code.includes('__nbospSetColorScheme')
-    ).at(-1);
-    runGuestScript(lastColorSchemeScript());
+    expect(earlyScripts[1].css.code).toBe(':root{color-scheme:light!important}');
+    expect(injectedScripts.filter(details => details.mainWorld)).toHaveLength(1);
+    runLastMainWorldScript();
     const lightPreference = guestWindow.matchMedia('(prefers-color-scheme: light)');
     const changeEvents = [];
     lightPreference.addEventListener('change', event => changeEvents.push(event.matches));
@@ -245,9 +242,162 @@ describe('Browser app (js/apps/browser)', () => {
     window.dispatchEvent(new window.CustomEvent('theme:changed'));
     expect(webview.style.colorScheme).toBe('dark');
     expect(injectedStyles.at(-1)).toBe(':root{color-scheme:dark!important}');
-    runGuestScript(lastColorSchemeScript());
+    expect(earlyScripts[2].css.code).toBe(':root{color-scheme:dark!important}');
+    expect(injectedScripts.filter(details => details.mainWorld)).toHaveLength(2);
+    runLastMainWorldScript();
     expect(lightPreference.matches).toBe(false);
     expect(changeEvents).toEqual([false]);
+    expect(earlyScripts).toHaveLength(3);
+    expect(preloadRemovals).toBe(2);
+  });
+
+  it('waits for the initial preload registration before navigating and does not re-register on load events', async () => {
+    vi.useFakeTimers();
+    try {
+      const earlyScripts = [];
+      let preloadRemovals = 0;
+      const os = makeOS();
+      os.settings.set('theme', 'nova-dark');
+      const { app, window } = await loadWindowApp('browser', { stubs: browserStubs({
+        extra: {
+          OS: os,
+          NovaSystemWebview: {
+            createTrustedGuest(_app, { parent }) {
+              const element = parent.ownerDocument.createElement('webview');
+              element.addContentScripts = scripts => earlyScripts.push(...scripts);
+              element.removeContentScripts = () => { preloadRemovals++; };
+              parent.appendChild(element);
+              return { element };
+            },
+          },
+        },
+      }) });
+      const state = { cleanups: [] };
+      const content = initApp(app, { window, state });
+      const urlBar = content.querySelector('#browser-url-bar');
+      urlBar.value = 'https://first.example.test/';
+      enter(window, urlBar);
+      const webview = content.querySelector('webview');
+      webview.executeScript = () => {};
+
+      expect(earlyScripts).toHaveLength(1);
+      expect(earlyScripts[0].css.code).toBe(':root{color-scheme:dark!important}');
+      expect(webview.style.colorScheme).toBe('dark');
+      expect(webview.src).toBeUndefined();
+      vi.advanceTimersByTime(249);
+      expect(webview.src).toBeUndefined();
+      vi.advanceTimersByTime(1);
+      expect(webview.src).toBe('https://first.example.test/');
+
+      const load = new window.Event('loadcommit');
+      Object.defineProperties(load, {
+        isTopLevel: { value: true },
+        url: { value: 'https://first.example.test/' },
+      });
+      webview.dispatchEvent(load);
+      webview.dispatchEvent(new window.Event('loadstop'));
+      expect(earlyScripts).toHaveLength(1);
+      expect(preloadRemovals).toBe(0);
+
+      urlBar.value = 'https://second.example.test/';
+      enter(window, urlBar);
+      expect(webview.src).toBe('https://second.example.test/');
+      expect(earlyScripts).toHaveLength(1);
+      app.onClose(state);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('uses the system webview coordinator for Browser guest starts', async () => {
+    const coordinatedViews = [];
+    const os = makeOS();
+    const { app, window } = await loadWindowApp('browser', { stubs: browserStubs({
+      extra: {
+        OS: os,
+        NovaSystemWebview: {
+          createTrustedGuest(_app, { parent }) {
+            const element = parent.ownerDocument.createElement('webview');
+            element.addContentScripts = () => {};
+            element.removeContentScripts = () => {};
+            parent.appendChild(element);
+            return { element };
+          },
+          deferInitialNavigation(view, start) {
+            coordinatedViews.push(view);
+            start();
+          },
+        },
+      },
+    }) });
+    const state = { cleanups: [] };
+    const content = initApp(app, { window, state });
+    const urlBar = content.querySelector('#browser-url-bar');
+    urlBar.value = 'https://first.example.test/';
+    enter(window, urlBar);
+    const webview = content.querySelector('webview');
+    expect(webview.src).toBe('https://first.example.test/');
+
+    urlBar.value = 'https://second.example.test/';
+    enter(window, urlBar);
+    expect(webview.src).toBe('https://second.example.test/');
+    expect(coordinatedViews).toEqual([webview, webview]);
+    app.onClose(state);
+  });
+
+  it('cancels pending tab and popup starts during app teardown', async () => {
+    const os = makeOS();
+    os.settings.set('block_popup_windows', false);
+    const { app, window } = await loadWindowApp('browser', { stubs: browserStubs({
+      extra: {
+        OS: os,
+        NovaSystemWebview: {
+          createTrustedGuest(_app, { parent }) {
+            const element = parent.ownerDocument.createElement('webview');
+            element.addContentScripts = () => {};
+            element.removeContentScripts = () => {};
+            parent.appendChild(element);
+            return { element };
+          },
+        },
+      },
+    }) });
+    vi.useFakeTimers();
+    try {
+      const state = { cleanups: [] };
+      const content = initApp(app, { window, state });
+      const urlBar = content.querySelector('#browser-url-bar');
+      urlBar.value = 'https://never-start.example.test/';
+      enter(window, urlBar);
+      const webview = content.querySelector('webview');
+      expect(webview.src).toBeUndefined();
+
+      const createElement = window.document.createElement.bind(window.document);
+      window.document.createElement = name => {
+        const element = createElement(name);
+        if (String(name).toLowerCase() === 'webview') {
+          element.addContentScripts = () => {};
+          element.removeContentScripts = () => {};
+        }
+        return element;
+      };
+      const popupWindow = { attach: vi.fn() };
+      const newWindow = new window.Event('newwindow');
+      Object.defineProperties(newWindow, {
+        targetUrl: { value: 'https://popup.example.test/' },
+        windowOpenDisposition: { value: 'new_popup' },
+        window: { value: popupWindow },
+      });
+      webview.dispatchEvent(newWindow);
+      expect(popupWindow.attach).not.toHaveBeenCalled();
+
+      app.onClose(state);
+      vi.advanceTimersByTime(250);
+      expect(webview.src).toBeUndefined();
+      expect(popupWindow.attach).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('uses the captured request headers for ordinary downloads and saves data downloads', async () => {

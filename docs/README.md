@@ -1,32 +1,28 @@
-# NovaByte OS — App Package Documentation
+# NovaByte OS app documentation
 
-This directory is the app-package documentation set for NovaByte OS.
-
-**Everything in these files is derived from the source code** — this
-repository at commit `ccc4305` ("Merge pull request #39 from NovaByteTeam/gl-debug").
-Every API, manifest field, permission, limit, default, and error string is
-documented against the implementation.
+This documentation is for developers building third-party `.novaapp` apps.
+It covers the package format and developer-facing OS APIs; it is not a guide
+to implementing or auditing NovaByte OS itself.
 
 ## Document map
 
-| File | Audience | What it covers |
-|---|---|---|
-| [`guide.md`](guide.md) | App developers | First project, manifest reference, build/sign/verify, shared libraries, install, permissions in brief, background execution, data lifecycle (updates and uninstall stores), trust/verification, publishing, limits & compatibility |
-| [`permissions.md`](permissions.md) | App developers | All 53 permissions: what each unlocks, how to request it, a working example, what the user sees, what happens on denial, limits, overlap guidance, legacy `vfs:*` aliases |
-| [`api-reference.md`](api-reference.md) | App developers | Every guest-reachable `nova:*` IPC channel, the complete `window.nova` (v1) and `window.novaOS` (v2) facades, pushed events, rate limits & quotas, error codes, legacy compatibility |
-| [`examples.md`](examples.md) | App developers | Working examples, from the verified hello world through shared libraries, storage, files, notifications, networking, alarms, background execution, push, app-to-app IPC, share targets, secrets, registry, default apps, and the dev workflow |
-| [`nxf.md`](nxf.md) | App developers | NXF unit manifests and per-unit permission limits for window, background, and push code |
+| File | Use it for |
+|---|---|
+| [`guide.md`](guide.md) | First app, project layout, manifest, build/sign/install, runtime, release and troubleshooting |
+| [`examples.md`](examples.md) | Working recipes for app services and common workflows |
+| [`api-reference.md`](api-reference.md) | `window.nova` and `window.novaOS` methods, events, channel payloads, limits and errors |
+| [`permissions.md`](permissions.md) | Permission requests, user consent, grant lifetime and the full permission catalog |
+| [`nxf.md`](nxf.md) | NXF window, background and push units with per-unit permission limits |
 
 ## Where to start
 
-- **"I want to build my first app"** → [`guide.md`](guide.md) §3 (a verified,
-  build-it-now hello world) then [`examples.md`](examples.md).
-- **"What does permission X unlock?"** → [`permissions.md`](permissions.md).
-- **"What is the payload/response of channel Y?"** → [`api-reference.md`](api-reference.md) §5.
-- **"Show me working code for Z"** → [`examples.md`](examples.md).
-## Conventions
-- **No history.** Changelog and history material is intentionally excluded
-  from the guides; the git history of this repository is the record.
-- **The code is the source of truth.** These documents describe the code as
-  audited. If code and docs disagree after further development, the code wins
-  and the docs need updating.
+- Build a first app: [`guide.md`](guide.md) §3, then [`examples.md`](examples.md).
+- Find a permission and its consent behavior: [`permissions.md`](permissions.md).
+- Look up a facade method, payload, limit or error: [`api-reference.md`](api-reference.md).
+- Split an app into permission-limited units: [`nxf.md`](nxf.md).
+
+## Documentation policy
+
+The package and API behavior described here follows the current repository
+implementation. Prefer the public facade APIs and documented manifest fields;
+internal OS modules and implementation details are not app contracts.

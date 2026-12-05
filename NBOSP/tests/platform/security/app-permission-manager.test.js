@@ -607,6 +607,25 @@ describe('AppPermissionManager — declared permission reasons', () => {
       expect(grant?.reason).toBe('Calls the app\u2019s own API.');
     });
 
+    it('fits a large permission pager inside the dialog width', async () => {
+      resetTestStorage();
+      vi.resetModules();
+      const APM = loadApm();
+
+      const promise = APM.requestPermission('net:external', 'pager-app', { current: 1, total: 51 });
+      await Promise.resolve();
+
+      const dots = createdElements.find((node) =>
+        node.style?.cssText?.includes('grid-template-columns:repeat(51,minmax(0,1fr))')
+      );
+      expect(dots).toBeDefined();
+      expect(dots.children).toHaveLength(51);
+      expect(dots.children[0].style.cssText).toContain('width:min(6px,100%)');
+
+      clickAllow();
+      expect(await promise).toBe(true);
+    });
+
     it('shows the explicit fallback block when nothing declares a reason', async () => {
       resetTestStorage();
       vi.resetModules();

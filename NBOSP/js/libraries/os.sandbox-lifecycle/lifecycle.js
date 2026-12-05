@@ -330,7 +330,6 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       nestedWebviewOptedIn,
       openFile,
       homeSurface: state?.homeSurface === true,
-      homeLoadTimer: null,
       cleanup: null, // populated below after all setup runs
     };
     activeSandboxes.set(sandboxId, sandboxRecord);
@@ -385,6 +384,7 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
   function cleanupSandboxRecord(sandboxRecord, teardownFns = []) {
     if (!sandboxRecord) return;
     cancelAppIpcForSandbox(sandboxRecord.webview?.dataset?.sandboxId);
+    window.NovaSystemWebview?.cancelInitialNavigation?.(sandboxRecord.webview);
     sandboxRecord.appIpcEndpoints?.clear();
     sandboxRecord.ipcBroadcastActions?.clear();
     try { sandboxRecord.contextMenuCleanup?.(); } catch (e) { log('debug', 'context menu cleanup step threw', e); }
@@ -398,6 +398,17 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
     for (const fn of teardownFns) {
       try { fn(); } catch (e) { log('debug', 'sandbox cleanup step threw', e); }
     }
+  }
+
+  function startSandboxContentLoad(webview, app, state, launchOptions) {
+    const load = () => {
+      if (webview?.isConnected === false) return;
+      loadAppContent(webview, app, state, launchOptions || {}).catch(error => {
+        log('error', `Failed to load app content for ${app.name}:`, error);
+      });
+    };
+    if (typeof window.NovaSystemWebview?.navigateInitial === 'function') load();
+    else setTimeout(load, 250);
   }
 
   // Run a trusted first-party app directly in the host document, matching the
@@ -621,12 +632,7 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       throw new Error(`Home app sandbox ${sandboxId} was not registered`);
     }
     sandbox.homeSurface = true;
-    sandbox.homeLoadTimer = setTimeout(() => {
-      sandbox.homeLoadTimer = null;
-      if (activeSandboxes.get(sandboxId) === sandbox) {
-        loadAppContent(webview, app, state, launchOptions);
-      }
-    }, 250);
+    startSandboxContentLoad(webview, app, state, launchOptions);
 
     return {
       success: true,
@@ -697,34 +703,9 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
     const webview = createSandbox(app, container, state, options, hasNxfUnits);
     container.appendChild(webview);
 
-    // NOTE on timing: createSandbox() calls webview.addContentScripts(...)
-    // to register the isolated IPC transport script. NW.js's
-    // addContentScripts has no Promise, callback, or completion event in
-    // its public API (confirmed against docs.nwjs.io and multiple NW.js
-    // issue threads) — there is no real way to await "registration done."
-    // It's also not guaranteed instantaneous: nwjs/nw.js#7597 reports the
-    // registered content script intermittently missing from a webview's
-    // very first navigation, which is consistent with a registration race
-    // against that navigation rather than a guaranteed-synchronous call.
-    //
-    // Previously this fired addContentScripts and set webview.src (via
-    // loadAppContent, below) back-to-back on the same tick, with nothing
-    // between them. If addContentScripts hadn't been processed by NW.js's
-    // browser process yet when navigation began, the isolated transport
-    // script could fail to attach for that load — and, per manual testing,
-    // could produce a hard renderer failure rather than a clean fallback.
-    // A short deliberate delay before navigation gives that registration
-    // a real window to land first. This is a mitigation for an
-    // undocumented timing gap in NW.js's own API, not a confirmed fix for
-    // its root cause — if NW.js ever exposes a real completion signal for
-    // addContentScripts, switch to that instead of this delay.
-    const CONTENT_SCRIPT_REGISTRATION_DELAY_MS = 250;
-
-    // loadAppContent is async (registers files with the server) — fire and
-    // let errors surface in the webview via showErrorPage.
-    setTimeout(() => {
-      loadAppContent(webview, app, state, options || {});
-    }, CONTENT_SCRIPT_REGISTRATION_DELAY_MS);
+    // The shared system-webview service serializes first navigation across
+    // all OS guests, leaving content-script registration time to complete.
+    startSandboxContentLoad(webview, app, state, options);
 
     log('debug', `Launched ${app.name} in sandbox`);
 
@@ -831,10 +812,6 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       pushRun.wrapper?.remove();
     }
     cancelAppIpcForSandbox(sandboxId);
-    if (sandbox.homeLoadTimer) {
-      clearTimeout(sandbox.homeLoadTimer);
-      sandbox.homeLoadTimer = null;
-    }
 
     // sandbox.cleanup (set up in createSandbox) does the actual teardown:
     // aborts the message listener, detaches OS event subs, closes WebSockets,
@@ -1091,6 +1068,7 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
         clearTimeout(timeoutId);
         wv.removeEventListener('loadstop', onLoadStop);
         wv.removeEventListener('loadabort', onLoadAbort);
+        window.NovaSystemWebview?.cancelInitialNavigation?.(wv);
         try { wv.remove(); } catch { /* already removed */ }
         if (error) reject(error); else resolve();
       };
@@ -1108,7 +1086,12 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       wv.addEventListener('loadstop', onLoadStop);
       wv.addEventListener('loadabort', onLoadAbort);
       document.body.appendChild(wv);
-      wv.src = window.location.origin + baseUrl + '/index.html';
+      const url = window.location.origin + baseUrl + '/index.html';
+      if (typeof window.NovaSystemWebview?.navigateInitial === 'function') {
+        window.NovaSystemWebview.navigateInitial(wv, url);
+      } else {
+        wv.src = url;
+      }
     });
 
     try {

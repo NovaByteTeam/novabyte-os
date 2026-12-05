@@ -1,0 +1,15 @@
+config BR2_PACKAGE_NBOSP_GEOCLUE
+	bool "NBOSP native geolocation (GeoClue/BeaconDB)"
+	depends on BR2_USE_WCHAR
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	depends on BR2_USE_MMU
+	depends on !BR2_STATIC_LIBS
+	select BR2_PACKAGE_DBUS
+	select BR2_PACKAGE_LIBGLIB2
+	select BR2_PACKAGE_JSON_GLIB
+	select BR2_PACKAGE_LIBSOUP3
+	select BR2_PACKAGE_LIBSOUP3_SSL
+	help
+	  Install GeoClue and a small host helper for native app geolocation.
+	  Location lookups use BeaconDB; automatic Wi-Fi data submission is
+	  disabled.

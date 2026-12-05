@@ -146,11 +146,7 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         return;
       }
       if (e.permission === 'geolocation') {
-        if (grantedFor(app, 'device:geolocation')) {
-          decide(e, true);
-        } else {
-          decide(e, false);
-        }
+        decide(e, false);
         return;
       }
       if (e.permission === 'media') {
@@ -3598,6 +3594,15 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
 
   // App loading
 
+  function navigateInitialWebview(webview, url) {
+    const systemWebview = window.NovaSystemWebview;
+    if (typeof systemWebview?.navigateInitial === 'function') {
+      systemWebview.navigateInitial(webview, url);
+      return;
+    }
+    webview.src = url;
+  }
+
   // Load app content into a sandbox. For webapps (external URLs), validates
   // the protocol before assigning to webview.src — without this, a malicious
   // manifest could specify javascript: or file: URLs.
@@ -3666,7 +3671,7 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         return;
       }
 
-      webview.src = classified.url;
+      navigateInitialWebview(webview, classified.url);
       return;
     }
 
@@ -3691,7 +3696,7 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         });
         if (!regRes.ok) throw new Error(`File registration failed: ${regRes.status}`);
         const { baseUrl } = await regRes.json();
-        webview.src = window.location.origin + baseUrl + '/' + app.entry;
+        navigateInitialWebview(webview, window.location.origin + baseUrl + '/' + app.entry);
       } catch (error) {
         log('error', `Failed to load app content for ${app.name}:`, error);
         if (typeof EventLog !== 'undefined') {
@@ -3808,7 +3813,7 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       });
       if (!regRes.ok) throw new Error(`Registration failed: ${regRes.status}`);
       const { baseUrl } = await regRes.json();
-      webview.src = window.location.origin + baseUrl + '/index.html';
+      navigateInitialWebview(webview, window.location.origin + baseUrl + '/index.html');
     } catch (error) {
       log('error', `Failed to create default shell for ${app.name}:`, error);
     }
@@ -3848,7 +3853,7 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       });
       if (!regRes.ok) throw new Error(`Registration failed: ${regRes.status}`);
       const { baseUrl } = await regRes.json();
-      webview.src = window.location.origin + baseUrl + '/error.html';
+      navigateInitialWebview(webview, window.location.origin + baseUrl + '/error.html');
     } catch (e) {
       log('error', `Could not show error page for ${app.name}:`, e);
     }
@@ -4033,14 +4038,23 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
     const logPopup = message => log('info', `popup: app=${appId} ${message}`);
 
     const openPopupOverlays = new Set();
+    const popupCloseActions = new Map();
     const closeOverlay = backdrop => {
       openPopupOverlays.delete(backdrop);
+      const closeAction = popupCloseActions.get(backdrop);
+      popupCloseActions.delete(backdrop);
+      try { closeAction?.(); } catch (error) { log('warn', 'popup cleanup failed', error); }
       try { backdrop.remove(); } catch (e) { log('debug', 'popup overlay removal failed', e); }
     };
 
     const onNewWindow = event => {
       const popupWindow = event?.window;
-      const discard = () => { try { popupWindow?.discard?.(); } catch (e) { log('debug', 'popup discard failed', e); } };
+      let popupDiscarded = false;
+      const discard = () => {
+        if (popupDiscarded) return;
+        popupDiscarded = true;
+        try { popupWindow?.discard?.(); } catch (e) { log('debug', 'popup discard failed', e); }
+      };
 
       if (isVpnBoundaryRequired(app)) {
         logPopup(`blocked: VPN provider apps cannot open unmanaged network windows url=${shortUrl(event?.targetUrl)}`);
@@ -4109,6 +4123,7 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         : `displayed SANDBOXED: attribute lacks allow-popups-to-escape-sandbox (app did not opt in) — this popup runs at an opaque origin, so provider relays arrive with event.origin 'null' and a receiving-side origin check will drop them url=${shortUrl(url)}`);
 
       let backdrop = null;
+      let popupAttached = false;
       try {
         const hostWidth = (typeof window !== 'undefined' && Number(window.innerWidth)) || 1024;
         const hostHeight = (typeof window !== 'undefined' && Number(window.innerHeight)) || 768;
@@ -4192,11 +4207,27 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         });
 
         openPopupOverlays.add(backdrop);
+        popupCloseActions.set(backdrop, () => {
+          if (!popupAttached) discard();
+        });
         contentEl.appendChild(backdrop);
         // attach() is what actually binds the spawned window into our
         // popupWebview — it can throw if the popup was already consumed, in
         // which case we tear the overlay back down and discard.
-        popupWindow.attach(popupWebview);
+        const attachPopup = () => {
+          try {
+            popupWindow.attach(popupWebview);
+            popupAttached = true;
+          } catch (error) {
+            discard();
+            throw error;
+          }
+        };
+        if (typeof window.NovaSystemWebview?.deferInitialNavigation === 'function') {
+          window.NovaSystemWebview.deferInitialNavigation(popupWebview, attachPopup);
+        } else {
+          attachPopup();
+        }
       } catch (e) {
         log('warn', `Could not display popup for ${app?.name || app?.id || 'unknown app'}`, e);
         if (backdrop) closeOverlay(backdrop);

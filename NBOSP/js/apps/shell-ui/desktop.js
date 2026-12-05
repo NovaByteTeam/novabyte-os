@@ -349,6 +349,57 @@ const THEMES = {
   }
 };
 
+let nativeColorSchemeManager = null;
+
+function syncNativeColorScheme(colorScheme) {
+  if (typeof process === 'undefined' || process.platform !== 'linux') return;
+
+  try {
+    const fs = require('fs');
+    const path = require('path');
+    const os = require('os');
+    const { spawn } = require('child_process');
+    const configDir = path.join(os.homedir(), '.config', 'novabyte');
+    const configPath = path.join(configDir, 'xsettingsd.conf');
+    const temporaryPath = `${configPath}.${process.pid}.tmp`;
+    const gtkTheme = colorScheme === 'light' ? 'Adwaita' : 'Adwaita:dark';
+
+    fs.mkdirSync(configDir, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(temporaryPath, `Net/ThemeName "${gtkTheme}"\n`, { mode: 0o600 });
+    fs.renameSync(temporaryPath, configPath);
+
+    if (nativeColorSchemeManager &&
+        nativeColorSchemeManager.exitCode === null &&
+        nativeColorSchemeManager.signalCode === null) {
+      if (!nativeColorSchemeManager.kill('SIGHUP')) {
+        console.error('[NBOSP Theme] Could not reload the native GTK color scheme');
+      }
+      return;
+    }
+
+    const manager = spawn('/usr/bin/xsettingsd', ['--config', configPath], {
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    nativeColorSchemeManager = manager;
+    manager.stderr?.setEncoding?.('utf8');
+    manager.stderr?.on?.('data', output => {
+      console.error(`[NBOSP Theme] xsettingsd: ${String(output).trim()}`);
+    });
+    manager.on('error', error => {
+      if (nativeColorSchemeManager === manager) nativeColorSchemeManager = null;
+      console.error('[NBOSP Theme] Could not start xsettingsd:', error);
+    });
+    manager.on('exit', (code, signal) => {
+      if (nativeColorSchemeManager === manager) nativeColorSchemeManager = null;
+      if (code !== 0 && signal !== 'SIGHUP') {
+        console.error(`[NBOSP Theme] xsettingsd exited unexpectedly (${signal || code})`);
+      }
+    });
+  } catch (error) {
+    console.error('[NBOSP Theme] Could not sync the native GTK color scheme:', error);
+  }
+}
+
 function applyTheme(theme) {
   const t = THEMES[theme] || THEMES['nova-dark'];
   const root = document.documentElement;
@@ -359,6 +410,7 @@ function applyTheme(theme) {
   root.style.colorScheme = colorScheme;
   const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
   if (colorSchemeMeta) colorSchemeMeta.content = colorScheme;
+  syncNativeColorScheme(colorScheme);
   window.dispatchEvent(new CustomEvent('theme:changed', { detail: { theme } }));
 }
 

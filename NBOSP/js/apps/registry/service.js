@@ -113,8 +113,12 @@ const APP_REGISTRY = [];
             // Service not loaded: keep the old behaviour.
             const iframe = document.createElement('webview');
             iframe.style.cssText = GUEST_STYLE;
-            iframe.src = waData.url;
             wrapper.appendChild(iframe);
+            if (typeof service?.navigateInitial === 'function') {
+              service.navigateInitial(iframe, waData.url);
+            } else {
+              iframe.src = waData.url;
+            }
           }
         };
       }

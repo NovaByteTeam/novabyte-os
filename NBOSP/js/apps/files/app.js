@@ -2106,18 +2106,16 @@
       const mountedPaths = new Set();
       const uniqueMounts = mountedVolumes.filter(volume => {
         const target = this.path.resolve(volume.path);
-        if (!this.isUserPath(target) && !this.isSharedPath(target)) return false;
+        if (this.isOtherAccountPath(target)) return false;
         if (quickPaths.has(target) || pinnedPaths.some(pin => this.path.resolve(pin) === target) || mountedPaths.has(target)) return false;
         mountedPaths.add(target);
         return true;
       });
-      if (uniqueMounts.length) {
-        this.sidebar.appendChild(createEl('div', {
-          className: 'system-file-dialog-side-header',
-          textContent: _t('apps.sysdialog.mounts'),
-        }));
-        for (const volume of uniqueMounts) push(volume.label, volume.path, 'hard-drive');
-      }
+      this.sidebar.appendChild(createEl('div', {
+        className: 'system-file-dialog-side-header',
+        textContent: _t('apps.sysdialog.mounts'),
+      }));
+      for (const volume of uniqueMounts) push(volume.label, volume.path, 'hard-drive');
       this.updateSidebarActive();
     }
 

@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -22,6 +23,7 @@
 #define RUNTIME_DIR "/run/novabyte-vpn"
 #define RUNTIME_CONFIG RUNTIME_DIR "/wg0.conf"
 #define RUNTIME_STATUS RUNTIME_DIR "/status"
+#define RUNTIME_LOCK RUNTIME_DIR "/state.lock"
 #define MAX_CONFIG 16384
 #define MAX_CANONICAL 8192
 /* BusyBox ip rejects routing table IDs above 1023, so 51820 cannot be used. */
@@ -69,6 +71,34 @@ static int ensure_directories(void)
 		return -1;
 	if (ensure_directory(RUNTIME_DIR, 0755) == -1)
 		return -1;
+	return 0;
+}
+
+static int lock_vpn_state(void)
+{
+	struct stat st;
+	int fd, result;
+
+	fd = open(RUNTIME_LOCK, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600);
+	if (fd == -1) {
+		report("Cannot open VPN state lock: %s", strerror(errno));
+		return -1;
+	}
+	if (fstat(fd, &st) == -1 || !S_ISREG(st.st_mode) || st.st_uid != 0 ||
+	    (st.st_mode & 0077) != 0) {
+		report("Unsafe VPN state lock");
+		close(fd);
+		return -1;
+	}
+	do {
+		result = flock(fd, LOCK_EX);
+	} while (result == -1 && errno == EINTR);
+	if (result == -1) {
+		report("Cannot lock VPN state: %s", strerror(errno));
+		close(fd);
+		return -1;
+	}
+	/* Keep the descriptor open until process exit so the lock stays held. */
 	return 0;
 }
 
@@ -546,18 +576,19 @@ static int flush_vpn_routes(void)
 {
 	char *argv[] = { "ip", "-4", "route", "flush", "table",
 			 VPN_ROUTE_TABLE, NULL };
-	int attempt;
+	int attempt, remaining = -1;
 
 	for (attempt = 0; attempt < 3; attempt++) {
-		int remaining;
-
 		run_ip(argv);
 		remaining = vpn_route_table_has_entries();
 		if (remaining == 0)
 			return 0;
-		if (remaining < 0)
-			return -1;
 		usleep(100000);
+	}
+	if (remaining < 0) {
+		report("Could not verify that VPN routing table %s is empty",
+		       VPN_ROUTE_TABLE);
+		return -1;
 	}
 	report("VPN routing table %s still contains routes after cleanup",
 	       VPN_ROUTE_TABLE);
@@ -758,12 +789,14 @@ static int bring_down(void)
 		report("Cannot inspect WireGuard interface: %s", strerror(errno));
 		cleanup_failed = true;
 	}
+	if (flush_vpn_routes() == -1)
+		cleanup_failed = true;
 	if (cleanup_failed) {
 		report("VPN cleanup incomplete; preserving active-state metadata");
 		return -1;
 	}
 	if (remove_runtime_state() == -1)
-		cleanup_failed = true;
+		return -1;
 	if (unlink(ACTIVE_PATH) == -1 && errno != ENOENT) {
 		report("Cannot remove VPN active state: %s", strerror(errno));
 		cleanup_failed = true;
@@ -883,7 +916,6 @@ failed:
 		(void)bring_down();
 	} else {
 		bool cleanup_failed = false;
-		bool rule_cleanup_failed = false;
 		struct stat interface_stat;
 
 		if (rule_added) {
@@ -891,7 +923,6 @@ failed:
 			if (rule_exists == -1 ||
 			    (rule_exists == 1 && run_ip(delete_rule_argv) == -1)) {
 				cleanup_failed = true;
-				rule_cleanup_failed = true;
 			}
 		}
 		if (flush_vpn_routes() == -1)
@@ -906,7 +937,9 @@ failed:
 			       strerror(errno));
 			cleanup_failed = true;
 		}
-		if (rule_cleanup_failed) {
+		if (flush_vpn_routes() == -1)
+			cleanup_failed = true;
+		if (cleanup_failed) {
 			if (snprintf(active_text, sizeof(active_text), "%s\n%s\n",
 				     app_id, source) < (int)sizeof(active_text) &&
 			    write_atomic(ACTIVE_PATH, active_text, 0600) == -1)
@@ -993,6 +1026,14 @@ int main(int argc, char **argv)
 {
 	char path[PATH_MAX];
 	int result = 2;
+	bool state_mutation =
+		(argc == 2 && (strcmp(argv[1], "down") == 0 ||
+			       strcmp(argv[1], "shutdown") == 0 ||
+			       strcmp(argv[1], "restore") == 0)) ||
+		(argc == 3 && valid_app_id(argv[2]) &&
+		 (strcmp(argv[1], "register") == 0 ||
+		  strcmp(argv[1], "up") == 0 ||
+		  strcmp(argv[1], "remove") == 0));
 
 	if (geteuid() != 0) {
 		report("nbosp-vpn must be installed as a root-owned setuid binary");
@@ -1001,6 +1042,8 @@ int main(int argc, char **argv)
 	if (ensure_directories() == -1)
 		return 1;
 	umask(077);
+	if (state_mutation && lock_vpn_state() == -1)
+		return 1;
 
 	if (argc == 2 && strcmp(argv[1], "status") == 0)
 		return print_status();

@@ -132,6 +132,10 @@ for option in \
   BR2_PACKAGE_NBOSP_KIOSK \
   BR2_PACKAGE_NBOSP_POWER \
   BR2_PACKAGE_NBOSP_VPN \
+  BR2_PACKAGE_NBOSP_GEOCLUE \
+  BR2_PACKAGE_JSON_GLIB \
+  BR2_PACKAGE_LIBSOUP3 \
+  BR2_PACKAGE_LIBSOUP3_SSL \
   BR2_PACKAGE_BUBBLEWRAP \
   BR2_PACKAGE_BASH \
   BR2_PACKAGE_NBOSP_INSTALL \
@@ -256,6 +260,24 @@ if [[ ! -f "$OPENVMTOOLS_SIGNATURE_FILE" ]] \
   printf '%s\n' "$OPENVMTOOLS_SIGNATURE" > "$OPENVMTOOLS_SIGNATURE_FILE"
 fi
 
+GEOCLUE_SIGNATURE_FILE="$OUTPUT_DIR/.nbosp-geoclue-signature"
+GEOCLUE_SIGNATURE="$(
+  {
+    cat "$OS_DIR/package/nbosp-geoclue/Config.in" \
+      "$OS_DIR/package/nbosp-geoclue/nbosp-geoclue.mk" \
+      "$OS_DIR/package/nbosp-geoclue/nbosp-geoclue.hash" \
+      "$OS_DIR/package/nbosp-geoclue/novabyte-geoclue.conf" \
+      "$OS_DIR/package/nbosp-geoclue/nbosp-geolocation.c"
+    grep -E '^BR2_PACKAGE_(NBOSP_GEOCLUE|JSON_GLIB|LIBSOUP3)(_|=)' "$OUTPUT_DIR/.config"
+  } | sha256sum | cut -d ' ' -f 1
+)"
+if [[ ! -f "$GEOCLUE_SIGNATURE_FILE" ]] \
+  || [[ "$(cat "$GEOCLUE_SIGNATURE_FILE")" != "$GEOCLUE_SIGNATURE" ]]; then
+  echo "GeoClue configuration changed; rebuilding native geolocation."
+  make -C "$BUILDROOT_DIR" O="$OUTPUT_DIR" BR2_EXTERNAL="$OS_DIR" nbosp-geoclue-dirclean
+  printf '%s\n' "$GEOCLUE_SIGNATURE" > "$GEOCLUE_SIGNATURE_FILE"
+fi
+
 make -C "$BUILDROOT_DIR" O="$OUTPUT_DIR" BR2_EXTERNAL="$OS_DIR" \
   alsa-utils-dirclean nbosp-kiosk-dirclean nbosp-install-dirclean nbosp-power-dirclean \
   nbosp-vpn-dirclean \
@@ -311,6 +333,22 @@ if ! tar -tf "$OUTPUT_DIR/images/rootfs.tar" ./bin/sh >/dev/null 2>&1; then
   echo "BusyBox /bin/sh is missing from the generated rootfs." >&2
   exit 1
 fi
+if [[ ! -x "$OUTPUT_DIR/target/usr/bin/nbosp-geolocation" ]]; then
+  echo "Native GeoClue/BeaconDB location support is missing from the generated rootfs." >&2
+  exit 1
+fi
+for geolocation_file in \
+  ./usr/bin/nbosp-geolocation \
+  ./etc/geoclue/conf.d/20-novabyte.conf \
+  ./usr/share/dbus-1/system-services/org.freedesktop.GeoClue2.service \
+  ./usr/share/dbus-1/system.d/org.freedesktop.GeoClue2.conf
+do
+  if ! tar -tf "$OUTPUT_DIR/images/rootfs.tar" "$geolocation_file" 2>/dev/null \
+    | grep -Fxq "$geolocation_file"; then
+    echo "Native GeoClue/BeaconDB file is missing from the generated rootfs: $geolocation_file" >&2
+    exit 1
+  fi
+done
 SUDO_BIN="$OUTPUT_DIR/target/usr/bin/sudo"
 SUDOERS_FILE="$OUTPUT_DIR/target/etc/sudoers.d/nbosp"
 MAIN_SUDOERS="$OUTPUT_DIR/target/etc/sudoers"

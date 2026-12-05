@@ -158,6 +158,14 @@ describe('Files app (js/apps/files)', () => {
 
     const pathInput = content.querySelector('[aria-label="Linux filesystem path"]');
     expect(pathInput.value).toBe(userHome);
+    const sidebarItems = [...content.querySelectorAll('.system-file-dialog-side-item')];
+    const mountedDrive = sidebarItems.find(item => item.getAttribute('aria-label') === 'Data Drive');
+    expect(content.textContent).toContain('Mounted');
+    expect(mountedDrive).toBeDefined();
+    mountedDrive.click();
+    await settle();
+    expect(state._linuxPath).toBe('/mnt/data');
+
     await content._linuxFilesApp.navigate('/home/nbosp/Documents');
     await settle();
     expect(state._linuxPath).toBe('/home/nbosp/Documents');

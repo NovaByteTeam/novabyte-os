@@ -4209,9 +4209,96 @@ const { activeSandboxes } = g.SandboxStateKit;
 
   // Device: geolocation
 
+  function nativeGeolocationError(code, message) {
+    return Object.assign(new Error(message), { code });
+  }
+
+  function getNativeGeolocation(options = {}, execFile = require('child_process').execFile) {
+    if (!options || typeof options !== 'object' || Array.isArray(options)) {
+      throw nativeGeolocationError('INVALID_ARGS', 'Geolocation options must be an object');
+    }
+    if (options.timeout !== undefined &&
+        (typeof options.timeout !== 'number' || !Number.isFinite(options.timeout) || options.timeout < 0)) {
+      throw nativeGeolocationError('INVALID_ARGS', 'Geolocation timeout must be a non-negative number');
+    }
+    if (options.enableHighAccuracy !== undefined && typeof options.enableHighAccuracy !== 'boolean') {
+      throw nativeGeolocationError('INVALID_ARGS', 'enableHighAccuracy must be a boolean');
+    }
+    if (options.timeout === 0) {
+      throw nativeGeolocationError('TIMEOUT', 'Geolocation request timed out');
+    }
+
+    const timeout = Math.min(Math.ceil(options.timeout ?? 30000), 30000);
+    const args = options.enableHighAccuracy === true ? ['--high-accuracy'] : [];
+
+    return new Promise((resolve, reject) => {
+      execFile(
+        '/usr/bin/nbosp-geolocation',
+        args,
+        { encoding: 'utf8', maxBuffer: 4096, timeout },
+        (error, stdout, stderr) => {
+          if (error) {
+            const code = error.code === 'ENOENT'
+              ? 'UNAVAILABLE'
+              : error.killed || error.code === 'ETIMEDOUT'
+                ? 'TIMEOUT'
+                : 'GEOLOCATION_ERROR';
+            const message = String(stderr || error.message || 'Native location request failed').trim().slice(0, 500);
+            reject(nativeGeolocationError(code, message));
+            return;
+          }
+
+          let position;
+          try {
+            position = JSON.parse(stdout);
+          } catch {
+            reject(nativeGeolocationError('GEOLOCATION_ERROR', 'Native location helper returned invalid JSON'));
+            return;
+          }
+          const { latitude, longitude, accuracy, timestamp } = position ?? {};
+          if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+              !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
+              !Number.isFinite(accuracy) || accuracy < 0 ||
+              !Number.isFinite(timestamp) || timestamp <= 0) {
+            reject(nativeGeolocationError('GEOLOCATION_ERROR', 'Native location helper returned invalid coordinates'));
+            return;
+          }
+
+          const nullableNumber = value => Number.isFinite(value) ? value : null;
+          resolve({
+            coords: {
+              latitude,
+              longitude,
+              altitude: nullableNumber(position.altitude),
+              accuracy,
+              altitudeAccuracy: nullableNumber(position.altitudeAccuracy),
+              heading: nullableNumber(position.heading),
+              speed: nullableNumber(position.speed),
+            },
+            timestamp,
+          });
+        }
+      );
+    });
+  }
+
   async function handleDeviceGeolocation({ payload, requestId, app, webview }) {
     if (!grantedFor(app, 'device:geolocation')) {
       return respondError(webview, 'nova:device:geolocation', requestId, 'PERMISSION_DENIED', 'device:geolocation permission required');
+    }
+    if (typeof process !== 'undefined' && process.platform === 'linux') {
+      try {
+        const position = await getNativeGeolocation(payload?.options ?? {});
+        return respond(webview, 'nova:device:geolocation', requestId, { success: true, ...position });
+      } catch (error) {
+        return respondError(
+          webview,
+          'nova:device:geolocation',
+          requestId,
+          error?.code || 'GEOLOCATION_ERROR',
+          error?.message || 'Native location request failed'
+        );
+      }
     }
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       return respondError(webview, 'nova:device:geolocation', requestId, 'UNAVAILABLE', 'Geolocation not available');
@@ -6330,7 +6417,7 @@ function _resetIpcState() {
 }
 
 const SandboxIpcKit = {
-  ALARMS_MAX_NAME_LEN, ALARMS_MAX_PER_APP, ALARMS_MAX_WHEN_AHEAD_MS, ALARMS_MIN_PERIOD_MINUTES, ALARMS_QUEUE_MAX, ALARMS_STORAGE_KEY, ALLOWED_EVENT_NAMES, ALLOWED_NOTIF_ACTIONS, ALLOWED_NOTIF_ICONS, ALLOWED_NOTIF_TYPES, API_HANDLERS, API_PREFIX, APP_IPC_ACTION_PATTERN, APP_IPC_ENDPOINT_PATTERN, APP_IPC_LEGACY_MAX_PAYLOAD_BYTES, APP_IPC_TIMEOUT_MS, BADGE_COUNT_MAX, BADGE_RATE_MAX, BADGE_TEXT_MAX, CALENDAR_COLORS, CALENDAR_STORE_KEY, CLIPBOARD_HISTORY_MAX, CONTACTS_STORE_KEY, DEFAULT_APPS_RATE_LIMIT_MAX, DEFAULT_APPS_RATE_LIMIT_WINDOW_MS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, DOWNLOAD_DIALOG_TIMEOUT_MS, EVENT_DOMAIN_PERMISSIONS, GUEST_FORBIDDEN_IPC_APIS, HOME_ALWAYS_LAUNCHABLE_APP_IDS, IPC_ERROR_LOG_SKIP, IPC_MARKER, ISOLATED_PROCESS_API_TYPES, LAUNCH_RATE_LIMIT_MAX, LEGACY_VFS_CHANNEL_ALIASES, MIN_WINDOW_DIMENSION, NOTIF_ACTIONS_MAX, NOTIF_ACTION_ID_MAX_LEN, NOTIF_ACTION_LABEL_MAX_LEN, NOTIF_BODY_MAX_LEN, NOTIF_CHANNEL_ID_MAX, NOTIF_CHANNEL_LIMIT, NOTIF_PROGRESS_MAX, NOTIF_RATE_LIMIT_MAX, NOTIF_RATE_LIMIT_WINDOW_MS, NOTIF_SLUG_RE, NOTIF_TAG_MAX_LEN, NOTIF_TITLE_MAX_LEN, NOTIF_UPDATE_RATE_LIMIT_MAX, NOTIF_UPDATE_RATE_LIMIT_WINDOW_MS, PUBLIC_APPEARANCE_FIELDS, PUBLIC_APPEARANCE_SETTING_KEYS, PUBLIC_THEMES, PUSH_BACKOFF_STEPS_MS, PUSH_BODY_MAX, PUSH_DATA_MAX_BYTES, PUSH_DEVICE_ID_KEY, PUSH_ID_MAX, PUSH_QUEUE_MAX, PUSH_STORAGE_KEY, PUSH_TITLE_MAX, PUSH_TOKEN_PREFIX_LENGTH, PUSH_UNIT_DEADLINE_MS, SENSITIVE_EVENT_NAMES, SETTINGS_READABLE_KEYS, SETTINGS_WRITABLE_KEYS, SHARE_FILE_MAX_BYTES, SHARE_TARGET_QUEUE_KEY, SHARE_TARGET_QUEUE_MAX, SHARE_TARGET_SHEET_MAX, WS_PUSH_EVENT_NAMES, acknowledgePushDelivery, activeSandboxId, alarmStorageKey, alarmTimerKey, alarmsTimers, appBadgeState, appDataSegment, appIpcRateLimit, appIpcRateLimits, appIsPushDisabled, appearanceSetRateLimits, badgeRateLimited, badgeRateLimits, bootstrapAlarms, cancelAppIpcForSandbox, checkDefaultAppsRateLimit, checkNotificationRateLimit, checkNotificationUpdateRateLimit, clearAppAlarms, clearDefaultAppsRateLimit, clearNotificationRateLimit, clearNotificationUpdateRateLimit, clockService, clockSnapshot, crossAppLaunchRateLimits, cryptoRandomId, declaredIpcValues, decodeBase64Utf8, defaultAppsRateLimitLog, deleteHostIndexedDBs, deliverPushMessage, deliverShareTarget, dispatchIsolatedProcessRequest, encodeBase64Bytes, encodeBase64Utf8, enqueuePushMessage, ensureClockAlarmStylesheet, ensurePushConnection, escapeHtml, eventSubscriptions, fireAlarm, firstDayOfWeekForRegion, flushPushQueue, flushShareInboundQueue, generatePushToken, generateRequestId, generateSandboxId, getAdminStateService, getAppIpcManifest, getBadge, getHomeAppListEntry, getPublicAppearance, handleAPICall, handleAdminApps, handleAdminAudit, handleAdminSystem, handleAdminUsers, handleAlarmsClear, handleAlarmsCreate, handleAlarmsGetAll, handleAppInfo, handleAppInstall, handleAppIpcBroadcast, handleAppIpcBroadcastSubscribe, handleAppIpcBroadcastUnsubscribe, handleAppIpcInvoke, handleAppIpcRegister, handleAppIpcReply, handleAppIpcUnregister, handleAppLaunch, handleAppList, handleAppUninstall, handleAppearanceGet, handleAppearanceSet, handleAppearanceSubscribe, handleAppearanceUnsubscribe, handleAuditEval, handleBackgroundStayAlive, handleBackgroundWakeDone, handleBadgeClear, handleBadgeSet, handleCalendarDelete, handleCalendarRead, handleCalendarWrite, handleClipboardRead, handleClipboardWrite, handleClockAlarmDialog, handleClockAlarmsGet, handleClockAlarmsSet, handleClockStateGet, handleClockStatePersist, handleClockStopwatchLap, handleClockStopwatchPause, handleClockStopwatchReset, handleClockStopwatchStart, handleClockTimerPause, handleClockTimerReset, handleClockTimerRestart, handleClockTimerSetPreset, handleClockTimerStart, handleContactsDelete, handleContactsRead, handleContactsWrite, handleContextMenuHide, handleContextMenuShow, handleDeviceCamera, handleDeviceGeolocation, handleDeviceMicrophone, handleDownload, handleEmailOpenLink, handleEventsSubscribe, handleEventsUnsubscribe, handleHomeAppsLaunch, handleHomeAppsList, handleHomeOpenDefaultAppsSettings, handleLocaleGet, handleMailDelete, handleMailRead, handleMailSend, handleMailSession, handleMailWrite, handleNotificationsCancel, handleNotificationsCancelAll, handleNotificationsClear, handleNotificationsConsumeActions, handleNotificationsCreateChannel, handleNotificationsPost, handleNotificationsShow, handleOpenDefaultAppsSettings, handleOpenUrl, handleOpenWith, handleOverlayHide, handleOverlayShow, handlePermissionRateLimited, handlePushRegister, handlePushUnregister, handleReady, handleRegDelete, handleRegExport, handleRegGet, handleRegImport, handleRegList, handleRegSet, handleRequestPermission, handleSecretsDelete, handleSecretsGet, handleSecretsKeys, handleSecretsSet, handleSettingsGet, handleSettingsSet, handleSettingsSetWithType, handleShare, handleSystemAdminModeGet, handleSystemAdminModeSet, handleSystemBootRecovery, handleSystemDataBackup, handleSystemDataClear, handleSystemDataRestore, handleSystemDefaultAppsChoose, handleSystemDefaultAppsGet, handleSystemDefaultAppsSet, handleSystemDeveloperModeConfirm, handleSystemDialog, handleSystemInfo, handleSystemPermissionsList, handleSystemPermissionsReset, handleSystemPermissionsSet, handleSystemPreferencesGet, handleSystemPreferencesSet, handleSystemStorageEstimate, handleWallpaperSet, handleWindowClose, handleWindowGetState, handleWindowMaximize, handleWindowMinimize, handleWindowResize, handleWindowSetTitle, isActiveHomeCaller, isAdminEnabledClient, isAdminSession, isProtectedSecurityRegistryPath, isValidContact, launchPushUnit, loadAlarmState, loadCalendarEvents, loadContacts, loadPushState, loadShareQueue, log, mailNotConnectedError, normalizeAppIpcPayload, normalizePushMessage, normalizedShareTargetMimes, notifRateLimitLog, notifUpdateRateLimitLog, openDialogs, parsePositiveInt, pauseAppAlarms, pendingAppIpcCalls, publishBadge, pushAlarmToSandbox, pushDeviceId, pushPermissionHolders, pushStreamLoop, pushTransportAvailable, pushUnitLaunches, pushUnitRuns, queueShareInbound, regAclDenied, regDefaultScopes, regEngine, regEngineError, regParseOrError, regReadDeniedReason, regScopeAllows, regWriteDeniedReason, resolveAlarmStorageKey, resolveLegacyIpcType, resolveSandboxAppIcon, respond, respondError, resumeAppAlarms, safeShareFileName, sanitizeAppIdSegment, sanitizeCalendarEvent, sanitizeDownloadFilename, sanitizeNotifActions, sanitizeNotifProgress, sanitizeNotificationPayload, sanitizeNotificationPayloadV2, saveAlarmState, saveCalendarEvents, saveContacts, savePushState, saveShareQueue, scheduleAlarmTimer, schedulePushReconnect, seedManifestNotificationChannels, serialMirror, setupAPIBridge, shareDialogs, shareFileByteLength, shareRateLimits, shareTargetMatches, sharedTextDecoder, sharedTextEncoder, showPushNotification, stopAlarmTimer, storeShareTargetFile, syncPushSubscriptions, sysState, systemAppRateLimitHeaders, systemDefaultAppsState, validAlarmName, validateWallpaperSetting, wallpaperPresetIds,
+  ALARMS_MAX_NAME_LEN, ALARMS_MAX_PER_APP, ALARMS_MAX_WHEN_AHEAD_MS, ALARMS_MIN_PERIOD_MINUTES, ALARMS_QUEUE_MAX, ALARMS_STORAGE_KEY, ALLOWED_EVENT_NAMES, ALLOWED_NOTIF_ACTIONS, ALLOWED_NOTIF_ICONS, ALLOWED_NOTIF_TYPES, API_HANDLERS, API_PREFIX, APP_IPC_ACTION_PATTERN, APP_IPC_ENDPOINT_PATTERN, APP_IPC_LEGACY_MAX_PAYLOAD_BYTES, APP_IPC_TIMEOUT_MS, BADGE_COUNT_MAX, BADGE_RATE_MAX, BADGE_TEXT_MAX, CALENDAR_COLORS, CALENDAR_STORE_KEY, CLIPBOARD_HISTORY_MAX, CONTACTS_STORE_KEY, DEFAULT_APPS_RATE_LIMIT_MAX, DEFAULT_APPS_RATE_LIMIT_WINDOW_MS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, DOWNLOAD_DIALOG_TIMEOUT_MS, EVENT_DOMAIN_PERMISSIONS, GUEST_FORBIDDEN_IPC_APIS, HOME_ALWAYS_LAUNCHABLE_APP_IDS, IPC_ERROR_LOG_SKIP, IPC_MARKER, ISOLATED_PROCESS_API_TYPES, LAUNCH_RATE_LIMIT_MAX, LEGACY_VFS_CHANNEL_ALIASES, MIN_WINDOW_DIMENSION, NOTIF_ACTIONS_MAX, NOTIF_ACTION_ID_MAX_LEN, NOTIF_ACTION_LABEL_MAX_LEN, NOTIF_BODY_MAX_LEN, NOTIF_CHANNEL_ID_MAX, NOTIF_CHANNEL_LIMIT, NOTIF_PROGRESS_MAX, NOTIF_RATE_LIMIT_MAX, NOTIF_RATE_LIMIT_WINDOW_MS, NOTIF_SLUG_RE, NOTIF_TAG_MAX_LEN, NOTIF_TITLE_MAX_LEN, NOTIF_UPDATE_RATE_LIMIT_MAX, NOTIF_UPDATE_RATE_LIMIT_WINDOW_MS, PUBLIC_APPEARANCE_FIELDS, PUBLIC_APPEARANCE_SETTING_KEYS, PUBLIC_THEMES, PUSH_BACKOFF_STEPS_MS, PUSH_BODY_MAX, PUSH_DATA_MAX_BYTES, PUSH_DEVICE_ID_KEY, PUSH_ID_MAX, PUSH_QUEUE_MAX, PUSH_STORAGE_KEY, PUSH_TITLE_MAX, PUSH_TOKEN_PREFIX_LENGTH, PUSH_UNIT_DEADLINE_MS, SENSITIVE_EVENT_NAMES, SETTINGS_READABLE_KEYS, SETTINGS_WRITABLE_KEYS, SHARE_FILE_MAX_BYTES, SHARE_TARGET_QUEUE_KEY, SHARE_TARGET_QUEUE_MAX, SHARE_TARGET_SHEET_MAX, WS_PUSH_EVENT_NAMES, acknowledgePushDelivery, activeSandboxId, alarmStorageKey, alarmTimerKey, alarmsTimers, appBadgeState, appDataSegment, appIpcRateLimit, appIpcRateLimits, appIsPushDisabled, appearanceSetRateLimits, badgeRateLimited, badgeRateLimits, bootstrapAlarms, cancelAppIpcForSandbox, checkDefaultAppsRateLimit, checkNotificationRateLimit, checkNotificationUpdateRateLimit, clearAppAlarms, clearDefaultAppsRateLimit, clearNotificationRateLimit, clearNotificationUpdateRateLimit, clockService, clockSnapshot, crossAppLaunchRateLimits, cryptoRandomId, declaredIpcValues, decodeBase64Utf8, defaultAppsRateLimitLog, deleteHostIndexedDBs, deliverPushMessage, deliverShareTarget, dispatchIsolatedProcessRequest, encodeBase64Bytes, encodeBase64Utf8, enqueuePushMessage, ensureClockAlarmStylesheet, ensurePushConnection, escapeHtml, eventSubscriptions, fireAlarm, firstDayOfWeekForRegion, flushPushQueue, flushShareInboundQueue, generatePushToken, generateRequestId, generateSandboxId, getAdminStateService, getAppIpcManifest, getBadge, getHomeAppListEntry, getPublicAppearance, handleAPICall, handleAdminApps, handleAdminAudit, handleAdminSystem, handleAdminUsers, handleAlarmsClear, handleAlarmsCreate, handleAlarmsGetAll, handleAppInfo, handleAppInstall, handleAppIpcBroadcast, handleAppIpcBroadcastSubscribe, handleAppIpcBroadcastUnsubscribe, handleAppIpcInvoke, handleAppIpcRegister, handleAppIpcReply, handleAppIpcUnregister, handleAppLaunch, handleAppList, handleAppUninstall, handleAppearanceGet, handleAppearanceSet, handleAppearanceSubscribe, handleAppearanceUnsubscribe, handleAuditEval, handleBackgroundStayAlive, handleBackgroundWakeDone, handleBadgeClear, handleBadgeSet, handleCalendarDelete, handleCalendarRead, handleCalendarWrite, handleClipboardRead, handleClipboardWrite, handleClockAlarmDialog, handleClockAlarmsGet, handleClockAlarmsSet, handleClockStateGet, handleClockStatePersist, handleClockStopwatchLap, handleClockStopwatchPause, handleClockStopwatchReset, handleClockStopwatchStart, handleClockTimerPause, handleClockTimerReset, handleClockTimerRestart, handleClockTimerSetPreset, handleClockTimerStart, handleContactsDelete, handleContactsRead, handleContactsWrite, handleContextMenuHide, handleContextMenuShow,   handleDeviceCamera, handleDeviceGeolocation, handleDeviceMicrophone, getNativeGeolocation, handleDownload, handleEmailOpenLink, handleEventsSubscribe, handleEventsUnsubscribe, handleHomeAppsLaunch, handleHomeAppsList, handleHomeOpenDefaultAppsSettings, handleLocaleGet, handleMailDelete, handleMailRead, handleMailSend, handleMailSession, handleMailWrite, handleNotificationsCancel, handleNotificationsCancelAll, handleNotificationsClear, handleNotificationsConsumeActions, handleNotificationsCreateChannel, handleNotificationsPost, handleNotificationsShow, handleOpenDefaultAppsSettings, handleOpenUrl, handleOpenWith, handleOverlayHide, handleOverlayShow, handlePermissionRateLimited, handlePushRegister, handlePushUnregister, handleReady, handleRegDelete, handleRegExport, handleRegGet, handleRegImport, handleRegList, handleRegSet, handleRequestPermission, handleSecretsDelete, handleSecretsGet, handleSecretsKeys, handleSecretsSet, handleSettingsGet, handleSettingsSet, handleSettingsSetWithType, handleShare, handleSystemAdminModeGet, handleSystemAdminModeSet, handleSystemBootRecovery, handleSystemDataBackup, handleSystemDataClear, handleSystemDataRestore, handleSystemDefaultAppsChoose, handleSystemDefaultAppsGet, handleSystemDefaultAppsSet, handleSystemDeveloperModeConfirm, handleSystemDialog, handleSystemInfo, handleSystemPermissionsList, handleSystemPermissionsReset, handleSystemPermissionsSet, handleSystemPreferencesGet, handleSystemPreferencesSet, handleSystemStorageEstimate, handleWallpaperSet, handleWindowClose, handleWindowGetState, handleWindowMaximize, handleWindowMinimize, handleWindowResize, handleWindowSetTitle, isActiveHomeCaller, isAdminEnabledClient, isAdminSession, isProtectedSecurityRegistryPath, isValidContact, launchPushUnit, loadAlarmState, loadCalendarEvents, loadContacts, loadPushState, loadShareQueue, log, mailNotConnectedError, normalizeAppIpcPayload, normalizePushMessage, normalizedShareTargetMimes, notifRateLimitLog, notifUpdateRateLimitLog, openDialogs, parsePositiveInt, pauseAppAlarms, pendingAppIpcCalls, publishBadge, pushAlarmToSandbox, pushDeviceId, pushPermissionHolders, pushStreamLoop, pushTransportAvailable, pushUnitLaunches, pushUnitRuns, queueShareInbound, regAclDenied, regDefaultScopes, regEngine, regEngineError, regParseOrError, regReadDeniedReason, regScopeAllows, regWriteDeniedReason, resolveAlarmStorageKey, resolveLegacyIpcType, resolveSandboxAppIcon, respond, respondError, resumeAppAlarms, safeShareFileName, sanitizeAppIdSegment, sanitizeCalendarEvent, sanitizeDownloadFilename, sanitizeNotifActions, sanitizeNotifProgress, sanitizeNotificationPayload, sanitizeNotificationPayloadV2, saveAlarmState, saveCalendarEvents, saveContacts, savePushState, saveShareQueue, scheduleAlarmTimer, schedulePushReconnect, seedManifestNotificationChannels, serialMirror, setupAPIBridge, shareDialogs, shareFileByteLength, shareRateLimits, shareTargetMatches, sharedTextDecoder, sharedTextEncoder, showPushNotification, stopAlarmTimer, storeShareTargetFile, syncPushSubscriptions, sysState, systemAppRateLimitHeaders, systemDefaultAppsState, validAlarmName, validateWallpaperSetting, wallpaperPresetIds,
   _resetState: _resetIpcState,
 };
 g.SandboxIpcKit = SandboxIpcKit;

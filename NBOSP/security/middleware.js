@@ -235,6 +235,11 @@ function csrfProtection(req, res, next) {
     if (config.csrfExempt && config.csrfExempt.some(p => req.path === p || req.path.startsWith(p + '/'))) {
         return next();
     }
+    // Let /auth/suspend report its normal AUTH_REQUIRED response when the
+    // targeted session has expired; authenticated sessions still require CSRF.
+    if (req.path === '/api/auth/suspend' && !req.session?.uid) {
+        return next();
+    }
     // Ultraviolet bare server proxy — never has CSRF tokens
     if (req.path.startsWith('/bare/')) {
         return next();

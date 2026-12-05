@@ -1209,6 +1209,10 @@ describe('auth-routes — /lock, /suspend, /reverify lifecycle', () => {
 
   it('suspend: 401 anonymous; suspended sessions are refused until reverify resumes them', async () => {
     const anon = await anonSession(app);
+    const anonNoCsrf = await anon.agent.post('/api/auth/suspend').send({});
+    expect(anonNoCsrf.status).toBe(401);
+    expect(anonNoCsrf.body).toMatchObject({ success: false, code: 'AUTH_REQUIRED' });
+
     const anonSuspend = await anon.agent.post('/api/auth/suspend')
       .set('X-CSRF-Token', anon.csrf).send({});
     expect(anonSuspend.status).toBe(401);
@@ -1217,6 +1221,10 @@ describe('auth-routes — /lock, /suspend, /reverify lifecycle', () => {
     const w = await world();
     const agent = request.agent(app);
     const login = await loginOk(agent, { username: 'sam', secret: '4321' });
+
+    const missingCsrf = await agent.post('/api/auth/suspend').send({});
+    expect(missingCsrf.status).toBe(403);
+    expect(missingCsrf.body.code).toBe('CSRF_MISSING');
 
     const suspend = await agent.post('/api/auth/suspend').set('X-CSRF-Token', login.csrf).send({});
     expect(suspend.status).toBe(200);

@@ -32,6 +32,7 @@ afterEach(() => {
 
 describe('NovaByte System Webview service', () => {
   it('creates isolated guests with app-scoped storage and owns their teardown', async () => {
+    vi.useFakeTimers();
     const listeners = new Map();
     const attributes = new Map();
     const child = {
@@ -70,6 +71,8 @@ describe('NovaByte System Webview service', () => {
       allowpopups: '',
     });
     expect(attributes.has('sandbox')).toBe(false);
+    expect(child.src).toBeUndefined();
+    vi.advanceTimersByTime(250);
     expect(child.src).toBe('https://example.test/');
     expect(callbacks.setupPermissionRequestGate).toHaveBeenCalledWith(child);
     expect(parent.appendChild).toHaveBeenCalledWith(child);
@@ -103,6 +106,46 @@ describe('NovaByte System Webview service', () => {
 
     expect(createElement).not.toHaveBeenCalled();
     expect(responses[0].error.code).toBe('PERMISSION_DENIED');
+  });
+
+  it('defers nested popup attachment through the shared guest-start queue', async () => {
+    vi.useFakeTimers();
+    const listeners = new Map();
+    const child = {
+      style: {},
+      setAttribute: vi.fn(),
+      addEventListener: vi.fn((name, listener) => listeners.set(name, listener)),
+      removeEventListener: vi.fn(),
+      remove: vi.fn(),
+    };
+    const sandbox = { state: { content: { isConnected: true, style: {}, appendChild: vi.fn() } } };
+    const popup = { attach: vi.fn() };
+    const callbacks = createCallbacks([]);
+    const service = loadService();
+    vi.stubGlobal('document', { createElement: vi.fn(() => child) });
+
+    await service.handleRequest({
+      payload: { action: 'create', id: 'nvw_popup' },
+      requestId: 'create-popup-view',
+      app: { id: 'com.example.app' },
+      webview: {},
+      sandbox,
+      callbacks,
+    });
+    const event = { preventDefault: vi.fn(), window: popup, targetUrl: 'https://example.test/' };
+    listeners.get('newwindow')(event);
+    await service.handleRequest({
+      payload: { action: 'attach-popup', id: 'nvw_popup', popupId: 'popup-test' },
+      requestId: 'attach-popup',
+      app: { id: 'com.example.app' },
+      webview: {},
+      sandbox,
+      callbacks,
+    });
+
+    expect(popup.attach).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(250);
+    expect(popup.attach).toHaveBeenCalledWith(child);
   });
 
   it('bounds guests to their app content and destroys pending popups on grant revocation', async () => {
@@ -179,6 +222,36 @@ describe('NovaByte System Webview trusted guests', () => {
   const browser = { id: 'com.nbosp.browser', system: true };
   const parentOf = () => ({ appendChild: vi.fn() });
 
+  it('serializes first navigations system-wide and cancels queued starts', () => {
+    vi.useFakeTimers();
+    const service = loadService();
+    const cancelled = { isConnected: true };
+    const first = { isConnected: true };
+    const second = { isConnected: true };
+
+    service.navigateInitial(cancelled, 'https://cancelled.test/');
+    expect(service.cancelInitialNavigation(cancelled)).toBe(true);
+    service.navigateInitial(first, 'https://first.test/');
+    service.deferInitialNavigation(second, () => { second.attached = true; });
+
+    vi.advanceTimersByTime(249);
+    expect(first.src).toBeUndefined();
+    expect(second.attached).toBeUndefined();
+    vi.advanceTimersByTime(1);
+    expect(first.src).toBe('https://first.test/');
+    expect(second.attached).toBeUndefined();
+    vi.advanceTimersByTime(249);
+    expect(second.attached).toBeUndefined();
+    vi.advanceTimersByTime(1);
+    expect(second.attached).toBe(true);
+    expect(cancelled.src).toBeUndefined();
+
+    const disconnected = { isConnected: false };
+    service.navigateInitial(disconnected, 'https://disconnected.test/');
+    vi.advanceTimersByTime(250);
+    expect(disconnected.src).toBeUndefined();
+  });
+
   it('refuses third-party and spoofed callers', () => {
     const service = loadService();
     vi.stubGlobal('document', { createElement: vi.fn(makeView) });
@@ -246,6 +319,7 @@ describe('NovaByte System Webview trusted guests', () => {
   });
 
   it('blocks script-scheme navigation and exposes guest controls', async () => {
+    vi.useFakeTimers();
     const view = makeView();
     const service = loadService();
     vi.stubGlobal('document', { createElement: vi.fn(() => view) });
@@ -254,6 +328,8 @@ describe('NovaByte System Webview trusted guests', () => {
     expect(() => guest.navigate('javascript:alert(1)')).toThrow(/Blocked navigation/);
     expect(() => guest.navigate('  JavaScript:alert(1)')).toThrow(/Blocked navigation/);
     guest.navigate('http://localhost:3000/');
+    expect(view.src).toBeUndefined();
+    vi.advanceTimersByTime(250);
     expect(view.src).toBe('http://localhost:3000/');
 
     guest.setZoom(1.5);

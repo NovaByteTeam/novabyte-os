@@ -12,6 +12,14 @@
   ]);
   const osSvgIcon = window.svgIcon;
 
+  function navigateInitialWebview(webview, url) {
+    if (typeof window.NovaSystemWebview?.navigateInitial === 'function') {
+      window.NovaSystemWebview.navigateInitial(webview, url);
+    } else {
+      webview.src = url;
+    }
+  }
+
   function svgIcon(name, size = 16) {
     if (typeof osSvgIcon !== 'function') {
       throw new Error('NovaByte icon renderer is unavailable');
@@ -1118,7 +1126,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
                 // the document; setting src pre-append can start
                 // navigation against an unpartitioned session even with
                 // partition already present as an attribute.
-                webview.src = window.location.origin + regData.baseUrl + '/' + entryKey;
+                navigateInitialWebview(webview, window.location.origin + regData.baseUrl + '/' + entryKey);
 
                 webview.addEventListener('load', () => {
                   if (pkgData) {
@@ -1194,7 +1202,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
             contentEl.style.padding = '0';
             contentEl.appendChild(webview);
             // src set after DOM attachment — see primary path above.
-            webview.src = blobUrl;
+            navigateInitialWebview(webview, blobUrl);
 
             // ── Revoke blob URL after load to free memory ──
             webview.addEventListener('load', () => {

@@ -1400,6 +1400,7 @@ function selectAllInOutput(tab) {
 
 function initLinuxTerminal(content, state) {
   const { spawn } = require('child_process');
+  const fs = require('fs');
   const os = require('os');
   const path = require('path');
   const home = typeof FS !== 'undefined' && typeof FS.rootId === 'string'
@@ -1463,16 +1464,16 @@ function initLinuxTerminal(content, state) {
       '--dev', '/dev',
       '--proc', '/proc',
       '--tmpfs', '/tmp',
-      '--dir', '/tmp/.novabyte-terminal',
-      '--bind', home, '/tmp/.novabyte-terminal/home',
-      '--tmpfs', usersRoot
     ];
-    const relativeHome = path.relative(usersRoot, home);
-    if (relativeHome && !relativeHome.startsWith('..' + path.sep) &&
-        relativeHome !== '..' && !path.isAbsolute(relativeHome)) {
-      args.push('--dir', home);
+    for (const entry of fs.readdirSync(usersRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const accountHome = path.join(usersRoot, entry.name);
+      const relativeHome = path.relative(accountHome, home);
+      const containsHome = relativeHome === '' ||
+        (!relativeHome.startsWith('..' + path.sep) &&
+          relativeHome !== '..' && !path.isAbsolute(relativeHome));
+      if (!containsHome) args.push('--tmpfs', accountHome);
     }
-    args.push('--bind', '/tmp/.novabyte-terminal/home', home);
     if (typeof sharedRoot === 'string' && path.isAbsolute(sharedRoot)) {
       args.push('--bind', sharedRoot, sharedRoot);
     }
