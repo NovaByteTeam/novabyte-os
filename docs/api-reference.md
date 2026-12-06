@@ -191,6 +191,8 @@ Scoped media reads, watch, rename, move, mkdir, and media queries are v2/raw onl
 
 Network requests support GET, POST, PUT, PATCH, DELETE, HEAD, and OPTIONS. Synchronous XHR is rejected. `sendBeacon` reports whether the request was queued, not whether the server received it.
 
+On the pinned Linux x64 runtime (NW.js 0.121.0, Chromium 158.0.8127.90), the CI probe's deliberately refused local endpoint produced `fetch` rejection `{name:"TypeError",message:"Failed to fetch"}`. A refused `WebSocket` emitted an `error` event whose constructor was `Event`, with `message:null` and `readyState:3`, then a `close` event `{code:1006,reason:"",wasClean:false,readyState:3}`. These are Chromium-native outcomes for the probe's refused connection, not NovaByte error codes.
+
 ### 3.7 Notifications
 
 **No v1 surface.** Use `novaOS.notifications.*` (§4.6) or the documented channels in §5.17.
@@ -232,6 +234,8 @@ Subscribable names and their gates: see §6.2 and §5 (events row).
 | `nova.getUserMedia(constraints)` | App-level grant check first, then the **real** `navigator.mediaDevices.getUserMedia(constraints)` in the guest document; resolves a `MediaStream` | Rejects `TypeError` with message `getUserMedia requires at least one of video/audio in constraints` if neither video nor audio is requested; rejects `PERMISSION_DENIED` if the needed device grant is missing; after the app-level grant, Chromium `DOMException` name/message from the real media request are forwarded unchanged; the browser-level `permissionrequest` gate runs separately (media branch = camera OR microphone, ANY-of) |
 
 The permission check is separate from the media stream, which is returned directly to the app.
+
+The same Linux x64 Chromium 158 probe called the native `navigator.mediaDevices.getUserMedia` directly. Empty constraints rejected with `{name:"TypeError",message:"Failed to execute 'getUserMedia' on 'MediaDevices': At least one of audio and video must be requested",code:null}`. With permission prompts disabled and no camera device available in the CI runner, `{video:true}` rejected with `{name:"NotFoundError",message:"Requested device not found",code:8}`. These native messages are distinct from the facade's synchronous input validation above; device availability can change the camera-request result.
 
 ### 3.14 Data portability
 
@@ -384,8 +388,11 @@ with `TypeError` for a missing, blank, or non-string script. Errors from the
 initial navigation are rethrown by `createView`; later navigation failures
 are reported through `navigation-error`. Its `errorCode` and
 `errorDescription` fields are Chromium-native values, not NovaByte error codes;
-the Linux x64 CI probe forces a refused local navigation and records the actual
-event payload in the `chromium-runtime-contracts-linux-x64` artifact.
+the Linux x64 CI probe is intended to force a refused local navigation and
+record the actual event payload in the `chromium-runtime-contracts-linux-x64`
+artifact. The captured report supplied for this audit did not reach that
+scenario: its standalone webview fixture failed to load within 10 seconds, so
+no nested-webview failure fields or `find` callback result are claimed here.
 
 #### NovaNestedWebview — custom element `<nova-nested-webview>`
 

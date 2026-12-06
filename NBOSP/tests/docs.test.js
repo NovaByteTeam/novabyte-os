@@ -543,7 +543,16 @@ describe('developer documentation examples', () => {
       'utf8',
     ));
     expect(lock.packages['node_modules/nw']?.version).toBe('0.121.0');
-    expect(readDoc('guide.md')).toMatch(/NW\.js 0\.121\.0\]\(https:\/\/nwjs\.io\/blog\/v0\.121\.0\/\) with Chromium 158\./);
+    expect(readDoc('guide.md')).toMatch(
+      /NW\.js 0\.121\.0\]\(https:\/\/nwjs\.io\/blog\/v0\.121\.0\/\) with Chromium 158\./,
+    );
+    const apiReference = readDoc('api-reference.md');
+    expect(apiReference).toContain(
+      `Failed to execute 'getUserMedia' on 'MediaDevices': At least one of audio and video must be requested`,
+    );
+    expect(apiReference).toContain('Requested device not found');
+    expect(apiReference).toContain('message:"Failed to fetch"');
+    expect(apiReference).toContain('{code:1006,reason:"",wasClean:false,readyState:3}');
     expect(readDoc('api-reference.md')).toContain(
       '`getUserMedia requires at least one of video/audio in constraints`',
     );

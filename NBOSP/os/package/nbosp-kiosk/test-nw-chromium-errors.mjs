@@ -9,7 +9,11 @@ import vm from "node:vm";
 
 const syntaxOnly = process.argv[2] === "--syntax-only";
 const [binaryArg, packageDirArg, reportArg] = syntaxOnly
-  ? [process.execPath, process.cwd(), path.join(os.tmpdir(), "unused-report.json")]
+  ? [
+      process.execPath,
+      process.cwd(),
+      path.join(os.tmpdir(), "unused-report.json"),
+    ]
   : process.argv.slice(2);
 if (!syntaxOnly && (!binaryArg || !packageDirArg || !reportArg)) {
   throw new Error(
@@ -27,7 +31,9 @@ if (!syntaxOnly && (!fs.existsSync(binaryPath) || !fs.existsSync(packageDir))) {
 const webServer = http.createServer((request, response) => {
   if (request.url === "/fixture") {
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    response.end("<!doctype html><title>NBOSP runtime fixture</title><body>NBOSP_CHROMIUM_FIND_FIXTURE</body>");
+    response.end(
+      "<!doctype html><title>NBOSP runtime fixture</title><body>NBOSP_CHROMIUM_FIND_FIXTURE</body>",
+    );
     return;
   }
   response.writeHead(404);
@@ -46,10 +52,12 @@ await new Promise((resolve, reject) => {
 });
 const refusedPort = portProbe.address().port;
 await new Promise((resolve, reject) => {
-  portProbe.close(error => error ? reject(error) : resolve());
+  portProbe.close((error) => (error ? reject(error) : resolve()));
 });
 
-const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nbosp-chromium-errors-"));
+const tempRoot = fs.mkdtempSync(
+  path.join(os.tmpdir(), "nbosp-chromium-errors-"),
+);
 const appDir = path.join(tempRoot, "app");
 const runtimeDir = path.join(tempRoot, "runtime");
 const testBinaryPath = path.join(runtimeDir, path.basename(binaryPath));
@@ -63,7 +71,14 @@ const refusedWebSocketUrl = `ws://127.0.0.1:${refusedPort}/unreachable`;
 
 const html = `<!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Chromium runtime error probes</title></head>
+<head>
+  <meta charset="utf-8">
+  <title>Chromium runtime error probes</title>
+  <style>
+    html, body, #view-container { width: 100%; height: 100%; margin: 0; }
+    webview { display: block; width: 640px; height: 480px; }
+  </style>
+</head>
 <body>
   <div id="view-container"></div>
   <script>
@@ -175,6 +190,7 @@ const html = `<!doctype html>
 
       const view = document.createElement('webview');
       const container = document.getElementById('view-container');
+      view.setAttribute('partition', 'persist:nbosp-chromium-error-probe');
       const failedNavigation = new Promise(resolve => {
         const events = [];
         let settleTimer;
@@ -209,6 +225,13 @@ const html = `<!doctype html>
           clearTimeout(timer);
           resolve();
         }, { once: true });
+        for (const type of ['loadabort', 'loaderror']) {
+          view.addEventListener(type, event => {
+            reject(new Error(
+              'Webview fixture emitted ' + type + ': ' + JSON.stringify(eventFields(event))
+            ));
+          }, { once: true });
+        }
       });
       container.appendChild(view);
       view.src = ${JSON.stringify(fixtureUrl)};
@@ -241,22 +264,25 @@ const html = `<!doctype html>
 </body>
 </html>`;
 
-fs.writeFileSync(path.join(appDir, "package.json"), JSON.stringify({
-  name: "nbosp-chromium-runtime-errors",
-  main: "index.html",
-  nodejs: true,
-}));
+fs.writeFileSync(
+  path.join(appDir, "package.json"),
+  JSON.stringify({
+    name: "nbosp-chromium-runtime-errors",
+    main: "index.html",
+    nodejs: true,
+  }),
+);
 const inlineScript = html.match(/<script>([\s\S]*)<\/script>/)?.[1];
 assert.ok(inlineScript, "Chromium probe page must contain its test script");
 try {
   new vm.Script(inlineScript, { filename: "chromium-runtime-errors.html" });
 } catch (error) {
-  await new Promise(resolve => webServer.close(() => resolve()));
+  await new Promise((resolve) => webServer.close(() => resolve()));
   fs.rmSync(tempRoot, { recursive: true, force: true });
   throw error;
 }
 if (syntaxOnly) {
-  await new Promise(resolve => webServer.close(() => resolve()));
+  await new Promise((resolve) => webServer.close(() => resolve()));
   fs.rmSync(tempRoot, { recursive: true, force: true });
   console.log("Chromium runtime probe page syntax is valid.");
   process.exit(0);
@@ -268,8 +294,11 @@ let childResult;
 let report;
 try {
   fs.copyFileSync(binaryPath, testBinaryPath);
-  for (const entry of fs.readdirSync(distributionDir, { withFileTypes: true })) {
-    if (entry.name === path.basename(binaryPath) || entry.name === "package.nw") continue;
+  for (const entry of fs.readdirSync(distributionDir, {
+    withFileTypes: true,
+  })) {
+    if (entry.name === path.basename(binaryPath) || entry.name === "package.nw")
+      continue;
     const sourcePath = path.join(distributionDir, entry.name);
     fs.symlinkSync(
       sourcePath,
@@ -301,48 +330,98 @@ try {
     childResult.error ? `spawn error: ${childResult.error.message}` : "",
     childResult.stderr,
     childResult.stdout,
-  ].filter(Boolean).join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
   assert.equal(childResult.status, 0, diagnostics);
-  assert.ok(report, `Chromium runtime probe produced no report.\n${diagnostics}`);
+  assert.ok(
+    report,
+    `Chromium runtime probe produced no report.\n${diagnostics}`,
+  );
   assert.equal(report.runtime.platform, "linux");
   assert.equal(report.runtime.arch, "x64");
   assert.equal(report.runtime.mediaDevicesGetUserMedia, true);
   assert.equal(report.runtime.webviewFind, true);
   assert.match(report.runtime.userAgent, /Chrome\/158\./);
   assert.ok(
-    report.runtime.nwVersion === "0.121.0"
-      || report.runtime.userAgent.includes("NW.js/0.121.0"),
+    report.runtime.nwVersion === "0.121.0" ||
+      report.runtime.userAgent.includes("NW.js/0.121.0"),
     `Expected NW.js 0.121.0, got ${JSON.stringify(report.runtime)}`,
   );
 
-  const observation = name => report.observations.find(item => item.scenario === name);
+  const observation = (name) =>
+    report.observations.find((item) => item.scenario === name);
   assert.equal(observation("media-empty-constraints")?.outcome, "rejected");
-  assert.equal(observation("media-empty-constraints")?.error?.name, "TypeError");
+  assert.equal(
+    observation("media-empty-constraints")?.error?.name,
+    "TypeError",
+  );
+  assert.equal(
+    observation("media-empty-constraints")?.error?.message,
+    "Failed to execute 'getUserMedia' on 'MediaDevices': At least one of audio and video must be requested",
+  );
+  assert.equal(observation("media-empty-constraints")?.error?.code, null);
   assert.equal(observation("media-camera-request")?.outcome, "rejected");
+  assert.equal(
+    observation("media-camera-request")?.error?.name,
+    "NotFoundError",
+  );
+  assert.equal(
+    observation("media-camera-request")?.error?.message,
+    "Requested device not found",
+  );
+  assert.equal(observation("media-camera-request")?.error?.code, 8);
   assert.equal(observation("fetch-connection-refused")?.outcome, "rejected");
-  assert.equal(observation("fetch-connection-refused")?.error?.name, "TypeError");
+  assert.equal(
+    observation("fetch-connection-refused")?.error?.name,
+    "TypeError",
+  );
+  assert.equal(
+    observation("fetch-connection-refused")?.error?.message,
+    "Failed to fetch",
+  );
+  assert.equal(observation("fetch-connection-refused")?.error?.code, null);
   assert.equal(observation("websocket-connection-refused")?.outcome, "closed");
+  assert.deepEqual(observation("websocket-connection-refused")?.errorEvent, {
+    type: "error",
+    constructor: "Event",
+    message: null,
+    readyState: 3,
+  });
   assert.equal(observation("websocket-connection-refused")?.close?.code, 1006);
+  assert.equal(observation("websocket-connection-refused")?.close?.reason, "");
+  assert.equal(
+    observation("websocket-connection-refused")?.close?.wasClean,
+    false,
+  );
+  assert.equal(
+    observation("websocket-connection-refused")?.close?.readyState,
+    3,
+  );
   const failedNavigation = observation("webview-connection-refused");
   assert.ok(
-    failedNavigation?.events?.some(event => ["loadabort", "loaderror"].includes(event.type)),
+    failedNavigation?.events?.some((event) =>
+      ["loadabort", "loaderror"].includes(event.type),
+    ),
     `Missing Chromium webview failure event: ${JSON.stringify(report.observations)}`,
   );
-  const failedNavigationFields = failedNavigation.events.find(event => (
-    typeof (event.fields.errorCode ?? event.fields.code) === "number"
-  ))?.fields;
+  const failedNavigationFields = failedNavigation.events.find(
+    (event) =>
+      typeof (event.fields.errorCode ?? event.fields.code) === "number",
+  )?.fields;
   assert.ok(failedNavigationFields, JSON.stringify(failedNavigation.events));
-  assert.equal(typeof (failedNavigationFields.errorCode ?? failedNavigationFields.code), "number");
   assert.equal(
-    typeof (failedNavigationFields.errorDescription ?? failedNavigationFields.reason),
-    "string",
+    typeof (failedNavigationFields.errorCode ?? failedNavigationFields.code),
+    "number",
   );
   assert.equal(
-    typeof (failedNavigationFields.errorDescription ?? failedNavigationFields.reason),
+    typeof (
+      failedNavigationFields.errorDescription ?? failedNavigationFields.reason
+    ),
     "string",
   );
   assert.equal(observation("webview-find-result")?.outcome, "callback");
 } finally {
-  await new Promise(resolve => webServer.close(() => resolve()));
+  await new Promise((resolve) => webServer.close(() => resolve()));
   fs.rmSync(tempRoot, { recursive: true, force: true });
 }
