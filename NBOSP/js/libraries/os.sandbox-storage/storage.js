@@ -619,12 +619,10 @@ const { appDataSegment, generateRequestId, handleAPICall, log, openDialogs, resp
 
     function renderFileList() {
       fileList.innerHTML = '';
-      const broadAccess = hasFsAccess(app);
       const children = FS.listDir(currentFolderId).filter(item =>
         (mode === 'open'
           ? resolveFile({ id: item.id }, app.id)
-          : resolveFile({ id: item.id }, app.id, true, broadAccess)
-            || (item.type === 'folder' && isAppDataContainer(item))
+          : canPickerAccess(item, app.id, { writable: true, sharedWrite: true })
         ) && (!acceptMatch || item.type === 'folder' || acceptMatch(item.name, item.mimeType))
       );
 
@@ -823,14 +821,32 @@ const { appDataSegment, generateRequestId, handleAPICall, log, openDialogs, resp
         let saveData;
         try {
           saveData = normalizeFsSavePayload(payload, name);
-          const newNode = await FS.createFile(currentFolderId, name, saveData.content, saveData.mimeType);
+          const existing = FS.listDir(currentFolderId).find(item =>
+            item.type === 'file' && item.name === name
+          );
+          if (existing) {
+            const confirmed = confirmSharedFileChange(app, existing, 'overwrite', sandbox);
+            if (confirmed === null) {
+              closeDialog();
+              return respondError(webview, type, requestId, 'UNAVAILABLE',
+                'User confirmation is required to overwrite a shared file');
+            }
+            if (!confirmed) {
+              closeDialog();
+              return respond(webview, type, requestId, { cancelled: true });
+            }
+          }
+          const saved = existing
+            ? await FS.writeFile(existing.id, saveData.content, saveData.mimeType)
+            : await FS.createFile(currentFolderId, name, saveData.content, saveData.mimeType);
+          if (!saved) throw new Error('Could not save the selected file');
           closeDialog();
           respond(webview, type, requestId, {
             success: true,
             file: {
-              id: newNode.id,
-              name: newNode.name,
-              path: FS.getPath(newNode.id),
+              id: saved.id,
+              name: saved.name,
+              path: FS.getPath(saved.id),
             },
           });
         } catch (e) {

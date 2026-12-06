@@ -2252,6 +2252,80 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     }
   });
 
+  it('lets the user save through shared folders in the styled filesystem picker', async () => {
+    const dom = new JSDOM('<!doctype html><body></body>');
+    const responses = [];
+    const root = { id: 'root', name: '', type: 'folder', parentId: null };
+    const documents = { id: 'documents', name: 'Documents', type: 'folder', parentId: 'root' };
+    const nodes = new Map([[root.id, root], [documents.id, documents]]);
+    const confirm = vi.fn(() => true);
+    const createFile = vi.fn(async (folderId, name, content, mimeType) => {
+      const saved = { id: 'saved-file', name, type: 'file', parentId: folderId, content, mimeType };
+      nodes.set(saved.id, saved);
+      return saved;
+    });
+    const writeFile = vi.fn(async id => nodes.get(id));
+    vi.stubGlobal('document', dom.window.document);
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => false });
+    vi.stubGlobal('window', { confirm });
+    vi.stubGlobal('FS', {
+      rootId: root.id,
+      files: nodes,
+      listDir: folderId => [...nodes.values()].filter(node => node.parentId === folderId),
+      getPath: id => id === root.id ? '/' : id === documents.id ? '/Documents' : '/Documents/picker-test.txt',
+      createFile,
+      writeFile,
+    });
+
+    try {
+      await AppSandbox._internal.handleAPICall(
+        'nova:dialog:save',
+        { suggestedName: 'picker-test.txt', content: 'saved from picker' },
+        'styled-file-save',
+        { id: 'com.example.editor', name: 'Editor' },
+        { dataset: {}, __directResponder: message => responses.push(message) },
+        {}
+      );
+
+      const overlay = document.querySelector('.nsec-overlay');
+      expect(overlay.textContent).toContain('Documents');
+      expect(overlay.textContent).not.toContain('(empty folder)');
+      [...overlay.querySelectorAll('div')].find(element =>
+        [...element.children].some(child => child.textContent === 'Documents')
+      ).click();
+      overlay.querySelector('input').value = 'picker-test.txt';
+      [...overlay.querySelectorAll('button')].find(button => button.textContent === 'Save').click();
+      await vi.waitFor(() => expect(responses).toHaveLength(1));
+
+      expect(createFile).toHaveBeenCalledWith(
+        documents.id, 'picker-test.txt', 'saved from picker', 'text/plain'
+      );
+      expect(responses[0].result.file.path).toBe('/Documents/picker-test.txt');
+
+      await AppSandbox._internal.handleAPICall(
+        'nova:dialog:save',
+        { suggestedName: 'picker-test.txt', content: 'replacement content' },
+        'styled-file-overwrite',
+        { id: 'com.example.editor', name: 'Editor' },
+        { dataset: {}, __directResponder: message => responses.push(message) },
+        {}
+      );
+      const overwriteOverlay = document.querySelector('.nsec-overlay');
+      [...overwriteOverlay.querySelectorAll('div')].find(element =>
+        [...element.children].some(child => child.textContent === 'Documents')
+      ).click();
+      [...overwriteOverlay.querySelectorAll('button')].find(button => button.textContent === 'Save').click();
+      await vi.waitFor(() => expect(responses).toHaveLength(2));
+
+      expect(confirm).toHaveBeenCalledOnce();
+      expect(writeFile).toHaveBeenCalledWith('saved-file', 'replacement content', 'text/plain');
+      expect(createFile).toHaveBeenCalledOnce();
+    } finally {
+      dom.window.close();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('saves content only to the destination chosen in the filesystem picker', async () => {
     const responses = [];
     const writeFile = vi.fn(async () => ({
