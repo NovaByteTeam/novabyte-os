@@ -739,6 +739,82 @@ describe('developer documentation examples', () => {
   }
 });
 
+describe('zero opaque response schema contracts', () => {
+  it('documents every required nested admin, audit, mail, media, and provider shape', () => {
+    const api = readDoc('api-reference.md');
+
+    expect(api).not.toMatch(/:unknown\b|:object\b|data:unknown\b|sessions:unknown\b/);
+    expect(api).not.toMatch(/\b(children|files|events|contacts|actions|alarms|logs)\[\]/);
+
+    for (const field of [
+      'trackedSessions:number',
+      'credentialKdf:',
+      'revokedSessions:number',
+      'temporaryPin:string',
+      'credentials:{cred_id:string',
+      'lockoutThresholds:{warn:number,short:number,lock:number}',
+      'actorUid:string|null',
+      'pagination:{limit:number,offset:number,total:number}',
+      'statistics:{total:number',
+      'expiresAt:string',
+      'ipAddress:string|null',
+      'userAgent:string|null',
+    ]) expect(api).toContain(field);
+
+    for (const shape of [
+      'id:string,title:string,date:string,timeStart:string,timeEnd:string,desc:string,color:string',
+      'id:string,name:string,email:string,phone:string,notes:string',
+      'name:string,when:number|null,periodMinutes:number|null,scheduledTime:number',
+      'appId:string,notifId:string,tag:string|null,actionId:string,label:string,title:string,clickedAt:number',
+      'id:string,name:string,type:\'image\'\\|\'audio\'\\|\'video\',mimeType:string',
+      'subject:string,from:string,to:string,cc:string,date:string|null,text:string,html:string|null',
+    ]) expect(api).toContain(shape);
+  });
+
+  it('keeps the documented shapes aligned with their real route normalizers', () => {
+    const usersDb = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'server', 'security', 'users-db.js'),
+      'utf8',
+    );
+    const authRoutes = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'server', 'security', 'auth-routes.js'),
+      'utf8',
+    );
+    const ipc = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-ipc', 'ipc.js'),
+      'utf8',
+    );
+    const storage = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-storage', 'storage.js'),
+      'utf8',
+    );
+    const mediaStore = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'apps', 'media-store', 'service.js'),
+      'utf8',
+    );
+    const notificationService = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'apps', 'notifications', 'service.js'),
+      'utf8',
+    );
+
+    expect(usersDb).toContain('trackedSessions: suspendedSessions');
+    expect(usersDb).toContain('temporaryPin: tempPin');
+    expect(usersDb).toContain('expiresAt: expires');
+    expect(usersDb).toContain('SELECT cred_id, alg, label, sign_count, created_at, last_used_at');
+    expect(usersDb).toContain('seq: row.seq');
+    expect(authRoutes).toContain("res.json({ success: true, data: { users:");
+    expect(authRoutes).toContain("res.json({ success: true, data: usersDb.queryEvents");
+    expect(ipc).toContain("for (const k of ['userId', 'action', 'resource', 'ipAddress', 'success', 'startDate', 'endDate', 'level', 'limit', 'offset'])");
+    expect(ipc).toContain('pagination: json.pagination');
+    expect(ipc).toContain('statistics: json.statistics');
+    expect(storage).toContain('id: c.id, name: c.name, type: c.type');
+    expect(storage).toContain('id: node.id,');
+    expect(mediaStore).toContain('type,');
+    expect(mediaStore).toContain('mimeType: node.mimeType ||');
+    expect(notificationService).toContain('clickedAt: Date.now()');
+  });
+});
+
 describe('mocked Nova bridge example contracts', () => {
   it('checks exact ready and storage requests and the resulting UI value', async () => {
     const source = findJavaScriptExample('examples.md', 'Re-read the launch snapshot');
@@ -858,6 +934,166 @@ describe('mocked Nova bridge example contracts', () => {
 });
 
 describe('documented runtime inventories', () => {
+  it('rejects opaque API schemas and inventories every documented facade projection', () => {
+    const apiReference = readDoc('api-reference.md');
+    const contractSections = apiReference
+      .split('## 3. `window.nova` v1 facade', 2)[1]
+      ?.split('## 7.', 1)[0] || '';
+    const schemaSections = contractSections;
+    const opaqueSchemaPatterns = [
+      /:\s*unknown\b/i,
+      /:\s*object\b/i,
+      /(?:^|[,{]\s*)[A-Za-z_]\w*\[\](?=\s*[,}])/m,
+      /(?:^|[,{]\s*)[A-Za-z_]\w*\{\}(?=\s*[,}])/m,
+    ];
+    for (const pattern of opaqueSchemaPatterns) {
+      expect(schemaSections, `Opaque API schema matched ${pattern}`)
+        .not.toMatch(pattern);
+    }
+
+    const projectionSection = apiReference
+      .split('### 2.8 Facade values versus raw IPC responses', 2)[1]
+      ?.split('\n---', 1)[0] || '';
+    const projections = [
+      ['nova.ipc', ['provide', 'onBroadcast']],
+      ['nova.app', ['getLaunchOptions', 'onLaunch', 'onStateChange']],
+      ['nova.appearance', ['onChange']],
+      ['nova.onEvent', []],
+      ['nova', ['onBackgroundWake', 'websocket', 'getUserMedia']],
+      ['nova.overlay', ['onEvent']],
+      ['nova.browser', ['createView', 'download']],
+      ['novaOS.storage', ['get', 'set', 'remove', 'clear', 'keys', 'usage']],
+      ['novaOS.capabilities', ['has']],
+      ['novaOS.fs', ['watch', 'unwatch']],
+      ['novaOS.media', ['checkCamera', 'checkMicrophone', 'getUserMedia']],
+      ['novaOS.clipboard', ['readText', 'writeText']],
+      ['novaOS.notifications', ['cancelAll', 'clear']],
+      ['novaOS.window', ['close', 'minimize', 'maximize', 'setTitle', 'resize', 'getState']],
+      ['novaOS.locale', ['get']],
+      ['novaOS.badge', ['set', 'clear']],
+      ['novaOS.secrets', ['set', 'delete', 'get', 'keys']],
+      ['novaOS.share', ['onInbound']],
+      ['novaOS.alarms', ['getAll', 'clear', 'onAlarm']],
+      ['novaOS.push', ['register', 'unregister', 'onMessage']],
+      ['novaOS.settings', ['get', 'set']],
+      ['novaOS.ready', ['get']],
+      ['novaOS.events', ['on', 'subscribe', 'unsubscribe']],
+      ['novaOS.registry', ['watch', 'get']],
+      ['novaOS.geolocation', ['getCurrentPosition']],
+      ['novaOS.calendar', ['list', 'save', 'remove']],
+      ['novaOS.contacts', ['list', 'save', 'remove']],
+      ['novaOS.background', ['stayAlive', 'wakeDone', 'onWake']],
+      ['novaOS.permissions', ['request', 'checkRateLimited']],
+      ['novaOS.net', ['websocket']],
+    ];
+    const documentedProjectionMethods = projections.flatMap(([namespace, members]) =>
+      members.length ? members.map(member => `${namespace}.${member}`) : [namespace]);
+    for (const method of documentedProjectionMethods) {
+      const methodName = method.split('.').at(-1);
+      expect(projectionSection, `Missing facade projection contract for ${method}`)
+        .toMatch(new RegExp(`\\b${methodName}\\b`));
+    }
+    for (const [method, resultShape] of [
+      ['novaOS.storage.get', '`JsonValue` directly, or `null`'],
+      ['novaOS.storage.usage', '`{usage:number,budget:number}`'],
+      ['novaOS.clipboard.readText', 'Text string or `null`'],
+      ['novaOS.window.getState', '`{id:string,x:number,y:number,width:number,height:number,maximized:boolean,minimized:boolean}`'],
+      ['novaOS.locale.get', '`{locale:string,region:string|null,timeZone:string|null,firstDayOfWeek:'],
+      ['novaOS.secrets.get', '`string|null`'],
+      ['novaOS.alarms.getAll', 'Alarm record array `{name:string,when:number|null,periodMinutes:number|null,scheduledTime:number}[]`'],
+      ['novaOS.ready.get', '`{appId:string|null,permissions:string[],optionalPermissions:string[],osVersion:string|null,securityPatch:string|null,username:string|null}`'],
+      ['novaOS.geolocation.getCurrentPosition', '`{coords:{latitude:number,longitude:number,altitude:number|null,accuracy:number,altitudeAccuracy:number|null,heading:number|null,speed:number|null},timestamp:number}`'],
+      ['novaOS.calendar.list', '`{id:string,title:string,date:string,timeStart:string,timeEnd:string,desc:string,color:string}[]`'],
+      ['novaOS.calendar.remove', 'Boolean `removed`, extracted from the raw response.'],
+      ['novaOS.contacts.list', '`{id:string,name:string,email:string,phone:string,notes:string}[]`'],
+      ['novaOS.background.stayAlive', '`{enabled:boolean}`'],
+      ['novaOS.permissions.request', 'Boolean `granted`'],
+    ]) {
+      expect(projectionSection, `Facade result shape for ${method} no longer matches its contract`)
+        .toContain(resultShape);
+    }
+
+    const dom = evaluateCapabilityShim(true);
+    try {
+      const livePaths = [
+        ...getPublicMemberPaths(dom.window.nova).map(path => `nova.${path}`),
+        ...getPublicMemberPaths(dom.window.novaOS).map(path => `novaOS.${path}`),
+      ];
+      for (const method of documentedProjectionMethods) {
+        expect(livePaths, `Documented projection is not a live facade method: ${method}`)
+          .toContain(method);
+      }
+
+      const wrapperMarkers = [
+        ['nova.ipc.provide', 'ipcRequestHandlers.set'],
+        ['nova.ipc.onBroadcast', 'ipcBroadcastListeners.get'],
+        ['nova.app.getLaunchOptions', 'JSON.parse(JSON.stringify'],
+        ['nova.app.onLaunch', 'launchListeners.push'],
+        ['nova.app.onStateChange', 'document.visibilityState'],
+        ['nova.appearance.onChange', 'result.appearance'],
+        ['nova.onEvent', 'subscribed: eventName'],
+        ['nova.onBackgroundWake', 'backgroundWakeListeners.push'],
+        ['nova.websocket', 'res.wsId'],
+        ['nova.getUserMedia', 'navigator.mediaDevices.getUserMedia'],
+        ['nova.overlay.onEvent', 'overlayListeners.push'],
+        ['nova.browser.createView', 'new NovaBrowserView'],
+        ['nova.browser.download', 'nova:download'],
+        ['novaOS.capabilities.has', 'NOVAOS_SUPPORTED_CAPABILITIES'],
+        ['novaOS.storage.get', 'result.value'],
+        ['novaOS.storage.set', '.then(function() {})'],
+        ['novaOS.storage.keys', 'result.keys'],
+        ['novaOS.storage.usage', 'result.usage'],
+        ['novaOS.fs.watch', 'watcherId: watcherId'],
+        ['novaOS.fs.unwatch', '.then(function() {})'],
+        ['novaOS.media.checkCamera', 'return true'],
+        ['novaOS.media.checkMicrophone', 'return true'],
+        ['novaOS.media.getUserMedia', 'navigator.mediaDevices.getUserMedia'],
+        ['novaOS.clipboard.readText', 'result.text'],
+        ['novaOS.clipboard.writeText', '.then(function() {})'],
+        ['novaOS.notifications.cancelAll', '.then(function() {})'],
+        ['novaOS.notifications.clear', '.then(function() {})'],
+        ['novaOS.window.getState', 'maximized: !!result.maximized'],
+        ['novaOS.locale.get', 'result.locale'],
+        ['novaOS.badge.set', '.then(function() {})'],
+        ['novaOS.badge.clear', '.then(function() {})'],
+        ['novaOS.secrets.get', 'result.value'],
+        ['novaOS.secrets.keys', 'result.keys'],
+        ['novaOS.alarms.getAll', 'result.alarms'],
+        ['novaOS.alarms.clear', '.then(function() {})'],
+        ['novaOS.push.register', 'result || {}'],
+        ['novaOS.push.unregister', '.then(function() {})'],
+        ['novaOS.settings.get', 'result.value'],
+        ['novaOS.settings.set', '.then(function() {})'],
+        ['novaOS.ready.get', 'result.permissions'],
+        ['novaOS.events.on', 'novaOSEventOn'],
+        ['novaOS.events.subscribe', 'nova:events:subscribe'],
+        ['novaOS.events.unsubscribe', '.then(function() {})'],
+        ['novaOS.registry.watch', 'novaOSEventOn'],
+        ['novaOS.registry.get', 'result.found'],
+        ['novaOS.geolocation.getCurrentPosition', 'coords: result.coords'],
+        ['novaOS.calendar.list', 'result.events'],
+        ['novaOS.calendar.save', 'result.event'],
+        ['novaOS.calendar.remove', 'result.removed'],
+        ['novaOS.contacts.list', 'result.contacts'],
+        ['novaOS.contacts.save', 'result.contact'],
+        ['novaOS.contacts.remove', 'result.removed'],
+        ['novaOS.background.stayAlive', 'enabled: !!(result && result.enabled)'],
+        ['novaOS.background.wakeDone', '.then(function() {})'],
+        ['novaOS.permissions.request', 'result.granted'],
+        ['novaOS.net.websocket', 'wsId: wsId'],
+      ];
+      for (const [memberPath, marker] of wrapperMarkers) {
+        const [surface, ...segments] = memberPath.split('.');
+        const method = segments.reduce((value, segment) => value?.[segment], dom.window[surface]);
+        expect(typeof method, `Wrapper is missing for ${memberPath}`).toBe('function');
+        expect(method.toString(), `Wrapper implementation changed for ${memberPath}`)
+          .toContain(marker);
+      }
+    } finally {
+      dom.window.close();
+    }
+  });
+
   it('documents every live v1 and v2 facade member from the generated capability shim', () => {
     const dom = evaluateCapabilityShim(true);
     try {
@@ -1095,13 +1331,13 @@ describe('documented runtime inventories', () => {
       '{success:true, deleted:boolean}',
       'invalid keys resolve `{success:true, value:null}`',
       'invalid keys resolve `{success:true, deleted:false}`',
-      '{success:true, action:\'connect\'|\'disconnect\'|\'restore\', data:object}',
+      "{success:true,action:'connect'",
       '{success:true, action:\'preview\', token:string}',
       '{success:true, action:\'batch\', op:\'read\'|\'move\'}',
       '{success:true, messageId:string}',
-      '{success:true, data:unknown}',
-      '{success:true, sessions:unknown}',
-      '{success:true, revoked:true}',
+      '{success:true,data:{users:',
+      '{success:true,sessions:{id:string',
+      '{success:true,revoked:true}',
     ]) expect(apiReference).toContain(schema);
     for (const message of [
       'type, host, user and pass are required',
