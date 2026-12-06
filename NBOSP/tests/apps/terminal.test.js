@@ -259,6 +259,8 @@ describe('Terminal app (js/apps/terminal)', () => {
     expect(calls[0][1].some((arg, index) =>
       arg === '--tmpfs' && calls[0][1][index + 1] === '/home/nbosp/users/sam')).toBe(false);
     expect(calls[0][1]).toContain('/home/nbosp/.local/share/novabyte/shared');
+    expect(calls[0][1]).not.toContain('--unshare-user');
+    expect(calls[0][1]).not.toContain('--unshare-pid');
     expect(calls[0][1].slice(-2)).toEqual(['--', '/bin/sh']);
     expect(stdinWrites[0]).toContain('Common commands: ls cd pwd mkdir rm cp mv cat grep find echo printf');
     state.cleanups.forEach(cleanup => cleanup());
@@ -334,11 +336,10 @@ describe('Terminal app (js/apps/terminal)', () => {
     t.state.cleanups.forEach(cleanup => cleanup());
   });
 
-  it('only shadows sudo with a plain message when the terminal is isolated', async () => {
+  it('does not shadow sudo in isolated or open terminals', async () => {
     const isolated = await bootLinuxShell({ isolated: true });
     const open = await bootLinuxShell({ isolated: false });
-    expect(isolated.stdinWrites[0]).toContain('sudo() {');
-    expect(isolated.stdinWrites[0]).toContain('sudo is unavailable');
+    expect(isolated.stdinWrites[0]).not.toContain('sudo() {');
     expect(open.stdinWrites[0]).not.toContain('sudo() {');
     isolated.state.cleanups.forEach(cleanup => cleanup());
     open.state.cleanups.forEach(cleanup => cleanup());
