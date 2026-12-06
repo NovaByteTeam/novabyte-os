@@ -1,0 +1,7 @@
+{
+  "id": "com.example.ci",
+  "name": "CI Fixture App",
+  "version": "1.0.0",
+  "entry": "index.html",
+  "permissions": []
+}

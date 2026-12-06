@@ -1,11 +1,15 @@
+// @vitest-environment happy-dom
+
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { fileURLToPath, URL as NodeURL } from 'node:url';
+import { describe, expect, it, vi } from 'vitest';
 import { HtmlValidate } from 'html-validate';
+import { JSDOM } from 'jsdom';
+import AppSandbox from '../js/platform/security/app-sandbox.js';
 
-const REPO_ROOT = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
+const REPO_ROOT = path.resolve(fileURLToPath(new NodeURL('../..', import.meta.url)));
 const DOCS_DIR = path.join(REPO_ROOT, 'docs');
 const DOC_FILES = [
   'api-reference.md',
@@ -35,7 +39,7 @@ function readDoc(name) {
 
 function readFences(source) {
   const fences = [];
-  const pattern = /^```([^\r\n`]*)\r?\n([\s\S]*?)^```\s*$/gm;
+  const pattern = /^[ \t]{0,3}```([^\r\n`]*)\r?\n([\s\S]*?)^[ \t]{0,3}```[ \t]*$/gm;
   for (const match of source.matchAll(pattern)) {
     fences.push({
       language: match[1].trim().toLowerCase(),
@@ -43,6 +47,13 @@ function readFences(source) {
     });
   }
   return fences;
+}
+
+function findJavaScriptExample(file, marker) {
+  const example = readFences(readDoc(file))
+    .find(fence => fence.language === 'js' && fence.source.includes(marker));
+  if (!example) throw new Error(`JavaScript example not found in ${file}: ${marker}`);
+  return example.source;
 }
 
 function normalizeJavaScript(source) {
@@ -56,6 +67,455 @@ function sorted(values) {
   return [...values].sort();
 }
 
+function getPublicMemberPaths(value, prefix = '', paths = [], seen = new WeakSet()) {
+  if ((typeof value !== 'object' && typeof value !== 'function') || value === null || seen.has(value)) {
+    return paths;
+  }
+  seen.add(value);
+  for (const key of Object.keys(value)) {
+    const memberPath = prefix ? `${prefix}.${key}` : key;
+    paths.push(memberPath);
+    getPublicMemberPaths(value[key], memberPath, paths, seen);
+  }
+  return paths;
+}
+
+function evaluateCapabilityShim(nestedWebviewOptedIn = true) {
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', {
+    url: 'https://app.local/index.html',
+    runScripts: 'outside-only',
+  });
+  const script = AppSandbox._internal.buildCapabilityShim(nestedWebviewOptedIn)
+    .replace(/^<script>/, '')
+    .replace(/<\/script>\s*$/, '');
+  vm.runInContext(script, dom.getInternalVMContext());
+  return dom;
+}
+
+function makeMockNovaBridge({ denyNotification = false } = {}) {
+  const calls = [];
+  const violations = [];
+  const callbackCalls = [];
+  const handlerResults = [];
+  const errors = [];
+  let permissionErrorCodeRead = false;
+  const storage = new Map();
+  const off = () => {};
+  const textElement = { textContent: '', value: '', disabled: false };
+  const eventDetail = {
+    'url-change': { url: 'https://example.test/', previousUrl: '' },
+    'title-change': { title: 'Example', previousTitle: '' },
+    'state-change': {
+      url: 'https://example.test/',
+      title: 'Example',
+      loading: false,
+      canGoBack: false,
+      canGoForward: false,
+    },
+    'navigation-error': {
+      url: 'https://example.test/',
+      isTopLevel: true,
+      reason: '',
+      errorCode: null,
+      errorDescription: '',
+    },
+  };
+
+  function invokeCallback(name, callback, payload) {
+    if (typeof callback !== 'function') {
+      violations.push(`${name} requires a callback function`);
+      return undefined;
+    }
+    callbackCalls.push({ name, payload });
+    return callback(payload);
+  }
+
+  function record(path, args) {
+    const name = path.join('.');
+    calls.push({ name, args });
+    if (name === 'nova.ipc') {
+      if (typeof args[0] !== 'string' || !args[0].startsWith('nova:')) {
+        violations.push(`nova.ipc requires a nova:* channel string: ${String(args[0])}`);
+      }
+      if (args[1] !== undefined && (!args[1] || typeof args[1] !== 'object' || Array.isArray(args[1]))) {
+        violations.push('nova.ipc payload must be a plain object');
+      }
+    }
+    if (name.endsWith('.permissions.request')
+      && (typeof args[0] !== 'string' || typeof args[1] !== 'string')) {
+      violations.push(`${name} requires permission and reason strings`);
+    }
+    if (name.endsWith('.alarms.create') && (!args[0] || Number(Boolean(args[0].when)) === Number(Boolean(args[0].periodMinutes)))) {
+      violations.push('alarms.create requires exactly one of when or periodMinutes');
+    }
+    if (name.endsWith('.storage.set')
+      && (typeof args[0] !== 'string' || typeof args[1] === 'function')) {
+      violations.push('storage.set requires a string key and JSON value');
+    }
+    if (name.endsWith('.notifications.post')
+      && (!args[0] || typeof args[0] !== 'object'
+        || typeof args[0].title !== 'string' || typeof args[0].body !== 'string')) {
+      violations.push('notifications.post requires an object with string title and body');
+    }
+    if (name.endsWith('.net.websocket')
+      && (typeof args[0] !== 'string' || !/^wss?:\/\//.test(args[0]))) {
+      violations.push('net.websocket requires a ws: or wss: URL string');
+    }
+    if (name.endsWith('.ipc.provide')
+      && (typeof args[0] !== 'string' || typeof args[1] !== 'function')) {
+      violations.push('ipc.provide requires an endpoint string and handler function');
+    }
+    if (name.endsWith('.ipc.call')
+      && (typeof args[0] !== 'string' || typeof args[1] !== 'string')) {
+      violations.push('ipc.call requires target app id and endpoint strings');
+    }
+    if (name.endsWith('.browser.createView')
+      && (!args[0] || !args[0].container || typeof args[0].container !== 'object')) {
+      violations.push('browser.createView requires a container element');
+    }
+  }
+
+  function makeView() {
+    return {
+      addEventListener(type, callback) {
+        const detail = eventDetail[type];
+        if (detail) {
+          callbackCalls.push({ name: `NovaBrowserView.${type}`, payload: detail });
+          callback({ type, detail });
+        }
+      },
+      navigate: async () => {},
+      back: async () => {},
+      reload: async () => {},
+      destroy: async () => {},
+    };
+  }
+
+  function resultFor(path, args) {
+    const name = path.join('.');
+    const method = path[path.length - 1];
+    if (name === 'nova.ipc') {
+      const [channel, payload = {}] = args;
+      if (channel === 'nova:storage:set') {
+        storage.set(payload.key, payload.value);
+        return Promise.resolve({ success: true });
+      }
+      if (channel === 'nova:storage:get') return Promise.resolve({ value: storage.get(payload.key) ?? null });
+      if (channel === 'nova:fs:read') {
+        return Promise.resolve({
+          success: true,
+          id: payload.id || 'file-1',
+          name: 'notes.txt',
+          path: '/notes.txt',
+          data: 'sample',
+          encoding: 'utf8',
+        });
+      }
+      if (channel === 'nova:fs:write') return Promise.resolve({ success: true });
+      if (channel === 'nova:mail:read') {
+        return Promise.resolve({
+          success: true,
+          action: payload.action || 'messages',
+          data: { messages: [], page: 1, limit: 20, total: 0 },
+        });
+      }
+      if (channel === 'nova:mail:delete') {
+        return Promise.resolve({ success: true, deleted: payload.uids?.length || 0 });
+      }
+      if (channel === 'nova:system:info') {
+        return Promise.resolve({ success: true, os: { version: '1.0.0' } });
+      }
+      const error = new Error(`Unmocked Nova IPC channel: ${String(channel)}`);
+      error.code = 'UNMOCKED_CHANNEL';
+      return Promise.reject(error);
+    }
+    if (name === 'nova.ipc.provide') {
+      const handler = args[1];
+      if (typeof handler === 'function') {
+        Promise.resolve(invokeCallback(name, handler, {
+          endpoint: args[0],
+          sourceAppId: 'com.example.caller',
+          data: { query: 'Ada' },
+        })).then(result => handlerResults.push(result))
+          .catch(error => violations.push(`provider callback failed: ${error.message}`));
+      }
+      return Promise.resolve(off);
+    }
+    if (name === 'nova.ipc.call') return Promise.resolve({ result: { id: 'contact-1', name: 'Ada' } });
+    if (name === 'nova.ipc.onBroadcast') {
+      if (typeof args[1] === 'function') {
+        invokeCallback(name, args[1], { sourceAppId: 'com.example.sender', data: { noteId: 'note-1' } });
+      }
+      return Promise.resolve(off);
+    }
+    if (name === 'nova.ipc.broadcast') return Promise.resolve({ delivered: 1 });
+    if (name === 'nova.onEvent' || name === 'novaOS.events.on') {
+      const eventName = args[0];
+      const data = eventName === 'app:launched'
+        ? { appId: 'com.example.hello', name: 'Hello', launchCount: 1 }
+        : { volume: 35 };
+      invokeCallback(name, args[1], data);
+      return Promise.resolve(name === 'nova.onEvent'
+        ? { success: true, subscribed: eventName }
+        : off);
+    }
+    if (name === 'NovaLibraries.import') return Promise.resolve({ formatDate: () => 'Jan 1, 2026' });
+    if (name === 'novaOS.ready.get') return Promise.resolve({
+      appId: 'com.example.hello',
+      permissions: ['device:notifications'],
+      optionalPermissions: ['clipboard:read'],
+      osVersion: '1.0.0',
+      securityPatch: '2026-01-01',
+      username: null,
+    });
+    if (name.endsWith('.storage.set')) {
+      storage.set(args[0], args[1]);
+      return Promise.resolve(undefined);
+    }
+    if (name.endsWith('.storage.get')) return Promise.resolve(storage.get(args[0]) ?? null);
+    if (name.endsWith('.storage.keys')) return Promise.resolve([...storage.keys()].sort());
+    if (name.endsWith('.storage.usage')) return Promise.resolve({ usage: 16, budget: 268435456 });
+    if (name.endsWith('.appdata.read')) return Promise.resolve({
+      data: 'sample', size: 6, modified: '2026-01-01T00:00:00.000Z',
+      mimeType: 'text/plain', name: 'todo.txt', id: 'file-1', path: '/data/app/todo.txt',
+      created: '2026-01-01T00:00:00.000Z',
+    });
+    if (name.endsWith('.appdata.list')) return Promise.resolve({ files: [] });
+    if (name.endsWith('.files.open')) return Promise.resolve({
+      cancelled: false,
+      file: { id: 'picked-1', name: 'notes.txt', path: '/notes.txt', mimeType: 'text/plain', size: 4, content: 'note' },
+    });
+    if (name.endsWith('.files.save')) return Promise.resolve({ cancelled: false, file: { path: '/notes.txt' } });
+    if (name.endsWith('.notifications.post')) {
+      if (denyNotification) {
+        const error = new Error('device:notifications permission required');
+        error.code = 'PERMISSION_DENIED';
+        errors.push({ name, code: error.code, message: error.message });
+        Object.defineProperty(error, 'code', {
+          get() {
+            permissionErrorCodeRead = true;
+            return 'PERMISSION_DENIED';
+          },
+        });
+        return Promise.reject(error);
+      }
+      return Promise.resolve({
+        success: true, posted: true, updated: false, id: 'notif-1', importance: 'high',
+      });
+    }
+    if (name.endsWith('.notifications.consumeActions')) return Promise.resolve({ success: true, actions: [] });
+    if (name.endsWith('.net.websocket')) {
+      return Promise.resolve({
+        wsId: 'ws_mock',
+        readyState: 1,
+        onMessage(callback) {
+          record(['novaOS', 'net', 'websocket', 'onMessage'], [callback]);
+          invokeCallback('novaOS.net.websocket.onMessage', callback, { wsId: 'ws_mock', data: 'frame' });
+          return off;
+        },
+        onError(callback) {
+          record(['novaOS', 'net', 'websocket', 'onError'], [callback]);
+          invokeCallback('novaOS.net.websocket.onError', callback, { wsId: 'ws_mock', error: 'WebSocket error' });
+          return off;
+        },
+        onClose(callback) {
+          record(['novaOS', 'net', 'websocket', 'onClose'], [callback]);
+          invokeCallback('novaOS.net.websocket.onClose', callback, { wsId: 'ws_mock', code: 1000, reason: 'done', clean: true });
+          return off;
+        },
+        send: async data => { record(['novaOS', 'net', 'websocket', 'send'], [data]); },
+        close: async (code, reason) => { record(['novaOS', 'net', 'websocket', 'close'], [code, reason]); },
+      });
+    }
+    if (name === 'nova.websocket') {
+      return Promise.resolve({
+        onMessage(callback) {
+          record(['nova', 'websocket', 'onMessage'], [callback]);
+          invokeCallback('nova.websocket.onMessage', callback, 'frame');
+          return off;
+        },
+        send: async data => { record(['nova', 'websocket', 'send'], [data]); },
+        close: async () => {},
+      });
+    }
+    if (name.endsWith('.alarms.create')) {
+      return Promise.resolve({ success: true, replaced: false, alarm: { name: args[0].name, when: args[0].when ?? null, periodMinutes: args[0].periodMinutes ?? null, scheduledTime: 1767225660000 } });
+    }
+    if (name.endsWith('.alarms.getAll')) return Promise.resolve([]);
+    if (name.endsWith('.alarms.onAlarm')) {
+      invokeCallback(name, args[0], { name: 'sync', alarm: { name: 'sync', when: null, periodMinutes: 30, scheduledTime: 1767225660000 }, firedAt: '2026-01-01T00:00:00.000Z' });
+      return off;
+    }
+    if (name.endsWith('.background.onWake')) {
+      return Promise.resolve(invokeCallback(name, args[0], { wokeAt: '2026-01-01T00:00:00.000Z', deadlineMs: 10000 }));
+    }
+    if (name.endsWith('.background.stayAlive')) return Promise.resolve({ enabled: true });
+    if (name.endsWith('.push.register')) return Promise.resolve({ token: 'nps_0123456789abcdef0123456789abcdef', endpoint: '/api/push/publish', subscribed: true });
+    if (name.endsWith('.push.onMessage')) {
+      invokeCallback(name, args[0], { appId: 'com.example.hello', id: 'message-1', title: '', body: '', data: null, sentAt: '2026-01-01T00:00:00.000Z' });
+      return off;
+    }
+    if (name.endsWith('.ipc.provide')) return Promise.resolve(off);
+    if (name.endsWith('.share.onInbound')) {
+      return invokeCallback(name, args[0], { title: '', text: 'sample', url: '', sourceAppId: null, firedAt: '2026-01-01T00:00:00.000Z' });
+    }
+    if (name.endsWith('.secrets.get')) return Promise.resolve('secret');
+    if (name.endsWith('.secrets.keys')) return Promise.resolve(['api-token']);
+    if (name.endsWith('.permissions.request')) return Promise.resolve(true);
+    if (name.endsWith('.clipboard.readText')) return Promise.resolve('copied');
+    if (name.endsWith('.capabilities.has')) return true;
+    if (name.endsWith('.registry.get')) return Promise.resolve(80);
+    if (name.endsWith('.registry.stat')) return Promise.resolve({ found: true, type: 'REG_DWORD', data: 80 });
+    if (name.endsWith('.registry.list')) return Promise.resolve({ path: args[0], keys: [], values: [] });
+    if (name.endsWith('.registry.watch')) {
+      invokeCallback(name, args[1], { path: args[0], type: 'REG_DWORD', value: 80, appId: 'com.example.hello', source: 'app' });
+      return Promise.resolve(off);
+    }
+    if (name.endsWith('.app.getLaunchOptions')) return Promise.resolve({ fileIntent: null });
+    if (name.endsWith('.calendar.list') || name.endsWith('.contacts.list')) return Promise.resolve([]);
+    if (name.endsWith('.mail.account')) return Promise.resolve({ restored: true, type: 'smtp', host: 'smtp.example.com', user: 'user' });
+    if (name.endsWith('.mail.messages')) return Promise.resolve({ data: [] });
+    if (name.endsWith('.locale.get')) return Promise.resolve({
+      locale: 'en-US', region: 'US', timeZone: 'UTC', firstDayOfWeek: 'sunday',
+    });
+    if (name.endsWith('.geolocation.getCurrentPosition')) return Promise.resolve({
+      coords: { latitude: 0, longitude: 0 },
+    });
+    if (name.endsWith('.media.getCurrentPosition')) return Promise.resolve({
+      coords: { latitude: 0, longitude: 0 },
+    });
+    if (name.endsWith('.browser.createView')) return Promise.resolve(makeView());
+    if (name.endsWith('.data.export') || name.endsWith('.data.backup')) return Promise.resolve({ envelope: {} });
+    if (name.endsWith('.data.restore')) return Promise.resolve({ success: true, restoredKeys: 2, cleared: true, failedKeys: [] });
+    if (method === 'onChange' && name.endsWith('.appearance.onChange')) {
+      invokeCallback(name, args[0], {
+        theme: 'nord', accentColor: '#5e81ac', highContrast: false,
+        reduceMotion: true, transparentSurfaces: true,
+      });
+      return off;
+    }
+    if (method === 'onChange' || method === 'onInbound') return off;
+    if (method === 'getElementById' || method === 'querySelector') return textElement;
+    if (method === 'remove' || method === 'clear' || method === 'delete' || method === 'set'
+      || method === 'writeText' || method === 'setTitle' || method === 'resize'
+      || method === 'maximize' || method === 'minimize' || method === 'close'
+      || method === 'unregister' || method === 'wakeDone' || method === 'clear'
+      || method === 'import') return Promise.resolve(undefined);
+    if (method === 'readText') return Promise.resolve('copied');
+    if (method === 'getState') return Promise.resolve({ id: 'window-1', x: 0, y: 0, width: 1200, height: 800, maximized: true, minimized: false });
+    if (method === 'get') return Promise.resolve(null);
+    if (method === 'set') return Promise.resolve(undefined);
+    return Promise.resolve({ success: true });
+  }
+
+  function proxy(path) {
+    const callable = (...args) => resultFor(path, args);
+    return new Proxy(callable, {
+      apply(_target, _thisArg, args) {
+        record(path, args);
+        return resultFor(path, args);
+      },
+      get(_target, property) {
+        if (property === 'then') return undefined;
+        if (property === 'ready' && path[0] === 'NovaLibraries') return Promise.resolve();
+        if (property === Symbol.toStringTag) return 'MockNovaAPI';
+        return proxy([...path, String(property)]);
+      },
+    });
+  }
+
+  const novaOS = proxy(['novaOS']);
+  const nova = proxy(['nova']);
+  const document = {
+    getElementById: () => textElement,
+    querySelector: () => textElement,
+    createElement: tagName => ({
+      tagName: String(tagName).toUpperCase(),
+      href: '',
+      target: '',
+      setAttribute() {},
+      click() {},
+    }),
+  };
+  const localStorageData = new Map();
+  const localStorage = {
+    getItem: key => localStorageData.get(String(key)) ?? null,
+    setItem: (key, value) => localStorageData.set(String(key), String(value)),
+    removeItem: key => localStorageData.delete(String(key)),
+    clear: () => localStorageData.clear(),
+  };
+  const window = {
+    novaOS,
+    nova,
+    NovaRoot: proxy(['NovaRoot']),
+  };
+  const context = {
+    window,
+    novaOS,
+    nova,
+    fetch: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({}),
+      text: async () => '',
+    }),
+    localStorage,
+    wireGuardConfig: {},
+    syncNow() {},
+    render() {},
+    refresh() {},
+    importNote() {},
+    NovaLibraries: {
+      ready: Promise.resolve(),
+      import: id => {
+        record(['NovaLibraries', 'import'], [id]);
+        return Promise.resolve({ formatDate: () => 'Jan 1, 2026' });
+      },
+    },
+    document,
+    console: { log() {}, error() {}, warn() {} },
+    Date,
+    Intl,
+    JSON,
+    URL,
+    URLSearchParams,
+    Element: function Element() {},
+    address: textElement,
+    backBtn: textElement,
+    status: textElement,
+    opened: { cancelled: false, file: { id: 'picked-1' } },
+    dataUrl: 'data:image/png;base64,AA==',
+    drainAfterRelaunch() {},
+    importFile() {},
+    importSnippet() {},
+    refreshNote() {},
+    renderTheme() {},
+    setTimeout,
+    clearTimeout,
+  };
+  return {
+    context,
+    calls,
+    violations,
+    callbackCalls,
+    handlerResults,
+    errors,
+    get permissionErrorCodeRead() { return permissionErrorCodeRead; },
+    record,
+  };
+}
+
+async function executeJavaScriptExample(source, options) {
+  const bridge = makeMockNovaBridge(options);
+  const code = `(async () => {\n${normalizeJavaScript(source)}\n})()`;
+  const promise = vm.runInNewContext(code, bridge.context, { timeout: 1000 });
+  bridge.outcome = await Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('Example execution timed out')), 1500)),
+  ]);
+  return bridge;
+}
+
 describe('developer documentation examples', () => {
   const documents = new Map(DOC_FILES.map(name => [name, readDoc(name)]));
 
@@ -63,6 +523,15 @@ describe('developer documentation examples', () => {
     expect(documents.has('index.md')).toBe(true);
     expect(documents.has('README.md')).toBe(true);
     expect(documents.get('README.md')).toContain('[`index.md`](index.md)');
+    expect(readDoc('guide.md')).toContain(
+      'supported app runtime is the NovaByte OS Linux ISO running Chromium',
+    );
+  });
+
+  it('uses the requested Linux x64 runtime target in CI', () => {
+    if (process.env.NBOSP_DOCS_TARGET !== 'linux-x64') return;
+    expect(process.platform).toBe('linux');
+    expect(process.arch).toBe('x64');
     expect(readDoc('guide.md')).toContain(
       'supported app runtime is the NovaByte OS Linux ISO running Chromium',
     );
@@ -84,6 +553,30 @@ describe('developer documentation examples', () => {
     expect(validation).toContain('manifest.defaultSize.length !== 2');
     expect(validation).toContain('manifest.minSize.length !== 2');
     expect(validation).toContain('manifest.maxSize.length !== 2');
+    expect(validation).toContain('manifest.icon.length > MAX_ICON_DATA_URI_BYTES');
+    expect(readDoc('guide.md')).toContain(
+      '`manifest.icon.length <= 524,288` JavaScript UTF-16 code units',
+    );
+  });
+
+  it('documents all standalone builder flags and accepted enum values', () => {
+    const build = readDoc('build.md');
+    for (const option of [
+      '`--project <dir>`',
+      '`--target <name>`',
+      '`--all`',
+      '`--out <dir>`',
+      '`--integrity <method>`',
+      '`--signing-key <file>`',
+      '`--signing-method <name>`',
+      '`--signer <name>`',
+      '`--list`',
+      '`--help`, `-h`',
+    ]) expect(build).toContain(option);
+    for (const value of [
+      'blake3', 'sha256', 'sha512', 'none',
+      'ed25519', 'ml-dsa-65', 'ed448', 'ecdsa-p256', 'ecdsa-p384', 'rsa-pss-4096',
+    ]) expect(build).toContain(value);
   });
 
   it('documents the NXF push-unit deadline and push mailbox bounds', () => {
@@ -136,6 +629,8 @@ describe('developer documentation examples', () => {
           if (language === 'js') {
             expect(() => new vm.Script(`(async () => {\n${normalizeJavaScript(source)}\n});`))
               .not.toThrow();
+            const bridge = await executeJavaScriptExample(source);
+            expect(bridge.violations, bridge.violations.join('\n')).toEqual([]);
           } else if (language === 'json') {
             expect(() => JSON.parse(source)).not.toThrow();
           } else if (language === 'html') {
@@ -150,7 +645,258 @@ describe('developer documentation examples', () => {
   }
 });
 
+describe('mocked Nova bridge example contracts', () => {
+  it('checks exact ready and storage requests and the resulting UI value', async () => {
+    const source = findJavaScriptExample('examples.md', 'Re-read the launch snapshot');
+    const bridge = await executeJavaScriptExample(source);
+    expect(bridge.calls.map(({ name, args }) => ({ name, args }))).toEqual([
+      { name: 'novaOS.ready.get', args: [] },
+      { name: 'novaOS.storage.set', args: ['greeting', 'hello'] },
+      { name: 'novaOS.storage.get', args: ['greeting'] },
+    ]);
+    expect(bridge.context.document.getElementById('greeting').textContent).toBe('hello');
+    expect(bridge.violations).toEqual([]);
+  });
+
+  it('checks WebSocket input, send/close arguments, and callback payload shape', async () => {
+    const source = findJavaScriptExample('examples.md', 'Requires net:websocket');
+    const bridge = await executeJavaScriptExample(source);
+    expect(bridge.calls.map(({ name, args }) => ({
+      name,
+      args: args.map(arg => typeof arg === 'function' ? '<callback>' : arg),
+    }))).toEqual([
+      { name: 'novaOS.net.websocket', args: ['wss://socket.example.com/feed'] },
+      { name: 'novaOS.net.websocket.onMessage', args: ['<callback>'] },
+      { name: 'novaOS.net.websocket.send', args: [{ op: 'subscribe', channel: 'prices' }] },
+      { name: 'novaOS.net.websocket.close', args: [1000, 'done'] },
+    ]);
+    expect(bridge.callbackCalls).toContainEqual({
+      name: 'novaOS.net.websocket.onMessage',
+      payload: { wsId: 'ws_mock', data: 'frame' },
+    });
+    expect(bridge.violations).toEqual([]);
+  });
+
+  it('checks app IPC handler arguments and its exact returned value', async () => {
+    const source = findJavaScriptExample('examples.md', 'const stop = await window.nova.ipc.provide');
+    const bridge = await executeJavaScriptExample(source);
+    expect(bridge.callbackCalls).toContainEqual({
+      name: 'nova.ipc.provide',
+      payload: {
+        endpoint: 'provider:com.example.contacts.lookup',
+        sourceAppId: 'com.example.caller',
+        data: { query: 'Ada' },
+      },
+    });
+    expect(bridge.handlerResults).toEqual([{ id: 'contact-1', name: 'Ada' }]);
+    expect(bridge.violations).toEqual([]);
+  });
+
+  it('checks permission callback, background, alarm, push, share, registry, and BrowserView callback shapes', async () => {
+    const examples = [
+      ['examples.md', "const a = window.novaOS.alarms;", 'novaOS.alarms.onAlarm'],
+      ['examples.md', 'const stopListening = window.novaOS.background.onWake', 'novaOS.background.onWake'],
+      ['examples.md', 'const off = p.onMessage', 'novaOS.push.onMessage'],
+      ['examples.md', 'const off = window.novaOS.share.onInbound', 'novaOS.share.onInbound'],
+      ['examples.md', 'const off = await reg.watch', 'novaOS.registry.watch'],
+      ['examples.md', "const view = await window.nova.browser.createView", 'NovaBrowserView.navigation-error'],
+      ['permissions.md', "console.log('launched:'", 'nova.onEvent'],
+    ];
+    for (const [file, marker, callbackName] of examples) {
+      const source = findJavaScriptExample(file, marker);
+      const bridge = await executeJavaScriptExample(source);
+      expect(bridge.callbackCalls.some(entry => entry.name === callbackName), `${file}: ${marker}`)
+        .toBe(true);
+      expect(bridge.violations, bridge.violations.join('\n')).toEqual([]);
+    }
+
+    const view = await executeJavaScriptExample(findJavaScriptExample(
+      'examples.md',
+      "const view = await window.nova.browser.createView",
+    ));
+    expect(view.callbackCalls.find(entry => entry.name === 'NovaBrowserView.navigation-error')?.payload)
+      .toEqual({
+        url: 'https://example.test/',
+        isTopLevel: true,
+        reason: '',
+        errorCode: null,
+        errorDescription: '',
+      });
+
+    const wake = await executeJavaScriptExample(findJavaScriptExample(
+      'examples.md',
+      'const stopListening = window.novaOS.background.onWake',
+    ));
+    expect(wake.callbackCalls.find(entry => entry.name === 'novaOS.background.onWake')?.payload)
+      .toEqual({ wokeAt: '2026-01-01T00:00:00.000Z', deadlineMs: 10000 });
+
+    const osEvent = await executeJavaScriptExample(findJavaScriptExample(
+      'permissions.md',
+      "console.log('launched:'",
+    ));
+    expect(osEvent.callbackCalls.find(entry => entry.name === 'nova.onEvent')?.payload)
+      .toEqual({ appId: 'com.example.hello', name: 'Hello', launchCount: 1 });
+  });
+
+  it('executes the documented permission-denial branch and observes its error code', async () => {
+    const source = findJavaScriptExample('guide.md', "error.code === 'PERMISSION_DENIED'");
+    const bridge = await executeJavaScriptExample(source, { denyNotification: true });
+    expect(bridge.permissionErrorCodeRead).toBe(true);
+    expect(bridge.errors).toEqual([{
+      name: 'novaOS.notifications.post',
+      code: 'PERMISSION_DENIED',
+      message: 'device:notifications permission required',
+    }]);
+    expect(bridge.violations).toEqual([]);
+  });
+
+  it('checks permission-request arguments and allowed result', async () => {
+    const source = findJavaScriptExample('guide.md', "const allowed = await window.novaOS.permissions.request");
+    const bridge = await executeJavaScriptExample(source);
+    expect(bridge.calls.find(call => call.name === 'novaOS.permissions.request')?.args)
+      .toEqual(['clipboard:read', 'Read text when you choose Paste']);
+    expect(bridge.violations).toEqual([]);
+  });
+});
+
 describe('documented runtime inventories', () => {
+  it('documents every live v1 and v2 facade member from the generated capability shim', () => {
+    const dom = evaluateCapabilityShim(true);
+    try {
+      const apiReference = readDoc('api-reference.md');
+      const v1Section = apiReference
+        .split('## 3. `window.nova` v1 facade', 2)[1]
+        ?.split('## 4. `window.novaOS` v2 facade', 1)[0] || '';
+      const v2Section = apiReference
+        .split('## 4. `window.novaOS` v2 facade', 2)[1]
+        ?.split('## 5. Raw channel reference', 1)[0] || '';
+      const v1Members = getPublicMemberPaths(dom.window.nova);
+      const v2Members = getPublicMemberPaths(dom.window.novaOS);
+      const undocumentedV1 = v1Members.filter(member => !v1Section.includes(member));
+      const undocumentedV2 = v2Members.filter(member => !v2Section.includes(member));
+
+      expect(undocumentedV1, `Undocumented window.nova members: ${undocumentedV1.join(', ')}`)
+        .toEqual([]);
+      expect(undocumentedV2, `Undocumented window.novaOS members: ${undocumentedV2.join(', ')}`)
+        .toEqual([]);
+    } finally {
+      dom.window.close();
+    }
+  });
+
+  it('executes the real NovaRoot broker and checks its documented public members', async () => {
+    const dom = new JSDOM('<!doctype html><html><body></body></html>', {
+      url: 'https://app.local/index.html',
+      runScripts: 'outside-only',
+    });
+    const rootSource = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.root-broker', 'root-broker.js'),
+      'utf8',
+    ).replace(/\nconst NovaRoot = \(typeof window !== 'undefined' \? window : globalThis\)\.NovaRoot;\s*export \{ NovaRoot \};\s*$/, '');
+    dom.window.Buffer = Buffer;
+    dom.window.OS = { settings: { get: () => false }, windows: { get: () => null } };
+    dom.window.require = name => {
+      if (name === 'child_process') return { execFileSync: () => 'sudo 1.0' };
+      if (name === 'fs') return {};
+      if (name === 'path') return path;
+      if (name === 'os') return { tmpdir: () => 'C:\\Temp' };
+      throw new Error(`Unexpected NovaRoot module request: ${name}`);
+    };
+
+    try {
+      vm.runInContext(rootSource, dom.getInternalVMContext());
+      const publicMembers = Object.keys(dom.window.NovaRoot).sort();
+      const documented = readDoc('permissions.md');
+      expect(publicMembers).toEqual([
+        'cp', 'endSession', 'mkdirp', 'readFile', 'requestSession', 'rm', 'run', 'status', 'writeFile',
+      ]);
+      for (const member of publicMembers) {
+        expect(documented).toMatch(new RegExp(`\\b${member}\\s*\\(`));
+      }
+      expect(dom.window.NovaRoot.status()).toMatchObject({
+        available: true,
+        rootMode: false,
+        appId: null,
+        sessionActive: false,
+        sessionUntil: null,
+      });
+    } finally {
+      dom.window.close();
+    }
+  });
+
+  it('executes the real NovaLibraries loader and checks import and ready behavior', async () => {
+    const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', {
+      url: 'https://app.local/index.html',
+      runScripts: 'outside-only',
+    });
+    const importedUrls = [];
+    const packageId = 'com.example.format';
+    const packageRecord = {
+      hash: 'fixture-hash',
+      package: {
+        manifest: {
+          id: packageId,
+          entry: 'index.js',
+          exports: ['formatDate'],
+          styles: ['format.css'],
+          uses: [],
+        },
+        files: {
+          'index.js': Buffer.from('export const formatDate = () => "Dec 6, 2026";').toString('base64'),
+          'format.css': Buffer.from('.format { color: red; }').toString('base64'),
+        },
+      },
+      raw: '{}',
+    };
+    const previousStore = window.NovaAppPackageStore;
+    window.NovaAppPackageStore = { getLibraries: async () => [packageRecord] };
+    vi.stubGlobal('AppPackage', {
+      resolveLibraries: async () => ({
+        packages: [{ id: packageId, hash: packageRecord.hash, package: packageRecord.package }],
+      }),
+    });
+    vi.stubGlobal('TrustStore', { list: () => [], isRevoked: () => false });
+    dom.window.Blob = class TestBlob {
+      constructor(parts) { this.parts = parts; }
+    };
+    Object.defineProperty(dom.window.URL, 'createObjectURL', { value: () => 'fixture:novalib' });
+    Object.defineProperty(dom.window.URL, 'revokeObjectURL', { value: () => {} });
+    dom.window.__docsImport = async url => {
+      importedUrls.push(url);
+      return { formatDate: () => 'Dec 6, 2026' };
+    };
+
+    try {
+      const loader = (await AppSandbox._internal.buildLibraryBootstrap({
+        manifest: { uses: [{ id: packageId }] },
+        files: {},
+        signature: '',
+        signing: {},
+        novabyte_app: true,
+        compiled_at: 0,
+      })).replace(/^<script>/, '').replace(/<\/script>\s*$/, '')
+        .replace('await import(url)', 'await globalThis.__docsImport(url)');
+      vm.runInContext(loader, dom.getInternalVMContext());
+      await dom.window.NovaLibraries.ready;
+      const library = await dom.window.NovaLibraries.import(packageId);
+
+      expect(Object.keys(dom.window.NovaLibraries).sort()).toEqual(['import', 'ready']);
+      expect(library.formatDate()).toBe('Dec 6, 2026');
+      expect(importedUrls).toEqual(['fixture:novalib']);
+      expect(dom.window.document.head.textContent).toContain('.format { color: red; }');
+      await expect(dom.window.NovaLibraries.import('missing.library'))
+        .rejects.toThrow('Library is not available to this app: missing.library');
+      expect(readDoc('build.md')).toContain('NovaLibraries.ready');
+      expect(readDoc('build.md')).toContain("NovaLibraries.import('com.example.format')");
+    } finally {
+      if (previousStore === undefined) delete window.NovaAppPackageStore;
+      else window.NovaAppPackageStore = previousStore;
+      vi.unstubAllGlobals();
+      dom.window.close();
+    }
+  });
+
   it('documents every registered raw IPC channel or explicitly marks it internal', () => {
     const runtime = readFileSync(
       path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-ipc', 'ipc.js'),
@@ -217,6 +963,68 @@ describe('documented runtime inventories', () => {
     )].map(([, code]) => code));
 
     expect([...runtimeCodes].filter(code => !documentedCodes.has(code)).sort()).toEqual([]);
+  });
+
+  it('documents exact secrets, mail, admin-users, and nested-webview response and error contracts', () => {
+    const apiReference = readDoc('api-reference.md');
+    const ipc = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-ipc', 'ipc.js'),
+      'utf8',
+    );
+    const secrets = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.app-secrets', 'app-secrets.js'),
+      'utf8',
+    );
+    const webviewService = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'apps', 'system-webview', 'service.js'),
+      'utf8',
+    );
+
+    for (const response of [
+      '{ success: true, persisted: result.persisted !== false }',
+      '{ success: true, value: value }',
+      '{ success: true, deleted: deleted }',
+    ]) expect(ipc).toContain(response);
+    for (const keyRule of [
+      "key === key.trim()",
+      "key !== '__proto__'",
+      "key !== 'constructor'",
+      "key !== 'prototype'",
+    ]) expect(secrets).toContain(keyRule);
+    for (const schema of [
+      '{success:true, persisted:boolean}',
+      '{success:true, value:string|null}',
+      '{success:true, deleted:boolean}',
+      'invalid keys resolve `{success:true, value:null}`',
+      'invalid keys resolve `{success:true, deleted:false}`',
+      '{success:true, action:\'connect\'|\'disconnect\'|\'restore\', data:object}',
+      '{success:true, action:\'preview\', token:string}',
+      '{success:true, action:\'batch\', op:\'read\'|\'move\'}',
+      '{success:true, messageId:string}',
+      '{success:true, data:unknown}',
+      '{success:true, sessions:unknown}',
+      '{success:true, revoked:true}',
+    ]) expect(apiReference).toContain(schema);
+    for (const message of [
+      'type, host, user and pass are required',
+      'Plaintext connections are not supported',
+      'Unknown session action',
+      'uid is required for action "message"',
+      'query is required for action "search"',
+      'html string is required for action "preview"',
+      'uids array is required',
+      'dest is required for op "move"',
+      'No email account connected — open the Email app and connect an account first',
+      'device:notifications permission required',
+      'An administrator account is required for account management',
+      'Not permitted to revoke this session',
+      'Invalid page-find query or options',
+      'Annotation layer is not enabled',
+      'Unsupported annotation command',
+    ]) {
+      expect(ipc + webviewService).toContain(message);
+      expect(apiReference).toContain(message);
+    }
   });
 
   it('documents the host-only data-clear channel outside the public channel table', () => {
@@ -314,5 +1122,31 @@ describe('documented runtime inventories', () => {
 
     expect(runtimeEvents).toHaveLength(18);
     expect(sorted(docEvents)).toEqual(sorted(runtimeEvents));
+
+    const inactiveEvents = [
+      'system:notification',
+      'system:workspaceChanged',
+      'system:power',
+      'system:network',
+      'calendar:reminder',
+    ];
+    const runtimeFiles = [];
+    const visit = directory => {
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        const entryPath = path.join(directory, entry.name);
+        if (entry.isDirectory()) visit(entryPath);
+        else if (entry.isFile() && entry.name.endsWith('.js')) runtimeFiles.push(entryPath);
+      }
+    };
+    visit(path.join(REPO_ROOT, 'NBOSP', 'js'));
+    const runtimeSource = runtimeFiles.map(file => readFileSync(file, 'utf8')).join('\n');
+    for (const eventName of inactiveEvents) {
+      expect(section).toContain(`\`${eventName}\``);
+      expect(section).toContain('no active `OS.events.emit` producer exists');
+      const literalEmit = new RegExp(
+        `\\.events(?:\\?\\.)?\\.emit(?:\\?\\.)?\\(\\s*['"]${eventName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"]`,
+      );
+      expect(runtimeSource).not.toMatch(literalEmit);
+    }
   });
 });
