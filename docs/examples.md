@@ -4,7 +4,7 @@ Runnable recipes for NovaByte OS (NBOSP) `.novaapp` apps. Each example gives
 the relevant manifest fields, code, and common failure behavior. Exact
 signatures and current limits are in [`api-reference.md`](api-reference.md).
 
-**Audience:** `.novaapp` developers. Sibling documents: [`guide.md`](guide.md) (app journey, manifest format, packaging), [`permissions.md`](permissions.md) (permission catalog and prompt behavior), [`api-reference.md`](api-reference.md) (every channel, facade method, and rate limit). This file is a cookbook — it links out instead of duplicating reference tables.
+**Audience:** `.novaapp` developers. Sibling documents: [`guide.md`](guide.md) (app journey and manifest format), [`build.md`](build.md) (packaging, signing, and distribution), [`permissions.md`](permissions.md) (permission catalog and prompt behavior), and [`api-reference.md`](api-reference.md) (every channel, facade method, and rate limit). This file is a cookbook — it links out instead of duplicating reference tables.
 
 **Two rules that hold everywhere:**
 
@@ -21,7 +21,7 @@ signatures and current limits are in [`api-reference.md`](api-reference.md).
 
 ### Project layout
 
-Use this folder layout as the source project you open in **NovaByte Studio**:
+Use this folder layout as the source project:
 
 ```text
 my-apps/
@@ -83,9 +83,9 @@ document.getElementById('greeting').textContent = value;
 
 ### Build and install
 
-Open the project in **NovaByte Studio** and export it as a `.novaapp`
-package. Install the exported package by dropping it onto **App Manager**,
-choosing **Install** in App Manager, or using the Files app.
+Export the project as a `.novaapp` using the workflow in
+[`build.md`](build.md). Install the exported package by dropping it onto
+**App Manager**, choosing **Install** in App Manager, or using the Files app.
 
 ### What the user sees
 
@@ -131,7 +131,7 @@ const { formatDate } = await NovaLibraries.import('com.example.format');
 ```
 
 Importing code does not add permissions to the app. The library must match the
-declared signer and package hash; see [`guide.md`](guide.md) §5.4.
+declared signer and package hash; see [`build.md`](build.md#embed-and-pin-a-library-in-an-app).
 
 ---
 
@@ -716,7 +716,7 @@ Secrets are encrypted at rest and isolated per app.
 By default, secrets are deleted on uninstall. An app may retain them by
 declaring `stores.secrets.onUninstall: "keep"`; retained secrets remain scoped
 to the signing owner and are not inherited by a differently signed install.
-See [`guide.md`](guide.md) §11.3.
+See [`guide.md`](guide.md) §10.
 
 ---
 
@@ -988,10 +988,10 @@ What the user sees: whatever file flow you build around it. Secrets are never in
 
 ## 18. Dev workflow — build, install, inspect
 
-Build and export the project as a `.novaapp` in **NovaByte Studio**. Install
-that package through App Manager, launch it, and check the app console for
-errors. For packaging, trust, and release guidance, see [`guide.md`](guide.md)
-§§5, 12, and 13.
+Build the project as a `.novaapp` using [`build.md`](build.md). Install that
+package through App Manager, launch it, and check the app console for errors.
+For trust and release guidance, see [`build.md`](build.md). For
+troubleshooting, see [`guide.md`](guide.md) §11.
 
 If a feature fails, check the relevant permission and manifest opt-in, verify
 the method and argument shapes in [`api-reference.md`](api-reference.md), and
@@ -1000,4 +1000,4 @@ permission states before distributing the package.
 
 ## Cross-reference
 
-Manifest fields, Studio export, and package trust: [`guide.md`](guide.md) · every channel, facade method, and consolidated rate-limit table: [`api-reference.md`](api-reference.md) §§5–7 · permission catalog and prompt behavior: [`permissions.md`](permissions.md).
+Manifest fields: [`guide.md`](guide.md) · Building, package trust, and third-party libraries: [`build.md`](build.md) · every channel, facade method, and consolidated rate-limit table: [`api-reference.md`](api-reference.md) §§5–7 · permission catalog and prompt behavior: [`permissions.md`](permissions.md).

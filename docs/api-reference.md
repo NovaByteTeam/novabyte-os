@@ -2,7 +2,7 @@
 
 Complete reference for the app-facing IPC surface of NovaByte OS (NBOSP): every `nova:*` channel, the `window.nova` (v1) facade, the `window.novaOS` (v2) facade, pushed events, rate limits, quotas, error codes, and legacy compatibility.
 
-**Audience:** `.novaapp` developers. Sibling documents: [`guide.md`](guide.md) (manifest/packaging), [`permissions.md`](permissions.md) (permission catalog, prompts, runtime requests), [`examples.md`](examples.md) (recipes).
+**Audience:** `.novaapp` developers. Sibling documents: [`guide.md`](guide.md) (app flow and manifest), [`build.md`](build.md) (packaging/signing), [`permissions.md`](permissions.md) (permission catalog, prompts, runtime requests), [`examples.md`](examples.md) (recipes).
 
 ---
 

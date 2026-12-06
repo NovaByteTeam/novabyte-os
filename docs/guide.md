@@ -11,12 +11,12 @@ payloads, errors, and limits are in [`api-reference.md`](api-reference.md).
 |---|---|
 | Build and install a first app | §3 |
 | Find a manifest field | §4 |
-| Package, sign, or verify a build | §5 |
-| Understand install and trust warnings | §6 and §13 |
-| Request a permission or handle denial | §8 and [`permissions.md`](permissions.md) |
-| Use an OS API | §9 and [`api-reference.md`](api-reference.md) |
-| Run work outside a window | §10 and [`nxf.md`](nxf.md) |
-| Preserve data across updates/uninstall | §11 |
+| Build, package, sign, or distribute | [`build.md`](build.md) |
+| Understand install and trust warnings | §5 and [`build.md`](build.md) |
+| Request a permission or handle denial | §7 and [`permissions.md`](permissions.md) |
+| Use an OS API | §8 and [`api-reference.md`](api-reference.md) |
+| Run work outside a window | §9 and [`nxf.md`](nxf.md) |
+| Preserve data across updates/uninstall | §10 |
 
 ## 2. App model
 
@@ -105,11 +105,9 @@ call again. Storage is per-app and needs no permission. See
 
 ### 3.2 Build and export
 
-Use **NovaByte Studio** to import or create your project and export it as a
-`.novaapp` package. The repository's `build-apps.mjs` and `nxf pack` commands
-are for NovaByte OS development; they are not the third-party app build
-workflow and can produce packages using NovaByte's System test-signing key.
-Do not use those commands to build or publish a third-party app.
+Build and export the project with **NovaByte Studio** or its standalone CLI.
+These are packaging tools, not app runtime requirements. For build targets,
+signing, and distribution, see [`build.md`](build.md).
 
 ### 3.3 Install and launch
 
@@ -120,7 +118,7 @@ the package context menu. Installation is per user account.
 At first launch, the OS may ask for required permissions. Denying a permission
 does not block launch; calls that need it fail with `PERMISSION_DENIED`. An
 optional permission is requested by your app when the feature is first used.
-The user can review or revoke grants in Settings or App Manager. See §8 and
+The user can review or revoke grants in Settings or App Manager. See §7 and
 [`permissions.md`](permissions.md).
 
 ## 4. Manifest reference
@@ -154,8 +152,8 @@ that you control, such as `com.example.notes`.
 | `notifications` | Declared notification channels and their initial importance. |
 | `shareTarget` | MIME types accepted through the OS share sheet. Receiving shares also requires `system:share-target`. |
 | `nxf`, `units` | Optional NXF unit declarations; see [`nxf.md`](nxf.md). |
-| `uses` | Shared-library dependencies; see §5.4. |
-| `stores` | Uninstall behavior for app files, config, secrets, and alarms; see §11. |
+| `uses` | Shared-library dependencies; see [`build.md`](build.md#embed-and-pin-a-library-in-an-app). |
+| `stores` | Uninstall behavior for app files, config, secrets, and alarms; see §10. |
 | `registryScopes` | Optional write scopes for selected registry paths. Declaring this replaces the default HKNU app scope. |
 | `devOnly` | Hide and block launch unless Developer Mode is enabled. |
 | `unrestrictedEntry` | Host-page JavaScript entry for the exceptional `system:root` execution tier. Requires the root permission, device settings, explicit consent, and a packaged JS file. Avoid unless the app genuinely needs it. |
@@ -223,139 +221,11 @@ manifest fields`, or `Unit ... file ... is not among the packaged files`
 requires correcting the manifest or package. Warnings (for example an
 unknown permission or non-semver version) do not grant capabilities and
 should be resolved before release. A valid manifest alone does not establish
-package integrity, signer trust, or scanner approval; see §5–6 and
+package integrity, signer trust, or scanner approval; see
+[`build.md`](build.md#package-format-and-signing), §5, and
 [`examples.md`](examples.md) for common install symptoms.
 
-## 5. Build, sign, and verify
-
-### 5.1 Third-party app packages
-
-Build and export third-party apps with **NovaByte Studio**. The build scripts
-in the NovaByte OS repository package the OS's own bundled apps and are not
-intended for third-party app projects. In particular, do not distribute
-packages made with the repository's default System test key.
-
-### 5.2 Package format
-
-A `.novaapp` is readable JSON containing the manifest, a base64-encoded file
-map, package metadata, an integrity record, and a digital signature. Do not
-edit a package after signing; any content change invalidates its integrity
-and/or signature checks. Keep your original source tree as the editable
-project.
-
-### 5.3 Publisher identity and trust
-
-Follow NovaByte Studio's signing and export flow for your publisher identity.
-A signature identifies the publisher and detects changes; it does not
-automatically make the signer trusted on every NovaByte OS installation.
-App Manager shows the package's trust status during installation. Never
-represent a third-party app as NovaByte System-signed, and never distribute a
-NovaByte OS test-key package as your own release.
-
-### 5.4 Shared libraries
-
-An app may list shared-library dependencies in `uses`. A system library is
-requested by its `os.*` id and API version. A third-party dependency should
-be pinned to its publisher and package SHA-256 digest. Import only exports
-listed by the library. Third-party libraries use a separate `.novalib` source
-folder and package; they are not built with `build-apps.mjs`.
-
-#### Create and sign a third-party library
-
-Create a directory containing `manifest.json` and one bundled JavaScript
-entry. The entry must use ES module named exports, and every public export
-must be listed in `exports`. Bundle imported JavaScript into this one entry
-file. Libraries may also include CSS files listed in `styles`; other file
-types and additional JavaScript files are rejected.
-
-Example `format-library/manifest.json`:
-
-```json
-{
-  "kind": "library",
-  "id": "com.example.format",
-  "version": "1.0.0",
-  "entry": "index.js",
-  "exports": ["formatDate"]
-}
-```
-
-Example `format-library/index.js`:
-
-```js
-export function formatDate(date) {
-  return new Intl.DateTimeFormat('en-US').format(date);
-}
-```
-
-Generate and protect an Ed25519 publisher key pair. Keep the private JWK
-secret; share only the public JWK with users who need to trust your publisher:
-
-```sh
-node -e 'const fs=require("node:fs"); const {generateKeyPairSync}=require("node:crypto"); const pair=generateKeyPairSync("ed25519"); fs.writeFileSync("publisher-private.jwk", JSON.stringify(pair.privateKey.export({format:"jwk"}))); fs.writeFileSync("publisher-public.jwk", JSON.stringify(pair.publicKey.export({format:"jwk"})));'
-```
-
-From the NovaByte OS repository's `NBOSP` directory, package the library with
-your own key and publisher name (never use the default System test key for a
-third-party release):
-
-```sh
-node nxf.mjs pack ./format-library --key ./publisher-private.jwk --signer "Example Publisher" --output ./com.example.format.novalib
-node nxf.mjs info ./com.example.format.novalib
-node nxf.mjs verify ./com.example.format.novalib --public-key ./publisher-public.jwk
-```
-
-The package's `manifest.id` and signer name are its stable identity. Increment
-`version` for releases. Consumers must trust your publisher's public key; the
-signature alone does not establish trust.
-
-#### Embed and pin the library in an app
-
-Put the finished `.novalib` file inside the app's source directory (for
-example, `vendor/com.example.format.novalib`) so the app package includes it.
-Compute SHA-256 over the exact `.novalib` file bytes:
-
-```powershell
-(Get-FileHash .\vendor\com.example.format.novalib -Algorithm SHA256).Hash.ToLowerInvariant()
-```
-
-On Linux or macOS:
-
-```sh
-sha256sum ./vendor/com.example.format.novalib
-```
-
-Add the resulting lowercase digest and exact signer name to the app manifest:
-
-```json
-{
-  "uses": [
-    {
-      "id": "com.example.format",
-      "signer": "Example Publisher",
-      "sha256": "<64-character lowercase SHA-256 digest>"
-    }
-  ]
-}
-```
-
-Export the app with NovaByte Studio and verify that the package contains the
-`.novalib` file at the path used for hashing. The app itself must also have a
-trusted signature. At runtime, wait for the loader and import the declared
-library:
-
-```js
-await NovaLibraries.ready;
-const { formatDate } = await NovaLibraries.import('com.example.format');
-```
-
-The loader verifies the app signature, library signature and signer, SHA-256
-pin, manifest id, and exported names before returning code. A mismatched hash,
-untrusted publisher, missing library file, or undeclared export fails
-loading with `LIBRARY_LOAD_FAILED`; app content does not start. Check the
-library id, signer, digest, packaged path, and export list before retrying.
-
-## 6. Installation and trust prompts
+## 5. Installation and trust prompts
 
 App Manager is the recommended manual installation path. It checks the
 package structure, entry file, content, integrity, signature, and trust
@@ -368,7 +238,7 @@ before proceeding. During development, install your own build on a test
 device. Do not use developer-only bypasses as release or distribution
 instructions.
 
-## 7. Runtime model
+## 6. Runtime model
 
 Third-party apps run in the sandbox. Access to OS services is provided through
 the bridge and controlled by the app's permission declarations, the user's
@@ -389,7 +259,7 @@ The default app page has a restrictive sandbox. Dynamic JavaScript evaluation
 substitute for bundling app code. Keep code, styles, and assets in the
 package.
 
-### 7.1 Root access
+### 6.1 Root access
 
 Third-party packages can request `system:root`, but this is an exceptional,
 high-risk permission—not a normal app capability. It requires a packaged
@@ -402,15 +272,15 @@ distributed app unless its core purpose genuinely requires it. See the
 [`system:root` permission entry](permissions.md#systemroot--risk-critical--category-system)
 for the API and limitations.
 
-### 7.2 Window and page lifecycle
+### 6.2 Window and page lifecycle
 
 Use the manifest for initial window size and behavior, and
 `novaOS.window` for supported runtime controls. Window closure normally ends
 the app session. A background-live grant and explicit per-session opt-in can
 keep the app active after its window closes; the user sees that it remains
-active and can terminate it. See §10.
+active and can terminate it. See §9.
 
-### 7.3 Scripts, modules, and external resources
+### 6.3 Scripts, modules, and external resources
 
 Put JavaScript in files included in the `.novaapp` package and reference them
 with relative paths from your HTML:
@@ -452,7 +322,7 @@ are not. Use the permission-checked `fetch`/XHR/WebSocket APIs for network
 access. Package scanning is a fail-closed install check, so a flagged package
 cannot be installed through the normal flow.
 
-## 8. Permissions and user consent
+## 7. Permissions and user consent
 
 Declare required permissions in `permissions` and point-of-use permissions
 in `optionalPermissions`. Add a clear `permissionReasons` string for each:
@@ -484,7 +354,7 @@ special permission; same-origin, escaping popups, and nested web views need
 both manifest opt-in and a live user grant. The permission catalog explains
 each prompt, denial behavior, and any extra consent required.
 
-## 9. Use OS services
+## 8. Use OS services
 
 Use the v2 facade when available and catch rejected calls. Permission and
 validation errors include a `code` property:
@@ -521,7 +391,7 @@ try {
 See [`api-reference.md`](api-reference.md) for exact arguments, return values,
 limits, and errors; [`examples.md`](examples.md) provides complete recipes.
 
-## 10. Background work
+## 9. Background work
 
 Choose the mechanism that matches the work:
 
@@ -537,7 +407,7 @@ Background and push units require an NXF-capable runtime and should be
 isolated with the smallest possible `can` list. See [`nxf.md`](nxf.md) and
 [`examples.md`](examples.md) §§6–8.
 
-## 11. App data, updates, and uninstall
+## 10. App data, updates, and uninstall
 
 `novaOS.storage` and files under the app-private root belong to your app.
 Use data export/backup APIs when users need portability; secrets are not
@@ -564,7 +434,7 @@ uninstall:
 Retention does not keep the installed package, grants, or unrelated app
 state. Do not use it to target user-owned Documents or Downloads.
 
-## 12. Development and troubleshooting
+## 11. Development and troubleshooting
 
 1. Edit the source folder.
 2. Rebuild the package.
@@ -586,20 +456,7 @@ Developer Mode may expose additional OS tools. Those tools can inspect or
 change OS internals; they are not app APIs and should not be required by a
 third-party app.
 
-## 13. Distribute your app
-
-You can distribute the `.novaapp` file directly or submit it through a
-supported publisher/store workflow. Include a clear version, publisher
-identity, description, screenshots where supported, and user-facing
-permission reasons. Test the exact signed package that you plan to release.
-
-Recipients install through App Manager and see the trust status of the
-package. A signature identifies the publisher and detects changes; it does
-not itself guarantee that the publisher is trusted. Keep signing keys
-private, publish checksums or trusted catalog links, and provide a way to
-report and replace compromised releases.
-
-## 14. Common limits
+## 12. Common limits
 
 The runtime may impose tighter device or policy limits. Check the API
 reference for current values and exact errors.
@@ -616,7 +473,7 @@ reference for current values and exact errors.
 | Named alarms | 32 per app; recurring period at least 15 minutes |
 | Permission prompts | 3 requests per permission per minute before cooldown |
 
-## 15. OS compatibility
+## 13. OS compatibility
 
 Use capability detection instead of assuming every device has every API:
 
