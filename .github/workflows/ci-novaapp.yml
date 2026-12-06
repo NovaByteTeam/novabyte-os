@@ -66,6 +66,10 @@ jobs:
         working-directory: NBOSP
         run: npm ci
 
+      - name: Validate Chromium runtime probe
+        working-directory: NBOSP
+        run: node os/package/nbosp-kiosk/test-nw-chromium-errors.mjs --syntax-only
+
       - name: Build example NovaApp and NovaLib packages with NXF
         working-directory: NBOSP
         run: |
@@ -93,3 +97,19 @@ jobs:
           xvfb-run -a node os/package/nbosp-kiosk/test-nw-node.mjs
           ../build/linux-x64/NovaByte
           ../build/linux-x64/package.nw
+
+      - name: Force and capture Chromium 158 runtime failures
+        working-directory: NBOSP
+        run: >-
+          xvfb-run -a node os/package/nbosp-kiosk/test-nw-chromium-errors.mjs
+          ../build/linux-x64/NovaByte
+          ../build/linux-x64/package.nw
+          "$RUNNER_TEMP/chromium-runtime-contracts.json"
+
+      - name: Upload Chromium runtime contract report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chromium-runtime-contracts-linux-x64
+          path: ${{ runner.temp }}/chromium-runtime-contracts.json
+          if-no-files-found: warn

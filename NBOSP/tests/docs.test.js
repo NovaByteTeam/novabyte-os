@@ -523,8 +523,8 @@ describe('developer documentation examples', () => {
     expect(documents.has('index.md')).toBe(true);
     expect(documents.has('README.md')).toBe(true);
     expect(documents.get('README.md')).toContain('[`index.md`](index.md)');
-    expect(readDoc('guide.md')).toContain(
-      'supported app runtime is the NovaByte OS Linux ISO running Chromium',
+    expect(readDoc('guide.md').replace(/\s+/g, ' ')).toContain(
+      'supported app runtime is the NovaByte OS Linux ISO running [NW.js 0.121.0]',
     );
   });
 
@@ -533,8 +533,48 @@ describe('developer documentation examples', () => {
     expect(process.platform).toBe('linux');
     expect(process.arch).toBe('x64');
     expect(readDoc('guide.md')).toContain(
-      'supported app runtime is the NovaByte OS Linux ISO running Chromium',
+      'with Chromium 158.',
     );
+  });
+
+  it('pins the documented Chromium runtime to the NBOSP lockfile', () => {
+    const lock = JSON.parse(readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'package-lock.json'),
+      'utf8',
+    ));
+    expect(lock.packages['node_modules/nw']?.version).toBe('0.121.0');
+    expect(readDoc('guide.md')).toMatch(/NW\.js 0\.121\.0\]\(https:\/\/nwjs\.io\/blog\/v0\.121\.0\/\) with Chromium 158\./);
+    expect(readDoc('api-reference.md')).toContain(
+      '`getUserMedia requires at least one of video/audio in constraints`',
+    );
+    const webviewSource = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-webview', 'webview.js'),
+      'utf8',
+    );
+    expect(webviewSource).toContain(
+      "'getUserMedia requires at least one of video/audio in constraints'",
+    );
+  });
+
+  it('forces and publishes Chromium-native runtime failure observations in CI', () => {
+    const probe = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'os', 'package', 'nbosp-kiosk', 'test-nw-chromium-errors.mjs'),
+      'utf8',
+    );
+    for (const scenario of [
+      'media-empty-constraints',
+      'media-camera-request',
+      'fetch-connection-refused',
+      'websocket-connection-refused',
+      'webview-connection-refused',
+      'webview-find-result',
+    ]) expect(probe).toContain(scenario);
+    const workflow = readFileSync(
+      path.join(REPO_ROOT, '.github', 'workflows', 'ci-novaapp.yml'),
+      'utf8',
+    );
+    expect(workflow).toContain('test-nw-chromium-errors.mjs');
+    expect(workflow).toContain('chromium-runtime-contracts-linux-x64');
   });
 
   it('documents window-size defaults and validation limits from the runtime', () => {

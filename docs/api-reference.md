@@ -229,7 +229,7 @@ Subscribable names and their gates: see §6.2 and §5 (events row).
 
 | Method | Behavior / returns | Limits / errors |
 |---|---|---|
-| `nova.getUserMedia(constraints)` | App-level grant check first, then the **real** `navigator.mediaDevices.getUserMedia(constraints)` in the guest document; resolves a `MediaStream` | Rejects TypeError if neither video nor audio in constraints; rejects `PERMISSION_DENIED` if the needed device grant is missing; the browser-level `permissionrequest` gate runs separately (media branch = camera OR microphone, ANY-of) |
+| `nova.getUserMedia(constraints)` | App-level grant check first, then the **real** `navigator.mediaDevices.getUserMedia(constraints)` in the guest document; resolves a `MediaStream` | Rejects `TypeError` with message `getUserMedia requires at least one of video/audio in constraints` if neither video nor audio is requested; rejects `PERMISSION_DENIED` if the needed device grant is missing; after the app-level grant, Chromium `DOMException` name/message from the real media request are forwarded unchanged; the browser-level `permissionrequest` gate runs separately (media branch = camera OR microphone, ANY-of) |
 
 The permission check is separate from the media stream, which is returned directly to the app.
 
@@ -382,7 +382,10 @@ Navigation requires the matching `net:internal` or `net:external` permission for
 `Error` if called after the view is destroyed. `executeScript(code)` rejects
 with `TypeError` for a missing, blank, or non-string script. Errors from the
 initial navigation are rethrown by `createView`; later navigation failures
-are reported through `navigation-error`.
+are reported through `navigation-error`. Its `errorCode` and
+`errorDescription` fields are Chromium-native values, not NovaByte error codes;
+the Linux x64 CI probe forces a refused local navigation and records the actual
+event payload in the `chromium-runtime-contracts-linux-x64` artifact.
 
 #### NovaNestedWebview — custom element `<nova-nested-webview>`
 
