@@ -264,6 +264,86 @@ describe('Terminal app (js/apps/terminal)', () => {
     state.cleanups.forEach(cleanup => cleanup());
   });
 
+  async function bootLinuxShell({ isolated }) {
+    const stdinWrites = [];
+    const child = new EventEmitter();
+    child.pid = 123;
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.stdin = { on() {}, write: text => stdinWrites.push(text) };
+    const { app, window } = await loadWindowApp('terminal', {
+      stubs: terminalStubs({
+        extra: {
+          process: { platform: 'linux', env: {}, kill() {} },
+          FS: { rootId: '/home/nbosp', specialFolders: {} },
+          NovaUserScope: { enabled: () => isolated },
+          require: name => {
+            if (name === 'child_process') return { spawn: () => child };
+            if (name === 'fs') return { readdirSync: () => [] };
+            if (name === 'os') return {
+              homedir: () => '/home/nbosp',
+              userInfo: () => ({ username: 'nbosp' }),
+            };
+            if (name === 'path') return linuxPath;
+            throw new Error(`Unexpected module: ${name}`);
+          },
+        },
+      }),
+    });
+    const state = { cleanups: [] };
+    const content = initApp(app, { window, state });
+    const input = content.querySelector('.shell-input');
+    const log = content.querySelector('[role="log"]');
+    const press = (key, extra = {}) => input.dispatchEvent(new window.KeyboardEvent('keydown', {
+      key, bubbles: true, cancelable: true, ...extra,
+    }));
+    const run = command => { input.value = command; press('Enter'); };
+    const settle = () => new Promise(resolve => setTimeout(resolve, 50));
+    return { child, stdinWrites, input, log, press, run, settle, state };
+  }
+
+  it('clears the Linux terminal with typed clear or cls instead of sending it to the shell', async () => {
+    const t = await bootLinuxShell({ isolated: false });
+    t.run('echo hello');
+    await t.settle();
+    expect(t.log.textContent).toContain('echo hello');
+
+    t.run('clear');
+    await t.settle();
+    expect(t.log.textContent).toBe('');
+    expect(t.input.value).toBe('');
+
+    t.run('echo again');
+    t.run('  cls  ');
+    await t.settle();
+    expect(t.log.textContent).toBe('');
+
+    const sentToShell = t.stdinWrites.slice(1).join('');
+    expect(sentToShell).toContain('echo hello');
+    expect(sentToShell).not.toMatch(/^(clear|cls)$/m);
+    t.state.cleanups.forEach(cleanup => cleanup());
+  });
+
+  it('keeps Ctrl+L clearing the Linux terminal', async () => {
+    const t = await bootLinuxShell({ isolated: false });
+    t.run('echo hello');
+    await t.settle();
+    t.press('l', { ctrlKey: true });
+    await t.settle();
+    expect(t.log.textContent).toBe('');
+    t.state.cleanups.forEach(cleanup => cleanup());
+  });
+
+  it('only shadows sudo with a plain message when the terminal is isolated', async () => {
+    const isolated = await bootLinuxShell({ isolated: true });
+    const open = await bootLinuxShell({ isolated: false });
+    expect(isolated.stdinWrites[0]).toContain('sudo() {');
+    expect(isolated.stdinWrites[0]).toContain('sudo is unavailable');
+    expect(open.stdinWrites[0]).not.toContain('sudo() {');
+    isolated.state.cleanups.forEach(cleanup => cleanup());
+    open.state.cleanups.forEach(cleanup => cleanup());
+  });
+
   it('boots with a welcome banner and a user:~$ prompt', async () => {
     const t = await boot(terminalStubs());
     const text = t.output.textContent;

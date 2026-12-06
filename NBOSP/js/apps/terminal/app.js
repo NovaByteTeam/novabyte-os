@@ -33,6 +33,7 @@ const LINUX_HELP_FUNCTION = [
   'help() {',
   '  printf "%s\\n" "NovaByte Terminal runs the system shell."',
   '  printf "%s\\n" "Common commands: ls cd pwd mkdir rm cp mv cat grep find echo printf"',
+  '  printf "%s\\n" "clear (or cls, Ctrl+L) clears the screen."',
   '  if [ -n "$1" ]; then',
   '    command -v "$1" 2>/dev/null || printf "No command found: %s\\n" "$1"',
   '  else',
@@ -40,6 +41,20 @@ const LINUX_HELP_FUNCTION = [
   '  fi',
   '}',
   'commands() { help "$@"; }',
+  ''
+].join('\n');
+
+// Typed `clear` would only print escape codes, which append() strips, so the
+// Linux terminal handles these itself instead of sending them to the shell.
+const CLEAR_COMMANDS = new Set(['clear', 'cls']);
+
+// The per-user sandbox blocks privilege changes, so the real sudo only fails
+// with confusing errors about sudo.conf ownership and no_new_privs.
+const ISOLATED_SUDO_FUNCTION = [
+  'sudo() {',
+  '  printf "%s\\n" "sudo is unavailable: this terminal runs isolated per user, which blocks privilege changes."',
+  '  return 1',
+  '}',
   ''
 ].join('\n');
 
@@ -1510,7 +1525,11 @@ function initLinuxTerminal(content, state) {
       append(_t('apps.terminal.shellExited', { status: code ?? _t('apps.terminal.unknownStatus') }));
     });
     shell = child;
-    child.stdin.write(LINUX_HELP_FUNCTION);
+    child.stdin.write(isolated ? LINUX_HELP_FUNCTION + ISOLATED_SUDO_FUNCTION : LINUX_HELP_FUNCTION);
+  };
+  const clearLog = () => {
+    logNode.data = '';
+    pending = '';
   };
   const signalGroup = signal => {
     if (!shell || !shell.pid) return;
@@ -1532,6 +1551,11 @@ function initLinuxTerminal(content, state) {
       } else if (!command.trim()) {
         return;
       }
+      if (CLEAR_COMMANDS.has(command.trim())) {
+        clearLog();
+        input.value = '';
+        return;
+      }
       append(`\n${prefix} ${command}\n`);
       shell.stdin.write(`${command}\n`);
       input.value = '';
@@ -1541,8 +1565,7 @@ function initLinuxTerminal(content, state) {
       append('^C\n');
     } else if (event.ctrlKey && event.key.toLowerCase() === 'l') {
       event.preventDefault();
-      logNode.data = '';
-      pending = '';
+      clearLog();
     }
   }, { signal: controller.signal });
   state.cleanups = Array.isArray(state.cleanups) ? state.cleanups : [];
