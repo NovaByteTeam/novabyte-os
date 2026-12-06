@@ -365,6 +365,7 @@ describe('push service — routes', () => {
       [{ token: TOKEN, body: 'x'.repeat(3000) }, 'invalid-body'],
       [{ token: TOKEN, data: [1, 2] }, 'invalid-data'],
       [{ token: TOKEN, data: { big: 'x'.repeat(5000) } }, 'data-too-large'],
+      [{ token: TOKEN, data: { unicode: 'é'.repeat(2048) } }, 'data-too-large'],
     ];
     for (const [body, reason] of cases) {
       const res = await request(app).post('/api/push/publish').send(body);

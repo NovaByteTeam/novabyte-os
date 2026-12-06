@@ -124,7 +124,7 @@ function setupPushRoutes(app) {
         return res.status(400).json({ delivered: false, reason: 'invalid-data' });
       }
       try {
-        if (JSON.stringify(data).length > DATA_MAX_BYTES) {
+        if (Buffer.byteLength(JSON.stringify(data), 'utf8') > DATA_MAX_BYTES) {
           return res.status(400).json({ delivered: false, reason: 'data-too-large' });
         }
       } catch (_) {

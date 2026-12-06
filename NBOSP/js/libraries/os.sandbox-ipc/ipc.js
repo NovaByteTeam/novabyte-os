@@ -5178,11 +5178,9 @@ const { activeSandboxes } = g.SandboxStateKit;
   // the alarms and permission manager use) so tokens and undelivered
   // messages survive OS reboots.
   //
-  // Transport honesty: the host's SSE stream is best-effort. If the server
-  // can't be reached, messages published meanwhile are held in the
-  // SERVER's small in-memory backlog (last 16 per token, 24 h) and
-  // replayed on the next connect; anything older, or beyond the backlog,
-  // is genuinely lost — push is live-delivery semantics, not a mailbox.
+  // The server persists up to 64 pending messages per token for seven days
+  // and replays them to the host until it acknowledges acceptance. The
+  // host's local delivery queue is separately bounded by PUSH_QUEUE_MAX.
   // The register/unregister channels work with the transport fully absent
   // (offline, headless test runs): the token is real and stable, and the
   // delivery ladder can be driven locally regardless.
@@ -5309,7 +5307,7 @@ const { activeSandboxes } = g.SandboxStateKit;
     if (src.data != null) {
       try {
         const encoded = JSON.stringify(src.data);
-        if (encoded.length <= PUSH_DATA_MAX_BYTES) data = JSON.parse(encoded);
+        if (sharedTextEncoder.encode(encoded).byteLength <= PUSH_DATA_MAX_BYTES) data = JSON.parse(encoded);
       } catch (_) { data = null; }
     }
     return {
