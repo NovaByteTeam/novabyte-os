@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -28,23 +27,6 @@ if (!syntaxOnly && (!fs.existsSync(binaryPath) || !fs.existsSync(packageDir))) {
   throw new Error("NW.js binary or app package directory is missing");
 }
 
-const webServer = http.createServer((request, response) => {
-  if (request.url === "/fixture") {
-    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    response.end(
-      "<!doctype html><title>NBOSP runtime fixture</title><body>NBOSP_CHROMIUM_FIND_FIXTURE</body>",
-    );
-    return;
-  }
-  response.writeHead(404);
-  response.end();
-});
-await new Promise((resolve, reject) => {
-  webServer.once("error", reject);
-  webServer.listen(0, "127.0.0.1", resolve);
-});
-const webPort = webServer.address().port;
-
 const portProbe = net.createServer();
 await new Promise((resolve, reject) => {
   portProbe.once("error", reject);
@@ -65,7 +47,9 @@ const resultPath = path.join(appDir, "runtime-results.json");
 fs.mkdirSync(appDir);
 fs.mkdirSync(runtimeDir);
 
-const fixtureUrl = `http://127.0.0.1:${webPort}/fixture`;
+const fixtureHtml =
+  "<!doctype html><title>NBOSP runtime fixture</title><body>NBOSP_CHROMIUM_FIND_FIXTURE</body>";
+const fixtureUrl = `data:text/html;charset=utf-8,${encodeURIComponent(fixtureHtml)}`;
 const refusedUrl = `http://127.0.0.1:${refusedPort}/unreachable`;
 const refusedWebSocketUrl = `ws://127.0.0.1:${refusedPort}/unreachable`;
 
@@ -290,12 +274,10 @@ assert.ok(inlineScript, "Chromium probe page must contain its test script");
 try {
   new vm.Script(inlineScript, { filename: "chromium-runtime-errors.html" });
 } catch (error) {
-  await new Promise((resolve) => webServer.close(() => resolve()));
   fs.rmSync(tempRoot, { recursive: true, force: true });
   throw error;
 }
 if (syntaxOnly) {
-  await new Promise((resolve) => webServer.close(() => resolve()));
   fs.rmSync(tempRoot, { recursive: true, force: true });
   console.log("Chromium runtime probe page syntax is valid.");
   process.exit(0);
@@ -435,6 +417,5 @@ try {
   );
   assert.equal(observation("webview-find-result")?.outcome, "callback");
 } finally {
-  await new Promise((resolve) => webServer.close(() => resolve()));
   fs.rmSync(tempRoot, { recursive: true, force: true });
 }
