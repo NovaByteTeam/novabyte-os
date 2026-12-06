@@ -92,7 +92,7 @@ function evaluateCapabilityShim(nestedWebviewOptedIn = true) {
   return dom;
 }
 
-function makeMockNovaBridge({ denyNotification = false } = {}) {
+function makeMockNovaBridge({ denyNotification = false, runtimeWindow = null } = {}) {
   const calls = [];
   const violations = [];
   const callbackCalls = [];
@@ -426,7 +426,7 @@ function makeMockNovaBridge({ denyNotification = false } = {}) {
 
   const novaOS = proxy(['novaOS']);
   const nova = proxy(['nova']);
-  const document = {
+  const document = runtimeWindow?.document || {
     getElementById: () => textElement,
     querySelector: () => textElement,
     createElement: tagName => ({
@@ -437,6 +437,19 @@ function makeMockNovaBridge({ denyNotification = false } = {}) {
       click() {},
     }),
   };
+  if (runtimeWindow) {
+    const fallbackElements = new Map();
+    const getFallbackElement = selector => {
+      if (!fallbackElements.has(selector)) {
+        fallbackElements.set(selector, document.createElement('div'));
+      }
+      return fallbackElements.get(selector);
+    };
+    const nativeGetElementById = document.getElementById.bind(document);
+    const nativeQuerySelector = document.querySelector.bind(document);
+    document.getElementById = id => nativeGetElementById(id) || getFallbackElement(id);
+    document.querySelector = selector => nativeQuerySelector(selector) || getFallbackElement(selector);
+  }
   const localStorageData = new Map();
   const localStorage = {
     getItem: key => localStorageData.get(String(key)) ?? null,
@@ -444,11 +457,12 @@ function makeMockNovaBridge({ denyNotification = false } = {}) {
     removeItem: key => localStorageData.delete(String(key)),
     clear: () => localStorageData.clear(),
   };
-  const window = {
+  const window = runtimeWindow || {};
+  Object.assign(window, {
     novaOS,
     nova,
     NovaRoot: proxy(['NovaRoot']),
-  };
+  });
   const context = {
     window,
     novaOS,
@@ -479,7 +493,7 @@ function makeMockNovaBridge({ denyNotification = false } = {}) {
     JSON,
     URL,
     URLSearchParams,
-    Element: function Element() {},
+    Element: runtimeWindow?.Element || function Element() {},
     address: textElement,
     backBtn: textElement,
     status: textElement,
@@ -493,6 +507,20 @@ function makeMockNovaBridge({ denyNotification = false } = {}) {
     setTimeout,
     clearTimeout,
   };
+  if (runtimeWindow) {
+    for (const name of [
+      'fetch', 'localStorage', 'wireGuardConfig', 'syncNow', 'render', 'refresh',
+      'importNote', 'NovaLibraries', 'address', 'backBtn', 'status', 'opened',
+      'dataUrl', 'drainAfterRelaunch', 'importFile', 'importSnippet',
+      'refreshNote', 'renderTheme',
+    ]) {
+      Object.defineProperty(runtimeWindow, name, {
+        configurable: true,
+        writable: true,
+        value: context[name],
+      });
+    }
+  }
   return {
     context,
     calls,
@@ -553,6 +581,9 @@ describe('developer documentation examples', () => {
     expect(apiReference).toContain('Requested device not found');
     expect(apiReference).toContain('message:"Failed to fetch"');
     expect(apiReference).toContain('{code:1006,reason:"",wasClean:false,readyState:3}');
+    expect(apiReference).toContain('reason:"ERR_CONNECTION_REFUSED"');
+    expect(apiReference).toContain('code:-102');
+    expect(apiReference).toContain('`loadabort.code` is not forwarded');
     expect(readDoc('api-reference.md')).toContain(
       '`getUserMedia requires at least one of video/audio in constraints`',
     );
@@ -578,12 +609,26 @@ describe('developer documentation examples', () => {
       'webview-connection-refused',
       'webview-find-result',
     ]) expect(probe).toContain(scenario);
+    expect(probe).toContain('"ERR_CONNECTION_REFUSED"');
+    expect(probe).toContain('failedNavigationFields.code, -102');
+    expect(probe).toContain('findResult.result.numberOfMatches, 1');
+    expect(probe).toContain('findResult.result.selectionRect');
     const workflow = readFileSync(
       path.join(REPO_ROOT, '.github', 'workflows', 'ci-novaapp.yml'),
       'utf8',
     );
     expect(workflow).toContain('test-nw-chromium-errors.mjs');
     expect(workflow).toContain('chromium-runtime-contracts-linux-x64');
+  });
+
+  it('runs JavaScript documentation examples in the built NW.js runtime', () => {
+    const workflow = readFileSync(
+      path.join(REPO_ROOT, '.github', 'workflows', 'ci-novaapp.yml'),
+      'utf8',
+    );
+    expect(workflow).toContain('node-version: "26"');
+    expect(workflow).toContain('test-nw-doc-examples.mjs');
+    expect(workflow).toContain('nw-doc-examples-linux-x64');
   });
 
   it('documents window-size defaults and validation limits from the runtime', () => {

@@ -395,27 +395,35 @@ try {
   );
   const failedNavigation = observation("webview-connection-refused");
   assert.ok(
-    failedNavigation?.events?.some((event) =>
-      ["loadabort", "loaderror"].includes(event.type),
-    ),
+    failedNavigation?.events?.some((event) => event.type === "loadabort"),
     `Missing Chromium webview failure event: ${JSON.stringify(report.observations)}`,
   );
   const failedNavigationFields = failedNavigation.events.find(
-    (event) =>
-      typeof (event.fields.errorCode ?? event.fields.code) === "number",
+    (event) => event.type === "loadabort",
   )?.fields;
   assert.ok(failedNavigationFields, JSON.stringify(failedNavigation.events));
-  assert.equal(
-    typeof (failedNavigationFields.errorCode ?? failedNavigationFields.code),
-    "number",
+  assert.match(
+    failedNavigationFields.url,
+    /^http:\/\/127\.0\.0\.1:\d+\/unreachable$/,
   );
-  assert.equal(
-    typeof (
-      failedNavigationFields.errorDescription ?? failedNavigationFields.reason
-    ),
-    "string",
-  );
-  assert.equal(observation("webview-find-result")?.outcome, "callback");
+  assert.equal(failedNavigationFields.isTopLevel, true);
+  assert.equal(failedNavigationFields.reason, "ERR_CONNECTION_REFUSED");
+  assert.equal(failedNavigationFields.code, -102);
+
+  const findResult = observation("webview-find-result");
+  assert.equal(findResult?.outcome, "callback");
+  assert.equal(findResult.result.activeMatchOrdinal, 1);
+  assert.equal(findResult.result.canceled, false);
+  assert.equal(findResult.result.numberOfMatches, 1);
+  assert.deepEqual(Object.keys(findResult.result.selectionRect).sort(), [
+    "height",
+    "left",
+    "top",
+    "width",
+  ]);
+  for (const value of Object.values(findResult.result.selectionRect)) {
+    assert.equal(typeof value, "number");
+  }
 } finally {
   fs.rmSync(tempRoot, { recursive: true, force: true });
 }

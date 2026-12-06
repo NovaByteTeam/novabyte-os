@@ -191,7 +191,7 @@ Scoped media reads, watch, rename, move, mkdir, and media queries are v2/raw onl
 
 Network requests support GET, POST, PUT, PATCH, DELETE, HEAD, and OPTIONS. Synchronous XHR is rejected. `sendBeacon` reports whether the request was queued, not whether the server received it.
 
-On the pinned Linux x64 runtime (NW.js 0.121.0, Chromium 158.0.8127.90), the CI probe's deliberately refused local endpoint produced `fetch` rejection `{name:"TypeError",message:"Failed to fetch"}`. A refused `WebSocket` emitted an `error` event whose constructor was `Event`, with `message:null` and `readyState:3`, then a `close` event `{code:1006,reason:"",wasClean:false,readyState:3}`. These are Chromium-native outcomes for the probe's refused connection, not NovaByte error codes.
+For a connection-refused request, Chromium `fetch` rejects with `{name:"TypeError",message:"Failed to fetch"}`. A refused `WebSocket` emits an `error` event whose constructor is `Event`, with `message:null` and `readyState:3`, then a `close` event `{code:1006,reason:"",wasClean:false,readyState:3}`. These are Chromium-native outcomes, not NovaByte error codes.
 
 ### 3.7 Notifications
 
@@ -235,7 +235,7 @@ Subscribable names and their gates: see §6.2 and §5 (events row).
 
 The permission check is separate from the media stream, which is returned directly to the app.
 
-The same Linux x64 Chromium 158 probe called the native `navigator.mediaDevices.getUserMedia` directly. Empty constraints rejected with `{name:"TypeError",message:"Failed to execute 'getUserMedia' on 'MediaDevices': At least one of audio and video must be requested",code:null}`. With permission prompts disabled and no camera device available in the CI runner, `{video:true}` rejected with `{name:"NotFoundError",message:"Requested device not found",code:8}`. These native messages are distinct from the facade's synchronous input validation above; device availability can change the camera-request result.
+The native `navigator.mediaDevices.getUserMedia` rejects empty constraints with `{name:"TypeError",message:"Failed to execute 'getUserMedia' on 'MediaDevices': At least one of audio and video must be requested",code:null}`. When no camera device is available, `{video:true}` rejects with `{name:"NotFoundError",message:"Requested device not found",code:8}`. These native messages are distinct from the facade's synchronous input validation above; device availability can change the camera-request result.
 
 ### 3.14 Data portability
 
@@ -388,11 +388,12 @@ with `TypeError` for a missing, blank, or non-string script. Errors from the
 initial navigation are rethrown by `createView`; later navigation failures
 are reported through `navigation-error`. Its `errorCode` and
 `errorDescription` fields are Chromium-native values, not NovaByte error codes;
-the Linux x64 CI probe is intended to force a refused local navigation and
-record the actual event payload in the `chromium-runtime-contracts-linux-x64`
-artifact. The captured report supplied for this audit did not reach that
-scenario: its standalone webview fixture failed to load within 10 seconds, so
-no nested-webview failure fields or `find` callback result are claimed here.
+the raw `<webview>` reports a refused connection as `loadabort` with
+`reason:"ERR_CONNECTION_REFUSED"` and `code:-102`. This is the raw Chromium
+event, not the facade payload. The `NovaBrowserView` adapter copies `reason`
+but reads `errorCode` (not raw `code`) and `errorDescription`; for this failure
+its `navigation-error` detail has `errorCode:null` and
+`errorDescription:""`.
 
 #### NovaNestedWebview — custom element `<nova-nested-webview>`
 
@@ -414,6 +415,11 @@ The `<nova-nested-webview>` element dispatches plain `Event` objects. Read forwa
 | `contextmenu` | `clientX:number`, `clientY:number`, `viewportWidth:number`, `viewportHeight:number`, `linkUrl:string`, `linkText:string`, `imageUrl:string`, `imageAlt:string`, `selectedText:string`, `pageUrl:string`, `pageTitle:string`; string values are at most 2,000 characters, while source `linkText` is at most 120 and source `selectedText` at most 500 |
 | `annotation-export` | `dataUrl:string`, beginning `data:image/` and at most 2,000,000 characters |
 | `consolemessage` | optional `message:string`; internal annotation-export and browser-context-menu marker messages are consumed and not dispatched |
+
+The host event forwarder copies only the properties listed above; it does not
+forward arbitrary Chromium event properties. In particular, Chromium's raw
+`loadabort.code` is not forwarded by `<nova-nested-webview>`; use
+`reason:string` for the network failure description.
 
 `partition` is copied from element attributes into the create request but ignored by the host; attempts to set or remove it after creation are rejected with `PERMISSION_DENIED`. No nested-view event or method sets the app window title.
 

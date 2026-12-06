@@ -20,7 +20,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: "26"
           cache: npm
           cache-dependency-path: NBOSP/package-lock.json
 
@@ -68,7 +68,9 @@ jobs:
 
       - name: Validate Chromium runtime probe
         working-directory: NBOSP
-        run: node os/package/nbosp-kiosk/test-nw-chromium-errors.mjs --syntax-only
+        run: |
+          node os/package/nbosp-kiosk/test-nw-chromium-errors.mjs --syntax-only
+          node os/package/nbosp-kiosk/test-nw-doc-examples.mjs --syntax-only
 
       - name: Build example NovaApp and NovaLib packages with NXF
         working-directory: NBOSP
@@ -106,10 +108,25 @@ jobs:
           ../build/linux-x64/package.nw
           "$RUNNER_TEMP/chromium-runtime-contracts.json"
 
+      - name: Run every JavaScript documentation example in NW.js and Chromium
+        working-directory: NBOSP
+        run: >-
+          xvfb-run -a node os/package/nbosp-kiosk/test-nw-doc-examples.mjs
+          ../build/linux-x64/NovaByte
+          "$RUNNER_TEMP/nw-doc-examples-linux-x64.json"
+
       - name: Upload Chromium runtime contract report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: chromium-runtime-contracts-linux-x64
           path: ${{ runner.temp }}/chromium-runtime-contracts.json
+          if-no-files-found: warn
+
+      - name: Upload documentation example runtime report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nw-doc-examples-linux-x64
+          path: ${{ runner.temp }}/nw-doc-examples-linux-x64.json
           if-no-files-found: warn
