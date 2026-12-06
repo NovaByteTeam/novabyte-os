@@ -987,6 +987,102 @@ describe('mocked Nova bridge example contracts', () => {
 });
 
 describe('documented runtime inventories', () => {
+  it('pins facade payload nesting and documents unknown-key handling', async () => {
+    const apiReference = readDoc('api-reference.md');
+    const ipcSource = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-ipc', 'ipc.js'),
+      'utf8',
+    );
+    const dom = evaluateCapabilityShimWithIpc(type => ({
+      'nova:calendar:write': { success: true, event: { id: 'event-1' } },
+      'nova:contacts:write': { success: true, contact: { id: 'contact-1' } },
+      'nova:device:geolocation': { success: true, coords: {}, timestamp: 0 },
+      [type]: {},
+    }));
+    try {
+      const { nova, novaOS } = dom.window;
+      const envelope = { novaDataEnvelope: 1, format: 1 };
+      await Promise.all([
+        nova.appearance.set({ theme: 'nova-dark', unsupported: true }),
+        nova.calendar.save({ title: 'Meeting', date: '2026-12-06', extra: true }),
+        nova.contacts.save({ name: 'Ada', extra: true }),
+        nova.admin.auditQuery({ limit: 5, extra: true }),
+        nova.admin.systemSet({ maxLoginAttempts: 4, extra: true }),
+        novaOS.admin.systemSet({ maxLoginAttempts: 4, extra: true }),
+        nova.apps.install({ manifest: {}, files: {}, extra: true }),
+        nova.apps.openDefaultAppsSettings('unknown-category'),
+        nova.mail.connect({ type: 'imap', host: 'mail.example', user: 'ada', pass: 'secret', extra: true }),
+        nova.mail.send({ to: 'ada@example.test', smtpHost: 'smtp.example', extra: true }),
+        nova.share({ text: 'hello', extra: true }),
+        nova.data.restore(envelope, { clearFirst: true, extra: true }),
+        novaOS.geolocation.getCurrentPosition({ timeout: 5000, maximumAge: 1000 }),
+        novaOS.dialog.pickOpen({ style: 'system', title: 'Pick', extra: true }),
+        novaOS.badge.set({ count: 4, extra: true }),
+        novaOS.registry.remove('HKNA/apps/example/value', { recursive: true, extra: true }),
+        novaOS.notifications.cancel('notification-1'),
+        novaOS.push.register(),
+      ]);
+
+      const calls = dom.window.__docsIpcCalls
+        .filter(call => call.type !== 'nova:ready')
+        .map(({ type, payload }) => [type, payload]);
+      expect(calls).toEqual([
+        ['nova:appearance:set', { appearance: { theme: 'nova-dark', unsupported: true } }],
+        ['nova:calendar:write', { event: { title: 'Meeting', date: '2026-12-06', extra: true } }],
+        ['nova:contacts:write', { contact: { name: 'Ada', extra: true } }],
+        ['nova:admin:audit', { limit: 5, extra: true }],
+        ['nova:admin:system', { action: 'set', settings: { maxLoginAttempts: 4, extra: true } }],
+        ['nova:admin:system', { action: 'set', settings: { maxLoginAttempts: 4, extra: true } }],
+        ['nova:app:install', { package: { manifest: {}, files: {}, extra: true } }],
+        ['nova:app:openDefaultAppsSettings', { category: 'unknown-category' }],
+        ['nova:mail:session', { action: 'connect', account: { type: 'imap', host: 'mail.example', user: 'ada', pass: 'secret', extra: true } }],
+        ['nova:mail:send', { to: 'ada@example.test', smtpHost: 'smtp.example', extra: true }],
+        ['nova:share', { text: 'hello', extra: true }],
+        ['nova:data:restore', { envelope, clearFirst: true, extra: true }],
+        ['nova:device:geolocation', { options: { timeout: 5000, maximumAge: 1000 } }],
+        ['nova:dialog:open', { title: 'Pick', extra: true }],
+        ['nova:badge:set', { count: 4, extra: true }],
+        ['nova:reg:delete', { path: 'HKNA/apps/example/value', recursive: true }],
+        ['nova:notifications:cancel', { id: 'notification-1' }],
+        ['nova:push:register', {}],
+      ]);
+
+      const payloadContracts = apiReference
+        .split('### Payload keys and extra-key behavior', 2)[1]
+        ?.split('\n### 2.9', 1)[0] || '';
+      for (const statement of [
+        'Top-level `{timeout: ...}` is not an alias and is ignored',
+        'Unknown keys inside `appearance` return `INVALID_ARGS`',
+        'Unknown event keys are stripped',
+        'Unknown contact keys are stripped',
+        'there is no `filters` wrapper',
+        'An unrecognized category is passed only as a Settings UI highlight hint and ignored there',
+        'caller-supplied keys, including `token`, are ignored',
+        'The `partition` element attribute is copied into the create request but the host does not apply or forward it',
+      ]) expect(payloadContracts).toContain(statement);
+      expect(apiReference).toContain(
+        'top-level keys are ignored by the handler and are not forwarded',
+      );
+      for (const runtimeRule of [
+        'payload?.options ?? {}',
+        'const patch = payload?.appearance',
+        'payload && payload.event',
+        'const incoming = payload && payload.contact',
+        "for (const k of ['userId', 'action', 'resource', 'ipAddress', 'success', 'startDate', 'endDate', 'level', 'limit', 'offset'])",
+        "const updates = payload?.settings",
+        'const { package: pkg } = payload ?? {}',
+        "const category = (payload && typeof payload.category === 'string') ? payload.category : null",
+        "const q = payload?.account || {}",
+        "const hasCount = payload && Object.prototype.hasOwnProperty.call(payload, 'count')",
+        "const name = payload?.name",
+        "const { tag, id } = payload ?? {}",
+      ]) expect(ipcSource).toContain(runtimeRule);
+      expect(ipcSource).toContain('entries.some(([key]) => !PUBLIC_APPEARANCE_FIELDS.has(key))');
+    } finally {
+      dom.window.close();
+    }
+  });
+
   it('executes the v2 facade projections and verifies their documented normalized values', async () => {
     const docs = readDoc('api-reference.md');
     const dom = evaluateCapabilityShimWithIpc((type) => ({
@@ -1774,6 +1870,10 @@ describe('external developer behavior contracts', () => {
       path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-ipc', 'ipc.js'),
       'utf8',
     );
+    const appManager = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'apps', 'appmanager', 'app.js'),
+      'utf8',
+    );
 
     expect(guide).toContain('#### Package content scanner');
     expect(guide).toContain('checks each packaged file, not just the manifest entry point');
@@ -1796,10 +1896,15 @@ describe('external developer behavior contracts', () => {
 
     expect(build).toContain('each packaged file with static heuristics');
     expect(build).toContain('eval-based source-map modes');
-    expect(api).toContain('MALICIOUS_PACKAGE` (a packaged file receives an unsafe scanner verdict)');
+    expect(api).toContain('MALICIOUS_PACKAGE` (scanner verdict)');
     expect(api).toContain('SCANNER_UNAVAILABLE` (scanner service missing; fail closed)');
     expect(api).toContain('SCAN_FAILED` (scanner throws for a file; fail closed)');
     expect(api).toContain('all package files are checked, not only the entry point');
+    expect(api).toContain('File "<relPath>" was flagged and installation was blocked: <reason>');
+    expect(api).toContain('Could not scan "<relPath>": <err.message || err>');
+    expect(api).toContain('matched a pattern associated with malicious files');
+    expect(build).toContain('App Manager shows the flagged package filename and');
+    expect(build).toContain('Package content scan failed for "<relPath>": <err.message || err>');
     expect(examples).toContain('Programmatic install returns `SCANNER_UNAVAILABLE` or `SCAN_FAILED`');
 
     expect(scanner).toContain('ACTIVE_CONTENT_PATTERNS');
@@ -1808,5 +1913,10 @@ describe('external developer behavior contracts', () => {
     expect(ipc).toContain('SCANNER_UNAVAILABLE');
     expect(ipc).toContain('SCAN_FAILED');
     expect(ipc).toContain('MALICIOUS_PACKAGE');
+    expect(ipc).toContain('File "${relPath}" was flagged and installation was blocked: ${verdict.reason');
+    expect(ipc).toContain('Could not scan "${relPath}": ${err?.message || err}');
+    expect(appManager).toContain('showMaliciousFileDialog(pkg.manifest, { fileName: relPath, reason: verdict.reason })');
+    expect(appManager).toContain('Package content scan failed for "${relPath}": ${err?.message || err}');
+    expect(appManager).toContain('body: String(err.message || err)');
   });
 });

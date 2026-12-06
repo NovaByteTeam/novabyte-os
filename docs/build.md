@@ -228,6 +228,19 @@ packaging. In particular, avoid inline scripts, remote dependencies, and
 eval-based development-tool output (including eval-based source-map modes).
 The scanner is not a complete security analysis, and its rules can change.
 
+For manual installs, App Manager shows the flagged package filename and
+scanner-provided reason in its warning dialog (or a localized generic reason
+when the scanner supplies none), then cancels that installation; there is no
+override for a scanner finding. If scanning throws, App Manager shows an
+install-failed notification whose message is
+`Package content scan failed for "<relPath>": <err.message || err>`.
+Programmatic `nova:app:install` failures expose diagnostics in the rejection
+message: `MALICIOUS_PACKAGE` includes the relative filename and scanner reason
+(or `matched a pattern associated with malicious files` when no reason is
+supplied), while `SCAN_FAILED` includes the filename and scan error detail.
+The wording and scanner reason are diagnostics, not a description of the
+scanner's internal rules.
+
 ## Distribute a package
 
 You can distribute the `.novaapp` file directly or submit it through a
