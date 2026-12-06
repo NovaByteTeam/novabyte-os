@@ -348,7 +348,12 @@ The browser view API is available only when the app opts in with `allowNestedWeb
 
 #### NovaBrowserView
 
-`NovaBrowserView.on(type, listener)` registers a listener and returns an `off` function. It dispatches `CustomEvent`s; read payloads from `event.detail`.
+`NovaBrowserView` extends `EventTarget`, so standard `addEventListener` and
+`removeEventListener` are supported. `on(type, listener)` is a convenience
+wrapper that registers through `addEventListener` and returns an unsubscribe
+function. Use the standard methods for DOM-style code, or `on` when you want
+the returned `off` function. Both receive `CustomEvent`s; read payloads from
+`event.detail`.
 
 | Event | `event.detail` |
 |---|---|
@@ -402,7 +407,13 @@ Use the documented `<nova-nested-webview>` element or `nova.browser.createView()
 Element methods include: `getURL`, `navigate`, `executeScript`, `insertCSS`, `reload`, `back`, `forward`, `stop`, `canGoBack`, `canGoForward`, `find`, `stopFinding`, `setUserAgentOverride`, `setZoom`, `setZoomMode`, `clearData`, `setOverlayActive`, and the annotation command family. Removing the element destroys the view.
 
 Apps without the nested-webview opt-in cannot create active nested views. Use the documented API and handle permission errors.
-`NovaBrowserView` has no `setTitle` method; its `title` property is read from the guest page. `window.setTitle` changes the app window title and is not a nested-view API.
+`NovaBrowserView` has no `setTitle` method; its `title` property is read from
+the guest page. Setting `document.title` in the host app changes only that
+document's title; it does not update the NovaByte app window's title bar. To
+reflect a guest title in the title bar, call
+`window.novaOS.window.setTitle(event.detail.title)` from a `title-change`
+listener. The window title is capped at 200 characters; this is separate from
+the view's `title` property.
 
 The `<nova-nested-webview>` element dispatches plain `Event` objects. Read forwarded properties directly from the event; these events are not `CustomEvent`s and do not use `event.detail`. Every host event includes `proxyId:string` and `eventName:string`; other listed properties are copied only when present:
 

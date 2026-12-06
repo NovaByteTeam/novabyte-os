@@ -933,7 +933,14 @@ const view = await window.nova.browser.createView({
 });
 
 view.addEventListener('url-change', (e) => { address.value = e.detail.url; });
-view.addEventListener('title-change', (e) => { document.title = e.detail.title; });
+view.addEventListener('title-change', async (e) => {
+  document.title = e.detail.title;  // Updates the host document, not the app title bar.
+  try {
+    await window.novaOS.window.setTitle(e.detail.title);
+  } catch (error) {
+    status.textContent = `Title update failed: ${error.message}`;
+  }
+});
 view.addEventListener('state-change', (e) => {
   backBtn.disabled = !e.detail.canGoBack;
 });

@@ -808,6 +808,10 @@ describe('mocked Nova bridge example contracts', () => {
       'examples.md',
       "const view = await window.nova.browser.createView",
     ));
+    expect(view.calls).toContainEqual({
+      name: 'novaOS.window.setTitle',
+      args: ['Example'],
+    });
     expect(view.callbackCalls.find(entry => entry.name === 'NovaBrowserView.navigation-error')?.payload)
       .toEqual({
         url: 'https://example.test/',
