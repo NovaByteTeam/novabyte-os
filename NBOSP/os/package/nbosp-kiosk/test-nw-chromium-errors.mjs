@@ -191,6 +191,16 @@ const html = `<!doctype html>
       const view = document.createElement('webview');
       const container = document.getElementById('view-container');
       view.setAttribute('partition', 'persist:nbosp-chromium-error-probe');
+      view.style.cssText = 'display:block;width:640px;height:480px';
+      const fixtureEvents = [];
+      for (const type of ['loadstart', 'loadcommit', 'loadstop', 'loadabort', 'loaderror']) {
+        view.addEventListener(type, event => {
+          fixtureEvents.push({
+            type,
+            fields: eventFields(event)
+          });
+        });
+      }
       const failedNavigation = new Promise(resolve => {
         const events = [];
         let settleTimer;
@@ -220,7 +230,10 @@ const html = `<!doctype html>
         view.addEventListener('loaderror', record);
       });
       const loaded = new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('Webview fixture failed to load within 10 seconds')), 10000);
+        const timer = setTimeout(() => reject(new Error(
+          'Webview fixture failed to load within 10 seconds; events='
+            + JSON.stringify(fixtureEvents)
+        )), 10000);
         view.addEventListener('loadstop', () => {
           clearTimeout(timer);
           resolve();
