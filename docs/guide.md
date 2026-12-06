@@ -136,6 +136,7 @@ that you control, such as `com.example.notes`.
 | `name` | Display name shown in the launcher, windows, and permission prompts. |
 | `version` | User-facing version string. Use semantic versions for releases. |
 | `entry` | Main HTML file, relative to the app directory and included in the package. |
+| `type`, `url` | Legacy hosted-web-app form: `type: "webapp"` requires an absolute credential-free `http:` or `https:` URL. For new apps, package local app content instead. |
 | `description`, `author`, `email`, `website` | App/listing metadata. |
 | `icon` | Packaged asset path, data URI, or short emoji. A data URI is limited to 512 KiB; a packaged icon asset is preferable. |
 | `categories` | Categories used for app discovery and listings. |
@@ -200,13 +201,30 @@ capability:
 
 ### 4.4 Validation and errors
 
-Common install blockers include a missing required field, malformed app id,
-unsafe or missing `entry`, invalid field types, and a declared unit file that
-is not included in the package. Unknown permissions and some malformed
-optional metadata may produce warnings; warnings are not a substitute for
-testing the installed app. Error messages are returned by the installer and
-may vary by install path. See [`examples.md`](examples.md) for common failure
-symptoms.
+Manifest validation reports errors that block a valid package and warnings
+that need review. The installer can add package, signature, trust, and scanner
+errors; exact presentation can vary by install path.
+
+| Area | Validation to expect |
+|---|---|
+| Required fields and identity | `id`, `name`, `version`, and `entry` are required. App ids use reverse-domain format; the legacy `webapp_` form has a separate lowercase id pattern. |
+| Package paths | `entry` and optional `guestEntry` must be safe relative paths (no absolute paths, traversal segments, backslashes, colons, or control characters); `entry` must be included in the package. A root `unrestrictedEntry` must be a packaged JavaScript file. |
+| Version and build | A non-`x.y.z` version is a warning. `buildNumber`, when present, must be a positive safe integer. |
+| Permissions | `permissions` must be an array. Unknown permission names are warnings, not custom grants. `system:root` must be required (not optional) and paired with `unrestrictedEntry`. |
+| Permission reasons | `permissionReasons` must be an object; each value must be a non-empty string of at most 500 characters. Unknown or undeclared permission keys are warnings. |
+| File and share handlers | `handles` must use supported keys and arrays of at most 100 valid strings. `shareTarget.mimeTypes` accepts at most 20 valid, unique MIME patterns. |
+| App IPC | `ipc.exports` and `ipc.receives` accept at most 100 unique names each, matching the endpoint/action patterns in [`api-reference.md`](api-reference.md) §5.14. |
+| Uninstall retention | `stores` accepts only `files`, `secrets`, `alarms`, and `config`; each `onUninstall` value must be `keep` or `delete`. |
+| Window sizes and icon | `defaultSize`, `minSize`, and `maxSize`, when provided, must each be a two-item array. Data-URI icons are capped at 512 KiB. |
+| NXF | Unit declarations are validated as described in [`nxf.md`](nxf.md); unit files must be packaged. |
+
+An error such as `Invalid app ID`, `Invalid entry`, `Missing required
+manifest fields`, or `Unit ... file ... is not among the packaged files`
+requires correcting the manifest or package. Warnings (for example an
+unknown permission or non-semver version) do not grant capabilities and
+should be resolved before release. A valid manifest alone does not establish
+package integrity, signer trust, or scanner approval; see §5–6 and
+[`examples.md`](examples.md) for common install symptoms.
 
 ## 5. Build, sign, and verify
 
@@ -333,7 +351,9 @@ const { formatDate } = await NovaLibraries.import('com.example.format');
 
 The loader verifies the app signature, library signature and signer, SHA-256
 pin, manifest id, and exported names before returning code. A mismatched hash,
-untrusted publisher, missing library file, or undeclared export fails loading.
+untrusted publisher, missing library file, or undeclared export fails
+loading with `LIBRARY_LOAD_FAILED`; app content does not start. Check the
+library id, signer, digest, packaged path, and export list before retrying.
 
 ## 6. Installation and trust prompts
 

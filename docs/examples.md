@@ -21,8 +21,7 @@ signatures and current limits are in [`api-reference.md`](api-reference.md).
 
 ### Project layout
 
-The builder takes a **parent directory** and builds each app subdirectory
-containing `manifest.json`:
+Use this folder layout as the source project you open in **NovaByte Studio**:
 
 ```text
 my-apps/
@@ -32,7 +31,7 @@ my-apps/
     └── app.js
 ```
 
-This exact manifest passed real validation with zero errors and zero warnings:
+Example manifest:
 
 ```json
 {
@@ -98,11 +97,11 @@ choosing **Install** in App Manager, or using the Files app.
 ### Failure modes
 
 | Symptom | Typical message |
-|---|---|---|
+|---|---|
 | Missing manifest field | `Missing required field: id` (or another required field) |
 | Invalid app id | `Invalid app ID … Must be reverse domain format.` |
 | Non-semver version | Warning; use `x.y.z` for releases |
-| Wrong file selected | `Please select a valid.novaapp package.` |
+| Wrong file selected | `Please select a valid .novaapp package.` |
 | Invalid package JSON | `Package is not valid JSON.` |
 
 ### Shared-library manifest and import
