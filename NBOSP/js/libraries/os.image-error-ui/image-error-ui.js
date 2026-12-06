@@ -9,11 +9,15 @@
 const hasWindow = (typeof window !== 'undefined');
 const hasDocument = (typeof document !== 'undefined') && (typeof document.createElement === 'function');
 
-// One-time delegated listener that hides <img data-hide-on-error> elements
-// when their src fails to load. This replaces the inline onerror handlers
+// What the launcher and App Manager already show for an app with no icon.
+const FALLBACK_ICON_SRC = '/assets/no_app_icon.svg';
+
+// One-time delegated listener for <img data-hide-on-error> elements whose
+// src fails to load. It swaps in the default icon once, and hides the image
+// only if the default fails too. This replaces the inline onerror handlers
 // the original file embedded in every svgIcon output, which were both a
 // CSP violation (script-src 'unsafe-inline') and an unnecessary per-image
-// attribute. The visual outcome is identical: broken icons disappear.
+// attribute.
 function installHideOnErrorListener() {
   if (!hasWindow || !hasDocument) return;
   if (window.__baseUtilsHideOnErrorInstalled) return;
@@ -22,7 +26,12 @@ function installHideOnErrorListener() {
   document.addEventListener('error', (event) => {
     const target = event.target;
     if (target && target.tagName === 'IMG' && target.hasAttribute('data-hide-on-error')) {
-      target.style.visibility = 'hidden';
+      if (target.hasAttribute('data-icon-fallback')) {
+        target.style.visibility = 'hidden';
+        return;
+      }
+      target.setAttribute('data-icon-fallback', '');
+      target.src = FALLBACK_ICON_SRC;
     }
   }, true);
 }

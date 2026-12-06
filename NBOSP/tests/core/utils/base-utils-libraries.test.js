@@ -300,6 +300,21 @@ describe('os.image-error-ui', () => {
     // jsdom does not bubble error events the same way; the visibility flip
     // is covered by the listener contract asserted above.
   });
+
+  it('swaps a failed icon to the default once, then hides it if that fails too', () => {
+    const img = document.createElement('img');
+    img.setAttribute('data-hide-on-error', '');
+    img.setAttribute('src', '/assets/no-such-icon.svg');
+    document.body.appendChild(img);
+
+    img.dispatchEvent(new window.ErrorEvent('error'));
+    expect(img.getAttribute('src')).toBe('/assets/no_app_icon.svg');
+    expect(img.style.visibility).not.toBe('hidden');
+
+    img.dispatchEvent(new window.ErrorEvent('error'));
+    expect(img.getAttribute('src')).toBe('/assets/no_app_icon.svg');
+    expect(img.style.visibility).toBe('hidden');
+  });
 });
 
 describe('os.ids', () => {
