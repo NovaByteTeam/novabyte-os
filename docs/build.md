@@ -209,9 +209,24 @@ private keys and never commit them to source control.
 
 A signature identifies the publisher and detects changes; it does not
 automatically make the signer trusted on every NovaByte OS installation.
-App Manager shows the package's trust status during installation. Never
-represent a third-party app as NovaByte System-signed, and never distribute a
-package made with NovaByte OS's default System test key as your own release.
+App Manager shows the package's trust status during installation. Unsigned
+packages and packages signed by an untrusted publisher receive an unverified
+warning; the user must explicitly choose **Install Anyway** to continue.
+App Manager checks trust again when launching an unverified installed app and
+asks the user before it runs.
+Trusting a publisher's key verifies who signed the package, not that its code
+is safe: modified package contents are checked separately, and even a trusted
+signature does not bypass the tampering warning or its separate user decision.
+Never represent a third-party app as NovaByte System-signed,
+and never distribute a package made with NovaByte OS's default System test
+key as your own release.
+
+Third-party packages are also checked by the content scanner, which examines
+each packaged file with static heuristics; a valid signature does not bypass
+that check. Build production output and inspect the generated files before
+packaging. In particular, avoid inline scripts, remote dependencies, and
+eval-based development-tool output (including eval-based source-map modes).
+The scanner is not a complete security analysis, and its rules can change.
 
 ## Distribute a package
 

@@ -1007,19 +1007,19 @@ All four `admin:*` permissions share one extra gate layer: the grant itself requ
 
 ### `sandbox:same-origin` — Risk: high — Category: sandbox
 - **User-visible label:** "Access shared cookies & storage"
-- **What it unlocks:** no channel — it adds the `allow-same-origin` token to the sandbox attribute, giving the guest a real (non-opaque) origin with its **own cookies, localStorage, and sessionStorage on the shared origin**. The IPC bridge itself depends on the origin matching the parent.
+- **What it unlocks:** no channel — it adds the `allow-same-origin` token to the sandbox attribute, giving the guest a real (non-opaque) origin for its app-serving URL. Browser cookies and DOM storage stay in the app/account's dedicated Chromium partition; this does not expose the host's session cookies or another app's partition.
 - **Extra gates:** double gate — manifest `sandbox: { allowSameOrigin: true }` **AND** this grant. Default token set otherwise: `allow-scripts allow-forms allow-popups allow-modals allow-downloads`.
-- **How to request:** manifest flag + grant (manifest prompt or runtime request).
+- **How to request:** manifest flag + grant (manifest prompt or runtime request). The sandbox attribute is set when the webview is created, so a runtime grant does not change an already-running page; close and relaunch the app after consent.
 - **Working example:**
   ```js
   // Only meaningful with "sandbox": { "allowSameOrigin": true } in the
-  // manifest AND the grant — otherwise storage is opaque/ephemeral:
+  // manifest AND the grant:
   localStorage.setItem('session', 'abc');
   console.log(document.cookie);
   ```
 - **What the user sees:** standard dialog — "Access shared cookies & storage" · reason · Risk · HIGH · sandbox.
-- **On denial:** the app remains in the normal sandbox with an opaque origin and ephemeral storage. Revocation closes app windows and schedules the affected storage partition for cleanup.
-- **Limits tied to this permission:** none specific; storage still lands under `persist:app_<appId>`.
+- **On denial:** the app remains sandboxed with an opaque origin, where DOM storage may be unavailable. The host schedules the app's browser-storage partition for cleanup after its final sandbox closes, so do not rely on browser storage surviving a relaunch. Guest sessions use a volatile partition even when the permission is granted. Revocation closes live app windows and schedules the partition for cleanup.
+- **Limits tied to this permission:** none specific. This permission does not change `novaOS.storage`, which remains the persistent structured app store isolated by account, app id, and signer. Use it—not cookies or browser storage—for durable app data.
 - **Overlap guidance:** see `sandbox:nested-webview`; this grant only widens what an existing XSS in the guest can reach (rated high, not critical).
 
 ### `sandbox:escape-popups` — Risk: high — Category: sandbox

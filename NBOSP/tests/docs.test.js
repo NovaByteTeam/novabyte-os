@@ -92,6 +92,31 @@ function evaluateCapabilityShim(nestedWebviewOptedIn = true) {
   return dom;
 }
 
+function evaluateCapabilityShimWithIpc(responder, nestedWebviewOptedIn = true) {
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', {
+    url: 'https://app.local/index.html',
+    runScripts: 'outside-only',
+  });
+  dom.window.__docsIpcCalls = [];
+  dom.window.__docsIpcResponder = responder;
+  const source = AppSandbox._internal.buildCapabilityShim(nestedWebviewOptedIn)
+    .replace(/^<script>/, '')
+    .replace(/<\/script>\s*$/, '');
+  const ipcStub = `  function ipc(type, payload) {
+    window.__docsIpcCalls.push({ type: type, payload: payload });
+    return Promise.resolve(window.__docsIpcResponder(type, payload));
+  }
+
+  // Responses`;
+  const script = source.replace(
+    /  function ipc\(type, payload\) \{[\s\S]*?\n  \}\n\n  \/\/ Responses/,
+    ipcStub,
+  );
+  if (script === source) throw new Error('Could not install the capability-shim IPC test stub');
+  vm.runInContext(script, dom.getInternalVMContext());
+  return dom;
+}
+
 function makeMockNovaBridge({ denyNotification = false, runtimeWindow = null } = {}) {
   const calls = [];
   const violations = [];
@@ -740,6 +765,34 @@ describe('developer documentation examples', () => {
 });
 
 describe('zero opaque response schema contracts', () => {
+  it('documents launch and fetch response fields with the runtime primitive types', () => {
+    const api = readDoc('api-reference.md');
+    const ipc = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-ipc', 'ipc.js'),
+      'utf8',
+    );
+    const network = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-network', 'network.js'),
+      'utf8',
+    );
+
+    for (const shape of [
+      '{success:boolean,windowId:string|null}',
+      '{success:true,windowId:string}',
+      "{success:true,status:number,statusText:string,headers:{[name:string]:string},body:string,bodyEncoding:'utf8'\\|'base64'}",
+    ]) expect(api).toContain(shape);
+    expect(api).not.toMatch(/\{success,\s*windowId\}|\{success,\s*status,\s*statusText,\s*headers,\s*body,\s*bodyEncoding\}/);
+    expect(ipc).toContain('windowId: win ? win.id : null');
+    expect(ipc).toContain('Max 30 browser windows per minute');
+    for (const field of [
+      'status: resStatus',
+      'statusText: resStatusText',
+      'headers: resHeaders',
+      'body: resBody',
+      'bodyEncoding: resBodyEncoding',
+    ]) expect(network).toContain(field);
+  });
+
   it('documents every required nested admin, audit, mail, media, and provider shape', () => {
     const api = readDoc('api-reference.md');
 
@@ -934,6 +987,58 @@ describe('mocked Nova bridge example contracts', () => {
 });
 
 describe('documented runtime inventories', () => {
+  it('executes the v2 facade projections and verifies their documented normalized values', async () => {
+    const docs = readDoc('api-reference.md');
+    const dom = evaluateCapabilityShimWithIpc((type) => ({
+      'nova:media:query': {
+        success: true,
+        files: [{ id: 'media-1', name: 'photo.png', type: 'image', mimeType: 'image/png', size: 12, created: 1, modified: 2, path: '/media/photo.png' }],
+      },
+      'nova:storage:usage': { success: true, usage: 12, budget: Number.NaN },
+      'nova:alarms:getAll': { success: true, alarms: null },
+      'nova:calendar:read': { success: true, events: null },
+      'nova:contacts:read': { success: true, contacts: 'invalid' },
+      'nova:window:getState': { success: true, id: 'window-1', x: 1, y: 2, width: 800, height: 600, maximized: 1, minimized: 0 },
+      'nova:locale:get': { success: true, locale: 42, region: null, timeZone: 5, firstDayOfWeek: 'invalid' },
+    }[type] || {}));
+    try {
+      const { novaOS } = dom.window;
+      await expect(novaOS.media.query())
+        .resolves.toEqual({
+          success: true,
+          files: [{ id: 'media-1', name: 'photo.png', type: 'image', mimeType: 'image/png', size: 12, created: 1, modified: 2, path: '/media/photo.png' }],
+        });
+      await expect(novaOS.storage.usage()).resolves.toEqual({ usage: 12, budget: 0 });
+      await expect(novaOS.alarms.getAll()).resolves.toEqual([]);
+      await expect(novaOS.calendar.list()).resolves.toEqual([]);
+      await expect(novaOS.contacts.list()).resolves.toEqual([]);
+      await expect(novaOS.window.getState()).resolves.toEqual({
+        id: 'window-1', x: 1, y: 2, width: 800, height: 600, maximized: true, minimized: false,
+      });
+      await expect(novaOS.locale.get()).resolves.toEqual({
+        locale: 'en-US', region: null, timeZone: null, firstDayOfWeek: 'monday',
+      });
+
+      expect(dom.window.__docsIpcCalls.map(({ type }) => type).filter(type => type !== 'nova:ready')).toEqual([
+        'nova:media:query',
+        'nova:storage:usage',
+        'nova:alarms:getAll',
+        'nova:calendar:read',
+        'nova:contacts:read',
+        'nova:window:getState',
+        'nova:locale:get',
+      ]);
+      for (const shape of [
+        '`{usage:number,budget:number}`; each non-finite or missing host value normalizes to `0`',
+        '`{success:boolean,files:{id:string,name:string,type:\'image\'\\|\'audio\'\\|\'video\',mimeType:string,size:number,created:number,modified:number,path:string}[]}`',
+        '`{id:string,x:number,y:number,width:number,height:number,maximized:boolean,minimized:boolean}`',
+        '`{locale:string,region:string|null,timeZone:string|null,firstDayOfWeek:\'monday\'\\|\'sunday\'}`',
+      ]) expect(docs).toContain(shape);
+    } finally {
+      dom.window.close();
+    }
+  });
+
   it('rejects opaque API schemas and inventories every documented facade projection', () => {
     const apiReference = readDoc('api-reference.md');
     const contractSections = apiReference
@@ -943,12 +1048,25 @@ describe('documented runtime inventories', () => {
     const opaqueSchemaPatterns = [
       /:\s*unknown\b/i,
       /:\s*object\b/i,
+      /:\s*array\b(?=\s*[,}|])/i,
       /(?:^|[,{]\s*)[A-Za-z_]\w*\[\](?=\s*[,}])/m,
       /(?:^|[,{]\s*)[A-Za-z_]\w*\{\}(?=\s*[,}])/m,
     ];
     for (const pattern of opaqueSchemaPatterns) {
       expect(schemaSections, `Opaque API schema matched ${pattern}`)
         .not.toMatch(pattern);
+    }
+    for (const docName of [
+      'api-reference.md', 'examples.md', 'guide.md',
+      'permissions.md', 'build.md', 'nxf.md',
+    ]) {
+      const doc = readDoc(docName);
+      expect(doc, `${docName} contains an opaque unknown type`)
+        .not.toMatch(/:unknown\b/i);
+      expect(doc, `${docName} contains an opaque object type`)
+        .not.toMatch(/:object\b/i);
+      expect(doc, `${docName} contains an untyped array field`)
+        .not.toMatch(/(?:^|[,{]\s*)[A-Za-z_]\w*\[\](?=\s*[,}])/m);
     }
 
     const projectionSection = apiReference
@@ -1116,6 +1234,42 @@ describe('documented runtime inventories', () => {
     } finally {
       dom.window.close();
     }
+  });
+
+  it('keeps both nested-webview DOM event catalogs aligned with their runtime producers', () => {
+    const apiReference = readDoc('api-reference.md');
+    const service = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'apps', 'system-webview', 'service.js'),
+      'utf8',
+    );
+    const facade = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-webview', 'webview.js'),
+      'utf8',
+    );
+    const hostEventsBlock = service.match(/const WEBVIEW_EVENTS = \[([\s\S]*?)\n  \];/)?.[1];
+    expect(hostEventsBlock).toBeTruthy();
+    const hostEvents = [...hostEventsBlock.matchAll(/'([^']+)'/g)].map(([, event]) => event);
+    const nestedElementSection = apiReference
+      .split('The `<nova-nested-webview>` element dispatches plain `Event` objects.', 2)[1]
+      ?.split('\n\nThe host event forwarder', 1)[0] || '';
+    const nestedDocumentedEvents = nestedElementSection.split(/\r?\n/)
+      .filter(line => line.startsWith('| `'))
+      .flatMap(line => [...line.split('|')[1].matchAll(/`([^`]+)`/g)]
+        .flatMap(([, names]) => names.split(', ')));
+    expect(nestedDocumentedEvents).toEqual(expect.arrayContaining([
+      ...hostEvents, 'contextmenu', 'annotation-export', 'navigation-blocked', 'newwindow',
+    ]));
+
+    const browserViewEvents = [...facade.matchAll(/this\._emit\('([^']+)'/g)]
+      .map(([, event]) => event);
+    const browserViewSection = apiReference
+      .split('#### NovaBrowserView', 2)[1]
+      ?.split('#### NovaNestedWebview', 1)[0] || '';
+    const documentedBrowserViewEvents = browserViewSection.split(/\r?\n/)
+      .filter(line => line.startsWith('| `'))
+      .flatMap(line => [...line.split('|')[1].matchAll(/`([^`]+)`/g)]
+        .flatMap(([, names]) => names.split(', ')));
+    expect(documentedBrowserViewEvents).toEqual(expect.arrayContaining(browserViewEvents));
   });
 
   it('executes the real NovaRoot broker and checks its documented public members', async () => {
@@ -1482,5 +1636,177 @@ describe('documented runtime inventories', () => {
       );
       expect(runtimeSource).not.toMatch(literalEmit);
     }
+  });
+});
+
+describe('external developer behavior contracts', () => {
+  it('distinguishes browser globals from NovaByte APIs and documents storage isolation', () => {
+    const guide = readDoc('guide.md');
+    const permissions = readDoc('permissions.md');
+    const lifecycle = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-lifecycle', 'lifecycle.js'),
+      'utf8',
+    );
+    const network = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-network', 'network.js'),
+      'utf8',
+    );
+
+    for (const phrase of [
+      '`document.title`',
+      '`window.close()`',
+      '`resizeTo()`, `moveTo()`',
+      '`localStorage`, `sessionStorage`, IndexedDB, cookies',
+      '`window.open()` and `<a target="_blank">`',
+      '`navigator.clipboard`',
+      '`navigator.geolocation`',
+      '`new Notification()`',
+      '`alert()`, `confirm()`, `prompt()`',
+      "Mediated `fetch` does not send the OS host's session cookies",
+      'DOM storage may be unavailable',
+      'sandbox:escape-popups',
+      '`novaOS.app.openUrl(url)`',
+    ]) expect(guide).toContain(phrase);
+    expect(guide).toContain("script-src  'self' blob: 'unsafe-inline' 'wasm-unsafe-eval';");
+    expect(permissions).toContain('opaque origin');
+    expect(permissions).toContain('close and relaunch the app after consent');
+    expect(permissions).toContain('isolated by account, app id, and signer');
+    expect(lifecycle).toContain('!webviewHasSameOrigin');
+    expect(lifecycle).toContain('partitionCleanupRequired');
+    expect(network).toContain("credentials: 'omit'");
+    expect(network).toContain('resolved.username || resolved.password');
+  });
+
+  it('documents API selection, event ordering, and duplicate-operation behavior', () => {
+    const api = readDoc('api-reference.md');
+    const examples = readDoc('examples.md');
+    const ipc = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-ipc', 'ipc.js'),
+      'utf8',
+    );
+
+    for (const phrase of [
+      'Choosing between overlapping APIs',
+      '`novaOS.fs.appdata`',
+      '`novaOS.registry`',
+      '`novaOS.secrets`',
+      '`nova.files.open/save`',
+      '`novaOS.notifications.show`',
+      '`nova.appearance.set`',
+      '`nova.wallpaper.set`',
+      '`system:autostart`',
+      "`action:'accounts.list'`",
+      'Register `alarms.onAlarm`, `share.onInbound`, and `push.onMessage`',
+      'A provider must finish `nova.ipc.provide(endpoint, handler)` registration',
+      'either the source or target sandbox closes',
+      '`REMOTE_ERROR`',
+      'picked-file `id` is not a durable token',
+      'deduplicate messages by their `id`',
+      'existing id returns `created:false`',
+      'same-name create replaces',
+      '`persisted:false`',
+      '`window.setTitle()` changes the OS title bar',
+      'a frameless window has no title bar',
+      'unmaximizes it',
+      '`badge.set()` updates the taskbar',
+      '`wallpaper.set()` can be blocked',
+      '`app.share()` explicitly opens the OS share sheet',
+    ]) expect(api).toContain(phrase);
+    expect(examples).toContain('register queued-event handlers first');
+    expect(examples).toContain('await `nova.ipc.provide(endpoint, handler)`');
+    expect(ipc).toContain('created: res.created');
+    expect(ipc).toContain('persisted: result.persisted !== false');
+    expect(api).not.toContain('action-specific exact');
+  });
+
+  it('describes the separate overlay and mail-preview sanitizers', () => {
+    const api = readDoc('api-reference.md');
+    const ipc = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-ipc', 'ipc.js'),
+      'utf8',
+    );
+    const email = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'email', 'helpers.js'),
+      'utf8',
+    );
+
+    expect(api).toContain('sanitized with DOMPurify');
+    expect(api).toContain('Email previews use a separate custom allowlist sanitizer');
+    expect(api).toContain('remote `<img>` sources are routed');
+    expect(api).toContain('through the image proxy');
+    expect(ipc).toContain("FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'base', 'meta', 'link']");
+    expect(email).toContain("const DROP_CONTENT_TAGS = new Set([");
+    expect(email).toContain("const BLOCKED_ATTRS = /^on\\w+$|^srcdoc$|^formaction$|^action$/i;");
+    expect(email).toContain("const proxied = '/api/email-image?url=' + encodeURIComponent(v);");
+  });
+
+  it('retains the audited packaging and runtime fallback contracts', () => {
+    const guide = readDoc('guide.md');
+    const build = readDoc('build.md');
+    const nxf = readDoc('nxf.md');
+    const api = readDoc('api-reference.md');
+
+    expect(guide).toContain('Hide and block launch unless Developer Mode is enabled.');
+    expect(api).toContain('devOnly hidden unless devMode');
+    expect(build).toContain('user must explicitly choose **Install Anyway** to continue');
+    expect(build).toContain('checks trust again when launching an unverified installed app');
+    expect(build).toContain('modified package contents are checked separately');
+    expect(build).toContain('defaults to `<project>/dist`');
+    expect(build).toContain('cannot be combined with `--all`');
+    expect(nxf).toContain('may ignore NXF metadata');
+    expect(nxf).toContain('ordinary app entry point');
+  });
+
+  it('documents safe package-scanner usage and developer best practices', () => {
+    const guide = readDoc('guide.md');
+    const build = readDoc('build.md');
+    const api = readDoc('api-reference.md');
+    const examples = readDoc('examples.md');
+    const scanner = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'apps', 'scanner', 'service.js'),
+      'utf8',
+    );
+    const contentScan = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.package-content-scan', 'content-scan.js'),
+      'utf8',
+    );
+    const ipc = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-ipc', 'ipc.js'),
+      'utf8',
+    );
+
+    expect(guide).toContain('#### Package content scanner');
+    expect(guide).toContain('checks each packaged file, not just the manifest entry point');
+    expect(guide).toContain('disguised executables');
+    expect(guide).toContain('active content in rendered markup');
+    expect(guide).toContain('suspicious code obfuscation or dynamic');
+    expect(guide).toContain('The scanner is not an antivirus engine');
+    expect(guide).toContain('### Best Practices');
+    expect(guide).toContain('Register push, alarm, and inbound-share listeners immediately');
+    expect(guide).toMatch(/Push delivery is\s+at-least-once/);
+    expect(guide).toContain('record handled message `id` values');
+    expect(guide).toContain('permissions.checkRateLimited()');
+    expect(guide).toContain('PERMISSION_DENIED');
+    expect(guide).toMatch(/handle\s+a `false` permission result/);
+    expect(guide).toContain('eval-based devtool or source-map output');
+    expect(guide).toContain('update a notification using a stable tag');
+    expect(guide).toMatch(/notifications\.post` is limited to 60 calls\s+per minute/);
+    expect(guide).toContain('`off`/`unwatch`');
+    expect(guide).toContain('use `novaOS.secrets`');
+
+    expect(build).toContain('each packaged file with static heuristics');
+    expect(build).toContain('eval-based source-map modes');
+    expect(api).toContain('MALICIOUS_PACKAGE` (a packaged file receives an unsafe scanner verdict)');
+    expect(api).toContain('SCANNER_UNAVAILABLE` (scanner service missing; fail closed)');
+    expect(api).toContain('SCAN_FAILED` (scanner throws for a file; fail closed)');
+    expect(api).toContain('all package files are checked, not only the entry point');
+    expect(examples).toContain('Programmatic install returns `SCANNER_UNAVAILABLE` or `SCAN_FAILED`');
+
+    expect(scanner).toContain('ACTIVE_CONTENT_PATTERNS');
+    expect(scanner).toContain('OBFUSCATION_PATTERNS');
+    expect(contentScan).toContain('scanBase64');
+    expect(ipc).toContain('SCANNER_UNAVAILABLE');
+    expect(ipc).toContain('SCAN_FAILED');
+    expect(ipc).toContain('MALICIOUS_PACKAGE');
   });
 });
