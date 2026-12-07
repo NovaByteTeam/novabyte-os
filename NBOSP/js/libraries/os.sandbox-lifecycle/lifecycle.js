@@ -761,6 +761,22 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
   // Called by AppPermissionManager when a live app loses a sandbox capability.
   function handlePermissionRevoked(permission, appId) {
     if (!appId) return false;
+    try { g.SandboxIpcKit?.revokeEventSubscriptions?.(appId, permission); }
+    catch (error) { log('warn', 'Could not remove revoked event subscriptions', error); }
+    for (const sandbox of activeSandboxes.values()) {
+      if (sandbox.appId !== appId) continue;
+      try { g.SandboxNetworkKit?.closeWebSocketsForRevokedPermission?.(sandbox, permission); }
+      catch (error) { log('warn', 'Could not close sockets after network permission revocation', error); }
+    }
+    try { g.SandboxStorageKit?.revokeUnauthorizedFsWatchersForApp?.(appId); }
+    catch (error) { log('warn', 'Could not stop unauthorized file watchers', error); }
+    if (permission === 'system:background:live') {
+      for (const [sandboxId, sandbox] of [...activeSandboxes.entries()]) {
+        if (sandbox.appId !== appId) continue;
+        sandbox.wantsBackgroundLive = false;
+        if (sandbox.backgrounded) terminateBackground(sandboxId);
+      }
+    }
     if (permission === 'sandbox:nested-webview') {
       for (const sandbox of activeSandboxes.values()) {
         if (sandbox.appId !== appId) continue;

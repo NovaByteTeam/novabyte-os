@@ -1183,9 +1183,9 @@ const AppPermissionManager = (() => {
 
   async function revokeAllPermissions(appId) {
     assertValidAppId(appId);
-    const rootGrantExists = permissionGrants.has(makeAppScopedKey(appId, PERMISSION_TYPES.SYSTEM_ROOT));
-    const sameOriginGrantExists = permissionGrants.has(makeAppScopedKey(appId, PERMISSION_TYPES.SANDBOX_SAME_ORIGIN));
-    const nestedWebviewGrantExists = permissionGrants.has(makeAppScopedKey(appId, PERMISSION_TYPES.SANDBOX_NESTED_WEBVIEW));
+    const grantedPermissions = [...permissionGrants.values()]
+      .filter(grant => grant.appId === appId && grant.granted === true)
+      .map(grant => grant.permission);
     const prefix = makeAppScopedKey(appId, '');
     let count = 0;
     for (const key of permissionGrants.keys()) {
@@ -1204,14 +1204,11 @@ const AppPermissionManager = (() => {
       }
     }
     if (typeof AppSandbox !== 'undefined') {
-      if (rootGrantExists) {
+      if (grantedPermissions.includes(PERMISSION_TYPES.SYSTEM_ROOT)) {
         AppSandbox.reloadAfterRootRevocation?.(`All permissions for ${appId} were revoked`);
       }
-      if (sameOriginGrantExists) {
-        AppSandbox.handlePermissionRevoked?.(PERMISSION_TYPES.SANDBOX_SAME_ORIGIN, appId);
-      }
-      if (nestedWebviewGrantExists) {
-        AppSandbox.handlePermissionRevoked?.(PERMISSION_TYPES.SANDBOX_NESTED_WEBVIEW, appId);
+      for (const permission of grantedPermissions) {
+        AppSandbox.handlePermissionRevoked?.(permission, appId);
       }
     }
     console.log(`[AppPermissionManager] Revoked all permissions for ${appId}`);

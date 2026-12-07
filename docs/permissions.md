@@ -180,7 +180,7 @@ method signatures and API-specific errors.
 
 ### `fs:watch` — Risk: low — Category: filesystem
 - **User-visible label:** "Get notified when your files change"
-- **What it unlocks:** `nova:fs:watch` — the permission required for file watching. Facade `novaOS.fs.watch(path, callback)` returns `{watcherId, path, unwatch}`; change pushes arrive as `nova:fs:changed` with `{watcherId, path, kind: 'created'|'changed'|'deleted', timestamp}`. Use the returned `unwatch` method to stop watching.
+- **What it unlocks:** `nova:fs:watch` — the permission required for file watching. Facade `novaOS.fs.watch(path, callback)` returns `{watcherId, path, unwatch}`; change pushes arrive as `nova:fs:changed` with `{watcherId, path, kind: 'created'|'changed'|'deleted', timestamp}`. Use the returned `unwatch` method to stop watching; revoking `fs:watch` or the target's read access stops an existing watcher.
 - **Extra gates:** per-path read rules in the handler ("watching is reading"): folders need owned OR `fs:access` OR `fs:metadata` OR any of `fs:read:images`/`fs:read:video`/`fs:read:audio`; files need `canReadFileContents`.
 - **How to request:** manifest declaration is auto-granted at launch with no dialog (low risk, unless previously revoked); runtime request shows the standard dialog.
 - **Working example:**
@@ -272,7 +272,7 @@ method signatures and API-specific errors.
 
 ### `net:websocket` — Risk: low — Category: network
 - **User-visible label:** "Public WebSocket connections"
-- **What it unlocks:** `nova:net:websocket` — facades `nova.websocket(url, protocols)` and `novaOS.net.websocket(url, protocols)` return a handle `{wsId, readyState, onMessage, onError, onClose, send(data), close(code, reason)}`. The data-plane channels `nova:net:ws:send` / `nova:net:ws:close` are advisory (own sockets only). Subscribing to the mirrored OS-bus events `nova:net:ws:message|error|close` requires this grant; those names are not in the sensitive set, so `system:events` is not additionally required. **Auto-granted to web apps at boot**.
+- **What it unlocks:** `nova:net:websocket` — facades `nova.websocket(url, protocols)` and `novaOS.net.websocket(url, protocols)` return a handle `{wsId, readyState, onMessage, onError, onClose, send(data), close(code, reason)}`. The data-plane channels `nova:net:ws:send` / `nova:net:ws:close` are advisory (own sockets only). Subscribing to the mirrored OS-bus events `nova:net:ws:message|error|close` requires this grant; those names are not in the sensitive set, so `system:events` is not additionally required. Revoking this grant closes existing sockets; revoking `net:internal` closes existing internal-destination sockets. **Auto-granted to web apps at boot**.
 - **Extra gates:** `ws:`/`wss:` URLs only; credentials embedded in the URL rejected; **internal destinations additionally require `net:internal`**.
 - **How to request:** manifest declaration is auto-granted at launch; runtime request shows the standard dialog.
 - **Working example:**
@@ -497,7 +497,7 @@ method signatures and API-specific errors.
 
 ### `device:camera` — Risk: critical — Category: device
 - **User-visible label:** "Access camera"
-- **What it unlocks:** camera authorization through `novaOS.media.checkCamera` and `getUserMedia({ video: true })`. The embedded page may request media access when either camera or microphone permission is granted.
+- **What it unlocks:** camera authorization through `novaOS.media.checkCamera` and `getUserMedia({ video: true })`. The native webview media request is generic and does not identify the requested device, so browser-level media access requires both camera and microphone grants.
 - **Extra gates:** `media.getUserMedia({})` with no constraints rejects with `TypeError` before any IPC.
 - **How to request:** declare the permission or request it at runtime.
 - **Working example:**
@@ -509,11 +509,11 @@ method signatures and API-specific errors.
 - **What the user sees:** standard dialog — "Access camera" · reason · Risk · CRITICAL · device.
 - **On denial:** app runs; `nova:device:camera` rejects with `PERMISSION_DENIED`; the media gate denies the browser request, so `getUserMedia` cannot open a camera.
 - **Limits tied to this permission:** none documented.
-- **Overlap guidance:** with `device:microphone` — the browser media gate accepts either, but the app-level probes are per-device; request exactly the devices you use.
+- **Overlap guidance:** with `device:microphone` — the app-level probes and facade checks are per-device; the native browser media gate requires both grants because NW.js does not expose the requested device type.
 
 ### `device:microphone` — Risk: critical — Category: device
 - **User-visible label:** "Access microphone"
-- **What it unlocks:** `nova:device:microphone` — authorization-only probe; facades `novaOS.media.checkMicrophone`, `nova.getUserMedia({audio:true})`, `novaOS.media.getUserMedia`. Shares the ANY-of browser media gate with camera.
+- **What it unlocks:** `nova:device:microphone` — authorization-only probe; facades `novaOS.media.checkMicrophone`, `nova.getUserMedia({audio:true})`, `novaOS.media.getUserMedia`. Browser-level capture also requires `device:camera` because NW.js exposes only a generic media request.
 - **Extra gates:** same TypeError on empty constraints.
 - **How to request:** declare the permission or request it at runtime.
 - **Working example:**
@@ -759,7 +759,7 @@ method signatures and API-specific errors.
 
 ### `system:events` — Risk: medium — Category: system
 - **User-visible label:** "System events"
-- **What it unlocks:** `nova:events:subscribe` for sensitive event names including: `system:notification`, `app:installed`, `app:uninstalled`, `app:launched`, `mail:new`, `mail:updated`, `calendar:reminder`, `calendar:updated`, `contacts:updated`. Facades: `nova.onEvent(name, cb)`, `novaOS.events.on(name, cb)` / `subscribe(name)`. Benign names (`system:themeChanged`, `system:volumeChanged`, `system:workspaceChanged`, `system:power`, `system:network`) are subscribable with no grant; `app:launched` without the grant rejects with `PERMISSION_DENIED`.
+- **What it unlocks:** `nova:events:subscribe` for sensitive event names including: `system:notification`, `app:installed`, `app:uninstalled`, `app:launched`, `mail:new`, `mail:updated`, `calendar:reminder`, `calendar:updated`, `contacts:updated`. Facades: `nova.onEvent(name, cb)`, `novaOS.events.on(name, cb)` / `subscribe(name)`. Revoking a required grant removes the active subscription and stops delivery. Benign names (`system:themeChanged`, `system:volumeChanged`, `system:workspaceChanged`, `system:power`, `system:network`) are subscribable with no grant; `app:launched` without the grant rejects with `PERMISSION_DENIED`.
 - **Extra gates:** domain events also require the relevant read permission: `mail:*` → `mail:read`; `calendar:*` → `calendar:read`; `contacts:updated` → `contacts:read`; `nova:net:ws:*` → `net:websocket`; `nova:reg:changed` → `registry.read`.
 - **How to request:** manifest and/or runtime.
 - **Working example:**
@@ -929,7 +929,7 @@ method signatures and API-specific errors.
 
 ### admin (4)
 
-All four `admin:*` permissions share one extra gate layer: the grant itself requires an **admin-role session** when multi-user is on, and server-mediated `/api` calls additionally need the machine **Admin Access** flag in Settings → Privacy. This flag controls whether apps with granted admin permissions may use server-mediated admin operations. Some operations also require administrator eligibility. On single-user machines the client-side session check passes for everyone, so the grant and server flag are the effective gates.
+All four `admin:*` permissions share one extra gate layer: the grant itself requires an **admin-role session** when multi-user is on, and server-mediated `/api` calls additionally need the machine **Admin Access** flag in Settings → Privacy. This is checked against the explicit machine flag on every request; an admin-role session or an app grant alone does not enable it. Some operations also require administrator eligibility. On single-user machines the client-side session check passes for everyone, so the grant and server flag are the effective gates.
 
 ### `admin:apps` — Risk: high — Category: admin
 - **User-visible label:** "Manage apps (admin)"

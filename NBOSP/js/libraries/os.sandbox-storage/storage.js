@@ -2024,13 +2024,44 @@ const { appDataSegment, generateRequestId, handleAPICall, log, openDialogs, resp
     return true;
   }
 
+  function canWatchFsTarget(node, app, sandbox) {
+    if (!node) return false;
+    if (node.type !== 'folder') return canReadFileContents(node, app, sandbox);
+    const hasMediaPermission = ['fs:read:images', 'fs:read:video', 'fs:read:audio']
+      .some(permission => grantedFor(app, permission));
+    return isOwnedByApp(node, app.id)
+      || hasFsAccess(app)
+      || grantedFor(app, 'fs:metadata')
+      || hasMediaPermission;
+  }
+
+  function revokeUnauthorizedFsWatchersForApp(appId) {
+    let stopped = 0;
+    for (const [id, watcher] of [...fsWatchers.entries()]) {
+      if (watcher.appId !== appId) continue;
+      if (grantedFor(watcher.app, 'fs:watch')
+        && canWatchFsTarget(watcher.lastNode, watcher.app, watcher.sandbox)) continue;
+      if (stopFsWatcher(id)) stopped++;
+    }
+    return stopped;
+  }
+
   function pollFsWatcher(watcherId) {
     const w = fsWatchers.get(watcherId);
     if (!w) return;
+    if (!grantedFor(w.app, 'fs:watch')) {
+      stopFsWatcher(watcherId);
+      return;
+    }
     // Re-resolve by canonical path each tick: the node may have been
     // renamed, rewritten, or deleted since the watcher was created.
     let node = null;
     try { node = resolveFile({ path: w.watchPath }, w.appId) || null; } catch (_) { node = null; }
+    if (!canWatchFsTarget(node || w.lastNode, w.app, w.sandbox)) {
+      stopFsWatcher(watcherId);
+      return;
+    }
+    if (node) w.lastNode = node;
     let snap = null;
     if (node) { try { snap = snapshotFsTarget(node); } catch (_) { snap = null; } }
     if (snap === w.snapshot) return;
@@ -2040,8 +2071,17 @@ const { appDataSegment, generateRequestId, handleAPICall, log, openDialogs, resp
     w.debounceTimer = setTimeout(() => {
       const live = fsWatchers.get(watcherId);
       if (!live) return;
+      if (!grantedFor(live.app, 'fs:watch')) {
+        stopFsWatcher(watcherId);
+        return;
+      }
       let node2 = null;
       try { node2 = resolveFile({ path: live.watchPath }, live.appId) || null; } catch (_) { node2 = null; }
+      if (!canWatchFsTarget(node2 || live.lastNode, live.app, live.sandbox)) {
+        stopFsWatcher(watcherId);
+        return;
+      }
+      if (node2) live.lastNode = node2;
       let snap2 = null;
       if (node2) { try { snap2 = snapshotFsTarget(node2); } catch (_) { snap2 = null; } }
       const prev = live.snapshot;
@@ -2072,18 +2112,9 @@ const { appDataSegment, generateRequestId, handleAPICall, log, openDialogs, resp
     if (!node) {
       return respondError(webview, 'nova:fs:watch', requestId, 'NOT_FOUND', 'File or folder not found');
     }
-    // The exact nova:fs:read access rules, per target type — watching is
-    // reading, so a watcher can never be a read-access oracle.
-    if (node.type === 'folder') {
-      const hasMetadataPermission = grantedFor(app, 'fs:metadata');
-      const hasMediaPermission = ['fs:read:images', 'fs:read:video', 'fs:read:audio']
-        .some((permission) => grantedFor(app, permission));
-      if (!isOwnedByApp(node, app.id) && !hasFsAccess(app)
-        && !hasMetadataPermission && !hasMediaPermission) {
-        return respondError(webview, 'nova:fs:watch', requestId, 'PERMISSION_DENIED',
-          'watching requires the same access as reading: app-owned paths need no grant, shared paths need the nova:fs:read grants');
-      }
-    } else if (!canReadFileContents(node, app, sandbox)) {
+    // Watching is reading: require the same path access as a read, and
+    // re-check it for every notification as permissions can be revoked.
+    if (!canWatchFsTarget(node, app, sandbox)) {
       return respondError(webview, 'nova:fs:watch', requestId, 'PERMISSION_DENIED',
         'watching requires the same access as reading: app-owned paths need no grant, shared paths need the nova:fs:read grants');
     }
@@ -2122,6 +2153,9 @@ const { appDataSegment, generateRequestId, handleAPICall, log, openDialogs, resp
       canonicalPath: FS.getPath(node.id),
       watchPath: watchablePathFor(node, app.id),
       snapshot: snapshotFsTarget(node),
+      lastNode: node,
+      app,
+      sandbox,
       webview,
       timer: null,
       debounceTimer: null,
@@ -2669,6 +2703,7 @@ const SandboxStorageKit = {
   DATA_ENVELOPE_FORMAT, DIALOG_FOCUS_DELAY_MS, FS_WATCH_MAX_PER_APP, PICKER_ACCEPT_ENTRY_MAX_LEN, PICKER_ACCEPT_EXT_RE, PICKER_ACCEPT_MAX_ENTRIES, PICKER_ACCEPT_MIME_RE, PICKER_MULTI_MAX_FILES, STORAGE_DB_NAME, STORAGE_DB_VERSION, STORAGE_KEY_REGEX, STORAGE_STORE, STORAGE_VALUE_MAX_BYTES, StorageLedger, canMutateFile, canPickerAccess, canReadFileContents, canReadMetadata, clearAllStorage, coerceFsWriteContent, confirmSharedFileChange, dataChecksum, ensureOwnAppDataAncestors, expandLogicalFsPath, fileToJSON, filesystemRelativePath, fsWatchConfig, fsWatchPushAllowed, fsWatchPushLog, fsWatchers, getOpenFileForSandbox, handleDataBackup, handleDataExport, handleDataImport, handleDataRestore, handleDialogOpen, handleDialogSave, handleFsDelete, handleFsList, handleFsMkdir, handleFsMove, handleFsRead, handleFsRename, handleFsStat, handleFsUnwatch, handleFsWatch, handleFsWrite, handleMediaQuery, handleScopedFileOpen, handleScopedFileSave, handleStorageClear, handleStorageDelete, handleStorageGet, handleStorageKeys, handleStorageSet, handleStorageUsage, handleSysDialogOpen, handleSysDialogSave, hasFsAccess, hasPickedFileAccess, isAppDataContainer, isOwnedByApp, isValidPickerAcceptEntry, ledgerWriteBytes, legacyOwnerIdForStorage, looksLikeUtf8Text, makeDataEnvelope, mediaReadPermission, migrateStorageOwner, normalizeFsReadContent, normalizeFsSavePayload, normalizePickerAcceptList, openStorageDB, ownerAppIdForNode, ownerAppIdForPath, pickerAcceptMatcher, pollFsWatcher, readOwnNamespace, readPickedHostFile, resolveFile, rewriteDataPath, sha256Hex, showFileDialog, snapshotFsTarget, stopFsWatcher, stopFsWatchersForApp, storageAppRange, storageAppUsageBytes, storageClear, storageDelete, storageExistingByteSize, storageGet, storageKeys, storageLedgerSnapshot, storageOwnerId, storageOwnerKey, storageOwnerUid, storageOwnerUsageBytes, storageSet, storageUserQuotaBytes, validateDataEnvelope, validateStorageKey, watchablePathFor, writeOwnNamespaceEntry, writePickedHostFile,
   _resetState: _resetStorageState,
 };
+SandboxStorageKit.revokeUnauthorizedFsWatchersForApp = revokeUnauthorizedFsWatchersForApp;
 g.SandboxStorageKit = SandboxStorageKit;
 
 export { SandboxStorageKit };

@@ -150,20 +150,13 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         return;
       }
       if (e.permission === 'media') {
-        // Chromium's MediaPermissionRequest carries no audio/video sub-type
-        // (confirmed against the chrome.webviewTag reference — it's just
-        // { url, allow, deny }), so this layer can't tell a camera-only
-        // getUserMedia({video:true}) call apart from a mic-only or
-        // combined one. Requiring BOTH device:camera AND device:microphone
-        // would wrongly block an app that's only been granted (and only
-        // asked for) one of the two. Allowing on EITHER being granted is
-        // the correct trade-off here: the actual audio/video split is
-        // still enforced by whatever constraints the guest's own
-        // getUserMedia() call passes — this gate only decides whether the
-        // app may use the media permission surface at all.
+        // NW.js exposes one generic media request, so the host cannot tell
+        // whether it is for camera, microphone, or both. Fail closed unless
+        // the app has consent for both devices; the facade still checks each
+        // requested constraint independently before calling getUserMedia().
         const camOk = grantedFor(app, 'device:camera');
         const micOk = grantedFor(app, 'device:microphone');
-        if (camOk || micOk) {
+        if (camOk && micOk) {
           decide(e, true);
         } else {
           decide(e, false);

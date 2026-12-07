@@ -712,6 +712,69 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     ]);
   });
 
+  it('denies admin API calls when machine admin mode is off', async () => {
+    const responses = [];
+    const fetch = vi.fn(async url => ({
+      status: 200,
+      ok: true,
+      json: async () => url === '/api/security/settings'
+        ? { success: true, data: { _meta: { editable: [] } } }
+        : { success: true, adminEnabled: false },
+    }));
+    vi.stubGlobal('AppPermissionManager', { isGranted: permission => permission === 'admin:system' });
+    vi.stubGlobal('fetch', fetch);
+    vi.stubGlobal('document', { querySelector: () => ({ content: '' }) });
+
+    try {
+      await AppSandbox._internal.API_HANDLERS['nova:admin:system']({
+        payload: { action: 'get' },
+        requestId: 'admin-mode-disabled',
+        app: { id: 'com.test.admin-mode-disabled' },
+        webview: { __directResponder: message => responses.push(message) },
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch.mock.calls[0][0]).toBe('/api/security/admin-mode');
+    expect(responses[0].error).toMatchObject({ code: 'PERMISSION_DENIED' });
+  });
+
+  it('allows admin API calls when the explicit machine admin mode is on', async () => {
+    const responses = [];
+    const fetch = vi.fn(async url => ({
+      status: 200,
+      ok: true,
+      json: async () => url === '/api/security/admin-mode'
+        ? { success: true, adminEnabled: true }
+        : { success: true, data: { passwordMinLength: 12 } },
+    }));
+    vi.stubGlobal('AppPermissionManager', { isGranted: permission => permission === 'admin:system' });
+    vi.stubGlobal('fetch', fetch);
+    vi.stubGlobal('document', { querySelector: () => ({ content: '' }) });
+
+    try {
+      await AppSandbox._internal.API_HANDLERS['nova:admin:system']({
+        payload: { action: 'get' },
+        requestId: 'admin-mode-enabled',
+        app: { id: 'com.test.admin-mode-enabled' },
+        webview: { __directResponder: message => responses.push(message) },
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      '/api/security/admin-mode',
+      '/api/security/settings',
+    ]);
+    expect(responses[0].result).toMatchObject({
+      success: true,
+      settings: { passwordMinLength: 12 },
+    });
+  });
+
   it('exposes novaOS v2 background and permissions facades', async () => {
     const sandboxWindow = { nova: { ipc: vi.fn() } };
     const calls = [];
@@ -1134,6 +1197,7 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     const WebSocketMock = vi.fn();
     WebSocketMock.OPEN = 1;
     vi.stubGlobal('WebSocket', WebSocketMock);
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => true });
     const firstSandbox = {
       appId: app.id,
       wsConnections: new Map([['ws-first', { ws: { readyState: 1, send } }]]),
@@ -1288,6 +1352,130 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
 
     expect(responses[0].error).toMatchObject({ code: 'TIMEOUT' });
     expect(sandbox.wsConnections.size).toBe(0);
+  });
+
+  it('closes only internal WebSockets when net:internal is revoked', () => {
+    const appId = 'com.test.internal-socket-revoke';
+    const internalSocket = { close: vi.fn() };
+    const externalSocket = { close: vi.fn() };
+    const sandbox = {
+      appId,
+      wsConnections: new Map([
+        ['internal', { ws: internalSocket, isInternal: true }],
+        ['external', { ws: externalSocket, isInternal: false }],
+      ]),
+    };
+    AppSandbox._internal._activeSandboxes.set('internal-socket-revoke', sandbox);
+    try {
+      AppSandbox.handlePermissionRevoked('net:internal', appId);
+      expect(internalSocket.close).toHaveBeenCalledWith(1000, 'WebSocket permission revoked');
+      expect(externalSocket.close).not.toHaveBeenCalled();
+      expect([...sandbox.wsConnections.keys()]).toEqual(['external']);
+    } finally {
+      AppSandbox._internal._activeSandboxes.delete('internal-socket-revoke');
+    }
+  });
+
+  it('blocks WebSocket sends and inbound frames after a required grant is revoked', async () => {
+    class FakeWebSocket {
+      constructor() {
+        this.readyState = 0;
+        this.close = vi.fn();
+        this.send = vi.fn();
+      }
+    }
+    FakeWebSocket.OPEN = 1;
+    const app = { id: 'com.test.socket-live-revoke' };
+    const sandbox = { appId: app.id, wsConnections: new Map() };
+    const responses = [];
+    let granted = true;
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => granted });
+
+    try {
+      await AppSandbox._internal.API_HANDLERS['nova:net:websocket']({
+        payload: { url: 'wss://socket.example.com/feed' },
+        requestId: 'ws-live-revoke',
+        app,
+        sandbox,
+        webview: { __directResponder: message => responses.push(message) },
+      });
+      const socket = [...sandbox.wsConnections.values()][0].ws;
+      socket.readyState = FakeWebSocket.OPEN;
+      socket.onopen();
+      granted = false;
+      await AppSandbox._internal.API_HANDLERS['nova:net:ws:send']({
+        payload: { wsId: [...sandbox.wsConnections.keys()][0], data: 'secret' },
+        requestId: 'ws-send-after-revoke',
+        app,
+        sandbox,
+        webview: { __directResponder: message => responses.push(message) },
+      });
+      socket.onmessage({ data: 'secret' });
+      expect(socket.send).not.toHaveBeenCalled();
+      expect(responses.some(message => message.type === 'nova:net:ws:message:response')).toBe(false);
+      expect(responses.find(message => message.requestId === 'ws-send-after-revoke')?.error)
+        .toMatchObject({ code: 'PERMISSION_DENIED' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('stops file watchers as soon as fs:watch is revoked', () => {
+    const appId = 'com.test.file-watch-revoke';
+    const watcherId = 'watch-revoke-test';
+    const watchers = globalThis.SandboxStorageKit.fsWatchers;
+    watchers.set(watcherId, {
+      appId,
+      app: { id: appId },
+      lastNode: { type: 'file', id: 'shared-file' },
+      sandbox: {},
+      timer: null,
+      debounceTimer: null,
+    });
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => false });
+    try {
+      AppSandbox.handlePermissionRevoked('fs:watch', appId);
+      expect(watchers.has(watcherId)).toBe(false);
+    } finally {
+      watchers.delete(watcherId);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('clears live-background opt-in and terminates detached sandboxes on revocation', () => {
+    const appId = 'com.test.background-revoke';
+    const backgroundCleanup = vi.fn();
+    const visibleCleanup = vi.fn();
+    const backgroundSandbox = {
+      appId,
+      backgrounded: true,
+      wantsBackgroundLive: true,
+      cleanup: backgroundCleanup,
+      webview: { parentNode: null, getAttribute: () => 'allow-same-origin' },
+    };
+    const visibleSandbox = {
+      appId,
+      backgrounded: false,
+      wantsBackgroundLive: true,
+      cleanup: visibleCleanup,
+      webview: { parentNode: null, getAttribute: () => 'allow-same-origin' },
+    };
+    const sandboxes = AppSandbox._internal._activeSandboxes;
+    sandboxes.set('background-revoke-detached', backgroundSandbox);
+    sandboxes.set('background-revoke-visible', visibleSandbox);
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true })));
+    try {
+      AppSandbox.handlePermissionRevoked('system:background:live', appId);
+      expect(backgroundCleanup).toHaveBeenCalledOnce();
+      expect(sandboxes.has('background-revoke-detached')).toBe(false);
+      expect(sandboxes.get('background-revoke-visible')).toBe(visibleSandbox);
+      expect(visibleSandbox.wantsBackgroundLive).toBe(false);
+    } finally {
+      sandboxes.delete('background-revoke-detached');
+      sandboxes.delete('background-revoke-visible');
+      vi.unstubAllGlobals();
+    }
   });
 
   it('restricts registered VPN-provider apps to brokered network egress', () => {
@@ -3449,6 +3637,52 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     expect(responses[1].error.code).toBe('PERMISSION_DENIED');
   });
 
+  it('stops sensitive event delivery and unsubscribes when system:events is revoked', async () => {
+    const appId = 'com.test.event-revoke';
+    const sandboxId = 'event-revoke-sandbox';
+    const responses = [];
+    const handlers = new Map();
+    let granted = true;
+    const subscriptions = AppSandbox._internal._eventSubscriptions;
+    const sandboxes = AppSandbox._internal._activeSandboxes;
+    subscriptions.set(sandboxId, new Map());
+    sandboxes.set(sandboxId, { appId });
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => granted });
+    vi.stubGlobal('OS', {
+      events: {
+        on: (event, handler) => handlers.set(event, handler),
+        off: vi.fn(),
+      },
+    });
+
+    try {
+      const webview = {
+        dataset: { sandboxId },
+        __directResponder: message => responses.push(message),
+      };
+      await AppSandbox._internal.handleAPICall(
+        'nova:events:subscribe',
+        { event: 'app:launched' },
+        'event-revoke-subscribe',
+        { id: appId },
+        webview,
+        {}
+      );
+      const handler = handlers.get('app:launched');
+      handler({ first: true });
+      granted = false;
+      handler({ second: true });
+      AppSandbox.handlePermissionRevoked('system:events', appId);
+      expect(responses.filter(message => message.type === 'nova:events:event:response')).toHaveLength(1);
+      expect(globalThis.OS.events.off).toHaveBeenCalledWith('app:launched', handler);
+      expect(subscriptions.has(sandboxId)).toBe(false);
+    } finally {
+      subscriptions.delete(sandboxId);
+      sandboxes.delete(sandboxId);
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('guards only cancellable top-level navigation, not post-commit or subframe loads', async () => {
     const eventListeners = new Map();
     const child = {
@@ -3980,29 +4214,28 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
         webview,
         {}
       );
+      expect(responses[0].result.subscribed).toBe('nova:net:ws:message');
+      const handler = busHandlers.get('nova:net:ws:message');
+      expect(handler).toBeTypeOf('function');
+
+      // The bus is global, so a payload addressed to another app must not
+      // deliver — otherwise any subscriber to the name hears every app's
+      // socket traffic.
+      handler({ appId: 'other.app', wsId: 'ws_foreign', data: 'secret' });
+      expect(responses).toHaveLength(1);
+
+      // The owning app's own socket traffic delivers with the same envelope
+      // the wrapper's onMessage receives, plus appId for the filter.
+      handler({ appId: 'ws.owner.app', wsId: 'ws_own', data: 'hello' });
+      expect(responses[1].type).toBe('nova:events:event:response');
+      expect(responses[1].result).toEqual({
+        event: 'nova:net:ws:message',
+        data: { appId: 'ws.owner.app', wsId: 'ws_own', data: 'hello' },
+      });
     } finally {
       vi.unstubAllGlobals();
       AppSandbox._internal._eventSubscriptions.delete('ws-push-sandbox');
     }
-
-    expect(responses[0].result.subscribed).toBe('nova:net:ws:message');
-    const handler = busHandlers.get('nova:net:ws:message');
-    expect(handler).toBeTypeOf('function');
-
-    // The bus is global, so a payload addressed to another app must not
-    // deliver — otherwise any subscriber to the name hears every app's
-    // socket traffic.
-    handler({ appId: 'other.app', wsId: 'ws_foreign', data: 'secret' });
-    expect(responses).toHaveLength(1);
-
-    // The owning app's own socket traffic delivers with the same envelope
-    // the wrapper's onMessage receives, plus appId for the filter.
-    handler({ appId: 'ws.owner.app', wsId: 'ws_own', data: 'hello' });
-    expect(responses[1].type).toBe('nova:events:event:response');
-    expect(responses[1].result).toEqual({
-      event: 'nova:net:ws:message',
-      data: { appId: 'ws.owner.app', wsId: 'ws_own', data: 'hello' },
-    });
   });
 
   it('requires net:websocket to subscribe to WebSocket push events', async () => {

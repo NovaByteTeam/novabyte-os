@@ -504,6 +504,31 @@ const { encodeBase64Bytes, generateRequestId, handleEventsSubscribe, log, respon
 
   // Network: WebSocket
 
+  function hasWebSocketPermission(app, isInternal) {
+    return grantedFor(app, 'net:websocket')
+      && (!isInternal || grantedFor(app, 'net:internal'));
+  }
+
+  function disposeWebSocket(wsState) {
+    if (!wsState || wsState.disposed) return;
+    wsState.disposed = true;
+    try { wsState.dispose?.(); } catch (error) { log('warn', 'VPN WebSocket cleanup failed', error); }
+  }
+
+  function closeWebSocketsForRevokedPermission(sandbox, permission) {
+    if (!sandbox?.wsConnections) return 0;
+    let closed = 0;
+    for (const [wsId, wsState] of [...sandbox.wsConnections]) {
+      if (permission === 'net:internal' && !wsState.isInternal) continue;
+      if (permission !== 'net:websocket' && permission !== 'net:internal') continue;
+      sandbox.wsConnections.delete(wsId);
+      try { wsState.ws.close(1000, 'WebSocket permission revoked'); } catch { /* already closed */ }
+      disposeWebSocket(wsState);
+      closed++;
+    }
+    return closed;
+  }
+
   async function handleNetWebsocket({ payload, requestId, app, webview, sandbox }) {
     const { url, protocols } = payload ?? {};
     if (!url) {
@@ -548,19 +573,32 @@ const { encodeBase64Bytes, generateRequestId, handleEventsSubscribe, log, respon
       try { disposeVpnSocket?.(); } catch (error) { log('warn', 'VPN WebSocket cleanup failed', error); }
       return respondError(webview, 'nova:net:websocket', requestId, 'INVALID_ARGS', e?.message || 'Unknown error');
     }
+    if (!hasWebSocketPermission(app, classified.isInternal)) {
+      try { ws.close(1000, 'WebSocket permission revoked'); } catch { /* already closed */ }
+      disposeWebSocket({ dispose: disposeVpnSocket });
+      return respondError(webview, 'nova:net:websocket', requestId, 'PERMISSION_DENIED', 'Required WebSocket permission was revoked');
+    }
     const wsId = `ws_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const wsState = {
+      ws,
+      appId: app.id,
+      isInternal: classified.isInternal,
+      dispose: disposeVpnSocket,
+      disposed: false,
+      open: false,
+    };
     // Track the WebSocket so destroy() can close it when the sandbox is torn
     // down. Without this, sockets would outlive their app and leak.
     if (sandbox) {
       if (!sandbox.wsConnections) sandbox.wsConnections = new Map();
-      sandbox.wsConnections.set(wsId, { ws, appId: app.id, dispose: disposeVpnSocket, open: false });
+      sandbox.wsConnections.set(wsId, wsState);
     }
     let openSettled = false;
     const openTimer = setTimeout(() => {
       if (openSettled) return;
       openSettled = true;
       try { ws.close(); } catch (_) { /* timed out socket */ }
-      try { disposeVpnSocket?.(); } catch (error) { log('warn', 'VPN WebSocket cleanup failed', error); }
+      disposeWebSocket(wsState);
       sandbox?.wsConnections?.delete(wsId);
       respondError(webview, 'nova:net:websocket', requestId, 'TIMEOUT',
         `WebSocket did not open within ${APP_WEBSOCKET_OPEN_TIMEOUT_MS} ms`);
@@ -569,10 +607,23 @@ const { encodeBase64Bytes, generateRequestId, handleEventsSubscribe, log, respon
       if (openSettled) return;
       openSettled = true;
       clearTimeout(openTimer);
-      if (sandbox?.wsConnections?.has(wsId)) sandbox.wsConnections.get(wsId).open = true;
+      if (!hasWebSocketPermission(app, classified.isInternal)) {
+        try { ws.close(1000, 'WebSocket permission revoked'); } catch { /* already closed */ }
+        disposeWebSocket(wsState);
+        sandbox?.wsConnections?.delete(wsId);
+        respondError(webview, 'nova:net:websocket', requestId, 'PERMISSION_DENIED', 'Required WebSocket permission was revoked');
+        return;
+      }
+      wsState.open = true;
       respond(webview, 'nova:net:websocket', requestId, { success: true, wsId, readyState: ws.readyState });
     };
     ws.onmessage = (e) => {
+      if (!hasWebSocketPermission(app, classified.isInternal)) {
+        try { ws.close(1000, 'WebSocket permission revoked'); } catch { /* already closed */ }
+        disposeWebSocket(wsState);
+        sandbox?.wsConnections?.delete(wsId);
+        return;
+      }
       const frameBytes = typeof e.data === 'string'
         ? sharedTextEncoder.encode(e.data).length
         : e.data?.byteLength ?? e.data?.size ?? 0;
@@ -594,10 +645,20 @@ const { encodeBase64Bytes, generateRequestId, handleEventsSubscribe, log, respon
       OS?.events?.emit?.('nova:net:ws:message', { appId: app.id, wsId, data: e.data });
     };
     ws.onerror = () => {
+      if (!hasWebSocketPermission(app, classified.isInternal)) {
+        if (!openSettled) {
+          openSettled = true;
+          clearTimeout(openTimer);
+        }
+        try { ws.close(1000, 'WebSocket permission revoked'); } catch { /* already closed */ }
+        disposeWebSocket(wsState);
+        sandbox?.wsConnections?.delete(wsId);
+        return;
+      }
       if (!openSettled) {
         openSettled = true;
         clearTimeout(openTimer);
-        try { disposeVpnSocket?.(); } catch (error) { log('warn', 'VPN WebSocket cleanup failed', error); }
+        disposeWebSocket(wsState);
         sandbox?.wsConnections?.delete(wsId);
         respondError(webview, 'nova:net:websocket', requestId, 'CONNECT_FAILED', 'WebSocket connection failed before opening');
       }
@@ -617,7 +678,7 @@ const { encodeBase64Bytes, generateRequestId, handleEventsSubscribe, log, respon
       OS?.events?.emit?.('nova:net:ws:close', {
         appId: app.id, wsId, code: e.code, reason: e.reason, clean: e.wasClean,
       });
-      try { disposeVpnSocket?.(); } catch (error) { log('warn', 'VPN WebSocket cleanup failed', error); }
+      disposeWebSocket(wsState);
       sandbox?.wsConnections?.delete(wsId);
     };
     // Response is sent asynchronously via onopen; nothing to return here.
@@ -634,6 +695,9 @@ const { encodeBase64Bytes, generateRequestId, handleEventsSubscribe, log, respon
     const wsState = sandbox?.wsConnections?.get(wsId);
     if (!wsState) {
       return respondError(webview, 'nova:net:ws:send', requestId, 'NOT_FOUND', 'WebSocket connection not found');
+    }
+    if (!hasWebSocketPermission(app, wsState.isInternal)) {
+      return respondError(webview, 'nova:net:ws:send', requestId, 'PERMISSION_DENIED', 'Required WebSocket permission was revoked');
     }
     if (wsState.ws.readyState !== WebSocket.OPEN) {
       return respondError(webview, 'nova:net:ws:send', requestId, 'INVALID_STATE', 'WebSocket is not open');
@@ -677,7 +741,7 @@ const { encodeBase64Bytes, generateRequestId, handleEventsSubscribe, log, respon
     const wsState = sandbox?.wsConnections?.get(wsId);
     if (wsState) {
       try { wsState.ws.close(code ?? 1000, reason); } catch { /* already closed */ }
-      try { wsState.dispose?.(); } catch (error) { log('warn', 'VPN WebSocket cleanup failed', error); }
+      disposeWebSocket(wsState);
       sandbox?.wsConnections?.delete(wsId);
     }
     return respond(webview, 'nova:net:ws:close', requestId, { success: true });
@@ -688,7 +752,7 @@ function _resetNetworkState() {
 }
 
 const SandboxNetworkKit = {
-  ALLOWED_HTTP_METHODS, ALLOWED_WEB_PROTOCOLS, APP_FETCH_RESPONSE_MAX_BYTES, APP_FETCH_TIMEOUT_MS, APP_WEBSOCKET_MAX_FRAME_BYTES, APP_WEBSOCKET_MAX_PER_APP, APP_WEBSOCKET_MAX_SENDS_PER_SECOND, APP_WEBSOCKET_OPEN_TIMEOUT_MS, BLOCKED_METADATA_HOSTS, INTERNAL_HOSTS, appNetworkProxyHeaders, appWebSocketCount, authedJsonFetch, csrfToken, handleNetFetch, handleNetWebsocket, handleNetWsClose, handleNetWsSend, isInternalHost, isPrivateIPv4, isPrivateIPv6, parseIPv4, readAppResponseBody, resolveAndClassifyUrl, resolveAndClassifyWebSocketUrl, webSocketSendTimesByApp,
+  ALLOWED_HTTP_METHODS, ALLOWED_WEB_PROTOCOLS, APP_FETCH_RESPONSE_MAX_BYTES, APP_FETCH_TIMEOUT_MS, APP_WEBSOCKET_MAX_FRAME_BYTES, APP_WEBSOCKET_MAX_PER_APP, APP_WEBSOCKET_MAX_SENDS_PER_SECOND, APP_WEBSOCKET_OPEN_TIMEOUT_MS, BLOCKED_METADATA_HOSTS, INTERNAL_HOSTS, appNetworkProxyHeaders, appWebSocketCount, authedJsonFetch, closeWebSocketsForRevokedPermission, csrfToken, handleNetFetch, handleNetWebsocket, handleNetWsClose, handleNetWsSend, isInternalHost, isPrivateIPv4, isPrivateIPv6, parseIPv4, readAppResponseBody, resolveAndClassifyUrl, resolveAndClassifyWebSocketUrl, webSocketSendTimesByApp,
   _resetState: _resetNetworkState,
 };
 g.SandboxNetworkKit = SandboxNetworkKit;

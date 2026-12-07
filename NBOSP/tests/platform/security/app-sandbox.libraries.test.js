@@ -132,6 +132,42 @@ describe('AppSandbox shared libraries', () => {
     }
   });
 
+  it('requires both device grants for NW.js generic media requests', () => {
+    const granted = new Set();
+    vi.stubGlobal('AppPermissionManager', { isGranted: permission => granted.has(permission) });
+    const listeners = new Map();
+    const webview = {
+      addEventListener: vi.fn((name, handler) => listeners.set(name, handler)),
+      removeEventListener: vi.fn((name, handler) => listeners.delete(name)),
+    };
+    const teardown = window.SandboxWebviewKit.setupPermissionRequestGate(
+      webview,
+      { id: 'com.example.media' }
+    );
+    const request = () => ({ allow: vi.fn(), deny: vi.fn() });
+
+    try {
+      for (const permissions of [[], ['device:camera'], ['device:microphone']]) {
+        granted.clear();
+        permissions.forEach(permission => granted.add(permission));
+        const mediaRequest = request();
+        listeners.get('permissionrequest')({ permission: 'media', request: mediaRequest });
+        expect(mediaRequest.allow).not.toHaveBeenCalled();
+        expect(mediaRequest.deny).toHaveBeenCalledOnce();
+      }
+
+      granted.add('device:camera');
+      granted.add('device:microphone');
+      const mediaRequest = request();
+      listeners.get('permissionrequest')({ permission: 'media', request: mediaRequest });
+      expect(mediaRequest.allow).toHaveBeenCalledOnce();
+      expect(mediaRequest.deny).not.toHaveBeenCalled();
+    } finally {
+      teardown();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('normalizes native geolocation results and applies the requested accuracy and timeout', async () => {
     const execFile = vi.fn((_command, _args, _options, callback) => {
       callback(null, JSON.stringify({
