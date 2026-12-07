@@ -287,17 +287,19 @@ describe('Email app (js/apps/email)', () => {
   it('prefills the inline composer on repeated mailto opens and restores the handler on cleanup', async () => {
     const routes = { 'GET /api/email/restore': { restored: true }, 'GET /api/email/messages': TWO_MESSAGES };
     const os = makeOS();
+    const fallbackCalls = [];
+    os.openMailto = function stockOpenMailto(url) { fallbackCalls.push(url); };
     const { app, window } = await loadWindowApp('email', {
       stubs: emailStubs({ fetch: fetchServing(routes), extra: { OS: os } }),
     });
+    const originalOpenMailto = os.openMailto;
+    const state = { cleanups: [] };
     window.localStorage.setItem(ACCOUNTS_KEY, JSON.stringify([seedAccount('a1', 'Work')]));
-    initApp(app, { window });
+    initApp(app, { window, state });
     await settle();
 
     expect(typeof os.openMailto).toBe('function');
     expect(os.openMailto).not.toBe(os.constructor && makeOS().openMailto);
-    const original = Object.getOwnPropertyDescriptor(os, 'openMailto');
-    void original;
 
     os.openMailto('mailto:p@x.com?subject=Hi&body=Yo');
     let overlay = window.document.querySelector('.em-compose-overlay');
@@ -312,8 +314,11 @@ describe('Email app (js/apps/email)', () => {
     expect(overlay.querySelector('#email-body-input').value).toBe('Second message');
 
     expect(typeof window.__nbospEmailCleanup).toBe('function');
-    window.__nbospEmailCleanup();
-    expect(os.openMailto.name).toBe('stockOpenMailto');
+    state.cleanups.forEach(cleanup => cleanup());
+    expect(os.openMailto).toBe(originalOpenMailto);
+    os.openMailto('mailto:again@example.com');
+    expect(fallbackCalls).toEqual(['mailto:again@example.com']);
+    expect(window.__nbospEmailCleanup).toBeNull();
   });
 
   it('opens a message in the reader, marks it read and prefills the reply', async () => {

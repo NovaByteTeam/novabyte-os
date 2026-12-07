@@ -316,7 +316,7 @@ registerApp({
     const ourMailto = (url) => openCompose(parseMailto(url));
     OS.openMailto = ourMailto;
 
-    window.__nbospEmailCleanup = () => {
+    const cleanupEmailApp = () => {
       lifecycle.abort();
       // Stop every account's background sync interval — the aborted signal
       // guards the callback body, but the interval itself would otherwise
@@ -335,7 +335,11 @@ registerApp({
       composeOverlays.clear();
       for (const overlay of accountOverlays) overlay.remove();
       accountOverlays.clear();
+      if (window.__nbospEmailCleanup === cleanupEmailApp) {
+        window.__nbospEmailCleanup = null;
+      }
     };
+    window.__nbospEmailCleanup = cleanupEmailApp;
 
     // Storage
     function loadAccts() {
@@ -1701,6 +1705,7 @@ registerApp({
     // without the abort hook that dead instance's handler would keep
     // firing into its detached DOM.
     if (!Array.isArray(state.cleanups)) state.cleanups = [];
+    state.cleanups.push(cleanupEmailApp);
     state.cleanups.push(() => typeof OS !== 'undefined' && OS.events?.off?.('languageChanged', localeHandler));
     appSignal.addEventListener('abort', () => typeof OS !== 'undefined' && OS.events?.off?.('languageChanged', localeHandler), { once: true });
 
