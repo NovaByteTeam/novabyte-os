@@ -324,6 +324,14 @@ are not. Use the permission-checked `fetch`/XHR/WebSocket APIs for network
 access. Package scanning is a fail-closed install check, so a flagged package
 cannot be installed through the normal flow.
 
+Two documented variants exist. When the nested-webview opt-in permits external
+frames, the policy adds `frame-src http: https:`. When an app VPN is active,
+the page is switched to a stricter boundary policy: remote images are blocked
+(`img-src 'self' blob: data:`), `frame-src` is `'none'`, `object-src`,
+`form-action`, `base-uri`, `worker-src`, and `prefetch-src` are restricted, and
+`RTCPeerConnection` is removed. The base policy above is the normal app
+policy.
+
 #### Package content scanner
 
 The scanner checks each packaged file, not just the manifest entry point.
@@ -383,9 +391,10 @@ fail.
   `eval()`/`new Function()`, eval-based devtool or source-map output, or remote
   CDN imports.
 - For progress, update a notification using a stable tag instead of creating
-  a new notification each time; `notifications.post` is limited to 60 calls
-  per minute. Remove event listeners and stop filesystem watches with
-  `off`/`unwatch` when they are no longer needed.
+  a new notification each time. New posts are limited to 10 per minute, while
+  tagged updates have a separate 60-per-minute budget. Remove event listeners
+  and stop filesystem watches with `off`/`unwatch` when they are no longer
+  needed.
 - Keep credentials out of general `storage`; use `novaOS.secrets` for small
   secrets and `novaOS.storage` for ordinary app data.
 

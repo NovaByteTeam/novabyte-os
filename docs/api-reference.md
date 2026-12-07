@@ -63,11 +63,17 @@ after the ready state is available.
 
 ### 2.4 Timeouts
 
-Ordinary requests have a default timeout of about 60 seconds. Interactive
-operations can take longer while the user responds. Network requests time out
-after 15 seconds; WebSocket connections have a 10-second open timeout; and
-app-to-app calls wait up to 25 seconds for a response. Handle timeouts as
-normal failures and let the user retry where appropriate.
+Ordinary requests have a default timeout of 60 seconds (the app's configured
+request budget may set it anywhere from 5 seconds to 10 minutes). Interactive
+operations use a 10-minute bridge timeout while the user responds; that
+interactive set is `nova:context-menu:show`, `nova:download`, `nova:share`,
+`nova:files:open`, `nova:files:save`, `nova:dialog:open`, `nova:dialog:save`,
+`nova:sysdialog:open`, `nova:sysdialog:save`, and `nova:open-with`. The
+`nova:download` save dialog additionally stops waiting after 5 minutes and
+rejects with `TIMEOUT` `Save dialog timed out`. Network requests time out after
+15 seconds; WebSocket connections have a 10-second open timeout; and app-to-app
+calls wait up to 25 seconds for a response. Handle timeouts as normal failures
+and let the user retry where appropriate.
 
 ### 2.5 Payload limits
 
@@ -111,7 +117,7 @@ JsonValue[] | {[key:string]:JsonValue}`, `JsonObject` means
 | Facade method | Facade result (raw channel result is still in §5) |
 |---|---|
 | `novaOS.capabilities.has(name)` | Local `boolean`; no IPC response. |
-| `nova.ipc.provide(endpoint,handler)` | Promise resolving to `off: () => Promise<{success:boolean}>`; calling it unregisters the endpoint. |
+| `nova.ipc.provide(endpoint,handler)` | Promise resolving to `off: () => Promise<{success:true,endpoint:string}>` (the raw unregister response); calling it unregisters the endpoint. |
 | `nova.ipc.onBroadcast(action,cb)` | Promise resolving to `off: () => Promise<{success:boolean,action:string}>`; calling it unsubscribes when the last listener is removed. |
 | `nova.app.getLaunchOptions()` | `JsonObject`, a deep JSON clone of the launch-options object; local, no IPC response. |
 | `nova.app.onLaunch(cb)`, `nova.app.onStateChange(cb)`, `nova.overlay.onEvent(cb)` | `off: () => void`; callbacks receive respectively `{options:JsonObject,reason:'launch'}`, `{visible:boolean,focused:boolean}`, and `{overlayId:string,type:'click'\|'input'\|'change'\|'submit'\|'keydown',action:string|null,field:string|null,value?:string,checked?:boolean,key?:string}`. |
@@ -151,6 +157,17 @@ Methods not listed in this table are raw-response passthroughs. A method that
 returns a callback handle or local value without calling IPC is explicitly
 identified above; raw response schemas and callback payloads are documented in
 the relevant facade entry or §5–§6.
+
+Every successful response that passes through the guest bridge is merged as
+`{...result, result, type}`: the handler's result fields are spread onto the
+top level, `result` holds the unmodified result object, and `type` is the
+response channel name (`'<channel>:response'`). The §5 shapes list the
+handler's result fields; the bridge-added `result` and `type` keys are present
+on every raw `nova.ipc` resolution and on facade methods that return the raw
+response. The facade projections listed above strip them. When a provider
+returns a primitive, the primitive appears under `result` (and, for strings,
+also as indexed top-level properties from the object spread); when it returns
+an object, its fields are also spread onto the top level.
 
 ### Payload keys and extra-key behavior
 
@@ -649,8 +666,8 @@ Filesystem roots are scoped to the calling app: `appdata:<path>` always resolves
 
 | Method | Returns (raw handler shape) | Errors |
 |---|---|---|
-| `fs.read(path)` | file `{success:boolean,data:string,encoding?:'utf8'\|'base64',mimeType:string,name:string,size:number,id:string,path:string,modified:number,created:number}`; folder `{success:boolean,isFolder:true,name:string,id:string,path:string,children:{id:string,name:string,type:'file'\|'folder',mimeType:string,size:number,modified:number,created:number}[]}` | `NOT_FOUND`, `PERMISSION_DENIED` |
-| `fs.write(path, content)` | `{success:boolean,id:string,path:string}` (create); `{success:boolean}` (update) | `INVALID_ARGS`, `PERMISSION_DENIED`, `INVALID_OPERATION` (folder), `NOT_FOUND`, `UNAVAILABLE` |
+| `fs.read(path)` | file `{success:boolean,data:string,encoding?:'base64',mimeType:string,name:string,size:number,id:string,path:string,modified:number,created:number}`; folder `{success:boolean,isFolder:true,name:string,id:string,path:string,children:{id:string,name:string,type:'file'\|'folder',mimeType:string,size:number,modified:number,created:number}[]}` | `NOT_FOUND`, `PERMISSION_DENIED` |
+| `fs.write(path, content)` | `{success:true,id:string,path:string}` (create); `{success:true,id:string}` (picked-id or path update) | `INVALID_ARGS`, `PERMISSION_DENIED`, `INVALID_OPERATION` (folder), `NOT_FOUND`, `UNAVAILABLE` |
 | `fs.list(path)` | `{success:boolean,path:string,files:{id:string,name:string,type:'file'\|'folder',mimeType:string,size:number,modified:number,created:number}[]}` | `NOT_FOUND`, `INVALID_OPERATION`, `PERMISSION_DENIED` |
 | `fs.stat(path)` | `{success:boolean,stat:{id:string,name:string,type:'file'\|'folder',mimeType:string,size:number,path:string,parentId:string|null,created:number,modified:number,accessed:number,permissions:{read:boolean,write:boolean,execute:boolean},sha256:string|null,tags:string[]}}` | `NOT_FOUND`, `PERMISSION_DENIED` |
 | `fs.mkdir(path, name)` | `{success:boolean,id:string,path:string}` (own-subtree ancestors auto-created) | `INVALID_ARGS`, `PERMISSION_DENIED`, `NOT_FOUND` |
@@ -681,7 +698,7 @@ with `{id:string}` because the facade methods accept paths and send
 
 | Method | Returns | Errors / limits |
 |---|---|---|
-| `media.query(options)` | Raw `{success:boolean,files:{id:string,name:string,type:'image'\|'audio'\|'video',mimeType:string,size:number,created:number,modified:number,path:string}[]}` — indexed shared media metadata (read bytes with `fs.read` under per-file media grants) | `type` defaults to `'all'` and must be `all\|image\|audio\|video`; `offset` must be a non-negative safe integer; `limit` must be a positive safe integer and is capped at 500 (default 100); needs `fs:metadata`, `fs:access`, or a matching media grant; `INVALID_ARGS`, `PERMISSION_DENIED`, `UNAVAILABLE` |
+| `media.query(options)` | Raw `{files:{id:string,name:string,type:'image'\|'audio'\|'video',mimeType:string,size:number,created:number,modified:number,path:string}[]}` (the handler returns no `success` field) — indexed shared media metadata (read bytes with `fs.read` under per-file media grants) | `type` defaults to `'all'` and must be `all\|image\|audio\|video`; `offset` must be a non-negative safe integer and `limit` a positive safe integer capped at 500 (default 100) — invalid values are thrown by the media store and surface as `INTERNAL_ERROR` with the media-store message; needs `fs:metadata`, `fs:access`, or a matching media grant; `INVALID_ARGS`, `PERMISSION_DENIED`, `UNAVAILABLE` |
 | `media.checkCamera` | `true` | rejects `PERMISSION_DENIED` without `device:camera` |
 | `media.checkMicrophone` | `true` | rejects `PERMISSION_DENIED` without `device:microphone` |
 | `media.getUserMedia(constraints)` | `MediaStream` | rejects TypeError (no video/audio); `PERMISSION_DENIED`; browser gate runs separately (ANY-of camera/mic) |
@@ -747,7 +764,7 @@ Both styles only ever hand the app what the user actively chose — that is the 
 
 | Method | Returns | Errors / limits |
 |---|---|---|
-| `app.info` | Raw `{id:string,name:string,version:string,icon:string|null,type:string,permissions:string[],optionalPermissions:string[]}` (own manifest facts) | `UNAVAILABLE` `No app context` |
+| `app.info` | Raw `{success:true,id:string,name:string,version:string,icon:string|null,type:string,permissions:string[],optionalPermissions:string[]}` (own manifest facts) | `UNAVAILABLE` `No app context` |
 | `app.list` | Raw `{success:boolean,apps:{id:string,name:string,version:string,icon:string|null,iconUrl:string|null,description:string,categories:string[],verified:boolean,system:boolean,signer:string|null,manifest?:{system:boolean},source:string,builtin:boolean,devOnly:boolean}[]}` | `system:apps` |
 | `app.launch(appId, options?)` | Raw `{success:boolean,windowId:string|null}` | ANY-of `system:app-launch`/`system:apps`; 30/min; file intents stripped |
 | `app.openUrl(url)` | Raw `{success:true,windowId:string}` | no permission; http(s), credential-free |
@@ -767,7 +784,7 @@ Both styles only ever hand the app what the user actively chose — that is the 
 | `alarms.clear(name)` | `undefined` (raw `{success, cleared}`) | `system:schedule` |
 | `alarms.getAll` | `{name:string,when:number|null,periodMinutes:number|null,scheduledTime:number}[]` (own app only; raw `{success:boolean,alarms:{name:string,when:number|null,periodMinutes:number|null,scheduledTime:number}[]}` is unwrapped; malformed or missing host arrays normalize to `[]`) | `system:schedule` |
 | `alarms.onAlarm(cb)` | `off`; callback receives `{name:string,alarm:{name:string,when:number|null,periodMinutes:number|null,scheduledTime:number},firedAt:string,queued?:true}`; timestamps are epoch milliseconds in `alarm`, ISO 8601 in `firedAt` | rejects TypeError; fires in live sandboxes; one-shots missed while closed are queued (≤ 8, newest kept) and delivered after the next `nova:ready` |
-| `push.register` | `{success, token, endpoint:'/api/push/publish', queued?, replaced?, subscribed}` — token is stable per install (`nps_` + 32 hex); repeated registration reuses it | `push:receive`; token generation fails closed without CSPRNG |
+| `push.register` | `{success, token, endpoint, queued?, replaced?, subscribed}` — `endpoint` is an absolute URL ending in `/api/push/publish` (origin plus path); token is stable per install (`nps_` + 32 hex); repeated registration reuses it | `push:receive`; token generation fails closed without CSPRNG |
 | `push.unregister` | `undefined` (drops token AND queue) | `push:receive` |
 | `push.onMessage(cb)` | `off`; callback receives `{appId:string,id:string,title:string,body:string,data:string|number|boolean|null|{[key:string]:string|number|boolean|null|{[nestedKey:string]:string|number|boolean|null}|(string|number|boolean|null)[]}|(string|number|boolean|null)[],sentAt:string,queued?:true}`; absent title/body/data normalize to `''`, `''`, and `null`; `sentAt` is ISO 8601 | rejects TypeError; inbound budgets: title ≤ 200, body ≤ 2000, serialized data ≤ 4096 UTF-8 bytes, id ≤ 64, host queue ≤ 8 |
 
@@ -913,8 +930,8 @@ field is validated, forwarded, or preserved.
 
 | Channel | Facade | Permission | Rate limit | Payload | Response | Errors |
 |---|---|---|---|---|---|---|
-| `nova:ready` | `nova.app.getInfo()`, `novaOS.ready.get()` | None | none | `{}` | `{success:boolean,appId:string|null,permissions:string[],optionalPermissions:string[],osVersion:string|null,securityPatch:string|null,username:string|null}`; then flushes queued alarms, inbound shares, push | — |
-| `nova:app:info` | `novaOS.app.info` | None | none | `{}` | `{id:string,name:string,version:string,icon:string|null,type:string,permissions:string[],optionalPermissions:string[]}` | `UNAVAILABLE` `No app context` |
+| `nova:ready` | `nova.app.getInfo()`, `novaOS.ready.get()` | None | none | `{}` | `{success:true,appId:string|null,permissions:string[],optionalPermissions:string[],osVersion:string|null,securityPatch:string|null}`; `username` is present only for a verified system-signed system app and is omitted otherwise (the facade normalizes an absent value to `null`). After the response it flushes queued background wakes, alarms, inbound shares, and push messages. | `UNAVAILABLE` `No app context for ready handshake` |
+| `nova:app:info` | `novaOS.app.info` | None | none | `{}` | `{success:true,id:string,name:string,version:string,icon:string|null,type:string,permissions:string[],optionalPermissions:string[]}` | `UNAVAILABLE` `No app context` |
 
 ### 5.2 Filesystem
 
@@ -922,15 +939,15 @@ App-private files are available to the owning app. Shared files require the rele
 
 | Channel | Facade | Permission | Rate limit | Payload | Response | Errors |
 |---|---|---|---|---|---|---|
-| `nova:fs:read` | `novaOS.fs.read/appdata.read/shared.read` | Varies by path or user selection | none | `{path:string}` or `{id:string}` | file `{success:boolean,data:string,encoding?:'utf8'\|'base64',mimeType:string,name:string,size:number,id:string,path:string,modified:number,created:number}`; folder `{success:boolean,isFolder:true,name:string,id:string,path:string,children:{id:string,name:string,type:'file'\|'folder',mimeType:string,size:number,modified:number,created:number}[]}` | `NOT_FOUND` `File or folder not found`; `PERMISSION_DENIED` (folder listing / file contents variants); ledger `noteBytes(read)` |
-| `nova:fs:write` | `novaOS.fs.write/appdata.write` | Varies by path or user selection | none | picked: `{id:string,content:string}`; path: `{path:string,content:string,mimeType?:string}` (`mimeType` for create, default `text/plain`) | create `{success:boolean,id:string,path:string}`; update `{success:boolean}` | `INVALID_ARGS` (`content is required`, `path and content are required`, `Content is not JSON-serializable: ${e.message}`); `INVALID_OPERATION` `Cannot write to a folder`; `PERMISSION_DENIED` (`shared:/media: roots cannot address app data`, write-grant variants); `NOT_FOUND` (`Selected file no longer exists`, `Parent folder not found`); `UNAVAILABLE` (confirmation unavailable) |
+| `nova:fs:read` | `novaOS.fs.read/appdata.read/shared.read` | Varies by path or user selection | none | `{path:string}` or `{id:string}` | file `{success:boolean,data:string,encoding?:'base64',mimeType:string,name:string,size:number,id:string,path:string,modified:number,created:number}`; folder `{success:boolean,isFolder:true,name:string,id:string,path:string,children:{id:string,name:string,type:'file'\|'folder',mimeType:string,size:number,modified:number,created:number}[]}` | `NOT_FOUND` `File or folder not found`; `PERMISSION_DENIED` (folder listing / file contents variants); ledger `noteBytes(read)` |
+| `nova:fs:write` | `novaOS.fs.write/appdata.write` | Varies by path or user selection | none | picked: `{id:string,content:string}`; path: `{path:string,content:string,mimeType?:string}` (`mimeType` for create, default `text/plain`) | create `{success:true,id:string,path:string}`; update (picked id or path) `{success:true,id:string}` | `INVALID_ARGS` (`content is required`, `path and content are required`, `Content is not JSON-serializable: ${e.message}`); `INVALID_OPERATION` `Cannot write to a folder`; `PERMISSION_DENIED` (`shared:/media: roots cannot address app data`, write-grant variants); `NOT_FOUND` (`Selected file no longer exists`, `Parent folder not found`); `UNAVAILABLE` (confirmation unavailable) |
 | `nova:fs:delete` | `novaOS.fs.remove/appdata.remove` | Varies by path or user selection | none | `{path?:string,id?:string,permanent?:boolean}` (`permanent:true` bypasses trash) | `{success:true}`; confirm-cancel resolves `{cancelled:true}` | `NOT_FOUND`; `PROTECTED_LOCATION` `System filesystem roots cannot be deleted` (root, trash, `/data`); `PERMISSION_DENIED`; `UNAVAILABLE` `User confirmation is required to delete a shared file` |
 | `nova:fs:list` | `novaOS.fs.list/appdata.list/shared.list` | Varies by path | none | `{path:string}` (folder only) | `{success:boolean,path:string,files:{id:string,name:string,type:'file'\|'folder',mimeType:string,size:number,modified:number,created:number}[]}` | `NOT_FOUND` `Folder not found`; `INVALID_OPERATION` `Path is not a folder`; `PERMISSION_DENIED` |
 | `nova:fs:mkdir` | `novaOS.fs.mkdir` | App-owned paths; shared paths need `fs:access` | none | `{path (parent), name}`; own-subtree ancestors auto-created | `{success, id, path}` | `INVALID_ARGS` `name is required`; `PERMISSION_DENIED` (`shared:/media: roots cannot address app data`, `Folders can only be created in app-owned storage unless fs:access is enabled`); `NOT_FOUND` `Parent folder not found` |
 | `nova:fs:stat` | `novaOS.fs.stat` | Varies by path | none | `{path?:string,id?:string}` | `{success:boolean,stat:{id:string,name:string,type:'file'\|'folder',mimeType:string,size:number,path:string,parentId:string|null,created:number,modified:number,accessed:number,permissions:{read:boolean,write:boolean,execute:boolean},sha256:string|null,tags:string[]}}` | `NOT_FOUND` `File not found`; `PERMISSION_DENIED` `Shared file metadata requires fs:metadata or the matching media read grant` |
 | `nova:fs:rename` | `novaOS.fs.rename` | Varies by path or user selection | none | `{path\|id, name}` | `{success, name}` | `NOT_FOUND`; `PERMISSION_DENIED`; `UNAVAILABLE` `User confirmation is required to rename a shared file`; `INVALID_ARGS` `name is required` |
 | `nova:fs:move` | `novaOS.fs.move` | Varies by path or user selection | none | `{path\|id, destPath}` (destination parent) | `{success, path}` | `NOT_FOUND` (`File not found`, `Destination folder not found`); `PERMISSION_DENIED` (move grant / `shared:/media:` roots / `Destination folder is outside this app's data directory`) |
-| `nova:media:query` | `novaOS.media.query` | Matching media permission | none | `{type:'all'\|'image'\|'audio'\|'video',offset?:number,limit?:number}` | `{success:boolean,files:{id:string,name:string,type:'image'\|'audio'\|'video',mimeType:string,size:number,created:number,modified:number,path:string}[]}` (filtered by readability) | `INVALID_ARGS` `type must be all, image, audio, or video`; `PERMISSION_DENIED` `Media queries require a matching media-read grant, fs:metadata, or fs:access`; `UNAVAILABLE` `NovaByte MediaStore is unavailable` |
+| `nova:media:query` | `novaOS.media.query` | Matching media permission | none | `{type:'all'\|'image'\|'audio'\|'video',offset?:number,limit?:number}` | `{files:{id:string,name:string,type:'image'\|'audio'\|'video',mimeType:string,size:number,created:number,modified:number,path:string}[]}` (no `success` field; filtered by readability) | `INVALID_ARGS` `type must be all, image, audio, or video`; `PERMISSION_DENIED` `Media queries require a matching media-read grant, fs:metadata, or fs:access`; `UNAVAILABLE` `NovaByte MediaStore is unavailable`; `INTERNAL_ERROR` with `Media query offset must be a non-negative integer`, `Media query limit must be a positive integer`, `Media query options must be an object`, or `Media type must be all, image, audio, or video` |
 | `nova:fs:watch` | `novaOS.fs.watch` | **`fs:watch`** (grant row) | 8 watchers/app; pushes 60/min | `{path:string,watcherId?:string}` (id honored only if unused or own; pattern `^w_[a-z0-9_]{4,64}$`) | `{success:boolean,watcherId:string,path:string}` | `NOT_FOUND`; `PERMISSION_DENIED` (read-parity: watching is reading); `RATE_LIMITED` `Max 8 watchers per app`. Push: `nova:fs:changed {watcherId:string,path:string,kind:'created'\|'changed'\|'deleted',timestamp:string}`, polled every 2000 ms, debounced 300 ms; rate-limited events are dropped (snapshot advanced) |
 | `nova:fs:unwatch` | `novaOS.fs.unwatch`, `watch.unwatch` | None | none | `{watcherId:string}` | `{success:boolean,cleared:boolean}` (idempotent; foreign id = `cleared:false`) | — |
 
@@ -941,11 +958,11 @@ All are **interactive** (10-min shim timeout). Picking grants scoped access: VFS
 | Channel | Facade | Permission | Rate limit | Payload | Response | Errors |
 |---|---|---|---|---|---|---|
 | `nova:files:open` | `nova.files.open(options)` | None | none | `{title?:string,startPath?:string,accept?:string|string[]}`; title is truncated to 100 chars; `startPath` is used only when a string ≤4096 chars | `{cancelled:false,file:{id:string,name:string,content:string,mimeType:string,size:number,path:string,encoding?:'base64'}}` (+ scoped access granted); cancel `{cancelled:true}` | `INVALID_ARGS` (invalid accept array); `UNSUPPORTED_TYPE` `Selected file is not available as text`; `FILE_TOO_LARGE` (> **10 MB**); `PICKER_ERROR`; `PERMISSION_DENIED` (VFS resolve) |
-| `nova:files:save` | `nova.files.save(options)` | None | none | `{content:string,mimeType?:string,filename?:string,title?:string,startPath?:string}` (`content` ≤ 10 MB UTF-8; filename truncated to 255 chars, title to 100; `startPath` used only when a string ≤4096 chars) | `{cancelled:false,file:{id:string,name:string,mimeType:string,size:number,path:string}}`; cancel `{cancelled:true}` | `INVALID_ARGS` `content must be a string up to 10 MB`; `PICKER_ERROR`; `UNAVAILABLE` `User confirmation is required to overwrite a shared file`; `PERMISSION_DENIED` |
+| `nova:files:save` | `nova.files.save(options)` | None | none | `{content:string,mimeType?:string,filename?:string,title?:string,startPath?:string}` (`content` ≤ 10 MB UTF-8; filename truncated to 255 chars, title to 100; `startPath` used only when a string ≤4096 chars) | `{cancelled:false,file:{name:string,mimeType:string,size:number,path:string}}`; cancel `{cancelled:true}` | `INVALID_ARGS` `content must be a string up to 10 MB`; `PICKER_ERROR`; `UNAVAILABLE` `User confirmation is required to overwrite a shared file`; `PERMISSION_DENIED` |
 | `nova:dialog:open` | `novaOS.dialog.pickOpen({style:'system'})` | None | none | `{title?:string,accept?:string|string[]}`; title is dialog subtitle; `accept` filters selectable files | `{success:true,file:{id:string,name:string,content:string,encoding?:'base64',mimeType:string,size:number,path:string}}`; cancel `{cancelled:true}` | `INVALID_ARGS` (invalid accept array); `PERMISSION_DENIED` `Selected file is outside this app's accessible files` |
 | `nova:dialog:save` | `novaOS.dialog.pickSave({style:'system'})` | None | none | `{title?:string,suggestedName?:string,content?:string\|JSON-serializable,mimeType?:string}`; `title` is subtitle, `suggestedName` preselects a matching existing file; raw `accept`/`filter` are display hints only in save mode; unrecognized MIME values fall back to filename inference or `text/plain` | `{success:true,file:{id:string,name:string,path:string}}`; cancel `{cancelled:true}` | `WRITE_ERROR` `Failed to write file`; `PERMISSION_DENIED` `Selected folder is outside the accessible files`; `UNAVAILABLE` (confirmation unavailable when overwriting a shared file) |
 | `nova:sysdialog:open` | `novaOS.dialog.pickOpen` (default style) | None | none | `{title?:string,startPath?:string,accept?:string|string[],multiple?:boolean}`; title truncated to 100 chars, startPath used only when a string ≤4096 chars; only literal `multiple:true` enables multi-select | `{success:true,file:FileDescriptor,files:FileDescriptor[]}` (both returned; `file` is the first result and `files` is always an array; descriptor: `{id:string,name:string,content:string,encoding?:'base64',mimeType:string,size:number,path:string}`); cancel `{cancelled:true}` | `UNAVAILABLE` `SystemDialogs not loaded`; `INVALID_ARGS`; `PERMISSION_DENIED` `Selected file is outside this app's accessible files`; `LIMIT_REACHED` (multi > **25**); `DIALOG_ERROR` |
-| `nova:sysdialog:save` | `novaOS.dialog.pickSave` (default) | None | none | `{title?:string,startPath?:string,suggestedName?:string,accept?:string|string[],content?:string\|JSON-serializable,mimeType?:string}`; title truncated to 100 chars, suggestedName to 255; startPath used only when a string ≤4096 chars; accept is a file-type hint, not content validation; output is limited to 10,000,000 bytes; unrecognized MIME values fall back to filename inference or `text/plain` | `{success:true,file:{id:string,name:string,path:string}}` for VFS save or `{success:true,file:{name:string,path:string,size:number,mimeType:string}}` for host-path save (`O_NOFOLLOW`/`O_EXCL`, mode 0600, truncate+write+sync); cancel `{cancelled:true}` | `INVALID_ARGS` (invalid accept array); `PERMISSION_DENIED` `Selected folder is outside the accessible files`; `UNAVAILABLE` (confirm unavailable); `WRITE_ERROR` (including content >10,000,000 bytes) |
+| `nova:sysdialog:save` | `novaOS.dialog.pickSave` (default) | None | none | `{title?:string,startPath?:string,suggestedName?:string,accept?:string|string[],content?:string\|JSON-serializable,mimeType?:string}`; title truncated to 100 chars, suggestedName to 255; startPath used only when a string ≤4096 chars; accept is a file-type hint, not content validation; host-path output is limited to 10,000,000 bytes (`WRITE_ERROR` above that), while a VFS save writes the supplied content without a separate size check here; unrecognized MIME values fall back to filename inference or `text/plain` | `{success:true,file:{id:string,name:string,path:string}}` for VFS save or `{success:true,file:{name:string,path:string,size:number,mimeType:string}}` for host-path save (`O_NOFOLLOW`/`O_EXCL`, mode 0600, truncate+write+sync); cancel `{cancelled:true}` | `INVALID_ARGS` (invalid accept array); `PERMISSION_DENIED` `Selected folder is outside the accessible files`; `UNAVAILABLE` (confirm unavailable); `WRITE_ERROR` (including content >10,000,000 bytes) |
 
 For picker `accept`: array form must have ≤20 string entries, each a MIME (`a/b` pattern) or extension (`.ext`) of ≤64 chars; malformed arrays return `INVALID_ARGS`. String form is passed through without validation when ≤512 chars; longer strings are silently treated as no filter. On the custom `nova:dialog:open` picker, MIME rules match MIME type (including `type/*`) and extension rules match filename suffix; unknown MIME files remain selectable. In `nova:sysdialog:save`, `accept` only supplies a file-type hint and does not validate saved content. The custom save dialog's `accept` and `filter` fields are display-only; use `nova:files:save` or `nova:sysdialog:save` when selecting a save format. Overwriting an existing host file requires `window.confirm` unless the app holds `fs:access`.
 
@@ -960,7 +977,7 @@ Storage is private to the calling app; apps cannot access another app’s data.
 | `nova:storage:delete` | `novaOS.storage.remove` | None | none | `{key:string}` (same key validation as get) | `{success:true}` | `INVALID_ARGS` `Invalid storage key`; `ERROR` |
 | `nova:storage:clear` | `novaOS.storage.clear` | None | none | `{}` | `{success}` (own owner+app rows only) | `ERROR` |
 | `nova:storage:keys` | `novaOS.storage.keys` | None | none | `{}` | `{success:boolean,keys:string[]}` | `ERROR` |
-| `nova:storage:usage` | `novaOS.storage.usage` | None | none | `{}` | `{usage, budget}` (app storage usage and quota) | `ERROR` |
+| `nova:storage:usage` | `novaOS.storage.usage` | None | none | `{}` | `{success:true,usage:number,budget:number}` (app storage usage and quota) | `ERROR` |
 
 ### 5.5 Data portability — own namespace only
 
@@ -1005,11 +1022,11 @@ images. Sanitization is silent removal, not a way to include active content.
 
 | Channel | Facade | Permission | Rate limit | Payload | Response | Errors |
 |---|---|---|---|---|---|---|
-| `nova:share` | `nova.share(data)`, `novaOS.app.share(data)` | None (the sheet is the consent; file access is checked separately) | **5/min** `Max 5 share sheets per minute` | Top-level `{text?:string,url?:string,fileId?:string,title?:string}`; `text` defaults to `''` and is limited to 4000 characters; `title` defaults to the caller app name (or `Share`) and is truncated to 120 characters; `url` must be credential-free HTTP(S); `fileId` is at most 200 characters; a shared file is at most 25 MiB | action result: Cancel/backdrop/Escape → `{cancelled:true}`; Copy / Open link / Email → `{}`; Send-to-target → `{sharedWith, queued}` | `INVALID_ARGS`; `NOT_FOUND` / `PERMISSION_DENIED` for inaccessible files; `PAYLOAD_TOO_LARGE` above 25 MiB; `UNAVAILABLE` `Share sheet is not available`; `SHARE_FAILED` (action error). Sheet lists ≤ 6 `system:share-target` holders matching the content MIME |
+| `nova:share` | `nova.share(data)`, `novaOS.app.share(data)` | None (the sheet is the consent; file access is checked separately) | **5/min** `Max 5 share sheets per minute` | Top-level `{text?:string,url?:string,fileId?:string,title?:string}`; `text` defaults to `''` and is limited to 4000 characters; `title` defaults to the caller app name (or `Share`) and is truncated to 120 characters; `url` must be credential-free HTTP(S); `fileId` is at most 200 characters; a shared file is at most 25 MiB | action result: Cancel/backdrop/Escape → `{cancelled:true}`; Copy / Open link / Email → `{cancelled:false,action:'Copy'|'Open link in browser'|'Email'}`; Send-to-target → `{cancelled:false,action:'Send to <target>',sharedWith,queued}` | `INVALID_ARGS`; `NOT_FOUND` / `PERMISSION_DENIED` for inaccessible files; `PAYLOAD_TOO_LARGE` above 25 MiB; `UNAVAILABLE` `Share sheet is not available`; `SHARE_FAILED` (action error). Sheet lists ≤ 6 `system:share-target` holders matching the content MIME |
 | `nova:open-url` | `nova.openUrl`, `novaOS.app.openUrl` | None | **30/min** `Max 30 browser windows per minute` | `{url:string}` (parses, http/https, no credentials) | `{success:true,windowId:string}` | `INVALID_ARGS` (`A valid HTTP(S) URL is required`, `Only credential-free HTTP(S) links can be opened`); `RATE_LIMITED`; `UNAVAILABLE` (`OS URL service not available`, `No default browser app could be opened`) |
 | `nova:open-with` | `nova.openWith`, `novaOS.app.openWith` | None (file must be granted/resolvable) | none | `{fileId:string}` (non-empty, at most 200 characters) | chooser result | `INVALID_ARGS` `A fileId is required`; `NOT_FOUND` `File is unavailable to this app`; `UNAVAILABLE` `Open with chooser is unavailable` |
 | `nova:email:open-link` | `nova.mail.openLink`, `novaOS.mail.openLink` | hard caller pin (not a permission string): caller must be `com.nbosp.email`, verified, `NovaByte System`-signed, `manifest.system` | none | `{url:string}` (must parse as credential-free HTTP(S)) | open result | `PERMISSION_DENIED` for every other app |
-| `nova:download` | `nova.browser.download(options)` (opt-in); anchor `download` interceptor | None ("the native save dialog itself is the control"; **no size cap**) | none | Top-level `{filename?:string,mimeType?:string,base64Data:string}`; `base64Data` is required, non-empty, and decoded by Node's base64 decoder (invalid characters may be ignored by that decoder). `filename` defaults to `download` when absent, non-string, or empty, and is sanitized to ≤255 UTF-16 code units. `mimeType` is read but does not affect the save operation. Unknown keys are ignored. | `{success:true}` after the save to the user-chosen path; cancel → `{success:false,cancelled:true}` | `INVALID_ARGS` (`base64Data is required`, `base64Data is not valid base64`); `UNAVAILABLE` (file-saving service unavailable); `TIMEOUT` `Save dialog timed out` (5 min); `IO_ERROR` (write/dialog failure) |
+| `nova:download` | `nova.browser.download(options)` (opt-in); anchor `download` interceptor | None ("the native save dialog itself is the control"; **no size cap**) | none | Top-level `{filename?:string,mimeType?:string,base64Data:string}`; `base64Data` is required, non-empty, and decoded by Node's base64 decoder (invalid characters may be ignored by that decoder). `filename` defaults to `download` when absent, non-string, or empty, and is sanitized to ≤255 UTF-16 code units. `mimeType` is read but does not affect the save operation. Unknown keys are ignored. | `{success:true}` after the save to the user-chosen path; cancel → `{success:false,cancelled:true}` | `INVALID_ARGS` `base64Data is required` (the separate `base64Data is not valid base64` branch is defensive: Node's base64 decoder ignores invalid characters rather than throwing); `UNAVAILABLE` (`SystemDialogs not loaded`, `Node fs module not available in this context`, `Could not load fs module: <error>`); `TIMEOUT` `Save dialog timed out` (5 min); `IO_ERROR` (write/dialog failure) |
 
 ### 5.9 App management & Home surface
 
@@ -1017,10 +1034,10 @@ images. Sanitization is silent removal, not a way to include active content.
 |---|---|---|---|---|---|---|
 | `nova:app:launch` | `nova.app.launch`/`nova.apps.launch`, `novaOS.app.launch` | **ANY-of `system:app-launch`, `system:apps`** | **30/min** `Max 30 cross-app launches per minute` | `{appId:string,options?:JsonObject}` — `fileIntent`/`fileId`/`folderId` deleted from app-supplied options | `{success:boolean,windowId:string|null}` | `INVALID_ARGS` `appId is required`; `PERMISSION_DENIED` `Developer Mode must be enabled to launch this app` (devOnly target); `UNAVAILABLE` `Window manager not available` |
 | `nova:app:list` | `nova.apps.list`, `novaOS.app.list` | **`system:apps`** | none | `{}` | `{success, apps[{id,name,version,icon,iconUrl,description,categories,verified,system,signer,manifest:{system},source,builtin,devOnly}]}` (icon data-URI ≤ 700 000 chars) | `UNAVAILABLE` `App registry not available` |
-| `nova:app:install` | `nova.apps.install(pkg)` | **`system:apps`** | none | Top-level `package` contains a non-null JavaScript object; the raw handler reads only `payload.package`. Its `manifest` must expose truthy `id`, `name`, and `version` values (the IPC handler does not type-check these three); `manifest.entry` must be a string and `files[manifest.entry]` must be a string. Every own `files` value must be a string; the scanner receives each file path and base64-text value. `integrity` must be truthy and pass integrity verification; signature/trust verification must also pass. No IPC byte-size clamp/default is applied. Unknown payload keys beside `package` and unknown package-level keys are ignored; unknown manifest properties are spread into the registered app record; all files are retained subject to scanning and verification. | `{success:true,id:string,name:string,version:string}` (installed package details) | `INVALID_ARGS` `package (a parsed .novaapp object) is required`; `INVALID_PACKAGE` (invalid manifest, missing entry/file, or non-string file value); `MALICIOUS_PACKAGE` (scanner verdict); `SCANNER_UNAVAILABLE` (scanner service missing; fail closed); `SCAN_FAILED` (scanner throws for a file; fail closed); `UNVERIFIED` (use App Manager for unsigned local packages); `TAMPERED`; `UNTRUSTED` (trust store / revocation list); `ALREADY_INSTALLED`; `ERROR` (registration failure) |
-| `nova:app:uninstall` | `nova.apps.uninstall(appId)` | **`system:apps`** | none | `{appId:string}` (non-empty; handler does not normalize other values) | `{success:boolean}` (full cleanup: windows, registry, partition, storage, ledger, permissions, notification state, defaults, pins) | self-uninstall refused `An app cannot uninstall itself`; `NOT_UNINSTALLABLE` (built-in / system-signed); `NOT_FOUND`; `UNINSTALL_FAILED` |
-| `nova:app:openDefaultAppsSettings` | `nova.apps.openDefaultAppsSettings(category?)` | **`system:apps`** | **12/min** `Max 12 per minute` | `{category:string|null}`; optional facade argument becomes `null` when falsy; handler accepts only a string and otherwise uses `null`. The category is a UI highlight hint only; unknown string values are passed to Settings and ignored there. | `{success:boolean,windowId:string|null}` (opens `com.nbosp.settings` default-apps section) | `RATE_LIMITED` |
-| `nova:home:openDefaultAppsSettings` | `nova.home.openDefaultAppsSettings` | None (Home-caller check is the boundary) | **12/min** | `{}` | `{success}` (highlights `home` category) | `PERMISSION_DENIED` unless caller is the currently selected Home app |
+| `nova:app:install` | `nova.apps.install(pkg)` | **`system:apps`** | none | Top-level `package` contains a non-null JavaScript object; the raw handler reads only `payload.package`. Its `manifest` must expose truthy `id`, `name`, and `version` values (the IPC handler does not type-check these three); `manifest.entry` must be a string and `files[manifest.entry]` must be a string. Every own `files` value must be a string; the scanner receives each file path and base64-text value. `integrity` must be truthy and pass integrity verification; signature/trust verification must also pass. No IPC byte-size clamp/default is applied. Unknown payload keys beside `package` and unknown package-level keys are ignored; unknown manifest properties are spread into the registered app record; all files are retained subject to scanning and verification. | `{success:true,id:string,name:string,version:string}` (installed package details) | `PERMISSION_DENIED` `system:apps permission required`; `INVALID_ARGS` `package (a parsed .novaapp object) is required`; `INVALID_PACKAGE` `Missing required manifest fields (id, name, version)` / `Package entry "<entry>" is missing from files` / `Package file "<relPath>" is not encoded text` / the build-counter message; `MALICIOUS_PACKAGE` (scanner verdict); `SCANNER_UNAVAILABLE` (scanner service missing; fail closed); `SCAN_FAILED` (scanner throws for a file; fail closed); `UNVERIFIED` (use App Manager for unsigned local packages); `TAMPERED`; `UNTRUSTED` (trust store / revocation list); `ALREADY_INSTALLED`; `UNAVAILABLE` `Trust store not available` / `App registry not available`; `ERROR` (registration failure) |
+| `nova:app:uninstall` | `nova.apps.uninstall(appId)` | **`system:apps`** | none | `{appId:string}` (non-empty; handler does not normalize other values) | `{success:true,removed:true,cleanupErrors:{path:string,message:string}[]}` (full cleanup: windows, registry, partition, storage, ledger, permissions, notification state, defaults, pins) | `INVALID_ARGS` `appId is required` / `An app cannot uninstall itself`; `PERMISSION_DENIED` `system:apps permission required`; `UNAVAILABLE` `App registry not available`; `NOT_UNINSTALLABLE` (built-in / system-signed); `NOT_FOUND` `No installed app with id <appId>`; `UNINSTALL_FAILED` |
+| `nova:app:openDefaultAppsSettings` | `nova.apps.openDefaultAppsSettings(category?)` | **`system:apps`** | **12/min** `Max 12 per minute` (shared with `nova:home:openDefaultAppsSettings`) | `{category:string|null}`; optional facade argument becomes `null` when falsy; handler accepts only a string and otherwise uses `null`. The category is a UI highlight hint only; unknown string values are passed to Settings and ignored there. | `{success:boolean,windowId:string|null}` (opens `com.nbosp.settings` default-apps section) | `RATE_LIMITED` |
+| `nova:home:openDefaultAppsSettings` | `nova.home.openDefaultAppsSettings` | None (Home-caller check is the boundary) | **12/min** (shared with `nova:app:openDefaultAppsSettings`) | `{}` | `{success:boolean,windowId:string|null}` (highlights `home` category) | `PERMISSION_DENIED` `Only the currently selected Home app can open Home settings`; `RATE_LIMITED` `Max 12 per minute`; `UNAVAILABLE` `Window manager not available`; `ERROR` `Failed to open Home settings` |
 | `nova:home:apps:list` | `nova.home.apps.list` | None | none | `{}` | `{success:boolean,apps:{id:string,name:string,version:string,iconUrl:string|null,description:string,categories:string[],system:boolean}[],fullAccess:boolean}` — without `system:apps` only Settings and App Manager are listed; devOnly hidden unless devMode | `PERMISSION_DENIED` `Only the currently selected Home app can list apps`; `UNAVAILABLE` `App registry not available` |
 | `nova:home:apps:launch` | `nova.home.apps.launch(appId)` | None (Home-caller; Settings/AppManager always launchable, others need launch grant) | **30/min** `Max 30 Home app launches per minute` | `{appId:string}` (no options passed) | `{success:boolean,windowId:string|null}` | `INVALID_ARGS`; `NOT_FOUND` `App is not registered`; `PERMISSION_DENIED` (devMode, launch grant) |
 
@@ -1051,7 +1068,7 @@ images. Sanitization is silent removal, not a way to include active content.
 
 | Channel | Facade | Permission | Rate limit | Payload | Response | Errors |
 |---|---|---|---|---|---|---|
-| `nova:events:subscribe` | `nova.onEvent` (first listener), `novaOS.events.on/subscribe` | None | 1 subscription per sandbox per name | `{event:string}` — must be in the 18-name allowlist (§6.2); unknown top-level keys are ignored | `{success:boolean, subscribed:string}`; pushes arrive as `nova:events:event {event, data}` | `PERMISSION_DENIED` (sensitive name without `system:events`; missing domain grant — ALL-of model); `INVALID_ARGS` `Event 'X' is not in the subscribable allowlist`; `ALREADY_SUBSCRIBED`; `UNAVAILABLE` `Event bus not available` |
+| `nova:events:subscribe` | `nova.onEvent` (first listener), `novaOS.events.on/subscribe` | None for benign names; sensitive names require `system:events` plus the domain grant | 1 subscription per sandbox per name | `{event:string}` — must be in the 18-name allowlist (§6.2); unknown top-level keys are ignored | `{success:boolean, subscribed:string}`; pushes arrive as `nova:events:event {event, data}` | `PERMISSION_DENIED` (sensitive name without `system:events`; missing domain grant — sensitive domain events require both grants, while non-sensitive domain events such as `nova:reg:changed` and `nova:net:ws:*` require only the domain grant); `INVALID_ARGS` `Event 'X' is not in the subscribable allowlist`; `ALREADY_SUBSCRIBED`; `UNAVAILABLE` `Event bus not available` |
 | `nova:events:unsubscribe` | `novaOS.events.unsubscribe` | None (own sandbox only) | none | `{event:string}`; unknown top-level keys are ignored | `{success:boolean, unsubscribed:string}` (always) | — |
 
 ### 5.14 App-to-app IPC — `apps:communicate`
@@ -1060,11 +1077,11 @@ Endpoint pattern `^(?:service\|provider):[a-z0-9][a-z0-9._-]{0,127}$`; action pa
 
 | Channel | Facade | Permission | Rate limit | Payload | Response | Errors |
 |---|---|---|---|---|---|---|
-| `nova:ipc:register` | `nova.ipc.provide` | **`apps:communicate`** | none | `{endpoint:string}` — must be declared in own `manifest.ipc.exports` | `{success:boolean}` | `INVALID_ARGS` `endpoint must be a valid service: or provider: name`; `PERMISSION_DENIED` `Endpoint is not declared in manifest.ipc.exports`; `UNAVAILABLE` `App sandbox is not active`; `ALREADY_REGISTERED` |
-| `nova:ipc:unregister` | `off` from `provide` | **`apps:communicate`** (consistency) | none | `{endpoint:string}` | `{success:boolean}` | `PERMISSION_DENIED` only |
-| `nova:ipc:invoke` | `nova.ipc.call` | **`apps:communicate`** (caller) | **20/min** | `{targetAppId:string,endpoint:string,data:string|number|boolean|null|{[key:string]:string|number|boolean|null|(string|number|boolean|null)[]}|(string|number|boolean|null)[]}` | `{targetAppId:string,endpoint:string,result:string|number|boolean|null|{[key:string]:string|number|boolean|null|(string|number|boolean|null)[]}|(string|number|boolean|null)[],providerFields:{[key:string]:string|number|boolean|null|(string|number|boolean|null)[]}}` | `RATE_LIMITED` `Max 20 app IPC calls per minute`; `NOT_FOUND` `Target app does not export this endpoint`; `PERMISSION_DENIED` `Target app has not enabled apps:communicate`; `UNAVAILABLE` `Target endpoint is not running`; `REMOTE_ERROR` (provider error, string truncated 500 chars) / timeout `Target app did not respond before the IPC timeout` (25 s); sandbox closure cancels in-flight calls |
+| `nova:ipc:register` | `nova.ipc.provide` | **`apps:communicate`** | none | `{endpoint:string}` — must be declared in own `manifest.ipc.exports` | `{success:true,endpoint:string}` | `INVALID_ARGS` `endpoint must be a valid service: or provider: name`; `PERMISSION_DENIED` `Endpoint is not declared in manifest.ipc.exports`; `UNAVAILABLE` `App sandbox is not active`; `ALREADY_REGISTERED` |
+| `nova:ipc:unregister` | `off` from `provide` | **`apps:communicate`** (consistency) | none | `{endpoint:string}` | `{success:true,endpoint:string}` | `PERMISSION_DENIED` only |
+| `nova:ipc:invoke` | `nova.ipc.call` | **`apps:communicate`** (caller) | **20/min** | `{targetAppId:string,endpoint:string,data:string|number|boolean|null|{[key:string]:string|number|boolean|null|(string|number|boolean|null)[]}|(string|number|boolean|null)[]}` | The provider's return value itself: `string|number|boolean|null|{[key:string]:string|number|boolean|null|(string|number|boolean|null)[]}|(string|number|boolean|null)[]`. The guest bridge additionally merges it as `{...value,result:value,type:'nova:ipc:invoke:response'}`, so object fields appear at the top level and the original value is also available as `result`. There is no `targetAppId`/`endpoint`/`providerFields` wrapper. | `RATE_LIMITED` `Max 20 app IPC calls per minute`; `NOT_FOUND` `Target app does not export this endpoint`; `PERMISSION_DENIED` `Target app has not enabled apps:communicate`; `UNAVAILABLE` `Target endpoint is not running`; `REMOTE_ERROR` (provider error, string truncated 500 chars) / timeout `Target app did not respond before the IPC timeout` (25 s); sandbox closure cancels in-flight calls |
 | `nova:ipc:reply` | internal (provider side) | **`apps:communicate`** (defense in depth) | none | `{callId:string,result?:JsonValue,error?:string}`; exactly one reply outcome is used by the active request; `result` is re-clamped to the IPC JSON-safe schema and budget. | `{success:boolean}` | `NOT_FOUND` `IPC request is no longer active` |
-| `nova:ipc:broadcast:subscribe` | `nova.ipc.onBroadcast` (first) | **`apps:communicate`** | none | `{action:string}` — must be declared in own `manifest.ipc.receives` | `{success:boolean}` | `PERMISSION_DENIED` `Broadcast action must be declared in manifest.ipc.receives`; `UNAVAILABLE` |
+| `nova:ipc:broadcast:subscribe` | `nova.ipc.onBroadcast` (first) | **`apps:communicate`** | none | `{action:string}` — must be declared in own `manifest.ipc.receives` | `{success:true,action:string}` | `PERMISSION_DENIED` `Broadcast action must be declared in manifest.ipc.receives`; `UNAVAILABLE` |
 | `nova:ipc:broadcast:unsubscribe` | last `off` | None (no gate) | none | `{action:string}` | `{success:boolean, action:string}` | — |
 | `nova:ipc:broadcast` | `nova.ipc.broadcast(action,data)` | **`apps:communicate`** | **20/min** `Max 20 app broadcasts per minute` | `{action:string,data:JsonValue}`; `action` must match the documented action pattern; `data` is normalized to the IPC JSON-safe schema and budget. The handler forwards only `action` and normalized `data`; other keys are ignored. | `{delivered:number}` (count of live, subscribed, still-granted receiver sandboxes) | `INVALID_ARGS` `A valid broadcast action is required` (or invalid data); `RATE_LIMITED` |
 
@@ -1085,7 +1102,7 @@ Incoming requests/broadcasts reach the provider as pushes (`nova:ipc:request`, `
 | `nova:net:websocket` | `nova.websocket(url,protocols?)`, `novaOS.net.websocket(url,protocols?)`, patched `WebSocket` | **`net:websocket`** (+ **`net:internal`** for private/first-party destinations) | **4 open sockets/app**, 10 s open timeout | Raw `{url:string,protocols?:string|string[]}`; `url` must be a non-empty absolute ws/wss URL without credentials. The handler does not type-check `protocols`; the WebSocket provider validates it, and invalid input returns `INVALID_ARGS`. No default protocol list. Unknown top-level keys are ignored. | `{success:boolean,wsId:string,readyState:number}`; outbound/incoming frame limit 1 MiB; sends limited to 30/s/app; frames push `nova:net:ws:message` and mirror onto the OS event bus tagged with the owning appId. Active provider sockets use a tunnel-bound agent and VPN DNS. Incoming size is checked after Chromium's native delivery/buffering. | `INVALID_ARGS` for invalid/missing URL or protocols; `RESOURCE_LIMIT`; `CONNECT_FAILED` if the connection errors/closes before opening; `TIMEOUT`; `VPN_ROUTE_DENIED`; `VPN_ROUTE_UNAVAILABLE` |
 | `nova:net:ws:send` | handle `send(data)` | None | **30/s/app** | `{wsId:string,data:JsonValue}`; data is JSON-stringified when an object, `null` becomes `''`, and other values use `String(value)`. The resulting frame must be ≤1 MiB; extra keys are ignored. | `{success:true}` | `PAYLOAD_TOO_LARGE`; `RATE_LIMITED`; `UNAVAILABLE`; `INVALID_ARGS`; `NOT_FOUND`; `INVALID_STATE` |
 | `nova:net:ws:close` | handle `close(code,reason)` | None | none | `{wsId:string,code?:number,reason?:string}`; `wsId` is required; omitted/null `code` defaults to 1000, `reason` is passed to the WebSocket provider without an IPC-side default. Extra keys are ignored. | `{success:true}` (even for unknown ids; map entry deleted) | Provider close validation errors are swallowed (best-effort) |
-| `nova:vpn:register` | `nova.vpn.registerProvider(config)` / `novaOS.vpn.registerProvider(config)` | **`vpn:provider`** | none | `{config:JsonObject}` — nested restricted WireGuard profile; serialized UTF-8 size ≤16 KiB | `{registered:true, providerId:string}` | `PERMISSION_DENIED`; `INVALID_ARGS`; `VPN_ENFORCEMENT_UNAVAILABLE`; `VPN_PROVIDER_ERROR` |
+| `nova:vpn:register` | `nova.vpn.registerProvider(config)` / `novaOS.vpn.registerProvider(config)` | **`vpn:provider`** | none | `{config:JsonObject}` — nested restricted WireGuard profile; serialized UTF-8 size ≤16 KiB | `{registered:true, providerId:string}` | `PERMISSION_DENIED` `vpn:provider permission required`; `INVALID_ARGS` `config must be a WireGuard profile string`; `VPN_ENFORCEMENT_UNAVAILABLE` `Could not enforce the VPN network boundary for this app`; `VPN_PROVIDER_ERROR` `Provide a WireGuard configuration under 16 KiB.` (oversized profile), `Only installed sandboxed NovaApps can provide a device VPN.`, `The app must be granted vpn:provider before registering a VPN.`, or the service error |
 | `nova:vpn:remove` | `nova.vpn.removeProvider` / `novaOS.vpn.removeProvider` | **`vpn:provider`** | none | `{}` (calling app identity is host-derived) | `{removed:boolean, providerId?}` | `PERMISSION_DENIED`; `VPN_PROVIDER_ERROR` |
 | `nova:vpn:status` | `nova.vpn.getStatus` / `novaOS.vpn.getStatus` | **`vpn:provider`** | none | `{}` | `{registered:boolean, active:boolean}` for the calling app | `PERMISSION_DENIED`; `VPN_PROVIDER_ERROR` |
 
@@ -1161,8 +1178,8 @@ Secrets are encrypted at rest when persistence is available and isolated per app
 
 | Channel | Facade | Permission | Rate limit | Payload | Response | Errors |
 |---|---|---|---|---|---|---|
-| `nova:push:register` | `novaOS.push.register` | **`push:receive`** | none | `{}`; raw handler ignores all payload fields; the facade sends no token. The host reuses its own valid stored token or generates a new one. | `{success:boolean,token:string,endpoint:string,queued:number,replaced:boolean,subscribed:boolean}` — the token + publish endpoint are handed to the app; delivery ladder re-checks the grant on every message (live push → Tier-1 wake → OS notification → data queue ≤ 8) | CSPRNG-unavailable failure (token generation fails closed) |
-| `nova:push:unregister` | `novaOS.push.unregister` | **`push:receive`** | none | `{}` | `{success}` (drops token AND queue) | — |
+| `nova:push:register` | `novaOS.push.register` | **`push:receive`** | none | `{}`; raw handler ignores all payload fields; the facade sends no token. The host reuses its own valid stored token or generates a new one. | `{success:true,token:string,endpoint:string,queued:number,replaced:boolean,subscribed:boolean}` — `endpoint` is an absolute URL ending in `/api/push/publish` — the token + publish endpoint are handed to the app; delivery ladder re-checks the grant on every message (live push → Tier-1 wake → OS notification → data queue ≤ 8) | CSPRNG-unavailable failure (token generation fails closed) |
+| `nova:push:unregister` | `novaOS.push.unregister` | **`push:receive`** | none | `{}` | `{success:true,removed:boolean}` (drops token AND queue) | `PERMISSION_DENIED` `push:receive permission required` |
 
 Inbound budgets (enforced by the delivery ladder, not the register call): title ≤ 200, body ≤ 2000, data ≤ 4096 bytes, id ≤ 64, host queue ≤ 8, reconnect backoff 1/2/5/15 s; server retains at most 64 pending messages per token for seven days and retries until host acknowledgement; delivery is at-least-once, so apps should deduplicate by `id`. OS-attributed notification rung shares the 10/min notification rate limit.
 
@@ -1321,8 +1338,8 @@ Raw pushed messages carry the payloads shown below. Callback values are not alwa
 | `nova:ipc:broadcast` | `{action:string,sourceAppId:string,data:string|number|boolean|null|{[key:string]:string|number|boolean|null|(string|number|boolean|null)[]}|(string|number|boolean|null)[]}` | `nova.ipc.onBroadcast(action,cb)` receives `{sourceAppId:string,data:string|number|boolean|null|{[key:string]:string|number|boolean|null|(string|number|boolean|null)[]}|(string|number|boolean|null)[]}` | Another app broadcasts a declared action |
 | `nova:events:event` | `{event:string,data:string|number|boolean|null|{[key:string]:string|number|boolean|null|(string|number|boolean|null)[]}|(string|number|boolean|null)[]}` | `nova.onEvent(name,cb)` and `novaOS.events.on(name,cb)` receive `data` only | A published, subscribed OS event occurs (§6.2) |
 | `nova:overlay:event` | `{overlayId:string,type:'click'|'input'|'change'|'submit'|'keydown',action:string|null,field:string|null,value?:string,checked?:boolean,key?:string}` | `nova.overlay.onEvent(cb)` receives the object | Overlay interaction; `value` is capped at 4096 characters and `key` at 64 |
-| `nova:net:ws:message` | Raw/v2 `{wsId:string,data:string|Blob}`; OS bus adds `appId:string` | v1 message callback receives `{data:string|Blob}`; v2 receives `{wsId,data}` | A message arrives on an app socket |
-| `nova:net:ws:error` | Raw/v2 `{wsId:string,error:string}`; OS bus adds `appId:string` | v1 error callback receives `{}`; v2 receives `{wsId,error}` | A socket errors or its frame exceeds the OS limit |
+| `nova:net:ws:message` | Raw/v2 `{wsId:string,data:string|Blob}`; OS bus adds `appId:string` | v1 and v2 message callbacks both receive the raw `{wsId:string,data:string|Blob}` object | A message arrives on an app socket |
+| `nova:net:ws:error` | Raw/v2 `{wsId:string,error:string}`; OS bus adds `appId:string` | v1 and v2 error callbacks both receive `{wsId:string,error:string}` | A socket errors or its frame exceeds the OS limit |
 | `nova:net:ws:close` | Raw/v2 `{wsId:string,code:number,reason:string,clean:boolean}`; OS bus adds `appId:string` | v1 and v2 close callbacks receive the close object | An app socket closes |
 | `nova:background:wake` | `{wokeAt:string,deadlineMs:number}`; `wokeAt` is ISO 8601 and `deadlineMs` is 10000 | `nova.onBackgroundWake(cb)` or `novaOS.background.onWake(cb)` receives the object | The scheduler starts a background wake |
 | `nova:fs:changed` | `{watcherId:string,path:string,kind:'created'|'changed'|'deleted',timestamp:string}`; `timestamp` is ISO 8601 | `novaOS.fs.watch(path,cb)` receives the object | A watched path changes |
@@ -1339,7 +1356,7 @@ Only documented event names can be subscribed to. Sensitive events require `syst
 
 | Event | Extra gate beyond `system:events` | Notes |
 |---|---|---|
-| `system:notification` | none | Allowlisted; no active `OS.events.emit` producer exists |
+| `system:notification` | none (sensitive: `system:events`) | Allowlisted; no active `OS.events.emit` producer exists |
 | `system:volumeChanged` | none | Active payload `{volume:number}` |
 | `system:themeChanged` | none | Active payload `{theme:string|undefined}`; the `theme` property is emitted with value `undefined` when the setting is unset |
 | `system:workspaceChanged`, `system:power`, `system:network` | none | Allowlisted; no active `OS.events.emit` producer exists |
@@ -1416,15 +1433,14 @@ Rate limits and default budgets are listed below. Some limits may vary by app co
 | Overlay | per call | html ≤ **100 000** chars, css ≤ **50 000**; render timeout **15 s**; event fields: action/field ≤ 100, value ≤ 4096, key ≤ 64 |
 | Window title | per call | **200 chars** (sliced) |
 | Window resize | per call | integers, minimum **100**, fallback **800×600** |
-| Appearance updates | per app | **10/min** (`Max 10 appearance updates per minute`); 6 writable fields; 7 themes; accentColor `#rrggbb` or null |
+| Appearance updates | per app | **10/min** (`Max 10 appearance updates per minute`); 5 writable fields (`theme`, `accentColor`, `highContrast`, `reduceMotion`, `transparentSurfaces`); 7 themes; accentColor `#rrggbb` or null |
 
 ### 7.5 Launches & prompts
 
 | Area | Limit | Value |
 |---|---|---|
-| Cross-app launches | per app | **30/min** (`Max 30 cross-app launches per minute`)  |
-| Home launches | per app | **30/min** (`Max 30 Home app launches per minute`) |
-| Default-apps deep links | per app | **12/min** (`Max 12 per minute`) — both `nova:app:openDefaultAppsSettings` and `nova:home:openDefaultAppsSettings` |
+| Cross-app launches, Home launches, and browser windows | per app | **30/min total, shared** across `nova:app:launch`, `nova:home:apps:launch`, and `nova:open-url` (`Max 30 cross-app launches per minute` / `Max 30 Home app launches per minute` / `Max 30 browser windows per minute`) |
+| Default-apps deep links | per app | **12/min total, shared** (`Max 12 per minute`) across `nova:app:openDefaultAppsSettings` and `nova:home:openDefaultAppsSettings` |
 | Permission prompts | per app+permission | **3 per 60 s** burst; cooldown **5 s base → 15 min cap** (denial streak capped at 20); excess requests auto-denied without a dialog; already-granted calls are never rate-limited; `retryAfterMs` example 30000 |
 
 ### 7.6 Filesystem & pickers
@@ -1562,6 +1578,9 @@ Common errors include `PERMISSION_DENIED`, `INVALID_ARGS`, `NOT_FOUND`, `TIMEOUT
 | `VPN_ROUTE_UNAVAILABLE` | `nova:net:fetch`, `nova:net:websocket` | active app VPN route or proxy could not be established |
 | `VPN_ENFORCEMENT_UNAVAILABLE` | `nova:vpn:register` | the host cannot enforce the app's VPN network boundary |
 | `VPN_PROVIDER_ERROR` | `nova:vpn:register/remove/status` | VPN provider operation failed |
+| `NOVA_ROOT_DENIED` | `window.NovaRoot.run()` / `requestSession()` | root authorization was denied (root mode off, missing `system:root` grant, or user cancelled) |
+| `NOVA_SUDO_SETUP` | `window.NovaRoot.run()` | passwordless sudo is not configured for the OS account (password required or account not in sudoers) |
+| `NOVA_SUDO_UNAVAILABLE` | `window.NovaRoot.run()` / `requestSession()` | no `sudo` executable is available on the device |
 
 ### 8.7 Registry engine codes (pass through `nova:reg:*`)
 
@@ -1572,8 +1591,505 @@ Common errors include `PERMISSION_DENIED`, `INVALID_ARGS`, `NOT_FOUND`, `TIMEOUT
 | `NAME_CONFLICT` | rename onto an existing name |
 | `INVALID_STATE` | nested batch transactions |
 
----
+### 8.8 Verbatim error messages by channel
 
+The table below is the complete app-reachable `respondError` message set, grouped by channel. `<...>` marks a runtime value (an app id, path, key, error text, and so on); everything else is literal. Where a message is built from a template, the literal text and the placeholder are shown exactly. Messages produced by a lower-level service and forwarded verbatim (for example a provider's error string) are represented by their documented fallback text.
+
+| Channel | Code | Exact message |
+|---|---|---|
+| `nova:admin:apps` | `PERMISSION_DENIED` | `This machine is not in admin mode — enable it in Settings first` |
+| `nova:admin:apps` | `PERMISSION_DENIED` | `admin:apps permission required` |
+| `nova:admin:apps` | `UNAVAILABLE` | `App registry not available` |
+| `nova:admin:audit` | `PERMISSION_DENIED` | `This machine is not in admin mode — enable it in Settings first` |
+| `nova:admin:audit` | `PERMISSION_DENIED` | `admin:audit permission required` |
+| `nova:admin:audit` | `UNAVAILABLE` | `Audit request failed` |
+| `nova:admin:audit` | `UNAVAILABLE` | `Failed to query audit log` |
+| `nova:admin:system` | `INVALID_ARGS` | `settings object is required for action "set"` |
+| `nova:admin:system` | `PERMISSION_DENIED` | `This machine is not in admin mode — enable it in Settings first` |
+| `nova:admin:system` | `PERMISSION_DENIED` | `admin:system permission required` |
+| `nova:admin:system` | `UNAVAILABLE` | `Admin system request failed` |
+| `nova:admin:system` | `UNAVAILABLE` | `Failed to read security settings` |
+| `nova:admin:system` | `UNAVAILABLE` | `Failed to update security settings` |
+| `nova:admin:users` | `INVALID_ARGS` | `sessionId is required for action "revoke"` |
+| `nova:admin:users` | `NOT_FOUND` | `Session not found` |
+| `nova:admin:users` | `PERMISSION_DENIED` | `An administrator account is required for account management` |
+| `nova:admin:users` | `PERMISSION_DENIED` | `Not permitted to revoke this session` |
+| `nova:admin:users` | `PERMISSION_DENIED` | `This machine is not in admin mode — enable it in Settings first` |
+| `nova:admin:users` | `PERMISSION_DENIED` | `admin:users permission required` |
+| `nova:admin:users` | `PERMISSION_DENIED / NOT_FOUND / UNAVAILABLE` | `Account management request failed (<status>)` |
+| `nova:admin:users` | `UNAVAILABLE` | `Account management request failed` |
+| `nova:admin:users` | `UNAVAILABLE` | `Admin users request failed` |
+| `nova:admin:users` | `UNAVAILABLE` | `Failed to list sessions` |
+| `nova:admin:users` | `UNAVAILABLE` | `Failed to revoke session` |
+| `nova:admin:users` | `UNAVAILABLE` | `No active session` |
+| `nova:alarms:clear` | `INVALID_ARGS` | `a valid alarm name is required` |
+| `nova:alarms:clear` | `PERMISSION_DENIED` | `system:schedule permission required` |
+| `nova:alarms:create` | `INVALID_ARGS` | `name must be 1-64 characters of letters, digits, or . : _ -` |
+| `nova:alarms:create` | `INVALID_ARGS` | `periodMinutes must be a number >= 15` |
+| `nova:alarms:create` | `INVALID_ARGS` | `provide exactly one of when (future epoch ms) or periodMinutes (>= 15)` |
+| `nova:alarms:create` | `INVALID_ARGS` | `when must be a future epoch-ms timestamp no more than a year out` |
+| `nova:alarms:create` | `PERMISSION_DENIED` | `system:schedule permission required` |
+| `nova:alarms:create` | `RATE_LIMITED` | `Max 32 alarms per app` |
+| `nova:alarms:getAll` | `PERMISSION_DENIED` | `system:schedule permission required` |
+| `nova:app:info` | `UNAVAILABLE` | `No app context` |
+| `nova:app:install` | `ALREADY_INSTALLED` | `"<appName>" (<appId>) is already installed — install manually via App Manager to replace it` |
+| `nova:app:install` | `ERROR` | `Unknown error` |
+| `nova:app:install` | `INVALID_ARGS` | `package (a parsed .novaapp object) is required` |
+| `nova:app:install` | `INVALID_PACKAGE` | `Missing required manifest fields (id, name, version)` |
+| `nova:app:install` | `INVALID_PACKAGE` | `Package entry "<entry>" is missing from files` |
+| `nova:app:install` | `INVALID_PACKAGE` | `Package file "<relPath>" is not encoded text` |
+| `nova:app:install` | `MALICIOUS_PACKAGE` | `File "<relPath>" was flagged and installation was blocked: <reason>` |
+| `nova:app:install` | `PERMISSION_DENIED` | `system:apps permission required` |
+| `nova:app:install` | `SCANNER_UNAVAILABLE` | `Package content scanner is unavailable; installation was refused` |
+| `nova:app:install` | `SCAN_FAILED` | `Could not scan "<relPath>": <error>` |
+| `nova:app:install` | `TAMPERED` | `Package contents do not match their recorded integrity hashes — install manually via App Manager to review` |
+| `nova:app:install` | `UNAVAILABLE` | `App registry not available` |
+| `nova:app:install` | `UNAVAILABLE` | `Trust store not available` |
+| `nova:app:install` | `UNTRUSTED` | `Install blocked — <reason>. Install manually via App Manager to review and confirm.` |
+| `nova:app:install` | `UNVERIFIED` | `Package has no integrity record — install manually via App Manager` |
+| `nova:app:launch` | `ERROR` | `Launch failed` |
+| `nova:app:launch` | `INVALID_ARGS` | `appId is required` |
+| `nova:app:launch` | `PERMISSION_DENIED` | `Developer Mode must be enabled to launch this app` |
+| `nova:app:launch` | `PERMISSION_DENIED` | `system:app-launch permission required` |
+| `nova:app:launch` | `RATE_LIMITED` | `Max 30 cross-app launches per minute` |
+| `nova:app:launch` | `UNAVAILABLE` | `Window manager not available` |
+| `nova:app:list` | `PERMISSION_DENIED` | `system:apps permission required` |
+| `nova:app:list` | `UNAVAILABLE` | `App registry not available` |
+| `nova:app:openDefaultAppsSettings` | `ERROR` | `Failed to open Settings` |
+| `nova:app:openDefaultAppsSettings` | `PERMISSION_DENIED` | `system:apps permission required` |
+| `nova:app:openDefaultAppsSettings` | `RATE_LIMITED` | `Max 12 per minute` |
+| `nova:app:openDefaultAppsSettings` | `UNAVAILABLE` | `Window manager not available` |
+| `nova:app:uninstall` | `INVALID_ARGS` | `An app cannot uninstall itself` |
+| `nova:app:uninstall` | `INVALID_ARGS` | `appId is required` |
+| `nova:app:uninstall` | `NOT_FOUND` | `No installed app with id <appId>` |
+| `nova:app:uninstall` | `NOT_UNINSTALLABLE` | `"<appName>" is a built-in system app and cannot be uninstalled` |
+| `nova:app:uninstall` | `NOT_UNINSTALLABLE` | `"<appName>" is a system app and cannot be uninstalled` |
+| `nova:app:uninstall` | `PERMISSION_DENIED` | `system:apps permission required` |
+| `nova:app:uninstall` | `UNAVAILABLE` | `App registry not available` |
+| `nova:app:uninstall` | `UNINSTALL_FAILED` | `The app could not be fully uninstalled` |
+| `nova:appearance:get` | `UNAVAILABLE` | `Appearance settings are not available` |
+| `nova:appearance:set` | `INVALID_ARGS` | `Invalid value for appearance setting '<key>'` |
+| `nova:appearance:set` | `INVALID_ARGS` | `Only theme, accentColor, highContrast, reduceMotion, and transparentSurfaces can be changed` |
+| `nova:appearance:set` | `INVALID_ARGS` | `appearance must be an object of supported appearance preferences` |
+| `nova:appearance:set` | `POLICY_BLOCKED` | `Appearance setting '<key>' is blocked by system policy` |
+| `nova:appearance:set` | `RATE_LIMITED` | `Max 10 appearance updates per minute` |
+| `nova:appearance:set` | `UNAVAILABLE` | `Appearance settings are not available` |
+| `nova:appearance:subscribe` | `ALREADY_SUBSCRIBED` | `Already subscribed to appearance changes` |
+| `nova:appearance:subscribe` | `UNAVAILABLE` | `Appearance change events are not available` |
+| `nova:background:stay-alive` | `PERMISSION_DENIED` | `system:background:live permission required` |
+| `nova:background:stay-alive` | `UNAVAILABLE` | `Sandbox not found` |
+| `nova:badge:clear` | `PERMISSION_DENIED` | `system:badge permission required` |
+| `nova:badge:set` | `INVALID_ARGS` | `count must be a number between 0 and 999` |
+| `nova:badge:set` | `INVALID_ARGS` | `provide count (number 0-999) or text (1-4 characters)` |
+| `nova:badge:set` | `INVALID_ARGS` | `text must be 1-4 characters after trimming` |
+| `nova:badge:set` | `PERMISSION_DENIED` | `system:badge permission required` |
+| `nova:badge:set` | `RATE_LIMITED` | `Max 30 badge updates per minute` |
+| `nova:calendar:delete` | `INVALID_ID` | `id must be a non-empty string` |
+| `nova:calendar:delete` | `PERMISSION_DENIED` | `calendar:delete permission required` |
+| `nova:calendar:read` | `PERMISSION_DENIED` | `calendar:read permission required` |
+| `nova:calendar:write` | `INVALID_EVENT` | `Event must have a title and a YYYY-MM-DD date` |
+| `nova:calendar:write` | `PERMISSION_DENIED` | `calendar:write permission required` |
+| `nova:clipboard:read` | `PERMISSION_DENIED` | `clipboard:read permission required for clipboard access` |
+| `nova:clipboard:write` | `PERMISSION_DENIED` | `clipboard:write permission required for clipboard access` |
+| `nova:contacts:delete` | `INVALID_ID` | `id must be a non-empty string` |
+| `nova:contacts:delete` | `PERMISSION_DENIED` | `contacts:delete permission required` |
+| `nova:contacts:read` | `PERMISSION_DENIED` | `contacts:read permission required` |
+| `nova:contacts:write` | `INVALID_CONTACT` | `Contact must have at least a name` |
+| `nova:contacts:write` | `PERMISSION_DENIED` | `contacts:write permission required` |
+| `nova:context-menu:show` | `INVALID_ARGS` | `A context menu must contain a selectable item` |
+| `nova:context-menu:show` | `INVALID_ARGS` | `A context menu requires finite coordinates and 1-100 items` |
+| `nova:context-menu:show` | `INVALID_ARGS` | `Each context menu item must be an object` |
+| `nova:context-menu:show` | `INVALID_ARGS` | `Invalid context menu item` |
+| `nova:context-menu:show` | `PERMISSION_DENIED` | `sandbox:nested-webview permission required` |
+| `nova:context-menu:show` | `UNAVAILABLE` | `Host context menus are unavailable` |
+| `nova:data:backup` | `ERROR` | `Failed to back up app data` |
+| `nova:data:export` | `ERROR` | `Failed to export app data` |
+| `nova:data:export` | `INVALID_ARGS` | `keys is limited to 1000 entries per export` |
+| `nova:data:export` | `INVALID_ARGS` | `provide keys (array of storage keys) or prefix (key prefix) — for everything, use nova:data:backup` |
+| `nova:data:import` | `ERROR` | `Failed to import app data` |
+| `nova:data:import` | `INVALID_ARGS` | `envelope kind mismatch: expected 'export', got '<kind>'` |
+| `nova:data:import` | `INVALID_ARGS` | `envelope must be a data envelope produced by nova.data.export or nova.data.backup` |
+| `nova:data:import` | `INVALID_ARGS` | `envelope.storage must be an object of key/value pairs` |
+| `nova:data:import` | `POLICY_BLOCKED` | `envelope belongs to a different app — envelopes only restore into their own app` |
+| `nova:data:restore` | `ERROR` | `Failed to restore app data` |
+| `nova:data:restore` | `INVALID_ARGS` | `envelope kind mismatch: expected 'backup', got '<kind>'` |
+| `nova:data:restore` | `INVALID_ARGS` | `envelope must be a data envelope produced by nova.data.export or nova.data.backup` |
+| `nova:data:restore` | `INVALID_ARGS` | `envelope.storage must be an object of key/value pairs` |
+| `nova:data:restore` | `POLICY_BLOCKED` | `envelope belongs to a different app — envelopes only restore into their own app` |
+| `nova:device:camera` | `PERMISSION_DENIED` | `device:camera permission required` |
+| `nova:device:geolocation` | `GEOLOCATION_ERROR` | `Geolocation error` |
+| `nova:device:geolocation` | `GEOLOCATION_ERROR` | `Native location helper returned invalid JSON` |
+| `nova:device:geolocation` | `GEOLOCATION_ERROR` | `Native location helper returned invalid coordinates` |
+| `nova:device:geolocation` | `INVALID_ARGS` | `Geolocation options must be an object` |
+| `nova:device:geolocation` | `INVALID_ARGS` | `Geolocation timeout must be a non-negative number` |
+| `nova:device:geolocation` | `INVALID_ARGS` | `enableHighAccuracy must be a boolean` |
+| `nova:device:geolocation` | `PERMISSION_DENIED` | `device:geolocation permission required` |
+| `nova:device:geolocation` | `TIMEOUT` | `Geolocation request timed out` |
+| `nova:device:geolocation` | `TIMEOUT` | `No native location fix was available within <ms> ms` |
+| `nova:device:geolocation` | `UNAVAILABLE` | `Geolocation not available` |
+| `nova:device:geolocation` | `UNAVAILABLE` | `Native location request failed` |
+| `nova:device:microphone` | `PERMISSION_DENIED` | `device:microphone permission required` |
+| `nova:dialog:open` | `INVALID_ARGS` | `accept must be a string or an array of at most 20 MIME types and/or file extensions (e.g. ".json")` |
+| `nova:download` | `INVALID_ARGS` | `base64Data is not valid base64` |
+| `nova:download` | `INVALID_ARGS` | `base64Data is required` |
+| `nova:download` | `IO_ERROR` | `Failed to write file` |
+| `nova:download` | `IO_ERROR` | `Save dialog failed` |
+| `nova:download` | `TIMEOUT` | `Save dialog timed out` |
+| `nova:download` | `UNAVAILABLE` | `Could not load fs module: <error>` |
+| `nova:download` | `UNAVAILABLE` | `Node fs module not available in this context` |
+| `nova:download` | `UNAVAILABLE` | `SystemDialogs not loaded` |
+| `nova:email:open-link` | `ERROR` | `Could not open Browser` |
+| `nova:email:open-link` | `INVALID_ARGS` | `A valid HTTP(S) URL is required` |
+| `nova:email:open-link` | `INVALID_ARGS` | `Only credential-free HTTP(S) links can be opened` |
+| `nova:email:open-link` | `PERMISSION_DENIED` | `Email link bridge denied` |
+| `nova:email:open-link` | `UNAVAILABLE` | `Browser could not be opened` |
+| `nova:events:subscribe` | `ALREADY_SUBSCRIBED` | `Already subscribed to '<event>'` |
+| `nova:events:subscribe` | `INVALID_ARGS` | `Event '<event>' is not in the subscribable allowlist` |
+| `nova:events:subscribe` | `INVALID_ARGS` | `event name is required` |
+| `nova:events:subscribe` | `PERMISSION_DENIED` | `<permission> permission required to subscribe to '<event>'` |
+| `nova:events:subscribe` | `PERMISSION_DENIED` | `system:events permission required` |
+| `nova:events:subscribe` | `UNAVAILABLE` | `Event bus not available` |
+| `nova:files:open` | `FILE_TOO_LARGE` | `Selected files are limited to 10 MB` |
+| `nova:files:open` | `INVALID_ARGS` | `accept must be an array of at most 20 MIME types and/or file extensions (e.g. ".json")` |
+| `nova:files:open` | `PERMISSION_DENIED` | `Selected file is outside this app\'s accessible files` |
+| `nova:files:open` | `PICKER_ERROR` | `Could not open the selected file` |
+| `nova:files:open` | `UNAVAILABLE` | `File picker is not available` |
+| `nova:files:open` | `UNSUPPORTED_TYPE` | `Selected file is not available as text` |
+| `nova:files:save` | `INVALID_ARGS` | `Invalid file content` |
+| `nova:files:save` | `INVALID_ARGS` | `content must be a string up to 10 MB` |
+| `nova:files:save` | `PERMISSION_DENIED` | `Selected file is outside the accessible files` |
+| `nova:files:save` | `PERMISSION_DENIED` | `Selected folder is outside the accessible files` |
+| `nova:files:save` | `PICKER_ERROR` | `Could not save the selected file` |
+| `nova:files:save` | `UNAVAILABLE` | `File picker is not available` |
+| `nova:files:save` | `UNAVAILABLE` | `User confirmation is required to overwrite a shared file` |
+| `nova:fs:delete` | `NOT_FOUND` | `File not found` |
+| `nova:fs:delete` | `PERMISSION_DENIED` | `Delete app-owned files directly; shared files must be selected by the user or require fs:access` |
+| `nova:fs:delete` | `PROTECTED_LOCATION` | `System filesystem roots cannot be deleted` |
+| `nova:fs:delete` | `UNAVAILABLE` | `User confirmation is required to delete a shared file` |
+| `nova:fs:list` | `INVALID_OPERATION` | `Path is not a folder` |
+| `nova:fs:list` | `NOT_FOUND` | `Folder not found` |
+| `nova:fs:list` | `PERMISSION_DENIED` | `List app-owned files directly; shared files are available through the file picker or scoped media grants` |
+| `nova:fs:mkdir` | `INVALID_ARGS` | `name is required` |
+| `nova:fs:mkdir` | `NOT_FOUND` | `Parent folder not found` |
+| `nova:fs:mkdir` | `PERMISSION_DENIED` | `Folders can only be created in app-owned storage unless fs:access is enabled` |
+| `nova:fs:mkdir` | `PERMISSION_DENIED` | `shared:/media: roots cannot address app data` |
+| `nova:fs:move` | `NOT_FOUND` | `Destination folder not found` |
+| `nova:fs:move` | `NOT_FOUND` | `File not found` |
+| `nova:fs:move` | `PERMISSION_DENIED` | `Destination folder is outside this app\'s data directory` |
+| `nova:fs:move` | `PERMISSION_DENIED` | `Move app-owned files directly; shared files must be selected by the user or require fs:access` |
+| `nova:fs:move` | `PERMISSION_DENIED` | `shared:/media: roots cannot address app data` |
+| `nova:fs:move` | `UNAVAILABLE` | `User confirmation is required to move a shared file` |
+| `nova:fs:read` | `NOT_FOUND` | `File or folder not found` |
+| `nova:fs:read` | `PERMISSION_DENIED` | `App-owned files need no grant; shared files require a media read grant, a user-picked file, or fs:access` |
+| `nova:fs:read` | `PERMISSION_DENIED` | `List app-owned files directly; shared files are available through the file picker or scoped media grants` |
+| `nova:fs:rename` | `INVALID_ARGS` | `name is required` |
+| `nova:fs:rename` | `NOT_FOUND` | `File not found` |
+| `nova:fs:rename` | `PERMISSION_DENIED` | `Rename app-owned files directly; shared files must be selected by the user or require fs:access` |
+| `nova:fs:rename` | `UNAVAILABLE` | `User confirmation is required to rename a shared file` |
+| `nova:fs:stat` | `NOT_FOUND` | `File not found` |
+| `nova:fs:stat` | `PERMISSION_DENIED` | `Shared file metadata requires fs:metadata or the matching media read grant` |
+| `nova:fs:watch` | `INVALID_ARGS` | `path is required` |
+| `nova:fs:watch` | `NOT_FOUND` | `File or folder not found` |
+| `nova:fs:watch` | `PERMISSION_DENIED` | `fs:watch permission required` |
+| `nova:fs:watch` | `PERMISSION_DENIED` | `watching requires the same access as reading: app-owned paths need no grant, shared paths need the nova:fs:read grants` |
+| `nova:fs:watch` | `RATE_LIMITED` | `Max 8 watchers per app` |
+| `nova:fs:write` | `INVALID_ARGS` | `Content is not JSON-serializable: <error>` |
+| `nova:fs:write` | `INVALID_ARGS` | `content is required` |
+| `nova:fs:write` | `INVALID_ARGS` | `path and content are required` |
+| `nova:fs:write` | `INVALID_OPERATION` | `Cannot write to a folder` |
+| `nova:fs:write` | `NOT_FOUND` | `Parent folder not found` |
+| `nova:fs:write` | `NOT_FOUND` | `Selected file no longer exists` |
+| `nova:fs:write` | `PERMISSION_DENIED` | `New files can only be created in app-owned storage unless fs:access is enabled` |
+| `nova:fs:write` | `PERMISSION_DENIED` | `Write app-owned files directly; shared files must be selected by the user or require fs:access` |
+| `nova:fs:write` | `PERMISSION_DENIED` | `shared:/media: roots cannot address app data` |
+| `nova:fs:write` | `UNAVAILABLE` | `User confirmation is required to modify a shared file` |
+| `nova:home:apps:launch` | `ERROR` | `Launch failed` |
+| `nova:home:apps:launch` | `INVALID_ARGS` | `appId is required` |
+| `nova:home:apps:launch` | `NOT_FOUND` | `App is not registered` |
+| `nova:home:apps:launch` | `PERMISSION_DENIED` | `Developer Mode must be enabled to launch this app` |
+| `nova:home:apps:launch` | `PERMISSION_DENIED` | `Only the currently selected Home app can launch apps` |
+| `nova:home:apps:launch` | `PERMISSION_DENIED` | `system:app-launch permission required for this app` |
+| `nova:home:apps:launch` | `RATE_LIMITED` | `Max 30 Home app launches per minute` |
+| `nova:home:apps:launch` | `UNAVAILABLE` | `Window manager not available` |
+| `nova:home:apps:list` | `PERMISSION_DENIED` | `Only the currently selected Home app can list apps` |
+| `nova:home:apps:list` | `UNAVAILABLE` | `App registry not available` |
+| `nova:home:openDefaultAppsSettings` | `ERROR` | `Failed to open Home settings` |
+| `nova:home:openDefaultAppsSettings` | `PERMISSION_DENIED` | `Only the currently selected Home app can open Home settings` |
+| `nova:home:openDefaultAppsSettings` | `RATE_LIMITED` | `Max 12 per minute` |
+| `nova:home:openDefaultAppsSettings` | `UNAVAILABLE` | `Window manager not available` |
+| `nova:ipc:broadcast` | `INVALID_ARGS` | `A valid broadcast action is required` |
+| `nova:ipc:broadcast` | `INVALID_ARGS` | `IPC payload exceeds the 256 KB limit` |
+| `nova:ipc:broadcast` | `INVALID_ARGS` | `IPC payload is not JSON-serializable: <error>` |
+| `nova:ipc:broadcast` | `PERMISSION_DENIED` | `apps:communicate permission required` |
+| `nova:ipc:broadcast` | `RATE_LIMITED` | `Max 20 app broadcasts per minute` |
+| `nova:ipc:broadcast:subscribe` | `PERMISSION_DENIED` | `Broadcast action must be declared in manifest.ipc.receives` |
+| `nova:ipc:broadcast:subscribe` | `PERMISSION_DENIED` | `apps:communicate permission required` |
+| `nova:ipc:broadcast:subscribe` | `UNAVAILABLE` | `App sandbox is not active` |
+| `nova:ipc:invoke` | `INVALID_ARGS` | `IPC payload exceeds the 256 KB limit` |
+| `nova:ipc:invoke` | `INVALID_ARGS` | `IPC payload is not JSON-serializable: <error>` |
+| `nova:ipc:invoke` | `INVALID_ARGS` | `targetAppId and a valid endpoint are required` |
+| `nova:ipc:invoke` | `NOT_FOUND` | `Target app does not export this endpoint` |
+| `nova:ipc:invoke` | `PERMISSION_DENIED` | `Target app has not enabled apps:communicate` |
+| `nova:ipc:invoke` | `PERMISSION_DENIED` | `apps:communicate permission required` |
+| `nova:ipc:invoke` | `RATE_LIMITED` | `Max 20 app IPC calls per minute` |
+| `nova:ipc:invoke` | `REMOTE_ERROR` | `An app sandbox closed before the IPC request completed` |
+| `nova:ipc:invoke` | `REMOTE_ERROR` | `Target app did not respond before the IPC timeout` |
+| `nova:ipc:invoke` | `UNAVAILABLE` | `Target endpoint is not running` |
+| `nova:ipc:register` | `ALREADY_REGISTERED` | `Endpoint is already registered` |
+| `nova:ipc:register` | `INVALID_ARGS` | `endpoint must be a valid service: or provider: name` |
+| `nova:ipc:register` | `PERMISSION_DENIED` | `Endpoint is not declared in manifest.ipc.exports` |
+| `nova:ipc:register` | `PERMISSION_DENIED` | `apps:communicate permission required` |
+| `nova:ipc:register` | `UNAVAILABLE` | `App sandbox is not active` |
+| `nova:ipc:reply` | `NOT_FOUND` | `IPC request is no longer active` |
+| `nova:ipc:reply` | `PERMISSION_DENIED` | `apps:communicate permission required` |
+| `nova:ipc:unregister` | `PERMISSION_DENIED` | `apps:communicate permission required` |
+| `nova:mail:delete` | `INVALID_ARGS` | `uids array is required` |
+| `nova:mail:delete` | `PERMISSION_DENIED` | `mail:delete permission required` |
+| `nova:mail:delete` | `UNAVAILABLE` | `Mail delete request failed` |
+| `nova:mail:read` | `INVALID_ARGS` | `query is required for action "search"` |
+| `nova:mail:read` | `INVALID_ARGS` | `uid is required for action "message"` |
+| `nova:mail:read` | `PERMISSION_DENIED` | `mail:read permission required` |
+| `nova:mail:read` | `UNAVAILABLE` | `Mail read request failed` |
+| `nova:mail:send` | `INVALID_ARGS` | `smtpHost is required — the server has no way to infer it from the connected IMAP/POP3/EWS account (they are frequently different hosts)` |
+| `nova:mail:send` | `INVALID_ARGS` | `to is required` |
+| `nova:mail:send` | `PERMISSION_DENIED` | `mail:send permission required` |
+| `nova:mail:send` | `UNAVAILABLE` | `Send failed` |
+| `nova:mail:send` | `UNAVAILABLE` | `Send request failed` |
+| `nova:mail:session` | `INVALID_ARGS` | `Plaintext connections are not supported` |
+| `nova:mail:session` | `INVALID_ARGS` | `Unknown session action` |
+| `nova:mail:session` | `INVALID_ARGS` | `type, host, user and pass are required` |
+| `nova:mail:session` | `PERMISSION_DENIED` | `mail:write permission required` |
+| `nova:mail:session` | `UNAVAILABLE` | `Connect failed (<status>)` |
+| `nova:mail:session` | `UNAVAILABLE` | `Disconnect failed (<status>)` |
+| `nova:mail:session` | `UNAVAILABLE` | `Mail session request failed` |
+| `nova:mail:session` | `UNAVAILABLE` | `Restore failed (<status>)` |
+| `nova:mail:write` | `INVALID_ARGS` | `dest is required for op "move"` |
+| `nova:mail:write` | `INVALID_ARGS` | `html string is required for action "preview"` |
+| `nova:mail:write` | `INVALID_ARGS` | `uids array is required` |
+| `nova:mail:write` | `PERMISSION_DENIED` | `mail:write permission required` |
+| `nova:mail:write` | `UNAVAILABLE` | `Mail batch request failed` |
+| `nova:mail:write` | `UNAVAILABLE` | `Mail write request failed` |
+| `nova:mail:write` | `UNAVAILABLE` | `Preview request failed` |
+| `nova:media:query` | `INTERNAL_ERROR` | `Media query limit must be a positive integer` |
+| `nova:media:query` | `INTERNAL_ERROR` | `Media query offset must be a non-negative integer` |
+| `nova:media:query` | `INTERNAL_ERROR` | `Media query options must be an object` |
+| `nova:media:query` | `INTERNAL_ERROR` | `Media type must be all, image, audio, or video` |
+| `nova:media:query` | `INVALID_ARGS` | `type must be all, image, audio, or video` |
+| `nova:media:query` | `PERMISSION_DENIED` | `Media queries require a matching media-read grant, fs:metadata, or fs:access` |
+| `nova:media:query` | `UNAVAILABLE` | `NovaByte MediaStore is unavailable` |
+| `nova:nested-webview` | `INTERNAL_ERROR` | `Webview operation failed` |
+| `nova:nested-webview` | `INVALID_ARGS` | `Invalid nested webview bounds` |
+| `nova:nested-webview` | `INVALID_ARGS` | `Invalid nested webview id` |
+| `nova:nested-webview` | `INVALID_ARGS` | `Invalid page-find query or options` |
+| `nova:nested-webview` | `INVALID_ARGS` | `Invalid stop-finding action` |
+| `nova:nested-webview` | `INVALID_ARGS` | `Invalid user-agent string` |
+| `nova:nested-webview` | `INVALID_ARGS` | `Invalid webview script` |
+| `nova:nested-webview` | `INVALID_ARGS` | `Invalid zoom factor` |
+| `nova:nested-webview` | `INVALID_ARGS` | `Invalid zoom mode` |
+| `nova:nested-webview` | `INVALID_ARGS` | `Unsupported nested webview operation` |
+| `nova:nested-webview` | `NOT_FOUND` | `Nested webview does not exist` |
+| `nova:nested-webview` | `NOT_FOUND` | `Popup request has expired` |
+| `nova:nested-webview` | `NOT_FOUND` | `Popup request or nested webview does not exist` |
+| `nova:nested-webview` | `PERMISSION_DENIED` | `Attribute is not available on nested webviews` |
+| `nova:nested-webview` | `PERMISSION_DENIED` | `The app needs the matching network permission to navigate this webview` |
+| `nova:nested-webview` | `PERMISSION_DENIED` | `sandbox:nested-webview permission required` |
+| `nova:nested-webview` | `UNAVAILABLE` | `<command> is not supported by this webview` |
+| `nova:nested-webview` | `UNAVAILABLE` | `App window is unavailable` |
+| `nova:nested-webview` | `UNAVAILABLE` | `NovaByte System Webview service is unavailable` |
+| `nova:nested-webview` | `UNAVAILABLE` | `Page find is not supported by this webview` |
+| `nova:nested-webview` | `UNAVAILABLE` | `User-agent overrides are not supported by this webview` |
+| `nova:net:fetch` | `INVALID_ARGS` | `Cloud metadata endpoints are not reachable from apps` |
+| `nova:net:fetch` | `INVALID_ARGS` | `HTTPS is required for external network requests` |
+| `nova:net:fetch` | `INVALID_ARGS` | `Invalid URL` |
+| `nova:net:fetch` | `INVALID_ARGS` | `Invalid base64 request body` |
+| `nova:net:fetch` | `INVALID_ARGS` | `Method not allowed: <method>` |
+| `nova:net:fetch` | `INVALID_ARGS` | `Only http and https URLs are allowed` |
+| `nova:net:fetch` | `INVALID_ARGS` | `Unsupported request body encoding` |
+| `nova:net:fetch` | `INVALID_ARGS` | `url is required` |
+| `nova:net:fetch` | `NETWORK_ERROR` | `Proxy request failed (<status>)` |
+| `nova:net:fetch` | `PAYLOAD_TOO_LARGE` | `Binary request body exceeds the 16 MiB limit` |
+| `nova:net:fetch` | `PAYLOAD_TOO_LARGE` | `Response exceeds the 8388608 byte limit` |
+| `nova:net:fetch` | `PERMISSION_DENIED` | `<permission> permission required` |
+| `nova:net:fetch` | `PERMISSION_DENIED` | `Direct access to host API routes is not available to apps — use the nova IPC bridge instead` |
+| `nova:net:fetch` | `TIMEOUT` | `Request timed out after 15000 ms` |
+| `nova:net:fetch` | `TIMEOUT / NETWORK_ERROR` | `Request timed out after 15000 ms` |
+| `nova:net:fetch` | `VPN_ROUTE_DENIED` | `Internal destinations are unavailable while this app VPN is active` |
+| `nova:net:fetch` | `VPN_ROUTE_UNAVAILABLE` | `Cannot authenticate this app to the VPN network proxy` |
+| `nova:net:websocket` | `CONNECT_FAILED` | `WebSocket closed before opening` |
+| `nova:net:websocket` | `CONNECT_FAILED` | `WebSocket connection failed before opening` |
+| `nova:net:websocket` | `INVALID_ARGS` | `Cloud metadata endpoints are not reachable from apps` |
+| `nova:net:websocket` | `INVALID_ARGS` | `Credentials in WebSocket URLs are not allowed` |
+| `nova:net:websocket` | `INVALID_ARGS` | `Invalid WebSocket URL` |
+| `nova:net:websocket` | `INVALID_ARGS` | `Only ws and wss URLs are allowed` |
+| `nova:net:websocket` | `INVALID_ARGS` | `Unknown error` |
+| `nova:net:websocket` | `INVALID_ARGS` | `WSS is required for external WebSocket connections` |
+| `nova:net:websocket` | `INVALID_ARGS` | `url is required` |
+| `nova:net:websocket` | `PERMISSION_DENIED` | `net:internal permission required for private or first-party WebSocket destinations` |
+| `nova:net:websocket` | `PERMISSION_DENIED` | `net:websocket permission required` |
+| `nova:net:websocket` | `RESOURCE_LIMIT` | `An app may have at most 4 open WebSockets` |
+| `nova:net:websocket` | `TIMEOUT` | `WebSocket did not open within 10000 ms` |
+| `nova:net:websocket` | `UNAVAILABLE` | `WebSocket not supported` |
+| `nova:net:websocket` | `VPN_ROUTE_DENIED` | `Internal destinations are unavailable while this app VPN is active` |
+| `nova:net:websocket` | `VPN_ROUTE_UNAVAILABLE` | `Could not establish this WebSocket through the active VPN` |
+| `nova:net:ws:send` | `INVALID_ARGS` | `wsId is required` |
+| `nova:net:ws:send` | `INVALID_STATE` | `Failed to send` |
+| `nova:net:ws:send` | `INVALID_STATE` | `WebSocket is not open` |
+| `nova:net:ws:send` | `NOT_FOUND` | `WebSocket connection not found` |
+| `nova:net:ws:send` | `PAYLOAD_TOO_LARGE` | `WebSocket frame exceeds 1048576 bytes` |
+| `nova:net:ws:send` | `RATE_LIMITED` | `An app may send at most 30 WebSocket frames per second` |
+| `nova:net:ws:send` | `UNAVAILABLE` | `WebSocket not supported` |
+| `nova:notifications:cancel` | `INVALID_ARGS` | `either tag or id is required` |
+| `nova:notifications:cancel` | `PERMISSION_DENIED` | `device:notifications permission required` |
+| `nova:notifications:cancel` | `UNAVAILABLE` | `Notification service not available` |
+| `nova:notifications:cancelAll` | `PERMISSION_DENIED` | `device:notifications permission required` |
+| `nova:notifications:cancelAll` | `UNAVAILABLE` | `Notification service not available` |
+| `nova:notifications:clear` | `PERMISSION_DENIED` | `device:notifications permission required` |
+| `nova:notifications:clear` | `UNAVAILABLE` | `Notification service not available` |
+| `nova:notifications:consumeActions` | `PERMISSION_DENIED` | `device:notifications permission required` |
+| `nova:notifications:consumeActions` | `UNAVAILABLE` | `Notification service not available` |
+| `nova:notifications:createChannel` | `INVALID_ARGS` | `channel id must match /^[a-zA-Z0-9_-]+$/ and be <= 64 chars` |
+| `nova:notifications:createChannel` | `INVALID_ARGS` | `channel requires a non-empty name (<= 60 chars)` |
+| `nova:notifications:createChannel` | `LIMIT_REACHED` | `Max 32 channels per app` |
+| `nova:notifications:createChannel` | `PERMISSION_DENIED` | `device:notifications permission required` |
+| `nova:notifications:createChannel` | `UNAVAILABLE` | `Notification service not available` |
+| `nova:notifications:post` | `INVALID_ARGS` | `Unknown notification channel '<channelId>' — create it first (nova:notifications:createChannel) or declare notifications.channels in the manifest` |
+| `nova:notifications:post` | `PERMISSION_DENIED` | `device:notifications permission required` |
+| `nova:notifications:post` | `RATE_LIMITED` | `Max 10 notification posts per minute` |
+| `nova:notifications:post` | `RATE_LIMITED` | `Max 60 notification updates per minute` |
+| `nova:notifications:post` | `UNAVAILABLE` | `Notification service not available` |
+| `nova:notifications:show` | `PERMISSION_DENIED` | `device:notifications permission required` |
+| `nova:notifications:show` | `RATE_LIMITED` | `Max 10 notifications per minute` |
+| `nova:notifications:show` | `UNAVAILABLE` | `Notification service not available` |
+| `nova:open-url` | `ERROR` | `Could not open the OS default browser app` |
+| `nova:open-url` | `INVALID_ARGS` | `A valid HTTP(S) URL is required` |
+| `nova:open-url` | `INVALID_ARGS` | `Only credential-free HTTP(S) links can be opened` |
+| `nova:open-url` | `RATE_LIMITED` | `Max 30 browser windows per minute` |
+| `nova:open-url` | `UNAVAILABLE` | `No default browser app could be opened` |
+| `nova:open-url` | `UNAVAILABLE` | `OS URL service not available` |
+| `nova:open-with` | `ERROR` | `Could not open the file chooser` |
+| `nova:open-with` | `INVALID_ARGS` | `A fileId is required` |
+| `nova:open-with` | `NOT_FOUND` | `File is unavailable to this app` |
+| `nova:open-with` | `UNAVAILABLE` | `Open with chooser is unavailable` |
+| `nova:overlay:show` | `CANCELLED` | `Overlay was closed before rendering completed` |
+| `nova:overlay:show` | `INVALID_ARGS` | `Overlay HTML and CSS must be strings within the size limits` |
+| `nova:overlay:show` | `INVALID_ARGS` | `Overlay bounds require finite coordinates and positive dimensions` |
+| `nova:overlay:show` | `PERMISSION_DENIED` | `sandbox:nested-webview permission required` |
+| `nova:overlay:show` | `RENDER_FAILED` | `Could not load the host overlay document` |
+| `nova:overlay:show` | `RENDER_FAILED` | `Could not render app overlay` |
+| `nova:overlay:show` | `RENDER_FAILED` | `Timed out while loading the host overlay` |
+| `nova:overlay:show` | `SANITIZE_FAILED` | `Could not sanitize overlay HTML` |
+| `nova:overlay:show` | `UNAVAILABLE` | `Host app overlays are unavailable` |
+| `nova:permission-rate-limited` | `ERROR` | `Rate limit check failed` |
+| `nova:permission-rate-limited` | `INVALID_ARGS` | `permission is required` |
+| `nova:push:register` | `PERMISSION_DENIED` | `push:receive permission required` |
+| `nova:push:unregister` | `PERMISSION_DENIED` | `push:receive permission required` |
+| `nova:ready` | `UNAVAILABLE` | `No app context for ready handshake` |
+| `nova:reg:delete` | `PERMISSION_DENIED` | `key ACL denies write: <reason>` |
+| `nova:reg:export` | `PERMISSION_DENIED` | `key ACL denies read: <reason>` |
+| `nova:reg:get` | `PERMISSION_DENIED` | `HKNS/security is only readable with registry.system` |
+| `nova:reg:get` | `PERMISSION_DENIED` | `key ACL denies read: <reason>` |
+| `nova:reg:import` | `PERMISSION_DENIED` | `key ACL denies write: <reason>` |
+| `nova:reg:list` | `PERMISSION_DENIED` | `key ACL denies read: <reason>` |
+| `nova:reg:set` | `PERMISSION_DENIED` | `HKND requires Developer Mode` |
+| `nova:reg:set` | `PERMISSION_DENIED` | `HKNS/security is only writable with registry.system` |
+| `nova:reg:set` | `PERMISSION_DENIED` | `key ACL denies write: <reason>` |
+| `nova:reg:set` | `PERMISSION_DENIED` | `unsupported hive` |
+| `nova:reg:set` | `PERMISSION_DENIED` | `writing HKNU requires registry.system` |
+| `nova:request-permission` | `ERROR` | `Permission request failed` |
+| `nova:request-permission` | `INVALID_ARGS` | `permission is required` |
+| `nova:secrets:delete` | `PERMISSION_DENIED` | `secrets:store permission required` |
+| `nova:secrets:get` | `PERMISSION_DENIED` | `secrets:store permission required` |
+| `nova:secrets:keys` | `PERMISSION_DENIED` | `secrets:store permission required` |
+| `nova:secrets:set` | `INVALID_ARGS` | `invalid appId` |
+| `nova:secrets:set` | `INVALID_ARGS` | `secret key must be 1-128 characters with no control characters` |
+| `nova:secrets:set` | `INVALID_ARGS` | `secret value is limited to 8192 bytes` |
+| `nova:secrets:set` | `INVALID_ARGS` | `secret value must be a string` |
+| `nova:secrets:set` | `PERMISSION_DENIED` | `secrets:store permission required` |
+| `nova:secrets:set` | `RATE_LIMITED` | `Max 64 secrets per app` |
+| `nova:settings:get` | `INVALID_ARGS` | `key is required` |
+| `nova:settings:get` | `PERMISSION_DENIED` | `Settings key '<key>' is not readable by apps` |
+| `nova:settings:get` | `PERMISSION_DENIED` | `system:info permission required` |
+| `nova:settings:set` | `INVALID_ARGS` | `Unknown wallpaperId '<value>' — use a preset id (see WallpaperService.getPresets()) or null to clear` |
+| `nova:settings:set` | `INVALID_ARGS` | `customWallpaper must be a string image URL (data: URL) or null to clear` |
+| `nova:settings:set` | `INVALID_ARGS` | `wallpaperId must be a preset id string (stock-blue, stock-dark, …) or null` |
+| `nova:share` | `INVALID_ARGS` | `Share requires text, a URL, or a readable file; text is limited to 4000 characters` |
+| `nova:share` | `INVALID_ARGS` | `fileId must be a string up to 200 characters` |
+| `nova:share` | `INVALID_ARGS` | `url must be a credential-free HTTP(S) URL` |
+| `nova:share` | `NOT_FOUND` | `File is unavailable to this app` |
+| `nova:share` | `PAYLOAD_TOO_LARGE` | `Shared files are limited to 25 MiB` |
+| `nova:share` | `PERMISSION_DENIED` | `The app cannot read this file` |
+| `nova:share` | `RATE_LIMITED` | `Max 5 share sheets per minute` |
+| `nova:share` | `UNAVAILABLE` | `Share sheet is not available` |
+| `nova:storage:clear` | `ERROR` | `Unknown error` |
+| `nova:storage:delete` | `ERROR` | `Unknown error` |
+| `nova:storage:delete` | `INVALID_ARGS` | `Invalid storage key` |
+| `nova:storage:get` | `INVALID_ARGS` | `Invalid storage key` |
+| `nova:storage:get` | `STORAGE_READ_FAILED` | `Could not read app storage: <error>` |
+| `nova:storage:keys` | `ERROR` | `Unknown error` |
+| `nova:storage:set` | `INVALID_ARGS` | `Invalid storage key` |
+| `nova:storage:set` | `INVALID_ARGS` | `Value is not JSON-serializable: <error>` |
+| `nova:storage:set` | `STORAGE_FULL` | `Account storage quota exceeded` |
+| `nova:storage:set` | `STORAGE_FULL` | `Failed to write to storage` |
+| `nova:storage:set` | `STORAGE_FULL` | `Storage quota exceeded` |
+| `nova:storage:set` | `STORAGE_FULL` | `Value exceeds 5242880 byte limit` |
+| `nova:storage:set` | `STORAGE_QUOTA_UNAVAILABLE` | `The active account storage quota is invalid.` |
+| `nova:storage:set` | `STORAGE_QUOTA_UNAVAILABLE` | `The active account storage quota is unavailable.` |
+| `nova:storage:usage` | `ERROR` | `Unknown error` |
+| `nova:sysdialog:open` | `DIALOG_ERROR` | `Dialog failed` |
+| `nova:sysdialog:open` | `INVALID_ARGS` | `accept must be a string or an array of at most 20 MIME types and/or file extensions (e.g. ".json")` |
+| `nova:sysdialog:open` | `LIMIT_REACHED` | `Multi-select is limited to 25 files per pick` |
+| `nova:sysdialog:open` | `PERMISSION_DENIED` | `Selected file is outside this app\'s accessible files` |
+| `nova:sysdialog:open` | `UNAVAILABLE` | `SystemDialogs not loaded` |
+| `nova:sysdialog:save` | `INVALID_ARGS` | `accept must be a string or an array of at most 20 MIME types and/or file extensions (e.g. ".json")` |
+| `nova:sysdialog:save` | `PERMISSION_DENIED` | `Selected file is outside the accessible files` |
+| `nova:sysdialog:save` | `PERMISSION_DENIED` | `Selected folder is outside the accessible files` |
+| `nova:sysdialog:save` | `UNAVAILABLE` | `SystemDialogs not loaded` |
+| `nova:sysdialog:save` | `UNAVAILABLE` | `User confirmation is required to overwrite a shared file` |
+| `nova:sysdialog:save` | `WRITE_ERROR` | `Failed to write file` |
+| `nova:system:info` | `PERMISSION_DENIED` | `system:info permission required` |
+| `nova:vpn:register` | `INVALID_ARGS` | `config must be a WireGuard profile string` |
+| `nova:vpn:register` | `PERMISSION_DENIED` | `vpn:provider permission required` |
+| `nova:vpn:register` | `VPN_ENFORCEMENT_UNAVAILABLE` | `Could not enforce the VPN network boundary for this app` |
+| `nova:vpn:register` | `VPN_PROVIDER_ERROR` | `Only installed sandboxed NovaApps can provide a device VPN.` |
+| `nova:vpn:register` | `VPN_PROVIDER_ERROR` | `Provide a WireGuard configuration under 16 KiB.` |
+| `nova:vpn:register` | `VPN_PROVIDER_ERROR` | `The app must be granted vpn:provider before registering a VPN.` |
+| `nova:vpn:remove` | `PERMISSION_DENIED` | `vpn:provider permission required` |
+| `nova:vpn:status` | `PERMISSION_DENIED` | `vpn:provider permission required` |
+| `nova:wallpaper:set` | `INVALID_ARGS` | `Unknown wallpaperId '<value>' — use a preset id (see WallpaperService.getPresets()) or null to clear` |
+| `nova:wallpaper:set` | `INVALID_ARGS` | `customWallpaper must be a string image URL (data: URL) or null to clear` |
+| `nova:wallpaper:set` | `INVALID_ARGS` | `key must be 'wallpaperId' or 'customWallpaper'` |
+| `nova:wallpaper:set` | `INVALID_ARGS` | `wallpaperId must be a preset id string (stock-blue, stock-dark, …) or null` |
+| `nova:window:getState` | `NOT_FOUND` | `Window not found` |
+| `nova:mail:read` | `UNAVAILABLE` | `No email account connected — open the Email app and connect an account first` |
+| `nova:mail:write` | `UNAVAILABLE` | `No email account connected — open the Email app and connect an account first` |
+| `nova:mail:send` | `UNAVAILABLE` | `No email account connected — open the Email app and connect an account first` |
+| `nova:mail:delete` | `UNAVAILABLE` | `No email account connected — open the Email app and connect an account first` |
+
+| `nova:app:install` | `MALICIOUS_PACKAGE` | `File "<relPath>" was flagged and installation was blocked: matched a pattern associated with malicious files` |
+| `nova:clipboard:write` | `CLIPBOARD_UNAVAILABLE` | `Could not write to the system clipboard: <error>` |
+| `nova:reg:get` | `UNAVAILABLE` | `Registry service not available` |
+| `nova:reg:set` | `INVALID_ARGS` | `value is required (null is only valid for REG_JSON)` |
+| `nova:reg:set` | `UNAVAILABLE` | `Registry service not available` |
+| `nova:reg:delete` | `INVALID_ARGS` | `path must name a value or key` |
+| `nova:reg:delete` | `UNAVAILABLE` | `Registry service not available` |
+| `nova:reg:list` | `NOT_FOUND` | `no such key: <path>` |
+| `nova:reg:list` | `UNAVAILABLE` | `Registry service not available` |
+| `nova:reg:export` | `UNAVAILABLE` | `Registry service not available` |
+| `nova:reg:import` | `INVALID_ARGS` | `import needs a target key path` |
+| `nova:reg:import` | `UNAVAILABLE` | `Registry service not available` |
+| `nova:settings:set` | `INVALID_ARGS` | `key is required` |
+| `nova:settings:set` | `PERMISSION_DENIED` | `system:settings permission required` |
+| `nova:settings:set` | `PERMISSION_DENIED` | `Settings key '<key>' is not writable by apps` |
+| `nova:settings:set` | `UNAVAILABLE` | `Settings service not available` |
+| `nova:settings:set` | `POLICY_BLOCKED` | `Wallpaper changes are disabled by system policy` |
+| `nova:wallpaper:set` | `UNAVAILABLE` | `Settings service not available` |
+| `nova:wallpaper:set` | `POLICY_BLOCKED` | `Wallpaper changes are disabled by system policy` |
+
+| `nova:data:import` | `INVALID_ARGS` | `envelope checksum mismatch — the data is corrupt or was modified` |
+| `nova:data:restore` | `INVALID_ARGS` | `envelope checksum mismatch — the data is corrupt or was modified` |
+
+
+---
 ## 9. Legacy compatibility
 
 ### 9.1 Legacy filesystem aliases

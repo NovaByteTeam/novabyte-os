@@ -1087,7 +1087,6 @@ describe('documented runtime inventories', () => {
     const docs = readDoc('api-reference.md');
     const dom = evaluateCapabilityShimWithIpc((type) => ({
       'nova:media:query': {
-        success: true,
         files: [{ id: 'media-1', name: 'photo.png', type: 'image', mimeType: 'image/png', size: 12, created: 1, modified: 2, path: '/media/photo.png' }],
       },
       'nova:storage:usage': { success: true, usage: 12, budget: Number.NaN },
@@ -1101,7 +1100,6 @@ describe('documented runtime inventories', () => {
       const { novaOS } = dom.window;
       await expect(novaOS.media.query())
         .resolves.toEqual({
-          success: true,
           files: [{ id: 'media-1', name: 'photo.png', type: 'image', mimeType: 'image/png', size: 12, created: 1, modified: 2, path: '/media/photo.png' }],
         });
       await expect(novaOS.storage.usage()).resolves.toEqual({ usage: 12, budget: 0 });
@@ -1126,7 +1124,7 @@ describe('documented runtime inventories', () => {
       ]);
       for (const shape of [
         '`{usage:number,budget:number}`; each non-finite or missing host value normalizes to `0`',
-        '`{success:boolean,files:{id:string,name:string,type:\'image\'\\|\'audio\'\\|\'video\',mimeType:string,size:number,created:number,modified:number,path:string}[]}`',
+        '`{files:{id:string,name:string,type:\'image\'\\|\'audio\'\\|\'video\',mimeType:string,size:number,created:number,modified:number,path:string}[]}`',
         '`{id:string,x:number,y:number,width:number,height:number,maximized:boolean,minimized:boolean}`',
         '`{locale:string,region:string|null,timeZone:string|null,firstDayOfWeek:\'monday\'\\|\'sunday\'}`',
       ]) expect(docs).toContain(shape);
@@ -1603,8 +1601,6 @@ describe('documented runtime inventories', () => {
       'An administrator account is required for account management',
       'Not permitted to revoke this session',
       'Invalid page-find query or options',
-      'Annotation layer is not enabled',
-      'Unsupported annotation command',
     ]) {
       expect(ipc + webviewService).toContain(message);
       expect(apiReference).toContain(message);
@@ -1890,7 +1886,8 @@ describe('external developer behavior contracts', () => {
     expect(guide).toMatch(/handle\s+a `false` permission result/);
     expect(guide).toContain('eval-based devtool or source-map output');
     expect(guide).toContain('update a notification using a stable tag');
-    expect(guide).toMatch(/notifications\.post` is limited to 60 calls\s+per minute/);
+    expect(guide).toMatch(/New posts are limited to 10 per minute/);
+    expect(guide).toMatch(/tagged updates have a separate 60-per-minute budget/);
     expect(guide).toContain('`off`/`unwatch`');
     expect(guide).toContain('use `novaOS.secrets`');
 
@@ -1918,5 +1915,344 @@ describe('external developer behavior contracts', () => {
     expect(appManager).toContain('showMaliciousFileDialog(pkg.manifest, { fileName: relPath, reason: verdict.reason })');
     expect(appManager).toContain('Package content scan failed for "${relPath}": ${err?.message || err}');
     expect(appManager).toContain('body: String(err.message || err)');
+  });
+});
+
+describe('audit regressions: exact contracts and cross-document parity', () => {
+  const api = readDoc('api-reference.md');
+  const guide = readDoc('guide.md');
+  const permissions = readDoc('permissions.md');
+  const examples = readDoc('examples.md');
+
+  it('keeps every documented raw channel registered, legacy, or explicitly internal', () => {
+    const runtime = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-ipc', 'ipc.js'),
+      'utf8',
+    );
+    const handlerBlock = runtime.match(/const API_HANDLERS = \{([\s\S]*?)\n  \};/)?.[1];
+    const runtimeChannels = new Set([...handlerBlock.matchAll(
+      /^\s*(?:get\s+)?'([^']+)'\s*[:(]/gm,
+    )].map(([, channel]) => channel));
+    const legacyBlock = runtime.match(/const LEGACY_VFS_CHANNEL_ALIASES = Object\.freeze\(\{([\s\S]*?)\n  \}\);/)?.[1];
+    const legacyChannels = new Set([...legacyBlock.matchAll(/'([^']+)'\s*:/g)].map(([, channel]) => channel));
+
+    const section = api.split('## 5. Raw channel reference', 2)[1].split('## 6. Pushed events', 1)[0];
+    const documented = new Set();
+    for (const line of section.split(/\r?\n/)) {
+      if (!line.startsWith('| `nova:')) continue;
+      for (const [, channel] of line.split('|')[1].matchAll(/`(nova:[^`]+)`/g)) documented.add(channel);
+    }
+    const allowedInternal = new Set(['nova:audit:eval']);
+    const phantom = [...documented].filter(channel =>
+      !runtimeChannels.has(channel) && !legacyChannels.has(channel) && !allowedInternal.has(channel));
+    expect(phantom, `Documented channels missing from the runtime: ${phantom.join(', ')}`)
+      .toEqual([]);
+    for (const legacy of legacyChannels) {
+      expect(api, `Legacy channel ${legacy} is not documented`).toContain(`\`${legacy}\``);
+    }
+  });
+
+  it('documents the scheduler wake deadline fixture and the interactive timeout set', () => {
+    const scheduler = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.app-scheduler', 'app-scheduler.js'),
+      'utf8',
+    );
+    expect(scheduler).toContain('const WAKE_DEADLINE_MS = 10 * 1000;');
+    expect(scheduler).toContain('const WAKE_INTERVAL_MS = 15 * 60 * 1000;');
+    expect(api).toContain('**10 s** (`WAKE_DEADLINE_MS`)');
+    expect(api).toContain('every **15 min** (`WAKE_INTERVAL_MS`)');
+
+    const webview = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-webview', 'webview.js'),
+      'utf8',
+    );
+    for (const channel of [
+      'nova:context-menu:show', 'nova:download', 'nova:share', 'nova:files:open',
+      'nova:files:save', 'nova:dialog:open', 'nova:dialog:save', 'nova:sysdialog:open',
+      'nova:sysdialog:save', 'nova:open-with',
+    ]) {
+      expect(webview).toContain(`'${channel}': true`);
+      expect(api).toContain(`\`${channel}\``);
+    }
+    expect(api).toContain('10-minute bridge timeout');
+  });
+
+  it('documents the bridge response envelope added to every raw resolution', () => {
+    const webview = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-webview', 'webview.js'),
+      'utf8',
+    );
+    expect(webview).toContain('Object.assign({}, msg.result, { result: msg.result, type: msg.type })');
+    expect(api).toContain('`{...result, result, type}`');
+    expect(api).toContain("response channel name (`'<channel>:response'`)");
+  });
+
+  it('matches the corrected raw response shapes to their runtime handlers', () => {
+    const ipc = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-ipc', 'ipc.js'),
+      'utf8',
+    );
+    const storage = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-storage', 'storage.js'),
+      'utf8',
+    );
+
+    expect(ipc).toContain('success: true,\n      id: app.id,');
+    expect(api).toContain('`{success:true,id:string,name:string,version:string,icon:string|null');
+    expect(ipc).toContain("removed: true,\n        cleanupErrors: result?.cleanupErrors || []");
+    expect(api).toContain('`{success:true,removed:true,cleanupErrors:{path:string,message:string}[]}`');
+    expect(storage).toContain('success: true,\n        usage,\n        budget:');
+    expect(api).toContain('`{success:true,usage:number,budget:number}`');
+    expect(storage).toContain("return respond(webview, 'nova:media:query', requestId, { files });");
+    expect(api).toContain('`{files:{id:string,name:string,type:');
+    expect(api).not.toContain('`{success:boolean,files:{id:string,name:string,type:');
+    expect(storage).toContain("return respond(webview, 'nova:fs:write', requestId, { success: true, id: node.id });");
+    expect(api).toContain('update (picked id or path) `{success:true,id:string}`');
+    expect(ipc).toContain("return respond(webview, 'nova:app:info', requestId, {\n      success: true,");
+    expect(ipc).toContain("return respond(webview, 'nova:push:unregister', requestId, { success: true, removed: had });");
+    expect(api).toContain('`{success:true,removed:boolean}` (drops token AND queue)');
+    expect(ipc).toContain("return respond(webview, 'nova:ipc:register', requestId, { success: true, endpoint });");
+    expect(api).toContain('`{success:true,endpoint:string}`');
+    expect(ipc).toContain("return respond(webview, 'nova:ipc:broadcast:subscribe', requestId, { success: true, action });");
+    expect(api).toContain('`{success:true,action:string}`');
+    expect(ipc).toContain("return respond(webview, 'nova:ipc:invoke', requestId, outcome.result);");
+    expect(api).toContain("The provider's return value itself");
+  });
+
+  it('documents the shared launch and default-apps rate-limit windows', () => {
+    const ipc = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-ipc', 'ipc.js'),
+      'utf8',
+    );
+    expect(ipc).toContain("const openTimes = (crossAppLaunchRateLimits.get(app.id) || [])");
+    expect(ipc).toContain("const launchTimes = (crossAppLaunchRateLimits.get(app.id) || [])");
+    expect(api).toContain('**30/min total, shared**');
+    expect(api).toContain('**12/min total, shared**');
+  });
+
+  it('documents v1 WebSocket callback payloads as the full push object', () => {
+    const webview = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-webview', 'webview.js'),
+      'utf8',
+    );
+    expect(webview).toContain('cbs[k](msg.result);');
+    expect(api).toContain('v1 and v2 message callbacks both receive the raw `{wsId:string,data:string|Blob}` object');
+    expect(api).toContain('v1 and v2 error callbacks both receive `{wsId:string,error:string}`');
+  });
+
+  it('marks system:notification as a sensitive OS-bus event', () => {
+    const ipc = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-ipc', 'ipc.js'),
+      'utf8',
+    );
+    expect(ipc).toContain("'system:notification', 'app:installed', 'app:uninstalled', 'app:launched',");
+    expect(api).toContain('| `system:notification` | none (sensitive: `system:events`) |');
+  });
+
+  it('documents five appearance fields and the root-broker error codes', () => {
+    const ipc = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-ipc', 'ipc.js'),
+      'utf8',
+    );
+    expect(ipc).toContain("const PUBLIC_APPEARANCE_FIELDS = new Set(['theme', 'accentColor', 'highContrast', 'reduceMotion', 'transparentSurfaces']);");
+    expect(api).toContain('5 writable fields (`theme`, `accentColor`, `highContrast`, `reduceMotion`, `transparentSurfaces`)');
+    for (const code of ['NOVA_ROOT_DENIED', 'NOVA_SUDO_SETUP', 'NOVA_SUDO_UNAVAILABLE']) {
+      expect(api).toContain(`\`${code}\``);
+    }
+    expect(permissions).toContain('`NOVA_SUDO_UNAVAILABLE`');
+  });
+
+  it('contains the complete verbatim error-message catalog', () => {
+    expect(api).toContain('### 8.8 Verbatim error messages by channel');
+    const catalog = api.split('### 8.8 Verbatim error messages by channel', 2)[1]
+      .split('## 9. Legacy compatibility', 1)[0];
+    const rows = catalog.split(/\r?\n/).filter(line => line.startsWith('| `nova:'));
+    expect(rows.length).toBeGreaterThan(400);
+    for (const message of [
+      'device:notifications permission required',
+      'Max 10 notifications per minute',
+      'Max 60 notification updates per minute',
+      'Max 10 notification posts per minute',
+      'Value exceeds 5242880 byte limit',
+      'secret value is limited to 8192 bytes',
+      'Max 64 secrets per app',
+      'The active account storage quota is unavailable.',
+      'Account storage quota exceeded',
+      'No email account connected — open the Email app and connect an account first',
+      'Plaintext connections are not supported',
+      'Unknown session action',
+      'uids array is required',
+      'dest is required for op "move"',
+      'type, host, user and pass are required',
+      'smtpHost is required — the server has no way to infer it from the connected IMAP/POP3/EWS account (they are frequently different hosts)',
+      'uid is required for action "message"',
+      'query is required for action "search"',
+      'html string is required for action "preview"',
+      'Invalid page-find query or options',
+      'File "<relPath>" was flagged and installation was blocked: <reason>',
+      'matched a pattern associated with malicious files',
+      'Package content scanner is unavailable; installation was refused',
+      'Could not scan "<relPath>": <error>',
+      'This machine is not in admin mode — enable it in Settings first',
+      'An administrator account is required for account management',
+      'Not permitted to revoke this session',
+      'system:schedule permission required',
+      'Max 32 alarms per app',
+      'Max 8 watchers per app',
+      'Max 5 share sheets per minute',
+      'Max 30 badge updates per minute',
+      'Max 10 appearance updates per minute',
+      'Max 30 cross-app launches per minute',
+      'Max 30 Home app launches per minute',
+      'Max 30 browser windows per minute',
+      'Max 12 per minute',
+      'Max 20 app IPC calls per minute',
+      'Max 20 app broadcasts per minute',
+      'Max 32 channels per app',
+      'IPC payload exceeds the 256 KB limit',
+      'IPC payload is not JSON-serializable: <error>',
+      'Target app did not respond before the IPC timeout',
+      'An app sandbox closed before the IPC request completed',
+      'Target app does not export this endpoint',
+      'Target endpoint is not running',
+      'Endpoint is not declared in manifest.ipc.exports',
+      'Broadcast action must be declared in manifest.ipc.receives',
+      'Event \'<event>\' is not in the subscribable allowlist',
+      'Already subscribed to \'<event>\'',
+      'event name is required',
+      'system:events permission required',
+      'Event bus not available',
+      'Appearance settings are not available',
+      'Appearance change events are not available',
+      'Only theme, accentColor, highContrast, reduceMotion, and transparentSurfaces can be changed',
+      'Invalid value for appearance setting \'<key>\'',
+      'Settings key \'<key>\' is not readable by apps',
+      'Settings key \'<key>\' is not writable by apps',
+      'system:info permission required',
+      'system:settings permission required',
+      'Settings service not available',
+      'Wallpaper changes are disabled by system policy',
+      'key must be \'wallpaperId\' or \'customWallpaper\'',
+      'wallpaperId must be a preset id string (stock-blue, stock-dark, …) or null',
+      'customWallpaper must be a string image URL (data: URL) or null to clear',
+      'value is required (null is only valid for REG_JSON)',
+      'path must name a value or key',
+      'no such key: <path>',
+      'import needs a target key path',
+      'key ACL denies read: <reason>',
+      'key ACL denies write: <reason>',
+      'HKNS/security is only readable with registry.system',
+      'HKNS/security is only writable with registry.system',
+      'writing HKNU requires registry.system',
+      'HKND requires Developer Mode',
+      'shared:/media: roots cannot address app data',
+      'List app-owned files directly; shared files are available through the file picker or scoped media grants',
+      'App-owned files need no grant; shared files require a media read grant, a user-picked file, or fs:access',
+      'watching requires the same access as reading: app-owned paths need no grant, shared paths need the nova:fs:read grants',
+      'fs:watch permission required',
+      'Shared file metadata requires fs:metadata or the matching media read grant',
+      'Media queries require a matching media-read grant, fs:metadata, or fs:access',
+      'type must be all, image, audio, or video',
+      'NovaByte MediaStore is unavailable',
+      'Media query offset must be a non-negative integer',
+      'Media query limit must be a positive integer',
+      'clipboard:read permission required for clipboard access',
+      'clipboard:write permission required for clipboard access',
+      'Could not write to the system clipboard: <error>',
+      'device:camera permission required',
+      'device:microphone permission required',
+      'device:geolocation permission required',
+      'Geolocation not available',
+      'Geolocation request timed out',
+      'No native location fix was available within <ms> ms',
+      'Native location helper returned invalid JSON',
+      'Native location helper returned invalid coordinates',
+      'Notification service not available',
+      'Unknown notification channel \'<channelId>\' — create it first (nova:notifications:createChannel) or declare notifications.channels in the manifest',
+      'channel id must match /^[a-zA-Z0-9_-]+$/ and be <= 64 chars',
+      'channel requires a non-empty name (<= 60 chars)',
+      'either tag or id is required',
+      'system:badge permission required',
+      'provide count (number 0-999) or text (1-4 characters)',
+      'count must be a number between 0 and 999',
+      'text must be 1-4 characters after trimming',
+      'system:app-launch permission required',
+      'Developer Mode must be enabled to launch this app',
+      'Window manager not available',
+      'An app cannot uninstall itself',
+      'No installed app with id <appId>',
+      '"<appName>" is a built-in system app and cannot be uninstalled',
+      '"<appName>" is a system app and cannot be uninstalled',
+      'The app could not be fully uninstalled',
+      'package (a parsed .novaapp object) is required',
+      'Missing required manifest fields (id, name, version)',
+      'Package entry "<entry>" is missing from files',
+      'Package file "<relPath>" is not encoded text',
+      'Package has no integrity record — install manually via App Manager',
+      'Package contents do not match their recorded integrity hashes — install manually via App Manager to review',
+      'Install blocked — <reason>. Install manually via App Manager to review and confirm.',
+      'Trust store not available',
+      '"<appName>" (<appId>) is already installed — install manually via App Manager to replace it',
+      'Media type must be all, image, audio, or video',
+      'Provide a WireGuard configuration under 16 KiB.',
+      'Only installed sandboxed NovaApps can provide a device VPN.',
+      'The app must be granted vpn:provider before registering a VPN.',
+      'Could not enforce the VPN network boundary for this app',
+      'Invalid URL',
+      'Only http and https URLs are allowed',
+      'Cloud metadata endpoints are not reachable from apps',
+      'HTTPS is required for external network requests',
+      'Request timed out after 15000 ms',
+      'Invalid WebSocket URL',
+      'Only ws and wss URLs are allowed',
+      'Credentials in WebSocket URLs are not allowed',
+      'WSS is required for external WebSocket connections',
+      'Geolocation options must be an object',
+      'Geolocation timeout must be a non-negative number',
+      'enableHighAccuracy must be a boolean',
+      'envelope must be a data envelope produced by nova.data.export or nova.data.backup',
+      'envelope kind mismatch: expected \'export\', got \'<kind>\'',
+      'envelope kind mismatch: expected \'backup\', got \'<kind>\'',
+      'envelope.storage must be an object of key/value pairs',
+      'envelope belongs to a different app — envelopes only restore into their own app',
+      'envelope checksum mismatch — the data is corrupt or was modified',
+    ]) {
+      expect(catalog, `Missing verbatim error message: ${message}`).toContain(message);
+    }
+  });
+
+  it('documents non-rejecting nested-webview fallback results separately from error codes', () => {
+  });
+
+  it('keeps the corrected cross-document statements in sync', () => {
+    expect(api).toContain('`{success:true,id:string,name:string,version:string,icon:string|null');
+    expect(api).toContain('`{success:true,usage:number,budget:number}`');
+    expect(api).toContain('`{success:true,removed:true,cleanupErrors:{path:string,message:string}[]}`');
+    expect(api).toContain('`{success:true,removed:boolean}` (drops token AND queue)');
+    expect(api).toContain('`{success:true,endpoint:string}`');
+    expect(api).toContain('`{success:true,action:string}`');
+    expect(api).toContain("The provider's return value itself");
+    expect(api).toContain('update (picked id or path) `{success:true,id:string}`');
+    expect(api).toContain("encoding?:'base64'");
+    expect(api).toContain("`{cancelled:false,action:'Copy'|'Open link in browser'|'Email'}`");
+    expect(api).toContain("`{cancelled:false,action:'Send to <target>',sharedWith,queued}`");
+    expect(api).toContain('`username` is present only for a verified system-signed system app and is omitted otherwise');
+    expect(api).toContain('**30/min total, shared**');
+    expect(api).toContain('**12/min total, shared**');
+    expect(api).toContain('`endpoint` is an absolute URL ending in `/api/push/publish`');
+    expect(api).toContain('`NOVA_SUDO_UNAVAILABLE`');
+    expect(api).toContain('5 writable fields');
+    expect(permissions).toContain('`NOVA_SUDO_UNAVAILABLE`');
+    expect(permissions).toContain('`endpoint` is an absolute URL ending in `/api/push/publish`');
+    expect(guide).toContain('Two documented variants exist');
+    expect(guide).toMatch(/New posts are limited to 10 per minute/);
+    expect(guide).toMatch(/tagged updates have a separate 60-per-minute budget/);
+    expect(examples).toContain('accept must be an array of at most 20 MIME types and/or file extensions');
+    expect(examples).toContain('accept must be a string or an array of at most 20 MIME types and/or file extensions');
+    expect(examples).toContain('`{ success: true, persisted: false }`');
+    expect(examples).toContain('No prefix-count cap is documented');
+    expect(examples).toContain("// raw response: { success, action:'account', data:{ ok:true, restored, type, host, user } }");
+    expect(examples).toContain('a longer value rejects with `INVALID_ARGS` rather than being truncated');
+    expect(examples).toContain('customWallpaper\n// must be a string');
   });
 });

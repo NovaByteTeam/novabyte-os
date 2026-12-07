@@ -287,7 +287,8 @@ await nova.ipc('nova:fs:write', { id: opened.file.id, content: 'Updated' });
 
 | Cause | Error |
 |---|---|
-| `accept` malformed | `INVALID_ARGS: accept must be a string or a string[] of at most 20 MIME types and/or file extensions `  |
+| `accept` malformed (`nova:files:open`) | `INVALID_ARGS: accept must be an array of at most 20 MIME types and/or file extensions (e.g. ".json")`  |
+| `accept` malformed (`nova:dialog:open` / `nova:sysdialog:open`) | `INVALID_ARGS: accept must be a string or an array of at most 20 MIME types and/or file extensions (e.g. ".json")`  |
 | Picked file > 10 MB (10,000,000 bytes) | `FILE_TOO_LARGE`  |
 | Non-text file through `nova:files:open` | `UNSUPPORTED_TYPE: Selected file is not available as text`  |
 | Multi-select > 25 | `LIMIT_REACHED`  |
@@ -324,9 +325,10 @@ await nova.ipc('nova:fs:write', { id: opened.file.id, content: 'Updated' });
 
 Manifest channels are created before the first post. Or create one at runtime:
 `await novaOS.notifications.createChannel('messages', 'New messages', 'high')`
-→ `{ created, channel: { id, name, importance } }`. Importance is one of
-`none | low | default | high` and is locked at creation; only the user can
-mute a channel.
+→ `{ success, created, channel: { id, name, importance } }`. Importance is
+one of `none | low | default | high`; `none` is accepted but maps to
+`default`, and importance is locked at creation. Only the user can mute a
+channel.
 
 ### Posting, tag updates, progress
 
@@ -462,7 +464,7 @@ const off = a.onAlarm((fire) => {
   }
 });
 
-await a.clear('reminder');      // → undefined; raw channel returns `{cleared}`
+await a.clear('reminder');      // → undefined; raw channel returns `{success:true,cleared}`
 ```
 
 ### Rules that bite
@@ -548,7 +550,8 @@ Once opted in, closing the window reparents the webview into a hidden host conta
 const p = window.novaOS.push;
 
 const { token, endpoint, subscribed } = await p.register();
-// token: 'nps_<32 hex>' (idempotent per install), endpoint: '/api/push/publish'
+// token: 'nps_<32 hex>' (idempotent per install)
+// endpoint: absolute URL ending in '/api/push/publish'
 // Hand `token` to YOUR backend. If subscribed === false (offline), retry.
 
 const off = p.onMessage((message) => {
@@ -708,7 +711,7 @@ MIME patterns accept `type/*` and `*/*` wildcards; ≤ 20 patterns, no duplicate
 
 - Delivery is **user-mediated**: the other app opens the sheet, the OS lists at most **6 matching targets**, and the user's pick is the consent.
 - A live sandbox gets the `nova:share:inbound` push immediately; a closed target has the entry **queued (max 8)** and delivered right after its next launch with `queued: true`. The pick may open your window; the push never starts an app by itself.
-- Text is clamped to `title` ≤ 120 / `text` ≤ 4000 chars. Files are limited to 25 MiB and offered only to MIME-matching targets. The OS copies a selected file into the recipient app's private storage and sends its `{id, name, mimeType, size}` descriptor. Read the file by id through the raw `nova:fs:read` channel; the recipient app controls how long it keeps the copy.
+- `title` is truncated to 120 characters; `text` is limited to 4000 characters (a longer value rejects with `INVALID_ARGS` rather than being truncated). Files are limited to 25 MiB and offered only to MIME-matching targets. The OS copies a selected file into the recipient app's private storage and sends its `{id, name, mimeType, size}` descriptor. Read the file by id through the raw `nova:fs:read` channel; the recipient app controls how long it keeps the copy.
 
 ### What the user sees
 
@@ -740,7 +743,7 @@ Secrets are encrypted at rest and isolated per app.
 - Budgets: **64 secrets per app, 8 KB (8192 bytes) per value, and 128-character keys**.
 - **Secrets are excluded from data export/backup envelopes** — a backup can never carry credentials (Example 17). Encrypt it yourself if you truly need it portable.
 - Secrets cannot be read by other apps. Invalid stored data is handled as a missing value.
-- If the master key can't persist (locked-down FS), `set` still works but saving fails; handle the error without assuming the secret was persisted.
+- If the master key can't persist (locked-down FS), `set` still works for the session: the raw `nova:secrets:set` response reports `{ success: true, persisted: false }`. The v2 facade resolves `undefined`, so use the raw channel if the persistence result matters.
 
 ### Failure modes
 
@@ -778,9 +781,11 @@ await window.novaOS.badge.clear();
 await window.novaOS.settings.set('wallpaperId', 'stock-teal');        // preset id only
 await window.novaOS.settings.set('customWallpaper', dataUrl);         // image URL/data:
 await window.nova.wallpaper.set('wallpaperId', 'stock-purple');       // legacy bridge
-// Presets: stock-blue|dark|light|green|purple|red|gray|teal. Kiosk policy
-// prohibitWallpaperChange → POLICY_BLOCKED. wallpaperId takes a PRESET id,
-// Non-image values are rejected with INVALID_ARGS.
+// Presets: stock-blue|stock-dark|stock-light|stock-green|stock-purple|
+// stock-red|stock-gray|stock-teal. Kiosk policy prohibitWallpaperChange →
+// POLICY_BLOCKED. wallpaperId must be a preset id or null/''; customWallpaper
+// must be a string (an image URL or data URL) or null/'' — it is not decoded
+// or validated as an image here.
 
 // Appearance — get/onChange need no permission; set is allowlisted, 10/min
 const look = await window.nova.appearance.get();
@@ -838,7 +843,7 @@ await reg.remove('HKNA/com.example.player/lastPlaylist');           // non-empty
 ### Hive rules and quotas
 
 - Writable with plain `registry.write`: your `HKNA/<appId>/**` subtree and your default `HKNU/software/<appId>/` slice. `HKNU` elsewhere needs `registry.system` (Critical); `HKNS` is system-apps-only; `HKNS/security` needs `registry.system` even to read; `HKND` needs Developer Mode.
-- A manifest `registryScopes: { write: ['HKNU/software/com.example.notes'] }` (≤ 32 prefixes) unlocks the selected HKNU prefix; declaring the field **replaces** the default scope (even an empty object opts out).
+- A manifest `registryScopes: { write: ['HKNU/software/com.example.notes'] }` unlocks the selected HKNU prefix; declaring the field **replaces** the default scope (even an empty object opts out). No prefix-count cap is documented.
 - `HKCU` is an alias for `HKNU`; a bare key path addresses the key's `(default)` value.
 - Engine quotas: path depth 16, name length 64, **value size 256 KB**  → `QUOTA_EXCEEDED`.
 - Writes are audited with your app id as actor.
@@ -891,7 +896,7 @@ if (intent?.action === 'open') {
 
 File-intent access is limited to the selected file id; it does not grant directory listing or access to sibling files. Cross-app launches cannot supply a file intent: file access must come from a user-selection flow.
 
-A sandboxed file manager can show the OS chooser itself: `await nova.openWith(fileId)` → `{ cancelled, success, appId, windowId, defaultSaved }`; foreign file ids → `NOT_FOUND`.
+A sandboxed file manager can show the OS chooser itself: `await nova.openWith(fileId)` → `{ success, appId, windowId, defaultSaved }`, or `{ cancelled:true, reason:'no-compatible-apps' }` when nothing matches; foreign file ids → `NOT_FOUND`.
 
 ### What the user sees
 
@@ -919,7 +924,8 @@ await window.novaOS.contacts.remove('c1');   // false when absent
 
 // Mail — mail:read / mail:write / mail:send / mail:delete
 // Acts on the host Email app's ONE connected session (account-global).
-const acct = await window.nova.mail.account();     // { restored, type, host, user }
+const acct = await window.nova.mail.account();
+// raw response: { success, action:'account', data:{ ok:true, restored, type, host, user } }
 const { data } = await window.nova.mail.messages({ folder: 'INBOX', page: 1, limit: 20 });
 await window.nova.mail.send({
   to: 'someone@example.com', subject: 'Hello', text: 'Hi there',

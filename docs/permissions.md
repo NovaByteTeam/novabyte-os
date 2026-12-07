@@ -269,7 +269,7 @@ method signatures and API-specific errors.
 
 ### `net:websocket` — Risk: low — Category: network
 - **User-visible label:** "Public WebSocket connections"
-- **What it unlocks:** `nova:net:websocket` — facades `nova.websocket(url, protocols)` and `novaOS.net.websocket(url, protocols)` return a handle `{wsId, readyState, onMessage, onError, onClose, send(data), close(code, reason)}`. The data-plane channels `nova:net:ws:send` / `nova:net:ws:close` are advisory (own sockets only). Subscribing to the mirrored OS-bus events `nova:net:ws:message|error|close` requires this grant (plus `system:events` per the domain rules). **Auto-granted to web apps at boot**.
+- **What it unlocks:** `nova:net:websocket` — facades `nova.websocket(url, protocols)` and `novaOS.net.websocket(url, protocols)` return a handle `{wsId, readyState, onMessage, onError, onClose, send(data), close(code, reason)}`. The data-plane channels `nova:net:ws:send` / `nova:net:ws:close` are advisory (own sockets only). Subscribing to the mirrored OS-bus events `nova:net:ws:message|error|close` requires this grant; those names are not in the sensitive set, so `system:events` is not additionally required. **Auto-granted to web apps at boot**.
 - **Extra gates:** `ws:`/`wss:` URLs only; credentials embedded in the URL rejected; **internal destinations additionally require `net:internal`**.
 - **How to request:** manifest declaration is auto-granted at launch; runtime request shows the standard dialog.
 - **Working example:**
@@ -622,7 +622,7 @@ method signatures and API-specific errors.
 
 ### `system:info` — Risk: medium — Category: system
 - **User-visible label:** "System information"
-- **What it unlocks:** `nova:system:info` → `{os: {version, securityPatch, username, uptime}}` (note: `username` is exposed to any holder) and `nova:settings:get` — supported user-facing settings such as region, timezone, and username. Facade: `novaOS.settings.get(key)` → stored value or `undefined`; the complete readable-key allowlist is in [`api-reference.md`](api-reference.md) §4.12.
+- **What it unlocks:** `nova:system:info` → `{success:true,os:{version,securityPatch,username,uptime}}` (note: `username` is exposed to any holder) and `nova:settings:get` — supported user-facing settings such as region, timezone, and username. Facade: `novaOS.settings.get(key)` → stored value or `undefined`; the complete readable-key allowlist is in [`api-reference.md`](api-reference.md) §4.12.
 - **Extra gates:** none.
 - **How to request:** manifest and/or runtime.
 - **Working example:**
@@ -651,7 +651,7 @@ method signatures and API-specific errors.
 
 ### `system:apps` — Risk: medium — Category: system
 - **User-visible label:** "Manage apps"
-- **What it unlocks:** `nova:app:list` (full inventory: id, name, version, icon, categories, verified, signer, devOnly, source; manifest reduced to `{system}`), `nova:app:install` (takes a parsed package `{manifest, files, signature, integrity}`; fails closed with `MALICIOUS_PACKAGE` / `SCAN_FAILED` / `UNVERIFIED` / `TAMPERED` / `UNTRUSTED` / `ALREADY_INSTALLED`), `nova:app:uninstall` (self-uninstall refused; built-ins `NOT_UNINSTALLABLE`; runs the full cleanup chain including `revokeAllPermissions`), and `nova:app:openDefaultAppsSettings`. It is also an **acceptable alternative** to `system:app-launch` for `nova:app:launch` (ANY-of row). Facades: `nova.apps.{list, install, uninstall, openDefaultAppsSettings}`, `novaOS.app.list`.
+- **What it unlocks:** `nova:app:list` (full inventory: id, name, version, icon, categories, verified, signer, devOnly, source; manifest reduced to `{system}`), `nova:app:install` (takes a parsed package `{manifest, files, signature, integrity}`; fails closed with `PERMISSION_DENIED` / `INVALID_PACKAGE` / `MALICIOUS_PACKAGE` / `SCANNER_UNAVAILABLE` / `SCAN_FAILED` / `UNVERIFIED` / `TAMPERED` / `UNTRUSTED` / `ALREADY_INSTALLED` / `UNAVAILABLE`), `nova:app:uninstall` (self-uninstall refused; built-ins `NOT_UNINSTALLABLE`; runs the full cleanup chain including `revokeAllPermissions`), and `nova:app:openDefaultAppsSettings`. It is also an **acceptable alternative** to `system:app-launch` for `nova:app:launch` (ANY-of row). Facades: `nova.apps.{list, install, uninstall, openDefaultAppsSettings}`, `novaOS.app.list`.
 - **Extra gates:** none beyond the grant.
 - **How to request:** manifest and/or runtime.
 - **Working example:**
@@ -660,7 +660,7 @@ method signatures and API-specific errors.
   ```
 - **What the user sees:** standard dialog — "Manage apps" · reason · Risk · MEDIUM · system.
 - **On denial:** app runs; all four channels reject with `PERMISSION_DENIED`.
-- **Limits tied to this permission:** `nova:app:openDefaultAppsSettings` is rate-limited to **12 per 60 s** (`DEFAULT_APPS_RATE_LIMIT_MAX`); no rate limit on `app:list`; app icons capped at 700,000 data-URI chars.
+- **Limits tied to this permission:** `nova:app:openDefaultAppsSettings` is rate-limited to **12 per 60 s** (`DEFAULT_APPS_RATE_LIMIT_MAX`), a budget shared with `nova:home:openDefaultAppsSettings`; no rate limit on `app:list`; app icons capped at 700,000 data-URI chars.
 - **Overlap guidance:** vs `system:app-launch` — `system:apps` is the manager grant (inventory + install/uninstall) and also satisfies the launch channel; if you only open other apps, request the low-risk `system:app-launch` instead.
 
 ### `system:app-launch` — Risk: low — Category: system
@@ -674,7 +674,7 @@ method signatures and API-specific errors.
   ```
 - **What the user sees:** no dialog at launch; runtime request shows "Launch installed apps" with the standard anatomy.
 - **On denial:** app runs; `nova:app:launch` rejects with `PERMISSION_DENIED`.
-- **Limits tied to this permission:** **30 cross-app launches per 60 s**, the 31st → `RATE_LIMITED`.
+- **Limits tied to this permission:** **30 launches per 60 s**, shared with `nova:home:apps:launch` and `nova:open-url`; the 31st → `RATE_LIMITED`.
 - **Overlap guidance:** see `system:apps` — prefer this narrow grant unless you actually manage installs.
 
 ### `system:root` — Risk: critical — Category: system
@@ -725,8 +725,9 @@ method signatures and API-specific errors.
     asks `sudo` to invalidate its timestamp.
 - **Errors and session behavior:** `run()` rejects authorization failures
   with `NOVA_ROOT_DENIED`, passwordless-sudo setup failures with
-  `NOVA_SUDO_SETUP`, and non-zero command exits with the numeric exit code
-  plus `error.stdout` and `error.stderr`. Malformed `argv` and process
+  `NOVA_SUDO_SETUP`, a missing `sudo` executable with
+  `NOVA_SUDO_UNAVAILABLE`, and non-zero command exits with the numeric exit
+  code plus `error.stdout` and `error.stderr`. Malformed `argv` and process
   timeout/spawn errors also reject. `requestSession()` reports authorization
   failures as `{ granted: false, reason }`. Confirmation is cached for up to
   **15 minutes**; `sudo` has its own timestamp, so `status().sessionUntil`
@@ -818,7 +819,7 @@ method signatures and API-specific errors.
 
 ### `system:badge` — Risk: low — Category: system
 - **User-visible label:** "Show a badge on the taskbar"
-- **What it unlocks:** `nova:badge:set` and `nova:badge:clear` — facade `novaOS.badge.set(value)` accepts a number (sent as `{count:number}`) or `{text:string}`, and `novaOS.badge.clear()`. Purely presentational, scoped to the app's own taskbar icon; badge state is session-only (read-only global `window.NovaAppBadges`).
+- **What it unlocks:** `nova:badge:set` and `nova:badge:clear` — facade `novaOS.badge.set(value)` accepts a number (sent as `{count:number}`) or `{text:string}`, and `novaOS.badge.clear()`. Purely presentational, scoped to the app's own taskbar icon; badge state is session-only.
 - **Extra gates:** none.
 - **How to request:** manifest declaration is auto-granted at launch with no dialog; runtime request shows the standard dialog.
 - **Working example:**
@@ -865,7 +866,7 @@ method signatures and API-specific errors.
 
 ### `push:receive` — Risk: medium — Category: system
 - **User-visible label:** "Receive push messages from its own server"
-- **What it unlocks:** the request channels `nova:push:register` / `nova:push:unregister` — facade `novaOS.push.register` → `{success, token, endpoint:'/api/push/publish', queued, replaced, subscribed}` (token `nps_` + 32 hex chars, idempotent) and `unregister`. The **inbound** direction (`nova:push:message`) is a host→guest push, not a request channel: the OS owns the single SSE connection (`/api/push/stream`) and the delivery ladder re-checks this grant and the disabled list on **every** message before the app sees one. The server stores up to 64 unacknowledged messages per token for seven days and retries them until the OS acknowledges acceptance; delivery is at-least-once, so apps should deduplicate by message `id`. Facade: `novaOS.push.onMessage(cb)`.
+- **What it unlocks:** the request channels `nova:push:register` / `nova:push:unregister` — facade `novaOS.push.register` → `{success, token, endpoint, queued, replaced, subscribed}` (token `nps_` + 32 hex chars, idempotent; `endpoint` is an absolute URL ending in `/api/push/publish`) and `unregister`. The **inbound** direction (`nova:push:message`) is a host→guest push, not a request channel: the OS owns the single SSE connection (`/api/push/stream`) and the delivery ladder re-checks this grant and the disabled list on **every** message before the app sees one. The server stores up to 64 unacknowledged messages per token for seven days and retries them until the OS acknowledges acceptance; delivery is at-least-once, so apps should deduplicate by message `id`. Facade: `novaOS.push.onMessage(cb)`.
 - **Extra gates:** delivery ladder: rung 1 live sandbox push; rung 2 needs `system:background` (scheduler wake); rung 3 OS-attributed notification (same sanitizer and 10/min budget as app-posted); rung 4 data always queued (bounded 8). The server must confirm every subscription.
 - **How to request:** manifest and/or runtime.
 - **Working example:**
@@ -881,7 +882,7 @@ method signatures and API-specific errors.
 
 ### `registry.read` — Risk: low — Category: system
 - **User-visible label:** "Read the NovaByte Registry"
-- **What it unlocks:** `nova:reg:get`, `nova:reg:list`, `nova:reg:export` — facades `novaOS.registry.get(path)` (value or `undefined`), `stat(path)` (`{found, type, data}`), `list(path)`, `export(path)`, and `watch(path, cb)` (sugar over the `nova:reg:changed` event with a guest-side prefix filter). Absent keys read as `{found:false, path}`; a value path lists as a leaf. Subscribing to `nova:reg:changed` events requires this grant plus `system:events`.
+- **What it unlocks:** `nova:reg:get`, `nova:reg:list`, `nova:reg:export` — facades `novaOS.registry.get(path)` (value or `undefined`), `stat(path)` (`{found, type, data}`), `list(path)`, `export(path)`, and `watch(path, cb)` (sugar over the `nova:reg:changed` event with a guest-side prefix filter). Absent keys read as `{found:false, path}`; a value path lists as a leaf. Subscribing to `nova:reg:changed` events requires this grant; the name is not in the sensitive set, so `system:events` is not additionally required.
 - **Extra gates:** the `HKNS/security` subtree is blocked without `registry.system`; per-key ACLs apply ('ACL denies read'; `*` wildcard grants exist).
 - **How to request:** manifest declaration is auto-granted at launch with no dialog; runtime request shows the standard dialog.
 - **Working example:**
