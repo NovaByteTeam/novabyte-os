@@ -1568,6 +1568,56 @@ const { activeSandboxes } = g.SandboxStateKit;
     });
   }
 
+  async function writeClipboardText(text) {
+    let browserError = null;
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.clipboard?.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        return;
+      }
+    } catch (error) {
+      browserError = error;
+    }
+
+    try {
+      const clipboard = typeof nw !== 'undefined' ? nw.Clipboard?.get?.() : null;
+      if (clipboard && typeof clipboard.set === 'function') {
+        clipboard.set(text, 'text');
+        return;
+      }
+    } catch {
+      // Continue to the browser fallback when native clipboard access fails.
+    }
+
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    let copied = false;
+    try {
+      ta.focus();
+      ta.select();
+      copied = document.execCommand('copy');
+    } catch {
+      copied = false;
+    } finally {
+      ta.remove();
+    }
+    if (!copied) {
+      throw new Error('Could not write to the system clipboard: ' + (browserError?.message || 'clipboard access is unavailable'));
+    }
+  }
+
+  function cacheClipboardText(text) {
+    OS.clipboard = text;
+    if (!OS.clipboardHistory) OS.clipboardHistory = [];
+    if (typeof text === 'string' && text && !OS.clipboardHistory.includes(text)) {
+      OS.clipboardHistory.unshift(text);
+      if (OS.clipboardHistory.length > CLIPBOARD_HISTORY_MAX) OS.clipboardHistory.pop();
+    }
+  }
+
   async function handleClipboardWrite({ payload, requestId, app, webview }) {
     if (!clipboardWritePermitted(app)) {
       return respondError(webview, 'nova:clipboard:write', requestId, 'PERMISSION_DENIED', 'clipboard:write permission required for clipboard access');
@@ -1576,49 +1626,11 @@ const { activeSandboxes } = g.SandboxStateKit;
     // write a real value, not silently become the empty-string default.
     const text = payload?.text ?? '';
     try {
-      // Prefer the browser API, then use the host clipboard when Chromium
-      // denies access, before trying the legacy execCommand fallback.
-      await navigator.clipboard.writeText(text);
+      await writeClipboardText(text);
     } catch (err) {
-      // try/finally ensures the textarea is always removed from the DOM
-      // even if select() or execCommand throws — the previous version
-      // leaked the element on a select() failure.
-      let ok = false;
-      try {
-        const clipboard = typeof nw !== 'undefined' ? nw.Clipboard?.get?.() : null;
-        if (clipboard && typeof clipboard.set === 'function') {
-          clipboard.set(text, 'text');
-          ok = true;
-        }
-      } catch {
-        // Continue to the browser fallback when native clipboard access fails.
-      }
-      if (!ok) {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        try {
-          ta.focus();
-          ta.select();
-          ok = document.execCommand('copy');
-        } catch {
-          ok = false;
-        } finally {
-          ta.remove();
-        }
-      }
-      if (!ok) {
-        return respondError(webview, 'nova:clipboard:write', requestId, 'CLIPBOARD_UNAVAILABLE', 'Could not write to the system clipboard: ' + (err && err.message ? err.message : String(err)));
-      }
+      return respondError(webview, 'nova:clipboard:write', requestId, 'CLIPBOARD_UNAVAILABLE', err.message);
     }
-    OS.clipboard = text;
-    if (!OS.clipboardHistory) OS.clipboardHistory = [];
-    if (typeof text === 'string' && text && !OS.clipboardHistory.includes(text)) {
-      OS.clipboardHistory.unshift(text);
-      if (OS.clipboardHistory.length > CLIPBOARD_HISTORY_MAX) OS.clipboardHistory.pop();
-    }
+    cacheClipboardText(text);
     return respond(webview, 'nova:clipboard:write', requestId, { success: true });
   }
 
@@ -2117,12 +2129,8 @@ const { activeSandboxes } = g.SandboxStateKit;
       if (text || url) {
         addAction('Copy', async () => {
           const value = [text, url].filter(Boolean).join('\n');
-          OS.clipboard = value;
-          OS.clipboardHistory ||= [];
-          if (!OS.clipboardHistory.includes(value)) {
-            OS.clipboardHistory.unshift(value);
-            if (OS.clipboardHistory.length > 30) OS.clipboardHistory.pop();
-          }
+          await writeClipboardText(value);
+          cacheClipboardText(value);
           return {};
         });
       }

@@ -931,6 +931,64 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     });
   });
 
+  it('copies share content to the system clipboard and can email it repeatedly', async () => {
+    AppSandbox._internal._resetState();
+    const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost' });
+    const copied = [];
+    const clipboard = {
+      writeText: vi.fn(async text => { copied.push(text); }),
+    };
+    Object.defineProperty(dom.window.navigator, 'clipboard', { configurable: true, value: clipboard });
+    const openMailto = vi.fn();
+    const sourceApp = { id: 'com.test.share-source', name: 'Source' };
+    const responses = [];
+    const webview = {
+      dataset: { sandboxId: 'share-copy-live' },
+      __directResponder: message => responses.push(message),
+    };
+    vi.stubGlobal('window', dom.window);
+    vi.stubGlobal('document', dom.window.document);
+    vi.stubGlobal('navigator', dom.window.navigator);
+    vi.stubGlobal('OS', { apps: {}, clipboard: '', clipboardHistory: [], openMailto });
+
+    try {
+      for (let index = 0; index < 2; index++) {
+        const share = AppSandbox._internal.API_HANDLERS['nova:share']({
+          payload: { title: 'Share me', text: `Content ${index}` },
+          requestId: `share-copy-${index}`,
+          app: sourceApp,
+          webview,
+        });
+        const copyButton = [...dom.window.document.querySelectorAll('button')]
+          .find(button => button.textContent === 'Copy');
+        copyButton.click();
+        await share;
+        expect(responses.at(-1).result).toMatchObject({ cancelled: false, action: 'Copy' });
+
+        const emailShare = AppSandbox._internal.API_HANDLERS['nova:share']({
+          payload: { title: 'Share me', text: `Email content ${index}` },
+          requestId: `share-email-${index}`,
+          app: sourceApp,
+          webview,
+        });
+        const emailButton = [...dom.window.document.querySelectorAll('button')]
+          .find(button => button.textContent === 'Email');
+        emailButton.click();
+        await emailShare;
+      }
+    } finally {
+      AppSandbox._internal._resetState();
+      vi.unstubAllGlobals();
+      dom.window.close();
+    }
+
+    expect(clipboard.writeText.mock.calls).toEqual([['Content 0'], ['Content 1']]);
+    expect(copied).toEqual(['Content 0', 'Content 1']);
+    expect(openMailto).toHaveBeenCalledTimes(2);
+    expect(new URL(openMailto.mock.calls[0][0]).searchParams.get('body')).toBe('Email content 0');
+    expect(new URL(openMailto.mock.calls[1][0]).searchParams.get('body')).toBe('Email content 1');
+  });
+
   it('copies a selected binary file into the receiving app private inbox', async () => {
     AppSandbox._internal._resetState();
     const sourceApp = { id: 'com.test.share-source', name: 'Source' };

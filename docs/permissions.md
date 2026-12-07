@@ -86,15 +86,15 @@ wait before asking again. The v2 request returns `true` when granted and
 `false` when denied.
 
 `fs:access` is special access: apps cannot prompt for it. The user enables or
-revokes it in Settings. Some other features also require a manifest opt-in
+revokes it in App Manager. Some other features also require a manifest opt-in
 in addition to a permission grant; those conditions are called out in the
 relevant entries below.
 
 ### Where users manage grants
 
-Users can review and change an app's permissions in Settings or App Manager.
-Developer-only permission tools are for local testing and are not part of an
-app's consent flow.
+Open **App Manager → Apps**, select the app, and choose **Permissions**. Use
+the app's permission toggles there. Developer-only permission tools are for
+local testing and are not part of an app's consent flow.
 
 ---
 
@@ -106,7 +106,7 @@ reason, the UI uses a generic fallback; provide a meaningful reason for every
 permission instead.
 
 Low-risk permissions can be granted silently during launch. `fs:access` is
-managed through Settings rather than an app prompt. `system:root` is
+managed through App Manager rather than an app prompt. `system:root` is
 exceptionally privileged: the app runs outside the normal sandbox and the
 prompt includes an explicit warning and acknowledgement.
 
@@ -125,7 +125,7 @@ and handle `PERMISSION_DENIED` when using a protected API rather than relying
 on an earlier prompt.
 
 Special permissions may have different grant rules. In particular,
-`fs:access` is controlled in Settings, and Root Access is an explicit user
+`fs:access` is controlled in App Manager, and Root Access is an explicit user
 choice with additional device requirements. See the relevant entries below.
 
 ---
@@ -147,14 +147,17 @@ method signatures and API-specific errors.
 - **User-visible label:** "Manage all files"
 - **What it unlocks:** broad access to shared files and folders through the filesystem and media APIs. It does not grant access to another app's private data.
 - **Extra gates:** none — but see the request flow below.
-- **How to request:** this permission cannot be requested from app code. Listing it in the manifest does not trigger a prompt. The user enables or revokes it in Settings.
+- **How to request:** this permission cannot be requested from app code. Listing it in the manifest does not trigger a prompt. The user enables or revokes it in App Manager → Apps → your app → Permissions.
 - **Working example:**
   ```js
-  // Only after the user turned on "Manage all files" in Settings:
+  // Only after the user turned on "Manage all files" in
+  // App Manager → Apps → your app → Permissions:
   const files = await novaOS.fs.list('shared:/Documents');
   await novaOS.fs.write('shared:/Documents/notes.txt', 'hello');
   ```
-- **What the user sees:** no dialog, ever. Only the Settings toggle: "You can enable or revoke this permission in Settings."
+- **What the user sees:** no dialog, ever. Only the **Manage all files**
+  toggle in App Manager → Apps → your app → Permissions; users can enable or
+  revoke it there.
 - **On denial:** the app retains its private files and picker-granted access;
   operations on other shared files require this special access or an
   applicable media permission.
@@ -1060,7 +1063,7 @@ All 53 permissions. "Extra gates" beyond the consent dialog are abbreviated; see
 
 | # | Permission | Category | Risk | User-visible label | Gated channels (short) | Extra gates |
 |---|---|---|---|---|---|---|
-| 1 | `fs:access` | filesystem | critical | Manage all files | `nova:fs:*` shared-tree paths, `nova:media:query`, sysdialog broadAccess | specialAccess — Settings toggle only, never prompts |
+| 1 | `fs:access` | filesystem | critical | Manage all files | `nova:fs:*` shared-tree paths, `nova:media:query`, sysdialog broadAccess | specialAccess — App Manager toggle only, never prompts |
 | 2 | `fs:metadata` | filesystem | medium | Read shared file metadata | `nova:fs:stat`/`list`, `nova:media:query`; fs:watch folder parity | — |
 | 3 | `fs:watch` | filesystem | low | Get notified when your files change | `nova:fs:watch` | per-path read rules in handler |
 | 4 | `fs:read:images` | filesystem | medium | Read shared images | `nova:fs:read`, `nova:media:query` (image MIME) | per-MIME handler rules |

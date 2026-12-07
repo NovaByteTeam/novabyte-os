@@ -284,7 +284,7 @@ describe('Email app (js/apps/email)', () => {
     expect(window.document.querySelector('.em-accounts-dialog')).toBeNull();
   });
 
-  it('intercepts OS.openMailto with the inline composer and restores it on cleanup', async () => {
+  it('prefills the inline composer on repeated mailto opens and restores the handler on cleanup', async () => {
     const routes = { 'GET /api/email/restore': { restored: true }, 'GET /api/email/messages': TWO_MESSAGES };
     const os = makeOS();
     const { app, window } = await loadWindowApp('email', {
@@ -300,15 +300,16 @@ describe('Email app (js/apps/email)', () => {
     void original;
 
     os.openMailto('mailto:p@x.com?subject=Hi&body=Yo');
-    const overlay = window.document.querySelector('.em-compose-overlay');
+    let overlay = window.document.querySelector('.em-compose-overlay');
     expect(overlay).toBeTruthy();
     expect(overlay.querySelector('input[type="email"]').value).toBe('p@x.com');
     expect([...overlay.querySelectorAll('input')].find((i) => i.placeholder === 'Subject').value).toBe('Hi');
-    // SOURCE BUG: openCompose passes the body through createEl({ value }) —
-    // fine for <input>, but a <textarea> has no value *attribute*, so the
-    // mailto/reply body prefill never reaches the textarea. Current
-    // behaviour asserted as-is.
-    expect(overlay.querySelector('#email-body-input').value).toBe('');
+    expect(overlay.querySelector('#email-body-input').value).toBe('Yo');
+
+    os.openMailto('mailto:?subject=Again&body=Second%20message');
+    overlay = window.document.querySelector('.em-compose-overlay');
+    expect([...overlay.querySelectorAll('input')].find((i) => i.placeholder === 'Subject').value).toBe('Again');
+    expect(overlay.querySelector('#email-body-input').value).toBe('Second message');
 
     expect(typeof window.__nbospEmailCleanup).toBe('function');
     window.__nbospEmailCleanup();
@@ -347,13 +348,12 @@ describe('Email app (js/apps/email)', () => {
     expect(reader.querySelector('.em-text-body').textContent).toBe('full plain body');
     expect(content.querySelector('.em-msg-row[data-uid="u1"]').classList.contains('unread')).toBe(false);
 
-    // Reply opens a compose prefilled with Re: subject; the quoted body is
-    // lost to the same createEl-value-on-textarea bug documented above.
+    // Reply opens a compose prefilled with the subject and quoted message.
     [...reader.querySelectorAll('button')].find((b) => b.textContent.includes('Reply')).click();
     const overlay = window.document.querySelector('.em-compose-overlay');
     expect(overlay.querySelector('input[type="email"]').value).toBe('Alice <alice@example.com>');
     expect([...overlay.querySelectorAll('input')].find((i) => i.placeholder === 'Subject').value).toBe('Re: Hello');
-    expect(overlay.querySelector('#email-body-input').value).toBe('');
+    expect(overlay.querySelector('#email-body-input').value).toContain('full plain body');
   });
 
   it('selects all messages and batch-marks them read for IMAP accounts', async () => {

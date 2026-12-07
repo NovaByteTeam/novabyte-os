@@ -195,6 +195,50 @@ describe('App Manager app (js/apps/appmanager)', () => {
     expect(buttons.some((t) => t.includes('Force Stop'))).toBe(true);
   });
 
+  it('lets users grant fs:access from the selected app Permissions dialog', async () => {
+    let granted = false;
+    const manager = {
+      PERMISSION_TYPES: { SYSTEM_ROOT: 'system:root' },
+      PERMISSION_CATEGORIES: { 'fs:access': { label: 'Manage all files', risk: 'critical' } },
+      permissionLabel: () => 'Manage all files',
+      isGranted: () => granted,
+      isDenied: () => false,
+      getAppPermissions: () => [],
+      grantPermission: vi.fn(async () => { granted = true; }),
+      revokePermission: vi.fn(async () => { granted = false; }),
+      resetPermission: vi.fn(async () => {}),
+    };
+    const { content } = await loadAppManager({
+      seedApps: [{
+        id: 'com.test.files',
+        name: 'File app',
+        version: '1.0.0',
+        permissions: ['fs:access'],
+      }],
+      extra: { AppPermissionManager: manager },
+    });
+
+    listRows(content)[0].click();
+    [...content.querySelectorAll('button')]
+      .find(button => button.textContent.includes('Permissions'))
+      .click();
+
+    const dialog = content.querySelector('[role="dialog"]');
+    expect(dialog.textContent).toContain('Manage all files');
+    expect(dialog.textContent).toContain('fs:access');
+    const toggle = dialog.querySelector('input[type="checkbox"]');
+    expect(toggle.checked).toBe(false);
+    toggle.checked = true;
+    toggle.dispatchEvent(new content.ownerDocument.defaultView.Event('change', { bubbles: true }));
+    await settle();
+
+    expect(manager.grantPermission).toHaveBeenCalledWith('fs:access', 'com.test.files', expect.objectContaining({
+      permanent: true,
+      grantedBy: 'user',
+    }));
+    expect(toggle.checked).toBe(true);
+  });
+
   it('uninstalls through the shared app-management library after confirmation', async () => {
     const uninstallApp = vi.fn(async () => ({ cleanupErrors: [] }));
     const novaLibraries = {

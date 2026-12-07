@@ -1530,8 +1530,8 @@ registerApp({
         id: 'email-body-input',
         name: 'email-body',
         placeholder: _t('apps.email.compose.bodyPlaceholder'),
-        value: (prefill.body || '') + sig,
       });
+      bodyTa.value = (prefill.body || '') + sig;
 
       // Attachments — collected client-side and sent as multipart form data
       // so the server receives the actual file bytes alongside the message.

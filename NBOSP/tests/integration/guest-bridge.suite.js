@@ -892,6 +892,7 @@ async function ga11() {
   if (copyBtn) copyBtn.__fire('click');
   const shared = await shareP;
   check('share resolves { cancelled: false, action: "Copy" }', shared && shared.cancelled === false && shared.action === 'Copy', JSON.stringify(shared));
+  check('share Copy writes to the host clipboard', global.OS.clipboard === 'Some text', JSON.stringify(global.OS.clipboard));
 
   // Share cancel path.
   const shareP2 = settle(g.nova.share({ text: 'Again' }), 6000);
