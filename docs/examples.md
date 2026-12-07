@@ -289,7 +289,9 @@ await nova.ipc('nova:fs:write', { id: opened.file.id, content: 'Updated' });
 |---|---|
 | `accept` malformed (`nova:files:open`) | `INVALID_ARGS: accept must be an array of at most 20 MIME types and/or file extensions (e.g. ".json")`  |
 | `accept` malformed (`nova:dialog:open` / `nova:sysdialog:open`) | `INVALID_ARGS: accept must be a string or an array of at most 20 MIME types and/or file extensions (e.g. ".json")`  |
-| Picked file > 10 MB (10,000,000 bytes) | `FILE_TOO_LARGE`  |
+| Picked file > 10 MB (`nova:files:open`) | `FILE_TOO_LARGE: Selected files are limited to 10 MB` (VFS pick) or `PICKER_ERROR: Selected files are limited to 10 MB` (host-path pick)  |
+| Picked file > 10 MB (`novaOS.dialog.pickOpen` default / `nova:sysdialog:open`) | `DIALOG_ERROR: Selected files are limited to 10 MB`  |
+| `novaOS.dialog.pickOpen({style:'system'})` / `nova:dialog:open` | no size cap — it reads the app-accessible sandbox VFS only  |
 | Non-text file through `nova:files:open` | `UNSUPPORTED_TYPE: Selected file is not available as text`  |
 | Multi-select > 25 | `LIMIT_REACHED`  |
 | Reading another app's `/data` | `NOT_FOUND` (ownership enforced. |

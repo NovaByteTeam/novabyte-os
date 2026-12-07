@@ -2255,4 +2255,31 @@ describe('audit regressions: exact contracts and cross-document parity', () => {
     expect(examples).toContain('a longer value rejects with `INVALID_ARGS` rather than being truncated');
     expect(examples).toContain('customWallpaper\n// must be a string');
   });
+
+  it('documents the 10 MB picker read cap on every picker channel with the right error code', () => {
+    // §4.9 facade: the default styled picker caps reads at 10 MB per file and
+    // rejects with DIALOG_ERROR; style:'system' browses the sandbox VFS with
+    // no cap; FILE_TOO_LARGE is the v1 nova:files:open code only.
+    expect(api).toContain('read cap **10 MB** per file on the default styled picker');
+    expect(api).toContain('`FILE_TOO_LARGE` is the `nova:files:open` code');
+    expect(api).toContain("with **no** per-file read cap");
+    // §5 raw channel rows state the cap and the code each path produces
+    expect(api).toContain('`FILE_TOO_LARGE` (> **10 MB**, VFS pick)');
+    expect(api).toContain('`PICKER_ERROR` (host-path pick > **10 MB** → `Selected files are limited to 10 MB`)');
+    expect(api).toContain('browses the app-accessible sandbox VFS only — no per-file size cap on read');
+    expect(api).toContain('`DIALOG_ERROR` (incl. the per-file read cap: > **10 MB** → `Selected files are limited to 10 MB`)');
+    // §7.6 limits table names the per-channel codes
+    expect(api).toContain('`nova:sysdialog:open` `DIALOG_ERROR` (`Selected files are limited to 10 MB`; `nova:dialog:open` reads the sandbox VFS with no cap)');
+    // §8.8 catalog: the oversize message under every code that can carry it
+    const catalog = api.split('### 8.8 Verbatim error messages by channel', 2)[1]
+      .split('## 9. Legacy compatibility', 1)[0];
+    expect(catalog).toContain('| `nova:files:open` | `PICKER_ERROR` | `Selected files are limited to 10 MB` |');
+    expect(catalog).toContain('| `nova:sysdialog:open` | `DIALOG_ERROR` | `Selected files are limited to 10 MB` |');
+    expect(catalog).toContain('| `nova:files:save` | `PICKER_ERROR` | `Saved files are limited to 10 MB` |');
+    expect(catalog).toContain('| `nova:sysdialog:save` | `WRITE_ERROR` | `Saved files are limited to 10 MB` |');
+    // guide + examples carry the same contract
+    expect(guide).toContain("(`style:'system'` reads the sandbox VFS with no cap)");
+    expect(examples).toContain('`DIALOG_ERROR: Selected files are limited to 10 MB`');
+    expect(examples).toContain('no size cap — it reads the app-accessible sandbox VFS only');
+  });
 });

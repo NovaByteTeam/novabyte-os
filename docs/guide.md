@@ -541,7 +541,7 @@ reference for current values and exact errors.
 |---|---|
 | Storage value | 5 MiB per key/value; app quota is configurable |
 | Permission reason | 500 characters |
-| File picker | 10 MB (10,000,000 bytes) per file; multi-select up to 25 files |
+| File picker | 10 MB (10,000,000 bytes) per picked file on the styled picker and `nova.files.open` (`style:'system'` reads the sandbox VFS with no cap); multi-select up to 25 files |
 | Notification channels | 32 per app |
 | Notification posts | 10 new posts/minute; tagged updates have a separate budget |
 | WebSocket | 4 sockets per app; 1 MiB frames; 30 sends/second |
