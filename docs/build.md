@@ -235,11 +235,13 @@ override for a scanner finding. If scanning throws, App Manager shows an
 install-failed notification whose message is
 `Package content scan failed for "<relPath>": <err.message || err>`.
 Programmatic `nova:app:install` failures expose diagnostics in the rejection
-message: `MALICIOUS_PACKAGE` includes the relative filename and scanner reason
-(or `matched a pattern associated with malicious files` when no reason is
-supplied), while `SCAN_FAILED` includes the filename and scan error detail.
+message: `MALICIOUS_PACKAGE` includes the relative filename, a stable scanner
+rule id, and the scanner reason (or `matched a pattern associated with
+malicious files` when no reason is supplied), while `SCAN_FAILED` includes
+the filename and scan error detail.
 The wording and scanner reason are diagnostics, not a description of the
-scanner's internal rules.
+scanner's internal rules. If a bundle or dependency gets blocked, see the
+handling steps in [`guide.md`](guide.md) §6.3.
 
 ## Distribute a package
 

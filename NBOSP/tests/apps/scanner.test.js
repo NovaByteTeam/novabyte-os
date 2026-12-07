@@ -29,8 +29,8 @@ describe('Scanner service (js/apps/scanner)', () => {
 
   it('rejects invalid file objects with an unsafe verdict', async () => {
     const { window } = await loadServiceApp('scanner');
-    await expect(window.Scanner.scan(null)).resolves.toEqual({ safe: false, reason: 'Invalid file object.', warnings: [] });
-    await expect(window.Scanner.scan(42)).resolves.toMatchObject({ safe: false, reason: 'Invalid file object.' });
+    await expect(window.Scanner.scan(null)).resolves.toEqual({ safe: false, rule: 'invalid-file', reason: 'Invalid file object.', warnings: [] });
+    await expect(window.Scanner.scan(42)).resolves.toMatchObject({ safe: false, rule: 'invalid-file', reason: 'Invalid file object.' });
   });
 
   it('blocks executable extensions and double-extension disguises', async () => {

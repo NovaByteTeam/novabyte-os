@@ -1545,7 +1545,7 @@ Common errors include `PERMISSION_DENIED`, `INVALID_ARGS`, `NOT_FOUND`, `TIMEOUT
 | Code | Thrown by | Trigger |
 |---|---|---|
 | `INVALID_PACKAGE` | `nova:app:install` | manifest missing id/name/version |
-| `MALICIOUS_PACKAGE` | `nova:app:install` | a packaged file received an unsafe content-scanner verdict; all package files are checked, not only the entry point. `error.message` is `File "<relPath>" was flagged and installation was blocked: <reason>`; `<reason>` is the scanner-provided reason, or `matched a pattern associated with malicious files` when no reason is supplied. |
+| `MALICIOUS_PACKAGE` | `nova:app:install` | a packaged file received an unsafe content-scanner verdict; all package files are checked, not only the entry point. `error.message` is `File "<relPath>" was flagged by scanner rule "<rule>" and installation was blocked: <reason>`; `<rule>` is a stable, locale-independent scanner rule id (for example `high-entropy`), and `<reason>` is the scanner-provided reason, or `matched a pattern associated with malicious files` when no reason is supplied. |
 | `SCANNER_UNAVAILABLE` | `nova:app:install` | scanner service is missing; installation is refused (fail closed) with generic message `Package content scanner is unavailable; installation was refused` |
 | `SCAN_FAILED` | `nova:app:install` | scanner threw while checking a file; installation is refused (fail closed). `error.message` is `Could not scan "<relPath>": <err.message || err>`, so it includes the relative filename and thrown error detail. |
 | `UNVERIFIED` | `nova:app:install` | `Package has no integrity record — install manually via App Manager` |
@@ -1638,7 +1638,7 @@ The table below is the complete app-reachable `respondError` message set, groupe
 | `nova:app:install` | `INVALID_PACKAGE` | `Missing required manifest fields (id, name, version)` |
 | `nova:app:install` | `INVALID_PACKAGE` | `Package entry "<entry>" is missing from files` |
 | `nova:app:install` | `INVALID_PACKAGE` | `Package file "<relPath>" is not encoded text` |
-| `nova:app:install` | `MALICIOUS_PACKAGE` | `File "<relPath>" was flagged and installation was blocked: <reason>` |
+| `nova:app:install` | `MALICIOUS_PACKAGE` | `File "<relPath>" was flagged by scanner rule "<rule>" and installation was blocked: <reason>` |
 | `nova:app:install` | `PERMISSION_DENIED` | `system:apps permission required` |
 | `nova:app:install` | `SCANNER_UNAVAILABLE` | `Package content scanner is unavailable; installation was refused` |
 | `nova:app:install` | `SCAN_FAILED` | `Could not scan "<relPath>": <error>` |
@@ -2069,7 +2069,7 @@ The table below is the complete app-reachable `respondError` message set, groupe
 | `nova:mail:send` | `UNAVAILABLE` | `No email account connected — open the Email app and connect an account first` |
 | `nova:mail:delete` | `UNAVAILABLE` | `No email account connected — open the Email app and connect an account first` |
 
-| `nova:app:install` | `MALICIOUS_PACKAGE` | `File "<relPath>" was flagged and installation was blocked: matched a pattern associated with malicious files` |
+| `nova:app:install` | `MALICIOUS_PACKAGE` | `File "<relPath>" was flagged by scanner rule "<rule>" and installation was blocked: matched a pattern associated with malicious files` |
 | `nova:clipboard:write` | `CLIPBOARD_UNAVAILABLE` | `Could not write to the system clipboard: <error>` |
 | `nova:reg:get` | `UNAVAILABLE` | `Registry service not available` |
 | `nova:reg:set` | `INVALID_ARGS` | `value is required (null is only valid for REG_JSON)` |

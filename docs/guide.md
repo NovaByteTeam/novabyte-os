@@ -349,6 +349,19 @@ eval-based development-tool output (including eval-based source-map modes).
 Large or generated bundles can trigger heuristic checks; do not treat a
 scanner pass as proof that a package is safe.
 
+A flagged file fails the install (fail closed) with no override, and a
+valid signature does not bypass the check. The programmatic install error
+names the offending file, a stable rule id (for example `high-entropy` or
+`obfuscated-content`), and the scanner's reason; the rule id stays the
+same in every OS language, while the reason text is localized. When a
+bundle or dependency is blocked, inspect the named file and rebuild it
+without the flagged pattern: disable eval-based bundler output, keep
+script references package-local instead of inline or remote, keep binary
+payloads out of text files, and remove native executables. Then rebuild,
+re-sign, and re-test the exact package. If a legitimate third-party
+dependency keeps getting flagged, ship a rebuilt and inspected variant of
+it — no file can be exempted from scanning.
+
 ### 6.4 Browser globals versus NovaByte APIs
 
 Browser globals are not substitutes for OS APIs. They affect the app page or

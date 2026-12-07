@@ -25,7 +25,7 @@ const { AppPackage } = (typeof window !== 'undefined' ? window : globalThis).App
         throw new Error(`Package content scan failed for "${file}": ${error?.message || error}`);
       }
       if (verdict?.safe !== true) {
-        throw new Error(`Package file "${file}" was flagged by the content scanner: ${verdict?.reason || 'unsafe or inconclusive result'}`);
+        throw new Error(`Package file "${file}" was flagged by the content scanner (${verdict?.rule || 'unknown rule'}): ${verdict?.reason || 'unsafe or inconclusive result'}`);
       }
     }
     return true;

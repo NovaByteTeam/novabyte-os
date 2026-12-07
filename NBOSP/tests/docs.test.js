@@ -12,6 +12,10 @@ import AppSandbox from '../js/platform/security/app-sandbox.js';
 const REPO_ROOT = path.resolve(fileURLToPath(new NodeURL('../..', import.meta.url)));
 const DOCS_DIR = path.join(REPO_ROOT, 'docs');
 const DOC_FILES = [
+  // Every markdown document in docs/, including the users-and-sessions.md
+  // implementation reference: it is not an app API contract, but its fences
+  // are linted like every other doc (JSON fences must parse, languages must
+  // be declared and supported).
   'api-reference.md',
   'examples.md',
   'build.md',
@@ -20,6 +24,7 @@ const DOC_FILES = [
   'index.md',
   'nxf.md',
   'permissions.md',
+  'users-and-sessions.md',
 ];
 const SUPPORTED_FENCES = new Set([
   'js', 'json', 'html', 'text', 'bash', 'sh', 'powershell',
@@ -1897,7 +1902,7 @@ describe('external developer behavior contracts', () => {
     expect(api).toContain('SCANNER_UNAVAILABLE` (scanner service missing; fail closed)');
     expect(api).toContain('SCAN_FAILED` (scanner throws for a file; fail closed)');
     expect(api).toContain('all package files are checked, not only the entry point');
-    expect(api).toContain('File "<relPath>" was flagged and installation was blocked: <reason>');
+    expect(api).toContain('File "<relPath>" was flagged by scanner rule "<rule>" and installation was blocked: <reason>');
     expect(api).toContain('Could not scan "<relPath>": <err.message || err>');
     expect(api).toContain('matched a pattern associated with malicious files');
     expect(build).toContain('App Manager shows the flagged package filename and');
@@ -1910,11 +1915,27 @@ describe('external developer behavior contracts', () => {
     expect(ipc).toContain('SCANNER_UNAVAILABLE');
     expect(ipc).toContain('SCAN_FAILED');
     expect(ipc).toContain('MALICIOUS_PACKAGE');
-    expect(ipc).toContain('File "${relPath}" was flagged and installation was blocked: ${verdict.reason');
+    expect(ipc).toContain('File "${relPath}" was flagged by scanner rule "${verdict.rule');
     expect(ipc).toContain('Could not scan "${relPath}": ${err?.message || err}');
     expect(appManager).toContain('showMaliciousFileDialog(pkg.manifest, { fileName: relPath, reason: verdict.reason })');
     expect(appManager).toContain('Package content scan failed for "${relPath}": ${err?.message || err}');
     expect(appManager).toContain('body: String(err.message || err)');
+
+    // Stable rule ids: every unsafe verdict carries a locale-independent rule
+    // id that install errors surface next to the (localized) reason text.
+    for (const rule of [
+      'double-extension', 'executable-type', 'magic-mismatch',
+      'html-active-content', 'rendered-active-content', 'obfuscated-content',
+      'high-entropy', 'invalid-file', 'unreadable', 'invalid-base64',
+    ]) {
+      expect(scanner, `Scanner must emit the stable rule id '${rule}'`).toContain(`rule: '${rule}'`);
+    }
+    expect(ipc).toContain('"${verdict.rule || \'unknown\'}"');
+    expect(contentScan).toContain('flagged by the content scanner (${verdict?.rule');
+    expect(guide).toContain('A flagged file fails the install (fail closed) with no override');
+    expect(guide).toContain('a stable rule id');
+    expect(guide).toContain('no file can be exempted from scanning');
+    expect(build).toContain('If a bundle or dependency gets blocked');
   });
 });
 
@@ -2089,7 +2110,7 @@ describe('audit regressions: exact contracts and cross-document parity', () => {
       'query is required for action "search"',
       'html string is required for action "preview"',
       'Invalid page-find query or options',
-      'File "<relPath>" was flagged and installation was blocked: <reason>',
+      'File "<relPath>" was flagged by scanner rule "<rule>" and installation was blocked: <reason>',
       'matched a pattern associated with malicious files',
       'Package content scanner is unavailable; installation was refused',
       'Could not scan "<relPath>": <error>',
@@ -2222,6 +2243,29 @@ describe('audit regressions: exact contracts and cross-document parity', () => {
   });
 
   it('documents non-rejecting nested-webview fallback results separately from error codes', () => {
+    const service = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'apps', 'system-webview', 'service.js'),
+      'utf8',
+    );
+
+    // The annotation fallbacks are ordinary success-channel results the
+    // handler returns, not respondError codes — and §5.29 documents them in
+    // its response column/paragraph, separately from the error-code lists.
+    for (const result of [
+      "{success:false,reason:'Annotation layer is not enabled'}",
+      "{success:false,reason:'Unsupported annotation command'}",
+    ]) {
+      expect(api, `Missing documented non-rejecting nested-webview result: ${result}`).toContain(result);
+    }
+    expect(service).toContain("return { success: false, reason: 'Annotation layer is not enabled' };");
+    expect(service).toContain("return { success: false, reason: 'Unsupported annotation command' };");
+
+    // Neither fallback message may appear in the §8.8 respondError catalog.
+    const catalog = api.split('### 8.8 Verbatim error messages by channel', 2)[1]
+      .split('## 9. Legacy compatibility', 1)[0];
+    for (const message of ['Annotation layer is not enabled', 'Unsupported annotation command']) {
+      expect(catalog, `Fallback result must not be catalogued as an error message: ${message}`).not.toContain(message);
+    }
   });
 
   it('keeps the corrected cross-document statements in sync', () => {

@@ -15,6 +15,11 @@
  *
  * Usage: const verdict = await Scanner.scan(file);   // File/Blob
  *        if (!verdict.safe) { reject with verdict.reason }
+ *
+ * Unsafe verdicts also carry `rule`: a stable, locale-independent rule id
+ * (for example 'high-entropy' or 'obfuscated-content') identifying which
+ * heuristic fired. Callers can log, filter, and test against it even when
+ * the human-readable `reason` is localized.
  */
 (function () {
   'use strict';
@@ -273,6 +278,7 @@
     if (hasDoubleExtensionTrick(name)) {
       return {
         safe: false,
+        rule: 'double-extension',
         reason: _t('apps.scanner.reasons.doubleExtension', { name, ext: extOf(name) }),
       };
     }
@@ -280,6 +286,7 @@
     if (EXECUTABLE_EXTENSIONS.has(ext)) {
       return {
         safe: false,
+        rule: 'executable-type',
         reason: _t('apps.scanner.reasons.executableType', { name, ext }),
       };
     }
@@ -288,6 +295,7 @@
     if (magicLabel) {
       return {
         safe: false,
+        rule: 'magic-mismatch',
         reason: _t('apps.scanner.reasons.magicMismatch', { name, ext: ext || 'unknown', label: magicLabel }),
       };
     }
@@ -318,6 +326,7 @@
         if (htmlHit) {
           return {
             safe: false,
+            rule: 'html-active-content',
             reason: _t('apps.scanner.reasons.htmlActiveContent', { name, hit: htmlHit }),
           };
         }
@@ -329,6 +338,7 @@
         if (activeHit) {
           return {
             safe: false,
+            rule: 'rendered-active-content',
             reason: _t('apps.scanner.reasons.renderedActiveContent', { name, hit: activeHit }),
           };
         }
@@ -338,6 +348,7 @@
         if (pat.re.test(text)) {
           return {
             safe: false,
+            rule: 'obfuscated-content',
             reason: _t('apps.scanner.reasons.obfuscated', { name, label: pat.label }),
           };
         }
@@ -347,6 +358,7 @@
       if (entropy > 6.5) {
         return {
           safe: false,
+          rule: 'high-entropy',
           reason: _t('apps.scanner.reasons.highEntropy', { name }),
         };
       }
@@ -357,13 +369,13 @@
 
   /**
    * Scan a dropped File before it's committed to FS.
-   * Returns { safe: boolean, reason?: string, warnings: string[] }
+   * Returns { safe: boolean, rule?: string, reason?: string, warnings: string[] }
    */
   async function scan(file) {
     const warnings = [];
 
     if (!file || typeof file.name !== 'string') {
-      return { safe: false, reason: _t('apps.scanner.reasons.invalidFile'), warnings };
+      return { safe: false, rule: 'invalid-file', reason: _t('apps.scanner.reasons.invalidFile'), warnings };
     }
 
     // Only need the head of the file to fingerprint + text-scan it — no
@@ -374,7 +386,7 @@
       const headBuf = await file.slice(0, headSize).arrayBuffer();
       headBytes = new Uint8Array(headBuf);
     } catch (_e) {
-      return { safe: false, reason: _t('apps.scanner.reasons.unreadable', { name: file.name }), warnings };
+      return { safe: false, rule: 'unreadable', reason: _t('apps.scanner.reasons.unreadable', { name: file.name }), warnings };
     }
 
     const verdict = await scanBytes(file.name, headBytes);
@@ -384,7 +396,7 @@
   /**
    * Scan already-decoded text content (e.g. a package file entry that's
    * been base64-decoded to a string already) without needing a File/Blob.
-   * Returns { safe: boolean, reason?: string }
+   * Returns { safe: boolean, rule?: string, reason?: string }
    */
   async function scanText(name, text) {
     const bytes = new TextEncoder().encode(String(text ?? ''));
@@ -419,7 +431,7 @@
    * to — unlike scanText(), this doesn't round-trip through a JS string
    * first, so magic-byte fingerprinting works correctly even for binary
    * package entries (icons, images, etc), not just text files.
-   * Returns { safe: boolean, reason?: string }
+   * Returns { safe: boolean, rule?: string, reason?: string }
    */
   async function scanBase64(name, base64) {
     let bytes;
@@ -436,7 +448,7 @@
       const sample = value.slice(0, Math.ceil(maxBytes / 3) * 4);
       bytes = base64ToBytes(sample);
     } catch (_e) {
-      return { safe: false, reason: _t('apps.scanner.reasons.invalidBase64', { name }) };
+      return { safe: false, rule: 'invalid-base64', reason: _t('apps.scanner.reasons.invalidBase64', { name }) };
     }
     return scanBytes(name, bytes);
   }

@@ -3741,7 +3741,7 @@ const { activeSandboxes } = g.SandboxStateKit;
           const verdict = await window.Scanner.scanBase64(relPath, rawB64);
           if (!verdict.safe) {
             return respondError(webview, 'nova:app:install', requestId, 'MALICIOUS_PACKAGE',
-              `File "${relPath}" was flagged and installation was blocked: ${verdict.reason || 'matched a pattern associated with malicious files'}`);
+              `File "${relPath}" was flagged by scanner rule "${verdict.rule || 'unknown'}" and installation was blocked: ${verdict.reason || 'matched a pattern associated with malicious files'}`);
           }
         } catch (err) {
           // Scanner error is treated as inconclusive, not a pass — the
