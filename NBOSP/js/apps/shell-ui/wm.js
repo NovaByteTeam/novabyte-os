@@ -172,13 +172,18 @@ const WM = window.WM = (() => {
         return null;
       }
 
-      const id  = generateId();
       const app = OS.apps[appId];
       if (!app) return null;
       if (app.handles?.roles?.includes('home')) {
         void requestHomeLauncherSwitch(app);
         return null;
       }
+
+      if (!options.fileIntent) {
+        const resumed = wm.resumeParkedWindow(appId);
+        if (resumed) return resumed;
+      }
+      const id = generateId();
 
       const systemSettings = window.NovaByteSystem?.settings;
       if (!systemSettings || typeof systemSettings.get !== 'function') {
@@ -498,6 +503,59 @@ const WM = window.WM = (() => {
       return state;
     },
 
+    // Hide a closed window without removing it, because its <webview> dies if
+    // it leaves the DOM.
+    parkWindow(state, sandboxId) {
+      const sandbox = AppSandbox.getSandbox?.(sandboxId);
+      if (!sandbox) return false;
+      state.element.classList.remove('closing', 'focused');
+      state.element.style.visibility = 'hidden';
+      state.element.style.pointerEvents = 'none';
+      state.element.inert = true;
+      sandbox.parkedWindow = state;
+      sandbox.disposeParkedWindow = () => {
+        sandbox.parkedWindow = null;
+        sandbox.disposeParkedWindow = null;
+        for (const cleanup of state.cleanups) {
+          try { cleanup(); } catch (err) { console.warn('[WM] cleanup error:', err); }
+        }
+        state.element.remove();
+      };
+      return true;
+    },
+
+    resumeParkedWindow(appId) {
+      if (typeof AppSandbox === 'undefined') return null;
+      const entry = AppSandbox.getAllSandboxes?.().find(s => s.appId === appId && s.backgrounded);
+      const sandbox = entry && AppSandbox.getSandbox?.(entry.sandboxId);
+      const state = sandbox?.parkedWindow;
+      if (!state || !AppSandbox.reattachFromBackground(entry.sandboxId, state.content, state)) return null;
+
+      sandbox.parkedWindow = null;
+      sandbox.disposeParkedWindow = null;
+      state._closePromise = null;
+      state._forceKill = false;
+      state.minimized = false;
+      state.element.style.visibility = '';
+      state.element.style.pointerEvents = '';
+      state.element.style.display = '';
+      state.element.classList.remove('minimizing');
+      state.element.inert = false;
+      // Sandboxes that were launched headless have no destroy cleanup yet.
+      if (!state._ownsSandboxCleanup) {
+        state._ownsSandboxCleanup = true;
+        state.cleanups.push(() => {
+          if (!AppSandbox.getSandbox(entry.sandboxId)?.backgrounded) AppSandbox.destroy(entry.sandboxId);
+        });
+      }
+      OS.windows.set(state.id, state);
+      if (typeof Notify !== 'undefined' && Notify.unpin) Notify.unpin(`pin_bg_${appId}`);
+      wm.focusWindow(state.id);
+      wm.updateTaskbar();
+      OS.events.emit('app:opened', { id: state.id, appId });
+      return state;
+    },
+
     closeWindow(id, options = {}) {
       const { forceKill = false } = options;
       const state = OS.windows.get(id);
@@ -545,15 +603,18 @@ const WM = window.WM = (() => {
             const sandbox = AppSandbox.getAllSandboxes().find(s => s.windowId === id && !s.backgrounded);
             if (sandbox && sandbox.wantsBackgroundLive !== false) {
               isFirstBackground = !sandbox.everBackgrounded;
-              keptAlive = AppSandbox.detachToBackground(sandbox.sandboxId);
+              keptAlive = AppSandbox.detachToBackground(sandbox.sandboxId)
+                && wm.parkWindow(state, sandbox.sandboxId);
             }
           }
         } catch (err) {
           console.warn('[WM] background keep-alive check failed:', err);
         }
 
-        for (const cleanup of state.cleanups) {
-          try { cleanup(); } catch (err) { console.warn('[WM] cleanup error:', err); }
+        if (!keptAlive) {
+          for (const cleanup of state.cleanups) {
+            try { cleanup(); } catch (err) { console.warn('[WM] cleanup error:', err); }
+          }
         }
         // Shell Bags: remember the geometry for the next open of this app.
         // Maximized/snapped rects are skipped — restoring a full-screen rect
@@ -566,11 +627,11 @@ const WM = window.WM = (() => {
             });
           }
         } catch (err) { /* best-effort — bags must never block a close */ }
-        state.element.remove();
+        if (!keptAlive) state.element.remove();
         OS.windows.delete(id);
 
         const app = OS.apps[state.appId];
-        if (app?.onClose) {
+        if (!keptAlive && app?.onClose) {
           try { app.onClose(state); } catch (err) { console.warn(`[WM] ${state.appId}.onClose error:`, err); }
         }
 

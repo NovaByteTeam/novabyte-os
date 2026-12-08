@@ -91,11 +91,9 @@
   </div>
   <!-- Window Container -->
   <div id="windows" aria-label="Application windows" data-i18n-aria="shell.window.containerAria"></div>
-  <!-- Background App Host: holds <webview>s for apps with system:background:live
-       whose window was closed but whose process is being kept alive. These are
-       detached from the window layer entirely (not just visually hidden) so the
-       app never receives focus/paint events meant for a visible window, but the
-       underlying webview process keeps running. See AppSandbox.detachToBackground. -->
+  <!-- Background App Host: holds <webview>s launched headless (scheduler,
+       autostart, push). Closed system:background:live windows are not moved
+       here; they stay hidden in #windows. -->
   <div id="background-app-host" aria-hidden="true" style="display:none;"></div>
   <div id="launcher-root"></div>
   <div id="system-tray-root">

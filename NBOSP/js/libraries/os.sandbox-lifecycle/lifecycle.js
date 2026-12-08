@@ -848,6 +848,7 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
     if (webview && webview.parentNode) {
       webview.parentNode.removeChild(webview);
     }
+    sandbox.disposeParkedWindow?.();
 
     // Unregister app files from the Express serve route. Best-effort —
     // failures here don't affect the sandbox teardown.
@@ -928,30 +929,13 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
     return activeSandboxes.get(sandboxId) || null;
   }
 
-  // Keep a sandbox's webview (and the process behind it) alive after its
-  // window has been closed, for apps holding system:background:live.
-  //
-  // This does NOT touch activeSandboxes, the API bridge, or any of the
-  // sandbox's live state (WebSocket connections, event subscriptions,
-  // etc.) — none of that is torn down, unlike a real destroy(). All this
-  // does is reparent the webview element out of the closing window's DOM
-  // subtree (which is about to be removed) into the hidden
-  // #background-app-host, so the element survives `state.element.remove()`
-  // and keeps running invisibly.
+  // Mark a sandbox as running without a window, for apps holding
+  // system:background:live. The webview must stay exactly where it is in the
+  // DOM: removing or reparenting a <webview> destroys its guest process, so
+  // the caller hides the old window instead of removing it.
   function detachToBackground(sandboxId) {
     const sandbox = activeSandboxes.get(sandboxId);
     if (!sandbox) return false;
-
-    const host = document.getElementById('background-app-host');
-    if (!host) {
-      log('warn', `detachToBackground: #background-app-host not found, cannot keep ${sandboxId} alive`);
-      return false;
-    }
-
-    const webview = sandbox.webview;
-    if (webview && webview.parentNode !== host) {
-      host.appendChild(webview);
-    }
 
     sandbox.backgrounded = true;
     sandbox.backgroundedAt = new Date().toISOString();
@@ -982,30 +966,18 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
     return destroy(sandboxId);
   }
 
-  // Move a backgrounded sandbox's webview back into a freshly-created
-  // window's content area, and clear its backgrounded state. This is the
-  // counterpart to detachToBackground() — without it, reopening an app
-  // that's currently alive in the background just launches a second,
-  // independent sandbox via the normal launch() path, leaving the
-  // original running invisibly with two instances of the same app now
-  // open (one live in #background-app-host, one in the new window).
-  //
-  // The webview element itself, its IPC bridge (setupAPIBridge is keyed
-  // to the webview/sandboxId, not to any particular window state), and
-  // its in-page JS state all survive the move untouched — only the DOM
-  // parent changes. What we do need to refresh is sandbox.state and
-  // sandbox.windowId, since detachToBackground() nulled/staled those when
-  // the original window closed, and closeWindow() (if this window closes
-  // again later) reads the window's own state.appId, not the sandbox's,
-  // so this mainly keeps AppSandbox's own bookkeeping (Inspector,
-  // getAllSandboxes()) accurate rather than gating any security check.
+  // Counterpart to detachToBackground(). A parked window already contains the
+  // webview, so nothing moves. A headless sandbox (scheduler or autostart, in
+  // #background-app-host) has to be moved into the window, which reloads it.
   function reattachFromBackground(sandboxId, container, state) {
     const sandbox = activeSandboxes.get(sandboxId);
     if (!sandbox || !sandbox.webview) return false;
     if (!container) return false;
 
-    container.innerHTML = '';
-    container.appendChild(sandbox.webview);
+    if (!container.contains?.(sandbox.webview)) {
+      container.innerHTML = '';
+      container.appendChild(sandbox.webview);
+    }
 
     sandbox.backgrounded = false;
     sandbox.backgroundedAt = null;
