@@ -185,13 +185,7 @@ registerApp({
 
     function navigateWebview(wv, url) {
       deferInitialWebviewStart(wv, () => {
-        if (!browserColorSchemeDebugger?.getTargets) {
-          if (!wv._nbDestroyed) wv.src = url;
-          return;
-        }
-        browserColorSchemeDebuggerReady.then(() => {
-          if (!wv._nbDestroyed) wv.src = url;
-        });
+        if (!wv._nbDestroyed) wv.src = url;
       });
     }
 
@@ -203,161 +197,11 @@ registerApp({
       }
       wv._nbPendingInitialNavigation = null;
       wv._nbDestroyed = true;
-    }
-
-    const browserColorSchemeDebugger = typeof chrome !== 'undefined' ? chrome.debugger : null;
-    const browserColorSchemeDebugSessions = new Map();
-    const browserColorSchemeRootTargets = new Set();
-    let browserColorSchemeDebuggerDisposed = false;
-    const browserColorSchemeDebuggerCall = (method, ...args) => new Promise((resolve, reject) => {
-      try {
-        browserColorSchemeDebugger[method](...args, (...results) => {
-          const error = chrome.runtime?.lastError;
-          if (error) reject(new Error(error.message));
-          else resolve(results[0]);
-        });
-      } catch (error) {
-        reject(error);
+      wv._nbColorSchemeCleanup?.();
+      wv._nbColorSchemeCleanup = null;
+      for (const pending of wv._nbPendingBlobDownloads?.values() || []) {
+        pending.finish(new Error(_t('apps.browser.downloads.interrupted')));
       }
-    });
-
-    function browserColorSchemeDebuggeeKey(debuggee) {
-      return `${debuggee.targetId}:${debuggee.sessionId || ''}`;
-    }
-
-    async function applyBrowserColorSchemeToDebuggee(debuggee) {
-      await browserColorSchemeDebuggerCall(
-        'sendCommand',
-        debuggee,
-        'Emulation.setEmulatedMedia',
-        { features: [{ name: 'prefers-color-scheme', value: browserColorScheme() }] }
-      );
-    }
-
-    const onBrowserColorSchemeDebuggerEvent = (source, method, params) => {
-      if (browserColorSchemeDebuggerDisposed) return;
-      if (method === 'Target.detachedFromTarget') {
-        browserColorSchemeDebugSessions.delete(
-          browserColorSchemeDebuggeeKey({ ...source, sessionId: params.sessionId })
-        );
-        return;
-      }
-      if (method !== 'Target.attachedToTarget') return;
-
-      const debuggee = { ...source, sessionId: params.sessionId };
-      const targetType = params.targetInfo?.type;
-      if (!['page', 'iframe', 'webview', 'other'].includes(targetType)) return;
-      browserColorSchemeDebugSessions.set(browserColorSchemeDebuggeeKey(debuggee), debuggee);
-
-      const configureTarget = async () => {
-        if (targetType !== 'other') {
-          await browserColorSchemeDebuggerCall(
-            'sendCommand',
-            debuggee,
-            'Target.setAutoAttach',
-            {
-              autoAttach: true,
-              waitForDebuggerOnStart: false,
-              flatten: true,
-              filter: [
-                { type: 'page', exclude: false },
-                { type: 'iframe', exclude: false },
-                { type: 'webview', exclude: false },
-                { type: 'other', exclude: false },
-              ],
-            }
-          );
-        }
-        await applyBrowserColorSchemeToDebuggee(debuggee);
-      };
-      configureTarget().catch(error => {
-        console.warn('[NB Browser] Could not configure Chromium guest color scheme:', error.message);
-      });
-    };
-
-    if (browserColorSchemeDebugger?.onEvent?.addListener) {
-      browserColorSchemeDebugger.onEvent.addListener(onBrowserColorSchemeDebuggerEvent);
-    }
-
-    const browserColorSchemeDebuggerReady = (async () => {
-      if (!browserColorSchemeDebugger?.getTargets ||
-          !browserColorSchemeDebugger.attach ||
-          !browserColorSchemeDebugger.sendCommand ||
-          !browserColorSchemeDebugger.onEvent?.addListener) {
-        console.warn('[NB Browser] Chromium debugger API is unavailable; native guest color scheme cannot be synchronized.');
-        return;
-      }
-
-      try {
-        const targets = await browserColorSchemeDebuggerCall('getTargets');
-        if (browserColorSchemeDebuggerDisposed) return;
-        const hostTargets = (targets || []).filter(target =>
-          target.type === 'page' && target.url === window.location.href
-        );
-        if (!hostTargets.length) {
-          console.warn('[NB Browser] Could not find the Browser host target for guest color-scheme synchronization.');
-          return;
-        }
-
-        await Promise.all(hostTargets.map(async target => {
-          const debuggee = { targetId: target.id };
-          try {
-            await browserColorSchemeDebuggerCall('attach', debuggee, '1.3');
-            if (browserColorSchemeDebuggerDisposed) {
-              await browserColorSchemeDebuggerCall('detach', debuggee);
-              return;
-            }
-            browserColorSchemeRootTargets.add(target.id);
-            await browserColorSchemeDebuggerCall(
-              'sendCommand',
-              debuggee,
-              'Target.setAutoAttach',
-              {
-                autoAttach: true,
-                waitForDebuggerOnStart: false,
-                flatten: true,
-                filter: [
-                  { type: 'page', exclude: false },
-                  { type: 'iframe', exclude: false },
-                  { type: 'webview', exclude: false },
-                  { type: 'other', exclude: false },
-                ],
-              }
-            );
-          } catch (error) {
-            console.warn('[NB Browser] Could not enable Chromium guest color-scheme synchronization:', error.message);
-          }
-        }));
-      } catch (error) {
-        console.warn('[NB Browser] Could not initialize Chromium guest color-scheme synchronization:', error.message);
-      }
-    })();
-
-    const onBrowserColorSchemeTargetDetached = source => {
-      if (source.targetId) {
-        browserColorSchemeRootTargets.delete(source.targetId);
-        for (const [key, debuggee] of browserColorSchemeDebugSessions) {
-          if (debuggee.targetId === source.targetId) browserColorSchemeDebugSessions.delete(key);
-        }
-      }
-    };
-    if (browserColorSchemeDebugger?.onDetach?.addListener) {
-      browserColorSchemeDebugger.onDetach.addListener(onBrowserColorSchemeTargetDetached);
-    }
-    if (browserColorSchemeDebugger?.onEvent?.addListener ||
-        browserColorSchemeDebugger?.onDetach?.addListener) {
-      state.cleanups.push(() => {
-        browserColorSchemeDebuggerDisposed = true;
-        browserColorSchemeDebugger.onEvent?.removeListener?.(onBrowserColorSchemeDebuggerEvent);
-        browserColorSchemeDebugger.onDetach?.removeListener?.(onBrowserColorSchemeTargetDetached);
-        for (const targetId of browserColorSchemeRootTargets) {
-          browserColorSchemeDebuggerCall('detach', { targetId }).catch(error => {
-            console.warn('[NB Browser] Could not detach color-scheme debugger:', error.message);
-          });
-        }
-        browserColorSchemeRootTargets.clear();
-        browserColorSchemeDebugSessions.clear();
-      });
     }
 
     state.cleanups.push(() => {
@@ -378,11 +222,6 @@ registerApp({
       for (const wv of tabWebviews.values()) applyBrowserColorScheme(wv);
       for (const wv of popupWebviews) applyBrowserColorScheme(wv);
       for (const iframe of tabIframes.values()) applyIframeColorScheme(iframe);
-      for (const debuggee of browserColorSchemeDebugSessions.values()) {
-        applyBrowserColorSchemeToDebuggee(debuggee).catch(error => {
-          console.warn('[NB Browser] Could not update Chromium guest color scheme:', error.message);
-        });
-      }
     };
     window.addEventListener('theme:changed', syncBrowserColorScheme, { signal: appAbort.signal });
     const onSystemSettingChanged = ({ key } = {}) => {
@@ -2343,9 +2182,10 @@ registerApp({
 
     // Chromium's own download would open the host's native chooser, so the
     // permission handler denies it and routes the URL here for the OS Save As.
-    async function saveDownloadViaDialog(url, requestedName, title = _t('shell.files.saveAs'), requestHeaders = {}) {
+    async function saveDownloadViaDialog(url, requestedName, title = _t('shell.files.saveAs'), requestHeaders = {}, contentBytes = null) {
       const isDataUrl = /^data:/i.test(url || '');
-      if (!url || (!/^https?:\/\//i.test(url) && !isDataUrl)) {
+      const hasContentBytes = contentBytes instanceof Uint8Array;
+      if (!hasContentBytes && (!url || (!/^https?:\/\//i.test(url) && !isDataUrl))) {
         Notify.show({ title: _t('apps.browser.downloads.failed'), body: _t('apps.browser.downloads.onlyHttpBody'), type: 'error', appName: 'Downloads' });
         return;
       }
@@ -2356,7 +2196,7 @@ registerApp({
       // http://127.0.0.1:3003/... (or RFC-1918) URL and have the response
       // written to a user-picked path. The user confirms the Save As, but
       // the policy the browser itself states should hold here too.
-      if (!isDataUrl && isLocalAddress(url)) {
+      if (!isDataUrl && !hasContentBytes && isLocalAddress(url)) {
         Notify.show({ title: _t('apps.browser.downloads.failed'), body: _t('apps.browser.downloads.localAddressBlocked'), type: 'error', appName: 'Downloads' });
         return;
       }
@@ -2381,18 +2221,23 @@ registerApp({
         Notify.show({ title: _t('apps.browser.downloads.failed'), body: String(error?.message || error), type: 'error', appName: 'Downloads' });
         return;
       }
-      const entry = window.Downloads?.add(picked.name, isDataUrl ? '' : url, 0, '');
+      const entry = window.Downloads?.add(picked.name, isDataUrl || hasContentBytes ? '' : url, 0, '');
       if (entry) window.Downloads.setStatus(entry.id, 'downloading');
       try {
         let bytes;
-        if (isDataUrl) {
-          const comma = url.indexOf(',');
-          if (comma < 5) throw new Error(_t('apps.browser.downloads.invalidDataUrl'));
-          const metadata = url.slice(5, comma);
-          const payload = url.slice(comma + 1);
-          const data = /(?:^|;)base64(?:;|$)/i.test(metadata)
-            ? Buffer.from(payload, 'base64')
-            : Buffer.from(decodeURIComponent(payload), 'utf8');
+        if (hasContentBytes || isDataUrl) {
+          let data;
+          if (hasContentBytes) {
+            data = Buffer.from(contentBytes);
+          } else {
+            const comma = url.indexOf(',');
+            if (comma < 5) throw new Error(_t('apps.browser.downloads.invalidDataUrl'));
+            const metadata = url.slice(5, comma);
+            const payload = url.slice(comma + 1);
+            data = /(?:^|;)base64(?:;|$)/i.test(metadata)
+              ? Buffer.from(payload, 'base64')
+              : Buffer.from(decodeURIComponent(payload), 'utf8');
+          }
           const fs = require('fs').promises;
           const partPath = picked.path + '.part';
           try {
@@ -2411,6 +2256,54 @@ registerApp({
       } catch (err) {
         if (entry) window.Downloads.setStatus(entry.id, 'failed');
         Notify.show({ title: _t('apps.browser.downloads.failed'), body: String(err?.message || err), type: 'error', appName: 'Downloads' });
+      }
+    }
+
+    function readGuestBlob(wv, blobUrl) {
+      const id = crypto.randomUUID();
+      return new Promise((resolve, reject) => {
+        const timer = window.setTimeout(() => finish(new Error(_t('apps.browser.downloads.timedOut'))), 60000);
+        const finish = (error, bytes) => {
+          window.clearTimeout(timer);
+          wv._nbPendingBlobDownloads.delete(id);
+          if (error) reject(error);
+          else resolve(bytes);
+        };
+        wv._nbPendingBlobDownloads.set(id, { chunks: [], finish });
+        const code = `(function () {
+          var id = ${JSON.stringify(id)};
+          var marker = ${JSON.stringify(wv._nbBlobDownloadPrefix)};
+          var send = function (value) { console.log(marker + JSON.stringify(value)); };
+          fetch(${JSON.stringify(blobUrl)}).then(function (response) {
+            if (!response.ok) throw new Error('Could not read the downloaded file (HTTP ' + response.status + ').');
+            return response.blob();
+          }).then(async function (blob) {
+            var bytes = new Uint8Array(await blob.arrayBuffer());
+            var chunkSize = 65536;
+            var total = Math.ceil(bytes.length / chunkSize);
+            for (var index = 0; index < total; index++) {
+              var part = bytes.subarray(index * chunkSize, Math.min(bytes.length, (index + 1) * chunkSize));
+              var binary = '';
+              for (var offset = 0; offset < part.length; offset++) binary += String.fromCharCode(part[offset]);
+              send({ id: id, index: index, base64: btoa(binary) });
+            }
+            send({ id: id, done: true, size: bytes.length });
+          }).catch(function (error) {
+            send({ id: id, error: String(error && error.message || error) });
+          });
+        })();`;
+        try { wv.executeScript({ code }); }
+        catch (error) { finish(error); }
+      });
+    }
+
+    async function saveGuestBlobViaDialog(wv, url, requestedName) {
+      try {
+        const bytes = await readGuestBlob(wv, url);
+        await saveDownloadViaDialog('', requestedName || 'download.bin', _t('shell.files.saveAs'), {}, bytes);
+      } catch (error) {
+        if (wv._nbDestroyed) return;
+        Notify.show({ title: _t('apps.browser.downloads.failed'), body: String(error?.message || error), type: 'error', appName: 'Downloads' });
       }
     }
 
@@ -2555,7 +2448,33 @@ registerApp({
       // it always work.
       wv._nbTabId = tabId;
       wv._nbDownloadRequestHeaders = new Map();
+      wv._nbPendingBlobDownloads = new Map();
+      wv._nbBlobDownloadPrefix = '__NBOSP_BLOBDOWNLOAD__:' + crypto.randomUUID() + ':';
       applyBrowserColorScheme(wv);
+
+      wv.addEventListener('consolemessage', event => {
+        const message = event?.message;
+        if (typeof message !== 'string' || !message.startsWith(wv._nbBlobDownloadPrefix)) return;
+        let payload;
+        try { payload = JSON.parse(message.slice(wv._nbBlobDownloadPrefix.length)); } catch { return; }
+        const pending = wv._nbPendingBlobDownloads.get(payload?.id);
+        if (!pending) return;
+        if (payload.error) {
+          pending.finish(new Error(payload.error));
+          return;
+        }
+        if (Number.isInteger(payload.index) && typeof payload.base64 === 'string') {
+          pending.chunks[payload.index] = Buffer.from(payload.base64, 'base64');
+        }
+        if (payload.done === true) {
+          const bytes = Buffer.concat(pending.chunks);
+          if (bytes.length !== payload.size) {
+            pending.finish(new Error(_t('apps.browser.downloads.interrupted')));
+            return;
+          }
+          pending.finish(null, new Uint8Array(bytes));
+        }
+      });
 
       wv.addEventListener('loadcommit', e => {
         if (e.isTopLevel) {
@@ -2933,6 +2852,7 @@ registerApp({
           popWv.style.cssText = 'flex:1;width:100%;';
           popupWebviews.add(popWv);
           applyBrowserColorScheme(popWv);
+          popWv._nbColorSchemeCleanup = window.NovaSystemWebview?.registerGuest?.(popWv);
           popWv.addEventListener('loadcommit', event => {
             if (!event.isTopLevel) return;
             popWv._nbHasCommitted = true;
@@ -3707,15 +3627,20 @@ registerApp({
           // Deny Chromium's own download (it opens the host's native
           // chooser) and save through the OS Save As dialog instead.
           decide(false);
-          const downloadUrl = e.request.url || e.url;
-          saveDownloadViaDialog(
-            downloadUrl,
-            e.request.filename || e.request.suggestedFilename,
-            _t('shell.files.saveAs'),
-            getDownloadRequestHeaders(wv, downloadUrl, tab?.url)
-          ).catch(err => {
-            console.warn('[NB Browser] Download failed to start:', err);
-          });
+          const downloadUrl = e.request?.url || e.url;
+          const requestedName = e.request?.filename || e.request?.suggestedFilename;
+          if (/^blob:/i.test(downloadUrl || '')) {
+            saveGuestBlobViaDialog(wv, downloadUrl, requestedName);
+          } else {
+            saveDownloadViaDialog(
+              downloadUrl,
+              requestedName,
+              _t('shell.files.saveAs'),
+              getDownloadRequestHeaders(wv, downloadUrl, tab?.url)
+            ).catch(err => {
+              console.warn('[NB Browser] Download failed to start:', err);
+            });
+          }
         } else {
           decide(false);
         }

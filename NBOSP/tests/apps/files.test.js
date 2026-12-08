@@ -227,7 +227,7 @@ describe('Files app (js/apps/files)', () => {
   it('labels unrecognized non-executable Linux files as data', async () => {
     const root = '/home/nbosp/users/sam';
     const entries = [
-      { name: 'opaque.bin', isDirectory: () => false, isFile: () => true, isSymbolicLink: () => false },
+      { name: 'opaque.unknown', isDirectory: () => false, isFile: () => true, isSymbolicLink: () => false },
     ];
     const fsPromises = {
       readdir: vi.fn(async () => entries),
@@ -244,7 +244,39 @@ describe('Files app (js/apps/files)', () => {
     });
     await settle();
 
-    expect(content.querySelector('[data-path$="opaque.bin"] span:nth-child(2)').textContent).toBe('Data');
+    expect(content.querySelector('[data-path$="opaque.unknown"] span:nth-child(2)').textContent).toBe('Data');
+  });
+
+  it('shows recognized Linux file types instead of the generic Data label', async () => {
+    const root = '/home/nbosp/users/sam';
+    const entries = ['photo.png', 'report.pdf', 'deploy.sh', 'archive.zip', 'opaque.unknown'].map(name => ({
+      name,
+      isDirectory: () => false,
+      isFile: () => true,
+      isSymbolicLink: () => false,
+    }));
+    const fsPromises = {
+      readdir: vi.fn(async () => entries),
+      lstat: vi.fn(async () => ({
+        size: 12,
+        mode: 0,
+        mtime: new Date(0),
+        isDirectory: () => false,
+      })),
+    };
+    const { content } = await loadFiles({
+      fs: { rootId: root, specialFolders: {} },
+      linuxModules: { fs: { promises: fsPromises, constants: {} } },
+    });
+    await settle();
+
+    const label = name =>
+      content.querySelector(`[data-path$="${name}"] span:nth-child(2)`).textContent;
+    expect(label('photo.png')).toBe('PNG image');
+    expect(label('report.pdf')).toBe('PDF document');
+    expect(label('deploy.sh')).toBe('Shell script');
+    expect(label('archive.zip')).toBe('ZIP archive');
+    expect(label('opaque.unknown')).toBe('Data');
   });
 
   it('offers to run executable Linux shell scripts instead of opening them as text', async () => {
@@ -275,6 +307,7 @@ describe('Files app (js/apps/files)', () => {
 
     const entry = content.querySelector('[data-path$="deploy.sh"]')._entry;
     expect(entry.executable).toBe(true);
+    expect(content.querySelector('[data-path$="deploy.sh"] span:nth-child(2)').textContent).toBe('Shell script');
     await content._linuxFilesApp.openEntry(entry);
 
     expect(fsPromises.access).toHaveBeenCalledWith(entry.path, 1);

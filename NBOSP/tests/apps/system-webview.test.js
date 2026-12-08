@@ -213,6 +213,11 @@ describe('NovaByte System Webview trusted guests', () => {
       setAttribute: vi.fn((k, v) => attributes.set(k, v)),
       addEventListener: vi.fn((t, fn) => listeners.push([t, fn])),
       removeEventListener: vi.fn(),
+      emit(type, event = {}) {
+        for (const [registeredType, listener] of listeners) {
+          if (registeredType === type) listener(event);
+        }
+      },
       remove: vi.fn(),
       setZoom: vi.fn(),
       setUserAgentOverride: vi.fn(),
@@ -287,6 +292,57 @@ describe('NovaByte System Webview trusted guests', () => {
       sandbox: 'allow-scripts allow-same-origin allow-forms allow-popups',
     });
     expect(view.style.cssText).toBe('width:100%;');
+  });
+
+  it('attaches directly to guest targets and reapplies theme changes', async () => {
+    vi.useFakeTimers();
+    const targets = [{ id: 'guest-target', type: 'other', url: 'https://example.test/' }];
+    const commands = [];
+    const debuggerApi = {
+      getTargets: callback => callback(targets),
+      attach: vi.fn((_target, _version, callback) => callback()),
+      detach: vi.fn((_target, callback) => callback()),
+      sendCommand: (target, method, params, callback) => {
+        commands.push({ target, method, params });
+        callback();
+      },
+      onEvent: { addListener: vi.fn(), removeListener: vi.fn() },
+      onDetach: { addListener: vi.fn(), removeListener: vi.fn() },
+    };
+    const windowListeners = new Map();
+    const windowObject = {
+      chrome: { debugger: debuggerApi, runtime: {} },
+      addEventListener: (type, listener) => windowListeners.set(type, listener),
+    };
+    const root = { style: { colorScheme: 'dark' } };
+    const view = makeView();
+    const service = loadService(windowObject);
+    vi.stubGlobal('document', { documentElement: root, createElement: vi.fn(() => view) });
+    const guest = service.createTrustedGuest(browser, { parent: parentOf() });
+    guest.navigate('https://example.test/');
+    vi.advanceTimersByTime(250);
+    view.emit('loadstop');
+
+    for (let attempt = 0; attempt < 10; attempt++) await Promise.resolve();
+    expect(debuggerApi.attach).toHaveBeenCalledWith({ targetId: 'guest-target' }, '1.3', expect.any(Function));
+    expect(commands).toContainEqual(expect.objectContaining({
+      target: { targetId: 'guest-target' },
+      method: 'Emulation.setEmulatedMedia',
+      params: { features: [{ name: 'prefers-color-scheme', value: 'dark' }] },
+    }));
+    expect(commands).not.toContainEqual(expect.objectContaining({ method: 'Target.setAutoAttach' }));
+
+    root.style.colorScheme = 'light';
+    windowListeners.get('theme:changed')();
+    for (let attempt = 0; attempt < 10; attempt++) await Promise.resolve();
+    expect(commands).toContainEqual(expect.objectContaining({
+      target: { targetId: 'guest-target' },
+      method: 'Emulation.setEmulatedMedia',
+      params: { features: [{ name: 'prefers-color-scheme', value: 'light' }] },
+    }));
+
+    guest.destroy();
+    expect(debuggerApi.detach).toHaveBeenCalledWith({ targetId: 'guest-target' }, expect.any(Function));
   });
 
   it('keeps incognito guests off any persistent partition', () => {

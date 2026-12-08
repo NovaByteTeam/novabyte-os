@@ -55,7 +55,7 @@ const PKG_WITH_DEV_FLAGS = {
     icon: 'assets/icon.png',
     icons: { '128': 'assets/icon.png' },
     dev_tools: true,
-    'chromium-args': '--no-first-run --remote-debugging-port=9222 --auto-open-devtools-for-tabs --disable-web-security --allow-file-access-from-files --js-flags="--expose-gc" --password-store=basic',
+    'chromium-args': '--no-first-run --remote-debugging-port=9222 --auto-open-devtools-for-tabs --disable-web-security --allow-file-access-from-files --js-flags="--expose-gc" --password-store=basic --silent-debugger-extension-api',
   },
 };
 
@@ -227,6 +227,7 @@ describe('build.mjs — full pipeline (nw-builder stubbed at the resolved path)'
     expect(stagedPkg.window['chromium-args']).not.toContain('--disable-web-security');
     expect(stagedPkg.window['chromium-args']).not.toContain('--allow-file-access-from-files');
     expect(stagedPkg.window['chromium-args']).toContain('--password-store=basic');
+    expect(stagedPkg.window['chromium-args']).toContain('--silent-debugger-extension-api');
     expect(out).toContain('Stripped dev-only chromium-args');
 
     // ── step 3: npm ci ran in the staged copy (its node_modules exists) ──

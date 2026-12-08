@@ -192,6 +192,80 @@
     return sub ? sub.toUpperCase() : 'FILE';
   }
 
+  function linuxFileTypeLabel(entry) {
+    if (entry.isDirectory) return _t('apps.files.list.folder');
+    if (isNovaPackage(entry.name)) return _t('apps.files.linux.typePackage');
+
+    const extension = entry.name.split('.').pop()?.toLowerCase();
+    const knownLabels = {
+      appimage: 'AppImage application',
+      elf: 'ELF executable',
+      run: 'Linux executable',
+      out: 'Linux executable',
+      desktop: 'Desktop launcher',
+      apk: 'Android package',
+      deb: 'Debian package',
+      rpm: 'RPM package',
+      flatpak: 'Flatpak package',
+      pdf: 'PDF document',
+      txt: 'Text document',
+      md: 'Markdown document',
+      doc: 'Word document',
+      docx: 'Word document',
+      docm: 'Word document',
+      xls: 'Excel spreadsheet',
+      xlsx: 'Excel spreadsheet',
+      xlsm: 'Excel spreadsheet',
+      xlsb: 'Excel spreadsheet',
+      ppt: 'PowerPoint presentation',
+      pptx: 'PowerPoint presentation',
+      pptm: 'PowerPoint presentation',
+      odt: 'OpenDocument text',
+      ods: 'OpenDocument spreadsheet',
+      odp: 'OpenDocument presentation',
+      html: 'HTML document',
+      htm: 'HTML document',
+      xhtml: 'XHTML document',
+      json: 'JSON file',
+      xml: 'XML file',
+      csv: 'CSV file',
+      sh: 'Shell script',
+      bash: 'Shell script',
+      zsh: 'Shell script',
+      fish: 'Shell script',
+      ksh: 'Shell script',
+      csh: 'Shell script',
+      zip: 'ZIP archive',
+      '7z': '7-Zip archive',
+      rar: 'RAR archive',
+      tar: 'TAR archive',
+      gz: 'Gzip archive',
+      tgz: 'Gzip archive',
+      bz2: 'Bzip2 archive',
+      xz: 'XZ archive',
+      iso: 'ISO disk image',
+      bin: 'Binary file',
+    };
+    const hasSpecificExecutableLabel = entry.executable &&
+      ['appimage', 'elf', 'run', 'out', 'desktop', 'sh', 'bash', 'zsh', 'fish', 'ksh', 'csh'].includes(extension);
+    if (knownLabels[extension] && (!entry.executable || hasSpecificExecutableLabel)) {
+      return knownLabels[extension];
+    }
+    if (entry.executable) return _t('apps.files.linux.typeExecutable');
+    if (!extension || !Object.hasOwn(EXT_TO_MIME, extension)) {
+      return _t('apps.files.linux.typeData');
+    }
+    if (knownLabels[extension]) return knownLabels[extension];
+
+    const mimeType = EXT_TO_MIME[extension];
+    const type = mimeType.split('/')[0];
+    if (type === 'image' || type === 'audio' || type === 'video' || type === 'font') {
+      return `${extension.toUpperCase()} ${type}`;
+    }
+    if (mimeType.startsWith('text/')) return `${extension.toUpperCase()} text file`;
+    return `${extension.toUpperCase()} file`;
+  }
+
   // Show "—" for missing or non-numeric timestamps instead of today's date,
   // which is what `new Date(undefined).toLocaleDateString()` would produce.
   function formatModifiedDate(ts) {
@@ -2072,7 +2146,7 @@
           row._entry = entry;
           row.append(
             createEl('span', { textContent: `${entry.isDirectory ? '📁' : isNovaPackage(entry.name) ? '📦' : entry.executable ? '⚙' : '📄'}  ${entry.name}` }),
-            createEl('span', { textContent: entry.isDirectory ? _t('apps.files.list.folder') : isNovaPackage(entry.name) ? _t('apps.files.linux.typePackage') : entry.executable ? _t('apps.files.linux.typeExecutable') : _t('apps.files.linux.typeData'), style: 'color:var(--text-secondary);' }),
+            createEl('span', { textContent: linuxFileTypeLabel(entry), style: 'color:var(--text-secondary);' }),
             createEl('span', { textContent: entry.modified, style: 'color:var(--text-muted);font-size:11px;' })
           );
           fragment.appendChild(row);

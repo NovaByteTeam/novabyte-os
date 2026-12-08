@@ -153,71 +153,19 @@ describe('Browser app (js/apps/browser)', () => {
     expect(injectedCode).toContain('color:#0969da');
   });
 
-  it('emulates the selected prefers-color-scheme on attached Chromium guest targets', async () => {
-    const targets = [];
-    const debuggerEvents = new Set();
-    const debuggerCommands = [];
+  it('starts local-file navigation without waiting for Chromium debugger setup', async () => {
     const debuggerApi = {
-      getTargets: callback => callback(targets),
-      attach: (_target, _version, callback) => callback(),
-      detach: (_target, callback) => callback(),
-      sendCommand: (target, method, params, callback) => {
-        debuggerCommands.push({ target, method, params });
-        callback();
-      },
-      onEvent: {
-        addListener: listener => debuggerEvents.add(listener),
-        removeListener: listener => debuggerEvents.delete(listener),
-      },
-      onDetach: {
-        addListener() {},
-        removeListener() {},
-      },
+      getTargets() {},
+      attach() {},
+      sendCommand() {},
+      onEvent: { addListener() {} },
     };
-    const os = makeOS();
-    os.settings.set('theme', 'nova-dark');
-    const { app, window } = await loadWindowApp('browser', { stubs: browserStubs({
-      extra: { OS: os, chrome: { debugger: debuggerApi, runtime: {} } },
-    }) });
-    targets.push({ id: 'browser-host', type: 'page', url: window.location.href });
-    const state = { cleanups: [] };
-    const content = initApp(app, { window, state });
-    await settle();
-    expect(debuggerCommands).toContainEqual(expect.objectContaining({
-      target: { targetId: 'browser-host' },
-      method: 'Target.setAutoAttach',
-    }));
-
-    const urlBar = content.querySelector('#browser-url-bar');
-    urlBar.value = 'https://example.test/';
-    enter(window, urlBar);
-    const webview = content.querySelector('webview');
-    await new Promise(resolve => window.setTimeout(resolve, 260));
-    expect(webview.src).toBe('https://example.test/');
-
-    for (const listener of debuggerEvents) {
-      listener({ targetId: 'browser-host' }, 'Target.attachedToTarget', {
-        sessionId: 'guest-session',
-        targetInfo: { targetId: 'guest-target', type: 'other', url: 'https://example.test/' },
-      });
-    }
-    await settle();
-    expect(debuggerCommands).toContainEqual(expect.objectContaining({
-      target: { targetId: 'browser-host', sessionId: 'guest-session' },
-      method: 'Emulation.setEmulatedMedia',
-      params: { features: [{ name: 'prefers-color-scheme', value: 'dark' }] },
-    }));
-
-    os.settings.set('theme', 'nova-light');
-    window.dispatchEvent(new window.CustomEvent('theme:changed'));
-    await settle();
-    expect(webview.style.colorScheme).toBe('light');
-    expect(debuggerCommands).toContainEqual(expect.objectContaining({
-      target: { targetId: 'browser-host', sessionId: 'guest-session' },
-      method: 'Emulation.setEmulatedMedia',
-      params: { features: [{ name: 'prefers-color-scheme', value: 'light' }] },
-    }));
-    app.onClose(state);
+    const { app, window } = await loadWindowApp('browser', {
+      stubs: browserStubs({ extra: { chrome: { debugger: debuggerApi, runtime: {} } } }),
+    });
+    const fileUrl = 'file:///tmp/example%20page.html';
+    const content = initApp(app, { window, options: { url: fileUrl } });
+    expect(content.querySelector('webview').src).toBe(fileUrl);
   });
 
   it('passes the selected color scheme to iframe pages and updates it on theme changes', async () => {
@@ -282,6 +230,8 @@ describe('Browser app (js/apps/browser)', () => {
   it('cancels pending tab navigation but attaches popup synchronously', async () => {
     const os = makeOS();
     os.settings.set('block_popup_windows', false);
+    const unregisterGuest = vi.fn();
+    const registerGuest = vi.fn(() => unregisterGuest);
     const { app, window } = await loadWindowApp('browser', { stubs: browserStubs({
       extra: {
         OS: os,
@@ -293,6 +243,7 @@ describe('Browser app (js/apps/browser)', () => {
             parent.appendChild(element);
             return { element };
           },
+          registerGuest,
         },
       },
     }) });
@@ -324,6 +275,10 @@ describe('Browser app (js/apps/browser)', () => {
       });
       webview.dispatchEvent(newWindow);
       expect(popupWindow.attach).toHaveBeenCalledOnce();
+      const popupWebview = [...content.querySelectorAll('webview')].find(view => view !== webview);
+      expect(registerGuest).toHaveBeenCalledWith(popupWebview);
+      popupWebview.dispatchEvent(new window.Event('close'));
+      expect(unregisterGuest).toHaveBeenCalledOnce();
 
       app.onClose(state);
       vi.advanceTimersByTime(250);
@@ -334,7 +289,7 @@ describe('Browser app (js/apps/browser)', () => {
     }
   });
 
-  it('uses the captured request headers for ordinary downloads and saves data downloads', async () => {
+  it('uses captured headers for HTTP downloads and saves data and blob downloads', async () => {
     const savedPaths = new Map();
     const dialogStartPaths = [];
     const statuses = [];
@@ -374,10 +329,16 @@ describe('Browser app (js/apps/browser)', () => {
     const outputFor = (name) => nodePath.join(process.cwd(), 'tests', outputPrefix + '-' + name);
     const httpFile = outputFor('http.bin');
     const dataFile = outputFor('data.txt');
+    const blobFile = outputFor('raw.txt');
     const downloadsPath = nodePath.join(process.cwd(), 'tests');
-    await Promise.all([fsPromises.rm(httpFile, { force: true }), fsPromises.rm(dataFile, { force: true })]);
+    await Promise.all([
+      fsPromises.rm(httpFile, { force: true }),
+      fsPromises.rm(dataFile, { force: true }),
+      fsPromises.rm(blobFile, { force: true }),
+    ]);
 
     try {
+      const injectedScripts = [];
       const { app, window } = await loadWindowApp('browser', {
         stubs: browserStubs({
           extra: {
@@ -389,7 +350,10 @@ describe('Browser app (js/apps/browser)', () => {
               getPath: (path) => path,
               listDir: () => [],
             },
-            Buffer: { from: (...args) => Buffer.from(...args) },
+            Buffer: {
+              from: (...args) => Buffer.from(...args),
+              concat: (...args) => Buffer.concat(...args),
+            },
             require: (name) => {
               if (name === 'https' || name === 'http') return transport;
               return ({
@@ -401,7 +365,8 @@ describe('Browser app (js/apps/browser)', () => {
             SystemDialogs: {
               save: async ({ suggestedName, startPath }) => {
                 dialogStartPaths.push(startPath);
-                const filePath = suggestedName === 'data.txt' ? dataFile : httpFile;
+                const filePath = suggestedName === 'data.txt' ? dataFile :
+                  suggestedName === 'raw.txt' ? blobFile : httpFile;
                 savedPaths.set(suggestedName, filePath);
                 return { path: filePath, name: suggestedName };
               },
@@ -417,7 +382,7 @@ describe('Browser app (js/apps/browser)', () => {
       urlBar.value = 'https://example.test/page';
       enter(window, urlBar);
       const webview = content.querySelector('webview');
-      webview.executeScript = () => {};
+      webview.executeScript = ({ code }) => injectedScripts.push(code);
       webview.setZoomMode = () => {};
 
       const listeners = {};
@@ -471,6 +436,29 @@ describe('Browser app (js/apps/browser)', () => {
       expect(savedPaths.has('data.txt')).toBe(true);
       expect(notifications.calls.filter((item) => item.title === 'Download failed')).toEqual([]);
       expect(await fsPromises.readFile(dataFile, 'utf8')).toBe('Hello data');
+
+      const blobPermission = new window.Event('permissionrequest');
+      Object.defineProperties(blobPermission, {
+        permission: { value: 'download' },
+        request: {
+          value: { url: 'blob:https://example.test/abc123', filename: 'raw.txt', deny() {}, allow() {} },
+        },
+      });
+      webview.dispatchEvent(blobPermission);
+      const bridgeScript = injectedScripts.at(-1);
+      const marker = JSON.parse(bridgeScript.match(/var marker = ("[^"]+");/)[1]);
+      const blobId = JSON.parse(bridgeScript.match(/var id = ("[^"]+");/)[1]);
+      const dispatchBlobMessage = payload => {
+        const event = new window.Event('consolemessage');
+        Object.defineProperty(event, 'message', { value: marker + JSON.stringify(payload) });
+        webview.dispatchEvent(event);
+      };
+      const rawBytes = Buffer.from('raw GitHub contents');
+      dispatchBlobMessage({ id: blobId, index: 0, base64: rawBytes.toString('base64') });
+      dispatchBlobMessage({ id: blobId, done: true, size: rawBytes.length });
+      for (let i = 0; i < 50 && !nodeFs.existsSync(blobFile); i++) await settle(20);
+      expect(savedPaths.has('raw.txt')).toBe(true);
+      expect(await fsPromises.readFile(blobFile, 'utf8')).toBe('raw GitHub contents');
       expect(savedPaths.has('protected.bin')).toBe(true);
       expect(notifications.calls.some((item) => item.title === 'Download complete')).toBe(true);
 
@@ -494,6 +482,7 @@ describe('Browser app (js/apps/browser)', () => {
       await Promise.all([
         fsPromises.rm(httpFile, { force: true }),
         fsPromises.rm(dataFile, { force: true }),
+        fsPromises.rm(blobFile, { force: true }),
       ]);
       await new Promise((resolve) => server.close(resolve));
     }

@@ -17,6 +17,263 @@
     'enter-html-full-screen', 'leave-html-full-screen', 'unresponsive',
     'responsive', 'permissionrequest', 'consolemessage',
   ];
+  const colorSchemeDebugger = window.chrome?.debugger || null;
+  const colorSchemeGuests = new Map();
+  const colorSchemeSessions = new Map();
+  const colorSchemeTargetOwners = new Map();
+  const colorSchemeTargetRequests = new Map();
+  let colorSchemeDebuggerUnavailableWarned = false;
+
+  function callColorSchemeDebugger(method, ...args) {
+    return new Promise((resolve, reject) => {
+      try {
+        colorSchemeDebugger[method](...args, (...results) => {
+          const error = window.chrome?.runtime?.lastError;
+          if (error) reject(new Error(error.message));
+          else resolve(results[0]);
+        });
+      } catch (error) {
+        reject(error);
+      }
+    });
+  }
+
+  function normalizeColorSchemeUrl(rawUrl) {
+    if (typeof rawUrl !== 'string' || !rawUrl) return '';
+    try {
+      const url = new URL(rawUrl);
+      url.hash = '';
+      return url.href;
+    } catch {
+      return rawUrl;
+    }
+  }
+
+  function selectedColorScheme() {
+    const rootScheme = document.documentElement?.style?.colorScheme;
+    return rootScheme === 'light' ||
+      (!rootScheme && window.OS?.settings?.get?.('theme') === 'nova-light')
+      ? 'light'
+      : 'dark';
+  }
+
+  function colorSchemeDebuggeeKey(debuggee) {
+    return `${debuggee.targetId}:${debuggee.sessionId || ''}`;
+  }
+
+  async function applyColorSchemeToTarget(debuggee) {
+    await callColorSchemeDebugger(
+      'sendCommand',
+      debuggee,
+      'Emulation.setEmulatedMedia',
+      { features: [{ name: 'prefers-color-scheme', value: selectedColorScheme() }] }
+    );
+  }
+
+  async function configureColorSchemeTarget(target, debuggee) {
+    if (target.type !== 'other') {
+      try {
+        await callColorSchemeDebugger(
+          'sendCommand',
+          debuggee,
+          'Target.setAutoAttach',
+          {
+            autoAttach: true,
+            waitForDebuggerOnStart: false,
+            flatten: true,
+            filter: [
+              { type: 'page', exclude: false },
+              { type: 'iframe', exclude: false },
+              { type: 'other', exclude: false },
+            ],
+          }
+        );
+      } catch (error) {
+        console.warn('[SystemWebview] Could not auto-attach nested targets for color scheme:', error.message);
+      }
+    }
+    await applyColorSchemeToTarget(debuggee);
+  }
+
+  async function applyColorSchemeTargetOnce(target) {
+    const targetId = target.id;
+    const existing = [...colorSchemeSessions.values()].find(
+      session => session.targetId === targetId && !session.sessionId
+    );
+    if (existing) {
+      await applyColorSchemeToTarget(existing);
+      return;
+    }
+
+    const pending = colorSchemeTargetRequests.get(targetId);
+    if (pending) {
+      await pending;
+      const debuggee = colorSchemeSessions.get(`${targetId}:`);
+      if (debuggee) await applyColorSchemeToTarget(debuggee);
+      return;
+    }
+
+    const request = (async () => {
+      const debuggee = { targetId };
+      await callColorSchemeDebugger('attach', debuggee, '1.3');
+      if (!colorSchemeTargetOwners.get(targetId)?.size) {
+        await callColorSchemeDebugger('detach', debuggee);
+        return;
+      }
+      colorSchemeSessions.set(colorSchemeDebuggeeKey(debuggee), debuggee);
+      await configureColorSchemeTarget(target, debuggee);
+    })();
+    colorSchemeTargetRequests.set(targetId, request);
+    try {
+      await request;
+    } catch (error) {
+      console.warn('[SystemWebview] Could not apply color scheme to webview target:', target.url, error.message);
+    } finally {
+      if (colorSchemeTargetRequests.get(targetId) === request) {
+        colorSchemeTargetRequests.delete(targetId);
+      }
+    }
+  }
+
+  async function syncColorSchemeGuest(view) {
+    const record = colorSchemeGuests.get(view);
+    if (!record) return;
+
+    const candidates = new Set(record.urls);
+    const currentSrc = normalizeColorSchemeUrl(view.src);
+    if (currentSrc) candidates.add(currentSrc);
+    if (!candidates.size) return;
+    if (!colorSchemeDebugger?.getTargets || !colorSchemeDebugger?.attach ||
+        !colorSchemeDebugger?.sendCommand) {
+      if (!colorSchemeDebuggerUnavailableWarned) {
+        console.warn('[SystemWebview] Chromium debugger API is unavailable; webview color-scheme synchronization is disabled.');
+        colorSchemeDebuggerUnavailableWarned = true;
+      }
+      return;
+    }
+
+    try {
+      const targets = await callColorSchemeDebugger('getTargets');
+      const matches = (targets || []).filter(target =>
+        ['page', 'other'].includes(target.type) &&
+        candidates.has(normalizeColorSchemeUrl(target.url))
+      );
+      for (const target of matches) {
+        record.targetIds.add(target.id);
+        const owners = colorSchemeTargetOwners.get(target.id) || new Set();
+        owners.add(view);
+        colorSchemeTargetOwners.set(target.id, owners);
+        await applyColorSchemeTargetOnce(target);
+      }
+    } catch (error) {
+      console.warn('[SystemWebview] Could not discover webview targets for color scheme:', error.message);
+    }
+  }
+
+  function registerColorSchemeGuest(view) {
+    if (!view || typeof view.addEventListener !== 'function') {
+      throw new TypeError('A webview element is required');
+    }
+    const existing = colorSchemeGuests.get(view);
+    if (existing) return existing.unregister;
+
+    const record = { urls: new Set(), targetIds: new Set(), unregister: null };
+    const rememberUrl = rawUrl => {
+      const url = normalizeColorSchemeUrl(rawUrl);
+      if (url) record.urls.add(url);
+      if (record.urls.size > 4) record.urls.delete(record.urls.values().next().value);
+    };
+    const onLoadCommit = event => {
+      if (event?.isTopLevel === false) return;
+      record.urls.clear();
+      rememberUrl(event?.url);
+      rememberUrl(view.src);
+      void syncColorSchemeGuest(view);
+    };
+    const onLoadStop = () => {
+      rememberUrl(view.src);
+      void syncColorSchemeGuest(view);
+      try {
+        view.executeScript({ code: 'location.href' }, results => {
+          if (window.chrome?.runtime?.lastError) return;
+          const url = Array.isArray(results) ? results[0] : null;
+          if (!url) return;
+          rememberUrl(url);
+          void syncColorSchemeGuest(view);
+        });
+      } catch (error) {
+        console.warn('[SystemWebview] Could not read webview URL for color scheme:', error.message);
+      }
+    };
+    const unregister = () => {
+      if (colorSchemeGuests.get(view) !== record) return;
+      colorSchemeGuests.delete(view);
+      view.removeEventListener('loadcommit', onLoadCommit);
+      view.removeEventListener('loadstop', onLoadStop);
+      for (const targetId of record.targetIds) {
+        const owners = colorSchemeTargetOwners.get(targetId);
+        owners?.delete(view);
+        if (owners?.size) continue;
+        colorSchemeTargetOwners.delete(targetId);
+        const debuggee = colorSchemeSessions.get(`${targetId}:`);
+        if (!debuggee) continue;
+        colorSchemeSessions.delete(`${targetId}:`);
+        callColorSchemeDebugger('detach', debuggee).catch(error => {
+          console.warn('[SystemWebview] Could not detach webview color-scheme debugger:', error.message);
+        });
+      }
+    };
+    record.unregister = unregister;
+    colorSchemeGuests.set(view, record);
+    view.addEventListener('loadcommit', onLoadCommit);
+    view.addEventListener('loadstop', onLoadStop);
+    view.style.colorScheme = selectedColorScheme();
+    rememberUrl(view.src);
+    void syncColorSchemeGuest(view);
+    return unregister;
+  }
+
+  function onColorSchemeDebuggerEvent(source, method, params) {
+    if (method === 'Target.detachedFromTarget') {
+      colorSchemeSessions.delete(
+        colorSchemeDebuggeeKey({ ...source, sessionId: params.sessionId })
+      );
+      return;
+    }
+    if (method !== 'Target.attachedToTarget') return;
+
+    const debuggee = { ...source, sessionId: params.sessionId };
+    const target = params.targetInfo || {};
+    if (!['page', 'iframe', 'other'].includes(target.type)) return;
+    colorSchemeSessions.set(colorSchemeDebuggeeKey(debuggee), debuggee);
+    configureColorSchemeTarget(target, debuggee).catch(error => {
+      console.warn('[SystemWebview] Could not configure nested webview color scheme:', error.message);
+    });
+  }
+
+  function onColorSchemeDebuggerDetached(source) {
+    if (!source.targetId) return;
+    for (const [key, debuggee] of colorSchemeSessions) {
+      if (debuggee.targetId === source.targetId) colorSchemeSessions.delete(key);
+    }
+    colorSchemeTargetOwners.delete(source.targetId);
+    for (const record of colorSchemeGuests.values()) record.targetIds.delete(source.targetId);
+  }
+
+  if (colorSchemeDebugger?.onEvent?.addListener) {
+    colorSchemeDebugger.onEvent.addListener(onColorSchemeDebuggerEvent);
+  }
+  if (colorSchemeDebugger?.onDetach?.addListener) {
+    colorSchemeDebugger.onDetach.addListener(onColorSchemeDebuggerDetached);
+  }
+  window.addEventListener?.('theme:changed', () => {
+    for (const session of colorSchemeSessions.values()) {
+      applyColorSchemeToTarget(session).catch(error => {
+        console.warn('[SystemWebview] Could not update webview color scheme:', error.message);
+      });
+    }
+    for (const view of colorSchemeGuests.keys()) void syncColorSchemeGuest(view);
+  });
 
   function scheduleInitialNavigation() {
     if (initialNavigationTimer !== null || !pendingInitialNavigations.length) return;
@@ -893,6 +1150,7 @@
       view.setAttribute('sandbox', options.sandbox || 'allow-scripts allow-same-origin allow-forms allow-popups');
     }
     if (typeof options.style === 'string') view.style.cssText = options.style;
+    const unregisterColorScheme = registerColorSchemeGuest(view);
 
     const listeners = [];
     let destroyed = false;
@@ -938,6 +1196,7 @@
         if (destroyed) return;
         destroyed = true;
         cancelInitialNavigation(view);
+        unregisterColorScheme();
         for (const [type, fn] of listeners) view.removeEventListener(type, fn);
         listeners.length = 0;
         try { view.remove(); } catch (_) { /* already detached */ }
@@ -976,6 +1235,7 @@
     deferInitialNavigation,
     navigateInitial,
     cancelInitialNavigation,
+    registerGuest: registerColorSchemeGuest,
     createTrustedGuest,
     destroyTrustedGuests,
   });
