@@ -1483,6 +1483,7 @@
         "install": "Memasang",
         "browseIso": "Telusuri konten ISO",
         "runLinuxExecutable": "Jalankan Linux yang dapat dieksekusi",
+        "runInTerminal": "Jalankan di Terminal",
         "runLinuxExecutableConfirm": "Jalankan Linux yang dapat dieksekusi?",
         "runExecutableBody": "Program ini akan berjalan sebagai pengguna nbosp biasa dan dapat mengubah file yang dapat diakses oleh akun. Hanya jalankan perangkat lunak yang Anda percayai.{{path}}",
         "run": "Jalankan",

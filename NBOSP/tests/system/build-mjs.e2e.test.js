@@ -45,6 +45,7 @@ function tmp() {
 const PKG_WITH_DEV_FLAGS = {
   name: 'novabyte-server',
   version: '3.0.2',
+  permissions: ['downloads', 'debugger'],
   // Offline dependency: a locally packed tarball (see runBuild) outside the
   // nbosp tree, so the staged `npm ci --omit=dev` installs a REAL
   // node_modules/dompurify/dist/purify.min.js without touching the network.
@@ -219,6 +220,7 @@ describe('build.mjs — full pipeline (nw-builder stubbed at the resolved path)'
 
     // ── step 2b/3: release hardening stripped the dev flags ──
     const stagedPkg = JSON.parse(readFileSync(path.join(stageDir, 'package.json'), 'utf8'));
+    expect(stagedPkg.permissions).toContain('debugger');
     expect(stagedPkg.window.dev_tools).toBe(false);
     expect(stagedPkg.window['chromium-args']).not.toContain('--remote-debugging-port=9222');
     expect(stagedPkg.window['chromium-args']).not.toContain('--auto-open-devtools-for-tabs');

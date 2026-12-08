@@ -1483,6 +1483,7 @@
         "install": "Cài đặt",
         "browseIso": "Duyệt nội dung ISO",
         "runLinuxExecutable": "Chạy Linux thực thi",
+        "runInTerminal": "Chạy trong Terminal",
         "runLinuxExecutableConfirm": "Chạy Linux thực thi?",
         "runExecutableBody": "Chương trình này sẽ chạy như người dùng nbosp thông thường và có thể thay đổi các tệp mà tài khoản có thể truy cập. Chỉ chạy phần mềm mà bạn tin tưởng.{{path}}",
         "run": "Chạy",

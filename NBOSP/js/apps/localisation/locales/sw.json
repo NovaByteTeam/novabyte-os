@@ -1483,6 +1483,7 @@
         "install": "Sakinisha",
         "browseIso": "Vinjari yaliyomo kwenye ISO",
         "runLinuxExecutable": "Endesha Linux inayoweza kutekelezwa",
+        "runInTerminal": "Endesha kwenye Terminal",
         "runLinuxExecutableConfirm": "Je, ungependa kuendesha Linux inayoweza kutekelezwa?",
         "runExecutableBody": "Mpango huu utaendeshwa kama mtumiaji wa kawaida wa nbosp na unaweza kubadilisha faili ambazo akaunti inaweza kufikia. Endesha programu unayoamini pekee.{{path}}",
         "run": "Kimbia",

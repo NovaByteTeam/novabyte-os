@@ -1403,7 +1403,11 @@ function selectAllInOutput(tab) {
   selection.addRange(range);
 }
 
-function initLinuxTerminal(content, state) {
+function quoteShellArgument(value) {
+  return `'${String(value).replace(/'/g, "'\\''")}'`;
+}
+
+function initLinuxTerminal(content, state, options = {}) {
   const { spawn } = require('child_process');
   const fs = require('fs');
   const os = require('os');
@@ -1418,9 +1422,10 @@ function initLinuxTerminal(content, state) {
   const controller = new AbortController();
   const root = createEl('div', { style: 'height:100%;display:flex;flex-direction:column;background:var(--bg-base);color:var(--text-primary);font:13px monospace;' });
   const output = createEl('pre', {
+    className: 'shell-output',
     role: 'log',
     'aria-label': _t('apps.terminal.outputAria'),
-    style: 'flex:1;overflow:auto;margin:0;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;'
+    style: 'flex:1;overflow:auto;margin:0;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;'
   });
   const inputRow = createEl('div', { style: 'display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--border-subtle);' });
   const prompt = createEl('span', { textContent: `${os.userInfo().username}@novabyte:$`, style: 'color:var(--accent);white-space:nowrap;' });
@@ -1529,6 +1534,11 @@ function initLinuxTerminal(content, state) {
   };
 
   startShell();
+  if (typeof options.runScriptPath === 'string' && options.runScriptPath) {
+    const command = `/bin/bash -- ${quoteShellArgument(path.resolve(options.runScriptPath))}`;
+    append(`${prefix} ${command}\n`);
+    shell.stdin.write(`${command}\n`);
+  }
   input.addEventListener('keydown', event => {
     if (event.key === 'Enter') {
       const command = input.value;
@@ -1591,9 +1601,9 @@ registerApp({
   defaultSize: [700, 460],
   minSize: [420, 260],
 
-  init(content, state) {
+  init(content, state, options = {}) {
     if (typeof process !== 'undefined' && process.platform === 'linux') {
-      initLinuxTerminal(content, state);
+      initLinuxTerminal(content, state, options);
       return;
     }
     // Refuse to launch without NovaByte OS — the FS/OS globals won't exist.

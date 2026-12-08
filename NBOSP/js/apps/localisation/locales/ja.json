@@ -1483,6 +1483,7 @@
         "install": "インストール",
         "browseIso": "ISO コンテンツを参照する",
         "runLinuxExecutable": "Linux 実行可能ファイルを実行する",
+        "runInTerminal": "ターミナルで実行",
         "runLinuxExecutableConfirm": "Linux 実行可能ファイルを実行しますか?",
         "runExecutableBody": "このプログラムは通常の nbosp ユーザーとして実行され、アカウントがアクセスできるファイルを変更できます。信頼できるソフトウェアのみを実行してください。{{path}}",
         "run": "走る",

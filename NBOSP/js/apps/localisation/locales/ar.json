@@ -1483,6 +1483,7 @@
         "install": "تثبيت",
         "browseIso": "استعراض محتويات ISO",
         "runLinuxExecutable": "تشغيل ملف Linux تنفيذي",
+        "runInTerminal": "تشغيل في الطرفية",
         "runLinuxExecutableConfirm": "تشغيل ملف Linux التنفيذي؟",
         "runExecutableBody": "سيعمل هذا البرنامج باعتباره مستخدم nbosp العادي، ويمكنه تغيير الملفات التي يستطيع هذا الحساب الوصول إليها. لا تشغّل إلا البرامج التي تثق بها.\n\n{{path}}",
         "run": "تشغيل",

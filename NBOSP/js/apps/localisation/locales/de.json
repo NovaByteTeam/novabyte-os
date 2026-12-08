@@ -1483,6 +1483,7 @@
         "install": "Installieren",
         "browseIso": "Durchsuchen Sie ISO-Inhalte",
         "runLinuxExecutable": "Führen Sie die ausführbare Linux-Datei aus",
+        "runInTerminal": "Im Terminal ausführen",
         "runLinuxExecutableConfirm": "Ausführbare Linux-Datei ausführen?",
         "runExecutableBody": "Dieses Programm wird als normaler nbosp-Benutzer ausgeführt und kann Dateien ändern, auf die das Konto zugreifen kann. Only run software you trust.{{path}}",
         "run": "Ausführen",

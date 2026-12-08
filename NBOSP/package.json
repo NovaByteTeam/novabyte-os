@@ -7,7 +7,8 @@
   },
   "main": "client.js",
   "permissions": [
-    "downloads"
+    "downloads",
+    "debugger"
   ],
   "scripts": {
     "start": "nw .",
@@ -39,9 +40,9 @@
   "author": "DirazCoder",
   "license": "Apache-2.0",
   "dependencies": {
-    "@noble/ciphers": "^2.4.0",
+    "@noble/ciphers": "^2.5.0",
     "@noble/hashes": "^2.5.0",
-    "@noble/post-quantum": "^0.7.1",
+    "@noble/post-quantum": "^0.8.0",
     "@peculiar/x509": "^3.1.0",
     "ast-v8-to-istanbul": "^1.0.8",
     "better-sqlite3": "^13.2.0",
@@ -53,7 +54,7 @@
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.5",
     "express-session": "^1.19.0",
-    "helmet": "^8.3.0",
+    "helmet": "^8.3.1",
     "i18next": "^27.2.11",
     "imapflow": "^2.12.2",
     "multer": "^2.5.0",

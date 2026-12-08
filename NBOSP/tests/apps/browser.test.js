@@ -153,164 +153,94 @@ describe('Browser app (js/apps/browser)', () => {
     expect(injectedCode).toContain('color:#0969da');
   });
 
-  it('syncs CSP-safe guest styles and main-world matchMedia JS on theme changes', async () => {
-    const earlyScripts = [];
-    let preloadRemovals = 0;
+  it('emulates the selected prefers-color-scheme on attached Chromium guest targets', async () => {
+    const targets = [];
+    const debuggerEvents = new Set();
+    const debuggerCommands = [];
+    const debuggerApi = {
+      getTargets: callback => callback(targets),
+      attach: (_target, _version, callback) => callback(),
+      detach: (_target, callback) => callback(),
+      sendCommand: (target, method, params, callback) => {
+        debuggerCommands.push({ target, method, params });
+        callback();
+      },
+      onEvent: {
+        addListener: listener => debuggerEvents.add(listener),
+        removeListener: listener => debuggerEvents.delete(listener),
+      },
+      onDetach: {
+        addListener() {},
+        removeListener() {},
+      },
+    };
     const os = makeOS();
     os.settings.set('theme', 'nova-dark');
     const { app, window } = await loadWindowApp('browser', { stubs: browserStubs({
-      extra: {
-        OS: os,
-        NovaSystemWebview: {
-          createTrustedGuest(_app, { parent }) {
-            const element = parent.ownerDocument.createElement('webview');
-            element.addContentScripts = scripts => earlyScripts.push(...scripts);
-            element.removeContentScripts = () => { preloadRemovals++; };
-            parent.appendChild(element);
-            return { element };
-          },
-        },
-      },
+      extra: { OS: os, chrome: { debugger: debuggerApi, runtime: {} } },
     }) });
-    const content = initApp(app, { window });
+    targets.push({ id: 'browser-host', type: 'page', url: window.location.href });
+    const state = { cleanups: [] };
+    const content = initApp(app, { window, state });
+    await settle();
+    expect(debuggerCommands).toContainEqual(expect.objectContaining({
+      target: { targetId: 'browser-host' },
+      method: 'Target.setAutoAttach',
+    }));
+
     const urlBar = content.querySelector('#browser-url-bar');
     urlBar.value = 'https://example.test/';
     enter(window, urlBar);
     const webview = content.querySelector('webview');
-    const injectedStyles = [];
-    const injectedScripts = [];
-    webview.executeScript = details => injectedScripts.push(details);
-    webview.insertCSS = ({ code }) => injectedStyles.push(code);
-    const guestWindow = {
-      matchMedia(query) {
-        const listeners = new Set();
-        return {
-          media: query,
-          matches: query === 'all',
-          addEventListener: (_type, listener) => listeners.add(listener),
-          removeEventListener: (_type, listener) => listeners.delete(listener),
-          dispatchEvent(event) {
-            for (const listener of listeners) listener(event);
-            return true;
-          },
-        };
-      },
-      MediaQueryListEvent: class {
-        constructor(type, options) { Object.assign(this, { type }, options); }
-      },
-    };
-    const runLastMainWorldScript = () => {
-      const script = injectedScripts.filter(details => details.mainWorld).at(-1);
-      expect(script).toBeTruthy();
-      new Function('window', script.code)(guestWindow);
-    };
-
-    expect(webview.style.colorScheme).toBe('dark');
-    expect(earlyScripts[0]).toMatchObject({
-      css: { code: ':root{color-scheme:dark!important}' },
-      run_at: 'document_start',
-      all_frames: false,
-    });
-    expect(earlyScripts[0].js).toBeUndefined();
-    expect(webview.src).toBeUndefined();
     await new Promise(resolve => window.setTimeout(resolve, 260));
     expect(webview.src).toBe('https://example.test/');
 
+    for (const listener of debuggerEvents) {
+      listener({ targetId: 'browser-host' }, 'Target.attachedToTarget', {
+        sessionId: 'guest-session',
+        targetInfo: { targetId: 'guest-target', type: 'other', url: 'https://example.test/' },
+      });
+    }
+    await settle();
+    expect(debuggerCommands).toContainEqual(expect.objectContaining({
+      target: { targetId: 'browser-host', sessionId: 'guest-session' },
+      method: 'Emulation.setEmulatedMedia',
+      params: { features: [{ name: 'prefers-color-scheme', value: 'dark' }] },
+    }));
+
     os.settings.set('theme', 'nova-light');
-
-    const load = new window.Event('loadcommit');
-    Object.defineProperties(load, {
-      isTopLevel: { value: true },
-      url: { value: 'https://example.test/' },
-    });
-    webview.dispatchEvent(load);
-    webview.dispatchEvent(new window.Event('loadstop'));
-    expect(earlyScripts).toHaveLength(2);
-    expect(preloadRemovals).toBe(1);
-    expect(webview.style.colorScheme).toBe('light');
-    expect(webview.getAttribute('color-scheme')).toBe('light');
-    expect(injectedStyles).toEqual([':root{color-scheme:light!important}']);
-    expect(earlyScripts[1].css.code).toBe(':root{color-scheme:light!important}');
-    expect(injectedScripts.filter(details => details.mainWorld)).toHaveLength(1);
-    runLastMainWorldScript();
-    const lightPreference = guestWindow.matchMedia('(prefers-color-scheme: light)');
-    const changeEvents = [];
-    lightPreference.addEventListener('change', event => changeEvents.push(event.matches));
-    expect(lightPreference.matches).toBe(true);
-
-    os.settings.set('theme', 'nord');
     window.dispatchEvent(new window.CustomEvent('theme:changed'));
-    expect(webview.style.colorScheme).toBe('dark');
-    expect(injectedStyles.at(-1)).toBe(':root{color-scheme:dark!important}');
-    expect(earlyScripts[2].css.code).toBe(':root{color-scheme:dark!important}');
-    expect(injectedScripts.filter(details => details.mainWorld)).toHaveLength(2);
-    runLastMainWorldScript();
-    expect(lightPreference.matches).toBe(false);
-    expect(changeEvents).toEqual([false]);
-    expect(earlyScripts).toHaveLength(3);
-    expect(preloadRemovals).toBe(2);
+    await settle();
+    expect(webview.style.colorScheme).toBe('light');
+    expect(debuggerCommands).toContainEqual(expect.objectContaining({
+      target: { targetId: 'browser-host', sessionId: 'guest-session' },
+      method: 'Emulation.setEmulatedMedia',
+      params: { features: [{ name: 'prefers-color-scheme', value: 'light' }] },
+    }));
+    app.onClose(state);
   });
 
-  it('waits for the initial preload registration before navigating and does not re-register on load events', async () => {
-    vi.useFakeTimers();
-    try {
-      const earlyScripts = [];
-      let preloadRemovals = 0;
-      const os = makeOS();
-      os.settings.set('theme', 'nova-dark');
-      const { app, window } = await loadWindowApp('browser', { stubs: browserStubs({
-        extra: {
-          OS: os,
-          NovaSystemWebview: {
-            createTrustedGuest(_app, { parent }) {
-              const element = parent.ownerDocument.createElement('webview');
-              element.addContentScripts = scripts => earlyScripts.push(...scripts);
-              element.removeContentScripts = () => { preloadRemovals++; };
-              parent.appendChild(element);
-              return { element };
-            },
-          },
-        },
-      }) });
-      const state = { cleanups: [] };
-      const content = initApp(app, { window, state });
-      const urlBar = content.querySelector('#browser-url-bar');
-      urlBar.value = 'https://first.example.test/';
-      enter(window, urlBar);
-      const webview = content.querySelector('webview');
-      const executeScript = vi.fn();
-      webview.executeScript = executeScript;
+  it('passes the selected color scheme to iframe pages and updates it on theme changes', async () => {
+    const os = makeOS();
+    os.settings.set('theme', 'nova-light');
+    const { app, window } = await loadWindowApp('browser', { stubs: browserStubs({
+      extra: { OS: os },
+    }) });
+    const state = { cleanups: [] };
+    const content = initApp(app, { window, state });
+    const urlBar = content.querySelector('#browser-url-bar');
+    urlBar.value = 'https://example.test/';
+    enter(window, urlBar);
 
-      expect(earlyScripts).toHaveLength(1);
-      expect(earlyScripts[0].css.code).toBe(':root{color-scheme:dark!important}');
-      expect(webview.style.colorScheme).toBe('dark');
-      expect(webview.src).toBeUndefined();
-      vi.advanceTimersByTime(249);
-      expect(webview.src).toBeUndefined();
-      vi.advanceTimersByTime(1);
-      expect(webview.src).toBe('https://first.example.test/');
-      vi.advanceTimersByTime(250);
-      expect(executeScript).not.toHaveBeenCalled();
+    content.querySelector('.browser-mode-btn').click();
+    const iframe = content.querySelector('.browser-viewport iframe');
+    expect(iframe).toBeTruthy();
+    expect(iframe.style.colorScheme).toBe('light');
 
-      const load = new window.Event('loadcommit');
-      Object.defineProperties(load, {
-        isTopLevel: { value: true },
-        url: { value: 'https://first.example.test/' },
-      });
-      webview.dispatchEvent(load);
-      webview.dispatchEvent(new window.Event('loadstop'));
-      expect(executeScript).toHaveBeenCalled();
-      expect(earlyScripts).toHaveLength(1);
-      expect(preloadRemovals).toBe(0);
-
-      urlBar.value = 'https://second.example.test/';
-      enter(window, urlBar);
-      expect(webview.src).toBe('https://second.example.test/');
-      expect(earlyScripts).toHaveLength(1);
-      app.onClose(state);
-    } finally {
-      vi.useRealTimers();
-    }
+    os.settings.set('theme', 'nova-dark');
+    window.dispatchEvent(new window.CustomEvent('theme:changed'));
+    expect(iframe.style.colorScheme).toBe('dark');
+    app.onClose(state);
   });
 
   it('uses the system webview coordinator for Browser guest starts', async () => {

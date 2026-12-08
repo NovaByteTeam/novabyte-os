@@ -2011,6 +2011,11 @@ function getFileTypeQuery(fileNode) {
   };
 }
 
+function hostPathToFileUrl(filePath) {
+  const encodedPath = String(filePath).split('/').map(encodeURIComponent).join('/');
+  return `file://${encodedPath}`;
+}
+
 function openFileWithDefaultApp(fileNode) {
   if (!fileNode) return;
 
@@ -2019,7 +2024,7 @@ function openFileWithDefaultApp(fileNode) {
 
   let appId = 'com.nbosp.textedit'; // fallback default
 
-  if (mime === 'text/html' || fileNode.name.endsWith('.html') || fileNode.name.endsWith('.htm')) appId = 'com.nbosp.browser';
+  if (mime === 'text/html' || mime === 'application/xhtml+xml' || /\.(?:html?|xhtml)$/i.test(fileNode.name)) appId = 'com.nbosp.browser';
   else if (mime.startsWith('image/')) appId = 'com.nbosp.gallery';
   else if (mime.startsWith('audio/')) appId = 'com.nbosp.music';
   // NOTE: no built-in app declares a .pdf handler (the previous 'lumina'
@@ -2082,6 +2087,9 @@ function openFileWithApp(fileNode, appId, rememberDefault = false, requireHandle
   // untitled. Forward the id as a path too when it is an absolute path.
   if (typeof fileNode.id === 'string' && fileNode.id.startsWith('/')) {
     options.path = fileNode.id;
+    if (appId === 'com.nbosp.browser') {
+      options.url = hostPathToFileUrl(fileNode.id);
+    }
   }
   if (canHandle) {
     options.fileIntent = {
@@ -2272,3 +2280,9 @@ OS.events.on('settings:changed', async ({ key }) => {
     && typeof AppSandbox !== 'undefined'
     && AppSandbox.reloadAfterRootRevocation?.('Root Access was disabled')) return;
 });
+
+if (typeof window.NovaByteSystem?.settings?.get === 'function') {
+  applyTheme(getShellSystemSetting('theme') || 'nova-dark');
+  const accent = getShellSystemSetting('accentColor');
+  if (accent) applyAccentColor(accent);
+}

@@ -157,83 +157,7 @@ registerApp({
       return OS.settings.get('theme') === 'nova-light' ? 'light' : 'dark';
     }
 
-    function browserColorSchemeCss(scheme) {
-      return `:root{color-scheme:${scheme}!important}`;
-    }
-
-    // This shim keeps JavaScript matchMedia() in sync; CSS media queries use
-    // Chromium's native preferred scheme, published by the OS theme bridge.
-    function browserColorSchemeScript(scheme) {
-      return `(function() {
-        if (!window.__nbospNativeMatchMedia) {
-          window.__nbospNativeMatchMedia = window.matchMedia.bind(window);
-          window.__nbospColorSchemeLists = new Set();
-          const matchesForScheme = query => {
-            const adjustedQuery = String(query).replace(
-              /\\(\\s*prefers-color-scheme\\s*:\\s*(dark|light)\\s*\\)/gi,
-              (_, preference) => preference.toLowerCase() === window.__nbospColorScheme ? 'all' : 'not all'
-            );
-            return window.__nbospNativeMatchMedia(adjustedQuery).matches;
-          };
-          window.matchMedia = query => {
-            const media = String(query);
-            if (!/\\(\\s*prefers-color-scheme\\s*:\\s*(dark|light)\\s*\\)/i.test(media)) {
-              return window.__nbospNativeMatchMedia(media);
-            }
-            const nativeList = window.__nbospNativeMatchMedia(media);
-            const record = { media, nativeList, matches: matchesForScheme(media) };
-            window.__nbospColorSchemeLists.add(record);
-            return new Proxy(nativeList, {
-              get(target, property) {
-                if (property === 'matches') return matchesForScheme(media);
-                const value = Reflect.get(target, property, target);
-                return typeof value === 'function' ? value.bind(target) : value;
-              }
-            });
-          };
-          window.__nbospSetColorScheme = scheme => {
-            if (scheme === window.__nbospColorScheme) return;
-            window.__nbospColorScheme = scheme;
-            for (const record of window.__nbospColorSchemeLists) {
-              const matches = matchesForScheme(record.media);
-              if (matches === record.matches) continue;
-              record.matches = matches;
-              record.nativeList.dispatchEvent(new window.MediaQueryListEvent('change', {
-                media: record.media,
-                matches
-              }));
-            }
-          };
-        }
-        window.__nbospSetColorScheme(${JSON.stringify(scheme)});
-      })();`;
-    }
-
-    const WEBVIEW_CONTENT_SCRIPT_REGISTRATION_DELAY_MS = 250;
-
-    function installBrowserColorSchemePreload(wv, scheme) {
-      if (typeof wv.addContentScripts !== 'function') return;
-      if (wv._nbColorSchemePreload === scheme) return;
-      if (wv._nbColorSchemePreload) {
-        try {
-          wv.removeContentScripts?.(['nbosp-browser-color-scheme']);
-        } catch (error) {
-          console.warn('[NB Browser] Could not replace the guest color-scheme preload:', error);
-        }
-      }
-      try {
-        wv.addContentScripts([{
-          name: 'nbosp-browser-color-scheme',
-          matches: ['<all_urls>'],
-          css: { code: browserColorSchemeCss(scheme) },
-          run_at: 'document_start',
-          all_frames: false,
-        }]);
-        wv._nbColorSchemePreload = scheme;
-      } catch (error) {
-        console.warn('[NB Browser] Could not install the guest color-scheme preload:', error);
-      }
-    }
+    const WEBVIEW_INITIAL_NAVIGATION_DELAY_MS = 250;
 
     function deferInitialWebviewStart(wv, start) {
       if (wv._nbDestroyed) return;
@@ -242,13 +166,11 @@ registerApp({
         systemWebview.deferInitialNavigation(wv, start);
         return;
       }
-
-      if (wv._nbInitialNavigationStarted || !wv._nbColorSchemePreload) {
+      if (wv._nbInitialNavigationStarted || typeof wv.addContentScripts !== 'function') {
         wv._nbInitialNavigationStarted = true;
         start();
         return;
       }
-
       wv._nbPendingInitialNavigation = start;
       if (wv._nbInitialNavigationTimer) return;
       wv._nbInitialNavigationTimer = window.setTimeout(() => {
@@ -258,11 +180,19 @@ registerApp({
         if (!pendingStart || wv._nbDestroyed) return;
         wv._nbInitialNavigationStarted = true;
         pendingStart();
-      }, WEBVIEW_CONTENT_SCRIPT_REGISTRATION_DELAY_MS);
+      }, WEBVIEW_INITIAL_NAVIGATION_DELAY_MS);
     }
 
     function navigateWebview(wv, url) {
-      deferInitialWebviewStart(wv, () => { wv.src = url; });
+      deferInitialWebviewStart(wv, () => {
+        if (!browserColorSchemeDebugger?.getTargets) {
+          if (!wv._nbDestroyed) wv.src = url;
+          return;
+        }
+        browserColorSchemeDebuggerReady.then(() => {
+          if (!wv._nbDestroyed) wv.src = url;
+        });
+      });
     }
 
     function cancelPendingWebviewNavigation(wv) {
@@ -275,6 +205,161 @@ registerApp({
       wv._nbDestroyed = true;
     }
 
+    const browserColorSchemeDebugger = typeof chrome !== 'undefined' ? chrome.debugger : null;
+    const browserColorSchemeDebugSessions = new Map();
+    const browserColorSchemeRootTargets = new Set();
+    let browserColorSchemeDebuggerDisposed = false;
+    const browserColorSchemeDebuggerCall = (method, ...args) => new Promise((resolve, reject) => {
+      try {
+        browserColorSchemeDebugger[method](...args, (...results) => {
+          const error = chrome.runtime?.lastError;
+          if (error) reject(new Error(error.message));
+          else resolve(results[0]);
+        });
+      } catch (error) {
+        reject(error);
+      }
+    });
+
+    function browserColorSchemeDebuggeeKey(debuggee) {
+      return `${debuggee.targetId}:${debuggee.sessionId || ''}`;
+    }
+
+    async function applyBrowserColorSchemeToDebuggee(debuggee) {
+      await browserColorSchemeDebuggerCall(
+        'sendCommand',
+        debuggee,
+        'Emulation.setEmulatedMedia',
+        { features: [{ name: 'prefers-color-scheme', value: browserColorScheme() }] }
+      );
+    }
+
+    const onBrowserColorSchemeDebuggerEvent = (source, method, params) => {
+      if (browserColorSchemeDebuggerDisposed) return;
+      if (method === 'Target.detachedFromTarget') {
+        browserColorSchemeDebugSessions.delete(
+          browserColorSchemeDebuggeeKey({ ...source, sessionId: params.sessionId })
+        );
+        return;
+      }
+      if (method !== 'Target.attachedToTarget') return;
+
+      const debuggee = { ...source, sessionId: params.sessionId };
+      const targetType = params.targetInfo?.type;
+      if (!['page', 'iframe', 'webview', 'other'].includes(targetType)) return;
+      browserColorSchemeDebugSessions.set(browserColorSchemeDebuggeeKey(debuggee), debuggee);
+
+      const configureTarget = async () => {
+        if (targetType !== 'other') {
+          await browserColorSchemeDebuggerCall(
+            'sendCommand',
+            debuggee,
+            'Target.setAutoAttach',
+            {
+              autoAttach: true,
+              waitForDebuggerOnStart: false,
+              flatten: true,
+              filter: [
+                { type: 'page', exclude: false },
+                { type: 'iframe', exclude: false },
+                { type: 'webview', exclude: false },
+                { type: 'other', exclude: false },
+              ],
+            }
+          );
+        }
+        await applyBrowserColorSchemeToDebuggee(debuggee);
+      };
+      configureTarget().catch(error => {
+        console.warn('[NB Browser] Could not configure Chromium guest color scheme:', error.message);
+      });
+    };
+
+    if (browserColorSchemeDebugger?.onEvent?.addListener) {
+      browserColorSchemeDebugger.onEvent.addListener(onBrowserColorSchemeDebuggerEvent);
+    }
+
+    const browserColorSchemeDebuggerReady = (async () => {
+      if (!browserColorSchemeDebugger?.getTargets ||
+          !browserColorSchemeDebugger.attach ||
+          !browserColorSchemeDebugger.sendCommand ||
+          !browserColorSchemeDebugger.onEvent?.addListener) {
+        console.warn('[NB Browser] Chromium debugger API is unavailable; native guest color scheme cannot be synchronized.');
+        return;
+      }
+
+      try {
+        const targets = await browserColorSchemeDebuggerCall('getTargets');
+        if (browserColorSchemeDebuggerDisposed) return;
+        const hostTargets = (targets || []).filter(target =>
+          target.type === 'page' && target.url === window.location.href
+        );
+        if (!hostTargets.length) {
+          console.warn('[NB Browser] Could not find the Browser host target for guest color-scheme synchronization.');
+          return;
+        }
+
+        await Promise.all(hostTargets.map(async target => {
+          const debuggee = { targetId: target.id };
+          try {
+            await browserColorSchemeDebuggerCall('attach', debuggee, '1.3');
+            if (browserColorSchemeDebuggerDisposed) {
+              await browserColorSchemeDebuggerCall('detach', debuggee);
+              return;
+            }
+            browserColorSchemeRootTargets.add(target.id);
+            await browserColorSchemeDebuggerCall(
+              'sendCommand',
+              debuggee,
+              'Target.setAutoAttach',
+              {
+                autoAttach: true,
+                waitForDebuggerOnStart: false,
+                flatten: true,
+                filter: [
+                  { type: 'page', exclude: false },
+                  { type: 'iframe', exclude: false },
+                  { type: 'webview', exclude: false },
+                  { type: 'other', exclude: false },
+                ],
+              }
+            );
+          } catch (error) {
+            console.warn('[NB Browser] Could not enable Chromium guest color-scheme synchronization:', error.message);
+          }
+        }));
+      } catch (error) {
+        console.warn('[NB Browser] Could not initialize Chromium guest color-scheme synchronization:', error.message);
+      }
+    })();
+
+    const onBrowserColorSchemeTargetDetached = source => {
+      if (source.targetId) {
+        browserColorSchemeRootTargets.delete(source.targetId);
+        for (const [key, debuggee] of browserColorSchemeDebugSessions) {
+          if (debuggee.targetId === source.targetId) browserColorSchemeDebugSessions.delete(key);
+        }
+      }
+    };
+    if (browserColorSchemeDebugger?.onDetach?.addListener) {
+      browserColorSchemeDebugger.onDetach.addListener(onBrowserColorSchemeTargetDetached);
+    }
+    if (browserColorSchemeDebugger?.onEvent?.addListener ||
+        browserColorSchemeDebugger?.onDetach?.addListener) {
+      state.cleanups.push(() => {
+        browserColorSchemeDebuggerDisposed = true;
+        browserColorSchemeDebugger.onEvent?.removeListener?.(onBrowserColorSchemeDebuggerEvent);
+        browserColorSchemeDebugger.onDetach?.removeListener?.(onBrowserColorSchemeTargetDetached);
+        for (const targetId of browserColorSchemeRootTargets) {
+          browserColorSchemeDebuggerCall('detach', { targetId }).catch(error => {
+            console.warn('[NB Browser] Could not detach color-scheme debugger:', error.message);
+          });
+        }
+        browserColorSchemeRootTargets.clear();
+        browserColorSchemeDebugSessions.clear();
+      });
+    }
+
     state.cleanups.push(() => {
       for (const wv of tabWebviews.values()) cancelPendingWebviewNavigation(wv);
       for (const wv of popupWebviews) cancelPendingWebviewNavigation(wv);
@@ -282,32 +367,22 @@ registerApp({
 
     function applyBrowserColorScheme(wv) {
       const scheme = browserColorScheme();
-      // This styles browser-provided controls and is CSP-independent. Chromium's
-      // preferred-color-scheme media feature is separate from CSS color-scheme.
       wv.style.colorScheme = scheme;
-      wv.setAttribute('color-scheme', scheme);
-      installBrowserColorSchemePreload(wv, scheme);
-      if (wv._nbGuestReady) {
-        if (typeof wv.insertCSS === 'function') {
-          try {
-            wv.insertCSS({ code: browserColorSchemeCss(scheme) });
-          } catch (error) {
-            console.warn('[NB Browser] Could not sync guest color scheme:', error);
-          }
-        }
-        if (typeof wv.executeScript === 'function') {
-          try {
-            wv.executeScript({ code: browserColorSchemeScript(scheme), mainWorld: true });
-          } catch (error) {
-            console.warn('[NB Browser] Could not sync guest JavaScript color preference:', error);
-          }
-        }
-      }
+    }
+
+    function applyIframeColorScheme(iframe) {
+      iframe.style.colorScheme = browserColorScheme();
     }
 
     const syncBrowserColorScheme = () => {
       for (const wv of tabWebviews.values()) applyBrowserColorScheme(wv);
       for (const wv of popupWebviews) applyBrowserColorScheme(wv);
+      for (const iframe of tabIframes.values()) applyIframeColorScheme(iframe);
+      for (const debuggee of browserColorSchemeDebugSessions.values()) {
+        applyBrowserColorSchemeToDebuggee(debuggee).catch(error => {
+          console.warn('[NB Browser] Could not update Chromium guest color scheme:', error.message);
+        });
+      }
     };
     window.addEventListener('theme:changed', syncBrowserColorScheme, { signal: appAbort.signal });
     const onSystemSettingChanged = ({ key } = {}) => {
@@ -2967,6 +3042,7 @@ registerApp({
       // call frameElement.removeAttribute('sandbox')).
       ifr.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation');
       ifr.style.cssText = 'width:100%;height:100%;border:none;flex:1;position:absolute;visibility:hidden;pointerEvents:none;z-index:0;top:0;left:0;background:#fff;';
+      applyIframeColorScheme(ifr);
 
       // NOTE: blocking is detected server-side via /api/frame-check before
       // the iframe is ever shown (see navigateFrameMode). The old heuristic

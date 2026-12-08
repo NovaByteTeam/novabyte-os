@@ -43,6 +43,7 @@ describe('DefaultApps', () => {
 
     expect(DefaultApps.getCategoryFor({ protocol: 'HTTPS:' })).toBe('browser');
     expect(DefaultApps.getCategoryFor({ extension: '.HTML' })).toBe('browser');
+    expect(DefaultApps.getCategoryFor({ extension: '.xhtml' })).toBe('browser');
     expect(DefaultApps.getCategoryFor({ mimeType: 'TEXT/HTML; charset=utf-8' })).toBe('browser');
     expect(DefaultApps.getCategoryFor(null)).toBeNull();
     expect(DefaultApps.getAppsForCategory('__proto__')).toEqual([]);

@@ -1483,6 +1483,7 @@
         "install": "Düzenlemek",
         "browseIso": "ISO içeriklerine göz atın",
         "runLinuxExecutable": "Linux yürütülebilir dosyasını çalıştırın",
+        "runInTerminal": "Terminalde çalıştır",
         "runLinuxExecutableConfirm": "Linux çalıştırılabilir dosyası çalıştırılsın mı?",
         "runExecutableBody": "Bu program normal nbosp kullanıcısı gibi çalışacak ve hesabın erişebileceği dosyaları değiştirebilecektir. Yalnızca güvendiğiniz yazılımı çalıştırın.{{path}}",
         "run": "Çalıştır",

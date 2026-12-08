@@ -2,6 +2,7 @@
 // navigation, search, selection, context menus, rename, trash, and file drop.
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { posix as linuxPath } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { resetTestStorage } from '../setup.js';
 import { loadWindowApp, initApp, settle } from '../helpers/app-harness.js';
 import { createFakeFS } from '../helpers/fake-fs.js';
@@ -64,6 +65,7 @@ async function loadFiles({ fs, registry = null, settings = {}, linuxModules = nu
             if (name === 'path') return linuxModules.path || linuxPath;
             if (name === 'os') return linuxModules.os || { homedir: () => '/home/nbosp' };
             if (name === 'child_process') return linuxModules.childProcess || {};
+            if (name === 'url') return { pathToFileURL };
             throw new Error(`Unexpected module: ${name}`);
           },
         } : {}),
@@ -243,6 +245,97 @@ describe('Files app (js/apps/files)', () => {
     await settle();
 
     expect(content.querySelector('[data-path$="opaque.bin"] span:nth-child(2)').textContent).toBe('Data');
+  });
+
+  it('offers to run executable Linux shell scripts instead of opening them as text', async () => {
+    const root = '/home/nbosp/users/sam';
+    const entries = [
+      { name: 'deploy.sh', isDirectory: () => false, isFile: () => true, isSymbolicLink: () => false },
+    ];
+    const fsPromises = {
+      readdir: vi.fn(async () => entries),
+      lstat: vi.fn(async () => ({
+        size: 12,
+        mode: 0o100755,
+        mtime: new Date(0),
+        isDirectory: () => false,
+      })),
+      stat: vi.fn(async () => ({ isFile: () => true })),
+      access: vi.fn(async () => {}),
+    };
+    const childProcess = { spawn: vi.fn() };
+    const { content, showModal } = await loadFiles({
+      fs: { rootId: root, specialFolders: {} },
+      linuxModules: {
+        fs: { promises: fsPromises, constants: { X_OK: 1 } },
+        childProcess,
+      },
+    });
+    await settle();
+
+    const entry = content.querySelector('[data-path$="deploy.sh"]')._entry;
+    expect(entry.executable).toBe(true);
+    await content._linuxFilesApp.openEntry(entry);
+
+    expect(fsPromises.access).toHaveBeenCalledWith(entry.path, 1);
+    expect(showModal).toHaveBeenCalledTimes(1);
+    expect(childProcess.spawn).not.toHaveBeenCalled();
+  });
+
+  it('offers TextEdit and More options for Linux files and opens HTML in Browser', async () => {
+    const root = '/home/nbosp/users/sam';
+    const entries = ['deploy.sh', 'report.bin', 'index.HTM'].map(name => ({
+      name,
+      isDirectory: () => false,
+      isFile: () => true,
+      isSymbolicLink: () => false,
+    }));
+    const fsPromises = {
+      readdir: vi.fn(async () => entries),
+      lstat: vi.fn(async target => ({
+        size: 12,
+        mode: target.endsWith('deploy.sh') ? 0o100755 : 0,
+        mtime: new Date(0),
+        isDirectory: () => false,
+      })),
+    };
+    const FS = { rootId: root, specialFolders: {}, files: new Map(), _indexFile: vi.fn() };
+    const { content, ContextMenu, WM, window, state } = await loadFiles({
+      fs: FS,
+      linuxModules: { fs: { promises: fsPromises, constants: {} } },
+    });
+    window.showOpenWithDialog = vi.fn();
+    await settle();
+    const linuxFiles = content._linuxFilesApp;
+    const hostEntries = [...content.querySelectorAll('[data-path]')].map(row => row._entry);
+    const script = hostEntries.find(entry => entry.name === 'deploy.sh');
+    const report = hostEntries.find(entry => entry.name === 'report.bin');
+    const html = hostEntries.find(entry => entry.name === 'index.HTM');
+
+    linuxFiles.showContextMenu({ clientX: 0, clientY: 0 }, script);
+    let actions = ContextMenu.show.mock.calls.at(-1)[2];
+    expect(actions.map(action => action.label)).toContain('Run in Terminal');
+    expect(actions.map(action => action.label)).toContain('Open in TextEdit');
+    expect(actions.map(action => action.label)).toContain('Open with...');
+    actions.find(action => action.label === 'Run in Terminal').action();
+    expect(WM.createWindow).toHaveBeenCalledWith('com.nbosp.terminal', { runScriptPath: script.path });
+
+    linuxFiles.showContextMenu({ clientX: 0, clientY: 0 }, report);
+    actions = ContextMenu.show.mock.calls.at(-1)[2];
+    actions.find(action => action.label === 'Open in TextEdit').action();
+    expect(WM.createWindow).toHaveBeenCalledWith('com.nbosp.textedit', { path: report.path });
+    actions.find(action => action.label === 'Open with...').action();
+    expect(window.showOpenWithDialog).toHaveBeenCalledWith(expect.objectContaining({
+      id: report.path,
+      name: report.name,
+      mimeType: 'application/octet-stream',
+    }));
+
+    await linuxFiles.openEntry(html);
+    expect(WM.createWindow).toHaveBeenCalledWith('com.nbosp.browser', {
+      url: pathToFileURL(html.path).href,
+    });
+    state.cleanups.forEach(cleanup => cleanup());
   });
 
   it('deletes the full Linux multi-selection, including non-empty directories', async () => {
@@ -552,15 +645,21 @@ describe('Files app (js/apps/files)', () => {
 
   it('opens a per-file context menu: Copy sets the clipboard, Move to Trash deletes', async () => {
     const fs = makeFS();
-    await fs.createFile(fs.rootId, 'report.txt', 'abc', 'text/plain');
-    const { content, window, ContextMenu, OS, Notify, FS } = await loadFiles({ fs });
+    const file = await fs.createFile(fs.rootId, 'report.txt', 'abc', 'text/plain');
+    const { content, window, ContextMenu, OS, Notify, FS, WM } = await loadFiles({ fs });
+    window.showOpenWithDialog = vi.fn();
     const item = fileItems(content).find((i) => i.textContent.includes('report.txt'));
     item.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
 
     expect(ContextMenu.show).toHaveBeenCalledTimes(1);
     const items = ContextMenu.show.mock.calls[0][2];
     const labels = items.filter((i) => !i.separator).map((i) => i.label);
-    expect(labels).toEqual(['Open', 'Open with...', 'Export to Host…', 'Rename', 'Copy', 'Move', 'Move to Trash']);
+    expect(labels).toEqual(['Open', 'Open in TextEdit', 'Open with...', 'Export to Host…', 'Rename', 'Copy', 'Move', 'Move to Trash']);
+
+    items.find(i => i.label === 'Open in TextEdit').action();
+    expect(WM.createWindow).toHaveBeenCalledWith('com.nbosp.textedit', { fileId: file.id });
+    items.find(i => i.label === 'Open with...').action();
+    expect(window.showOpenWithDialog).toHaveBeenCalledWith(file);
 
     // Copy → clipboard op recorded + notification
     items.find((i) => i.label === 'Copy').action();
@@ -706,6 +805,29 @@ describe('Files app (js/apps/files)', () => {
     expect(FS.listDir(node.parentId)).toContainEqual(node);
   });
 
+  it('detects common office, video, and archive MIME types when dropped files lack them', async () => {
+    const { app, FS, state, window } = await loadFiles({ fs: makeFS() });
+    window.Scanner = { scan: vi.fn(async () => ({ safe: true })) };
+    const bytes = new TextEncoder().encode('file');
+    const cases = [
+      ['proposal.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+      ['clip.MP4', 'video/mp4'],
+      ['bundle.tar.gz', 'application/gzip'],
+      ['installer.AppImage', 'application/vnd.appimage'],
+      ['deploy.sh', 'text/x-shellscript'],
+    ];
+
+    for (const [name, mimeType] of cases) {
+      await app.onDrop({
+        name,
+        type: '',
+        size: bytes.length,
+        arrayBuffer: async () => bytes.buffer,
+      }, state);
+      expect([...FS.files.values()].find(node => node.name === name).mimeType).toBe(mimeType);
+    }
+  });
+
   it('blocks unsafe drops through the Scanner and rejects malformed drop payloads', async () => {
     const fs = makeFS();
     const { app, window, Notify, FS, state } = await loadFiles({ fs });
@@ -780,6 +902,7 @@ describe('Files app (js/apps/files)', () => {
     const fs = makeFS();
     const docs = await fs.createFolder(fs.rootId, 'Docs');
     await fs.createFile(fs.rootId, 'song.mp3', 'zz', 'audio/mpeg');
+    await fs.createFile(fs.rootId, 'local.HTM', '<h1>Hi</h1>', 'text/plain');
     const { content, window, openFileWithDefaultApp } = await loadFiles({ fs });
     const items = fileItems(content);
 
@@ -788,6 +911,10 @@ describe('Files app (js/apps/files)', () => {
     expect(openFileWithDefaultApp).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'song.mp3', mimeType: 'audio/mpeg' }),
     );
+    items.find(i => i.textContent.includes('local.HTM'))
+      .dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true }));
+    expect(openFileWithDefaultApp).toHaveBeenNthCalledWith(2,
+      expect.objectContaining({ name: 'local.HTM', mimeType: 'text/html' }));
 
     items.find((i) => i.textContent.includes('Docs'))
       .dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true }));

@@ -1509,6 +1509,7 @@ describe('Desktop shell (js/apps/shell-ui/desktop.js)', () => {
     };
     const spawn = vi.fn(() => daemon);
     const { window } = await bootDesktop({
+      settings: { theme: 'nova-light' },
       extra: {
         process: { platform: 'linux', pid: 42 },
         require: vi.fn(moduleName => {
@@ -1523,7 +1524,6 @@ describe('Desktop shell (js/apps/shell-ui/desktop.js)', () => {
     const infoSpy = vi.spyOn(window.console, 'info');
     const errorSpy = vi.spyOn(window.console, 'error');
 
-    window.applyTheme('nova-light');
     stderrHandlers.data('xsettingsd: Loaded 1 setting');
     expect(infoSpy).toHaveBeenCalledWith('[NBOSP Theme] xsettingsd: xsettingsd: Loaded 1 setting');
     expect(errorSpy).not.toHaveBeenCalled();
@@ -1627,6 +1627,32 @@ describe('Desktop shell (js/apps/shell-ui/desktop.js)', () => {
     expect(created.map((c) => c.opts)).toEqual([
       { fileId: html.id }, { fileId: img.id }, { fileId: song.id }, { fileId: txt.id },
     ]);
+  });
+
+  it('passes Linux HTML paths to Browser as file URLs', async () => {
+    const fs = _makeShellFS();
+    const file = {
+      id: '/home/nbosp/users/sam/local page#1.html',
+      name: 'local page#1.html',
+      type: 'file',
+      parentId: '/home/nbosp/users/sam',
+      content: null,
+      mimeType: 'text/html',
+    };
+    fs.files.set(file.id, file);
+    const { window, os, created } = await bootDesktop({ fs });
+    os.apps = { 'com.nbosp.browser': { id: 'com.nbosp.browser' } };
+
+    window.openFileWithDefaultApp(file);
+
+    expect(created[0]).toMatchObject({
+      appId: 'com.nbosp.browser',
+      opts: {
+        fileId: file.id,
+        path: file.id,
+        url: 'file:///home/nbosp/users/sam/local%20page%231.html',
+      },
+    });
   });
 
   it('openFileWithApp validates the file/app and reports failures via Notify', async () => {

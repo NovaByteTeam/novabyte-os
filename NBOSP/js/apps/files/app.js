@@ -26,14 +26,92 @@
   // with external callers that read it directly. Kept mutable so callers
   // that historically patched it still work.
   const EXT_TO_MIME = {
-    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif',
-    webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml', avif: 'image/avif',
-    tif: 'image/tiff', tiff: 'image/tiff',
-    mp3: 'audio/mpeg', mp4: 'audio/mp4', ogg: 'audio/ogg', wav: 'audio/wav',
+    // Images
+    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', apng: 'image/apng',
+    gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml',
+    avif: 'image/avif', tif: 'image/tiff', tiff: 'image/tiff',
+    ico: 'image/vnd.microsoft.icon', heic: 'image/heic', heif: 'image/heif',
+    jxl: 'image/jxl', psd: 'image/vnd.adobe.photoshop',
+
+    // Audio and video
+    mp3: 'audio/mpeg', ogg: 'audio/ogg', oga: 'audio/ogg', wav: 'audio/wav',
     flac: 'audio/flac', m4a: 'audio/mp4', aac: 'audio/aac',
-    opus: 'audio/ogg; codecs=opus', weba: 'audio/webm', webm: 'audio/webm',
-    pdf: 'application/pdf', txt: 'text/plain', md: 'text/markdown',
-    json: 'application/json',
+    opus: 'audio/ogg; codecs=opus', aiff: 'audio/aiff', aif: 'audio/aiff',
+    weba: 'audio/webm', mid: 'audio/midi', midi: 'audio/midi', amr: 'audio/amr',
+    caf: 'audio/x-caf', wma: 'audio/x-ms-wma',
+    mp4: 'video/mp4', m4v: 'video/x-m4v', mov: 'video/quicktime',
+    webm: 'video/webm', mkv: 'video/x-matroska', avi: 'video/x-msvideo',
+    mpg: 'video/mpeg', mpeg: 'video/mpeg', ogv: 'video/ogg',
+    '3gp': 'video/3gpp', '3g2': 'video/3gpp2', flv: 'video/x-flv',
+    wmv: 'video/x-ms-wmv', ts: 'video/mp2t', mts: 'video/mp2t',
+    m2ts: 'video/mp2t', vtt: 'text/vtt', srt: 'application/x-subrip',
+
+    // Documents and ebooks
+    pdf: 'application/pdf', txt: 'text/plain', text: 'text/plain',
+    log: 'text/plain', md: 'text/markdown', markdown: 'text/markdown',
+    rtf: 'application/rtf', csv: 'text/csv', tsv: 'text/tab-separated-values',
+    doc: 'application/msword',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    docm: 'application/vnd.ms-word.document.macroEnabled.12',
+    xls: 'application/vnd.ms-excel',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    xlsm: 'application/vnd.ms-excel.sheet.macroEnabled.12',
+    xlsb: 'application/vnd.ms-excel.sheet.binary.macroEnabled.12',
+    ppt: 'application/vnd.ms-powerpoint',
+    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    pptm: 'application/vnd.ms-powerpoint.presentation.macroEnabled.12',
+    odt: 'application/vnd.oasis.opendocument.text',
+    ods: 'application/vnd.oasis.opendocument.spreadsheet',
+    odp: 'application/vnd.oasis.opendocument.presentation',
+    epub: 'application/epub+zip', mobi: 'application/x-mobipocket-ebook',
+
+    // Web, source, and structured data
+    html: 'text/html', htm: 'text/html', xhtml: 'application/xhtml+xml',
+    css: 'text/css', js: 'text/javascript', mjs: 'text/javascript',
+    cjs: 'text/javascript', ts: 'text/typescript', tsx: 'text/typescript',
+    jsx: 'text/jsx', json: 'application/json', jsonld: 'application/ld+json',
+    ndjson: 'application/x-ndjson', xml: 'application/xml',
+    yaml: 'application/yaml', yml: 'application/yaml', toml: 'application/toml',
+    sql: 'application/sql', py: 'text/x-python', ipynb: 'application/x-ipynb+json',
+    c: 'text/x-c', h: 'text/x-c', cc: 'text/x-c++', cpp: 'text/x-c++',
+    cxx: 'text/x-c++', hpp: 'text/x-c++', cs: 'text/x-csharp',
+    java: 'text/x-java-source', kt: 'text/x-kotlin', kts: 'text/x-kotlin',
+    go: 'text/x-go', rs: 'text/x-rust', rb: 'text/x-ruby',
+    php: 'application/x-httpd-php', swift: 'text/x-swift', scala: 'text/x-scala',
+    vue: 'text/x-vue', graphql: 'text/graphql', gql: 'text/graphql',
+    wasm: 'application/wasm', map: 'application/json',
+    scss: 'text/x-scss', sass: 'text/x-sass', less: 'text/less',
+    diff: 'text/x-diff', patch: 'text/x-diff', tex: 'application/x-tex',
+    eml: 'message/rfc822', ics: 'text/calendar', vcf: 'text/vcard',
+    sh: 'text/x-shellscript', bash: 'text/x-shellscript',
+    zsh: 'text/x-shellscript', fish: 'text/x-shellscript',
+    ksh: 'text/x-shellscript', csh: 'text/x-shellscript',
+    ini: 'text/plain', cfg: 'text/plain', conf: 'text/plain',
+    env: 'text/plain', properties: 'text/plain',
+
+    // Executables and installable packages
+    appimage: 'application/vnd.appimage', elf: 'application/x-elf',
+    run: 'application/x-executable', out: 'application/x-executable',
+    bin: 'application/octet-stream',
+    so: 'application/x-sharedlib', exe: 'application/vnd.microsoft.portable-executable',
+    dll: 'application/vnd.microsoft.portable-executable', msi: 'application/x-msi',
+    bat: 'application/x-msdos-program', cmd: 'application/x-msdos-program',
+    desktop: 'application/x-desktop',
+    deb: 'application/vnd.debian.binary-package', rpm: 'application/x-rpm',
+    flatpak: 'application/vnd.flatpak', jar: 'application/java-archive',
+    apk: 'application/vnd.android.package-archive',
+
+    // Archives and disk images
+    zip: 'application/zip', '7z': 'application/x-7z-compressed',
+    rar: 'application/vnd.rar', tar: 'application/x-tar',
+    gz: 'application/gzip', tgz: 'application/gzip',
+    bz2: 'application/x-bzip2', tbz2: 'application/x-bzip2',
+    xz: 'application/x-xz', txz: 'application/x-xz',
+    zst: 'application/zstd', lz: 'application/x-lzip',
+    lzma: 'application/x-lzma', cab: 'application/vnd.ms-cab-compressed',
+    iso: 'application/x-iso9660-image', dmg: 'application/x-apple-diskimage',
+    // Fonts
+    ttf: 'font/ttf', otf: 'font/otf', woff: 'font/woff', woff2: 'font/woff2',
   };
 
   const DEFAULT_SYSTEM_FOLDERS = ['Downloads', 'Documents', 'Pictures', 'Music', 'Videos', 'System'];
@@ -146,10 +224,13 @@
     }
     const detectedMimeType = detectMimeFromName(f.name);
     const detectedMediaType = detectedMimeType.startsWith('image/') || detectedMimeType.startsWith('audio/');
-    const mimeType = !f.mimeType || f.mimeType === 'application/octet-stream' ||
-      (detectedMediaType && !f.mimeType.startsWith(detectedMimeType.split('/')[0] + '/'))
-      ? detectedMimeType
-      : f.mimeType;
+    const htmlMimeType = f.mimeType === 'application/xhtml+xml' || /\.xhtml$/i.test(f.name || '')
+      ? 'application/xhtml+xml'
+      : 'text/html';
+    const shouldInferMimeType = !f.mimeType || f.mimeType === 'application/octet-stream' ||
+      (detectedMediaType && !f.mimeType.startsWith(detectedMimeType.split('/')[0] + '/'));
+    const mimeType = isHtmlFile(f) ? htmlMimeType
+      : shouldInferMimeType ? detectedMimeType : f.mimeType;
     openFileWithDefaultApp(mimeType === f.mimeType ? f : { ...f, mimeType });
   }
 
@@ -157,11 +238,11 @@
     return typeof name === 'string' && name.toLowerCase().endsWith('.novaapp');
   }
 
-  // HTML detection is case-insensitive so ".HTML" / ".Htm" also match.
+  // HTML detection is case-insensitive and includes XHTML documents.
   function isHtmlFile(node) {
     if (node?.type === 'folder') return false;
     const lower = (node?.name || '').toLowerCase();
-    return lower.endsWith('.html') || lower.endsWith('.htm') || node?.mimeType === 'text/html';
+    return /\.(?:html?|xhtml)$/.test(lower) || node?.mimeType === 'text/html' || node?.mimeType === 'application/xhtml+xml';
   }
 
   function notifyBlocked(body) {
@@ -1052,8 +1133,12 @@
       ];
       if (f.type === 'file') {
         items.push({
+          label: _t('apps.files.contextMenu.editInTextEditor'), icon: 'pen',
+          action: () => WM.createWindow('com.nbosp.textedit', { fileId: f.id }),
+        });
+        items.push({
           label: _t('apps.files.contextMenu.openWith'), icon: 'external-link',
-          action: () => showOpenWithDialog(f),
+          action: () => window.showOpenWithDialog(f),
         });
         const selectedFileIds = new Set(
           [...this.selectedIds].filter(id => {
@@ -1075,9 +1160,6 @@
           label: _t(pinned ? 'apps.files.contextMenu.unpinFromQuickAccess' : 'apps.files.contextMenu.pinToQuickAccess'),
           action: () => this.setPinnedFolder(f.id, !pinned),
         });
-      }
-      if (isHtmlFile(f)) {
-        items.push({ label: _t('apps.files.contextMenu.editInTextEditor'), icon: 'pen', action: () => WM.createWindow('textedit', { fileId: f.id }) });
       }
       items.push({ separator: true });
       items.push({
@@ -2192,6 +2274,25 @@
       this.state.cleanups.push(() => typeof OS !== 'undefined' && OS.events?.off?.('languageChanged', localeHandler));
     }
 
+    hostFileNode(entry) {
+      const fileId = entry.path;
+      const existing = FS?.files?.get?.(fileId);
+      if (existing) return existing;
+
+      const file = {
+        id: fileId,
+        name: entry.name,
+        type: 'file',
+        parentId: this.path.dirname(fileId),
+        content: null,
+        mimeType: detectMimeFromName(entry.name),
+        modified: Date.now(),
+      };
+      FS?.files?.set?.(fileId, file);
+      FS?._indexFile?.(file);
+      return file;
+    }
+
     async openEntry(entry) {
       if (entry.isDirectory) {
         await this.navigate(entry.path);
@@ -2199,9 +2300,21 @@
         // Checked before the executable branch: these files often carry the
         // exec bit, and double-clicking one must never spawn it as a program.
         this.installPackage(entry.path);
+      } else if (isHtmlFile(entry)) {
+        try {
+          const { pathToFileURL } = require('url');
+          const opened = WM.createWindow('com.nbosp.browser', {
+            url: pathToFileURL(entry.path).href,
+          });
+          if (!opened) throw new Error('Browser could not be opened.');
+        } catch (error) {
+          Notify.show({ title: _t('apps.files.notifications.cannotOpenFile'), body: error.message, type: 'error', appName: 'Files' });
+        }
       } else if (entry.name.toLowerCase().endsWith('.iso')) {
         await this.browseIso(entry.path);
-      } else if (/\.(?:txt|md|json|js|mjs|c|h|css|html|htm|log|conf|ini|sh)$/i.test(entry.name)) {
+      } else if (entry.executable) {
+        await this.runExecutable(entry.path);
+      } else if (/\.(?:txt|md|json|js|mjs|c|h|css|log|conf|ini|sh)$/i.test(entry.name)) {
         try {
           const text = await this.fs.readFile(entry.path, 'utf8');
           const win = WM.createWindow('com.nbosp.textedit', {
@@ -2232,8 +2345,6 @@
           file.mimeType = detectMimeFromName(entry.name);
         }
         openFile(file);
-      } else if (entry.executable) {
-        await this.runExecutable(entry.path);
       } else {
         await this.previewFile(entry.path);
       }
@@ -2252,10 +2363,11 @@
             : 'apps.files.contextMenu.pinToQuickAccess'),
           action: () => this.setPinnedHostPath(entry.path, !this.pinnedHostPaths.some(path => this.path.resolve(path) === this.path.resolve(entry.path))),
         });
-      } else if (isNovaPackage(entry.name)) {
-        items.push({ label: _t('apps.files.linux.install'), disabled: entry.unavailable, action: () => this.installPackage(entry.path) });
       } else {
         items.push({ label: _t('common.open'), action: () => this.openEntry(entry) });
+        if (isNovaPackage(entry.name)) {
+          items.push({ label: _t('apps.files.linux.install'), disabled: entry.unavailable, action: () => this.installPackage(entry.path) });
+        }
         if (entry.name.toLowerCase().endsWith('.iso')) {
           items.push({ label: _t('apps.files.linux.browseIso'), action: () => this.browseIso(entry.path) });
         }
@@ -2265,6 +2377,24 @@
             action: () => this.runExecutable(entry.path)
           });
         }
+        if (/\.sh$/i.test(entry.name)) {
+          items.push({
+            label: _t('apps.files.linux.runInTerminal'),
+            disabled: entry.unavailable,
+            action: () => WM.createWindow('com.nbosp.terminal', { runScriptPath: entry.path }),
+          });
+        }
+        items.push(
+          {
+            label: _t('apps.files.contextMenu.editInTextEditor'),
+            action: () => WM.createWindow('com.nbosp.textedit', { path: entry.path }),
+          },
+          {
+            label: _t('apps.files.contextMenu.openWith'),
+            disabled: entry.unavailable,
+            action: () => window.showOpenWithDialog(this.hostFileNode(entry)),
+          }
+        );
       }
       if (!entry.isDirectory && /\.zip$/i.test(entry.name)) {
         items.push({ label: _t('apps.files.linux.extract'), disabled: entry.unavailable, action: () => this.extractZip(entry.path) });

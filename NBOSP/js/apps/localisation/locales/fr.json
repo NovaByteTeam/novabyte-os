@@ -1483,6 +1483,7 @@
         "install": "Installer",
         "browseIso": "Parcourir le contenu ISO",
         "runLinuxExecutable": "Exécutez l'exécutable Linux",
+        "runInTerminal": "Exécuter dans le terminal",
         "runLinuxExecutableConfirm": "Exécuter l'exécutable Linux ?",
         "runExecutableBody": "Ce programme s'exécutera en tant qu'utilisateur nbosp régulier et pourra modifier les fichiers auxquels le compte peut accéder. Exécutez uniquement des logiciels en qui vous avez confiance.{{path}}",
         "run": "Courir",

@@ -266,7 +266,7 @@ describe('Terminal app (js/apps/terminal)', () => {
     state.cleanups.forEach(cleanup => cleanup());
   });
 
-  async function bootLinuxShell({ isolated }) {
+  async function bootLinuxShell({ isolated, runScriptPath }) {
     const stdinWrites = [];
     const child = new EventEmitter();
     child.pid = 123;
@@ -293,7 +293,7 @@ describe('Terminal app (js/apps/terminal)', () => {
       }),
     });
     const state = { cleanups: [] };
-    const content = initApp(app, { window, state });
+    const content = initApp(app, { window, state, options: { runScriptPath } });
     const input = content.querySelector('.shell-input');
     const log = content.querySelector('[role="log"]');
     const press = (key, extra = {}) => input.dispatchEvent(new window.KeyboardEvent('keydown', {
@@ -303,6 +303,20 @@ describe('Terminal app (js/apps/terminal)', () => {
     const settle = () => new Promise(resolve => setTimeout(resolve, 50));
     return { child, stdinWrites, input, log, press, run, settle, state };
   }
+
+  it('runs a supplied script path safely in the Linux terminal', async () => {
+    const t = await bootLinuxShell({
+      isolated: false,
+      runScriptPath: "/home/nbosp/scripts/user's script.sh",
+    });
+
+    expect(t.stdinWrites[1]).toBe(
+      "/bin/bash -- '/home/nbosp/scripts/user'\\''s script.sh'\n",
+    );
+    expect(t.log.classList.contains('shell-output')).toBe(true);
+    expect(t.log.style.userSelect).toBe('text');
+    t.state.cleanups.forEach(cleanup => cleanup());
+  });
 
   it('clears the Linux terminal with typed clear or cls instead of sending it to the shell', async () => {
     const t = await bootLinuxShell({ isolated: false });

@@ -112,7 +112,7 @@ const CATEGORIES = Object.freeze({
 // from CATEGORIES.apps on purpose: which built-in apps fill a slot and
 // which files or app roles fall into that slot are different questions.
 const ROUTES = Object.freeze({
-  browser:    Object.freeze({ protocols: Object.freeze(['http', 'https']), extensions: Object.freeze(['.html', '.htm']), mimeTypes: Object.freeze(['text/html']) }),
+  browser:    Object.freeze({ protocols: Object.freeze(['http', 'https']), extensions: Object.freeze(['.html', '.htm', '.xhtml']), mimeTypes: Object.freeze(['text/html', 'application/xhtml+xml']) }),
   texteditor: Object.freeze({ protocols: Object.freeze([]),                extensions: Object.freeze(['.txt', '.md', '.json', '.js', '.css', '.log']), mimeTypes: Object.freeze(['text/plain', 'text/markdown', 'application/json', 'text/javascript', 'application/javascript', 'text/css']) }),
   music:      Object.freeze({ protocols: Object.freeze([]),                extensions: Object.freeze(['.mp3', '.wav', '.ogg', '.flac', '.m4a']), mimeTypes: Object.freeze(['audio/*']) }),
   gallery:    Object.freeze({ protocols: Object.freeze([]),                extensions: Object.freeze(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp']), mimeTypes: Object.freeze(['image/*']) }),

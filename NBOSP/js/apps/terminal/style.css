@@ -38,6 +38,8 @@
     color: var(--text-primary);
     white-space: pre-wrap;
     word-break: break-all;
+    user-select: text;
+    -webkit-user-select: text;
     content-visibility: auto;
     contain-intrinsic-size: 1px 600px;
   }
