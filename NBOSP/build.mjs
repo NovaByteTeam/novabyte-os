@@ -264,8 +264,8 @@ async function main() {
       "--allow-file-access-from-files"
     ];
     let stripped = false;
-    if (stagedPkg.window?.["chromium-args"]) {
-      const kept = String(stagedPkg.window["chromium-args"])
+    if (stagedPkg["chromium-args"]) {
+      const kept = String(stagedPkg["chromium-args"])
         .split(" ")
         .filter((arg) => {
           const drop = DEV_ONLY_FLAGS.some((flag) => arg.startsWith(flag));
@@ -278,7 +278,7 @@ async function main() {
       const rebuilt = kept
         .map((arg) => (arg.startsWith('--js-flags="') && !arg.endsWith('"') ? `${arg}"` : arg))
         .join(" ");
-      stagedPkg.window["chromium-args"] = rebuilt;
+      stagedPkg["chromium-args"] = rebuilt;
     }
     if (stagedPkg.window && stagedPkg.window.dev_tools === true) {
       stagedPkg.window.dev_tools = false;

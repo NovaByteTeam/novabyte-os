@@ -40,7 +40,7 @@ function tmp() {
 }
 
 // The staged package.json mirrors the shape build.mjs patches: window.icon,
-// window.icons, dev_tools and the dev chromium-args that release hardening
+// window.icons, dev_tools and top-level chromium-args that release hardening
 // must strip.
 const PKG_WITH_DEV_FLAGS = {
   name: 'novabyte-server',
@@ -55,8 +55,8 @@ const PKG_WITH_DEV_FLAGS = {
     icon: 'assets/icon.png',
     icons: { '128': 'assets/icon.png' },
     dev_tools: true,
-    'chromium-args': '--no-first-run --remote-debugging-port=9222 --auto-open-devtools-for-tabs --disable-web-security --allow-file-access-from-files --js-flags="--expose-gc" --password-store=basic --silent-debugger-extension-api',
   },
+  'chromium-args': '--no-first-run --remote-debugging-port=9222 --auto-open-devtools-for-tabs --disable-web-security --allow-file-access-from-files --js-flags="--expose-gc" --password-store=basic --silent-debugger-extension-api',
 };
 
 function writeApp(appsDir, id, { system = false, systemService = false } = {}) {
@@ -222,12 +222,12 @@ describe('build.mjs — full pipeline (nw-builder stubbed at the resolved path)'
     const stagedPkg = JSON.parse(readFileSync(path.join(stageDir, 'package.json'), 'utf8'));
     expect(stagedPkg.permissions).toContain('debugger');
     expect(stagedPkg.window.dev_tools).toBe(false);
-    expect(stagedPkg.window['chromium-args']).not.toContain('--remote-debugging-port=9222');
-    expect(stagedPkg.window['chromium-args']).not.toContain('--auto-open-devtools-for-tabs');
-    expect(stagedPkg.window['chromium-args']).not.toContain('--disable-web-security');
-    expect(stagedPkg.window['chromium-args']).not.toContain('--allow-file-access-from-files');
-    expect(stagedPkg.window['chromium-args']).toContain('--password-store=basic');
-    expect(stagedPkg.window['chromium-args']).toContain('--silent-debugger-extension-api');
+    expect(stagedPkg['chromium-args']).not.toContain('--remote-debugging-port=9222');
+    expect(stagedPkg['chromium-args']).not.toContain('--auto-open-devtools-for-tabs');
+    expect(stagedPkg['chromium-args']).not.toContain('--disable-web-security');
+    expect(stagedPkg['chromium-args']).not.toContain('--allow-file-access-from-files');
+    expect(stagedPkg['chromium-args']).toContain('--password-store=basic');
+    expect(stagedPkg['chromium-args']).toContain('--silent-debugger-extension-api');
     expect(out).toContain('Stripped dev-only chromium-args');
 
     // ── step 3: npm ci ran in the staged copy (its node_modules exists) ──
@@ -259,7 +259,7 @@ describe('build.mjs — full pipeline (nw-builder stubbed at the resolved path)'
     expect(result.code).toBe(0);
     const stagedPkg = JSON.parse(readFileSync(path.join(stageDir, 'package.json'), 'utf8'));
     expect(stagedPkg.window.dev_tools).toBe(true);
-    expect(stagedPkg.window['chromium-args']).toContain('--remote-debugging-port=9222');
+    expect(stagedPkg['chromium-args']).toContain('--remote-debugging-port=9222');
     expect(record.flavor).toBe('sdk');
   }, 180_000);
 
@@ -267,7 +267,7 @@ describe('build.mjs — full pipeline (nw-builder stubbed at the resolved path)'
     const { result, stageDir, record } = await runBuild({ platform: 'linux', keepDevFlags: true });
     expect(result.code).toBe(0);
     const stagedPkg = JSON.parse(readFileSync(path.join(stageDir, 'package.json'), 'utf8'));
-    expect(stagedPkg.window['chromium-args']).toContain('--remote-debugging-port=9222');
+    expect(stagedPkg['chromium-args']).toContain('--remote-debugging-port=9222');
     expect(record.flavor).toBe('normal');
   }, 180_000);
 

@@ -150,16 +150,15 @@ async function stripSpkiFromPackageJson(appDir) {
   try {
     const pkgPath = path.join(appDir, 'package.json');
     const parsed  = JSON.parse(await fs.promises.readFile(pkgPath, 'utf8'));
-    if (!parsed.window) return;
 
-    const args    = parsed.window['chromium-args'] || '';
+    const args    = parsed['chromium-args'] || '';
     const cleaned = args
       .replace(/--ignore-certificate-errors(?!-spki)\s*/g, '')
       .replace(/--ignore-certificate-errors-spki-list=\S*\s*/g, '')
       .trim();
 
     if (cleaned !== args) {
-      parsed.window['chromium-args'] = cleaned;
+      parsed['chromium-args'] = cleaned;
       await fs.promises.writeFile(pkgPath, JSON.stringify(parsed, null, 2) + '\n', 'utf8');
       console.log('[NovaByte] Cleaned stale SPKI flags from package.json.');
     }

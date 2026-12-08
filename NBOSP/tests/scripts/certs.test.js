@@ -27,13 +27,11 @@ describe('scripts/certs.js — kiosk localhost certificate handling', () => {
 
     const manifestPath = path.join(appDir, 'package.json');
     await fs.writeFile(manifestPath, JSON.stringify({
-      window: {
-        'chromium-args': [
-          '--allow-insecure-localhost',
-          '--ignore-certificate-errors',
-          '--ignore-certificate-errors-spki-list=stale-pin',
-        ].join(' '),
-      },
+      'chromium-args': [
+        '--allow-insecure-localhost',
+        '--ignore-certificate-errors',
+        '--ignore-certificate-errors-spki-list=stale-pin',
+      ].join(' '),
     }));
 
     const trustInstaller = vi.fn(() => true);
@@ -44,9 +42,9 @@ describe('scripts/certs.js — kiosk localhost certificate handling', () => {
     }
 
     const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
-    expect(manifest.window['chromium-args']).toContain('--allow-insecure-localhost');
-    expect(manifest.window['chromium-args']).not.toContain('--ignore-certificate-errors');
-    expect(manifest.window['chromium-args']).not.toContain('--ignore-certificate-errors-spki-list');
+    expect(manifest['chromium-args']).toContain('--allow-insecure-localhost');
+    expect(manifest['chromium-args']).not.toContain('--ignore-certificate-errors');
+    expect(manifest['chromium-args']).not.toContain('--ignore-certificate-errors-spki-list');
   });
 
   // Regression: an interrupted write left empty/truncated PEMs that passed the
@@ -112,7 +110,7 @@ describe('scripts/certs.js — kiosk localhost certificate handling', () => {
   it('returns early with fresh trusted certs on non-Linux platforms', async () => {
     appDir = await fs.mkdtemp(path.join(os.tmpdir(), 'nbosp-certs-'));
     await fs.writeFile(path.join(appDir, 'package.json'), JSON.stringify({
-      window: { 'chromium-args': '--ignore-certificate-errors-spki-list=stale-pin' },
+      'chromium-args': '--ignore-certificate-errors-spki-list=stale-pin',
     }));
     await seedCerts(appDir);
     await fs.writeFile(path.join(appDir, 'ca.trusted'), new Date().toISOString());
@@ -128,7 +126,7 @@ describe('scripts/certs.js — kiosk localhost certificate handling', () => {
 
       // The SPKI pin must still be stripped from the manifest on the early path.
       const manifest = JSON.parse(await fs.readFile(path.join(appDir, 'package.json'), 'utf8'));
-      expect(manifest.window['chromium-args']).not.toContain('stale-pin');
+      expect(manifest['chromium-args']).not.toContain('stale-pin');
     } finally {
       Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true });
       vi.restoreAllMocks();
