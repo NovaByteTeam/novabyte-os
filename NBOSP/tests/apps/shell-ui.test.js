@@ -473,6 +473,106 @@ describe('WM (js/apps/shell-ui/wm.js)', () => {
       expect(OS.focusedWindowId).toBeNull();
       vi.useRealTimers();
     });
+
+    it('reattaches a live-background app and restores cleanup ownership across reopen cycles', async () => {
+      vi.useFakeTimers();
+      const previousPermissionManager = globalThis.AppPermissionManager;
+      const previousSandbox = globalThis.AppSandbox;
+      const init = vi.fn();
+      const webview = _makeEl('webview');
+      const sandbox = { appId: 'nook', sandboxId: 'sandbox-1', webview, backgrounded: false };
+      const detachToBackground = vi.fn(() => {
+        sandbox.backgrounded = true;
+        sandbox.windowId = null;
+        return true;
+      });
+      const reattachFromBackground = vi.fn((_sandboxId, _content, state) => {
+        sandbox.backgrounded = false;
+        sandbox.windowId = state.id;
+        return true;
+      });
+      const isGranted = vi.fn(() => true);
+      const destroy = vi.fn(() => {
+        sandbox.backgrounded = false;
+        sandbox.windowId = null;
+        return true;
+      });
+      vi.stubGlobal('AppPermissionManager', { isGranted });
+      vi.stubGlobal('AppSandbox', {
+        getAllSandboxes: vi.fn(() => [sandbox]),
+        getSandbox: vi.fn(() => sandbox),
+        detachToBackground,
+        reattachFromBackground,
+        destroy,
+      });
+      OS.apps.nook = _makeApp({ init });
+
+      try {
+        const wm = requireWM();
+        wm.init();
+        const firstWindow = wm.createWindow('nook');
+        sandbox.windowId = firstWindow.id;
+        wm.closeWindow(firstWindow.id);
+        await vi.advanceTimersByTimeAsync(300);
+
+        expect(detachToBackground).toHaveBeenCalledWith('sandbox-1');
+        expect(sandbox.backgrounded).toBe(true);
+
+        const reopenedWindow = wm.createWindow('nook');
+        expect(reattachFromBackground).toHaveBeenCalledWith('sandbox-1', reopenedWindow.content, reopenedWindow);
+        expect(init).toHaveBeenCalledOnce();
+        expect(sandbox.backgrounded).toBe(false);
+
+        wm.closeWindow(reopenedWindow.id);
+        await vi.advanceTimersByTimeAsync(300);
+        expect(detachToBackground).toHaveBeenCalledTimes(2);
+        expect(destroy).not.toHaveBeenCalled();
+
+        const reopenedAgain = wm.createWindow('nook');
+        expect(reattachFromBackground).toHaveBeenLastCalledWith('sandbox-1', reopenedAgain.content, reopenedAgain);
+        isGranted.mockReturnValue(false);
+        wm.closeWindow(reopenedAgain.id);
+        await vi.advanceTimersByTimeAsync(300);
+
+        expect(destroy).toHaveBeenCalledWith('sandbox-1');
+        expect(sandbox.windowId).toBeNull();
+      } finally {
+        vi.useRealTimers();
+        if (previousPermissionManager === undefined) delete globalThis.AppPermissionManager;
+        else globalThis.AppPermissionManager = previousPermissionManager;
+        if (previousSandbox === undefined) delete globalThis.AppSandbox;
+        else globalThis.AppSandbox = previousSandbox;
+      }
+    });
+
+    it('respects a session opt-out from live-background keep-alive', async () => {
+      vi.useFakeTimers();
+      const previousPermissionManager = globalThis.AppPermissionManager;
+      const previousSandbox = globalThis.AppSandbox;
+      const sandbox = { appId: 'nook', sandboxId: 'sandbox-2', wantsBackgroundLive: false };
+      const detachToBackground = vi.fn();
+      vi.stubGlobal('AppPermissionManager', { isGranted: vi.fn(() => true) });
+      vi.stubGlobal('AppSandbox', {
+        getAllSandboxes: vi.fn(() => [sandbox]),
+        detachToBackground,
+      });
+
+      try {
+        const wm = requireWM();
+        wm.init();
+        const state = wm.createWindow('nook');
+        sandbox.windowId = state.id;
+        wm.closeWindow(state.id);
+        await vi.advanceTimersByTimeAsync(300);
+        expect(detachToBackground).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+        if (previousPermissionManager === undefined) delete globalThis.AppPermissionManager;
+        else globalThis.AppPermissionManager = previousPermissionManager;
+        if (previousSandbox === undefined) delete globalThis.AppSandbox;
+        else globalThis.AppSandbox = previousSandbox;
+      }
+    });
   });
 
   describe('Shell Bags (HKNU/shell/bags/windows/*)', () => {

@@ -639,7 +639,9 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       appId: app.id,
       sandboxId,
       webview,
-      cleanup: () => destroy(sandboxId),
+      cleanup: () => {
+        if (!activeSandboxes.get(sandboxId)?.backgrounded) destroy(sandboxId);
+      },
     };
   }
 
@@ -717,7 +719,9 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       windowId: state?.id,
       iframe: webview, // backward-compat alias
       webview: webview,
-      cleanup: () => destroy(sandboxId),
+      cleanup: () => {
+        if (!activeSandboxes.get(sandboxId)?.backgrounded) destroy(sandboxId);
+      },
     };
   }
 
@@ -1008,16 +1012,9 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
     sandbox.state = state;
     sandbox.windowId = state?.id;
     // Deliberately NOT resetting wantsBackgroundLive here. The process
-    // never stopped and its intent to stay alive was already established
-    // this continuous session (via nova.stayAliveInBackground()) — that
-    // doesn't need to be re-asked just because the user glanced at the
-    // window and closed it again. Resetting it would force every
-    // reattach-then-close cycle to silently drop back to foreground-only,
-    // which is a worse failure mode than the one this whole feature
-    // exists to prevent: an app the user believes is still running
-    // quietly stops being kept alive with no signal that anything
-    // changed. If an app wants OUT of background mode, it calls
-    // nova.stayAliveInBackground(false) itself.
+    // never stopped, so a session opt-out remains in effect if the user
+    // closes this window again. The permission grant still controls whether
+    // keep-alive is allowed at close time.
 
     log('debug', `Reattached sandbox ${sandboxId} from background host to window ${state?.id}`);
     if (typeof EventLog !== 'undefined') {

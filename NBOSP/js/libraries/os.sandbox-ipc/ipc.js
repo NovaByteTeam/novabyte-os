@@ -715,19 +715,12 @@ const { activeSandboxes } = g.SandboxStateKit;
 
   // Background live (system:background:live)
   //
-  // Opts a sandbox into being kept alive if its window closes. This is
-  // the piece that was missing: closeWindow() previously backgrounded
-  // *any* app holding system:background:live on every close, purely
-  // because the grant existed — with no way for the app (or the user, via
-  // some in-app "run in background" toggle) to say whether this
-  // particular session actually wants that. Holding the permission is
-  // necessary but was wrongly being treated as sufficient. Now
-  // closeWindow checks this per-sandbox flag in addition to the grant.
+  // Lets an app opt out of keep-alive for this session. The explicit
+  // system:background:live grant enables keep-alive by default; this
+  // per-sandbox flag preserves an app-level opt-out when it needs one.
   //
-  // Deliberately session-only (not persisted): the app calls this each
-  // time it wants the current session kept alive, e.g. right when the
-  // user clicks its own "run in background" button. Nothing carries over
-  // to the next launch automatically.
+  // Deliberately session-only (not persisted): an opt-out applies only to
+  // the current sandbox and resets on the next launch.
   async function handleBackgroundStayAlive({ payload, requestId, app, webview }) {
     if (!grantedFor(app, 'system:background:live')) {
       return respondError(webview, 'nova:background:stay-alive', requestId, 'PERMISSION_DENIED', 'system:background:live permission required');

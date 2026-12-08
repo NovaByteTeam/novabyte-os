@@ -419,8 +419,19 @@ const WM = window.WM = (() => {
         const bg = AppSandbox.getAllSandboxes().find(s => s.appId === appId && s.backgrounded);
         if (bg) {
           reattached = AppSandbox.reattachFromBackground(bg.sandboxId, content, state);
-          if (reattached && typeof Notify !== 'undefined' && Notify.unpin) {
-            Notify.unpin(`pin_bg_${appId}`);
+          if (reattached) {
+            // The original window's cleanup ran when the sandbox was first
+            // moved to the background host. Give this window ownership of
+            // cleanup again, so a later close after permission revocation
+            // destroys the foreground sandbox instead of orphaning it.
+            state.cleanups.push(() => {
+              if (!AppSandbox.getSandbox(bg.sandboxId)?.backgrounded) {
+                AppSandbox.destroy(bg.sandboxId);
+              }
+            });
+            if (typeof Notify !== 'undefined' && Notify.unpin) {
+              Notify.unpin(`pin_bg_${appId}`);
+            }
           }
         }
       }
@@ -510,18 +521,11 @@ const WM = window.WM = (() => {
         clearTimeout(fallback);
         state.element.removeEventListener('animationend', onAnimationEnd);
 
-        // system:background:live keep-alive check. This only ever keeps the
+        // system:background:live keep-alive check. This only keeps the
         // *sandbox* (the webview + its process) alive — the window chrome,
-        // event listeners, and OS.windows entry for this window are always
-        // torn down below exactly as before. What changes is whether
-        // AppSandbox destroys the webview or reparents it into the hidden
-        // background host first. An app must hold the grant AND have
-        // explicitly opted in this session via nova.stayAliveInBackground()
-        // (sandbox.wantsBackgroundLive, see handleBackgroundStayAlive in
-        // app-sandbox.js) for this to trigger — holding the grant alone is
-        // no longer sufficient. It used to be: every app with the
-        // permission got backgrounded on every close, whether or not it
-        // (or the user) had actually asked for that this session.
+        // event listeners, and OS.windows entry are still torn down. The
+        // explicit permission grant enables keep-alive by default; an app
+        // may opt out for this session with nova.stayAliveInBackground(false).
         //
         // forceKill skips this entirely: uninstall, "disable app", and any
         // other path that's actually removing the app (see
@@ -539,7 +543,7 @@ const WM = window.WM = (() => {
               typeof AppSandbox !== 'undefined' &&
               AppPermissionManager.isGranted('system:background:live', state.appId)) {
             const sandbox = AppSandbox.getAllSandboxes().find(s => s.windowId === id && !s.backgrounded);
-            if (sandbox && sandbox.wantsBackgroundLive) {
+            if (sandbox && sandbox.wantsBackgroundLive !== false) {
               isFirstBackground = !sandbox.everBackgrounded;
               keptAlive = AppSandbox.detachToBackground(sandbox.sandboxId);
             }

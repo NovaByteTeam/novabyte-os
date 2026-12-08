@@ -1080,9 +1080,9 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
     }),
     // Background execution — the three tiers are unchanged (system:background
     // scheduled wakes, system:background:live stay-alive, system:autostart).
-    // stayAlive() opts THIS session into surviving window close — holding
-    // the grant alone is never enough — and resolves the resulting enabled
-    // state; call stayAlive(false) to opt back out before closing. wakeDone()
+    // stayAlive() keeps THIS session alive after window close by default
+    // when the grant is present; call stayAlive(false) to opt out before
+    // closing. It resolves the resulting enabled state. wakeDone()
     // ends a scheduled wake early so the host doesn't wait out the deadline
     // (resolves undefined). onWake() registers a wake handler and returns an
     // off() function — it fires only in sandboxes the host started FOR a
@@ -1955,10 +1955,9 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
     backgroundWakeDone: function() {
       return ipc('nova:background:wake-done', {});
     },
-    // Opt this session into staying alive if the window closes (requires
-    // system:background:live). Call with no args to enable, or
-    // stayAliveInBackground(false) to change your mind before closing.
-    // Session-only — call again next launch if you want it again.
+    // Keep this session alive after window close (requires
+    // system:background:live). Keep-alive is enabled by the grant by
+    // default; pass false to opt out for this session.
     stayAliveInBackground: function(enabled) {
       return ipc('nova:background:stay-alive', { enabled: enabled !== false });
     },
