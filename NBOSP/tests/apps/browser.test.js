@@ -12,6 +12,8 @@ import nodeFs from 'node:fs';
 import fsPromises from 'node:fs/promises';
 import nodeHttp from 'node:http';
 import nodePath from 'node:path';
+import nodeOs from 'node:os';
+import nodeUrl from 'node:url';
 
 import nodeCrypto from 'node:crypto';
 
@@ -166,6 +168,84 @@ describe('Browser app (js/apps/browser)', () => {
     const fileUrl = 'file:///tmp/example%20page.html';
     const content = initApp(app, { window, options: { url: fileUrl } });
     expect(content.querySelector('webview').src).toBe(fileUrl);
+  });
+
+  it('loads physical HTML file content when the filesystem index omits large-file content', async () => {
+    const sourceDir = nodeFs.mkdtempSync(nodePath.join(nodeOs.tmpdir(), 'nbosp-browser-source-'));
+    const sourcePath = nodePath.join(sourceDir, 'example.html');
+    const parentId = `browser-test-${nodeCrypto.randomUUID()}`;
+    const extractedDir = nodePath.join(nodeOs.tmpdir(), `nbosp_vault_${parentId}`);
+    const source = '<!doctype html><title>Local page</title><p>Rendered from disk</p>';
+    nodeFs.writeFileSync(sourcePath, source, 'utf8');
+
+    try {
+      const files = new Map([[sourcePath, {
+        id: sourcePath,
+        name: 'example.html',
+        type: 'file',
+        parentId,
+        content: null,
+      }]]);
+      const { app, window } = await loadWindowApp('browser', {
+        stubs: browserStubs({
+          extra: {
+            FS: { files },
+            require: id => ({ path: nodePath, fs: nodeFs, os: nodeOs, url: nodeUrl })[id],
+          },
+        }),
+      });
+      const state = { cleanups: [] };
+      const content = initApp(app, {
+        window,
+        state,
+        options: { fileId: sourcePath, url: nodeUrl.pathToFileURL(sourcePath).href },
+      });
+      const loadedUrl = content.querySelector('webview').src;
+
+      expect(loadedUrl).not.toBe(nodeUrl.pathToFileURL(sourcePath).href);
+      expect(nodeFs.readFileSync(nodeUrl.fileURLToPath(loadedUrl), 'utf8')).toBe(source);
+      app.onClose(state);
+    } finally {
+      nodeFs.rmSync(sourceDir, { recursive: true, force: true });
+      nodeFs.rmSync(extractedDir, { recursive: true, force: true });
+    }
+  });
+
+  it('honors a site media grant when the permission event URL is blank', async () => {
+    const { app, window } = await loadWindowApp('browser', { stubs: browserStubs() });
+    window.eval(nodeFs.readFileSync(new URL('../../js/apps/shell-ui/modals.js', import.meta.url), 'utf8'));
+    const state = { cleanups: [] };
+    const content = initApp(app, { window, state });
+    const urlBar = content.querySelector('#browser-url-bar');
+    urlBar.value = 'https://camera.example.test/';
+    enter(window, urlBar);
+    const webview = content.querySelector('webview');
+    const executedScripts = [];
+    webview.executeScript = ({ code }) => executedScripts.push(code);
+    webview.dispatchEvent(new window.Event('loadstop'));
+    expect(executedScripts.some(code => code.includes('"camera":"prompt"'))).toBe(true);
+    const request = { url: 'about:blank', allow: vi.fn(), deny: vi.fn() };
+    const permission = new window.Event('permissionrequest');
+    Object.defineProperties(permission, {
+      permission: { value: 'media' },
+      request: { value: request },
+      url: { value: 'about:blank' },
+    });
+    webview.dispatchEvent(permission);
+    await settle();
+
+    const modal = window.document.querySelector('.modal-overlay');
+    expect(modal?.textContent).toContain('https://camera.example.test');
+    const allowButton = modal?.querySelector('.modal-actions .btn-primary');
+    expect(allowButton?.textContent).toBe('Allow');
+    allowButton.click();
+    await settle();
+
+    expect(request.allow).toHaveBeenCalledOnce();
+    expect(request.deny).not.toHaveBeenCalled();
+    expect(executedScripts.some(code => code.includes('"camera":"granted"'))).toBe(true);
+
+    app.onClose(state);
   });
 
   it('passes the selected color scheme to iframe pages and updates it on theme changes', async () => {

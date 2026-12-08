@@ -515,7 +515,7 @@ The browser view API is available only when the app opts in with `allowNestedWeb
 
 | Method | Behavior / returns | Limits / errors |
 |---|---|---|
-| `nova.browser.createView(options)` | Create a browser view in `options.container` and optionally open `options.url`; resolves a `NovaBrowserView` | **throws** TypeError (no container Element); `pollingInterval` default 1000, must be 0 or 250–10000 ms else RangeError; requires the live `sandbox:nested-webview` grant |
+| `nova.browser.createView(options)` | Create a browser view in `options.container` and optionally open `options.url`; resolves a `NovaBrowserView`. Location/media requests from the guest are answered by the trusted host's site-origin modal after the app-level device grants described in [`permissions.md`](permissions.md#browser-and-webview-site-origin-prompts). | **throws** TypeError (no container Element); `pollingInterval` default 1000, must be 0 or 250–10000 ms else RangeError; requires the live `sandbox:nested-webview` grant |
 | `nova.browser.download(options)` | Fetch `options.url`, convert blob → data URL, hand to the OS save dialog; filename defaults `download` | **throws** TypeError (no URL); non-2xx → Error `Download request failed with HTTP <status>`; then `nova:download` rules (§5) |
 
 #### NovaBrowserView
@@ -571,6 +571,16 @@ event, not the facade payload. The `NovaBrowserView` adapter copies `reason`
 but reads `errorCode` (not raw `code`) and `errorDescription`; for this failure
 its `navigation-error` detail has `errorCode:null` and
 `errorDescription:""`.
+
+The host handles browser permission requests for location and media outside
+the guest renderer. The app must already hold `device:geolocation` for a
+location prompt, or both `device:camera` and `device:microphone` for the
+generic media prompt. Location is permitted only for HTTPS origins. The
+user's site decision is cached for that guest and origin until the view is
+destroyed; it does not grant app permissions or network access. Other
+Chromium permission requests are denied. See
+[`permissions.md`](permissions.md#browser-and-webview-site-origin-prompts)
+and [`examples.md`](examples.md#site-permissions-inside-the-nested-view).
 
 #### NovaNestedWebview — custom element `<nova-nested-webview>`
 
@@ -2124,11 +2134,13 @@ Older manifests may use `vfs:access`, `vfs:read`, `vfs:write`,
 ### 9.3 Legacy external web-app shortcuts
 
 `webapp_*` / `wa_*` entries are a legacy URL-shortcut format retained for the
-built-in Web App Manager. It is not a third-party development target and will
-not receive new features. For a third-party app that embeds web content, use
-the supported `nova.browser.createView()` API (§3.23) and its `NovaBrowserView`
-navigation and lifecycle methods. `window.__novaPrivateStore` is not a
-supported API.
+built-in Web App Manager, not a third-party development target or app-facing
+API. Its trusted guest uses the host's origin-based location/media prompts;
+those legacy shortcuts do not have a `.novaapp` app-level `device:*` grant
+layer. For third-party apps that embed web content, use the supported
+`nova.browser.createView()` API (§3.23), which enforces the app-level device
+grants before showing the site prompt, along with its documented navigation
+and lifecycle methods. `window.__novaPrivateStore` is not a supported API.
 
 ---
 

@@ -32,7 +32,7 @@
     },
     "dev_tools": true
   },
-  "chromium-args": "--no-first-run --disable-features=Vulkan,CalculateNativeWinOcclusion,Translate,AutofillServerCommunication --disable-zero-copy --js-flags=\"--expose-gc --max-old-space-size=512\" --disable-background-timer-throttling --disable-renderer-backgrounding --user-data-dir=./nwjs-data --remote-debugging-port=9222 --auto-open-devtools-for-tabs --disable-web-security --allow-file-access-from-files --hide-crash-restore-bubble --deny-permission-prompts --password-store=basic --no-default-browser-check --disable-component-update --silent-debugger-extension-api",
+  "chromium-args": "--no-first-run --disable-features=Vulkan,CalculateNativeWinOcclusion,Translate,AutofillServerCommunication --disable-zero-copy --js-flags=\"--expose-gc --max-old-space-size=512\" --disable-background-timer-throttling --disable-renderer-backgrounding --user-data-dir=./nwjs-data --remote-debugging-port=9222 --auto-open-devtools-for-tabs --disable-web-security --allow-file-access-from-files --hide-crash-restore-bubble --password-store=basic --no-default-browser-check --disable-component-update --silent-debugger-extension-api",
   "node-remote": "https://localhost:*",
   "keywords": [
     "Server"

@@ -1096,6 +1096,8 @@
         "cameraTitle": "Camera or microphone access",
         "locationPrompt": "Allow {{origin}} to access your location? Your choice lasts until Browser closes.",
         "cameraPrompt": "Allow {{origin}} to access your camera or microphone? Your choice lasts until Browser closes.",
+        "siteLocationPrompt": "Allow {{origin}} to access your location?",
+        "siteMediaPrompt": "Allow {{origin}} to access your camera or microphone?",
         "block": "Block",
         "allow": "Allow"
       },

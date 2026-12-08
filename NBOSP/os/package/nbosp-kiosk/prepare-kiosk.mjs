@@ -45,16 +45,12 @@ manifest.window = {
     "--ignore-gpu-blocklist",
     "--enable-gpu-rasterization",
     "--enable-zero-copy",
-    // Kiosk lockdown: no Chromium-owned UI popups.
+    // Kiosk lockdown: no Chromium-owned UI popups. Device permissions are
+    // handled by Browser's permissionrequest event and the OS-owned prompt.
     //  * hide-crash-restore-bubble — no "Restore pages?" bubble after a crash
-    //  * deny-permission-prompts   — websites' notification/camera/mic prompts
-    //                                are auto-denied instead of popping up
-    //    (screenshots use the NW.js getDisplayMedia path, not permission
-    //    prompts, so they keep working)
     //  * password-store=basic      — never touch the OS keyring
     //  * no-default-browser-check  — no default-browser infobar
     "--hide-crash-restore-bubble",
-    "--deny-permission-prompts",
     "--password-store=basic",
     "--no-default-browser-check",
     "--disable-component-update",

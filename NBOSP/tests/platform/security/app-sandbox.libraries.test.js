@@ -110,6 +110,9 @@ function signedUnrestrictedApp(libraryId) {
 
 describe('AppSandbox shared libraries', () => {
   it('denies guest browser geolocation so apps use the native OS API', () => {
+    const showModal = vi.fn();
+    const originalShowModal = window.showModal;
+    window.showModal = showModal;
     vi.stubGlobal('AppPermissionManager', { isGranted: () => true });
     const listeners = new Map();
     const webview = {
@@ -126,8 +129,10 @@ describe('AppSandbox shared libraries', () => {
       listeners.get('permissionrequest')({ permission: 'geolocation', request });
       expect(request.allow).not.toHaveBeenCalled();
       expect(request.deny).toHaveBeenCalledOnce();
+      expect(showModal).not.toHaveBeenCalled();
     } finally {
       teardown();
+      window.showModal = originalShowModal;
       vi.unstubAllGlobals();
     }
   });
@@ -164,6 +169,97 @@ describe('AppSandbox shared libraries', () => {
       expect(mediaRequest.deny).not.toHaveBeenCalled();
     } finally {
       teardown();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('prompts nested webviews through the host only after both media grants', async () => {
+    const granted = new Set();
+    const showModal = vi.fn(async () => true);
+    const originalShowModal = window.showModal;
+    window.showModal = showModal;
+    vi.stubGlobal('AppPermissionManager', { isGranted: permission => granted.has(permission) });
+    const listeners = new Map();
+    const webview = {
+      addEventListener: vi.fn((name, handler) => listeners.set(name, handler)),
+      removeEventListener: vi.fn((name, handler) => listeners.delete(name)),
+      getURL: () => 'https://nested.example.test/',
+    };
+    const teardown = window.SandboxWebviewKit.setupPermissionRequestGate(
+      webview,
+      { id: 'com.example.nested-media' },
+      { promptForSite: true }
+    );
+
+    try {
+      const deniedRequest = { url: 'about:blank', allow: vi.fn(), deny: vi.fn() };
+      listeners.get('permissionrequest')({
+        permission: 'media',
+        request: deniedRequest,
+        url: 'about:blank',
+      });
+      expect(deniedRequest.deny).toHaveBeenCalledOnce();
+      expect(showModal).not.toHaveBeenCalled();
+
+      granted.add('device:camera');
+      granted.add('device:microphone');
+      const allowedRequest = { url: 'about:blank', allow: vi.fn(), deny: vi.fn() };
+      listeners.get('permissionrequest')({
+        permission: 'media',
+        request: allowedRequest,
+        url: 'about:blank',
+      });
+      await vi.waitFor(() => expect(allowedRequest.allow).toHaveBeenCalledOnce());
+
+      expect(showModal).toHaveBeenCalledOnce();
+      expect(showModal.mock.calls[0][1]).toContain('https://nested.example.test');
+      expect(allowedRequest.deny).not.toHaveBeenCalled();
+    } finally {
+      teardown();
+      window.showModal = originalShowModal;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('prompts webapp guests for geolocation only on HTTPS and after the app grant', async () => {
+    const showModal = vi.fn(async () => true);
+    const originalShowModal = window.showModal;
+    window.showModal = showModal;
+    vi.stubGlobal('AppPermissionManager', {
+      isGranted: permission => permission === 'device:geolocation',
+    });
+    const listeners = new Map();
+    const webview = {
+      addEventListener: vi.fn((name, handler) => listeners.set(name, handler)),
+      removeEventListener: vi.fn((name, handler) => listeners.delete(name)),
+    };
+    const teardown = window.SandboxWebviewKit.setupPermissionRequestGate(
+      webview,
+      { id: 'webapp.example-location', type: 'webapp' }
+    );
+
+    try {
+      const insecureRequest = { allow: vi.fn(), deny: vi.fn() };
+      listeners.get('permissionrequest')({
+        permission: 'geolocation',
+        request: { ...insecureRequest, url: 'http://location.example.test/' },
+        url: 'http://location.example.test/',
+      });
+      expect(insecureRequest.allow).not.toHaveBeenCalled();
+      expect(showModal).not.toHaveBeenCalled();
+
+      const request = { url: 'https://location.example.test/', allow: vi.fn(), deny: vi.fn() };
+      listeners.get('permissionrequest')({
+        permission: 'geolocation',
+        request,
+        url: 'https://location.example.test/',
+      });
+      await vi.waitFor(() => expect(request.allow).toHaveBeenCalledOnce());
+      expect(showModal).toHaveBeenCalledOnce();
+      expect(showModal.mock.calls[0][1]).toContain('https://location.example.test');
+    } finally {
+      teardown();
+      window.showModal = originalShowModal;
       vi.unstubAllGlobals();
     }
   });

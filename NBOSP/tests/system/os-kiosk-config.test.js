@@ -97,6 +97,7 @@ describe('NBOSP VMware kiosk device configuration', () => {
       expect(content).toContain('--enable-zero-copy');
       expect(content).not.toContain('--disable-gpu');
     }
+    expect(prepareKiosk).not.toContain('--deny-permission-prompts');
     expect(kernel).toContain('CONFIG_DRM_VMWGFX=y');
     expect(defconfig).toContain('BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_SVGA=y');
     expect(build).toContain("-name 'vmwgfx_dri.so'");

@@ -1129,6 +1129,111 @@
     return `persist:${app.partitionId || `app_${app.id}`}_trusted`;
   }
 
+  function trustedSitePermissionOrigin(event, view) {
+    const candidates = [
+      event?.request?.url,
+      event?.url,
+      typeof view?.getURL === 'function' ? view.getURL() : '',
+      view?.src,
+    ];
+    for (const candidate of candidates) {
+      if (typeof candidate !== 'string') continue;
+      try {
+        const url = new URL(candidate);
+        if (url.protocol === 'https:' || url.protocol === 'http:') return url;
+      } catch {
+        continue;
+      }
+    }
+    return null;
+  }
+
+  function setupTrustedSitePermissionGate(view) {
+    const decisions = new Map();
+    const pendingPrompts = new Map();
+    const decidedRequests = new WeakSet();
+
+    const decide = (event, allowed) => {
+      const request = event?.request;
+      if (!request || (typeof request.allow !== 'function' && typeof request.deny !== 'function')
+        || decidedRequests.has(request)) return;
+      decidedRequests.add(request);
+      try {
+        if (allowed && typeof request.allow === 'function') request.allow();
+        else if (!allowed && typeof request.deny === 'function') request.deny();
+      } catch (error) {
+        console.warn('[SystemWebview] Permission request was already resolved:', error?.message || error);
+      }
+    };
+
+    const requestSitePermission = (permission, event) => {
+      const originUrl = trustedSitePermissionOrigin(event, view);
+      if (!originUrl || (permission === 'geolocation' && originUrl.protocol !== 'https:')) {
+        console.warn(`[SystemWebview] Denied ${permission} request without a permitted HTTP(S) origin`);
+        return Promise.resolve(false);
+      }
+
+      const origin = originUrl.origin;
+      const key = `${permission}:${origin}`;
+      if (decisions.has(key)) return Promise.resolve(decisions.get(key));
+      if (pendingPrompts.has(key)) return pendingPrompts.get(key);
+
+      const pending = (async () => {
+        try {
+          if (typeof window.showModal !== 'function') {
+            console.error('[SystemWebview] Host site-permission modal is unavailable');
+            return false;
+          }
+          const location = permission === 'geolocation';
+          const titleKey = location
+            ? 'apps.browser.permissions.locationTitle'
+            : 'apps.browser.permissions.cameraTitle';
+          const bodyKey = location
+            ? 'apps.browser.permissions.siteLocationPrompt'
+            : 'apps.browser.permissions.siteMediaPrompt';
+          const title = window._t?.(titleKey)
+            || (location ? 'Location access' : 'Camera or microphone access');
+          const body = window._t?.(bodyKey, { origin })
+            || `Allow ${origin} to access ${location ? 'your location' : 'your camera or microphone'}?`;
+          const allowed = await window.showModal(title, body, [
+            { label: window._t?.('apps.browser.permissions.block') || 'Block', value: false },
+            { label: window._t?.('apps.browser.permissions.allow') || 'Allow', value: true, primary: true },
+          ]);
+          const decision = allowed === true;
+          decisions.set(key, decision);
+          return decision;
+        } catch (error) {
+          console.error(`[SystemWebview] Could not show ${permission} prompt for ${origin}:`, error);
+          return false;
+        } finally {
+          pendingPrompts.delete(key);
+        }
+      })();
+      pendingPrompts.set(key, pending);
+      return pending;
+    };
+
+    const handler = event => {
+      if (event?.permission !== 'geolocation' && event?.permission !== 'media') {
+        decide(event, false);
+        return;
+      }
+      requestSitePermission(event.permission, event)
+        .then(allowed => decide(event, allowed))
+        .catch(error => {
+          console.error('[SystemWebview] Site-permission request failed:', error);
+          decide(event, false);
+        });
+    };
+
+    view.addEventListener('permissionrequest', handler);
+    return () => {
+      view.removeEventListener('permissionrequest', handler);
+      decisions.clear();
+      pendingPrompts.clear();
+    };
+  }
+
   function createTrustedGuest(app, options = {}) {
     if (!isFirstParty(app)) {
       throw Object.assign(new Error('Trusted webviews are limited to system apps'), { code: 'PERMISSION_DENIED' });
@@ -1153,6 +1258,9 @@
     const unregisterColorScheme = registerColorSchemeGuest(view);
 
     const listeners = [];
+    const removeSitePermissionGate = options.sitePermissionPrompts === true
+      ? setupTrustedSitePermissionGate(view)
+      : null;
     let destroyed = false;
     const guard = () => { if (destroyed) throw new Error('Webview guest was destroyed'); };
 
@@ -1197,6 +1305,7 @@
         destroyed = true;
         cancelInitialNavigation(view);
         unregisterColorScheme();
+        removeSitePermissionGate?.();
         for (const [type, fn] of listeners) view.removeEventListener(type, fn);
         listeners.length = 0;
         try { view.remove(); } catch (_) { /* already detached */ }

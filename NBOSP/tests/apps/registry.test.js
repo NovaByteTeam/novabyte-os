@@ -215,6 +215,7 @@ describe('Registry service (js/apps/registry/service.js)', () => {
     expect(caller).toEqual({ id: 'com.nbosp.service.registry', system: true });
     expect(options.partition).toBe('persist:webapp_wa_1_2_x');
     expect(options.sandbox).toBeNull();
+    expect(options.sitePermissionPrompts).toBe(true);
     expect(options.parent).toBe(content.firstChild);
     expect(handle.navigate).toHaveBeenCalledWith('https://maps.example.com');
 

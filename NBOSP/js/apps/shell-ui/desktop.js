@@ -2011,11 +2011,6 @@ function getFileTypeQuery(fileNode) {
   };
 }
 
-function hostPathToFileUrl(filePath) {
-  const encodedPath = String(filePath).split('/').map(encodeURIComponent).join('/');
-  return `file://${encodedPath}`;
-}
-
 function openFileWithDefaultApp(fileNode) {
   if (!fileNode) return;
 
@@ -2087,9 +2082,6 @@ function openFileWithApp(fileNode, appId, rememberDefault = false, requireHandle
   // untitled. Forward the id as a path too when it is an absolute path.
   if (typeof fileNode.id === 'string' && fileNode.id.startsWith('/')) {
     options.path = fileNode.id;
-    if (appId === 'com.nbosp.browser') {
-      options.url = hostPathToFileUrl(fileNode.id);
-    }
   }
   if (canHandle) {
     options.fileIntent = {

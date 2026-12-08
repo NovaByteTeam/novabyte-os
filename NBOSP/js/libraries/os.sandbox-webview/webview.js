@@ -67,7 +67,7 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         generateRequestId,
         log,
         canNavigate: url => canNestedWebviewNavigate(app, url),
-        setupPermissionRequestGate: child => setupPermissionRequestGate(child, app),
+        setupPermissionRequestGate: child => setupPermissionRequestGate(child, app, { promptForSite: true }),
       },
     });
   }
@@ -116,7 +116,83 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
   // the only enforcement surface for these device features at the
   // renderer-process boundary. Unrecognised permissions are denied by
   // default — fail-closed is the safe choice.
-  function setupPermissionRequestGate(webview, app) {
+  function sitePermissionOrigin(event, webview) {
+    const candidates = [
+      event?.request?.url,
+      event?.url,
+      typeof webview?.getURL === 'function' ? webview.getURL() : '',
+      webview?.src,
+    ];
+    for (const candidate of candidates) {
+      if (typeof candidate !== 'string') continue;
+      try {
+        const url = new URL(candidate);
+        if (url.protocol === 'https:' || url.protocol === 'http:') return url;
+      } catch {
+        continue;
+      }
+    }
+    return null;
+  }
+
+  async function requestHostSitePermission(app, permission, event, webview, decisions, pendingPrompts) {
+    const url = sitePermissionOrigin(event, webview);
+    if (!url) {
+      log('warn', `Denied ${permission} request for ${app?.id || 'unknown app'} without an HTTP(S) origin`);
+      return false;
+    }
+    if (permission === 'geolocation' && url.protocol !== 'https:') {
+      log('warn', `Denied insecure geolocation request for ${app?.id || 'unknown app'} at ${url.origin}`);
+      return false;
+    }
+
+    const key = `${app?.id || 'unknown'}:${permission}:${url.origin}`;
+    if (decisions.has(key)) return decisions.get(key);
+    if (pendingPrompts.has(key)) return pendingPrompts.get(key);
+
+    const pending = (async () => {
+      try {
+        if (typeof g.showModal !== 'function') {
+          log('warn', `Could not prompt for ${permission} at ${url.origin}: host modal is unavailable`);
+          return false;
+        }
+        const titleKey = permission === 'geolocation'
+          ? 'apps.browser.permissions.locationTitle'
+          : 'apps.browser.permissions.cameraTitle';
+        const bodyKey = permission === 'geolocation'
+          ? 'apps.browser.permissions.siteLocationPrompt'
+          : 'apps.browser.permissions.siteMediaPrompt';
+        const title = t(titleKey) || (permission === 'geolocation' ? 'Location access' : 'Camera or microphone access');
+        const body = t(bodyKey, { origin: url.origin })
+          || `Allow ${url.origin} to access ${permission === 'geolocation' ? 'your location' : 'your camera or microphone'}?`;
+        const allowed = await g.showModal(
+          title,
+          body,
+          [
+            { label: t('apps.browser.permissions.block') || 'Block', value: false },
+            { label: t('apps.browser.permissions.allow') || 'Allow', value: true, primary: true },
+          ]
+        );
+        const decision = allowed === true;
+        decisions.set(key, decision);
+        return decision;
+      } catch (error) {
+        log('error', `Could not show the ${permission} site permission prompt for ${url.origin}`, error);
+        return false;
+      } finally {
+        pendingPrompts.delete(key);
+      }
+    })();
+    pendingPrompts.set(key, pending);
+    return pending;
+  }
+
+  function setupPermissionRequestGate(webview, app, options = {}) {
+    // Sandboxed app guests keep the native-API/default-deny policy. Only
+    // webapp guests and host-created nested guests can use the site prompt.
+    const promptForSite = options.promptForSite === true || app?.type === 'webapp';
+    const sitePermissionDecisions = new Map();
+    const pendingSitePermissionPrompts = new Map();
     // NW.js/Chromium can surface the same underlying permission request more
     // than once. Calling allow()/deny() twice on that request throws
     // `Permission has already been decided`. WeakSet keeps this one-shot
@@ -146,7 +222,16 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         return;
       }
       if (e.permission === 'geolocation') {
-        decide(e, false);
+        if (!promptForSite || !grantedFor(app, 'device:geolocation')) {
+          decide(e, false);
+          return;
+        }
+        requestHostSitePermission(app, 'geolocation', e, webview, sitePermissionDecisions, pendingSitePermissionPrompts)
+          .then(allowed => decide(e, allowed))
+          .catch(error => {
+            log('error', `Geolocation permission prompt failed for ${app?.id || 'unknown app'}`, error);
+            decide(e, false);
+          });
         return;
       }
       if (e.permission === 'media') {
@@ -156,11 +241,20 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         // requested constraint independently before calling getUserMedia().
         const camOk = grantedFor(app, 'device:camera');
         const micOk = grantedFor(app, 'device:microphone');
-        if (camOk && micOk) {
-          decide(e, true);
-        } else {
+        if (!camOk || !micOk) {
           decide(e, false);
+          return;
         }
+        if (!promptForSite) {
+          decide(e, true);
+          return;
+        }
+        requestHostSitePermission(app, 'media', e, webview, sitePermissionDecisions, pendingSitePermissionPrompts)
+          .then(allowed => decide(e, allowed))
+          .catch(error => {
+            log('error', `Media permission prompt failed for ${app?.id || 'unknown app'}`, error);
+            decide(e, false);
+          });
         return;
       }
       // Default-deny any permission we don't explicitly handle. The previous
@@ -169,7 +263,11 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       decide(e, false);
     };
     webview.addEventListener('permissionrequest', handler);
-    return () => webview.removeEventListener('permissionrequest', handler);
+    return () => {
+      webview.removeEventListener('permissionrequest', handler);
+      sitePermissionDecisions.clear();
+      pendingSitePermissionPrompts.clear();
+    };
   }
 
   // Capability shim

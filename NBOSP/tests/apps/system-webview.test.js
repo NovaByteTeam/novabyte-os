@@ -292,6 +292,73 @@ describe('NovaByte System Webview trusted guests', () => {
       sandbox: 'allow-scripts allow-same-origin allow-forms allow-popups',
     });
     expect(view.style.cssText).toBe('width:100%;');
+    expect(view.listeners.some(([type]) => type === 'permissionrequest')).toBe(false);
+  });
+
+  it('uses the trusted host modal for explicitly opted-in web-app site permissions', async () => {
+    const showModal = vi.fn(async () => true);
+    const windowObject = {
+      showModal,
+      _t: (key, vars) => {
+        if (key === 'apps.browser.permissions.siteLocationPrompt') return `Allow ${vars.origin} location?`;
+        if (key === 'apps.browser.permissions.siteMediaPrompt') return `Allow ${vars.origin} media?`;
+        return key;
+      },
+    };
+    const view = makeView();
+    view.getURL = () => 'https://maps.example.test/';
+    const service = loadService(windowObject);
+    vi.stubGlobal('document', { createElement: vi.fn(() => view) });
+
+    const guest = service.createTrustedGuest(
+      { id: 'com.nbosp.service.registry', system: true },
+      { parent: parentOf(), sitePermissionPrompts: true }
+    );
+
+    const locationRequest = { url: 'about:blank', allow: vi.fn(), deny: vi.fn() };
+    view.emit('permissionrequest', {
+      permission: 'geolocation',
+      request: locationRequest,
+      url: 'about:blank',
+    });
+    await vi.waitFor(() => expect(locationRequest.allow).toHaveBeenCalledOnce());
+    expect(showModal).toHaveBeenCalledOnce();
+    expect(showModal.mock.calls[0][1]).toContain('https://maps.example.test');
+    expect(showModal.mock.calls[0][2]).toEqual([
+      { label: 'apps.browser.permissions.block', value: false },
+      { label: 'apps.browser.permissions.allow', value: true, primary: true },
+    ]);
+
+    const repeatedLocationRequest = { url: 'https://maps.example.test/path', allow: vi.fn(), deny: vi.fn() };
+    view.emit('permissionrequest', {
+      permission: 'geolocation',
+      request: repeatedLocationRequest,
+      url: 'https://maps.example.test/path',
+    });
+    await vi.waitFor(() => expect(repeatedLocationRequest.allow).toHaveBeenCalledOnce());
+    expect(showModal).toHaveBeenCalledOnce();
+
+    const insecureLocationRequest = { url: 'http://maps.example.test/', allow: vi.fn(), deny: vi.fn() };
+    view.emit('permissionrequest', {
+      permission: 'geolocation',
+      request: insecureLocationRequest,
+      url: 'http://maps.example.test/',
+    });
+    await vi.waitFor(() => expect(insecureLocationRequest.deny).toHaveBeenCalledOnce());
+    expect(showModal).toHaveBeenCalledOnce();
+
+    const mediaRequest = { url: 'https://maps.example.test/', allow: vi.fn(), deny: vi.fn() };
+    view.emit('permissionrequest', {
+      permission: 'media',
+      request: mediaRequest,
+      url: 'https://maps.example.test/',
+    });
+    await vi.waitFor(() => expect(mediaRequest.allow).toHaveBeenCalledOnce());
+    expect(showModal).toHaveBeenCalledTimes(2);
+    expect(showModal.mock.calls[1][1]).toContain('https://maps.example.test');
+
+    guest.destroy();
+    expect(view.removeEventListener).toHaveBeenCalledWith('permissionrequest', expect.any(Function));
   });
 
   it('attaches directly to guest targets and reapplies theme changes', async () => {

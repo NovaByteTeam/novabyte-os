@@ -3211,7 +3211,7 @@ registerApp({
 
     function applyGeolocationGate(wv) {
       if (!wv) return;
-      const code = getSetting('enable_geolocation', false)
+      const code = getSetting('enable_geolocation', true)
         ? `(() => {
             const current = navigator.geolocation;
             if (current?.__nbospGeolocationBlocked) delete navigator.geolocation;
@@ -3252,8 +3252,8 @@ registerApp({
         const decision = sitePermissionDecisions.get(permission + ':' + origin);
         return decision === undefined ? 'prompt' : decision ? 'granted' : 'denied';
       };
-      const geo = getState('geolocation', getSetting('enable_geolocation', false));
-      const media = getState('media', getSetting('enable_media', false));
+      const geo = getState('geolocation', getSetting('enable_geolocation', true));
+      const media = getState('media', getSetting('enable_media', true));
       return { geolocation: geo, camera: media, microphone: media };
     }
 
@@ -3598,7 +3598,14 @@ registerApp({
           }
         };
         const tab = tabs.find(item => item.id === wv._nbTabId);
-        const requestUrl = e.request.url || e.url || tab?.url || '';
+        const requestUrl = [e.request.url, e.url, tab?.url].find(candidate => {
+          if (typeof candidate !== 'string') return false;
+          try {
+            return ['http:', 'https:'].includes(new URL(candidate).protocol);
+          } catch {
+            return false;
+          }
+        }) || '';
         const askSite = permission => {
           requestSitePermission(permission, requestUrl)
             .then(allowed => {
@@ -3610,13 +3617,13 @@ registerApp({
             });
         };
         if (e.permission === 'geolocation') {
-          if (!getSetting('enable_geolocation', false)) {
+          if (!getSetting('enable_geolocation', true)) {
             decide(false);
             return;
           }
           askSite('geolocation');
         } else if (e.permission === 'media') {
-          if (!getSetting('enable_media', false)) {
+          if (!getSetting('enable_media', true)) {
             decide(false);
             return;
           }
@@ -3693,8 +3700,8 @@ registerApp({
               );
             }
             const blockedFeatures = [];
-            if (!getSetting('enable_geolocation', false)) blockedFeatures.push('geolocation');
-            if (!getSetting('enable_media', false)) blockedFeatures.push('camera', 'microphone');
+            if (!getSetting('enable_geolocation', true)) blockedFeatures.push('geolocation');
+            if (!getSetting('enable_media', true)) blockedFeatures.push('camera', 'microphone');
             if (blockedFeatures.length) {
               const policies = responseHeaders.filter(header => header.name?.toLowerCase() === 'permissions-policy');
               if (policies.length) {
@@ -4637,14 +4644,14 @@ registerApp({
 
         panelInner.appendChild(mkSubHdr(_t('apps.browser.settings.locationSubHdr')));
         panelInner.appendChild(mkRow(_t('apps.browser.settings.enableLocation'), _t('apps.browser.settings.enableLocationDesc'),
-          mkToggle('enable_geolocation', false, enabled => {
+          mkToggle('enable_geolocation', true, enabled => {
             clearSitePermissionDecisions('geolocation');
             updateGeolocationAccess(enabled);
             if (enabled) Notify.show({ title: _t('apps.browser.settings.locationEnabledTitle'), body: _t('apps.browser.settings.locationEnabledBody'), type: 'info', appName: 'Browser' });
             else Notify.show({ title: _t('apps.browser.settings.locationBlockedTitle'), body: _t('apps.browser.settings.locationBlockedBody'), type: 'success', appName: 'Browser' });
           })));
         panelInner.appendChild(mkRow(_t('apps.browser.settings.enableMedia'), _t('apps.browser.settings.enableMediaDesc'),
-          mkToggle('enable_media', false, () => {
+          mkToggle('enable_media', true, () => {
             clearSitePermissionDecisions('media');
             updateMediaAccess();
           })));
@@ -5431,11 +5438,31 @@ registerApp({
       } catch (_) { /* event bus unavailable (tests) */ }
     }
 
-    // Open HTML file from vault — triggered when the browser is launched
-    // with options.fileId (e.g. double-clicking an HTML file in Files app).
-    if (options?.fileId) {
-      const fileNode = FS.files.get(options.fileId);
-      if (fileNode != null && fileNode.content != null) {
+    // Open a selected filesystem HTML file with its relative assets preserved.
+    const requestedFileId = options?.fileId || options?.fileIntent?.file?.id;
+    if (requestedFileId) {
+      const fileNode = FS.files.get(requestedFileId);
+      if (fileNode != null) {
+        let fileContent = fileNode.content;
+        if (fileContent == null && typeof fileNode.id === 'string') {
+          try {
+            const nPath = require('path');
+            if (nPath.isAbsolute(fileNode.id)) {
+              fileContent = require('fs').readFileSync(fileNode.id);
+            }
+          } catch (err) {
+            console.error('[NB Browser] Could not read the selected local file:', err);
+          }
+        }
+        if (fileContent == null) {
+          Notify.show({
+            title: 'Browser',
+            body: _t('apps.browser.notifications.fileNotFound', { path: fileNode.name || requestedFileId }),
+            type: 'error',
+            appName: 'Browser',
+          });
+          return;
+        }
         function getVaultPath(node) {
           const parts = [node.name];
           let cur = node;
@@ -5456,9 +5483,9 @@ registerApp({
         urlBar.value = vaultPath;
         updateUrlIcon(vaultPath);
 
-        const htmlContent = fileNode.content instanceof Uint8Array
-          ? new TextDecoder().decode(fileNode.content)
-          : String(fileNode.content);
+        const htmlContent = fileContent instanceof Uint8Array
+          ? new TextDecoder().decode(fileContent)
+          : String(fileContent);
 
         let loaded = false;
         try {

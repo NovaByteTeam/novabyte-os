@@ -102,6 +102,7 @@ const APP_REGISTRY = [];
                   partition: 'persist:webapp_' + waKey,
                   sandbox: null,
                   allowFullscreen: false,
+                  sitePermissionPrompts: true,
                   style: GUEST_STYLE,
                 }
               );

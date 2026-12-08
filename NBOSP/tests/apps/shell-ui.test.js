@@ -1729,7 +1729,7 @@ describe('Desktop shell (js/apps/shell-ui/desktop.js)', () => {
     ]);
   });
 
-  it('passes Linux HTML paths to Browser as file URLs', async () => {
+  it('passes Linux HTML files to Browser by filesystem id instead of raw file URL', async () => {
     const fs = _makeShellFS();
     const file = {
       id: '/home/nbosp/users/sam/local page#1.html',
@@ -1750,9 +1750,9 @@ describe('Desktop shell (js/apps/shell-ui/desktop.js)', () => {
       opts: {
         fileId: file.id,
         path: file.id,
-        url: 'file:///home/nbosp/users/sam/local%20page%231.html',
       },
     });
+    expect(created[0].opts.url).toBeUndefined();
   });
 
   it('openFileWithApp validates the file/app and reports failures via Notify', async () => {

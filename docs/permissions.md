@@ -113,6 +113,55 @@ prompt includes an explicit warning and acknowledgement.
 Do not treat consent as guaranteed. Users can deny or later revoke a grant;
 show a useful explanation and leave unrelated app features available.
 
+### Browser and webview site-origin prompts
+
+The Browser app and selected webview guests have a second, browser-style
+permission layer for **location** and **camera/microphone**. It is separate
+from an app's `device:*` permission grant:
+
+1. The host checks any required app-level device grants.
+2. When those grants are present, the host displays its own Allow/Block modal
+   naming the requesting HTTP(S) origin.
+3. Only an explicit Allow resolves the Chromium webview request as allowed.
+   Block, dismissal, an invalid origin, a missing host modal, or a prompt
+   failure denies the request.
+
+The modal is created by the trusted NovaByte host; site content cannot draw
+or answer it itself. A site's Allow does **not** create or persist an app
+permission grant, and an app-level grant alone does not mean that a site has
+been allowed.
+
+The scope differs by surface:
+
+| Surface | Site prompt behavior |
+|---|---|
+| Browser app | Prompts for geolocation and media when the corresponding Browser setting is enabled. Decisions are per origin and permission for the Browser session; changing a setting clears that permission's remembered decisions. |
+| Built-in Web App Manager shortcut (`webapp_*` / `wa_*`) | Its trusted host guest prompts by origin for location/media. These legacy shortcuts have no `.novaapp` manifest or per-app `device:*` grant layer. |
+| App Manager-launched `.novaapp` with `type: "webapp"` | Prompts only after the app has the relevant app-level device grant. |
+| Nested view made with `nova.browser.createView()` | Prompts through the host after the containing app has the relevant device grant. The `sandbox:nested-webview` grant and manifest opt-in remain separate requirements for creating the view. |
+| Ordinary sandboxed app page | Does not receive this site prompt. Direct page geolocation remains denied; use `novaOS.geolocation.getCurrentPosition()`. The existing media gate still requires both camera and microphone grants before allowing a generic media request. |
+
+For app-managed guests, the host requires `device:geolocation` before
+prompting for location. The site must use HTTPS; HTTP geolocation is denied
+without a prompt. The native media permission event does not identify whether
+the site requested a camera, microphone, or both, so **both**
+`device:camera` and `device:microphone` must already be granted before the
+site prompt is shown. Chromium's own secure-context restrictions still apply
+to media capture. Browser and the built-in Web App Manager are trusted host
+surfaces rather than `.novaapp` guests; their origin prompts do not depend on
+an app manifest's `device:*` grants.
+
+Decisions are held for the lifetime of the relevant Browser session or
+webview guest, not stored as permanent site settings. Concurrent prompts for
+the same origin and permission share one modal; later requests reuse that
+guest's decision. Destroying and recreating a guest starts a fresh decision
+scope. If the event URL is blank or `about:blank`, the host can use the
+current guest URL; if it still cannot identify a valid HTTP(S) origin, it
+denies the request.
+
+See [`examples.md`](examples.md#16-nested-webview--an-in-app-browser-view)
+for the nested-view app-grant and navigation flow.
+
 ---
 
 ## 3. Grant lifetime
@@ -481,7 +530,7 @@ method signatures and API-specific errors.
 
 ### `device:geolocation` — Risk: high — Category: device
 - **User-visible label:** "Access location"
-- **What it unlocks:** `novaOS.geolocation.getCurrentPosition(options)` for a single location fix. The facade accepts an options object; raw `nova:device:geolocation` IPC nests it as `{options: {...}}`. On NBOSP Linux, this uses native GeoClue with BeaconDB; it does not use Chromium's Google network provider. Requests accept city-level IP fixes for systems without Wi-Fi hardware. On Linux, `timeout` must be a finite, non-negative number of milliseconds (defaults to 30000, rounds fractional values up, and is capped at 30000; `0` returns `TIMEOUT`), and `enableHighAccuracy` must be a boolean. Setting `enableHighAccuracy: true` tries an exact fix first, then falls back to a city-level fix within the request deadline. Linux accepts but does not apply `maximumAge`; it ignores other option keys as well. Non-Linux development builds forward options to the host browser provider, which applies its supported `PositionOptions`. Direct browser geolocation requests from app pages are denied; use the OS API. Continuous `watchPosition` is not available.
+- **What it unlocks:** `novaOS.geolocation.getCurrentPosition(options)` for a single location fix. The facade accepts an options object; raw `nova:device:geolocation` IPC nests it as `{options: {...}}`. On NBOSP Linux, this uses native GeoClue with BeaconDB; it does not use Chromium's Google network provider. Requests accept city-level IP fixes for systems without Wi-Fi hardware. On Linux, `timeout` must be a finite, non-negative number of milliseconds (defaults to 30000, rounds fractional values up, and is capped at 30000; `0` returns `TIMEOUT`), and `enableHighAccuracy` must be a boolean. Setting `enableHighAccuracy: true` tries an exact fix first, then falls back to a city-level fix within the request deadline. Linux accepts but does not apply `maximumAge`; it ignores other option keys as well. Non-Linux development builds forward options to the host browser provider, which applies its supported `PositionOptions`. Direct geolocation from an ordinary sandboxed app page is denied; Browser and the built-in Web App Manager use host site prompts, while App Manager-launched `type: "webapp"` guests and permitted nested views also require the app-level grant described in §2. Continuous `watchPosition` is not available.
 - **Location-service privacy:** GeoClue may send nearby Wi-Fi identifiers and signal levels, and the device's public IP address, to BeaconDB to estimate location. Automatic location-data submission is disabled.
 - **Extra gates:** none.
 - **How to request:** declare the permission or request it at runtime.
@@ -491,13 +540,13 @@ method signatures and API-specific errors.
   console.log(pos.coords.latitude, pos.coords.longitude);
   ```
 - **What the user sees:** standard dialog — "Access location" · reason · Risk · HIGH · device.
-- **On denial:** app runs; `nova:device:geolocation` rejects with `PERMISSION_DENIED`; direct browser geolocation in the guest remains denied; position failures give `GEOLOCATION_ERROR`, or `TIMEOUT` when the configured wait expires.
+- **On denial:** app runs; `nova:device:geolocation` rejects with `PERMISSION_DENIED`; ordinary sandboxed pages and app-managed guests without the app grant remain unable to use direct browser geolocation. App-managed site prompts also deny HTTP origins or a site's request when the user blocks/dismisses the prompt. Position failures give `GEOLOCATION_ERROR`, or `TIMEOUT` when the configured wait expires.
 - **Limits tied to this permission:** none documented.
 - **Overlap guidance:** none — standalone.
 
 ### `device:camera` — Risk: critical — Category: device
 - **User-visible label:** "Access camera"
-- **What it unlocks:** camera authorization through `novaOS.media.checkCamera` and `getUserMedia({ video: true })`. The native webview media request is generic and does not identify the requested device, so browser-level media access requires both camera and microphone grants.
+- **What it unlocks:** camera authorization through `novaOS.media.checkCamera` and `getUserMedia({ video: true })`. The native webview media request is generic and does not identify the requested device, so App Manager-launched `.novaapp` and nested guests require both camera and microphone grants before their separate site-origin prompt. Browser and the built-in Web App Manager use host site prompts without a `.novaapp` device-grant layer.
 - **Extra gates:** `media.getUserMedia({})` with no constraints rejects with `TypeError` before any IPC.
 - **How to request:** declare the permission or request it at runtime.
 - **Working example:**
@@ -507,13 +556,13 @@ method signatures and API-specific errors.
   }
   ```
 - **What the user sees:** standard dialog — "Access camera" · reason · Risk · CRITICAL · device.
-- **On denial:** app runs; `nova:device:camera` rejects with `PERMISSION_DENIED`; the media gate denies the browser request, so `getUserMedia` cannot open a camera.
+- **On denial:** app runs; `nova:device:camera` rejects with `PERMISSION_DENIED`. App-managed generic media requests are denied if either device grant is missing; app-managed webapp/nested guests are also denied if the user blocks or dismisses the site prompt. Browser and built-in Web App Manager media requests are denied when their site prompt is blocked or dismissed.
 - **Limits tied to this permission:** none documented.
 - **Overlap guidance:** with `device:microphone` — the app-level probes and facade checks are per-device; the native browser media gate requires both grants because NW.js does not expose the requested device type.
 
 ### `device:microphone` — Risk: critical — Category: device
 - **User-visible label:** "Access microphone"
-- **What it unlocks:** `nova:device:microphone` — authorization-only probe; facades `novaOS.media.checkMicrophone`, `nova.getUserMedia({audio:true})`, `novaOS.media.getUserMedia`. Browser-level capture also requires `device:camera` because NW.js exposes only a generic media request.
+- **What it unlocks:** `nova:device:microphone` — authorization-only probe; facades `novaOS.media.checkMicrophone`, `nova.getUserMedia({audio:true})`, `novaOS.media.getUserMedia`. App-managed browser-level capture also requires `device:camera` because NW.js exposes only a generic media request. App Manager-launched webapp and nested guests additionally require a site-origin Allow; Browser and built-in Web App Manager handle access through their host site prompts.
 - **Extra gates:** same TypeError on empty constraints.
 - **How to request:** declare the permission or request it at runtime.
 - **Working example:**
@@ -521,7 +570,7 @@ method signatures and API-specific errors.
   const stream = await nova.getUserMedia({ audio: true });
   ```
 - **What the user sees:** standard dialog — "Access microphone" · reason · Risk · CRITICAL · device.
-- **On denial:** app runs; `nova:device:microphone` rejects with `PERMISSION_DENIED`; the guest media gate denies audio capture.
+- **On denial:** app runs; `nova:device:microphone` rejects with `PERMISSION_DENIED`; app-managed generic media access is denied if this or the camera grant is missing, and app-managed webapp/nested guests are also denied when the user blocks/dismisses the site prompt. Browser and built-in Web App Manager media requests are denied when their site prompt is blocked or dismissed.
 - **Limits tied to this permission:** none documented.
 - **Overlap guidance:** see `device:camera`.
 
@@ -994,7 +1043,7 @@ All four `admin:*` permissions share one extra gate layer: the grant itself requ
 ### `sandbox:nested-webview` — Risk: critical — Category: sandbox
 - **User-visible label:** "Embed live web content (nested browser view)"
 - **What it unlocks:** `nova:nested-webview` actions `create`, `bounds`, `attribute`, `command`, `destroy`, `freeze`, `unfreeze`, `annotation`, `attach-popup`, and `discard-popup` — a **second renderer process** your app controls: facades `nova.browser.createView(options)` (returns a `NovaBrowserView`) and the `<nova-nested-webview>` custom element (created via `document.createElement('webview')`, which is re-routed). Permitted nested views get a separate stable partition (`persist:app_<id>_webcontent`) and never inherit the app sandbox.
-- **Extra gates:** requires both the manifest opt-in (`allowNestedWebview: true`) and the live permission grant. Each navigation must also use a valid credential-free HTTP(S) URL and have the matching network permission. Without the opt-in, the webview element is inert.
+- **Extra gates:** requires both the manifest opt-in (`allowNestedWebview: true`) and the live permission grant. Each navigation must also use a valid credential-free HTTP(S) URL and have the matching network permission. Location/media permission requests from the nested guest are handled by a host-owned site prompt only after the containing app already has the corresponding device grant (`device:geolocation` for location; both `device:camera` and `device:microphone` for generic media). Location requires HTTPS. The nested-view permission itself grants neither device permission nor site consent.
 - **How to request:** manifest `allowNestedWebview: true` (or the permission declaration) plus the grant via manifest prompt or runtime request.
 - **Working example:**
   ```js
@@ -1005,7 +1054,7 @@ All four `admin:*` permissions share one extra gate layer: the grant itself requ
   view.navigate('https://example.com');
   ```
 - **What the user sees:** standard dialog — "Embed live web content (nested browser view)" · reason · Risk · CRITICAL · sandbox.
-- **On denial:** the app runs; nested-webview calls reject with `PERMISSION_DENIED`. Revoking the grant closes the app's nested views.
+- **On denial:** the app runs; nested-webview calls reject with `PERMISSION_DENIED`. A site request is denied when the app lacks a required device grant, the origin is invalid/insecure for location, or the user blocks/dismisses the host prompt. Revoking the nested-view grant closes the app's nested views.
 - **Limits tied to this permission:** `pollingInterval` 0 or 250–10000 ms; bounds clamped to the viewport; annotation exports capped at 2,000,000 chars.
 - **Overlap guidance:** vs the other `sandbox:*` grants — this one embeds content (new renderer); `sandbox:same-origin` widens storage reach; `sandbox:escape-popups` unsandboxes popups. Independent double-gates; request each only for the specific feature.
 
@@ -1085,9 +1134,9 @@ All 53 permissions. "Extra gates" beyond the consent dialog are abbreviated; see
 | 20 | `contacts:write` | contacts | high | Edit contacts | `nova:contacts:write` | name required |
 | 21 | `contacts:delete` | contacts | high | Delete contacts | `nova:contacts:delete` | — |
 | 22 | `device:notifications` | device | low | Send notifications | `nova:notifications:*` (show/clear/post/createChannel/cancel/cancelAll/consumeActions) | — |
-| 23 | `device:geolocation` | device | high | Access location | `nova:device:geolocation` (guest browser API denied) | — |
-| 24 | `device:camera` | device | critical | Access camera | `nova:device:camera` + media gate | — |
-| 25 | `device:microphone` | device | critical | Access microphone | `nova:device:microphone` + media gate | — |
+| 23 | `device:geolocation` | device | high | Access location | `nova:device:geolocation`; HTTPS site prompts on Browser/Web App Manager, app-webapp, and nested surfaces | — |
+| 24 | `device:camera` | device | critical | Access camera | `nova:device:camera` + generic media gate; app webapp/nested guests also need site Allow | — |
+| 25 | `device:microphone` | device | critical | Access microphone | `nova:device:microphone` + generic media gate; app webapp/nested guests also need site Allow | — |
 | 26 | `clipboard:read` | device | high | Read clipboard | `nova:clipboard:read` | — |
 | 27 | `clipboard:write` | device | low | Write clipboard | `nova:clipboard:write` | — |
 | 28 | `data:export` | data | low | Export this app’s data | `nova:data:export`, `nova:data:import` | — |
