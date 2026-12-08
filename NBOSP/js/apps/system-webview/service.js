@@ -1214,6 +1214,8 @@
     };
 
     const handler = event => {
+      // Defers the decision; otherwise <webview> denies before the user answers.
+      event?.preventDefault?.();
       if (event?.permission !== 'geolocation' && event?.permission !== 'media') {
         decide(event, false);
         return;

@@ -3585,6 +3585,8 @@ registerApp({
 
       wv.addEventListener('permissionrequest', e => {
         if (!e.request || decidedPermissionRequests.has(e.request)) return;
+        // Defers the decision; otherwise <webview> denies before the user answers.
+        e.preventDefault();
         const decide = allowed => {
           if (!e.request || decidedPermissionRequests.has(e.request)) return false;
           decidedPermissionRequests.add(e.request);

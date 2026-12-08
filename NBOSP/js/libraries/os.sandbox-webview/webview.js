@@ -216,6 +216,9 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
 
     const handler = (e) => {
       if (!e?.request || decidedRequests.has(e.request)) return;
+      // Without this, <webview> denies as soon as the listener returns, so an
+      // allow() after the host prompt throws "already decided".
+      e.preventDefault?.();
       if (e.permission === 'fullscreen' || e.permission === 'pointerLock') {
         // These capabilities are not granted automatically to sandboxed apps.
         decide(e, false);
