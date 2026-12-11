@@ -7,6 +7,9 @@
   const packageIconCache = new Map();
   const packageCache = new Map();
   const verificationCache = new Map();
+  // Marker is `true` in older packages and a format-version string (e.g. "1.0")
+  // in newer ones. It's inside the signed payload, so accept both as-is.
+  const hasPackageMarker = (v) => v === true || (typeof v === 'string' && v.trim() !== '');
   let rerenderCurrentView = null;
   let appManagementLibrary = null;
   let versionLibrary = null;
@@ -145,7 +148,7 @@
         const response = await fetch(new URL(app.file, STORE_BASE_URL).href);
         if (!response.ok) throw new Error(_t('apps.store.packageRequestFailed', { status: response.status }));
         const pkg = await response.json();
-        if (!pkg || pkg.novabyte_app !== true || pkg.manifest?.id !== app.id) {
+        if (!pkg || !hasPackageMarker(pkg.novabyte_app) || pkg.manifest?.id !== app.id) {
           throw new Error(_t('apps.store.identityMismatch', { app: app.id }));
         }
         return pkg;
@@ -448,7 +451,7 @@
   async function fetchAndVerify(app) {
     const pkg = await fetchPackage(app);
 
-    if (!pkg || pkg.novabyte_app !== true) {
+    if (!pkg || !hasPackageMarker(pkg.novabyte_app)) {
       throw new Error(_t('apps.store.invalidPackage'));
     }
     const fileErrors = AppPackage.validatePackageFiles(pkg.manifest, pkg.files);
