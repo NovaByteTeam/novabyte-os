@@ -1550,10 +1550,21 @@ const { activeSandboxes } = g.SandboxStateKit;
     try {
       text = await navigator.clipboard.readText();
     } catch {
-      // No permission / no focus / insecure context — fall back to the
-      // last value this OS instance itself wrote, rather than failing
-      // outright, so same-session copy/paste inside Nova still works.
-      text = OS.clipboard || null;
+      // Chromium rejects page-level reads without document focus or a
+      // permission grant, and the click that triggers a paste lands inside
+      // the guest webview, so the host document usually isn't focused.
+      // Read through NW.js's native clipboard first (same order as the write
+      // path), then fall back to what this OS instance itself wrote.
+      try {
+        const native = typeof nw !== 'undefined' ? nw.Clipboard?.get?.() : null;
+        const value = native && typeof native.get === 'function' ? native.get('text') : null;
+        if (typeof value === 'string') text = value;
+      } catch {
+        // Native clipboard unavailable; continue to the in-OS fallback.
+      }
+      // OS.clipboard also holds Files-app copy/cut ops ({ type, fileId }),
+      // which are not text and must never be returned as the clipboard text.
+      if (text === null) text = typeof OS.clipboard === 'string' && OS.clipboard ? OS.clipboard : null;
     }
     return respond(webview, 'nova:clipboard:read', requestId, {
       success: true,
