@@ -13,6 +13,7 @@ to implementing or auditing NovaByte OS itself.
 | [`examples.md`](examples.md) | Working recipes for app services and common workflows |
 | [`api-reference.md`](api-reference.md) | `window.nova` and `window.novaOS` methods, events, channel payloads, limits and errors |
 | [`permissions.md`](permissions.md) | Permission requests, user consent, grant lifetime and the full permission catalog |
+| [`legacy-and-removed.md`](legacy-and-removed.md) | Removed APIs and retained compatibility APIs deprecated for new apps |
 | [`nxf.md`](nxf.md) | NXF window, background and push units with per-unit permission limits |
 | [`users-and-sessions.md`](users-and-sessions.md) | Host-side account and session records, state transitions and per-user storage (implementation reference) |
 

@@ -158,6 +158,7 @@ that you control, such as `com.example.notes`.
 | `registryScopes` | Optional write scopes for selected registry paths. Declaring this replaces the default HKNU app scope. |
 | `devOnly` | Hide and block launch unless Developer Mode is enabled. |
 | `unrestrictedEntry` | Host-page JavaScript entry for the exceptional `system:root` execution tier. Requires the root permission, device settings, explicit consent, and a packaged JS file. Avoid unless the app genuinely needs it. |
+| `minSecurityPatch` | Removed legacy field; only much older runtimes used it for patch-date launch checks. The current runtime does not enforce it; see [`legacy-and-removed.md`](legacy-and-removed.md). |
 
 Unknown permission strings are not a way to define custom permissions; use
 the catalog in [`permissions.md`](permissions.md). Validation and installation
