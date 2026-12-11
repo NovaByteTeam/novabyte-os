@@ -1,3 +1,5 @@
+import { isPackageMarker } from './validation.js';
+
 const APP_ID_PATTERN = /^(?:webapp_[a-z0-9._-]{1,112}|[a-z][a-z0-9]*(?:\.[a-z0-9]+)+)$/;
 const BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 const BINARY_EXTENSION_PATTERN = /\.(?:7z|apk|bin|class|dll|dylib|exe|jar|o|so|wasm|zip)$/i;
@@ -61,7 +63,7 @@ export function runAutomatedReview(pkg, { appId, version, now = new Date().toISO
   } else {
     const manifest = pkg.manifest;
     const files = pkg.files;
-    if (pkg.novabyte_app !== true) error('invalid_package_marker', 'Package is missing novabyte_app: true.');
+    if (!isPackageMarker(pkg.novabyte_app)) error('invalid_package_marker', 'Package is missing the novabyte_app marker (true or a version string like "1.0").');
     if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
       error('invalid_manifest', 'Manifest must be a JSON object.');
     } else {

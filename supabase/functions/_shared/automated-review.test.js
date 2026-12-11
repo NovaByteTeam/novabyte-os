@@ -234,3 +234,19 @@ test('blocks backslash and dot-segment file paths', () => {
   assert.equal(report.passed, false);
   assert.equal(report.errors.filter(finding => finding.code === 'unsafe_file_path').length, 3);
 });
+
+test('accepts the "1.0" format-version marker that Studio writes', () => {
+  const pkg = packageWithFiles({ 'index.html': '<!doctype html><title>x</title>' });
+  pkg.novabyte_app = '1.0';
+  const result = review(pkg);
+  assert.equal(result.findings?.some?.((f) => f.code === 'invalid_package_marker') ?? false, false);
+});
+
+test('rejects a missing, false, or empty package marker', () => {
+  for (const marker of [undefined, false, '', '  ', 1, {}]) {
+    const pkg = packageWithFiles({ 'index.html': '<!doctype html><title>x</title>' });
+    pkg.novabyte_app = marker;
+    const text = JSON.stringify(review(pkg));
+    assert.match(text, /invalid_package_marker/, `marker ${String(marker)} should be rejected`);
+  }
+});

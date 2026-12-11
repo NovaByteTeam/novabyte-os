@@ -1,5 +1,5 @@
 import { blake3 } from '@noble/hashes/blake3.js';
-import { publisherPortal } from './publishing.js';
+import { publisherPortal, isPackageMarker } from './publishing.js';
 import { scrollToPosition, scrollToTop } from './smooth-scroll.js';
 
 const touchHoverGuard = document.documentElement;
@@ -75,7 +75,7 @@ async function fetchPackage(app) {
       const response = await fetch(new URL(app.file, document.baseURI));
       if (!response.ok) throw new Error(`Package request failed (${response.status})`);
       const pkg = await response.json();
-      if (!pkg || pkg.novabyte_app !== true || pkg.manifest?.id !== app.id) {
+      if (!pkg || !isPackageMarker(pkg.novabyte_app) || pkg.manifest?.id !== app.id) {
         throw new Error(`Package identity does not match catalog entry "${app.id}".`);
       }
       return pkg;

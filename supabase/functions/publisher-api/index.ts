@@ -46,6 +46,7 @@ import {
   assertSubmissionId,
   compareVersions,
   escapeHtml,
+  isPackageMarker,
   missingPackageScreenshots,
   normalizeNewMetadata,
   packageScreenshots,
@@ -183,7 +184,7 @@ async function submit(user: { id: string; email?: string }, body: Record<string,
     }
 
     const { pkg } = await downloadSubmission(packagePath);
-    if (pkg.novabyte_app !== true || !pkg.manifest || pkg.manifest.id !== appId) {
+    if (!isPackageMarker(pkg.novabyte_app) || !pkg.manifest || pkg.manifest.id !== appId) {
       throw new PublisherError('The package manifest ID does not match this submission.');
     }
     if (pkg.manifest.version !== version) throw new PublisherError('The package manifest version does not match this submission.');
@@ -319,7 +320,7 @@ async function publishSubmission(submission: Record<string, any>) {
   const metadata = submission.metadata || {};
   const packagePath = submission.review_package_path || submission.package_path;
   const { pkg, byteLength } = await downloadSubmission(packagePath);
-  if (pkg.novabyte_app !== true || pkg.manifest?.id !== submission.app_id || pkg.manifest?.version !== submission.version) {
+  if (!isPackageMarker(pkg.novabyte_app) || pkg.manifest?.id !== submission.app_id || pkg.manifest?.version !== submission.version) {
     throw new PublisherError('The package no longer matches the reviewed app ID and version.');
   }
 
@@ -547,7 +548,7 @@ Deno.serve(async request => {
       }
       if (
         !pkg ||
-        pkg.novabyte_app !== true ||
+        !isPackageMarker(pkg.novabyte_app) ||
         pkg.manifest?.id !== submission.app_id ||
         pkg.manifest?.version !== submission.version ||
         !pkg.files ||

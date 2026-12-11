@@ -4,6 +4,13 @@
 // access. It runs identically inside the Edge Function and inside the Node
 // test suite, which is what keeps the server-side rules covered by tests.
 
+// The package marker is `true` in older builds and a format-version string such
+// as "1.0" in packages from Studio. The marker is part of the signed payload,
+// so it can't be normalised after signing; every check has to accept both.
+export function isPackageMarker(value) {
+  return value === true || (typeof value === 'string' && value.trim() !== '');
+}
+
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Catalog app IDs: lowercase alphanumerics plus dots, underscores, hyphens.

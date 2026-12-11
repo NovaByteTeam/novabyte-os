@@ -4,6 +4,14 @@ import { normalizeSignedTemplateFile } from './template-upload.js';
 
 const SESSION_KEY = 'novabyte-publisher-session';
 const MAX_PACKAGE_BYTES = 25 * 1024 * 1024;
+
+// The package marker is `true` in older builds and a format-version string such
+// as "1.0" in packages from Studio. The marker is part of the signed payload,
+// so it can't be normalised after signing; every check has to accept both.
+export function isPackageMarker(value) {
+  return value === true || (typeof value === 'string' && value.trim() !== '');
+}
+
 const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
 const MAX_SCREENSHOTS = 5;
 
@@ -1002,7 +1010,7 @@ class PublisherPortal {
         const pkg = JSON.parse(await file.text());
         if (
           !pkg ||
-          (pkg.novabyte_app !== undefined && pkg.novabyte_app !== true) ||
+          (pkg.novabyte_app !== undefined && !isPackageMarker(pkg.novabyte_app)) ||
           !pkg.manifest ||
           !pkg.files ||
           typeof pkg.files !== 'object' ||
