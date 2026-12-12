@@ -121,13 +121,14 @@ chooses.
 Compatibility example:
 
 ```js
-const legacyResult = await window.nova.ipc('nova:dialog:open', {
-  title: 'Open an existing document',
-  accept: ['.txt', 'text/plain']
-});
-
-if (legacyResult.cancelled) {
-  console.log('User cancelled');
+try {
+  const legacyResult = await window.nova.ipc('nova:dialog:open', {
+    title: 'Open an existing document',
+    accept: ['.txt', 'text/plain']
+  });
+  if (legacyResult.cancelled) console.log('User cancelled');
+} catch (error) {
+  console.warn(error.code, error.message);
 }
 ```
 
@@ -140,7 +141,7 @@ const result = await window.novaOS.dialog.pickOpen({
   multiple: false
 });
 
-if (!result.cancelled) {
+if (!result.cancelled && result.file) {
   console.log(result.file.name);
 }
 ```
@@ -184,10 +185,14 @@ assumption. The payload and response become those of the modern handler.
 
 ```js
 // Existing app compatibility only
-await window.nova.ipc('nova:vfs:write', {
-  path: '/data/notes.txt',
-  content: 'legacy-compatible write'
-});
+try {
+  await window.nova.ipc('nova:vfs:write', {
+    path: '/data/notes.txt',
+    content: 'legacy-compatible write'
+  });
+} catch (error) {
+  console.warn(error.code, error.message);
+}
 
 // Preferred new app
 await window.novaOS.fs.appdata.write('notes.txt', 'hello');
@@ -233,7 +238,7 @@ risk levels, prompts, and gate behavior.
 bridge. It currently requires `system:info` and returns:
 
 ```js
-{
+const legacySystemInfoShape = {
   success: true,
   os: {
     version: '...',
@@ -241,7 +246,8 @@ bridge. It currently requires `system:info` and returns:
     username: '...',
     uptime: 12345
   }
-}
+};
+console.log(legacySystemInfoShape.os.uptime);
 ```
 
 The channel remains supported for existing apps, but no facade has been added
@@ -249,7 +255,11 @@ as a replacement for its complete shape.
 
 ```js
 // Legacy compatibility
-const legacy = await window.nova.ipc('nova:system:info', {});
+try {
+  await window.nova.ipc('nova:system:info', {});
+} catch (error) {
+  console.warn(error.code, error.message);
+}
 
 // Preferred current startup snapshot
 const snapshot = await window.novaOS.ready.get();
@@ -298,10 +308,14 @@ view in a `.novaapp`:
 ```
 
 ```js
-const view = await window.nova.browser.createView({
-  container: document.queryElementById('browser'),
-  url: 'https://example.com'
-});
+const browserElement = document.getElementById('browser');
+if (browserElement) {
+  const view = await window.nova.browser.createView({
+    container: browserElement,
+    url: 'https://example.com'
+  });
+  await view.destroy();
+}
 ```
 
 The nested view must hold the live `sandbox:nested-webview` grant and the
@@ -428,7 +442,7 @@ const { securityPatch } = await window.novaOS.ready.get();
 const requiredPatch = '2026-03-01';
 
 if (typeof securityPatch !== 'string' || securityPatch < requiredPatch) {
-  disableSensitiveFeature();
+  console.log('Sensitive feature policy blocked by patch level');
 }
 ```
 

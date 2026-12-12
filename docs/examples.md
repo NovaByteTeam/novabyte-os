@@ -221,7 +221,7 @@ For anything bigger than key/value or for file-shaped data, use Example 3 or Exa
 
 **Goal.** Save app state as files, and import/export real user documents through the picker.
 
-**Permissions.** None for your own `/data/` tree. User-picked files are granted by the pick itself. Shared media needs `fs:read:images|video|audio`; broad shared access needs `fs:access` (manual, Settings-only).
+**Permissions.** None for your own `/data/` tree. User-picked files are granted by the pick itself. Shared media needs `fs:read:images`, `fs:read:video`, or `fs:read:audio`; broad shared access needs `fs:access` (manual, Settings-only).
 
 ### App-private paths — the `appdata:/` root
 
@@ -1204,8 +1204,14 @@ function stopSpeaking() {
 ```js
 const runtime = window.novaOS;
 
-for (const name of ['storage.v2', 'fs.v2', 'dialogs.v2', 'geolocation.v2',
-                    'registry.v1', 'vpn.v1']) {
+for (const name of [
+  'storage.v2', 'fs.v2', 'clipboard.v2', 'notifications.v2', 'window.v2',
+  'dialogs.v2', 'app.v2', 'data.v2', 'locale.v1', 'badge.v1',
+  'fsWatch.v1', 'alarms.v1', 'secrets.v1', 'shareTarget.v1', 'push.v1',
+  'settings.v2', 'ready.v2', 'events.v2', 'geolocation.v2', 'media.v2',
+  'calendar.v2', 'contacts.v2', 'mail.v2', 'admin.v2', 'background.v2',
+  'permissions.v2', 'net.v2', 'registry.v1', 'vpn.v1'
+]) {
   console.log(name, runtime.capabilities.has(name));
 }
 

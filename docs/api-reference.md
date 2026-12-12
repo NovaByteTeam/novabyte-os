@@ -685,6 +685,11 @@ Notable deliberate design points:
 | `background`, `permissions` | §4.15 | `net` | §4.16 |
 | `registry` | §4.17 | `vpn` | §4.18 |
 
+The sandbox permission names are `sandbox:nested-webview`,
+`sandbox:same-origin`, and `sandbox:escape-popups`. Each remains governed by
+the manifest opt-in and live-grant rules in
+[`permissions.md`](permissions.md).
+
 ### 4.1 `capabilities`
 
 | Method | Channel | Returns |
@@ -711,6 +716,10 @@ Key rules: `/^[\w\-. ]+$/` (letters, digits, underscore, dash, dot, and space; s
 ### 4.3 `fs` — scoped filesystem
 
 Filesystem roots are scoped to the calling app: `appdata:<path>` always resolves into **this app's** `/data/<appId>/` subtree (no syntax names another app's subtree); `shared:` and `media:` address the shared tree under the same permission rules; raw absolute paths beginning `/data/` are rewritten to the caller's own `/data/<appId>/` segment. App-owned paths need **no grant**; shared-tree access needs `fs:access`, a user-picked file, or a matching media grant.
+
+Matching shared-media permissions are `fs:read:images`, `fs:read:video`,
+and `fs:read:audio`. `fs:metadata` provides file metadata, while `fs:access`
+is the broad shared-file grant.
 
 | Method | Returns (raw handler shape) | Errors |
 |---|---|---|
@@ -1283,9 +1292,7 @@ On Linux, `timeout` must be a finite, non-negative number of milliseconds;
 it defaults to 30000, fractional values are rounded up, values are capped at
 30000, and zero returns `TIMEOUT`. `enableHighAccuracy` must be boolean. Linux
 accepts but does not validate or apply `maximumAge`, and ignores unrecognized
-option keys. Non-Linux forwarding is not a supported app contract; app code
-should use the documented Linux/NW.js behavior instead of relying on a
-browser-provider fallback.
+option keys.
 
 Embedded-page permission requests are limited: `media` allowed iff camera **OR** microphone granted (ANY-of); browser-level `geolocation` is always denied and apps must use `novaOS.geolocation`; `fullscreen`/`pointerLock` always denied; everything else default-deny.
 

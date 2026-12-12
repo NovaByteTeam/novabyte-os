@@ -24,6 +24,7 @@ const DOC_FILES = [
   'index.md',
   'nxf.md',
   'permissions.md',
+  'legacy-and-removed.md',
   'internal/users-and-sessions.md',
 ];
 const SUPPORTED_FENCES = new Set([
@@ -66,6 +67,42 @@ function normalizeJavaScript(source) {
     /^\s*export\s+(?=(?:async\s+)?function|const|let|class)\s*/gm,
     '',
   );
+}
+
+function extractPermissionNames(source) {
+  return [...source.matchAll(/^\s*[A-Z][A-Z0-9_]+\s*:\s*'([^']+)'/gm)]
+    .map(match => match[1])
+    .filter((value, index, values) => values.indexOf(value) === index)
+    .sort();
+}
+
+function extractPublicIpcChannels(ipcSource) {
+  const forbiddenMatch = ipcSource.match(
+    /const GUEST_FORBIDDEN_IPC_APIS = new Set\(\[([\s\S]*?)\n  \]\);/,
+  );
+  const forbidden = new Set(
+    [...(forbiddenMatch?.[1].matchAll(/'([^']+)'/g) || [])]
+      .map(match => match[1]),
+  );
+  const handlersMatch = ipcSource.match(
+    /const API_HANDLERS = \{([\s\S]*?)\n  \};/,
+  );
+  const channels = new Set();
+  if (handlersMatch) {
+    for (const match of handlersMatch[1].matchAll(/['"]([^'"]*nova:[^'"]+)['"]\s*:/g)) {
+      channels.add(match[1]);
+    }
+    for (const match of handlersMatch[1].matchAll(/get\s+['"]([^'"]*nova:[^'"]+)['"]/g)) {
+      channels.add(match[1]);
+    }
+  }
+  for (const match of ipcSource.matchAll(/'?(nova:vfs:[a-z0-9:-]+)'?\s*:/g)) {
+    channels.add(match[1]);
+  }
+  for (const channel of [...channels]) {
+    if (forbidden.has(channel) || channel === 'nova:audit:eval') channels.delete(channel);
+  }
+  return [...channels].sort();
 }
 
 function sorted(values) {
@@ -1332,6 +1369,109 @@ describe('documented runtime inventories', () => {
         .toEqual([]);
     } finally {
       dom.window.close();
+    }
+  });
+
+  it('forces complete permission, capability, and raw IPC inventory coverage', () => {
+    const permissionSource = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.app-permission-manager', 'app-permission-manager.js'),
+      'utf8',
+    ).replace(/\r\n/g, '\n');
+    const permissionNames = extractPermissionNames(permissionSource);
+    const permissions = readDoc('permissions.md');
+    const apiReference = readDoc('api-reference.md');
+    const examples = readDoc('examples.md');
+
+    for (const permission of permissionNames) {
+      expect(permissions, `Permission missing from permissions.md: ${permission}`)
+        .toContain(permission);
+      expect(apiReference, `Permission missing from api-reference.md: ${permission}`)
+        .toContain(permission);
+      expect(examples, `Permission missing from examples.md: ${permission}`)
+        .toContain(permission);
+    }
+
+    const capabilitySource = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-webview', 'webview.js'),
+      'utf8',
+    ).replace(/\r\n/g, '\n');
+    const capabilityNames = [...capabilitySource.matchAll(/'([a-zA-Z0-9]+(?:\.[a-zA-Z0-9]+)+)'\s*:\s*true/g)]
+      .map(match => match[1])
+      .filter((value, index, values) => values.indexOf(value) === index)
+      .sort();
+    for (const capability of capabilityNames) {
+      expect(apiReference, `Capability missing from api-reference.md: ${capability}`)
+        .toContain(capability);
+      expect(examples, `Capability missing from examples.md: ${capability}`)
+        .toContain(capability);
+    }
+
+    const ipcSource = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-ipc', 'ipc.js'),
+      'utf8',
+    ).replace(/\r\n/g, '\n');
+    const publicChannels = extractPublicIpcChannels(ipcSource);
+    for (const channel of publicChannels) {
+      expect(apiReference, `Public IPC channel missing from api-reference.md: ${channel}`)
+        .toContain(channel);
+      expect(examples, `Public IPC channel missing from examples.md: ${channel}`)
+        .toContain(channel);
+    }
+
+    const customElements = [...ipcSource.matchAll(/customElements\.define\(['"]([^'"]+)['"]/g)]
+      .map(match => match[1])
+      .concat([...readFileSync(
+        path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-webview', 'webview.js'),
+        'utf8',
+      ).replace(/\r\n/g, '\n').matchAll(/customElements\.define\(['"]([^'"]+)['"]/g)]
+        .map(match => match[1]))
+      .filter((value, index, values) => values.indexOf(value) === index)
+      .sort();
+    for (const element of customElements) {
+      expect(apiReference, `Custom element missing from api-reference.md: ${element}`)
+        .toContain(element);
+      expect(examples, `Custom element missing from examples.md: ${element}`)
+        .toContain(element);
+    }
+  });
+
+  it('forces manifest field and document index completeness', () => {
+    const validationSource = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.package-validation', 'validation.js'),
+      'utf8',
+    ).replace(/\r\n/g, '\n');
+    const manifestFields = [...validationSource.matchAll(/\bmanifest\.([A-Z_a-z][A-Z_a-z0-9]*)/g)]
+      .map(match => match[1])
+      .filter((value, index, values) => values.indexOf(value) === index)
+      .sort();
+    const guide = readDoc('guide.md');
+    for (const field of manifestFields) {
+      if (!['entry'].includes(field)) {
+        expect(guide, `Manifest field missing from guide.md: ${field}`)
+          .toContain(field);
+      }
+    }
+
+    const index = readDoc('index.md');
+    for (const name of [
+      'guide.md',
+      'build.md',
+      'examples.md',
+      'api-reference.md',
+      'permissions.md',
+      'legacy-and-removed.md',
+      'nxf.md',
+      'internal/users-and-sessions.md',
+    ]) {
+      expect(index, `Documentation index missing ${name}`)
+        .toContain(name);
+    }
+
+    const examples = readDoc('examples.md');
+    const numbered = [...examples.matchAll(/^## (\d+)\./gm)].map(match => Number(match[1]));
+    for (let index = 1; index <= numbered.length; index++) {
+      expect(numbered, `examples.md numbered sections must be sequential`)
+        .toContain(index);
     }
   });
 
