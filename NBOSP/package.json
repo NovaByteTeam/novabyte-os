@@ -78,7 +78,7 @@
     "vitest": "^5.1.2"
   },
   "allowScripts": {
-    "nw-builder@4.25.0": true,
+    "nw-builder@4.28.0": true,
     "better-sqlite3@13.2.0": true,
     "nw@0.121.0": true
   },
