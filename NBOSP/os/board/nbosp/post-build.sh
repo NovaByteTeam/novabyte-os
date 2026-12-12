@@ -10,6 +10,9 @@ chmod 600 "${TARGET_DIR}/etc/NetworkManager/system-connections/"*.nmconnection 2
 # initramfs dir. Without the sticky world-writable bit the kiosk user can't
 # bind its dbus session socket there and the session restart-loops.
 chmod 1777 "${TARGET_DIR}/tmp"
+
+# dropbear provides the ssh client; do not auto-start an sshd on the kiosk.
+rm -f "${TARGET_DIR}/etc/init.d/S50dropbear"
 [ -d "${TARGET_DIR}/var/tmp" ] && chmod 1777 "${TARGET_DIR}/var/tmp"
 mkdir -p "${TARGET_DIR}/tmp/.X11-unix"
 chmod 1777 "${TARGET_DIR}/tmp/.X11-unix"
