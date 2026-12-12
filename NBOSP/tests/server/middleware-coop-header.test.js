@@ -107,3 +107,25 @@ describe('Cross-Origin-Opener-Policy on OS-served responses', () => {
         }
     });
 });
+
+describe('Content-Security-Policy on OS-served responses', () => {
+    // upgrade-insecure-requests made the host document rewrite http://<lan-ip>
+    // fetches to https, so plain-HTTP internal servers failed with
+    // ERR_SSL_PROTOCOL_ERROR regardless of the net:internal grant.
+    it('does not send upgrade-insecure-requests', async () => {
+        const app = express();
+        setupMiddleware(app);
+        app.get('/', (req, res) => res.type('html').send('<html><body>shell</body></html>'));
+
+        const server = await listen(app);
+        try {
+            const res = await httpGet(`http://127.0.0.1:${server.address().port}/`);
+            const csp = res.headers['content-security-policy'];
+            expect(csp).toBeTruthy();
+            expect(csp).not.toMatch(/upgrade-insecure-requests/);
+            expect(csp).toMatch(/connect-src[^;]*\shttp:/);
+        } finally {
+            await new Promise(r => server.close(r));
+        }
+    });
+});

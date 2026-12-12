@@ -134,7 +134,13 @@ function setupMiddleware(app) {
                 frameSrc: ["'self'", 'blob:', 'data:', 'https:'],
                 baseUri: ["'self'"],
                 formAction: ["'self'"],
-                frameAncestors: ["'self'"]
+                frameAncestors: ["'self'"],
+                // helmet 8 injects `upgrade-insecure-requests` unless it is nulled out.
+                // nova:net:fetch runs internal requests in this document, so the
+                // upgrade rewrote http://<lan-ip>:<port> to https and plain-HTTP
+                // dev servers died with net::ERR_SSL_PROTOCOL_ERROR even with
+                // net:internal granted.
+                upgradeInsecureRequests: null
             },
             setAllHeaders: false,
             disableFloc: true
