@@ -574,8 +574,7 @@ its `navigation-error` detail has `errorCode:null` and
 
 The host handles browser permission requests for location and media outside
 the guest renderer. The app must already hold `device:geolocation` for a
-location prompt, or both `device:camera` and `device:microphone` for the
-generic media prompt. Location is permitted only for HTTPS origins. The
+location prompt, or the matching device grant for the generic media prompt (`device:microphone` for audio, `device:camera` for video, both when the request did not come through the facade). Location is permitted only for HTTPS origins. The
 user's site decision is cached for that guest and origin until the view is
 destroyed; it does not grant app permissions or network access. Other
 Chromium permission requests are denied. See
@@ -1209,9 +1208,15 @@ Inbound budgets (enforced by the delivery ladder, not the register call): title 
 | `nova:device:microphone` | `novaOS.media.checkMicrophone`, `getUserMedia` pre-check | **`device:microphone`** | none | `{}` | `{success, authorized:true}` | `PERMISSION_DENIED` |
 | `nova:speech:start` | `new SpeechRecognition().start()` (also `webkitSpeechRecognition`) | **`device:microphone`** | none; one session at a time, host-wide | `{sessionId:string,lang?:string,continuous?:boolean,interimResults?:boolean}`; `sessionId` is 1–64 chars; `lang` must be empty or `en`/`en-*` | `{success:true}`; recognition then runs on the host and reports through `nova:speech:event` pushes (§6) | `INVALID_ARGS`; `LANGUAGE_UNSUPPORTED`; `PERMISSION_DENIED`; `RESOURCE_LIMIT`; `UNAVAILABLE` |
 | `nova:speech:stop` | `recognition.stop()`, `recognition.abort()` | None | none | `{sessionId:string,discard?:boolean}`; `discard:true` drops pending text instead of finalizing it | `{success:true}`; idempotent — an unknown or another app's `sessionId` is ignored | — |
+| `nova:tts:voices` | `speechSynthesis.getVoices()` (first call starts the load; `voiceschanged` fires when ready) | None | none | `{}` | `{success:true,available:boolean,voices:{voiceURI:string,name:string,lang:string}[]}`; `available:false` when the host has no speech engine (calls then use the browser's own synthesis) | — |
+| `nova:tts:speak` | `speechSynthesis.speak(new SpeechSynthesisUtterance(text))` | None | up to 16 queued utterances per app, 4 speaking host-wide; text up to 20,000 characters | `{utteranceId:string,text:string,lang?:string,voice?:string,rate?:number,pitch?:number,volume?:number}`; `utteranceId` is 1–64 chars; `rate` 0.1–10, `pitch` 0–2, `volume` 0–1 (clamped); `voice` is a `voiceURI` from `nova:tts:voices` | `{success:true}`; progress arrives as `nova:tts:event` pushes (§6) | `INVALID_ARGS`; `RESOURCE_LIMIT`; `UNAVAILABLE` |
+| `nova:tts:cancel` | `speechSynthesis.cancel()` | None | none | `{utteranceId?:string}`; omit to cancel everything this app has queued | `{success:true}`; each cancelled utterance gets an `error` event with `canceled` | — |
+| `nova:tts:pause` | `speechSynthesis.pause()`, `speechSynthesis.resume()` | None | none | `{paused?:boolean}` (default `true`) | `{success:true}`; the speaking utterance gets `pause` / `resume` | — |
 
 For raw IPC, wrap the options object in the payload, for example:
 `nova.ipc('nova:device:geolocation', {options:{timeout:5000, enableHighAccuracy:true}})`.
+
+**Speech synthesis.** `window.speechSynthesis` and `window.SpeechSynthesisUtterance` are backed by the host's eSpeak, so text-to-speech works even where the browser's own synthesis has no voices (it would otherwise fail with `synthesis-failed`). It needs no permission: it only plays sound and captures nothing. The objects follow the standard shape (`speak()`, `cancel()`, `pause()`, `resume()`, `getVoices()`, `speaking`, `pending`, `paused`, `onvoiceschanged`; utterance `text`, `lang`, `voice`, `rate`, `pitch`, `volume`, `onstart`, `onend`, `onerror`, `onpause`, `onresume`). `getVoices()` is empty until the first call finishes loading, as in Chromium, so wait for `voiceschanged`. Word-level `boundary` and `mark` events are not produced. Error codes seen by `onerror`: `canceled`, `synthesis-failed` (the engine failed or exited non-zero), `audio-busy` (queue full), and `synthesis-unavailable` (no engine, and no browser fallback). Speech stops when the app's window closes. If the host has no engine, calls pass through to the browser's own implementation unchanged.
 
 **Speech recognition.** NW.js has no working recognizer of its own, so `window.SpeechRecognition` and `window.webkitSpeechRecognition` are backed by an on-device English recognizer in the host. Audio never enters the app; only `device:microphone` is needed. The object follows the standard shape (`lang`, `continuous`, `interimResults`, `start()`, `stop()`, `abort()`) and dispatches plain `Event` objects: `start`, `audiostart`, `speechstart`, `result`, `error`, `speechend`, `audioend`, `end` (each also reachable as an `on<name>` property). These belong to the recognizer object, not to `NovaBrowserView` or `<nova-nested-webview>`. Final results report `confidence` 1 because the engine supplies none. Error codes seen by `onerror`: `not-allowed` (permission missing or revoked mid-session), `language-not-supported`, `audio-capture` (recognizer busy, could not start, or the microphone stream ended), `no-speech` (nothing heard for 8 s), and `service-not-allowed` for any other failure. A session also ends after 2 s of silence (or finalizes the segment when `continuous`) and after 60 s in total.
 The facade instead takes that inner object directly:
@@ -1353,6 +1358,7 @@ Raw pushed messages carry the payloads shown below. Callback values are not alwa
 | `nova:events:event` | `{event:string,data:string|number|boolean|null|{[key:string]:string|number|boolean|null|(string|number|boolean|null)[]}|(string|number|boolean|null)[]}` | `nova.onEvent(name,cb)` and `novaOS.events.on(name,cb)` receive `data` only | A published, subscribed OS event occurs (§6.2) |
 | `nova:overlay:event` | `{overlayId:string,type:'click'|'input'|'change'|'submit'|'keydown',action:string|null,field:string|null,value?:string,checked?:boolean,key?:string}` | `nova.overlay.onEvent(cb)` receives the object | Overlay interaction; `value` is capped at 4096 characters and `key` at 64 |
 | `nova:speech:event` | `{sessionId:string,kind:'start'\|'result'\|'error'\|'end',index?:number,transcript?:string,isFinal?:boolean,error?:string}`; `index`, `transcript` and `isFinal` accompany `result`, `error` accompanies `error` | `SpeechRecognition` events (`onstart`, `onresult`, `onerror`, `onend`, …); the facade routes each push to the session's `sessionId` | `start` once the microphone is ready; `result` as text is recognized (interim only when `interimResults`); `error` before `end` when recognition fails; `end` always closes the session |
+| `nova:tts:event` | `{utteranceId:string,kind:'start'\|'end'\|'pause'\|'resume'\|'error',error?:string}`; `error` accompanies `error` | `SpeechSynthesisUtterance` events (`onstart`, `onend`, `onpause`, `onresume`, `onerror`); the facade routes each push to the utterance's `utteranceId` | `start` when audio begins; `end` when it finishes; `error` replaces `end` on cancel or failure |
 | `nova:net:ws:message` | Raw/v2 `{wsId:string,data:string|Blob}`; OS bus adds `appId:string` | v1 and v2 message callbacks both receive the raw `{wsId:string,data:string|Blob}` object | A message arrives on an app socket |
 | `nova:net:ws:error` | Raw/v2 `{wsId:string,error:string}`; OS bus adds `appId:string` | v1 and v2 error callbacks both receive `{wsId:string,error:string}` | A socket errors or its frame exceeds the OS limit |
 | `nova:net:ws:close` | Raw/v2 `{wsId:string,code:number,reason:string,clean:boolean}`; OS bus adds `appId:string` | v1 and v2 close callbacks receive the close object | An app socket closes |
@@ -2042,6 +2048,9 @@ The table below is the complete app-reachable `respondError` message set, groupe
 | `nova:speech:start` | `PERMISSION_DENIED` | `device:microphone permission required` |
 | `nova:speech:start` | `RESOURCE_LIMIT` | `Speech recognition is already in use` |
 | `nova:speech:start` | `UNAVAILABLE` | `<spawn error message, else Speech recognizer could not start>` |
+| `nova:tts:speak` | `INVALID_ARGS` | `utteranceId is required`, `text is required`, or `text is limited to 20000 characters` |
+| `nova:tts:speak` | `RESOURCE_LIMIT` | `Too many utterances are queued` |
+| `nova:tts:speak` | `UNAVAILABLE` | `No speech engine is installed` |
 | `nova:storage:clear` | `ERROR` | `Unknown error` |
 | `nova:storage:delete` | `ERROR` | `Unknown error` |
 | `nova:storage:delete` | `INVALID_ARGS` | `Invalid storage key` |

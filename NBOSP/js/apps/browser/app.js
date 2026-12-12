@@ -2274,10 +2274,14 @@ registerApp({
           var id = ${JSON.stringify(id)};
           var marker = ${JSON.stringify(wv._nbBlobDownloadPrefix)};
           var send = function (value) { console.log(marker + JSON.stringify(value)); };
-          fetch(${JSON.stringify(blobUrl)}).then(function (response) {
+          var url = ${JSON.stringify(blobUrl)};
+          var cache = window.__nbosp_blobs;
+          var cached = cache && cache.map[url];
+          if (cached) delete cache.map[url];
+          (cached || fetch(url).then(function (response) {
             if (!response.ok) throw new Error('Could not read the downloaded file (HTTP ' + response.status + ').');
             return response.blob();
-          }).then(async function (blob) {
+          })).then(async function (blob) {
             var bytes = new Uint8Array(await blob.arrayBuffer());
             var chunkSize = 65536;
             var total = Math.ceil(bytes.length / chunkSize);
@@ -2289,7 +2293,8 @@ registerApp({
             }
             send({ id: id, done: true, size: bytes.length });
           }).catch(function (error) {
-            send({ id: id, error: String(error && error.message || error) });
+            var m = String(error && error.message || error);
+            send({ id: id, error: m, released: /failed to fetch/i.test(m) });
           });
         })();`;
         try { wv.executeScript({ code }); }
@@ -2306,6 +2311,39 @@ registerApp({
         Notify.show({ title: _t('apps.browser.downloads.failed'), body: String(error?.message || error), type: 'error', appName: 'Downloads' });
       }
     }
+
+    // Blob downloads: pages routinely do `a.click(); URL.revokeObjectURL(url)`
+    // back to back. Chromium's own download copes, but we deny it and re-read
+    // the bytes later, by which time the URL is revoked and fetch() throws a
+    // bare "Failed to fetch". This runs in the guest's isolated world (which
+    // sees DOM events) and starts reading the blob inside the capturing click,
+    // before the page can revoke it. readGuestBlob() picks the result up.
+    const GUEST_BLOB_CAPTURE_SCRIPT = `
+      (function () {
+        if (window.__nbosp_blobs) return;
+        var cache = window.__nbosp_blobs = { map: {}, order: [] };
+        document.addEventListener('click', function (e) {
+          try {
+            var path = e.composedPath ? e.composedPath() : [];
+            var a = null;
+            for (var i = 0; i < path.length; i++) {
+              if (path[i] && path[i].tagName === 'A') { a = path[i]; break; }
+            }
+            if (!a || !a.hasAttribute('download')) return;
+            var href = a.href;
+            if (!href || href.indexOf('blob:') !== 0) return;
+            var p = fetch(href).then(function (r) {
+              if (!r.ok) throw new Error('HTTP ' + r.status);
+              return r.blob();
+            });
+            p.catch(function () {});
+            cache.map[href] = p;
+            cache.order.push(href);
+            while (cache.order.length > 4) delete cache.map[cache.order.shift()];
+          } catch (_e) {}
+        }, true);
+      })();
+    `;
 
     // There is no native file chooser in this OS, so the guest cancels clicks
     // on <input type="file"> and reports them here, and the host answers with
@@ -2460,7 +2498,7 @@ registerApp({
         const pending = wv._nbPendingBlobDownloads.get(payload?.id);
         if (!pending) return;
         if (payload.error) {
-          pending.finish(new Error(payload.error));
+          pending.finish(new Error(payload.released ? _t('apps.browser.downloads.blobReleased') : payload.error));
           return;
         }
         if (Number.isInteger(payload.index) && typeof payload.base64 === 'string') {
@@ -3968,6 +4006,7 @@ registerApp({
 
       wv.addEventListener('loadstop', () => {
         try { wv.executeScript({ code: guestFileScript }); } catch { /* ignore */ }
+        try { wv.executeScript({ code: GUEST_BLOB_CAPTURE_SCRIPT }); } catch { /* ignore */ }
       });
 
       // Open a URL in a new tab (inherits incognito state from the source tab).

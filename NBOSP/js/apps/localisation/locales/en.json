@@ -1087,6 +1087,7 @@
         "interrupted": "Download response was interrupted",
         "closedEarly": "Download file was closed before completion",
         "timedOut": "Connection timed out",
+        "blobReleased": "The page released this file before it could be saved. Try the download again.",
         "invalidDataUrl": "Invalid data URL"
       },
       "permissions": {
@@ -1420,6 +1421,23 @@
         "deleteItemTitle": "Delete item?",
         "deleteItemBody": "Delete {{name}}? If it is a folder, its contents will also be deleted.",
         "newFileName": "New File Name"
+      },
+      "errors": {
+        "permissionDenied": "You don't have permission to do that here.",
+        "readOnly": "This location is read-only.",
+        "notFound": "That file or folder no longer exists.",
+        "alreadyExists": "An item with that name already exists.",
+        "notEmpty": "That folder isn't empty.",
+        "busy": "That item is in use by another program.",
+        "noSpace": "There isn't enough free space.",
+        "isFolder": "That is a folder, not a file.",
+        "notFolder": "That is a file, not a folder.",
+        "nameTooLong": "That name is too long.",
+        "tooManyOpen": "Too many files are open. Close some and try again.",
+        "crossDevice": "That can't be moved between these locations.",
+        "io": "The drive reported a read/write problem.",
+        "invalid": "That operation isn't valid for this item.",
+        "generic": "Something went wrong with that file operation."
       },
       "notifications": {
         "blocked": "Blocked",

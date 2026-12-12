@@ -14,7 +14,7 @@
 // page, sanitizeSandboxAttr and the sandbox popup handler.
 
 const g = (typeof window !== 'undefined' ? window : globalThis);
-const { grantedFor, t } = g.SandboxPermissionsKit;
+const { grantedFor, liveMediaLeaseKinds, t } = g.SandboxPermissionsKit;
 const { StorageLedger } = g.SandboxStorageKit;
 const { ALLOWED_EVENT_NAMES, IPC_MARKER, decodeBase64Utf8, encodeBase64Utf8, escapeHtml, generateRequestId, generateSandboxId, handleAppInstall, log, respond, respondError, setupAPIBridge } = g.SandboxIpcKit;
 const { resolveAndClassifyUrl } = g.SandboxNetworkKit;
@@ -238,13 +238,25 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         return;
       }
       if (e.permission === 'media') {
-        // NW.js exposes one generic media request, so the host cannot tell
-        // whether it is for camera, microphone, or both. Fail closed unless
-        // the app has consent for both devices; the facade still checks each
-        // requested constraint independently before calling getUserMedia().
-        const camOk = grantedFor(app, 'device:camera');
-        const micOk = grantedFor(app, 'device:microphone');
-        if (!camOk || !micOk) {
+        // NW.js exposes one generic media request. Work out which devices it is
+        // for, then require consent for exactly those (not always both):
+        //  1. explicit media types on the event, if this runtime provides them;
+        //  2. else the facade's lease (nova:device:camera|microphone just
+        //     authorised these kinds for this app);
+        //  3. else unknown, so fail closed unless BOTH devices are granted.
+        const req = e.request || {};
+        const hinted = e.mediaTypes || req.mediaTypes;
+        let kinds = [];
+        if (Array.isArray(hinted) && hinted.length) {
+          kinds = hinted.map(k => (k === 'audio' ? 'microphone' : k === 'video' ? 'camera' : null)).filter(Boolean);
+        } else if (typeof req.audio === 'boolean' || typeof req.video === 'boolean') {
+          if (req.audio) kinds.push('microphone');
+          if (req.video) kinds.push('camera');
+        }
+        if (!kinds.length) kinds = liveMediaLeaseKinds(app?.id);
+        if (!kinds.length) kinds = ['camera', 'microphone'];
+        const mediaOk = kinds.every(k => grantedFor(app, k === 'camera' ? 'device:camera' : 'device:microphone'));
+        if (!mediaOk) {
           decide(e, false);
           return;
         }
@@ -1551,6 +1563,12 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       return;
     }
 
+    if (msg.type === 'nova:tts:event:response' && msg.result) {
+      const utterance = ttsUtterances.get(msg.result.utteranceId);
+      if (utterance) utterance._receive(msg.result);
+      return;
+    }
+
     if (msg.type === 'nova:overlay:event:response' && msg.result) {
       for (let i = 0; i < overlayListeners.length; i++) {
         try { overlayListeners[i](msg.result); } catch (_) {}
@@ -1957,6 +1975,210 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
 
   window.SpeechRecognition = NovaSpeechRecognition;
   window.webkitSpeechRecognition = NovaSpeechRecognition;
+
+  // Speech synthesis (text-to-speech). No permission needed: it only plays
+  // sound. Chromium's own speechSynthesis depends on speech-dispatcher voices
+  // and ends in "synthesis-failed" where there are none, so the standard names
+  // are backed by the OS's eSpeak through nova:tts:*. If the host has no
+  // engine, every call is handed to the native implementation unchanged.
+  const nativeSynth = window.speechSynthesis || null;
+  const NativeUtterance = window.SpeechSynthesisUtterance || null;
+  const ttsUtterances = new Map();
+
+  class NovaSpeechSynthesisUtterance extends EventTarget {
+    constructor(text) {
+      super();
+      this.text = text === undefined ? '' : String(text);
+      this.lang = '';
+      this.voice = null;
+      this.volume = 1;
+      this.rate = 1;
+      this.pitch = 1;
+      this.onstart = this.onend = this.onerror = null;
+      this.onpause = this.onresume = this.onmark = this.onboundary = null;
+      this._id = null;
+      this._startedAt = 0;
+    }
+
+    _emit(type, properties) {
+      const event = new Event(type);
+      const details = Object.assign({
+        utterance: this,
+        charIndex: 0,
+        charLength: 0,
+        elapsedTime: this._startedAt ? (Date.now() - this._startedAt) : 0,
+        name: '',
+      }, properties || {});
+      for (const name in details) {
+        Object.defineProperty(event, name, { value: details[name], enumerable: true });
+      }
+      this.dispatchEvent(event);
+      const handler = this['on' + type];
+      if (typeof handler !== 'function') return;
+      try { handler.call(this, event); } catch (error) { console.error('Speech handler failed:', error); }
+    }
+
+    _receive(message) {
+      if (message.kind === 'start') {
+        this._startedAt = Date.now();
+        this._emit('start');
+      } else if (message.kind === 'pause' || message.kind === 'resume') {
+        this._emit(message.kind);
+      } else if (message.kind === 'end') {
+        this._emit('end');
+        this._done();
+      } else if (message.kind === 'error') {
+        this._emit('error', { error: message.error || 'synthesis-failed' });
+        this._done();
+      }
+    }
+
+    _done() {
+      if (this._id) ttsUtterances.delete(this._id);
+      this._id = null;
+      if (window.speechSynthesis && window.speechSynthesis._settle) window.speechSynthesis._settle();
+    }
+  }
+
+  class NovaSpeechSynthesis extends EventTarget {
+    constructor() {
+      super();
+      this.onvoiceschanged = null;
+      this._voices = [];
+      this._mode = 'pending';
+      this._paused = false;
+      this._init = null;
+    }
+
+    get speaking() {
+      return this._mode === 'native' && nativeSynth ? nativeSynth.speaking : ttsUtterances.size > 0;
+    }
+    get pending() {
+      return this._mode === 'native' && nativeSynth ? nativeSynth.pending : ttsUtterances.size > 1;
+    }
+    get paused() {
+      return this._mode === 'native' && nativeSynth ? nativeSynth.paused : this._paused;
+    }
+
+    _settle() {
+      if (!ttsUtterances.size) this._paused = false;
+    }
+
+    _fireVoicesChanged() {
+      const event = new Event('voiceschanged');
+      this.dispatchEvent(event);
+      if (typeof this.onvoiceschanged === 'function') {
+        try { this.onvoiceschanged.call(this, event); } catch (error) { console.error('Speech handler failed:', error); }
+      }
+    }
+
+    _ensureInit() {
+      if (this._init) return this._init;
+      this._init = ipc('nova:tts:voices', {}).then((res) => {
+        if (res && res.available) {
+          this._mode = 'host';
+          this._voices = (res.voices || []).map((v, i, all) => Object.freeze({
+            voiceURI: v.voiceURI,
+            name: v.name,
+            lang: v.lang,
+            localService: true,
+            default: v.voiceURI === (all.find(x => x.voiceURI === 'en-us') || all.find(x => x.voiceURI === 'en') || all[0]).voiceURI,
+          }));
+        } else {
+          this._mode = 'native';
+        }
+      }, () => { this._mode = 'native'; }).then(() => {
+        if (this._mode === 'native' && nativeSynth) {
+          nativeSynth.addEventListener('voiceschanged', () => this._fireVoicesChanged());
+        }
+        this._fireVoicesChanged();
+      });
+      return this._init;
+    }
+
+    getVoices() {
+      this._ensureInit();
+      if (this._mode === 'native') return nativeSynth ? nativeSynth.getVoices() : [];
+      return this._voices.slice();
+    }
+
+    speak(utterance) {
+      if (!(utterance instanceof NovaSpeechSynthesisUtterance)) {
+        throw new TypeError('speak() requires a SpeechSynthesisUtterance');
+      }
+      this._ensureInit().then(() => {
+        if (this._mode === 'native') this._speakNative(utterance);
+        else this._speakHost(utterance);
+      });
+    }
+
+    _speakHost(utterance) {
+      const id = generateId();
+      utterance._id = id;
+      ttsUtterances.set(id, utterance);
+      ipc('nova:tts:speak', {
+        utteranceId: id,
+        text: utterance.text,
+        lang: utterance.lang || (utterance.voice && utterance.voice.lang) || '',
+        voice: utterance.voice ? utterance.voice.voiceURI : '',
+        rate: utterance.rate,
+        pitch: utterance.pitch,
+        volume: utterance.volume,
+      }).catch((error) => {
+        utterance._receive({ kind: 'error', error: error && error.code === 'RESOURCE_LIMIT' ? 'audio-busy' : 'synthesis-failed' });
+      });
+    }
+
+    _speakNative(utterance) {
+      if (!nativeSynth || !NativeUtterance) {
+        utterance._receive({ kind: 'error', error: 'synthesis-unavailable' });
+        return;
+      }
+      const native = new NativeUtterance(utterance.text);
+      native.lang = utterance.lang;
+      native.rate = utterance.rate;
+      native.pitch = utterance.pitch;
+      native.volume = utterance.volume;
+      if (utterance.voice) {
+        const match = nativeSynth.getVoices().find(v => v.voiceURI === utterance.voice.voiceURI || v.name === utterance.voice.name);
+        if (match) native.voice = match;
+      }
+      const relay = (kind) => (event) => utterance._receive(Object.assign({ kind: kind }, kind === 'error' ? { error: event.error } : {}));
+      native.onstart = relay('start');
+      native.onend = relay('end');
+      native.onerror = relay('error');
+      native.onpause = relay('pause');
+      native.onresume = relay('resume');
+      nativeSynth.speak(native);
+    }
+
+    cancel() {
+      if (this._mode === 'native' && nativeSynth) { nativeSynth.cancel(); return; }
+      if (!ttsUtterances.size) return;
+      ipc('nova:tts:cancel', {}).catch(function(error) { console.error('Speech did not cancel:', error); });
+    }
+
+    pause() {
+      if (this._mode === 'native' && nativeSynth) { nativeSynth.pause(); return; }
+      this._paused = true;
+      ipc('nova:tts:pause', { paused: true }).catch(function(error) { console.error('Speech did not pause:', error); });
+    }
+
+    resume() {
+      if (this._mode === 'native' && nativeSynth) { nativeSynth.resume(); return; }
+      this._paused = false;
+      ipc('nova:tts:pause', { paused: false }).catch(function(error) { console.error('Speech did not resume:', error); });
+    }
+  }
+
+  window.SpeechSynthesisUtterance = NovaSpeechSynthesisUtterance;
+  try {
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: new NovaSpeechSynthesis(), configurable: true, writable: true,
+    });
+  } catch (error) {
+    console.error('Could not install speechSynthesis:', error);
+  }
 
   window.nova = {
     ipc: ipc,

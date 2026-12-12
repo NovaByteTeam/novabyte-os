@@ -18,7 +18,7 @@
 // table's value is always the installed handler).
 
 const g = (typeof window !== 'undefined' ? window : globalThis);
-const { MacPolicy, clipboardReadPermitted, clipboardWritePermitted, declaredUnitForRun, grantedFor, grantedForRun, grantedForSandbox, hasNxfDeclaration, pushPermissionGranted, pushUnitFor, secretsPermitted, t } = g.SandboxPermissionsKit;
+const { recordMediaLease, MacPolicy, clipboardReadPermitted, clipboardWritePermitted, declaredUnitForRun, grantedFor, grantedForRun, grantedForSandbox, hasNxfDeclaration, pushPermissionGranted, pushUnitFor, secretsPermitted, t } = g.SandboxPermissionsKit;
 const { activeSandboxes } = g.SandboxStateKit;
 
   // Event subscriptions keyed by sandboxId, then event name -> handler.
@@ -4393,6 +4393,7 @@ const { activeSandboxes } = g.SandboxStateKit;
     if (!grantedFor(app, 'device:camera')) {
       return respondError(webview, 'nova:device:camera', requestId, 'PERMISSION_DENIED', 'device:camera permission required');
     }
+    recordMediaLease(app.id, 'camera');
     return respond(webview, 'nova:device:camera', requestId, { success: true, authorized: true });
   }
 
@@ -4400,6 +4401,7 @@ const { activeSandboxes } = g.SandboxStateKit;
     if (!grantedFor(app, 'device:microphone')) {
       return respondError(webview, 'nova:device:microphone', requestId, 'PERMISSION_DENIED', 'device:microphone permission required');
     }
+    recordMediaLease(app.id, 'microphone');
     return respond(webview, 'nova:device:microphone', requestId, { success: true, authorized: true });
   }
 
@@ -4554,6 +4556,254 @@ const { activeSandboxes } = g.SandboxStateKit;
       activeSpeech.stop(payload.discard === true);
     }
     return respond(webview, 'nova:speech:stop', requestId, { success: true });
+  }
+
+  // Speech synthesis (text-to-speech)
+  //
+  // Needs no permission: it only plays sound, captures nothing and sends
+  // nothing off the device. Backed by the host's eSpeak, which is also what
+  // speech-dispatcher drives on NBOSP. The guest's speechSynthesis /
+  // SpeechSynthesisUtterance shim talks to these channels, so apps keep the
+  // standard API even where Chromium's own synthesis has no voices and fails
+  // with "synthesis-failed". Text goes to the engine on stdin (never argv).
+
+  const TTS_ENGINES = ['espeak-ng', 'espeak'];
+  const TTS_PLAYERS = ['aplay'];
+  const TTS_MAX_TEXT = 20000;
+  const TTS_MAX_QUEUE = 16;
+  const TTS_MAX_ACTIVE = 4;
+  const TTS_MAX_VOICES = 500;
+  const TTS_VOICE_RE = /^[a-z0-9][a-z0-9+_-]{0,39}$/;
+  const TTS_LANG_RE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$/;
+  const ttsStates = new Map(); // webview -> { queue: [], current: null }
+  let ttsActive = 0;
+  let ttsWatchdog = null;
+  let ttsBinaries = null;
+  let ttsVoiceCache = null;
+
+  function ttsFindExecutable(name) {
+    const fs = require('fs');
+    const dirs = String(process.env.PATH || '').split(':').concat(['/usr/bin', '/usr/local/bin', '/bin']);
+    for (const dir of dirs) {
+      if (!dir) continue;
+      try {
+        const full = dir + '/' + name;
+        fs.accessSync(full, fs.constants.X_OK);
+        return full;
+      } catch { /* try next */ }
+    }
+    return null;
+  }
+
+  function ttsResolveBinaries() {
+    if (ttsBinaries) return ttsBinaries;
+    let engine = null;
+    for (const name of TTS_ENGINES) { engine = ttsFindExecutable(name); if (engine) break; }
+    let player = null;
+    for (const name of TTS_PLAYERS) { player = ttsFindExecutable(name); if (player) break; }
+    ttsBinaries = { engine, player };
+    return ttsBinaries;
+  }
+
+  function ttsListVoices(engine) {
+    if (ttsVoiceCache) return Promise.resolve(ttsVoiceCache);
+    return new Promise((resolve) => {
+      require('child_process').execFile(engine, ['--voices'], { timeout: 5000, maxBuffer: 1024 * 1024 }, (error, stdout) => {
+        if (error) { resolve([]); return; }
+        const voices = [];
+        const seen = new Set();
+        // Columns: Pty Language Age/Gender VoiceName File [Other languages]
+        for (const line of String(stdout).split('\n').slice(1)) {
+          const m = line.match(/^\s*[0-9]+\s+(\S+)\s+\S+\s+(\S+)\s+\S+/);
+          if (!m) continue;
+          const id = m[1].toLowerCase();
+          if (!TTS_VOICE_RE.test(id) || seen.has(id)) continue;
+          seen.add(id);
+          voices.push({ voiceURI: id, name: m[2].replace(/_/g, ' '), lang: id });
+          if (voices.length >= TTS_MAX_VOICES) break;
+        }
+        ttsVoiceCache = voices;
+        resolve(voices);
+      });
+    });
+  }
+
+  function ttsPickVoice(requested, lang) {
+    const known = ttsVoiceCache || [];
+    const has = id => !known.length || known.some(v => v.voiceURI === id);
+    if (typeof requested === 'string' && TTS_VOICE_RE.test(requested.toLowerCase()) && has(requested.toLowerCase())) {
+      return requested.toLowerCase();
+    }
+    if (typeof lang === 'string' && TTS_LANG_RE.test(lang)) {
+      const wanted = lang.toLowerCase();
+      if (has(wanted)) return wanted;
+      const base = wanted.split('-')[0];
+      const near = known.find(v => v.voiceURI === base || v.voiceURI.startsWith(base + '-'));
+      if (near) return near.voiceURI;
+    }
+    return 'en';
+  }
+
+  const ttsClamp = (value, min, max, fallback) => {
+    const n = Number(value);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+  };
+
+  function ttsSend(webview, kind, utteranceId, detail = {}) {
+    if (webview.isConnected === false) return;
+    respond(webview, 'nova:tts:event', generateRequestId(), { utteranceId, kind, ...detail });
+  }
+
+  function ttsStateFor(webview) {
+    let state = ttsStates.get(webview);
+    if (!state) { state = { queue: [], current: null }; ttsStates.set(webview, state); }
+    return state;
+  }
+
+  function ttsEnsureWatchdog() {
+    if (ttsWatchdog) return;
+    // An app that closes mid-speech must not leave the host talking.
+    ttsWatchdog = setInterval(() => {
+      for (const [webview, state] of ttsStates) {
+        if (webview.isConnected !== false) continue;
+        state.queue.length = 0;
+        state.current?.kill();
+        ttsStates.delete(webview);
+      }
+      if (!ttsStates.size) { clearInterval(ttsWatchdog); ttsWatchdog = null; }
+    }, 1000);
+  }
+
+  function ttsPumpAll() {
+    for (const [webview, state] of ttsStates) {
+      if (ttsActive >= TTS_MAX_ACTIVE) return;
+      if (!state.current && state.queue.length) ttsStart(webview, state);
+      if (!state.current && !state.queue.length) ttsStates.delete(webview);
+    }
+  }
+
+  function ttsStart(webview, state) {
+    const item = state.queue.shift();
+    const { engine, player } = ttsResolveBinaries();
+    const { spawn } = require('child_process');
+    const base = ['-v', item.voice, '-s', String(item.wpm), '-p', String(item.pitch), '-a', String(item.amp), '--stdin'];
+    let procs;
+    try {
+      if (player) {
+        const synth = spawn(engine, base.concat('--stdout'), { stdio: ['pipe', 'pipe', 'ignore'] });
+        const play = spawn(player, ['-q'], { stdio: ['pipe', 'ignore', 'ignore'] });
+        synth.stdout.pipe(play.stdin);
+        synth.stdout.on('error', () => {});
+        play.stdin.on('error', () => {});
+        procs = { synth, play, last: play };
+      } else {
+        const synth = spawn(engine, base, { stdio: ['pipe', 'ignore', 'ignore'] });
+        procs = { synth, play: null, last: synth };
+      }
+    } catch {
+      ttsSend(webview, 'error', item.utteranceId, { error: 'synthesis-failed' });
+      setTimeout(ttsPumpAll, 0);
+      return;
+    }
+
+    let finished = false;
+    const finish = (kind, error) => {
+      if (finished) return;
+      finished = true;
+      ttsActive = Math.max(0, ttsActive - 1);
+      if (state.current === handle) state.current = null;
+      ttsSend(webview, kind, item.utteranceId, error ? { error } : {});
+      ttsPumpAll();
+    };
+    const handle = {
+      utteranceId: item.utteranceId,
+      paused: false,
+      cancelReason: null,
+      kill(reason) {
+        this.cancelReason = reason || 'canceled';
+        for (const p of [procs.synth, procs.play]) { try { p?.kill('SIGKILL'); } catch { /* gone */ } }
+        finish('error', this.cancelReason);
+      },
+      setPaused(paused) {
+        if (this.paused === paused) return;
+        this.paused = paused;
+        for (const p of [procs.synth, procs.play]) { try { p?.kill(paused ? 'SIGSTOP' : 'SIGCONT'); } catch { /* gone */ } }
+        ttsSend(webview, paused ? 'pause' : 'resume', item.utteranceId);
+      },
+    };
+    state.current = handle;
+    ttsActive += 1;
+
+    let startSent = false;
+    procs.synth.on('spawn', () => { if (!startSent) { startSent = true; ttsSend(webview, 'start', item.utteranceId); } });
+    procs.synth.on('error', () => finish('error', 'synthesis-failed'));
+    procs.play?.on('error', () => finish('error', 'audio-busy'));
+    // With a player attached, the player exits 0 on EOF even when synthesis
+    // died, so the engine's own exit status has to be checked as well.
+    procs.synth.on('close', (code) => {
+      if (!handle.cancelReason && code !== 0 && code !== null) finish('error', 'synthesis-failed');
+    });
+    procs.last.on('close', (code, signal) => {
+      if (handle.cancelReason) return;
+      if (signal || (code !== 0 && code !== null)) finish('error', 'synthesis-failed');
+      else finish('end');
+    });
+    procs.synth.stdin.on('error', () => {});
+    procs.synth.stdin.end(item.text + '\n');
+  }
+
+  async function handleTtsVoices({ requestId, webview }) {
+    const { engine } = ttsResolveBinaries();
+    if (!engine) return respond(webview, 'nova:tts:voices', requestId, { success: true, available: false, voices: [] });
+    const voices = await ttsListVoices(engine);
+    return respond(webview, 'nova:tts:voices', requestId, { success: true, available: voices.length > 0, voices });
+  }
+
+  async function handleTtsSpeak({ payload, requestId, webview }) {
+    const fail = (code, message) => respondError(webview, 'nova:tts:speak', requestId, code, message);
+    const utteranceId = payload?.utteranceId;
+    if (typeof utteranceId !== 'string' || !utteranceId || utteranceId.length > 64) {
+      return fail('INVALID_ARGS', 'utteranceId is required');
+    }
+    const text = typeof payload.text === 'string' ? payload.text : '';
+    if (!text.trim()) return fail('INVALID_ARGS', 'text is required');
+    if (text.length > TTS_MAX_TEXT) return fail('INVALID_ARGS', 'text is limited to ' + TTS_MAX_TEXT + ' characters');
+    const { engine } = ttsResolveBinaries();
+    if (!engine) return fail('UNAVAILABLE', 'No speech engine is installed');
+    const state = ttsStateFor(webview);
+    if (state.queue.length >= TTS_MAX_QUEUE) return fail('RESOURCE_LIMIT', 'Too many utterances are queued');
+    if (!ttsVoiceCache) await ttsListVoices(engine);
+    state.queue.push({
+      utteranceId,
+      text,
+      voice: ttsPickVoice(payload.voice, payload.lang),
+      wpm: Math.round(ttsClamp(175 * ttsClamp(payload.rate, 0.1, 10, 1), 80, 450, 175)),
+      pitch: Math.round(ttsClamp(50 * ttsClamp(payload.pitch, 0, 2, 1), 0, 99, 50)),
+      amp: Math.round(ttsClamp(100 * ttsClamp(payload.volume, 0, 1, 1), 0, 200, 100)),
+    });
+    ttsEnsureWatchdog();
+    respond(webview, 'nova:tts:speak', requestId, { success: true });
+    ttsPumpAll();
+  }
+
+  async function handleTtsCancel({ payload, requestId, webview }) {
+    const state = ttsStates.get(webview);
+    if (state) {
+      const only = typeof payload?.utteranceId === 'string' ? payload.utteranceId : null;
+      const kept = [];
+      for (const item of state.queue) {
+        if (only && item.utteranceId !== only) kept.push(item);
+        else ttsSend(webview, 'error', item.utteranceId, { error: 'canceled' });
+      }
+      state.queue = kept;
+      if (state.current && (!only || state.current.utteranceId === only)) state.current.kill('canceled');
+    }
+    return respond(webview, 'nova:tts:cancel', requestId, { success: true });
+  }
+
+  async function handleTtsPause({ payload, requestId, webview }) {
+    ttsStates.get(webview)?.current?.setPaused(payload?.paused !== false);
+    return respond(webview, 'nova:tts:pause', requestId, { success: true });
   }
 
   // Calendar
@@ -6204,6 +6454,10 @@ const { activeSandboxes } = g.SandboxStateKit;
     'nova:device:microphone': handleDeviceMicrophone,
     'nova:speech:start': handleSpeechStart,
     'nova:speech:stop': handleSpeechStop,
+    'nova:tts:voices': handleTtsVoices,
+    'nova:tts:speak': handleTtsSpeak,
+    'nova:tts:cancel': handleTtsCancel,
+    'nova:tts:pause': handleTtsPause,
     'nova:calendar:read': handleCalendarRead,
     'nova:calendar:write': handleCalendarWrite,
     'nova:calendar:delete': handleCalendarDelete,
