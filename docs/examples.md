@@ -478,7 +478,7 @@ Incoming WebSocket frame checks happen after Chromium delivers the frame, so the
 
 ## 6. Named alarms — scheduled moments
 
-**Goal.** Run something at a future time or on a coarse period, in a live app.
+**Goal.** Schedule one future moment or a recurring period for delivery while the app is live.
 
 **Permissions.** `system:schedule` (System / Medium).
 
@@ -1646,6 +1646,15 @@ await home.openDefaultAppsSettings();
 
 // Available to an app with system:apps; category is only a UI hint:
 await window.nova.apps.openDefaultAppsSettings('home');
+
+// Raw channel equivalents:
+try {
+  await window.nova.ipc('nova:home:openDefaultAppsSettings', {});
+  await window.nova.ipc('nova:home:apps:list', {});
+  await window.nova.ipc('nova:home:apps:launch', { appId: 'com.nbosp.settings' });
+} catch (error) {
+  console.warn(error.code, error.message);
+}
 ```
 
 `home.apps.list()` shows only Settings and App Manager without `system:apps`. Home can always launch those two; launching other targets needs `system:app-launch`. The default-app deep link is limited to 12 calls/minute, shared between Home and app management.
@@ -2037,6 +2046,662 @@ A standard high-risk permission prompt may be shown. When enabled, the app may l
 | Missing grant | App launches only manually; it is not started at boot |
 | App not in boot list | No automatic launch even if permission is declared |
 | Launch options unavailable | Read `ready.get()` and keep a normal-manual-start fallback |
+
+---
+
+## 32. Raw IPC catalog — lifecycle, app management, window, and download
+
+**Goal.** Use the raw lifecycle and app/window channels directly when a facade response or channel-specific payload is required.
+
+**Permissions.** None for `ready`, `app:info`, window controls, open-url, open-with, or download. `system:apps` is required for app list/install/uninstall/default-app settings; cross-app launch needs `system:app-launch` or `system:apps`.
+
+```js
+async function tryIpc(type, payload = {}) {
+  try {
+    return await window.nova.ipc(type, payload);
+  } catch (error) {
+    console.warn(type, error.code, error.message);
+    return null;
+  }
+}
+
+await tryIpc('nova:ready', {});
+await tryIpc('nova:app:info', {});
+await tryIpc('nova:app:list', {});
+await tryIpc('nova:app:launch', {
+  appId: 'com.example.viewer',
+  options: {}
+});
+// For installs, use the exact parsed package object produced by the builder/import
+// flow. Do not hand-build a sample package with placeholder signature or integrity:
+// it will fail closed.
+await tryIpc('nova:app:uninstall', { appId: 'com.example.obsolete' });
+await tryIpc('nova:app:openDefaultAppsSettings', { category: 'browser' });
+await tryIpc('nova:open-url', { url: 'https://example.com/docs' });
+await tryIpc('nova:open-with', { fileId: 'picked-file-id' });
+await tryIpc('nova:email:open-link', { url: 'https://example.com' });
+
+await tryIpc('nova:window:close', {});
+await tryIpc('nova:window:minimize', {});
+await tryIpc('nova:window:maximize', {});
+await tryIpc('nova:window:setTitle', { title: 'Raw IPC notes' });
+await tryIpc('nova:window:resize', { width: 1200, height: 800 });
+await tryIpc('nova:window:getState', {});
+
+await tryIpc('nova:download', {
+  base64Data: 'aGVsbG8=',
+  mimeType: 'text/plain',
+  filename: 'hello.txt'
+});
+
+// Raw channel inventory covered: nova:ready, nova:app:info,
+// nova:app:list, nova:app:launch, nova:app:install,
+// nova:app:uninstall, nova:app:openDefaultAppsSettings,
+// nova:open-url, nova:open-with, nova:email:open-link,
+// nova:window:close, nova:window:minimize, nova:window:maximize,
+// nova:window:setTitle, nova:window:resize, nova:window:getState,
+// nova:download.
+```
+
+`nova:email:open-link` is only callable by the verified `com.nbosp.email` system app. Download is user-mediated and has no byte cap, but the save dialog times out after 5 minutes.
+
+### Failure modes
+
+| Channel group | Typical errors |
+|---|---|
+| App management | `PERMISSION_DENIED`, `INVALID_ARGS`, `INVALID_PACKAGE`, `MALICIOUS_PACKAGE`, `SCANNER_UNAVAILABLE`, `SCAN_FAILED`, `UNVERIFIED`, `TAMPERED`, `UNTRUSTED`, `ALREADY_INSTALLED` |
+| Launch/open URL | `INVALID_ARGS`, `PERMISSION_DENIED`, `RATE_LIMITED`, `UNAVAILABLE` |
+| Download | `INVALID_ARGS: base64Data is required`, `TIMEOUT: Save dialog timed out`, `IO_ERROR` |
+
+---
+
+## 33. Raw IPC catalog — filesystem, media, and pickers
+
+**Goal.** Demonstrate raw filesystem operations and user-selected file dialogs.
+
+**Permissions.** App-private paths need no grant. Shared files need `fs:access` or the matching media grant; watching uses `fs:watch`; read/write pickers are user-mediated and need no manifest permission.
+
+```js
+async function raw(type, payload) {
+  try {
+    return await window.nova.ipc(type, payload);
+  } catch (error) {
+    console.warn(type, error.code, error.message);
+  }
+}
+
+await raw('nova:fs:write', { path: '/data/notes.txt', content: 'hello' });
+await raw('nova:fs:read', { path: '/data/notes.txt' });
+await raw('nova:fs:list', { path: '/data/' });
+await raw('nova:fs:stat', { path: '/data/notes.txt' });
+await raw('nova:fs:mkdir', { path: '/data/', name: 'archive' });
+await raw('nova:fs:rename', { path: '/data/notes.txt', name: 'draft.txt' });
+await raw('nova:fs:move', { path: '/data/draft.txt', destPath: '/data/archive/' });
+await raw('nova:fs:delete', { path: '/data/archive/draft.txt', permanent: false });
+
+const watcher = await raw('nova:fs:watch', { path: '/data/' });
+if (watcher?.watcherId) {
+  await raw('nova:fs:unwatch', { watcherId: watcher.watcherId });
+}
+
+await raw('nova:media:query', { type: 'all', offset: 0, limit: 100 });
+
+await raw('nova:files:open', { accept: ['.txt', 'text/plain'] });
+await raw('nova:files:save', {
+  title: 'Save notes',
+  filename: 'notes.txt',
+  mimeType: 'text/plain',
+  content: 'Exported notes'
+});
+await raw('nova:sysdialog:open', {
+  title: 'Open a document',
+  accept: ['.txt', 'text/plain'],
+  multiple: false
+});
+await raw('nova:sysdialog:save', {
+  title: 'Save document',
+  suggestedName: 'notes.txt',
+  accept: ['text/plain', '.txt'],
+  content: 'Notes'
+});
+
+// Raw channel inventory covered: nova:fs:read, nova:fs:write,
+// nova:fs:delete, nova:fs:list, nova:fs:mkdir, nova:fs:stat,
+// nova:fs:rename, nova:fs:move, nova:fs:watch, nova:fs:unwatch,
+// nova:media:query, nova:files:open, nova:files:save,
+// nova:sysdialog:open, nova:sysdialog:save.
+// Host pushed update: nova:fs:changed.
+```
+
+The legacy `nova:dialog:*` and `nova:vfs:*` channels are intentionally omitted for new apps. Use `nova:sysdialog:*` and `nova:fs:*`.
+
+### Failure modes
+
+| Cause | Error |
+|---|---|
+| Missing/invalid path or name | `NOT_FOUND`, `INVALID_ARGS`, `INVALID_OPERATION` |
+| Shared access denied | `PERMISSION_DENIED` |
+| Shared-file destructive confirmation unavailable | `UNAVAILABLE` |
+| Files picker limit | `FILE_TOO_LARGE`, `PICKER_ERROR`, `LIMIT_REACHED`, `DIALOG_ERROR` |
+| Too many watchers | `RATE_LIMITED: Max 8 watchers per app` |
+
+---
+
+## 34. Raw IPC catalog — storage, data, settings, clipboard, secrets, and appearance
+
+**Goal.** Exercise per-app storage, portable data, public settings, the clipboard, secrets, appearance, badge, and locale through raw IPC.
+
+**Permissions.** `data:export`, `data:backup`, `system:info`, `system:settings`, clipboard permissions, `secrets:store`, `system:badge`, and no grant for appearance/locale.
+
+```js
+async function ipc(type, payload) {
+  try {
+    return await window.nova.ipc(type, payload);
+  } catch (error) {
+    console.warn(type, error.code, error.message);
+  }
+}
+
+await ipc('nova:storage:set', { key: 'greeting', value: 'hello' });
+await ipc('nova:storage:get', { key: 'greeting' });
+await ipc('nova:storage:keys', {});
+await ipc('nova:storage:usage', {});
+await ipc('nova:storage:delete', { key: 'greeting' });
+await ipc('nova:storage:clear', {});
+
+const exported = await ipc('nova:data:export', { keys: ['greeting'] });
+if (exported?.envelope) {
+  await ipc('nova:data:import', { envelope: exported.envelope });
+}
+const backedUp = await ipc('nova:data:backup', {});
+if (backedUp?.envelope) {
+  await ipc('nova:data:restore', {
+    envelope: backedUp.envelope,
+    clearFirst: false
+  });
+}
+
+await ipc('nova:settings:get', { key: 'timezone' });
+await ipc('nova:settings:set', { key: 'clockFormat', value: '24h' });
+await ipc('nova:clipboard:read', {});
+await ipc('nova:clipboard:write', { text: 'copied' });
+
+await ipc('nova:secrets:set', { key: 'api-token', value: 'demo-secret' });
+await ipc('nova:secrets:get', { key: 'api-token' });
+await ipc('nova:secrets:keys', {});
+await ipc('nova:secrets:delete', { key: 'api-token' });
+
+await ipc('nova:appearance:get', {});
+await ipc('nova:appearance:set', {
+  appearance: { theme: 'nord', accentColor: '#5e81ac', reduceMotion: true }
+});
+await ipc('nova:appearance:subscribe', {});
+await ipc('nova:appearance:unsubscribe', {});
+
+await ipc('nova:locale:get', {});
+await ipc('nova:badge:set', { count: 3 });
+await ipc('nova:badge:set', { text: 'NEW' });
+await ipc('nova:badge:clear', {});
+await ipc('nova:wallpaper:set', {
+  key: 'wallpaperId',
+  value: 'stock-teal'
+});
+await ipc('nova:wallpaper:set', {
+  key: 'customWallpaper',
+  value: dataUrl
+});
+await ipc('nova:request-permission', {
+  permission: 'clipboard:read',
+  reason: 'Read text when you choose Paste',
+  permanent: true
+});
+await ipc('nova:permission-rate-limited', { permission: 'clipboard:read' });
+
+// Raw channel inventory covered: nova:storage:get,set,delete,clear,keys,usage;
+// nova:data:export,import,backup,restore; nova:settings:get,set;
+// nova:clipboard:read,write; nova:secrets:set,get,delete,keys;
+// nova:appearance:get,set,subscribe,unsubscribe;
+// nova:locale:get; nova:badge:set,clear; nova:wallpaper:set;
+// nova:request-permission,nova:permission-rate-limited.
+// Pushed appearance update: nova:appearance:changed:event.
+```
+
+For import/restore, pass the actual checksummed `DataEnvelope` returned by export/backup; foreign envelopes and checksum mismatches fail closed.
+
+### Failure modes
+
+| Cause | Error |
+|---|---|
+| Bad storage key or JSON value | `INVALID_ARGS: Invalid storage key` / JSON serialization error |
+| Storage quota | `STORAGE_FULL` |
+| Settings key denied or unwritable | `PERMISSION_DENIED` |
+| Clipboard write unavailable | `CLIPBOARD_UNAVAILABLE` |
+| Secret value/key invalid | `INVALID_ARGS`; 65th new secret → `RATE_LIMITED: Max 64 secrets per app` |
+| Badge or appearance limit | `RATE_LIMITED` |
+
+---
+
+## 35. Raw IPC catalog — notifications, alarms, push, share, and background
+
+**Goal.** Cover the raw notification, alarm, push, inbound-share, and background channels.
+
+**Permissions.** `device:notifications`, `system:schedule`, `push:receive`, `system:share-target`, `system:background`, and `system:background:live`.
+
+```js
+async function ipc(type, payload) {
+  try {
+    return await window.nova.ipc(type, payload);
+  } catch (error) {
+    console.warn(type, error.code, error.message);
+  }
+}
+
+await ipc('nova:notifications:createChannel', {
+  id: 'messages',
+  name: 'Messages',
+  importance: 'high',
+  description: 'Direct messages'
+});
+await ipc('nova:notifications:post', {
+  channelId: 'messages',
+  tag: 'chat-1',
+  title: 'Ada',
+  body: 'Lunch at 1?',
+  actions: [{ id: 'reply', label: 'Reply' }]
+});
+await ipc('nova:notifications:show', {
+  title: 'Saved',
+  body: 'Your note is ready.',
+  type: 'success'
+});
+await ipc('nova:notifications:consumeActions', {});
+await ipc('nova:notifications:cancel', { id: 'chat-1' });
+await ipc('nova:notifications:cancelAll', {});
+await ipc('nova:notifications:clear', {});
+
+await ipc('nova:alarms:create', { name: 'digest', periodMinutes: 30 });
+await ipc('nova:alarms:getAll', {});
+await ipc('nova:alarms:clear', { name: 'digest' });
+
+await ipc('nova:push:register', {});
+await ipc('nova:push:unregister', {});
+
+await ipc('nova:share', {
+  title: 'NovaByte note',
+  text: 'Shared text',
+  url: 'https://example.com'
+});
+
+await ipc('nova:background:wake-done', {});
+await ipc('nova:background:stay-alive', { enabled: true });
+
+// Host-pushed/inbound channels:
+// nova:notifications action taps are pulled with nova:notifications:consumeActions
+// nova:alarms:... are followed by listeners receiving nova:background:alarm
+// nova:push:register delivers nova:push:message
+// nova:share delivers nova:share:inbound
+// nova:background:stay-alive is paired with nova:background:wake
+// Raw channel inventory covered: nova:notifications:show,post,
+// createChannel,cancel,cancelAll,clear,consumeActions;
+// nova:alarms:create,clear,getAll;
+// nova:push:register,unregister;
+// nova:share; nova:background:wake-done,stay-alive.
+```
+
+Register queued-event listeners synchronously before awaiting startup setup. The host flushes alarm, share, push, and wake pushes after ready.
+
+### Failure modes
+
+| Channel | Typical errors |
+|---|---|
+| Notifications | `PERMISSION_DENIED`, `INVALID_ARGS`, `LIMIT_REACHED`, `RATE_LIMITED`, `UNAVAILABLE` |
+| Alarms | `PERMISSION_DENIED`, `INVALID_ARGS`, `RATE_LIMITED: Max 32 alarms per app` |
+| Push/share | `PERMISSION_DENIED`, `INVALID_ARGS`, `PAYLOAD_TOO_LARGE`, `UNAVAILABLE` |
+| Background | `PERMISSION_DENIED`, `UNAVAILABLE` |
+
+---
+
+## 36. Raw IPC catalog — registry, calendar, contacts, mail, and admin
+
+**Goal.** Show raw IPC calls for registry, shared providers, mail, and dual-gated admin operations.
+
+**Permissions.** `registry.read`/`registry.write`/`registry.system`, `calendar:*`, `contacts:*`, mail permissions, and the matching `admin:*` permission plus machine admin mode.
+
+```js
+async function ipc(type, payload) {
+  try {
+    return await window.nova.ipc(type, payload);
+  } catch (error) {
+    console.warn(type, error.code, error.message);
+  }
+}
+
+await ipc('nova:reg:get', { path: 'HKNA/com.example.app/theme' });
+await ipc('nova:reg:list', { path: 'HKNA/com.example.app' });
+await ipc('nova:reg:set', {
+  path: 'HKNA/com.example.app/theme',
+  value: 'dark',
+  type: 'REG_SZ'
+});
+await ipc('nova:reg:delete', { path: 'HKNA/com.example.app/theme', recursive: false });
+await ipc('nova:reg:export', { path: 'HKNA/com.example.app' });
+await ipc('nova:reg:import', {
+  path: 'HKNA/com.example.app',
+  data: { theme: 'dark' }
+});
+
+await ipc('nova:calendar:read', {});
+await ipc('nova:calendar:write', {
+  event: {
+    title: 'Standup',
+    date: '2026-07-20',
+    timeStart: '09:00',
+    timeEnd: '09:30',
+    color: '#58a6ff'
+  }
+});
+await ipc('nova:calendar:delete', { id: 'event-id' });
+
+await ipc('nova:contacts:read', {});
+await ipc('nova:contacts:write', {
+  contact: { name: 'Jane Doe', email: 'jane@example.com' }
+});
+await ipc('nova:contacts:delete', { id: 'contact-id' });
+
+await ipc('nova:mail:session', { action: 'restore' });
+await ipc('nova:mail:read', { action: 'account' });
+await ipc('nova:mail:read', { action: 'folders' });
+await ipc('nova:mail:read', { action: 'messages', folder: 'INBOX', page: 1, limit: 20 });
+await ipc('nova:mail:read', { action: 'message', uid: '123', folder: 'INBOX' });
+await ipc('nova:mail:read', { action: 'search', query: 'invoice', folder: 'INBOX' });
+await ipc('nova:mail:write', { action: 'preview', html: '<p>Hello</p>' });
+await ipc('nova:mail:write', { action: 'batch', op: 'read', uids: ['123'], folder: 'INBOX' });
+await ipc('nova:mail:send', {
+  to: 'someone@example.com',
+  subject: 'Hello',
+  text: 'Hi',
+  smtpHost: 'smtp.example.com',
+  smtpPort: 587
+});
+await ipc('nova:mail:delete', { uids: ['123'], folder: 'INBOX' });
+
+await ipc('nova:admin:audit', { limit: 50, offset: 0 });
+await ipc('nova:admin:system', { action: 'get' });
+await ipc('nova:admin:users', { action: 'list' });
+await ipc('nova:admin:apps', {});
+
+// Raw channel inventory covered:
+// nova:reg:get,list,set,delete,export,import;
+// nova:calendar:read,write,delete;
+// nova:contacts:read,write,delete;
+// nova:mail:session,read,write,send,delete;
+// nova:admin:audit,system,users,apps.
+// Registry/provider pushes: nova:reg:changed, calendar:updated,
+// contacts:updated, and mail:new/mail:updated via nova:events:event.
+```
+
+### Failure modes
+
+| Cause | Error |
+|---|---|
+| Registry scope/permission denied | `PERMISSION_DENIED`, `SUBTREE_NOT_EMPTY`, `QUOTA_EXCEEDED`, `NOT_FOUND` |
+| Invalid calendar/contact | `INVALID_EVENT`, `INVALID_CONTACT`, `INVALID_ID` |
+| Mail account absent | `UNAVAILABLE: No email account connected — open the Email app and connect an account first` |
+| Missing mail fields | `INVALID_ARGS` |
+| Admin mode/grant/session | `PERMISSION_DENIED`, `UNAVAILABLE`, `NOT_FOUND` |
+
+---
+
+## 37. Raw IPC catalog — networking, VPN, geolocation, camera, microphone, and speech
+
+**Goal.** Show raw network, VPN, device, and speech channels.
+
+**Permissions.** `net:external`, `net:internal`, `net:websocket`, `vpn:provider`, `device:geolocation`, `device:camera`, `device:microphone`. Speech synthesis needs no grant; speech recognition needs `device:microphone`.
+
+```js
+async function ipc(type, payload) {
+  try {
+    return await window.nova.ipc(type, payload);
+  } catch (error) {
+    console.warn(type, error.code, error.message);
+  }
+}
+
+await ipc('nova:net:fetch', {
+  url: 'https://example.com/api',
+  method: 'GET',
+  headers: {},
+  body: null,
+  bodyEncoding: 'utf8'
+});
+
+const socket = await ipc('nova:net:websocket', {
+  url: 'wss://socket.example.com/feed',
+  protocols: []
+});
+if (socket?.wsId) {
+  await ipc('nova:net:ws:send', {
+    wsId: socket.wsId,
+    data: { op: 'subscribe', channel: 'prices' }
+  });
+  await ipc('nova:net:ws:close', {
+    wsId: socket.wsId,
+    code: 1000,
+    reason: 'done'
+  });
+}
+
+await ipc('nova:vpn:register', {
+  config: `[Interface]
+PrivateKey = <redacted>
+Address = 10.0.0.2/32
+
+[Peer]
+PublicKey = <redacted>
+Endpoint = vpn.example.com:51820
+AllowedIPs = 0.0.0.0/0`
+});
+await ipc('nova:vpn:status', {});
+await ipc('nova:vpn:remove', {});
+
+await ipc('nova:device:geolocation', {
+  options: { timeout: 10000, enableHighAccuracy: true, maximumAge: 60000 }
+});
+await ipc('nova:device:camera', {});
+await ipc('nova:device:microphone', {});
+
+await ipc('nova:speech:start', {
+  sessionId: 'dictation-1',
+  lang: 'en-US',
+  continuous: false,
+  interimResults: true
+});
+await ipc('nova:speech:stop', { sessionId: 'dictation-1', discard: false });
+
+await ipc('nova:tts:voices', {});
+await ipc('nova:tts:speak', {
+  utteranceId: 'utterance-1',
+  text: 'Hello',
+  lang: 'en-US',
+  voice: undefined,
+  rate: 1,
+  pitch: 1,
+  volume: 1
+});
+await ipc('nova:tts:pause', { paused: true });
+await ipc('nova:tts:pause', { paused: false });
+await ipc('nova:tts:cancel', { utteranceId: 'utterance-1' });
+
+// Raw channel inventory covered:
+// nova:net:fetch, nova:net:websocket, nova:net:ws:send,
+// nova:net:ws:close; nova:vpn:register,remove,status;
+// nova:device:geolocation,camera,microphone;
+// nova:speech:start,stop,nova:tts:voices,speak,pause,cancel.
+// Pushed socket/speech/tts events:
+// nova:net:ws:message,nova:net:ws:error,nova:net:ws:close;
+// nova:speech:event,nova:tts:event.
+```
+
+Public HTTPS uses `net:external` and WSS; private/localhost/first-party destinations use `net:internal` plus `net:websocket` for sockets.
+
+### Failure modes
+
+| Channel | Typical errors |
+|---|---|
+| Fetch/WebSocket | `INVALID_ARGS`, `PERMISSION_DENIED`, `TIMEOUT`, `PAYLOAD_TOO_LARGE`, `NETWORK_ERROR`, `CONNECT_FAILED`, `RESOURCE_LIMIT` |
+| VPN | `PERMISSION_DENIED`, `INVALID_ARGS`, `VPN_PROVIDER_ERROR`, `VPN_ENFORCEMENT_UNAVAILABLE` |
+| Geolocation/device | `PERMISSION_DENIED`, `UNAVAILABLE`, `GEOLOCATION_ERROR`, `TIMEOUT` |
+| Speech/TTS | `LANGUAGE_UNSUPPORTED`, `RESOURCE_LIMIT`, `UNAVAILABLE`, `INVALID_ARGS` |
+
+---
+
+## 38. Raw IPC catalog — events, app IPC, overlays, nested webviews, and context
+
+**Goal.** Subscribe to OS/app events and use raw app IPC, overlay, context-menu, and nested-webview channels.
+
+**Permissions.** `apps:communicate`, `system:events` and domain grants for sensitive events, `sandbox:nested-webview`, and the matching nested-webview/network/device gates.
+
+```js
+async function ipc(type, payload) {
+  try {
+    return await window.nova.ipc(type, payload);
+  } catch (error) {
+    console.warn(type, error.code, error.message);
+  }
+}
+
+await ipc('nova:events:subscribe', { event: 'system:themeChanged' });
+await ipc('nova:events:unsubscribe', { event: 'system:themeChanged' });
+
+await ipc('nova:ipc:register', { endpoint: 'service:notes.status' });
+await ipc('nova:ipc:invoke', {
+  targetAppId: 'com.example.notes',
+  endpoint: 'service:notes.status',
+  data: { includeCount: true }
+});
+await ipc('nova:ipc:broadcast:subscribe', { action: 'com.example.notes.changed' });
+await ipc('nova:ipc:broadcast', {
+  action: 'com.example.notes.changed',
+  data: { noteId: 'note-1' }
+});
+await ipc('nova:ipc:broadcast:unsubscribe', { action: 'com.example.notes.changed' });
+await ipc('nova:ipc:unregister', { endpoint: 'service:notes.status' });
+
+await ipc('nova:context-menu:show', {
+  x: 200,
+  y: 160,
+  items: [{ label: 'Open', icon: 'folder' }, { label: 'Delete', icon: 'x', danger: true }]
+});
+await ipc('nova:context-menu:hide', {});
+
+await ipc('nova:overlay:show', {
+  html: '<button data-nova-action=\"save\">Save</button>',
+  css: 'button { min-width: 120px; }',
+  bounds: { left: 100, top: 100, width: 320, height: 180 }
+});
+await ipc('nova:overlay:hide', {});
+
+await ipc('nova:nested-webview', {
+  action: 'create',
+  id: 'nvw_example',
+  attributes: { src: 'https://example.com' }
+});
+await ipc('nova:nested-webview', {
+  action: 'destroy',
+  id: 'nvw_example'
+});
+
+// Raw channel inventory covered:
+// nova:events:subscribe,unsubscribe;
+// nova:ipc:register,unregister,invoke,broadcast:subscribe,
+// broadcast,broadcast:unsubscribe;
+// nova:context-menu:show,hide;
+// nova:overlay:show,hide;
+// nova:nested-webview.
+// Provider/internal and pushed channels:
+// nova:ipc:reply, nova:ipc:request, nova:ipc:broadcast,
+// nova:events:event, nova:overlay:event,
+// nova:nested-webview:event.
+```
+
+The `nova:ipc:reply` channel is used by the provider bridge rather than ordinary caller code. `nova:ipc:request` and `nova:ipc:broadcast` are host deliveries; subscribe or provide through `window.nova.ipc` rather than calling those push channels yourself.
+
+### Failure modes
+
+| Channel | Typical errors |
+|---|---|
+| Events | `PERMISSION_DENIED`, `INVALID_ARGS`, `ALREADY_SUBSCRIBED`, `UNAVAILABLE` |
+| App IPC | `PERMISSION_DENIED`, `NOT_FOUND`, `UNAVAILABLE`, `REMOTE_ERROR`, `RATE_LIMITED`, `PAYLOAD_TOO_LARGE` |
+| Context/overlay | `PERMISSION_DENIED`, `INVALID_ARGS`, `UNAVAILABLE`, `SANITIZE_FAILED`, `RENDER_FAILED`, `CANCELLED` |
+| Nested webview | `PERMISSION_DENIED`, `INVALID_ARGS`, `NOT_FOUND`, `UNAVAILABLE`, `INTERNAL_ERROR` |
+
+---
+
+## 39. Compatibility and internal IPC — legacy routes and provider replies
+
+**Goal.** Maintain existing applications that still use retained legacy routes, and show the provider-side reply channel used internally by the app IPC bridge.
+
+**Permissions.** Legacy dialog/picker channels are user-mediated. `vfs:*` aliases resolve to modern filesystem handlers and retain the corresponding filesystem/media gates. `nova:system:info` requires `system:info`. `nova:ipc:reply` is internal and requires the active app IPC request context.
+
+```js
+async function tryIpc(type, payload) {
+  try {
+    return await window.nova.ipc(type, payload);
+  } catch (error) {
+    console.warn(type, error.code, error.message);
+  }
+}
+
+// Deprecated compatibility routes; use nova:sysdialog:* for new apps.
+await tryIpc('nova:dialog:open', { accept: ['.txt', 'text/plain'] });
+await tryIpc('nova:dialog:save', {
+  suggestedName: 'notes.txt',
+  content: 'Legacy compatibility export',
+  mimeType: 'text/plain'
+});
+
+// Deprecated VFS aliases; use nova:fs:* for new apps.
+await tryIpc('nova:vfs:read', { path: '/data/notes.txt' });
+await tryIpc('nova:vfs:write', { path: '/data/notes.txt', content: 'hello' });
+await tryIpc('nova:vfs:delete', { path: '/data/notes.txt' });
+await tryIpc('nova:vfs:list', { path: '/data/' });
+await tryIpc('nova:vfs:mkdir', { path: '/data/', name: 'legacy' });
+await tryIpc('nova:vfs:stat', { path: '/data/notes.txt' });
+await tryIpc('nova:vfs:rename', { path: '/data/notes.txt', name: 'draft.txt' });
+await tryIpc('nova:vfs:move', { path: '/data/draft.txt', destPath: '/data/legacy/' });
+await tryIpc('nova:vfs:metadata', { path: '/data/notes.txt' });
+await tryIpc('nova:vfs:metedata', { path: '/data/notes.txt' });
+
+// Retained, but deprecated for new apps. novaOS.ready.get() is the modern
+// startup snapshot; it is not a full replacement for the uptime field.
+await tryIpc('nova:system:info', {});
+
+// Internal provider bridge reply. Ordinary apps should use nova.ipc.provide:
+// the bridge supplies callId and dispatches this reply itself. The shape is
+// shown here only for compatibility debugging.
+await tryIpc('nova:ipc:reply', {
+  callId: 'host-provided-call-id',
+  result: { ok: true }
+});
+
+// Raw compatibility/internal inventory covered:
+// nova:dialog:open,nova:dialog:save;
+// nova:vfs:read,write,delete,list,mkdir,stat,rename,move,metadata,metedata;
+// nova:system:info; nova:ipc:reply.
+// Other unprefixed vfs:* aliases are legacy compatibility names and are
+// resolved by the host to the modern nova:fs:* handler.
+```
+
+Do not use the legacy routes in new code. `nova:dialog:*` is retained only for compatibility, `nova:vfs:*` aliases map to `nova:fs:*`, and `nova:system:info` is not the modern ready snapshot.
+
+### Failure modes
+
+| Channel | Typical errors |
+|---|---|
+| Legacy dialogs | `INVALID_ARGS`, `PERMISSION_DENIED`, `PICKER_ERROR`, `WRITE_ERROR`, `UNAVAILABLE` |
+| Legacy VFS | Same modern `nova:fs:*` errors: `NOT_FOUND`, `PERMISSION_DENIED`, `INVALID_ARGS`, `PROTECTED_LOCATION` |
+| System info | `PERMISSION_DENIED: system:info permission required` |
+| IPC reply | `NOT_FOUND: IPC request is no longer active`; ordinary caller use is unsupported |
 
 ---
 

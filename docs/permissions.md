@@ -90,6 +90,42 @@ revokes it in App Manager. Some other features also require a manifest opt-in
 in addition to a permission grant; those conditions are called out in the
 relevant entries below.
 
+### Consent mode matrix
+
+Use the narrowest declaration and prompt mode that matches the feature:
+
+| Situation | Manifest action | User-visible behavior |
+|---|---|---|
+| Required low-risk capability | List in `permissions` | May be granted silently at launch, unless previously denied or revoked |
+| Required sensitive capability | List in `permissions` | May show the launch consent prompt |
+| Point-of-use capability | List in `optionalPermissions` | Request only when the feature is invoked |
+| Settings-only special access | Do not call a runtime prompt | The user enables/revokes it in App Manager; `fs:access` is the documented example |
+| Dual-gate opt-in | Add the permission and the named manifest opt-in | Both the manifest opt-in and live grant must be present |
+| Browser-origin consent | Hold the app-level `device:*` grant | A separate trusted host Allow/Block modal controls the HTTP(S) origin; app grant does not persist the site decision |
+| Root access | Required `permissions`, packaged `unrestrictedEntry`, device settings, and user acknowledgement | Critical host-tier execution; never use as a normal app permission |
+
+Already-granted runtime calls are not prompt attempts and are not held back by
+the permission-prompt burst limiter. Excess ungranted attempts can be silently
+denied after the burst, so call `checkRateLimited(permission)` and surface a
+useful waiting/retry state instead of repeatedly requesting consent.
+
+### Denial and revocation fallback
+
+Denial does not block launch. A protected call rejects with
+`PERMISSION_DENIED`; for a feature with extra gates it may also reject for an
+opt-in, state, or account prerequisite listed in the API row.
+
+Fallback behavior:
+
+- disable only the affected feature and explain why;
+- retain unrelated app features;
+- re-check before retrying rather than caching a one-time `true` as permanent;
+- remove or stop sensitive event subscriptions after revocation;
+- re-register nested-view, popup, network, media, or filesystem authorization
+  after the app or sandbox is recreated;
+- use `false` from a runtime permission request as a normal state, not as an
+  exception or launch failure.
+
 ### Where users manage grants
 
 Open **App Manager → Apps**, select the app, and choose **Permissions**. Use
@@ -324,7 +360,7 @@ method signatures and API-specific errors.
 
 ### `net:websocket` — Risk: low — Category: network
 - **User-visible label:** "Public WebSocket connections"
-- **What it unlocks:** `nova:net:websocket` — facades `nova.websocket(url, protocols)` and `novaOS.net.websocket(url, protocols)` return a handle `{wsId, readyState, onMessage, onError, onClose, send(data), close(code, reason)}`. The data-plane channels `nova:net:ws:send` / `nova:net:ws:close` are advisory (own sockets only). Subscribing to the mirrored OS-bus events `nova:net:ws:message|error|close` requires this grant; those names are not in the sensitive set, so `system:events` is not additionally required. Revoking this grant closes existing sockets; revoking `net:internal` closes existing internal-destination sockets. **Auto-granted to web apps at boot**.
+- **What it unlocks:** `nova:net:websocket` — facades `nova.websocket(url, protocols)` and `novaOS.net.websocket(url, protocols)` return a handle `{wsId, readyState, onMessage, onError, onClose, send(data), close(code, reason)}`. The raw `nova:net:ws:send` and `nova:net:ws:close` channels operate only on sockets owned by the calling app. Subscribing to the mirrored OS-bus events `nova:net:ws:message|error|close` requires this grant; these names are not sensitive events, so `system:events` is not additionally required. Revoking this grant closes existing sockets; revoking `net:internal` closes existing internal-destination sockets. **Auto-granted to web apps at boot**.
 - **Extra gates:** `ws:`/`wss:` URLs only; credentials embedded in the URL rejected; **internal destinations additionally require `net:internal`**.
 - **How to request:** manifest declaration is auto-granted at launch; runtime request shows the standard dialog.
 - **Working example:**
@@ -1124,7 +1160,7 @@ All 53 permissions. "Extra gates" beyond the consent dialog are abbreviated; see
 | 7 | `apps:communicate` | apps | high | Communicate with other apps | `nova:ipc:register/unregister/invoke/reply/broadcast(+subscribe)` | manifest `ipc.exports`/`ipc.receives`; target must also hold it |
 | 8 | `net:internal` | network | high | Internal network | `nova:net:fetch` (internal), `nova:net:websocket` (internal), nested-webview nav | — |
 | 9 | `net:external` | network | low | Public internet access | `nova:net:fetch` (external), nested-webview nav | auto-granted to web apps |
-| 10 | `net:websocket` | network | low | Public WebSocket connections | `nova:net:websocket` (+ advisory `ws:send`/`ws:close`); ws event bus | internal destinations also need `net:internal`; auto-granted to web apps |
+| 10 | `net:websocket` | network | low | Public WebSocket connections | `nova:net:websocket` (plus app-owned `ws:send`/`ws:close` data-plane channels); ws event bus | internal destinations also need `net:internal`; auto-granted to web apps |
 | 11 | `vpn:provider` | network | critical | Set up a device VPN | `nova:vpn:register/remove/status` | restricted WireGuard profile; activation is user-controlled in Settings |
 | 12 | `mail:read` | email | high | Read emails | `nova:mail:read` | connected account required |
 | 13 | `mail:write` | email | critical | Compose emails | `nova:mail:write`, `nova:mail:session` | connected account required |

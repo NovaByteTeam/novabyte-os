@@ -12,7 +12,7 @@ import AppSandbox from '../js/platform/security/app-sandbox.js';
 const REPO_ROOT = path.resolve(fileURLToPath(new NodeURL('../..', import.meta.url)));
 const DOCS_DIR = path.join(REPO_ROOT, 'docs');
 const DOC_FILES = [
-  // Every markdown document in docs/, including the users-and-sessions.md
+  // Every markdown document in docs/, including the internal users-and-sessions.md
   // implementation reference: it is not an app API contract, but its fences
   // are linted like every other doc (JSON fences must parse, languages must
   // be declared and supported).
@@ -24,7 +24,7 @@ const DOC_FILES = [
   'index.md',
   'nxf.md',
   'permissions.md',
-  'users-and-sessions.md',
+  'internal/users-and-sessions.md',
 ];
 const SUPPORTED_FENCES = new Set([
   'js', 'json', 'html', 'text', 'bash', 'sh', 'powershell',
@@ -1053,8 +1053,8 @@ describe('documented runtime inventories', () => {
       ]);
 
       const payloadContracts = apiReference
-        .split('### Payload keys and extra-key behavior', 2)[1]
-        ?.split('\n### 2.9', 1)[0] || '';
+        .split('### 2.9 Payload keys and extra-key behavior', 2)[1]
+        ?.split('\n### 2.10', 1)[0] || '';
       for (const statement of [
         'Top-level `{timeout: ...}` is not an alias and is ignored',
         'Unknown keys inside `appearance` return `INVALID_ARGS`',

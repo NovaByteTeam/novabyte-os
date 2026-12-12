@@ -243,6 +243,65 @@ The wording and scanner reason are diagnostics, not a description of the
 scanner's internal rules. If a bundle or dependency gets blocked, see the
 handling steps in [`guide.md`](guide.md) §6.3.
 
+### Validation stages and failure order
+
+An install is not a single boolean check. The runtime validates separate
+stages, and the result is fail closed at the first blocking stage:
+
+| Stage | What is checked | Typical result |
+|---|---|---|
+| Manifest shape | Required fields, identity, package paths, nested field schemas, permission arrays/reasons, window fields, handlers, IPC declarations, NXF units, retention, and root entry | Manifest validation error or warning |
+| Package files | Entry and NXF/unit files exist under the package, and every package file has the expected encoding | Missing entry/unit/package-file error |
+| Integrity | Blake3/SHA-256/SHA-512, or an explicit no-integrity build | `TAMPERED` or `UNVERIFIED` in the programmatic install path |
+| Trust/signature | Publisher key, signature method, trust store, and revocation state | `UNTRUSTED`, `UNVERIFIED`, or signature verification failure |
+| Static content scan | Disguised executables, active markup, dynamic code generation, obfuscation, and anomalous text | `MALICIOUS_PACKAGE` or `SCAN_FAILED` |
+| Registration | App identity/record, duplicate install, and host registry availability | `ALREADY_INSTALLED`, `UNAVAILABLE`, or `ERROR` |
+
+Warnings do not create permissions or trust. A package must also pass the
+normal signature/trust and scanner stages; a valid signature does not bypass
+the content scanner.
+
+### Bundling rules that determine whether a build runs
+
+Third-party app code must be package-local. The normal app CSP permits:
+
+```text
+default-src 'self' blob: data: 'unsafe-inline';
+script-src  'self' blob: 'unsafe-inline' 'wasm-unsafe-eval';
+style-src   'self' 'unsafe-inline' blob: data:;
+img-src     'self' blob: data: https:;
+font-src    'self' blob: data:;
+connect-src 'self' blob:;
+```
+
+Do not use remote script/style/font imports, inline executable `<script>` tags,
+`eval()`, `new Function()`, or eval-based source-map/dev-tool output. Packaged
+dependencies should be bundled into package-local JavaScript and CSS files;
+network traffic must use the NovaByte-mediated `fetch`, XHR, or WebSocket APIs.
+
+Nested-webview and active-VPN modes can add stricter or alternate CSP rules.
+They do not make remote scripts or dynamic JavaScript evaluation valid app
+code. See [`guide.md`](guide.md) §6.3 for the two nested/frame variants and the
+active-VPN boundary policy.
+
+### Production build checklist
+
+Before signing or distributing:
+
+1. Use the exact `manifest.json` or `novaapp.json` accepted for the package.
+2. Include every entry, NXF unit, library, script, stylesheet, image, font, and
+   packaged helper file referenced by HTML or the manifest.
+3. Build production assets with inline scripts disabled and source maps in a
+   scanner-safe form.
+4. Keep remote dependencies out of the package unless the app can load them
+   only through a documented NovaByte network API.
+5. Compute and pin `.novalib` SHA-256 values from the exact package bytes.
+6. Sign with the intended publisher key and test the exact signed package.
+7. Install on a clean test account and test denied, revoked, and grant-lifetime
+   states, not only the developer's fully granted state.
+8. Test updates using the same app ID and signing owner; verify signer changes
+   do not inherit private state or grants.
+
 ## Distribute a package
 
 You can distribute the `.novaapp` file directly or submit it through a

@@ -18,6 +18,22 @@ payloads, errors, and limits are in [`api-reference.md`](api-reference.md).
 | Run work outside a window | §9 and [`nxf.md`](nxf.md) |
 | Preserve data across updates/uninstall | §10 |
 
+### Audit crosswalk
+
+Use this table to locate contract details without treating one document as
+the complete source for every topic:
+
+| Topic | Primary reference |
+|---|---|
+| Manifest fields, nested schemas, validation, and CSP | [`guide.md`](guide.md) §4 and §6.3 |
+| Package formats, bundling, signing, trust, and scanner outcomes | [`build.md`](build.md) |
+| Method signatures, payload wrapping, normalized returns, and raw channels | [`api-reference.md`](api-reference.md) §§3–5 |
+| Permissions, prompt modes, dual gates, browser-origin prompts, and revocation | [`permissions.md`](permissions.md) |
+| App startup, queued events, teardown, persistence, and guest behavior | This guide §6, §9, and §10 |
+| NXF unit permissions and execution boundaries | [`nxf.md`](nxf.md) |
+| Legacy names and removed app-facing APIs | [`legacy-and-removed.md`](legacy-and-removed.md) |
+| Runnable recipes and copyable IPC examples | [`examples.md`](examples.md) |
+
 ## 2. App model
 
 A `.novaapp` is a folder of web assets (`HTML`, JavaScript, CSS, images, fonts,
@@ -227,6 +243,43 @@ should be resolved before release. A valid manifest alone does not establish
 package integrity, signer trust, or scanner approval; see
 [`build.md`](build.md#package-format-and-signing), §5, and
 [`examples.md`](examples.md) for common install symptoms.
+
+### 4.5 Nested manifest field schemas
+
+Most nested manifest fields are object or array schemas. Unknown keys may be
+warnings or ignored by a specific subsystem; validate the shapes below instead
+of assuming JSON object fields are automatically retained.
+
+| Field | Supported shape and behavior |
+|---|---|
+| `sandbox` | `{ allowSameOrigin?: boolean }`. `allowSameOrigin` also requires `sandbox:same-origin`; it adds `allow-same-origin` to the app page sandbox. |
+| `allowPopupsToEscapeSandbox` | Boolean top-level opt-in. It also requires `sandbox:escape-popups`; declaring the permission alone is not the opt-in. |
+| `allowNestedWebview` | Boolean top-level opt-in. It also requires `sandbox:nested-webview`. |
+| `handles` | `{ extensions?: string[], mimeTypes?: string[], protocols?: string[], roles?: string[] }`. At most 100 values per key; extensions include the leading dot, MIME patterns support `type/*`, and `roles` only accepts `home`. |
+| `ipc` | `{ exports?: string[], receives?: string[] }`. At most 100 unique values; exports use `service:` or `provider:` endpoint names, and receives use app-broadcast action names. Both apps need `apps:communicate`. |
+| `notifications.channels` | Array of `{ id:string, name:string, importance?:'none'\|'low'\|'default'\|'high', description?:string }`. Channel ids match `^[a-zA-Z0-9_-]+$`, names are non-empty, and at most 32 channels are created per app. |
+| `shareTarget` | `{ mimeTypes:string[] }`. At most 20 unique patterns; wildcard forms `*/*` and `type/*` are supported. Receiving also requires `system:share-target`. |
+| `uses` | Array of pinned libraries `{ id:string, signer:string, sha256:string }`. The hash must match the exact `.novalib` bytes. |
+| `stores` | `{ files?: { onUninstall?: 'keep'\|'delete' }, secrets?: {...}, alarms?: {...}, config?: {...} }`. Other store names and keys are rejected. |
+| `registryScopes` | `{ write?: string[] }` for designated HKNU write prefixes. `read` is not a scope grant: registry reads use the normal read permission and protected-hive ACL rules. An explicit field replaces the default scope; an empty object opts out of the default HKNU write scope. |
+| `nxf` / `units` | `nxf:1` and `units?:{ name, run:'window'\|'background'\|'push', file, can?:string[] }[]`. The window unit must use `entry`; see [`nxf.md`](nxf.md). |
+| `unrestrictedEntry` | Packaged JavaScript path for `system:root`. It must be a safe relative path and the permission must be required, not optional. |
+
+Defaults and opt-in behavior are also significant:
+
+- `defaultSize` defaults to `[800, 600]`, `minSize` to `[400, 300]`, and
+  `maxSize` to `null`.
+- `resizable`, `frame`, `transparent`, `alwaysOnTop`, and `startMinimized`
+  use the runtime's window defaults unless supplied.
+- Omitting `nxf` keeps ordinary single-window behavior.
+- Omitting `stores` leaves the normal uninstall cleanup behavior; only the
+  listed store kinds support `onUninstall`.
+- Omitting `registryScopes` gives the app its default own-HKNA scope and,
+  for a third-party app, the default `HKNU/software/<appId>/` write scope.
+
+These schemas describe package intent. Installing, signing, trust decisions,
+and content-scanner approval are separate validation stages; see
+[`build.md`](build.md#package-format-and-signing).
 
 ## 5. Installation and trust prompts
 
@@ -444,6 +497,23 @@ special permission; same-origin, escaping popups, and nested web views need
 both manifest opt-in and a live user grant. The permission catalog explains
 each prompt, denial behavior, and any extra consent required.
 
+### Revocation and mid-session fallback
+
+Grant checks are repeated for protected operations; a previous successful call
+does not create a permanent capability. If the user revokes a permission:
+
+- later calls reject with `PERMISSION_DENIED`;
+- sensitive event subscriptions are removed or stop delivery;
+- nested-webview grants may close active nested views;
+- file and registry operations lose access according to their path rules;
+- already-open MediaStreams or sockets may be stopped or fail after the host
+  re-checks authorization.
+
+Apps should disable the affected control or show a short explanation, check
+the grant at point of use, and leave unrelated features available. Do not retry
+a denied permission in a loop. Use `permissions.checkRateLimited(permission)`
+before a runtime prompt and stop prompting when it reports a cooldown.
+
 ## 8. Use OS services
 
 Use the v2 facade when available and catch rejected calls. Permission and
@@ -490,7 +560,7 @@ Choose the mechanism that matches the work:
 | Schedule a future event while the app can run | `novaOS.alarms`, `system:schedule` | Alarms are delivered to a live app; they do not start a closed app. |
 | Run short periodic work while closed | `system:background` or an NXF background unit | The OS wakes eligible apps on a schedule; keep each task brief and call `wakeDone` when finished. |
 | Keep a live session after closing the window | `system:background:live` plus `novaOS.background.stayAlive()` | Per-session opt-in; the OS indicates that the app is still running. |
-| Start at boot | `system:autostart` and the user's App Manager setting | User-controlled; the app cannot silently enroll itself. |
+| Start at boot | `system:autostart` and the user's App Manager boot-list setting | The user must enable the app in App Manager or Settings; app code cannot silently add itself. |
 | Handle server messages | `push:receive` / an NXF push unit | Delivery can be delayed or repeated; make handlers idempotent. |
 
 Background and push units require an NXF-capable runtime and should be
@@ -524,6 +594,14 @@ uninstall:
 Retention does not keep the installed package, grants, or unrelated app
 state. Do not use it to target user-owned Documents or Downloads.
 
+Guest sessions are volatile: guest registry hives and guest-mounted app
+storage are not durable account state. Browser-storage partitions are also
+separate from `novaOS.storage`, and the host may clean a guest/app partition
+when the session or final sandbox ends. Data that must survive a normal
+relaunch should use `novaOS.storage`, app-private `novaOS.fs.appdata`, or
+`novaOS.secrets` when applicable. Backup/export may be used for app-key/value
+portability, but secrets are never included.
+
 ## 11. Development and troubleshooting
 
 1. Edit the source folder.
@@ -548,8 +626,9 @@ third-party app.
 
 ## 12. Common limits
 
-The runtime may impose tighter device or policy limits. Check the API
-reference for current values and exact errors.
+The runtime may enforce tighter device or policy limits than a category
+summary. Use [`api-reference.md`](api-reference.md) for the exact values,
+units, and error codes.
 
 | Area | Typical limit |
 |---|---|
@@ -581,3 +660,12 @@ if (window.novaOS.capabilities.has('storage.v2')) {
 Capability availability does not mean permission is granted. Handle missing
 facades, rejected calls, and denied consent. NXF permission boundaries only
 apply on runtimes that support NXF; see [`nxf.md`](nxf.md).
+
+The public app contract is the NovaByte OS Linux/NW.js environment. Incidental
+Chromium or NW.js behavior is not a NovaByte error code: for example, a native
+`DOMException`, refused `fetch`, or WebSocket close event must be handled as
+the browser reports it. Non-Linux branches documented for geolocation and
+development builds are implementation fallbacks, not a guarantee of identical
+device providers or validation across operating systems. The API reference
+marks platform-specific behavior explicitly; when a facade exists, prefer it
+and do not key public app logic to a Chromium implementation detail.

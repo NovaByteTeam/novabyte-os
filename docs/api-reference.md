@@ -169,7 +169,7 @@ returns a primitive, the primitive appears under `result` (and, for strings,
 also as indexed top-level properties from the object spread); when it returns
 an object, its fields are also spread onto the top level.
 
-### Payload keys and extra-key behavior
+### 2.9 Payload keys and extra-key behavior
 
 The payload shown for a `nova.ipc(channel, payload)` call is the complete
 top-level payload object. Paths such as `payload.options.timeout` identify
@@ -218,7 +218,7 @@ provider; `category` is a non-validating Settings UI hint; nested webview
 `partition` is ignored; and the `appearance` object rejects unsupported
 properties rather than silently dropping them.
 
-### 2.9 Choosing between overlapping APIs
+### 2.10 Choosing between overlapping APIs
 
 | Need | Prefer | Choose the alternative when |
 |---|---|---|
@@ -229,7 +229,7 @@ properties rather than silently dropping them.
 | Run work later or after close | `novaOS.alarms` for scheduled moments delivered to a live app | Alarms do not start a closed app. Use `novaOS.background.onWake` / `wakeDone()` or an NXF background unit for scheduler-started work; `stayAlive()` only keeps the current live session after close and needs `system:background:live`; `system:autostart` is user-controlled in App Manager. NXF `units` declare entry points and per-unit permission ceilings; they do not themselves schedule or keep a process alive. |
 | List OS accounts | Raw `nova:admin:users` with `action:'accounts.list'` | `nova.admin.usersList()` is the legacy active-session list, not an account list. The account action requires `admin:users`, machine admin mode, and an admin-role session, and returns account records under `data.users`. |
 
-### 2.10 Ordering, teardown, and visible UI effects
+### 2.11 Ordering, teardown, and visible UI effects
 
 Respect these ordering and lifecycle boundaries:
 
@@ -266,6 +266,29 @@ badge for a live app and is cleared when its sandbox is destroyed.
 policy. `app.share()` explicitly opens the OS share sheet and resolves with
 the user's selected action or a cancellation result. None of these methods
 changes a browser page's own title or geometry.
+
+### 2.12 Validation, clamping, and native-failure boundaries
+
+The facade and raw IPC contracts distinguish host validation from browser
+native behavior:
+
+| Behavior | Contract |
+|---|---|
+| Strict `INVALID_ARGS` | A named required field or allowlisted value is missing or invalid; the API lists the exact condition in its §5 row |
+| Clamped or floored | The API names the unit and range and does not silently imply a larger range; for example window/title lengths, progress values, badge counts, and alarm periods |
+| Silent fallback or normalization | Only where a table names the fallback, such as missing locale fields, absent alarm arrays, or a missing notification channel default |
+| Native Chromium/NW.js failure | DOM exceptions and browser WebSocket/fetch events are forwarded by the relevant native surface, not translated into NovaByte error codes unless §3 or §5 says they are |
+| NovaByte host error | Rejects with an `Error` carrying `code` and `message` for a documented host failure; handle `PERMISSION_DENIED`, `INVALID_ARGS`, `NOT_FOUND`, `UNAVAILABLE`, `RATE_LIMITED`, and feature-specific codes separately |
+
+Units are not interchangeable: use epoch milliseconds only where a field says
+milliseconds, seconds/minutes where a rate or period explicitly says them,
+UTF-8 bytes where the contract names bytes, and JavaScript characters where it
+names characters. Base64 is transport encoding for binary IPC payloads or data
+URLs; it is not an implicit text encoding for ordinary string fields.
+
+Incidental development-host behavior must not become an app requirement.
+Non-Linux geolocation forwarding and browser-native errors are marked in §5;
+the NovaByte Linux/NW.js runtime is the supported app contract.
 
 ---
 
@@ -739,7 +762,7 @@ Same gates/limits as the channels: `device:notifications`; **10 new/min, 60 tagg
 
 | Method | Returns | Errors / limits |
 |---|---|---|
-| `locale.get` | normalized `{locale:string,region:string|null,timeZone:string|null,firstDayOfWeek:'monday'\|'sunday'}`; locale defaults to `'en-US'`, nullable strings to `null`, and any value other than `'sunday'` normalizes to `'monday'` | No permission (coarse formatting facts only) |
+| `locale.get` | normalized `{locale:string,region:string|null,timeZone:string|null,firstDayOfWeek:'monday'\|'sunday'}`; locale defaults to `'en-US'`, nullable strings to `null`, and any value other than `'sunday'` normalizes to `'monday'` | No permission; the result contains non-sensitive locale and week-start formatting facts only |
 | `badge.set(value)` | `undefined`; a number is sent as top-level `{count:number}`, otherwise the supplied object is passed through as the raw payload (for example `{text:string}`) | `system:badge`; **30/min** `Max 30 badge updates per minute`; count must be finite and 0–999 (floored, not clamped; 0 = clear); text must be a string that trims to 1–4 characters; other raw keys are ignored |
 | `badge.clear` | `undefined` | `system:badge`; raw `{success:boolean,cleared:boolean}` |
 | `secrets.set(key, value)` | `undefined` | `secrets:store`; key is 1–128 characters with no control characters; value is a string ≤ **8192 UTF-8 bytes** (`INVALID_ARGS` `secret value is limited to 8192 bytes`); **64 secrets/app** (`RATE_LIMITED` `Max 64 secrets per app`; replacement at cap is allowed); AES-256-GCM at rest |
@@ -1017,9 +1040,9 @@ All four APIs require the nested-webview manifest opt-in and live `sandbox:neste
 | Channel | Facade | Permission | Rate limit | Payload | Response | Errors |
 |---|---|---|---|---|---|---|
 | `nova:context-menu:show` | `nova.contextMenu.show(x,y,items)` | `sandbox:nested-webview` plus the manifest opt-in | none | `{x:number, y:number, items[1-100]: {label:string (non-empty, ≤120), icon?:string (≤64), shortcut?:string (≤32), disabled?:boolean, danger?:boolean, separator?:true}}`; coordinates are Number-converted and must be finite; ≥ 1 selectable item | `{cancelled:boolean, index:number|null}` (menu at host-screen coords, unclamped) | `INVALID_ARGS` (4 message variants); `UNAVAILABLE` `Host context menus are unavailable` |
-| `nova:context-menu:hide` | `nova.contextMenu.hide` | as above | none | `{}` | `{success, wasOpen}` | — |
-| `nova:overlay:show` | `nova.overlay.show(options)` | as above | none | Top-level `{html:string,css?:string,bounds?:{left?:number,top?:number,width?:number,height?:number}}`; `html` is required (≤100,000 UTF-16 code units); omitted `css` defaults to `''` (≤50,000 code units). `bounds` defaults to `{}`; omitted `left`/`top` default to 0 and omitted dimensions default to the app window dimensions. Each bound is coerced with `Number()`; coordinates must be finite and width/height positive, with no clamp. Other `bounds` keys and unknown top-level keys are ignored. | `{success:boolean,overlayId:string}`; forwards `nova:overlay:event` for click/input/change/submit/keydown on `[data-nova-action]`/`[data-nova-field]` (action/field ≤100, value ≤4096, key ≤64) | `INVALID_ARGS` `Overlay HTML and CSS must be strings within the size limits`; `INVALID_ARGS` `Overlay bounds require finite coordinates and positive dimensions`; `SANITIZE_FAILED`; `RENDER_FAILED` (`Timed out while loading the host overlay` after 15 s, render failure); `CANCELLED` `Overlay was closed before rendering completed` |
-| `nova:overlay:hide` | `nova.overlay.hide` | as above | none | `{}` | `{success, wasOpen}` | — |
+| `nova:context-menu:hide` | `nova.contextMenu.hide` | `sandbox:nested-webview` plus the manifest opt-in | none | `{}` | `{success, wasOpen}` | — |
+| `nova:overlay:show` | `nova.overlay.show(options)` | `sandbox:nested-webview` plus the manifest opt-in | none | Top-level `{html:string,css?:string,bounds?:{left?:number,top?:number,width?:number,height?:number}}`; `html` is required (≤100,000 UTF-16 code units); omitted `css` defaults to `''` (≤50,000 code units). `bounds` defaults to `{}`; omitted `left`/`top` default to 0 and omitted dimensions default to the app window dimensions. Each bound is coerced with `Number()`; coordinates must be finite and width/height positive, with no clamp. Other `bounds` keys and unknown top-level keys are ignored. | `{success:boolean,overlayId:string}`; forwards `nova:overlay:event` for click/input/change/submit/keydown on `[data-nova-action]`/`[data-nova-field]` (action/field ≤100, value ≤4096, key ≤64) | `INVALID_ARGS` `Overlay HTML and CSS must be strings within the size limits`; `INVALID_ARGS` `Overlay bounds require finite coordinates and positive dimensions`; `SANITIZE_FAILED`; `RENDER_FAILED` (`Timed out while loading the host overlay` after 15 s, render failure); `CANCELLED` `Overlay was closed before rendering completed` |
+| `nova:overlay:hide` | `nova.overlay.hide` | `sandbox:nested-webview` plus the manifest opt-in | none | `{}` | `{success, wasOpen}` | — |
 
 Overlay content is sanitized with DOMPurify (including removal of the
 explicitly forbidden `script`, `iframe`, `object`, `embed`, `base`, `meta`,
@@ -1111,7 +1134,7 @@ Incoming requests/broadcasts reach the provider as pushes (`nova:ipc:request`, `
 | `nova:net:websocket` | `nova.websocket(url,protocols?)`, `novaOS.net.websocket(url,protocols?)`, patched `WebSocket` | **`net:websocket`** (+ **`net:internal`** for private/first-party destinations) | **4 open sockets/app**, 10 s open timeout | Raw `{url:string,protocols?:string|string[]}`; `url` must be a non-empty absolute ws/wss URL without credentials. The handler does not type-check `protocols`; the WebSocket provider validates it, and invalid input returns `INVALID_ARGS`. No default protocol list. Unknown top-level keys are ignored. | `{success:boolean,wsId:string,readyState:number}`; outbound/incoming frame limit 1 MiB; sends limited to 30/s/app; frames push `nova:net:ws:message` and mirror onto the OS event bus tagged with the owning appId. Active provider sockets use a tunnel-bound agent and VPN DNS. Incoming size is checked after Chromium's native delivery/buffering. | `INVALID_ARGS` for invalid/missing URL or protocols; `RESOURCE_LIMIT`; `CONNECT_FAILED` if the connection errors/closes before opening; `TIMEOUT`; `VPN_ROUTE_DENIED`; `VPN_ROUTE_UNAVAILABLE` |
 | `nova:net:ws:send` | handle `send(data)` | None | **30/s/app** | `{wsId:string,data:JsonValue}`; data is JSON-stringified when an object, `null` becomes `''`, and other values use `String(value)`. The resulting frame must be ≤1 MiB; extra keys are ignored. | `{success:true}` | `PAYLOAD_TOO_LARGE`; `RATE_LIMITED`; `UNAVAILABLE`; `INVALID_ARGS`; `NOT_FOUND`; `INVALID_STATE` |
 | `nova:net:ws:close` | handle `close(code,reason)` | None | none | `{wsId:string,code?:number,reason?:string}`; `wsId` is required; omitted/null `code` defaults to 1000, `reason` is passed to the WebSocket provider without an IPC-side default. Extra keys are ignored. | `{success:true}` (even for unknown ids; map entry deleted) | Provider close validation errors are swallowed (best-effort) |
-| `nova:vpn:register` | `nova.vpn.registerProvider(config)` / `novaOS.vpn.registerProvider(config)` | **`vpn:provider`** | none | `{config:JsonObject}` — nested restricted WireGuard profile; serialized UTF-8 size ≤16 KiB | `{registered:true, providerId:string}` | `PERMISSION_DENIED` `vpn:provider permission required`; `INVALID_ARGS` `config must be a WireGuard profile string`; `VPN_ENFORCEMENT_UNAVAILABLE` `Could not enforce the VPN network boundary for this app`; `VPN_PROVIDER_ERROR` `Provide a WireGuard configuration under 16 KiB.` (oversized profile), `Only installed sandboxed NovaApps can provide a device VPN.`, `The app must be granted vpn:provider before registering a VPN.`, or the service error |
+| `nova:vpn:register` | `nova.vpn.registerProvider(config)` / `novaOS.vpn.registerProvider(config)` | **`vpn:provider`** | none | `{config:string}` — the complete restricted WireGuard profile text; serialized UTF-8 size ≤16 KiB | `{registered:true, providerId:string}` | `PERMISSION_DENIED` `vpn:provider permission required`; `INVALID_ARGS` `config must be a WireGuard profile string`; `VPN_ENFORCEMENT_UNAVAILABLE` `Could not enforce the VPN network boundary for this app`; `VPN_PROVIDER_ERROR` `Provide a WireGuard configuration under 16 KiB.` (oversized profile), `Only installed sandboxed NovaApps can provide a device VPN.`, `The app must be granted vpn:provider before registering a VPN.`, or the service error |
 | `nova:vpn:remove` | `nova.vpn.removeProvider` / `novaOS.vpn.removeProvider` | **`vpn:provider`** | none | `{}` (calling app identity is host-derived) | `{removed:boolean, providerId?}` | `PERMISSION_DENIED`; `VPN_PROVIDER_ERROR` |
 | `nova:vpn:status` | `nova.vpn.getStatus` / `novaOS.vpn.getStatus` | **`vpn:provider`** | none | `{}` | `{registered:boolean, active:boolean}` for the calling app | `PERMISSION_DENIED`; `VPN_PROVIDER_ERROR` |
 
@@ -1153,7 +1176,7 @@ Apps can read supported public settings such as theme, region, timezone, and use
 
 | Channel | Facade | Permission | Rate limit | Payload | Response | Errors |
 |---|---|---|---|---|---|---|
-| `nova:reg:get` | `novaOS.registry.get/stat` | **`registry.read`** | engine quotas (below) | `{path:string}` (bare key path = key default; `(default)` segment addressing; `\` and `/` both accepted) | `{found:boolean,path:string,type?:string,data?:JsonValue,lastModified?:number,expanded?:string}` | `UNAVAILABLE` `Registry service not available`; engine codes (`INVALID_ARGS`, `NOT_FOUND`-ish parse errors); `HKNS/security` read needs `registry.system` |
+| `nova:reg:get` | `novaOS.registry.get/stat` | **`registry.read`** | engine quotas (below) | `{path:string}` (bare key path = key default; `(default)` segment addressing; `\` and `/` both accepted) | `{found:boolean,path:string,type?:string,data?:JsonValue,lastModified?:number,expanded?:string}` | `UNAVAILABLE` `Registry service not available`; engine parse or missing-key codes such as `INVALID_ARGS` and `NOT_FOUND`; `HKNS/security` read needs `registry.system` |
 | `nova:reg:set` | `novaOS.registry.set` | **`registry.write`** | path depth ≤ 16; name ≤ 64; value ≤ 256 KB | `{path:string,value:JsonValue,type?:string}` | `{success:boolean,path:string,type:string}` | `INVALID_ARGS` `value is required (null is only valid for REG_JSON)`; `PERMISSION_DENIED` (hive rules: own HKNA only, HKNS needs system app, HKNU needs `registry.system` or manifest `registryScopes.write` prefix, HKND needs Developer Mode, HKNS/security needs `registry.system`); per-key ACL `key ACL denies write: <reason>`; `INVALID_VALUE`; `QUOTA_EXCEEDED` |
 | `nova:reg:delete` | `novaOS.registry.remove` | **`registry.write`** | none | `{path:string,recursive?:boolean}` | `{success:boolean,path:string,removed:string}` | `INVALID_ARGS` `path must name a value or key`; `SUBTREE_NOT_EMPTY` (keys without `recursive`) |
 | `nova:reg:list` | `novaOS.registry.list` | **`registry.read`** | none | `{path:string}` | Raw `{path:string,keys:string[],values:{[name:string]:{type:string,data:JsonValue,lastModified:number,expanded?:string}},link?:string}` (value paths list as leaves) | `NOT_FOUND` `no such key: <path>` |

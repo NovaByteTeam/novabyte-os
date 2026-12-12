@@ -39,6 +39,32 @@ background and push units use their own packaged files:
   `main` window unit using the manifest's `entry`. If `units` is omitted, the
   app keeps the normal single-window behavior.
 
+## Execution-mode boundaries
+
+NXF selects a packaged entry point; it does not add scheduling or keep-alive
+behavior on its own.
+
+| Unit kind | When it starts | Permission behavior | Execution boundary |
+|---|---|---|---|
+| `window` | Ordinary app window launch | Uses app grant plus the window unit's `can` allowlist | Normal app window lifecycle; close normally destroys the sandbox |
+| `background` | Scheduler-selected wake | Requires `system:background`; unit must also allow the permission in `can` | Tier-1 wake has a fixed 10-second deadline; call `wakeDone` early |
+| `push` | Successful push-unit launch | Unit must allow `push:receive` in `can` and the app grant must be present | Sandbox is destroyed after 10 seconds regardless of work left |
+
+An alarm may deliver work to a live app but does not self-launch a closed app.
+Tier-2 `system:background:live` keeps the current live session after close only
+after a per-session `stayAlive(true)` opt-in; it is separate from scheduled
+wakes and NXF units. `system:autostart` controls boot/login launch and is
+also separate.
+
+Inside an isolated unit, an operation requires both:
+
+1. the app's user grant, and
+2. the active unit's `can` entry.
+
+A declared unit with no `can` list has no unit permissions. A permission
+declared for the app but omitted from `can` is denied inside that unit. NXF
+does not bypass the normal permission prompt or grant lifetime.
+
 ## Validation and failures
 
 The package validator returns manifest errors and warnings before install.
