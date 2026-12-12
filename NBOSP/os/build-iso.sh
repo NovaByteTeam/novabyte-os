@@ -136,6 +136,7 @@ for option in \
   BR2_PACKAGE_LIBERATION_MONO \
   BR2_PACKAGE_LIBERATION_SANS \
   BR2_PACKAGE_LIBERATION_SERIF \
+  BR2_PACKAGE_NOTO_SCRIPTS \
   BR2_PACKAGE_LIBV4L \
   BR2_PACKAGE_ESPEAK \
   BR2_PACKAGE_SPEECHD \
@@ -481,6 +482,11 @@ fi
 if [[ ! -f "$OUTPUT_DIR/target/etc/speech-dispatcher/modules/espeak-generic.conf" ]] \
   || ! grep -Eq '^DefaultModule[[:space:]]+espeak-generic' "$OUTPUT_DIR/target/etc/speech-dispatcher/speechd.conf"; then
   echo "The espeak speech-dispatcher module is not configured in the target image." >&2
+  exit 1
+fi
+if [[ ! -x "$OUTPUT_DIR/target/usr/bin/fc-cache" ]] \
+  || [[ ! -x "$OUTPUT_DIR/target/etc/init.d/S02fontcache" ]]; then
+  echo "fc-cache or the boot-time font cache script is missing from the target image." >&2
   exit 1
 fi
 if [[ ! -f "$OUTPUT_DIR/target/usr/share/zoneinfo/UTC" ]] \

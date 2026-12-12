@@ -1,0 +1,10 @@
+config BR2_PACKAGE_NOTO_SCRIPTS
+	bool "Noto Sans extra scripts and symbols (Regular only)"
+	depends on BR2_PACKAGE_FONTCONFIG
+	help
+	  Install Google's Noto Sans Regular for Hebrew, Thai, Tamil,
+	  Telugu, Gujarati, Gurmukhi, Kannada, Malayalam, Sinhala, Khmer,
+	  Lao, Myanmar, Ethiopic, Georgian and Armenian, plus Noto Sans
+	  Symbols, Symbols 2 and Math, so Chromium does not draw missing
+	  glyph boxes for them. Arabic, Devanagari, Bengali, CJK and emoji
+	  have their own packages. Bold is synthesized by Chromium.

@@ -17,6 +17,8 @@ chmod 1777 "${TARGET_DIR}/tmp/.X11-unix"
 # when Buildroot reuses a cached target tree.
 install -D -m 0755 "${SCRIPT_DIR}/rootfs-overlay/etc/init.d/S01mounts" \
 	"${TARGET_DIR}/etc/init.d/S01mounts"
+install -D -m 0755 "${SCRIPT_DIR}/rootfs-overlay/etc/init.d/S02fontcache" \
+	"${TARGET_DIR}/etc/init.d/S02fontcache"
 
 # The sudo package may replace /etc/sudoers after the rootfs overlay is copied.
 # Reinstall both NovaByte policy files after package installation so the

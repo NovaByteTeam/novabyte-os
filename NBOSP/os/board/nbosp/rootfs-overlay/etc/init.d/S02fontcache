@@ -1,0 +1,18 @@
+#!/bin/sh
+# Index the installed fonts once per boot, as root, before the kiosk starts.
+# The root filesystem is RAM-backed, so a cache built at image time would not
+# survive anyway; building it here means Chromium finds a ready cache in
+# /var/cache/fontconfig instead of scanning the CJK/Noto fonts on first launch
+# (and the unprivileged kiosk user could not write that cache itself).
+
+case "$1" in
+  start)
+    command -v fc-cache >/dev/null 2>&1 || exit 0
+    mkdir -p /var/cache/fontconfig
+    # World-readable so the nbosp user can use the cache it did not create.
+    umask 022
+    fc-cache -f >/dev/null 2>&1 || echo "S02fontcache: fc-cache failed" >&2
+    ;;
+  stop) ;;
+esac
+exit 0
