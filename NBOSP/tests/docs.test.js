@@ -1359,7 +1359,10 @@ describe('documented runtime inventories', () => {
       ...hostEvents, 'contextmenu', 'annotation-export', 'navigation-blocked', 'newwindow',
     ]));
 
-    const browserViewEvents = [...facade.matchAll(/this\._emit\('([^']+)'/g)]
+    // NovaSpeechRecognition shares this file and has its own _emit(); its events
+    // are documented with the speech channels, not as NovaBrowserView events.
+    const browserViewFacade = facade.replace(/\n  class NovaSpeechRecognition [\s\S]*?\n  }\n/, '\n');
+    const browserViewEvents = [...browserViewFacade.matchAll(/this\._emit\('([^']+)'/g)]
       .map(([, event]) => event);
     const browserViewSection = apiReference
       .split('#### NovaBrowserView', 2)[1]
