@@ -1,0 +1,8 @@
+config BR2_PACKAGE_CALADEA
+	bool "Caladea (Cambria metric-compatible)"
+	depends on BR2_PACKAGE_FONTCONFIG
+	help
+	  Install Caladea (Regular, Bold, Italic, Bold Italic), the open
+	  metric-compatible stand-in for Cambria. fontconfig's standard
+	  metric aliases map Cambria to it, so web pages and documents
+	  that ask for Cambria keep their layout.

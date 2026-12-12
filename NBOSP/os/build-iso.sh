@@ -137,6 +137,9 @@ for option in \
   BR2_PACKAGE_LIBERATION_SANS \
   BR2_PACKAGE_LIBERATION_SERIF \
   BR2_PACKAGE_NOTO_SCRIPTS \
+  BR2_PACKAGE_CARLITO \
+  BR2_PACKAGE_CALADEA \
+  BR2_PACKAGE_GELASIO \
   BR2_PACKAGE_LIBV4L \
   BR2_PACKAGE_ESPEAK \
   BR2_PACKAGE_SPEECHD \
@@ -490,8 +493,9 @@ if [[ ! -x "$OUTPUT_DIR/target/usr/bin/fc-cache" ]] \
   exit 1
 fi
 if [[ ! -f "$OUTPUT_DIR/target/usr/share/zoneinfo/UTC" ]] \
-  || ! find "$OUTPUT_DIR/target/usr/share/fonts" -iname 'LiberationSans*' -print -quit | grep -q .; then
-  echo "Timezone data or Liberation fonts are missing from the target image." >&2
+  || ! find "$OUTPUT_DIR/target/usr/share/fonts" -iname 'LiberationSans*' -print -quit | grep -q . \
+  || ! find "$OUTPUT_DIR/target/usr/share/fonts" -iname 'Carlito-Regular*' -print -quit | grep -q .; then
+  echo "Timezone data, Liberation fonts, or Carlito are missing from the target image." >&2
   exit 1
 fi
 ROOTFS_GROUPS="$(tar -xOf "$OUTPUT_DIR/images/rootfs.tar" ./etc/group)" || {

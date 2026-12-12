@@ -1,0 +1,8 @@
+config BR2_PACKAGE_GELASIO
+	bool "Gelasio (Georgia metric-compatible)"
+	depends on BR2_PACKAGE_FONTCONFIG
+	help
+	  Install Gelasio (Regular, Bold, Italic, Bold Italic), the open
+	  metric-compatible stand-in for Georgia. fontconfig's standard
+	  metric aliases map Georgia to it, so web pages and documents
+	  that ask for Georgia keep their layout.

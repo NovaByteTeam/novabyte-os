@@ -1,0 +1,8 @@
+config BR2_PACKAGE_CARLITO
+	bool "Carlito (Calibri metric-compatible)"
+	depends on BR2_PACKAGE_FONTCONFIG
+	help
+	  Install Carlito (Regular, Bold, Italic, Bold Italic), the open
+	  metric-compatible stand-in for Calibri. fontconfig's standard
+	  metric aliases map Calibri to it, so web pages and documents
+	  that ask for Calibri keep their layout.
