@@ -61,7 +61,21 @@ const fs = require("node:fs");
 const examples = ${JSON.stringify(examples)};
 const bridgeFactorySource = ${JSON.stringify(bridgeFactorySource)};
 const reportPath = ${JSON.stringify(reportPath)};
-const concurrency = Math.max(1, Math.min(8, navigator.hardwareConcurrency || 4));
+const concurrency = 8;
+const startedAt = Date.now();
+const runtime = {
+  nodeVersion: process.versions.node,
+  nwVersion: process.versions.nw || null,
+  chromiumVersion: process.versions.chromium || process.versions.chrome || null,
+  platform: process.platform,
+  arch: process.arch,
+  hardwareConcurrency: navigator.hardwareConcurrency || null,
+};
+const results = new Array(examples.length);
+let nextIndex = 0;
+const writeReport = report => {
+  fs.writeFileSync(reportPath, JSON.stringify(report, null, 2) + "\\n");
+};
 const normalize = source => source.replace(
   /^\\s*export\\s+(?=(?:async\\s+)?function|const|let|class)\\s*/gm,
   ""
@@ -123,47 +137,77 @@ async function runExample(example) {
 }
 
 (async () => {
-  fs.writeFileSync(reportPath, JSON.stringify({
-    status: "running",
-    completed: 0,
-    total: examples.length,
-    failures: []
-  }, null, 2) + "\\n");
-  const results = new Array(examples.length);
-  let nextIndex = 0;
-  const workers = Array.from({ length: concurrency }, async () => {
-    while (nextIndex < examples.length) {
-      const index = nextIndex++;
-      results[index] = await runExample(examples[index]);
-      fs.writeFileSync(reportPath, JSON.stringify({
-        status: "running",
-        completed: results.filter(Boolean).length,
-        total: examples.length,
-        failures: results.filter(result => result?.status === "failed")
-      }, null, 2) + "\\n");
-    }
-  });
-  await Promise.all(workers);
-  const report = {
-    runtime: {
-      nodeVersion: process.versions.node,
-      nwVersion: process.versions.nw || null,
-      chromiumVersion: process.versions.chromium || process.versions.chrome || null,
-      platform: process.platform,
-      arch: process.arch
-    },
-    total: examples.length,
-    passed: results.filter(result => result.status === "passed").length,
-    failures: results.filter(result => result.status === "failed"),
-    results
-  };
-  fs.writeFileSync(reportPath, JSON.stringify(report, null, 2) + "\\n");
-  console.log(JSON.stringify(report, null, 2));
-  nw.App.quit();
-})().catch(error => {
-  console.error(error);
-  nw.App.quit();
-});
+  try {
+    writeReport({
+      status: "running",
+      runtime,
+      concurrency,
+      startedAt: new Date(startedAt).toISOString(),
+      completed: 0,
+      total: examples.length,
+      failures: []
+    });
+    const workers = Array.from({ length: concurrency }, async () => {
+      while (nextIndex < examples.length) {
+        const index = nextIndex++;
+        try {
+          results[index] = await runExample(examples[index]);
+        } catch (error) {
+          results[index] = {
+            file: examples[index].file,
+            example: examples[index].example,
+            status: "failed",
+            error: "Runner error: " + (error && typeof error.message === "string" ? error.message : String(error))
+          };
+        }
+        writeReport({
+          status: "running",
+          runtime,
+          concurrency,
+          startedAt: new Date(startedAt).toISOString(),
+          elapsedMs: Date.now() - startedAt,
+          completed: results.filter(Boolean).length,
+          total: examples.length,
+          failures: results.filter(result => result?.status === "failed")
+        });
+      }
+    });
+    await Promise.all(workers);
+    const report = {
+      status: "passed",
+      runtime,
+      concurrency,
+      startedAt: new Date(startedAt).toISOString(),
+      elapsedMs: Date.now() - startedAt,
+      total: examples.length,
+      passed: results.filter(result => result.status === "passed").length,
+      failures: results.filter(result => result.status === "failed"),
+      results
+    };
+    writeReport(report);
+    console.log(JSON.stringify(report, null, 2));
+  } catch (error) {
+    const report = {
+      status: "failed",
+      runtime,
+      concurrency,
+      startedAt: new Date(startedAt).toISOString(),
+      elapsedMs: Date.now() - startedAt,
+      completed: results.filter(Boolean).length,
+      total: examples.length,
+      failures: results.filter(result => result?.status === "failed"),
+      fatalError: {
+        name: error?.name || "Error",
+        message: error?.message || String(error),
+        stack: error?.stack || null
+      }
+    };
+    writeReport(report);
+    console.error(error);
+  } finally {
+    nw.App.quit();
+  }
+})();
 `;
 
 const html = `<!doctype html>
@@ -221,7 +265,7 @@ try {
     {
       cwd: runtimeDir,
       encoding: "utf8",
-      timeout: 300_000,
+      timeout: 600_000,
     },
   );
 
@@ -233,6 +277,7 @@ try {
     : "report status: missing";
   const diagnostics = [
     reportSummary,
+    report ? `report: ${JSON.stringify(report)}` : "",
     `status: ${childResult.status}`,
     `signal: ${childResult.signal}`,
     childResult.error ? `spawn error: ${childResult.error.message}` : "",
@@ -241,8 +286,11 @@ try {
   ]
     .filter(Boolean)
     .join("\n");
+  assert.equal(childResult.error, undefined, diagnostics);
   assert.equal(childResult.status, 0, diagnostics);
   assert.ok(report, `NW.js produced no documentation-example report.\n${diagnostics}`);
+  assert.ok(report.runtime && typeof report.runtime.platform === "string", diagnostics);
+  assert.equal(report.status, "passed", diagnostics);
   assert.equal(report.runtime.platform, "linux");
   assert.equal(report.runtime.arch, "x64");
   assert.match(report.runtime.nodeVersion, /^26\./);

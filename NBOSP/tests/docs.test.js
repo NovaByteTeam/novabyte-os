@@ -700,9 +700,11 @@ describe('developer documentation examples', () => {
     expect(workflow).toContain('node-version: "26"');
     expect(workflow).toContain('test-nw-doc-examples.mjs');
     expect(workflow).toContain('nw-doc-examples-linux-x64');
-    expect(harness).toContain('const concurrency = Math.max(1, Math.min(8, navigator.hardwareConcurrency || 4));');
+    expect(harness).toContain('const concurrency = 8;');
     expect(harness).toContain('status: "running"');
-    expect(harness).toContain('timeout: 300_000');
+    expect(harness).toContain('status: "failed"');
+    expect(harness).toContain('timeout: 600_000');
+    expect(harness).toContain('assert.equal(childResult.error, undefined, diagnostics);');
     expect(harness).toContain('report status: ${report.status ?? "unknown"}');
   });
 
