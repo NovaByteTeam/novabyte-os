@@ -130,6 +130,15 @@ for option in \
   BR2_PACKAGE_MESA3D_OPENGL_GLX \
   BR2_PACKAGE_MESA3D_GBM \
   BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_SVGA \
+  BR2_TARGET_TZ_INFO \
+  BR2_PACKAGE_TZDATA \
+  BR2_PACKAGE_LIBERATION \
+  BR2_PACKAGE_LIBERATION_MONO \
+  BR2_PACKAGE_LIBERATION_SANS \
+  BR2_PACKAGE_LIBERATION_SERIF \
+  BR2_PACKAGE_LIBV4L \
+  BR2_PACKAGE_ESPEAK \
+  BR2_PACKAGE_SPEECHD \
   BR2_PACKAGE_NBOSP_KIOSK \
   BR2_PACKAGE_NBOSP_POWER \
   BR2_PACKAGE_NBOSP_VPN \
@@ -429,10 +438,17 @@ for option in \
   CONFIG_SND_HDA_INTEL \
   CONFIG_SND_HDA_GENERIC \
   CONFIG_SND_HDA_CODEC_REALTEK \
-  CONFIG_SND_ENS1371
+  CONFIG_SND_ENS1371 \
+  CONFIG_USB \
+  CONFIG_USB_XHCI_HCD \
+  CONFIG_USB_EHCI_HCD \
+  CONFIG_USB_UHCI_HCD \
+  CONFIG_SND_USB_AUDIO \
+  CONFIG_MEDIA_SUPPORT \
+  CONFIG_USB_VIDEO_CLASS
 do
   if ! grep -qx "$option=y" "$KERNEL_CONFIG"; then
-    echo "Required kernel security, graphics, or audio option is missing: $option" >&2
+    echo "Required kernel security, graphics, audio, USB, or camera option is missing: $option" >&2
     exit 1
   fi
 done
@@ -453,6 +469,23 @@ if [[ ! -x "$OUTPUT_DIR/target/usr/bin/amixer" \
   || ! -x "$OUTPUT_DIR/target/usr/sbin/alsactl" \
   || ! -x "$OUTPUT_DIR/target/usr/bin/aplay" ]]; then
   echo "ALSA mixer, control, and playback utilities are missing from the target image." >&2
+  exit 1
+fi
+if [[ ! -x "$OUTPUT_DIR/target/usr/bin/espeak" ]] \
+  || ! find "$OUTPUT_DIR/target/usr" -name 'libspeechd.so*' -print -quit | grep -q . \
+  || ! find "$OUTPUT_DIR/target/usr" -name 'sd_generic' -print -quit | grep -q . \
+  || ! find "$OUTPUT_DIR/target/usr" -name 'libv4l2.so*' -print -quit | grep -q .; then
+  echo "espeak, speech-dispatcher, or libv4l is missing from the target image." >&2
+  exit 1
+fi
+if [[ ! -f "$OUTPUT_DIR/target/etc/speech-dispatcher/modules/espeak-generic.conf" ]] \
+  || ! grep -Eq '^DefaultModule[[:space:]]+espeak-generic' "$OUTPUT_DIR/target/etc/speech-dispatcher/speechd.conf"; then
+  echo "The espeak speech-dispatcher module is not configured in the target image." >&2
+  exit 1
+fi
+if [[ ! -f "$OUTPUT_DIR/target/usr/share/zoneinfo/UTC" ]] \
+  || ! find "$OUTPUT_DIR/target/usr/share/fonts" -iname 'LiberationSans*' -print -quit | grep -q .; then
+  echo "Timezone data or Liberation fonts are missing from the target image." >&2
   exit 1
 fi
 ROOTFS_GROUPS="$(tar -xOf "$OUTPUT_DIR/images/rootfs.tar" ./etc/group)" || {

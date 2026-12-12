@@ -37,3 +37,12 @@ sed -i 's/\r$//' \
 	"${TARGET_DIR}/etc/inittab" \
 	"${TARGET_DIR}/etc/init.d/rcS" \
 	"${TARGET_DIR}/etc/init.d/rcK"
+
+# Buildroot builds speech-dispatcher with no usable module and ships every
+# AddModule line commented out. Enable the espeak generic module (the module
+# config itself comes from the rootfs overlay). Guarded so reused target trees
+# don't get the block appended twice.
+SPEECHD_CONF="${TARGET_DIR}/etc/speech-dispatcher/speechd.conf"
+if [ -f "${SPEECHD_CONF}" ] && ! grep -q 'NBOSP espeak' "${SPEECHD_CONF}"; then
+	cat "${SCRIPT_DIR}/speechd-espeak.conf" >> "${SPEECHD_CONF}"
+fi
