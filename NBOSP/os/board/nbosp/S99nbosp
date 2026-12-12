@@ -475,6 +475,7 @@ export NBOSP_KIOSK=1
 exec /opt/nbosp/NovaByte --enable-features=UseOzonePlatform \
   --ozone-platform=x11 --use-gl=angle --use-angle=gl \
   --disable-features=Vulkan \
+  --enable-speech-dispatcher \
   $chromium_gl_debug \
   --ignore-gpu-blocklist --enable-gpu-rasterization --enable-zero-copy \
   --allow-insecure-localhost --enable-logging=stderr

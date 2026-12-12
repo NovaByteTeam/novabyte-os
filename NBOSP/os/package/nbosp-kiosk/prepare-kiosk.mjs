@@ -42,6 +42,9 @@ manifest.window = {
     "--use-gl=angle",
     "--use-angle=gl",
     "--disable-features=Vulkan,Translate,AutofillServerCommunication",
+    // speechSynthesis output goes through speech-dispatcher; harmless if this
+    // Chromium build already enables it, ignored if it does not know the switch.
+    "--enable-speech-dispatcher",
     "--ignore-gpu-blocklist",
     "--enable-gpu-rasterization",
     "--enable-zero-copy",

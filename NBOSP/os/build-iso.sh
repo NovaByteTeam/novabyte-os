@@ -144,6 +144,7 @@ for option in \
   BR2_PACKAGE_NBOSP_SPEECH \
   BR2_PACKAGE_ESPEAK \
   BR2_PACKAGE_SPEECHD \
+  BR2_PACKAGE_CUPS_FILTERS \
   BR2_PACKAGE_NBOSP_KIOSK \
   BR2_PACKAGE_NBOSP_POWER \
   BR2_PACKAGE_NBOSP_VPN \
@@ -491,6 +492,11 @@ fi
 if [[ ! -x "$OUTPUT_DIR/target/usr/bin/fc-cache" ]] \
   || [[ ! -x "$OUTPUT_DIR/target/etc/init.d/S02fontcache" ]]; then
   echo "fc-cache or the boot-time font cache script is missing from the target image." >&2
+  exit 1
+fi
+if ! find "$OUTPUT_DIR/target/usr/lib/cups/filter" -name 'pdftopdf' -print -quit 2>/dev/null | grep -q . \
+  || ! find "$OUTPUT_DIR/target/usr/share/fonts" -name 'NotoSansTC-Regular.otf' -print -quit | grep -q .; then
+  echo "cups-filters (pdftopdf) or Noto Sans TC is missing from the target image." >&2
   exit 1
 fi
 if [[ ! -f "$OUTPUT_DIR/target/usr/share/zoneinfo/UTC" ]] \
