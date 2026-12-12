@@ -303,6 +303,20 @@ if [[ ! -f "$OPENVMTOOLS_SIGNATURE_FILE" ]] \
   printf '%s\n' "$OPENVMTOOLS_SIGNATURE" > "$OPENVMTOOLS_SIGNATURE_FILE"
 fi
 
+# Buildroot never re-runs an installed package when its .mk changes, so a cached
+# output/ keeps the old font set (no Noto Sans TC). Rebuild when the recipe changes.
+NOTO_CJK_SIGNATURE_FILE="$OUTPUT_DIR/.nbosp-noto-cjk-signature"
+NOTO_CJK_SIGNATURE="$(
+  cat "$OS_DIR"/package/noto-cjk/{Config.in,noto-cjk.mk,noto-cjk.hash} \
+    | sha256sum | cut -d ' ' -f 1
+)"
+if [[ ! -f "$NOTO_CJK_SIGNATURE_FILE" ]] \
+  || [[ "$(cat "$NOTO_CJK_SIGNATURE_FILE")" != "$NOTO_CJK_SIGNATURE" ]]; then
+  echo "noto-cjk recipe changed; rebuilding noto-cjk."
+  make -C "$BUILDROOT_DIR" O="$OUTPUT_DIR" BR2_EXTERNAL="$OS_DIR" noto-cjk-dirclean
+  printf '%s\n' "$NOTO_CJK_SIGNATURE" > "$NOTO_CJK_SIGNATURE_FILE"
+fi
+
 GEOCLUE_SIGNATURE_FILE="$OUTPUT_DIR/.nbosp-geoclue-signature"
 GEOCLUE_SIGNATURE="$(
   {
