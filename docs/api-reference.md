@@ -1216,7 +1216,7 @@ Inbound budgets (enforced by the delivery ladder, not the register call): title 
 For raw IPC, wrap the options object in the payload, for example:
 `nova.ipc('nova:device:geolocation', {options:{timeout:5000, enableHighAccuracy:true}})`.
 
-**Speech synthesis.** `window.speechSynthesis` and `window.SpeechSynthesisUtterance` are backed by the host's eSpeak, so text-to-speech works even where the browser's own synthesis has no voices (it would otherwise fail with `synthesis-failed`). It needs no permission: it only plays sound and captures nothing. The objects follow the standard shape (`speak()`, `cancel()`, `pause()`, `resume()`, `getVoices()`, `speaking`, `pending`, `paused`, `onvoiceschanged`; utterance `text`, `lang`, `voice`, `rate`, `pitch`, `volume`, `onstart`, `onend`, `onerror`, `onpause`, `onresume`). `getVoices()` is empty until the first call finishes loading, as in Chromium, so wait for `voiceschanged`. Word-level `boundary` and `mark` events are not produced. Error codes seen by `onerror`: `canceled`, `synthesis-failed` (the engine failed or exited non-zero), `audio-busy` (queue full), and `synthesis-unavailable` (no engine, and no browser fallback). Speech stops when the app's window closes. If the host has no engine, calls pass through to the browser's own implementation unchanged.
+**Speech synthesis.** `window.speechSynthesis` and `window.SpeechSynthesisUtterance` are backed by the host's eSpeak, so text-to-speech works even where the browser's own synthesis has no voices (it would otherwise fail with `synthesis-failed`). It needs no permission: it only plays sound and captures nothing. The objects follow the standard shape (`speak()`, `cancel()`, `pause()`, `resume()`, `getVoices()`, `speaking`, `pending`, `paused`, `onvoiceschanged`; utterance `text`, `lang`, `voice`, `rate`, `pitch`, `volume`, `onstart`, `onend`, `onerror`, `onpause`, `onresume`). `getVoices()` is empty until the first call finishes loading, as in Chromium, so wait for `voiceschanged`. Word-level `boundary` and `mark` events are not produced. Error codes seen by `onerror`: `canceled`, `synthesis-failed` (the engine failed or exited non-zero), `audio-busy` (queue full, or the host's audio player could not start), and `synthesis-unavailable` (no engine, and no browser fallback). Speech stops when the app's window closes. If the host has no engine, calls pass through to the browser's own implementation unchanged.
 
 **Speech recognition.** NW.js has no working recognizer of its own, so `window.SpeechRecognition` and `window.webkitSpeechRecognition` are backed by an on-device English recognizer in the host. Audio never enters the app; only `device:microphone` is needed. The object follows the standard shape (`lang`, `continuous`, `interimResults`, `start()`, `stop()`, `abort()`) and dispatches plain `Event` objects: `start`, `audiostart`, `speechstart`, `result`, `error`, `speechend`, `audioend`, `end` (each also reachable as an `on<name>` property). These belong to the recognizer object, not to `NovaBrowserView` or `<nova-nested-webview>`. Final results report `confidence` 1 because the engine supplies none. Error codes seen by `onerror`: `not-allowed` (permission missing or revoked mid-session), `language-not-supported`, `audio-capture` (recognizer busy, could not start, or the microphone stream ended), `no-speech` (nothing heard for 8 s), and `service-not-allowed` for any other failure. A session also ends after 2 s of silence (or finalizes the segment when `continuous`) and after 60 s in total.
 The facade instead takes that inner object directly:
@@ -1501,6 +1501,18 @@ Rate limits and default budgets are listed below. Some limits may vary by app co
 | Tier-1 wake deadline | per wake | **10 s** (`WAKE_DEADLINE_MS`), then teardown (early finish via `wakeDone`) |
 | NXF push-unit deadline | per successful launch | **10 s** (`PUSH_UNIT_DEADLINE_MS`), then the sandbox is destroyed; it cannot be extended |
 | Tier-2 stay-alive | per session | unbounded for OS-page lifetime (pinned Terminate notification is the kill switch); `stayAlive` opt-in is session-only |
+
+### 7.10 Text-to-speech
+
+| Area | Limit | Value |
+|---|---|---|
+| Utterance text | per `nova:tts:speak` | **20,000** characters (`INVALID_ARGS` `text is limited to 20000 characters`) |
+| Utterance queue | per app | **16** queued (`RESOURCE_LIMIT` `Too many utterances are queued`; the facade reports `audio-busy`) |
+| Concurrent synthesis | host-wide | **4** speaking at once; further queued utterances wait their turn |
+| Voice list | per `nova:tts:voices` | at most **500** voices; voice ids match `^[a-z0-9][a-z0-9+_-]{0,39}$` |
+| `utteranceId` | per call | **1–64** characters |
+| Prosody | per call | `rate` **0.1–10**, `pitch` **0–2**, `volume` **0–1** (clamped, not rejected) |
+| Permission | — | none; not rate-limited per minute. Speech stops when the app's window closes |
 
 ---
 
@@ -2178,6 +2190,7 @@ and lifecycle methods. `window.__novaPrivateStore` is not a supported API.
 | Show a notification with actions | `novaOS.notifications.createChannel` once, then `post({channelId, tag, actions, progress})` | `device:notifications`; 10 new/min, 60 update/min; drain clicks with `consumeActions` |
 | Update a progress notification | `post({channelId, tag, progress})` with the same `tag` | counts against the 60/min update budget, not the 10/min |
 | Set the taskbar badge | `novaOS.badge.set(3)` / `set({text:'NEW'})` / `clear` | `system:badge`; 30/min; 0–999 / 1–4 chars |
+| Speak text aloud | standard `speechSynthesis.speak(new SpeechSynthesisUtterance(text))`; wait for `voiceschanged` before `getVoices()` | no permission; text ≤ 20,000 chars, 16 queued/app, 4 speaking host-wide; needs a host speech engine (§7.10) |
 | Request a permission at runtime | `await novaOS.permissions.request('net:external', 'why')` → boolean | 3 prompts/60 s, 5 s→15 min cooldown; peek with `checkRateLimited` |
 | Fetch a remote API | `await fetch(url, opts)` (patched global) | ANY-of `net:internal`/`net:external`; public destinations require HTTPS; 16 MiB request body |
 | Open a WebSocket | `const ws = await novaOS.net.websocket(url)` | `net:websocket` (+ `net:internal` for LAN hosts); external destinations require WSS; open failure returns `TIMEOUT` after 10 s |
