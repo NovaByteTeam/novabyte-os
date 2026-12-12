@@ -569,7 +569,7 @@ method signatures and API-specific errors.
 
 ### `device:geolocation` — Risk: high — Category: device
 - **User-visible label:** "Access location"
-- **What it unlocks:** `novaOS.geolocation.getCurrentPosition(options)` for a single location fix. The facade accepts an options object; raw `nova:device:geolocation` IPC nests it as `{options: {...}}`. On NBOSP Linux, this uses native GeoClue with BeaconDB; it does not use Chromium's Google network provider. Requests accept city-level IP fixes for systems without Wi-Fi hardware. On Linux, `timeout` must be a finite, non-negative number of milliseconds (defaults to 30000, rounds fractional values up, and is capped at 30000; `0` returns `TIMEOUT`), and `enableHighAccuracy` must be a boolean. Setting `enableHighAccuracy: true` tries an exact fix first, then falls back to a city-level fix within the request deadline. Linux accepts but does not apply `maximumAge`; it ignores other option keys as well. Non-Linux development builds forward options to the host browser provider, which applies its supported `PositionOptions`. Direct geolocation from an ordinary sandboxed app page is denied; Browser and the built-in Web App Manager use host site prompts, while App Manager-launched `type: "webapp"` guests and permitted nested views also require the app-level grant described in §2. Continuous `watchPosition` is not available.
+- **What it unlocks:** `novaOS.geolocation.getCurrentPosition(options)` for one location fix. The supported NovaByte Linux runtime uses native GeoClue/BeaconDB and accepts city-level IP fixes when precise hardware is unavailable. `timeout` is milliseconds, defaults to 30000, must be finite and non-negative, is rounded up and capped at 30000, and `0` returns `TIMEOUT`. `enableHighAccuracy` must be boolean. `maximumAge` is accepted but not applied on Linux; unrecognized options are ignored. Direct geolocation from an ordinary sandboxed app page is denied. Browser and nested-view surfaces use separate host-origin prompts in addition to this app grant. Continuous `watchPosition` is not available. Non-Linux browser-provider behavior is a development fallback, not a supported app contract.
 - **Location-service privacy:** GeoClue may send nearby Wi-Fi identifiers and signal levels, and the device's public IP address, to BeaconDB to estimate location. Automatic location-data submission is disabled.
 - **Extra gates:** none.
 - **How to request:** declare the permission or request it at runtime.
@@ -780,7 +780,12 @@ method signatures and API-specific errors.
   optional), and `unrestrictedEntry` must name a packaged JavaScript file.
   Developer Mode and Root Access must both be enabled on the device. Root
   requests show a critical-risk warning and acknowledgement; unverified
-  publishers also receive a prominent warning. In multi-user mode, RootBroker
+  publishers also receive a prominent warning. Signing by a trusted
+  publisher is not explicitly required for the third-party package to reach
+  the consent prompt: an unsigned/unverified package can request root in a
+  development or explicitly allowed install flow and must show an
+  `UNVERIFIED PUBLISHER` warning. It may execute only after the user grants
+  the permission and enables the device gates. In multi-user mode, RootBroker
   operations require an admin session.
 - **RootBroker API:** available to the app's `unrestrictedEntry` as
   `window.NovaRoot`; it is not exposed through the sandbox `nova` bridge.
@@ -1083,7 +1088,7 @@ All four `admin:*` permissions share one extra gate layer: the grant itself requ
 - **User-visible label:** "Embed live web content (nested browser view)"
 - **What it unlocks:** `nova:nested-webview` actions `create`, `bounds`, `attribute`, `command`, `destroy`, `freeze`, `unfreeze`, `annotation`, `attach-popup`, and `discard-popup` — a **second renderer process** your app controls: facades `nova.browser.createView(options)` (returns a `NovaBrowserView`) and the `<nova-nested-webview>` custom element (created via `document.createElement('webview')`, which is re-routed). Permitted nested views get a separate stable partition (`persist:app_<id>_webcontent`) and never inherit the app sandbox.
 - **Extra gates:** requires both the manifest opt-in (`allowNestedWebview: true`) and the live permission grant. Each navigation must also use a valid credential-free HTTP(S) URL and have the matching network permission. Location/media permission requests from the nested guest are handled by a host-owned site prompt only after the containing app already has the corresponding device grant (`device:geolocation` for location; both `device:camera` and `device:microphone` for generic media). Location requires HTTPS. The nested-view permission itself grants neither device permission nor site consent.
-- **How to request:** manifest `allowNestedWebview: true` (or the permission declaration) plus the grant via manifest prompt or runtime request.
+- **How to request:** new manifests should declare `"allowNestedWebview": true` and include `sandbox:nested-webview` in `permissions` or `optionalPermissions`. The runtime must then grant `sandbox:nested-webview`; a manifest declaration alone is not a live grant.
 - **Working example:**
   ```js
   // manifest: "allowNestedWebview": true
@@ -1201,6 +1206,6 @@ All 53 permissions. "Extra gates" beyond the consent dialog are abbreviated; see
 | 48 | `admin:users` | admin | critical | Manage users | `nova:admin:users` | admin session + Admin Access flag |
 | 49 | `admin:system` | admin | critical | System administration | `nova:admin:system` | admin session + Admin Access flag |
 | 50 | `admin:audit` | admin | high | Audit logs | `nova:admin:audit` | admin session + Admin Access flag |
-| 51 | `sandbox:nested-webview` | sandbox | critical | Embed live web content (nested browser view) | `nova:nested-webview` | manifest `allowNestedWebview:true` (or perm declaration) + grant; nav needs `net:*` |
+| 51 | `sandbox:nested-webview` | sandbox | critical | Embed live web content (nested browser view) | `nova:nested-webview` | new manifests use `allowNestedWebview:true` plus the live grant; nav needs `net:*` |
 | 52 | `sandbox:same-origin` | sandbox | high | Access shared cookies & storage | none (`allow-same-origin` token) | manifest `sandbox.allowSameOrigin:true` + grant |
 | 53 | `sandbox:escape-popups` | sandbox | high | Open unrestricted popup windows | none (`allow-popups-to-escape-sandbox` token) | manifest `allowPopupsToEscapeSandbox:true` + grant (permission alone is not the opt-in) |

@@ -179,6 +179,20 @@ manifest ID, and exported names before returning code. A mismatched hash,
 untrusted publisher, missing library file, or undeclared export fails loading
 with `LIBRARY_LOAD_FAILED`.
 
+`NovaLibraries` exposes only `ready` and `import(id)`; it has no public
+`list()` or `has()` method. The loader resolves an embedded third-party library
+by:
+
+1. scanning package files for embedded JSON library archives;
+2. matching the exact SHA-256 digest in `manifest.uses[].sha256`;
+3. matching `manifest.id`, signer, signature, integrity, export names, and any
+   declared dependencies.
+
+A conventional package location is `vendor/<library-id>.novalib`, but the
+runtime does not require a fixed directory. System libraries use the
+separate OS library catalog and `os.*` IDs; they are not ordinary app-directory
+paths.
+
 ## Package format and signing
 
 A `.novaapp` is readable JSON containing its manifest, base64-encoded packaged
@@ -186,6 +200,47 @@ files, package metadata, an integrity record, and an optional digital
 signature. A `.novalib` uses the separate library package format. Do not edit
 either package after signing; a content change invalidates its integrity
 and/or signature checks. Keep the original source tree as the editable project.
+
+### `.novaapp` and `.novalib` JSON fields
+
+The package object has this public shape:
+
+```json
+{
+  "novabyte_app": 1,
+  "manifest": {},
+  "files": { "index.html": "<base64-text>" },
+  "compiled_at": "2026-12-12T00:00:00.000Z",
+  "signature": null,
+  "signer": null,
+  "signing": null,
+  "integrity": null
+}
+```
+
+- `novabyte_app` is the package-format version; the current value is `1`.
+- `manifest` is the complete manifest object. A `.novalib` manifest uses
+  `kind: "library"`, `entry`, `exports`, and optional `styles`/`uses`.
+- `files` maps safe package-relative paths to base64-encoded file bytes.
+- `compiled_at` is an ISO 8601 package-build timestamp.
+- `signature` is `null` or the signature string; `signer` is the embedded
+  publisher name or `null`.
+- `signing` is `null` or `{ "method": "ed25519" }`. Accepted methods are
+  `ed25519`, `ml-dsa-65`, `ed448`, `ecdsa-p256`, `ecdsa-p384`,
+  `rsa-pss-4096`, and `custom`.
+- `integrity` is `null` or:
+
+```json
+{
+  "method": "sha256",
+  "payloadHash": "<lowercase-hex>",
+  "fileHashes": { "index.html": "<lowercase-hex>" }
+}
+```
+
+Blake3 and SHA-256 integrity use lowercase hexadecimal digests. SHA-512 uses
+the same object shape with 512-bit hexadecimal digests. An integrity method of
+`none` without a payload digest proves no integrity and fails verification.
 
 Builds are unsigned unless you explicitly configure signing. The Studio CLI
 accepts a private JWK JSON file:

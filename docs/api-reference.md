@@ -96,10 +96,21 @@ specific API entry for additional gates.
 |---|---|
 | `window.novaOS` | Current v2 facade. |
 | `window.nova` | Supported v1 facade and v1-only APIs. |
+| `window.NovaLibraries` | Shared-library loader for app declarations in `manifest.uses`; exposes `ready` and `import(id)`. Available only after the app library bootstrap completes. |
 | `fetch`, `XMLHttpRequest`, `WebSocket` | Network APIs mediated by the OS and subject to network permissions. |
 
 Use documented APIs; private bridge globals and implementation details are
 not app contracts.
+
+`NovaLibraries.ready` is a Promise that resolves after the app's initial
+`manifest.uses` libraries finish loading. `NovaLibraries.import(id)` loads a
+declared library or rejects with `LIBRARY_LOAD_FAILED`. It exposes only the
+library's declared named exports. There is no public `list()` or `has()` method.
+Third-party library packages are located by scanning packaged `.novalib` JSON
+files and selecting the exact pinned SHA-256 digest in `manifest.uses`;
+publishers should normally place them in a stable package path such as
+`vendor/com.example.format.novalib`, but the loader does not require a fixed
+directory when the digest and manifest ID match.
 
 ### 2.8 Facade values versus raw IPC responses
 
@@ -192,7 +203,7 @@ implicit range or unit conversion.
 
 | Method/channel | Exact payload mapping and key behavior |
 |---|---|
-| `novaOS.geolocation.getCurrentPosition(options)` / `nova:device:geolocation` | The facade sends `{options: options || {}}`; the raw handler reads only top-level `payload.options`, then reads `timeout`, `enableHighAccuracy`, and `maximumAge` inside it. Top-level `{timeout: ...}` is not an alias and is ignored. On Linux, `options` must be a non-array object; `timeout` if present must be a finite non-negative JavaScript `number` in milliseconds (omitted defaults to 30000 ms, fractions round up, maximum 30000 ms, zero returns `TIMEOUT` with `Geolocation request timed out`), and `enableHighAccuracy` if present must be a boolean. `maximumAge` is an optional number in milliseconds, but Linux accepts it without validation and does not apply it; unknown option keys are also ignored. Non-Linux passes the nested options object unchanged to the browser provider, which applies supported PositionOptions and owns its validation/defaults. |
+| `novaOS.geolocation.getCurrentPosition(options)` / `nova:device:geolocation` | The facade sends `{options: options || {}}`; the raw handler reads only top-level `payload.options`, then reads `timeout`, `enableHighAccuracy`, and `maximumAge` inside it. Top-level `{timeout: ...}` is not an alias and is ignored. `options` must be a non-array object; `timeout` if present must be a finite non-negative JavaScript `number` in milliseconds (omitted defaults to 30000 ms, fractions round up, maximum 30000 ms, zero returns `TIMEOUT` with `Geolocation request timed out`), and `enableHighAccuracy` if present must be a boolean. `maximumAge` is an optional number in milliseconds, but it is accepted without validation and not applied; unknown option keys are ignored. |
 | `nova.appearance.set(appearance)` / `nova:appearance:set` | The facade sends an object with nested `appearance`; the raw handler reads `payload.appearance` only. `appearance` must be a non-empty object. Its optional fields are `theme:string` (one of the seven documented theme ids), `accentColor:string|null` (`#rrggbb` or null), and `highContrast`, `reduceMotion`, `transparentSurfaces:boolean`; omitted fields are unchanged. Unknown keys inside `appearance` return `INVALID_ARGS`; extra keys beside `appearance` are ignored. |
 | `nova.calendar.save(event)` / `nova:calendar:write` | The facade sends top-level `{event: object}`; only `payload.event` is read. Required `title:string` must remain non-empty after trimming; required `date:string` must match `YYYY-MM-DD` (the handler checks this shape, not calendar validity). Optional `id:string` is used only when non-empty, otherwise an id is generated; `timeStart`, `timeEnd`, and `desc` accept strings and otherwise default to `''`; `color:string` is retained only from the documented color list, otherwise defaults to `#58a6ff`. No field is length-clamped. Unknown event keys are stripped; extra keys beside `event` are ignored. |
 | `nova.contacts.save(contact)` / `nova:contacts:write` | The facade sends top-level `{contact: object}`; only `payload.contact` is read. Required `name:string` must remain non-empty after trimming. Optional `id:string` is used only when non-empty, otherwise an id is generated; `email`, `phone`, and `notes` accept strings and otherwise default to `''`. No field is length-clamped. Unknown contact keys are stripped; extra keys beside `contact` are ignored. |
@@ -287,7 +298,7 @@ names characters. Base64 is transport encoding for binary IPC payloads or data
 URLs; it is not an implicit text encoding for ordinary string fields.
 
 Incidental development-host behavior must not become an app requirement.
-Non-Linux geolocation forwarding and browser-native errors are marked in §5;
+Browser-native errors are marked separately from NovaByte host errors;
 the NovaByte Linux/NW.js runtime is the supported app contract.
 
 ---
@@ -534,7 +545,12 @@ Mail APIs require an account connected in the Email app; otherwise calls fail wi
 
 ### 3.23 Browser view — `nova.browser.*` (nested-webview opt-in only)
 
-The browser view API is available only when the app opts in with `allowNestedWebview: true` or declares `sandbox:nested-webview`.
+The browser view API is enabled by the manifest opt-in
+(`allowNestedWebview: true`, or the runtime's compatibility recognition of a
+declared `sandbox:nested-webview` permission) and is usable only while the
+app holds the live `sandbox:nested-webview` grant. Listing the permission
+alone does not replace the live grant. New manifests should use
+`allowNestedWebview: true` plus the permission declaration.
 
 | Method | Behavior / returns | Limits / errors |
 |---|---|---|
@@ -830,7 +846,7 @@ Both styles only ever hand the app what the user actively chose — that is the 
 | `events.on(name, cb)` | Promise<off>; host unsubscribes when the last listener for the name goes (and no v1 listener holds it) | see §6.2 for names/gates; rejects the host error on refusal (local listener rolled back) |
 | `events.subscribe(name)` | raw | rejects `ALREADY_SUBSCRIBED` if `on`/v1 already subscribed the name |
 | `events.unsubscribe(name)` | `undefined` | none (own-sandbox only) |
-| `geolocation.getCurrentPosition(options?)` | `{coords:{latitude:number,longitude:number,altitude:number|null,accuracy:number,altitudeAccuracy:number|null,heading:number|null,speed:number|null},timestamp:number}` | `device:geolocation`; see the platform-specific options and timeout behavior in §5.24; Linux uses GeoClue/BeaconDB and accepts city-level IP fixes when Wi-Fi is unavailable; **no watchPosition by design** |
+| `geolocation.getCurrentPosition(options?)` | `{coords:{latitude:number,longitude:number,altitude:number|null,accuracy:number,altitudeAccuracy:number|null,heading:number|null,speed:number|null},timestamp:number}` | `device:geolocation`; supported Linux options and timeout behavior are in §5.24; Linux uses GeoClue/BeaconDB and accepts city-level IP fixes when precise hardware is unavailable; **no watchPosition by design** |
 
 Readable settings keys (29, case-sensitive): `_hiddenDevIconPositions`,
 `accentColor`, `autoLock`, `browserPartitionId`, `clockFormat`, `cursorSize`,
@@ -1056,7 +1072,7 @@ images. Sanitization is silent removal, not a way to include active content.
 |---|---|---|---|---|---|---|
 | `nova:share` | `nova.share(data)`, `novaOS.app.share(data)` | None (the sheet is the consent; file access is checked separately) | **5/min** `Max 5 share sheets per minute` | Top-level `{text?:string,url?:string,fileId?:string,title?:string}`; `text` defaults to `''` and is limited to 4000 characters; `title` defaults to the caller app name (or `Share`) and is truncated to 120 characters; `url` must be credential-free HTTP(S); `fileId` is at most 200 characters; a shared file is at most 25 MiB | action result: Cancel/backdrop/Escape → `{cancelled:true}`; Copy / Open link / Email → `{cancelled:false,action:'Copy'|'Open link in browser'|'Email'}`; Send-to-target → `{cancelled:false,action:'Send to <target>',sharedWith,queued}` | `INVALID_ARGS`; `NOT_FOUND` / `PERMISSION_DENIED` for inaccessible files; `PAYLOAD_TOO_LARGE` above 25 MiB; `UNAVAILABLE` `Share sheet is not available`; `SHARE_FAILED` (action error). Sheet lists ≤ 6 `system:share-target` holders matching the content MIME |
 | `nova:open-url` | `nova.openUrl`, `novaOS.app.openUrl` | None | **30/min** `Max 30 browser windows per minute` | `{url:string}` (parses, http/https, no credentials) | `{success:true,windowId:string}` | `INVALID_ARGS` (`A valid HTTP(S) URL is required`, `Only credential-free HTTP(S) links can be opened`); `RATE_LIMITED`; `UNAVAILABLE` (`OS URL service not available`, `No default browser app could be opened`) |
-| `nova:open-with` | `nova.openWith`, `novaOS.app.openWith` | None (file must be granted/resolvable) | none | `{fileId:string}` (non-empty, at most 200 characters) | chooser result | `INVALID_ARGS` `A fileId is required`; `NOT_FOUND` `File is unavailable to this app`; `UNAVAILABLE` `Open with chooser is unavailable` |
+| `nova:open-with` | `nova.openWith`, `novaOS.app.openWith` | None (file must be granted/resolvable) | none | `{fileId:string}` (non-empty, at most 200 characters) | Success: `{success:true,appId:string,windowId:string|null,defaultSaved:boolean}`. Cancellation: `{cancelled:true}`; no compatible app result: `{cancelled:true,reason:'no-compatible-apps'}` | `INVALID_ARGS` `A fileId is required`; `NOT_FOUND` `File is unavailable to this app`; `UNAVAILABLE` `Open with chooser is unavailable`; `ERROR` `Could not open the file chooser` |
 | `nova:email:open-link` | `nova.mail.openLink`, `novaOS.mail.openLink` | hard caller pin (not a permission string): caller must be `com.nbosp.email`, verified, `NovaByte System`-signed, `manifest.system` | none | `{url:string}` (must parse as credential-free HTTP(S)) | open result | `PERMISSION_DENIED` for every other app |
 | `nova:download` | `nova.browser.download(options)` (opt-in); anchor `download` interceptor | None ("the native save dialog itself is the control"; **no size cap**) | none | Top-level `{filename?:string,mimeType?:string,base64Data:string}`; `base64Data` is required, non-empty, and decoded by Node's base64 decoder (invalid characters may be ignored by that decoder). `filename` defaults to `download` when absent, non-string, or empty, and is sanitized to ≤255 UTF-16 code units. `mimeType` is read but does not affect the save operation. Unknown keys are ignored. | `{success:true}` after the save to the user-chosen path; cancel → `{success:false,cancelled:true}` | `INVALID_ARGS` `base64Data is required` (the separate `base64Data is not valid base64` branch is defensive: Node's base64 decoder ignores invalid characters rather than throwing); `UNAVAILABLE` (`SystemDialogs not loaded`, `Node fs module not available in this context`, `Could not load fs module: <error>`); `TIMEOUT` `Save dialog timed out` (5 min); `IO_ERROR` (write/dialog failure) |
 
@@ -1138,7 +1154,26 @@ Incoming requests/broadcasts reach the provider as pushes (`nova:ipc:request`, `
 | `nova:vpn:remove` | `nova.vpn.removeProvider` / `novaOS.vpn.removeProvider` | **`vpn:provider`** | none | `{}` (calling app identity is host-derived) | `{removed:boolean, providerId?}` | `PERMISSION_DENIED`; `VPN_PROVIDER_ERROR` |
 | `nova:vpn:status` | `nova.vpn.getStatus` / `novaOS.vpn.getStatus` | **`vpn:provider`** | none | `{}` | `{registered:boolean, active:boolean}` for the calling app | `PERMISSION_DENIED`; `VPN_PROVIDER_ERROR` |
 
+The app-facing `vpn:provider` API has no separate JavaScript allowlist of
+WireGuard keys. It accepts a string profile of at most 16 KiB. The native
+VPN helper owns profile parsing and key acceptance/rejection; the app-facing
+contract does not enumerate required or stripped `[Interface]`/`[Peer]` keys
+such as `DNS`, `MTU`, `Table`, `PostUp`, or `PreDown`. Providers are restricted
+to IPv4 app-proxy traffic and only installed, sandboxed non-system NovaApps
+can register.
+
 Localhost, private-network, and local-domain destinations are treated as internal; other public destinations are external. Reserved metadata destinations are blocked. The matching network permission is checked for each request.
+
+External `/api/proxy` requests preserve app-supplied headers except the
+hop-by-hop set `Host`, `Connection`, `Keep-Alive`, `Proxy-Authenticate`,
+`Proxy-Authorization`, `TE`, `Trailers`, `Transfer-Encoding`, and `Upgrade`.
+The host does not document a general blocklist for `Origin`, `Cookie`,
+`Set-Cookie`, or `Authorization`; app header values are otherwise forwarded
+when supplied. The host adds authentication metadata separately and does not
+ambiently attach the OS session cookie. Response bodies are returned with only
+`Content-Type`, `Content-Language`, `Cache-Control`, `ETag`, `Last-Modified`,
+and `X-Request-ID` headers. Redirect hops are revalidated and capped at five,
+and public response redirect/size limits remain in effect.
 
 ### 5.17 Notifications — `device:notifications` on every channel
 
@@ -1226,7 +1261,7 @@ Inbound budgets (enforced by the delivery ladder, not the register call): title 
 
 | Channel | Facade | Permission | Rate limit | Payload | Response | Errors |
 |---|---|---|---|---|---|---|
-| `nova:device:geolocation` | `novaOS.geolocation.getCurrentPosition(options?)` | **`device:geolocation`** | none | Raw payload `{options?:{timeout?:number,enableHighAccuracy?:boolean,maximumAge?:number}}`; this is the only supported nesting, and top-level `timeout`, `enableHighAccuracy`, or `maximumAge` fields are ignored. `timeout` and `maximumAge` are milliseconds; Linux `timeout` defaults to 30000 ms, rounds fractions up and clamps at 30000 ms (zero returns `TIMEOUT`), while `maximumAge` is accepted but not applied. Linux requires finite non-negative `timeout` and boolean `enableHighAccuracy`; non-Linux forwards options to the browser provider. | `{success:boolean,coords:{latitude:number,longitude:number,altitude:number|null,accuracy:number,altitudeAccuracy:number|null,heading:number|null,speed:number|null},timestamp:number}`; `timestamp` is epoch milliseconds | `GEOLOCATION_ERROR`; `TIMEOUT`; `UNAVAILABLE`; `INVALID_ARGS`; `PERMISSION_DENIED` |
+| `nova:device:geolocation` | `novaOS.geolocation.getCurrentPosition(options?)` | **`device:geolocation`** | none | Raw payload `{options?:{timeout?:number,enableHighAccuracy?:boolean,maximumAge?:number}}`; this is the only supported nesting, and top-level `timeout`, `enableHighAccuracy`, or `maximumAge` fields are ignored. `timeout` and `maximumAge` are milliseconds; `timeout` defaults to 30000 ms, rounds fractions up and clamps at 30000 ms (zero returns `TIMEOUT`), while `maximumAge` is accepted but not applied. The supported runtime requires a finite non-negative `timeout` and boolean `enableHighAccuracy`. | `{success:boolean,coords:{latitude:number,longitude:number,altitude:number|null,accuracy:number,altitudeAccuracy:number|null,heading:number|null,speed:number|null},timestamp:number}`; `timestamp` is epoch milliseconds | `GEOLOCATION_ERROR`; `TIMEOUT`; `UNAVAILABLE`; `INVALID_ARGS`; `PERMISSION_DENIED` |
 | `nova:device:camera` | `novaOS.media.checkCamera`, `getUserMedia` pre-check | **`device:camera`** | none | `{}` | `{success, authorized:true}` — **authorization-only**; the stream itself comes from in-document `getUserMedia` | `PERMISSION_DENIED` |
 | `nova:device:microphone` | `novaOS.media.checkMicrophone`, `getUserMedia` pre-check | **`device:microphone`** | none | `{}` | `{success, authorized:true}` | `PERMISSION_DENIED` |
 | `nova:speech:start` | `new SpeechRecognition().start()` (also `webkitSpeechRecognition`) | **`device:microphone`** | none; one session at a time, host-wide | `{sessionId:string,lang?:string,continuous?:boolean,interimResults?:boolean}`; `sessionId` is 1–64 chars; `lang` must be empty or `en`/`en-*` | `{success:true}`; recognition then runs on the host and reports through `nova:speech:event` pushes (§6) | `INVALID_ARGS`; `LANGUAGE_UNSUPPORTED`; `PERMISSION_DENIED`; `RESOURCE_LIMIT`; `UNAVAILABLE` |
@@ -1248,10 +1283,9 @@ On Linux, `timeout` must be a finite, non-negative number of milliseconds;
 it defaults to 30000, fractional values are rounded up, values are capped at
 30000, and zero returns `TIMEOUT`. `enableHighAccuracy` must be boolean. Linux
 accepts but does not validate or apply `maximumAge`, and ignores unrecognized
-option keys. Non-Linux development builds forward the options unchanged to
-`navigator.geolocation.getCurrentPosition`; that browser provider applies
-supported `PositionOptions` such as `maximumAge`, and handles unrecognized
-keys according to its own behavior.
+option keys. Non-Linux forwarding is not a supported app contract; app code
+should use the documented Linux/NW.js behavior instead of relying on a
+browser-provider fallback.
 
 Embedded-page permission requests are limited: `media` allowed iff camera **OR** microphone granted (ANY-of); browser-level `geolocation` is always denied and apps must use `novaOS.geolocation`; `fullscreen`/`pointerLock` always denied; everything else default-deny.
 
@@ -1302,6 +1336,25 @@ CSP disables scripts and external connections. These removals are silent.
 | `nova:admin:system` | `nova.admin.systemGet/systemSet`, v2 twins | **`admin:system`** | none | `{action:'get'}` \| `{action:'set',settings:{passwordMinLength?:number,passwordRequireUppercase?:boolean,passwordRequireLowercase?:boolean,passwordRequireNumbers?:boolean,passwordRequireSpecial?:boolean,maxLoginAttempts?:number,lockoutDuration?:number,sessionTimeout?:number,maxConcurrentSessions?:number,enableIPBlocking?:boolean,rateLimitEnabled?:boolean,rateLimitWindow?:number,rateLimitMax?:number,auditRetentionDays?:number,auditLogApiCalls?:boolean,enableSuspiciousDetection?:boolean,csrfEnabled?:boolean,tfaRequired?:boolean}}` | get `{success:boolean,settings:{passwordMinLength:number,passwordRequireUppercase:boolean,passwordRequireLowercase:boolean,passwordRequireNumbers:boolean,passwordRequireSpecial:boolean,maxLoginAttempts:number,lockoutDuration:number,sessionTimeout:number,maxConcurrentSessions:number,requireReauthForSensitive:boolean,enableIPBlocking:boolean,enableIPWhitelist:boolean,trustedProxies:string[],rateLimitEnabled:boolean,rateLimitWindow:number,rateLimitMax:number,auditRetentionDays:number,auditLogApiCalls:boolean,auditLogDataAccess:boolean,enableSuspiciousDetection:boolean,csrfEnabled:boolean,tfaRequired:boolean,tfaMethods:string[],_meta?:{editable:string[]}}}`; set `{success:boolean,updated:string[]}` | `INVALID_ARGS` `settings object is required for action "set"` |
 | `nova:admin:users` | `nova.admin.usersList/usersRevoke`, v2 twins; raw channel also accepts the action set below | **`admin:users`** + admin mode + admin-role session | none | See the action table below. | Account and policy actions return the `data` shapes listed below; legacy `list` returns `{success:true,sessions:{id:string,userId:string|null,role:'admin'\|'user'\|null,expiresAt:string,ipAddress:string|null,userAgent:string|null,current:boolean}[]}`; legacy `revoke` returns `{success:true,revoked:true}`. | `PERMISSION_DENIED` `admin:users permission required`, `This machine is not in admin mode — enable it in Settings first`, `An administrator account is required for account management`, or `Not permitted to revoke this session`; `INVALID_ARGS` `sessionId is required for action "revoke"`; `NOT_FOUND` `Session not found` or server `message`; `UNAVAILABLE` `No active session`, `Failed to list sessions`, `Failed to revoke session`, `Account management request failed (<status>)`, `Admin users request failed`, or server/caught message |
 | `nova:admin:apps` | `nova.admin.appsList`, v2 twin | **`admin:apps`** | none | `{}` | `{success:boolean,apps:{id:string,name:string,version:string,source:string,builtin:boolean,declaredPermissions:string[],declaredOptionalPermissions:string[],declaredVia:'permissions-bootstrap'\|'manifest',grantedPermissions:string[]}[]}` | available only when administrative access is enabled |
+
+For `admin:system` updates, the backend validator uses these documented ranges:
+
+| Setting | Unit/range |
+|---|---|
+| `passwordMinLength` | 8–128 characters |
+| `maxLoginAttempts` | 3–10 attempts |
+| `lockoutDuration` | milliseconds; minimum 60000 |
+| `sessionTimeout` | milliseconds; minimum 3600000 |
+| `maxConcurrentSessions` | 1–10 sessions |
+| `rateLimitWindow` | milliseconds; minimum 60000 |
+| `rateLimitMax` | minimum 10 requests |
+| `auditRetentionDays` | 7–365 days |
+| `tfaMethods` | returned read-only in `systemGet`; no app-facing set field is documented |
+
+Other fields in the set payload are booleans or backend-defined setting values
+and must use their exact JSON types. Unknown setting names and invalid ranges
+are backend validation failures; `nova:admin:system` only forwards the nested
+`settings` object and does not implement these ranges itself.
 
 `nova:admin:users` action payloads:
 

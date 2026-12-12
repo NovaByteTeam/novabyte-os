@@ -328,6 +328,10 @@ distributed app unless its core purpose genuinely requires it. See the
 [`system:root` permission entry](permissions.md#systemroot--risk-critical--category-system)
 for the API and limitations.
 
+An unsigned or unverified third-party package does not acquire root merely
+by listing the permission. The normal install warning and explicit root
+consent still apply, and the prompt identifies it as an unverified publisher.
+
 ### 6.2 Window and page lifecycle
 
 Use the manifest for initial window size and behavior, and
@@ -601,6 +605,14 @@ when the session or final sandbox ends. Data that must survive a normal
 relaunch should use `novaOS.storage`, app-private `novaOS.fs.appdata`, or
 `novaOS.secrets` when applicable. Backup/export may be used for app-key/value
 portability, but secrets are never included.
+
+Locking or switching away from an account can suspend or park protected server
+sessions. The app-facing bridge does not promise that stay-alive sandboxes,
+push delivery, mail, admin, or `/api` fetch routes continue unchanged while
+the account is locked or suspended. A stay-alive app should catch
+`UNAVAILABLE`, `NETWORK_ERROR`, permission denial, and route-specific failures;
+retry after the user unlocks or resumes the account, and do not treat a locked
+desktop as a successful logout or data loss.
 
 ## 11. Development and troubleshooting
 

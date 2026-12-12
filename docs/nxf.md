@@ -65,6 +65,25 @@ A declared unit with no `can` list has no unit permissions. A permission
 declared for the app but omitted from `can` is denied inside that unit. NXF
 does not bypass the normal permission prompt or grant lifetime.
 
+## State, concurrency, and inter-unit calls
+
+NXF units are separate sandboxes, but they share the app identity and app-owned
+state namespace. The runtime does not provide cross-unit transactions or locks:
+
+- `novaOS.storage` calls from concurrent units read/write the same app storage
+  namespace. Simultaneous writes are not an atomic ordered transaction; apps
+  should use idempotent writes and tolerate last-writer behavior.
+- `/data/` and app-private files are also shared by app identity. Concurrent
+  units can access the same paths; there is no cross-sandbox file lock or
+  merge protocol.
+- A unit can call `nova.ipc.call(appId, endpoint, data)` for the same app ID
+  only when an exported endpoint is currently registered by a running unit
+  and the target unit has `apps:communicate`. The caller and target still
+  share the app grant and target-unit permission rules.
+- A window, background, or push unit must not assume another unit is running.
+  `NOT_FOUND` or `UNAVAILABLE` can mean the target endpoint has not registered
+  or its sandbox closed.
+
 ## Validation and failures
 
 The package validator returns manifest errors and warnings before install.
