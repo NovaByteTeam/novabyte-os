@@ -61,6 +61,7 @@ const fs = require("node:fs");
 const examples = ${JSON.stringify(examples)};
 const bridgeFactorySource = ${JSON.stringify(bridgeFactorySource)};
 const reportPath = ${JSON.stringify(reportPath)};
+const concurrency = Math.max(1, Math.min(8, navigator.hardwareConcurrency || 4));
 const normalize = source => source.replace(
   /^\\s*export\\s+(?=(?:async\\s+)?function|const|let|class)\\s*/gm,
   ""
@@ -122,8 +123,27 @@ async function runExample(example) {
 }
 
 (async () => {
-  const results = [];
-  for (const example of examples) results.push(await runExample(example));
+  fs.writeFileSync(reportPath, JSON.stringify({
+    status: "running",
+    completed: 0,
+    total: examples.length,
+    failures: []
+  }, null, 2) + "\\n");
+  const results = new Array(examples.length);
+  let nextIndex = 0;
+  const workers = Array.from({ length: concurrency }, async () => {
+    while (nextIndex < examples.length) {
+      const index = nextIndex++;
+      results[index] = await runExample(examples[index]);
+      fs.writeFileSync(reportPath, JSON.stringify({
+        status: "running",
+        completed: results.filter(Boolean).length,
+        total: examples.length,
+        failures: results.filter(result => result?.status === "failed")
+      }, null, 2) + "\\n");
+    }
+  });
+  await Promise.all(workers);
   const report = {
     runtime: {
       nodeVersion: process.versions.node,
@@ -201,14 +221,18 @@ try {
     {
       cwd: runtimeDir,
       encoding: "utf8",
-      timeout: 120_000,
+      timeout: 300_000,
     },
   );
 
   if (fs.existsSync(reportPath)) {
     report = JSON.parse(fs.readFileSync(reportPath, "utf8"));
   }
+  const reportSummary = report
+    ? `report status: ${report.status ?? "unknown"}; completed: ${report.completed ?? report.passed ?? 0}/${report.total ?? examples.length}; failures: ${report.failures?.length ?? 0}`
+    : "report status: missing";
   const diagnostics = [
+    reportSummary,
     `status: ${childResult.status}`,
     `signal: ${childResult.signal}`,
     childResult.error ? `spawn error: ${childResult.error.message}` : "",

@@ -693,9 +693,17 @@ describe('developer documentation examples', () => {
       path.join(REPO_ROOT, '.github', 'workflows', 'ci-novaapp.yml'),
       'utf8',
     );
+    const harness = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'os', 'package', 'nbosp-kiosk', 'test-nw-doc-examples.mjs'),
+      'utf8',
+    );
     expect(workflow).toContain('node-version: "26"');
     expect(workflow).toContain('test-nw-doc-examples.mjs');
     expect(workflow).toContain('nw-doc-examples-linux-x64');
+    expect(harness).toContain('const concurrency = Math.max(1, Math.min(8, navigator.hardwareConcurrency || 4));');
+    expect(harness).toContain('status: "running"');
+    expect(harness).toContain('timeout: 300_000');
+    expect(harness).toContain('report status: ${report.status ?? "unknown"}');
   });
 
   it('documents window-size defaults and validation limits from the runtime', () => {
