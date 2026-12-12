@@ -204,7 +204,9 @@ try {
     });
   }, fixtureDir);
   await capture("file-picker", () => page.locator(".system-file-dialog").waitFor({ state: "visible" }));
-  await page.keyboard.press("Escape");
+  await page.locator(".system-file-dialog")
+    .getByRole("button", { name: "Cancel" })
+    .click();
   await page.waitForFunction(() => !document.querySelector(".system-file-dialog"));
   await page.evaluate(() => window.__docsFileDialog);
 
@@ -221,7 +223,9 @@ try {
     });
   });
   await capture("open-with", () => page.locator(".nova-open-with-dialog").waitFor({ state: "visible" }));
-  await page.keyboard.press("Escape");
+  await page.locator(".nova-open-with-dialog")
+    .getByRole("button", { name: "Cancel" })
+    .click();
   await page.waitForFunction(() => !document.querySelector(".nova-open-with-dialog"));
   await page.evaluate(() => window.__docsOpenWithDialog);
 

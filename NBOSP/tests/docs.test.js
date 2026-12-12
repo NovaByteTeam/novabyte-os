@@ -708,6 +708,19 @@ describe('developer documentation examples', () => {
     expect(harness).toContain('report status: ${report.status ?? "unknown"}');
   });
 
+  it('closes screenshot dialogs through their explicit cancel controls', () => {
+    const capture = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'os', 'package', 'nbosp-kiosk', 'capture-doc-screenshots.mjs'),
+      'utf8',
+    );
+    expect(capture).toMatch(
+      /page\.locator\("\.system-file-dialog"\)\s*\.getByRole\("button", \{ name: "Cancel" \}\)\s*\.click\(\)/,
+    );
+    expect(capture).toMatch(
+      /page\.locator\("\.nova-open-with-dialog"\)\s*\.getByRole\("button", \{ name: "Cancel" \}\)\s*\.click\(\)/,
+    );
+  });
+
   it('documents window-size defaults and validation limits from the runtime', () => {
     const registration = readFileSync(
       path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.app-registration', 'registration.js'),
