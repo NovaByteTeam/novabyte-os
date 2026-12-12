@@ -235,6 +235,41 @@ const dir = await fs.appdata.list('notes');
 await fs.appdata.remove('notes/todo.txt');
 ```
 
+### Directory and file management
+
+**Permissions.** Own `/data/` paths need no permission. Watching a path additionally requires `fs:watch` and read access to that path.
+
+```json
+{
+  "permissions": ["fs:watch"],
+  "permissionReasons": {
+    "fs:watch": "Keep the file list current while this app is open."
+  }
+}
+```
+
+```js
+const fs = window.novaOS.fs;
+await fs.mkdir('/data/', 'work');
+await fs.mkdir('/data/', 'archive');
+await fs.write('/data/work/draft.txt', 'Draft');
+
+const stopWatching = await fs.watch('/data/work', (change) => {
+  console.log(change.kind, change.path);
+});
+
+const beforeRename = await fs.stat('/data/work/draft.txt');
+console.log(beforeRename);
+await fs.rename('/data/work/draft.txt', 'final.txt');
+await fs.move('/data/work/final.txt', '/data/archive/');
+
+if (typeof stopWatching?.unwatch === 'function') {
+  await stopWatching.unwatch();
+}
+```
+
+`stat` returns a raw `{ success, stat }` response; `rename` and `move` return their raw result objects. Watch delivery is best-effort: at most 8 watchers per app, 60 pushed events/minute, and missed changes should be handled by polling.
+
 Raw `nova:fs:*` paths start at `/data/` and are scoped to your app: `/data/notes.txt` becomes `/data/<your-app-id>/notes.txt`. Two rules:
 
 - Always write `/data/` **with the trailing slash**; never embed your own app id — your app can access only its own private subtree.
@@ -1149,6 +1184,859 @@ function stopSpeaking() {
 | Engine failed or exited non-zero | `onerror` with `synthesis-failed` |
 | No engine and no browser fallback | `onerror` with `synthesis-unavailable` |
 | `cancel()` | `onerror` with `canceled` |
+
+---
+
+## 20. Runtime discovery and app lifecycle — ready state, capabilities, and launches
+
+**Goal.** Feature-detect the runtime, read the launch snapshot, react to lifecycle changes, and launch or deep-link another app.
+
+**Permissions.** None for `capabilities`, `ready`, app info, launch options, or state listeners. Cross-app launch needs either `system:app-launch` or `system:apps` (30/min shared launch budget).
+
+### Manifest and code
+
+```json
+{
+  "permissions": ["system:app-launch"]
+}
+```
+
+```js
+const runtime = window.novaOS;
+
+for (const name of ['storage.v2', 'fs.v2', 'dialogs.v2', 'geolocation.v2',
+                    'registry.v1', 'vpn.v1']) {
+  console.log(name, runtime.capabilities.has(name));
+}
+
+const launch = await runtime.ready.get();
+// { appId, permissions, optionalPermissions, osVersion, securityPatch, username }
+
+const ownInfo = await runtime.app.info();
+console.log(ownInfo.id, ownInfo.permissions);
+
+const stopLaunch = window.nova.app.onLaunch(({ options, reason }) => {
+  console.log('Launch reason:', reason, options);
+});
+
+const stopState = window.nova.app.onStateChange(({ visible, focused }) => {
+  console.log({ visible, focused });
+});
+
+const options = window.nova.app.getLaunchOptions();
+if (runtime.capabilities.has('app.v2')) {
+  await runtime.app.launch('com.example.viewer', { source: launch.appId });
+}
+
+await runtime.app.openUrl('https://example.com/docs');
+// stopLaunch() / stopState() tear down v1 lifecycle listeners
+```
+
+The capability check is a runtime-feature check, not a permission check. `onLaunch` and `onStateChange` are v1-only lifecycle listeners; use their returned `off` functions on teardown.
+
+### What the user sees
+
+No UI for ready/capability/state calls. Launching an app opens it in a NovaByte window; `openUrl` opens the OS default browser after validating a credential-free HTTP(S) URL.
+
+### Failure modes
+
+| Cause | Error |
+|---|---|
+| Missing launch permission | `PERMISSION_DENIED: Developer Mode must be enabled to launch this app` for dev-only targets, or the general launch denial |
+| Invalid/missing app id | `INVALID_ARGS: appId is required` |
+| 31st launch/window URL in a minute | `RATE_LIMITED: Max 30 cross-app launches per minute` |
+| No app context at ready/info | `UNAVAILABLE: No app context for ready handshake` / `No app context` |
+| Credentialed or non-http(s) URL | `INVALID_ARGS: Only credential-free HTTP(S) links can be opened` |
+
+---
+
+## 21. Settings, system events, and geolocation — read OS facts and live changes
+
+**Goal.** Read public settings, subscribe to allowed OS events, and obtain a one-shot location.
+
+**Permissions.** `system:info` for readable settings; `system:settings` for writable settings. `system:events` is needed for sensitive event names, plus the relevant domain permission. `device:geolocation` is required for location.
+
+### Manifest
+
+```json
+{
+  "permissions": ["system:info", "device:geolocation"],
+  "optionalPermissions": ["system:settings", "system:events", "registry.read"],
+  "permissionReasons": {
+    "system:info": "Format the app using public OS preferences.",
+    "device:geolocation": "Use your location only when you start the location action.",
+    "system:settings": "Save this app's clock formatting preference.",
+    "system:events": "React to selected OS-wide events.",
+    "registry.read": "Observe public NovaByte Registry changes."
+  }
+}
+```
+
+### Code
+
+```js
+const region = await window.novaOS.settings.get('region');
+const timezone = await window.novaOS.settings.get('timezone');
+await window.novaOS.settings.set('clockFormat', '24h'); // needs system:settings
+
+const offTheme = await window.novaOS.events.on('system:themeChanged', (data) => {
+  renderTheme(data?.theme);
+});
+
+const position = await window.novaOS.geolocation.getCurrentPosition({
+  timeout: 10000,
+  enableHighAccuracy: true,
+  maximumAge: 60000
+});
+
+console.log(position.coords.latitude, position.coords.longitude);
+// stop subscription on teardown:
+await offTheme();
+```
+
+For benign events such as `system:volumeChanged` or `system:themeChanged`, no `system:events` grant is needed. Sensitive event names require `system:events` plus domain grants for `mail:*`, `calendar:*`, `contacts:*`, `nova:net:ws:*`, or `nova:reg:changed`. A list of the 29 readable settings keys is in `api-reference.md` §4.12.
+
+### What the user sees
+
+The settings read is silent. Writing settings or subscribing to sensitive events may show a standard permission prompt at runtime; location may show the OS location consent UI.
+
+### Failure modes
+
+| Cause | Error |
+|---|---|
+| Setting key outside the readable allowlist | `PERMISSION_DENIED: Settings key '<key>' is not readable by apps` |
+| Missing writable-settings grant | `PERMISSION_DENIED` |
+| Unsubscribable event name | `INVALID_ARGS: Event 'X' is not in the subscribable allowlist` |
+| Missing sensitive/domain event grant | `PERMISSION_DENIED` |
+| Location denied or unavailable | `PERMISSION_DENIED`, `UNAVAILABLE`, or `GEOLOCATION_ERROR` |
+| Linux timeout exhausted/zero | `TIMEOUT: Geolocation request timed out` |
+
+---
+
+## 22. Camera, microphone, media, and speech recognition
+
+**Goal.** Enumerate shared media, request a media stream, or recognize English speech in short sessions.
+
+**Permissions.** `fs:metadata`, `fs:access`, or a matching media read grant for media queries; `device:camera` and/or `device:microphone` for capture and recognition. Microphone recognition requires only `device:microphone`.
+
+### Manifest
+
+```json
+{
+  "permissions": ["fs:metadata", "device:camera", "device:microphone"],
+  "optionalPermissions": ["fs:read:images", "fs:read:audio"],
+  "permissionReasons": {
+    "fs:metadata": "List shared media metadata.",
+    "device:camera": "Open the camera when you choose Scan.",
+    "device:microphone": "Recognize speech when you start Dictation.",
+    "fs:read:images": "Open a selected image.",
+    "fs:read:audio": "Play a selected audio file."
+  }
+}
+```
+
+### Code
+
+```js
+const media = await window.novaOS.media.query({
+  type: 'image',
+  offset: 0,
+  limit: 100
+});
+
+await window.novaOS.media.checkCamera();
+await window.novaOS.media.checkMicrophone();
+
+const stream = await window.novaOS.media.getUserMedia({
+  video: true,
+  audio: false
+});
+// Stop tracks when leaving the feature:
+if (typeof stream.getTracks === 'function') {
+  stream.getTracks().forEach((track) => track.stop());
+}
+
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (Speech) {
+  const recognition = new Speech();
+  recognition.lang = 'en-US';
+  recognition.continuous = false;
+  recognition.interimResults = true;
+  recognition.onresult = (event) => {
+    const result = event.results[event.resultIndex];
+    const text = result[0].transcript;
+    if (result.isFinal) {
+      console.log('Final transcript:', text);
+    } else {
+      console.log('Interim transcript:', text);
+    }
+  };
+  recognition.onerror = (event) => console.warn(event.error);
+  recognition.onend = () => console.log('Recognition ended');
+  recognition.start();
+  // recognition.stop(); or recognition.abort();
+} else {
+  console.warn('Speech recognition is unavailable in this runtime.');
+}
+```
+
+`media.query()` returns `{ files }` with no facade `success` field. It offsets a filtered shared-media index and caps `limit` at 500. `getUserMedia` requires at least one of `video` or `audio`; generic browser media prompts remain separate.
+
+### What the user sees
+
+A trusted app/device prompt may appear before camera or microphone use. Recognition displays no transcript UI by itself; the app owns the UI. A nested webview has a separate origin prompt and app-grant requirement.
+
+### Failure modes
+
+| Cause | Error |
+|---|---|
+| Missing device grant | `PERMISSION_DENIED` |
+| No video/audio constraint | TypeError: `getUserMedia requires at least one of video/audio in constraints` |
+| No camera/microphone device | Chromium `NotFoundError: Requested device not found` or native DOMException |
+| Unsupported media query type | `INVALID_ARGS: type must be all, image, audio, or video` |
+| Invalid recognition language | `LANGUAGE_UNSUPPORTED: Only English speech recognition is installed` |
+| Recognition already active | `RESOURCE_LIMIT: Speech recognition is already in use` |
+| Recognition denied/revoked | DOM-style `onerror.error` = `not-allowed` |
+| No speech for 8 s / 60 s session | `onerror.error` = `no-speech`; session then ends |
+
+---
+
+## 23. Mail workflows — connect, read, search, move, send, and delete
+
+**Goal.** Operate the one connected account in the host Email app and send a message.
+
+**Permissions.** `mail:read`, `mail:write`, `mail:send`, and `mail:delete` for the corresponding operations.
+
+### Manifest
+
+```json
+{
+  "permissions": ["mail:read", "mail:write", "mail:send", "mail:delete"],
+  "permissionReasons": {
+    "mail:read": "List and read your connected mail account.",
+    "mail:write": "Preview and update message read state.",
+    "mail:send": "Send a message with your chosen SMTP server.",
+    "mail:delete": "Move messages to Trash when you confirm."
+  }
+}
+```
+
+### Code
+
+```js
+const mail = window.novaOS.mail;
+
+const restored = await mail.restore();
+if (restored?.data?.restored !== true) {
+  await mail.connect({
+    type: 'imap',
+    host: 'mail.example.com',
+    user: 'name@example.com',
+    pass: 'app-password',
+    port: 993,
+    ssl: true
+  });
+}
+const account = await mail.account();
+const folders = await mail.folders();
+const page = await mail.messages({ folder: 'INBOX', page: 1, limit: 20 });
+
+const matches = await mail.search('invoice', 'INBOX');
+const firstMessage = page.data?.messages?.[0];
+const archive = folders.data?.folders?.find((folder) => folder.name === 'Archive');
+if (firstMessage) {
+  const uid = firstMessage.uid;
+  const message = await mail.message(uid, 'INBOX');
+
+  await mail.markRead([uid], 'INBOX');
+  const preview = await mail.preview('<h1>Preview</h1>');
+  console.log(message.data.subject, preview.data.token, matches.data.messages.length);
+
+  if (archive) {
+    await mail.move([uid], archive.path, 'INBOX');
+    if (typeof window.confirm === 'function'
+      && window.confirm('Delete this message from Archive?')) {
+      await mail.remove([uid], archive.path);
+    }
+  }
+}
+
+await mail.send({
+  to: 'someone@example.com',
+  cc: '',
+  bcc: '',
+  subject: 'Hello',
+  text: 'Hi there',
+  html: '<p>Hi there</p>',
+  smtpHost: 'smtp.example.com',
+  smtpPort: 587
+});
+console.log(account.data, folders.data?.folders);
+if (typeof window.confirm === 'function'
+  && window.confirm('Disconnect the shared Email-app account?')) {
+  await mail.disconnect();
+}
+```
+
+`folder` defaults to `INBOX`; `limit` is server-clamped to 5–50 and defaults to 20. `smtpHost` is mandatory because an IMAP/POP3/EWS account does not determine a sending host.
+
+### What the user sees
+
+The Email app owns the account configuration and its normal account UI. A missing account does not open a setup dialog automatically; the app gets an unavailable result and should direct the user to Email.
+
+### Failure modes
+
+| Cause | Error |
+|---|---|
+| No connected account | `UNAVAILABLE: No email account connected — open the Email app and connect an account first` |
+| Missing read/write/send/delete grant | matching `PERMISSION_DENIED: mail:... permission required` |
+| Missing uid/query/uids | `INVALID_ARGS` for the affected action |
+| Plaintext SMTP/IMAP connection requested | `INVALID_ARGS: Plaintext connections are not supported` |
+| Sending without recipient or SMTP host | `INVALID_ARGS: to is required` / `INVALID_ARGS: smtpHost is required — ...` |
+
+---
+
+## 24. Admin console — audit, users, apps, and system settings
+
+**Goal.** Build an administrative console behind the machine admin policy.
+
+**Permissions.** `admin:audit`, `admin:users`, `admin:apps`, or `admin:system`, each also requiring the machine's **Admin Access** flag. In multi-user mode, account operations additionally require an administrator role session.
+
+### Manifest
+
+```json
+{
+  "permissions": ["admin:audit", "admin:users", "admin:apps", "admin:system"],
+  "permissionReasons": {
+    "admin:audit": "Read machine audit logs.",
+    "admin:users": "Manage local accounts and sessions.",
+    "admin:apps": "Review app permissions.",
+    "admin:system": "Read and change machine security settings."
+  }
+}
+```
+
+### Code
+
+```js
+const admin = window.novaOS.admin;
+
+try {
+  const audit = await admin.auditQuery({
+    limit: 50,
+    offset: 0,
+    action: 'login',
+    success: true
+  });
+
+  const apps = await admin.appsList();
+  const users = await admin.usersList();
+
+  const settings = await admin.systemGet();
+  // Show editable backend fields listed in the response.
+  await admin.systemSet({ passwordMinLength: 12 });
+
+  if (users.sessions?.length) {
+    await admin.usersRevoke(users.sessions[0].id);
+  }
+} catch (error) {
+  if (error.code === 'PERMISSION_DENIED') {
+    showAdminGate('Enable Admin Access and sign in as an administrator.');
+  }
+}
+```
+
+The facade filter object is sent as the raw top-level payload; unknown filter keys are ignored and backend validation applies. Raw account/policy actions are available through `nova:admin:users`, but the legacy `usersList`/`usersRevoke` facades cover ordinary session lists and revocation.
+
+### What the user sees
+
+A standard prompt may appear for each admin permission. The app itself should then show a clear Admin Access/admin-session gate instead of silently retrying server calls.
+
+### Failure modes
+
+| Cause | Error |
+|---|---|
+| Machine Admin Access is off | `PERMISSION_DENIED: This machine is not in admin mode — enable it in Settings first` |
+| Missing admin permission | matching `PERMISSION_DENIED: admin:* permission required` |
+| No administrator account session | `PERMISSION_DENIED: An administrator account is required for account management` |
+| Missing revoke session id | `INVALID_ARGS: sessionId is required for action "revoke"` |
+| Missing system settings object | `INVALID_ARGS: settings object is required for action "set"` |
+| Unknown session | `NOT_FOUND: Session not found` |
+
+---
+
+## 25. VPN provider — register a constrained WireGuard profile
+
+**Goal.** Register a restricted WireGuard provider that the user activates in Settings.
+
+**Permissions.** `vpn:provider` (Critical). The app only registers a profile; activation remains user-controlled.
+
+### Manifest
+
+```json
+{
+  "permissions": ["vpn:provider"],
+  "permissionReasons": {
+    "vpn:provider": "Register a VPN profile only when you choose to add it."
+  }
+}
+```
+
+### Code
+
+```js
+const vpn = window.novaOS.vpn;
+const profile = `# WireGuard profile text from an approved provider
+[Interface]
+PrivateKey = <redacted>
+Address = 10.0.0.2/32
+
+[Peer]
+PublicKey = <redacted>
+Endpoint = vpn.example.com:51820
+AllowedIPs = 0.0.0.0/0
+`;
+
+const status = await vpn.getStatus();
+if (!status.registered) {
+  await vpn.registerProvider(profile);
+}
+// User activates it in Settings -> VPN.
+const active = await vpn.getStatus();
+console.log(active);
+await vpn.removeProvider();
+```
+
+The raw `config` is expected to be a WireGuard profile string serialized as JSON; the host rejects profiles larger than 16 KiB and only installed sandboxed NovaApps may act as providers.
+
+### What the user sees
+
+The app can show whether a profile is registered and active. Settings → VPN is the activation surface. Removing the provider disconnects it.
+
+### Failure modes
+
+| Cause | Error |
+|---|---|
+| Missing grant | `PERMISSION_DENIED: vpn:provider permission required` |
+| Invalid config | `INVALID_ARGS: config must be a WireGuard profile string` |
+| Config > 16 KiB | `VPN_PROVIDER_ERROR: Provide a WireGuard configuration under 16 KiB.` |
+| VPN boundary unavailable | `VPN_ENFORCEMENT_UNAVAILABLE: Could not enforce the VPN network boundary for this app` |
+| Provider service failure | `VPN_PROVIDER_ERROR` |
+
+---
+
+## 26. App management, open-with, and downloads
+
+**Goal.** Inspect or launch apps, open a granted file with a chooser, and download bytes through the native save dialog.
+
+**Permissions.** `system:apps` for inventory/install/uninstall/default-app settings; `system:app-launch` or `system:apps` for cross-app launch. A handled file must already be granted/resolvable; downloads and open-with need no permission for the chooser itself.
+
+### Home app and default-app settings
+
+The `nova.home.*` methods work only in the currently selected Home app. Other apps can open Settings → Default Apps with `nova.apps.openDefaultAppsSettings(category)` when they hold `system:apps`.
+
+```js
+const home = window.nova.home;
+
+// Home-app-only APIs:
+const { apps, fullAccess } = await home.apps.list();
+console.log('Full app list:', fullAccess);
+await home.apps.launch('com.nbosp.settings');
+await home.openDefaultAppsSettings();
+
+// Available to an app with system:apps; category is only a UI hint:
+await window.nova.apps.openDefaultAppsSettings('home');
+```
+
+`home.apps.list()` shows only Settings and App Manager without `system:apps`. Home can always launch those two; launching other targets needs `system:app-launch`. The default-app deep link is limited to 12 calls/minute, shared between Home and app management.
+
+### Code
+
+```js
+const inventory = await window.novaOS.app.list();
+
+await window.novaOS.app.launch('com.example.viewer', {});
+await window.novaOS.app.openWith('picked-file-id');
+
+const chooser = await window.nova.files.open({
+  accept: ['.txt', 'text/plain'],
+  title: 'Choose a text file'
+});
+if (!chooser.cancelled) {
+  await window.novaOS.app.openWith(chooser.file.id);
+}
+
+// Browser download requires the nested-webview opt-in and live grant.
+const view = await window.nova.browser.createView({
+  container: document.querySelector('#browser')
+});
+await window.nova.browser.download({
+  url: 'https://example.com/report.pdf',
+  filename: 'report.pdf'
+});
+
+// Alternative raw download payload:
+const base64Data = 'aGVsbG8=';
+try {
+  await window.nova.ipc('nova:download', {
+    base64Data,
+    mimeType: 'text/plain',
+    filename: 'hello.txt'
+  });
+} catch (error) {
+  console.error(error.code, error.message);
+}
+```
+
+Unattended package installation uses `nova.apps.install(parsedPackage)` and fails closed unless package integrity, signature, trust, and scanner checks pass. The normal installation UI is the supported user workflow; do not use app install APIs to bypass an unverified-package decision.
+
+### What the user sees
+
+Cross-app launch opens a target window. Open-with and downloads show native choosers/dialogs. Package install/uninstall can alter the launcher, permissions, and state.
+
+### Failure modes
+
+| Cause | Error |
+|---|---|
+| Missing app-management grant | `PERMISSION_DENIED: system:apps permission required` |
+| Home API called outside the selected Home app | `PERMISSION_DENIED: Only the currently selected Home app can list apps` |
+| Missing launch grant | `PERMISSION_DENIED` |
+| Launch budget exhausted | `RATE_LIMITED: Max 30 cross-app launches per minute` |
+| appId/fileId invalid or missing | `INVALID_ARGS: appId is required` / `INVALID_ARGS: A fileId is required` |
+| File not resolvable | `NOT_FOUND: File is unavailable to this app` |
+| Download no base64 data | `INVALID_ARGS: base64Data is required` |
+| Download save dialog canceled | `{ success: false, cancelled: true }` |
+| Save dialog waits 5 minutes | `TIMEOUT: Save dialog timed out` |
+| Install tampered/untrusted | `TAMPERED`, `UNTRUSTED`, `UNVERIFIED`, or `MALICIOUS_PACKAGE` |
+
+---
+
+## 27. Host-rendered context menus and overlays
+
+**Goal.** Show a host menu at screen coordinates and render a sanitized, host-controlled overlay.
+
+**Permissions.** Both APIs require manifest `allowNestedWebview: true` and a live `sandbox:nested-webview` grant.
+
+### Manifest
+
+```json
+{
+  "allowNestedWebview": true,
+  "permissions": ["sandbox:nested-webview"],
+  "permissionReasons": {
+    "sandbox:nested-webview": "Show host menus and overlays from this app."
+  }
+}
+```
+
+### Code
+
+```js
+try {
+  const choice = await window.nova.contextMenu.show(200, 160, [
+    { label: 'Open', icon: 'folder', shortcut: 'Enter', disabled: false },
+    { separator: true },
+    { label: 'Delete', icon: 'x', danger: true }
+  ]);
+  console.log(choice.cancelled, choice.index);
+} catch (error) {
+  console.error(error.code, error.message);
+}
+
+const overlay = await window.nova.overlay.show({
+  html: '<button data-nova-action="save">Save</button>',
+  css: 'button { min-width: 120px; }',
+  bounds: { left: 100, top: 100, width: 320, height: 180 }
+});
+
+const off = window.nova.overlay.onEvent((event) => {
+  if (event.action === 'save') console.log('Save selected');
+});
+
+await window.nova.overlay.hide();
+if (typeof off === 'function') off();
+```
+
+### What the user sees
+
+The menu or overlay is drawn by the trusted host, not by guest page HTML. The overlay interaction buttons remain separate from your regular app DOM.
+
+### Failure modes
+
+| Cause | Error |
+|---|---|
+| Missing opt-in/grant | `PERMISSION_DENIED: sandbox:nested-webview permission required` |
+| Context menu item count/length invalid | `INVALID_ARGS` with the context-menu validation message |
+| Overlay HTML/CSS over limits | `INVALID_ARGS: Overlay HTML and CSS must be strings within the size limits` |
+| Invalid overlay bounds | `INVALID_ARGS: Overlay bounds require finite coordinates and positive dimensions` |
+| Render cannot complete in 15 s | `RENDER_FAILED: Timed out while loading the host overlay` |
+| Overlay closed too early | `CANCELLED: Overlay was closed before rendering completed` |
+
+---
+
+## 28. NXF execution units — windows, background, and push
+
+**Goal.** Declare isolated window, background, and push entry points with per-unit permissions.
+
+**Permissions.** A unit's `can` entries may contain only permissions declared in `permissions` or `optionalPermissions`. It must hold both the unit allowance and the user grant.
+
+### Manifest
+
+```json
+{
+  "id": "com.example.notes",
+  "name": "Notes",
+  "version": "1.2.0",
+  "entry": "index.html",
+  "permissions": ["fs:read:images", "push:receive", "system:background"],
+  "optionalPermissions": ["clipboard:read"],
+  "permissionReasons": {
+    "fs:read:images": "Load an image into a note.",
+    "push:receive": "Receive note push messages.",
+    "system:background": "Run short scheduled wake work.",
+    "clipboard:read": "Import text when you choose Paste."
+  },
+  "nxf": 1,
+  "units": [
+    {
+      "name": "ui",
+      "run": "window",
+      "file": "index.html",
+      "can": ["fs:read:images", "clipboard:read"]
+    },
+    {
+      "name": "push",
+      "run": "push",
+      "file": "push.js",
+      "can": ["push:receive"]
+    },
+    {
+      "name": "sync",
+      "run": "background",
+      "file": "background.js",
+      "can": ["system:background"]
+    }
+  ]
+}
+```
+
+### Unit code
+
+```js
+// background.js
+window.novaOS.background.onWake(async ({ deadlineMs }) => {
+  await window.novaOS.storage.set('lastWake', new Date().toISOString());
+  await window.novaOS.background.wakeDone();
+});
+```
+
+```js
+// push.js
+window.novaOS.push.onMessage((message) => {
+  console.log(message.id, message.data);
+});
+```
+
+An NXF window unit must use the manifest `entry` file. At most 16 units may be declared and only one window unit is allowed. Unit names are lowercase letters/digits/hyphen, unique, at most 32 characters, and `main` is reserved for a window unit.
+
+### What the user sees
+
+The window unit looks like the ordinary app window. Background and push units run in OS-owned sandboxes with no guaranteed visible UI. A push unit that launches successfully is destroyed after 10 seconds; a Tier-1 wake unit has a 10-second deadline.
+
+### Failure modes
+
+| Cause | Error |
+|---|---|
+| `nxf` is not `1` | Validation: `Unsupported nxf version ...; this runtime understands 1` |
+| Unit name/file/run invalid | Manifest validation errors for the corresponding unit |
+| `can` names an undeclared permission | Manifest validation: undeclared permission in unit `can` |
+| Unit lacks grant or unit allowance | The operation rejects `PERMISSION_DENIED` or the unit fails to start |
+| Push/background file missing | Unit execution fails/unavailable; package validation should catch missing packaged files |
+| Older runtime ignores NXF | NXF metadata is ignored; do not treat this as a security boundary |
+
+---
+
+## 29. Nested `<nova-nested-webview>` element and sandbox popup opt-ins
+
+**Goal.** Embed a live webview with the custom element and use the separate same-origin/popup escape opt-ins where needed.
+
+**Permissions.** `sandbox:nested-webview` plus `allowNestedWebview: true`; navigation additionally needs `net:external` or `net:internal`. `sandbox:same-origin` plus `sandbox.allowSameOrigin: true` enables a real origin. `sandbox:escape-popups` plus `allowPopupsToEscapeSandbox: true` enables escaped popup cards.
+
+### Manifest
+
+```json
+{
+  "allowNestedWebview": true,
+  "allowPopupsToEscapeSandbox": true,
+  "sandbox": {
+    "allowSameOrigin": true
+  },
+  "permissions": [
+    "sandbox:nested-webview",
+    "sandbox:same-origin",
+    "sandbox:escape-popups",
+    "net:external"
+  ]
+}
+```
+
+### Code
+
+```html
+<nova-nested-webview
+  id="help"
+  src="https://example.com/help">
+</nova-nested-webview>
+```
+
+```js
+const webview = document.getElementById('help');
+if (typeof webview.navigate === 'function') {
+  webview.addEventListener('loadstop', (event) => {
+    console.log(event.proxyId, event.eventName, event.url);
+  });
+  webview.addEventListener('navigation-blocked', (event) => {
+    console.log(event.reason, event.url);
+  });
+
+  await webview.navigate('https://example.org/docs');
+  await webview.executeScript('document.title');
+  await webview.insertCSS('body { font-size: 16px }');
+  await webview.back();
+
+  // Removing the element destroys the view:
+  webview.remove();
+} else {
+  console.warn('Nested webview support is unavailable in this runtime.');
+}
+
+// Escape the sandbox for a popup only when both manifest opt-in and grant exist:
+const link = document.createElement('a');
+link.href = 'https://accounts.example.com/oauth';
+link.target = '_blank';
+link.click();
+```
+
+The element dispatches plain `Event` objects, not `CustomEvent`; read `event.url`, `event.reason`, and similar forwarded properties directly. The partition option is copied but ignored by the host. Removing the element destroys the view.
+
+### What the user sees
+
+The nested view appears inside the element's host layout. Escaped OAuth popups appear as OS-owned overlay cards. Same-origin mode can expose app cookies/storage to the app itself, but it is volatile and does not expose another app or the host partition.
+
+### Failure modes
+
+| Cause | Error |
+|---|---|
+| Nested view missing opt-in/grant | `PERMISSION_DENIED: sandbox:nested-webview permission required` |
+| Navigation lacks network permission | `PERMISSION_DENIED: The app needs the matching network permission to navigate this webview` |
+| Missing popup opt-in/grant | Popup is discarded |
+| Invalid/unsupported element operation | `INVALID_ARGS` or `UNAVAILABLE` message from §5.29 |
+| Same-origin mode not granted | App remains opaque-origin sandboxed; DOM storage may be unavailable |
+
+---
+
+## 30. Root-tier host execution
+
+**Goal.** Run an explicitly approved privileged command from an exceptional host-page entry.
+
+**Permissions.** `system:root` (Critical, required, never optional) plus `unrestrictedEntry`, Developer Mode, Root Access, explicit consent, and device/supporting `sudo` setup.
+
+### Manifest
+
+```json
+{
+  "id": "com.example.admin-tool",
+  "name": "Admin Tool",
+  "version": "1.0.0",
+  "entry": "index.html",
+  "permissions": ["system:root"],
+  "unrestrictedEntry": "host.js"
+}
+```
+
+### Host entry code
+
+```js
+const session = await window.NovaRoot.requestSession({
+  reason: 'Check system identity'
+});
+
+if (!session.granted) {
+  console.warn('Root operation not approved:', session.reason);
+} else {
+  const result = await window.NovaRoot.run({
+    argv: ['id', '-u'],
+    timeoutMs: 30000,
+    maxBuffer: 4 * 1024 * 1024
+  });
+  console.log(result.code, atob(result.stdoutB64));
+}
+
+await window.NovaRoot.endSession();
+```
+
+`NovaRoot` is host-page-only; it is not exposed in the ordinary sandbox bridge. `run()` executes separate `argv` strings with no shell parsing. Commands default to a 30-second timeout and 4 MiB output limit. Convenience methods include `rm`, `cp`, `mkdirp`, `writeFile`, and `readFile`.
+
+### What the user sees
+
+A critical root warning and acknowledgement. A confirmation is cached for at most 15 minutes, but authorization checks still run for each root operation.
+
+### Failure modes
+
+| Cause | Error |
+|---|---|
+| Root mode/Developer Mode/grant denied | `NOVA_ROOT_DENIED` or `{ granted:false, reason }` |
+| Passwordless sudo is not configured | `NOVA_SUDO_SETUP` |
+| No sudo executable | `NOVA_SUDO_UNAVAILABLE` |
+| Non-zero command exit | numeric exit code; `error.stdout` and `error.stderr` contain output |
+| Timeout or malformed argv | process timeout/spawn error or `INVALID_ARGS`-style process rejection |
+
+Root-tier code is exceptional and not a sandbox; prefer ordinary APIs and narrow permissions.
+
+---
+
+## 31. Autostart and cold-launch state
+
+**Goal.** Declare boot participation and inspect whether the app was started at boot or launched normally.
+
+**Permissions.** `system:autostart` (High) gates boot/login registration. The OS must also place the app in the boot list. No app-callable API enrolls or removes it.
+
+### Manifest
+
+```json
+{
+  "permissions": ["system:autostart"],
+  "permissionReasons": {
+    "system:autostart": "Start this app only when NovaByte starts."
+  }
+}
+```
+
+### Code
+
+```js
+const launchOptions = window.nova.app.getLaunchOptions();
+
+// Autostart has no separate app-callable status field. Treat missing or
+// application-defined launch data as a normal startup and initialize safely.
+console.log('launch options', launchOptions);
+
+await window.novaOS.ready.get();
+```
+
+The user enables or removes this app from the OS boot list in App Manager/Settings. The app should expose normal startup behavior even when the permission is denied and it is launched manually.
+
+### What the user sees
+
+A standard high-risk permission prompt may be shown. When enabled, the app may launch at OS boot/login; there is no silent enrollment API.
+
+### Failure modes
+
+| Cause | Error |
+|---|---|
+| Missing grant | App launches only manually; it is not started at boot |
+| App not in boot list | No automatic launch even if permission is declared |
+| Launch options unavailable | Read `ready.get()` and keep a normal-manual-start fallback |
 
 ---
 

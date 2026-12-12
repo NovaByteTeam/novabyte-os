@@ -39,7 +39,7 @@ const HTML_VALIDATOR = new HtmlValidate({
 });
 
 function readDoc(name) {
-  return readFileSync(path.join(DOCS_DIR, name), 'utf8');
+  return readFileSync(path.join(DOCS_DIR, name), 'utf8').replace(/\r\n/g, '\n');
 }
 
 function readFences(source) {
@@ -1340,11 +1340,11 @@ describe('documented runtime inventories', () => {
     const service = readFileSync(
       path.join(REPO_ROOT, 'NBOSP', 'js', 'apps', 'system-webview', 'service.js'),
       'utf8',
-    );
+    ).replace(/\r\n/g, '\n');
     const facade = readFileSync(
       path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-webview', 'webview.js'),
       'utf8',
-    );
+    ).replace(/\r\n/g, '\n');
     const hostEventsBlock = service.match(/const WEBVIEW_EVENTS = \[([\s\S]*?)\n  \];/)?.[1];
     expect(hostEventsBlock).toBeTruthy();
     const hostEvents = [...hostEventsBlock.matchAll(/'([^']+)'/g)].map(([, event]) => event);
@@ -2019,11 +2019,11 @@ describe('audit regressions: exact contracts and cross-document parity', () => {
     const ipc = readFileSync(
       path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-ipc', 'ipc.js'),
       'utf8',
-    );
+    ).replace(/\r\n/g, '\n');
     const storage = readFileSync(
       path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-storage', 'storage.js'),
       'utf8',
-    );
+    ).replace(/\r\n/g, '\n');
 
     expect(ipc).toContain('success: true,\n      id: app.id,');
     expect(api).toContain('`{success:true,id:string,name:string,version:string,icon:string|null');

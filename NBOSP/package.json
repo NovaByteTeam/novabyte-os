@@ -62,7 +62,7 @@
     "nodemailer": "^10.6.6",
     "postal-mime": "^4.2.1",
     "reflect-metadata": "^0.2.2",
-    "tar": "^8.1.7",
+    "tar": "^8.1.8",
     "undici": "^8.14.1",
     "uuid": "^14.0.3"
   },
