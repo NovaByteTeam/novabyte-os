@@ -258,6 +258,12 @@ const { activeSandboxes } = g.SandboxStateKit;
       'nova:net:ws:send': null,
       'nova:net:ws:close': null,
       'nova:speech:stop': null,
+      // Speech synthesis — ungated on purpose: output-only (no capture, no
+      // data leaves the device), bounded by text/queue/process limits.
+      'nova:tts:voices': null,
+      'nova:tts:speak': null,
+      'nova:tts:cancel': null,
+      'nova:tts:pause': null,
       'nova:ipc:broadcast:unsubscribe': null,
       'nova:events:subscribe': null,
       'nova:events:unsubscribe': null,
@@ -742,6 +748,34 @@ const { activeSandboxes } = g.SandboxStateKit;
       && AppPermissionManager.isGranted('push:receive', app.id) === true;
   }
 
+  // ── Media leases (camera / microphone) ─────────────────────────────────
+  // NW.js raises ONE generic 'media' permissionrequest and does not say whether
+  // the guest asked for camera, microphone or both. The facade's getUserMedia
+  // (window.nova / novaOS.media) first runs nova:device:camera|microphone for
+  // each constraint it needs; each success records a short-lived lease here so
+  // the webview gate can allow exactly the devices the app was authorised for
+  // instead of demanding BOTH grants (which denied every mic-only or
+  // camera-only app even though the user had allowed it).
+  const MEDIA_LEASE_TTL_MS = 8000;
+  const mediaLeases = new Map(); // appId -> { camera: expiresAt, microphone: expiresAt }
+
+  function recordMediaLease(appId, kind) {
+    if (!appId || (kind !== 'camera' && kind !== 'microphone')) return;
+    const lease = mediaLeases.get(appId) || {};
+    lease[kind] = Date.now() + MEDIA_LEASE_TTL_MS;
+    mediaLeases.set(appId, lease);
+  }
+
+  // Returns the device kinds with a live lease for this app ([] if none).
+  function liveMediaLeaseKinds(appId) {
+    const lease = mediaLeases.get(appId);
+    if (!lease) return [];
+    const now = Date.now();
+    const kinds = ['camera', 'microphone'].filter(k => lease[k] > now);
+    if (!kinds.length) mediaLeases.delete(appId);
+    return kinds;
+  }
+
   // Public lifecycle
 
   function hasRootExecutionGrant(app) {
@@ -755,7 +789,7 @@ const { activeSandboxes } = g.SandboxStateKit;
   }
 
 const SandboxPermissionsKit = {
-  MacPolicy, clipboardReadPermitted, clipboardWritePermitted, declaredUnitForRun, executionAppForUnit, grantedFor, grantedForRun, grantedForSandbox, hasNxfDeclaration, hasRootExecutionGrant, isFullyUnrestricted, macPolicySnapshot, manifestForApp, pushPermissionGranted, pushUnitFor, secretsPermitted, t,
+  recordMediaLease, liveMediaLeaseKinds, MacPolicy, clipboardReadPermitted, clipboardWritePermitted, declaredUnitForRun, executionAppForUnit, grantedFor, grantedForRun, grantedForSandbox, hasNxfDeclaration, hasRootExecutionGrant, isFullyUnrestricted, macPolicySnapshot, manifestForApp, pushPermissionGranted, pushUnitFor, secretsPermitted, t,
 };
 g.SandboxPermissionsKit = SandboxPermissionsKit;
 

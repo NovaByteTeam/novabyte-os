@@ -323,8 +323,52 @@
     Notify.show({ title: _t('apps.files.notifications.blocked'), body, type: 'warning', appName: 'Files' });
   }
 
+  // Node/NW.js filesystem errors read like
+  //   "EACCES: permission denied, unlink '/home/user/some/path'"
+  // Those must not reach a notification: they leak host paths and syscall
+  // names. Map the errno to plain language; the raw error goes to the console.
+  // Messages the app wrote itself (no errno) pass through unchanged.
+  const FS_ERRNO_KEY = {
+    EACCES: 'permissionDenied', EPERM: 'permissionDenied', EROFS: 'readOnly',
+    ENOENT: 'notFound', EEXIST: 'alreadyExists', ENOTEMPTY: 'notEmpty',
+    EBUSY: 'busy', ETXTBSY: 'busy', ENOSPC: 'noSpace', EDQUOT: 'noSpace',
+    EISDIR: 'isFolder', ENOTDIR: 'notFolder', ENAMETOOLONG: 'nameTooLong',
+    EMFILE: 'tooManyOpen', ENFILE: 'tooManyOpen', EXDEV: 'crossDevice',
+    EIO: 'io', EINVAL: 'invalid',
+  };
+  const FS_ERROR_FALLBACK = {
+    permissionDenied: "You don't have permission to do that here.",
+    readOnly: 'This location is read-only.',
+    notFound: 'That file or folder no longer exists.',
+    alreadyExists: 'An item with that name already exists.',
+    notEmpty: "That folder isn't empty.",
+    busy: 'That item is in use by another program.',
+    noSpace: "There isn't enough free space.",
+    isFolder: 'That is a folder, not a file.',
+    notFolder: 'That is a file, not a folder.',
+    nameTooLong: 'That name is too long.',
+    tooManyOpen: 'Too many files are open. Close some and try again.',
+    crossDevice: "That can't be moved between these locations.",
+    io: 'The drive reported a read/write problem.',
+    invalid: "That operation isn't valid for this item.",
+    generic: 'Something went wrong with that file operation.',
+  };
+
+  function fsErrorMessage(err) {
+    const raw = String(err?.message ?? err ?? '');
+    const known = Object.keys(FS_ERRNO_KEY).join('|');
+    const code = (typeof err?.code === 'string' && /^E[A-Z0-9]{2,}$/.test(err.code))
+      ? err.code
+      : (raw.match(/^(E[A-Z0-9]{2,}):\s/) || raw.match(new RegExp('\\b(' + known + ')\\b')) || [])[1];
+    if (!code) return raw || FS_ERROR_FALLBACK.generic;
+    try { console.warn('[Files] filesystem error', code, raw); } catch { /* ignore */ }
+    const key = FS_ERRNO_KEY[code] || 'generic';
+    const text = _t('apps.files.errors.' + key);
+    return text && text !== 'apps.files.errors.' + key ? text : FS_ERROR_FALLBACK[key];
+  }
+
   function notifyError(title, err) {
-    Notify.show({ title, body: String(err?.message || err), type: 'error', appName: 'Files' });
+    Notify.show({ title, body: fsErrorMessage(err), type: 'error', appName: 'Files' });
   }
 
   class FilesApp {
@@ -2081,7 +2125,7 @@
         this.selectedPaths.clear();
         await this.render();
       } catch (error) {
-        Notify.show({ title: _t('apps.files.notifications.cannotOpenFolder'), body: error.message, type: 'error', appName: 'Files' });
+        Notify.show({ title: _t('apps.files.notifications.cannotOpenFolder'), body: fsErrorMessage(error), type: 'error', appName: 'Files' });
       }
     }
 
@@ -2162,7 +2206,7 @@
       } catch (error) {
         if (version !== this.renderVersion) return;
         this.list.replaceChildren(createEl('div', {
-          textContent: _t('apps.files.linux.cannotReadFolder', { message: error.message }),
+          textContent: _t('apps.files.linux.cannotReadFolder', { message: fsErrorMessage(error) }),
           style: 'padding:16px;color:var(--text-danger);'
         }));
         this.status.textContent = this.currentPath;
@@ -2289,7 +2333,7 @@
         } catch (error) {
           Notify.show({
             title: _t('apps.files.notifications.quickAccessFailed'),
-            body: error.message,
+            body: fsErrorMessage(error),
             type: 'error',
             appName: 'Files',
           });
@@ -2382,7 +2426,7 @@
           });
           if (!opened) throw new Error('Browser could not be opened.');
         } catch (error) {
-          Notify.show({ title: _t('apps.files.notifications.cannotOpenFile'), body: error.message, type: 'error', appName: 'Files' });
+          Notify.show({ title: _t('apps.files.notifications.cannotOpenFile'), body: fsErrorMessage(error), type: 'error', appName: 'Files' });
         }
       } else if (entry.name.toLowerCase().endsWith('.iso')) {
         await this.browseIso(entry.path);
@@ -2398,7 +2442,7 @@
           if (!win) throw new Error(_t('apps.files.linux.textEditFailed'));
         } catch (error) {
           console.error('[Files] text file open failed:', error);
-          Notify.show({ title: _t('apps.files.notifications.cannotOpenFile'), body: error.message, type: 'error', appName: 'Files' });
+          Notify.show({ title: _t('apps.files.notifications.cannotOpenFile'), body: fsErrorMessage(error), type: 'error', appName: 'Files' });
         }
       } else if (/\.(?:mp3|mp4|m4a|ogg|wav|flac|aac|opus|weba|webm|jpg|jpeg|png|gif|webp|bmp|svg|avif|tif|tiff)$/i.test(entry.name)) {
         let file = FS.files.get(entry.path);
@@ -2496,7 +2540,7 @@
     async createEntry(isDirectory) {
       if (this.guardWrite()) return;
       try { this.assertWritablePath(this.currentPath); } catch (error) {
-        Notify.show({ title: _t('apps.files.notifications.createFailed'), body: error.message, type: 'error', appName: 'Files' });
+        Notify.show({ title: _t('apps.files.notifications.createFailed'), body: fsErrorMessage(error), type: 'error', appName: 'Files' });
         return;
       }
       const name = await showPrompt(isDirectory ? _t('apps.files.linux.newFolder') : _t('apps.files.linux.newFile'), isDirectory ? 'New folder' : 'untitled.txt');
@@ -2526,7 +2570,7 @@
         }
         await this.render();
       } catch (error) {
-        Notify.show({ title: _t('apps.files.notifications.createFailed'), body: error.message, type: 'error', appName: 'Files' });
+        Notify.show({ title: _t('apps.files.notifications.createFailed'), body: fsErrorMessage(error), type: 'error', appName: 'Files' });
       }
     }
 
@@ -2539,7 +2583,7 @@
         if (data.includes(0)) throw new Error(_t('apps.files.linux.binaryPreview'));
         await showModal(this.path.basename(filePath), data.toString('utf8'), [{ label: _t('common.close'), primary: true }]);
       } catch (error) {
-        Notify.show({ title: _t('apps.files.notifications.cannotPreview'), body: error.message, type: 'warning', appName: 'Files' });
+        Notify.show({ title: _t('apps.files.notifications.cannotPreview'), body: fsErrorMessage(error), type: 'warning', appName: 'Files' });
       }
     }
 
@@ -2591,7 +2635,7 @@
         await managerWindow.content._novaAppProcessFile(file);
       } catch (error) {
         console.error('[Files] package install failed:', error);
-        Notify.show({ title: _t('apps.files.notifications.cannotInstallPackage'), body: error.message, type: 'error', appName: 'Files' });
+        Notify.show({ title: _t('apps.files.notifications.cannotInstallPackage'), body: fsErrorMessage(error), type: 'error', appName: 'Files' });
       }
     }
 
@@ -2694,7 +2738,7 @@
         if (destinationPath === this.currentPath) await this.render();
       } catch (error) {
         console.error('[Files] paste failed:', error);
-        Notify.show({ title: _t('apps.files.notifications.pasteFailed'), body: error.message, type: 'error', appName: 'Files' });
+        Notify.show({ title: _t('apps.files.notifications.pasteFailed'), body: fsErrorMessage(error), type: 'error', appName: 'Files' });
       }
     }
 
@@ -2709,7 +2753,7 @@
           appName: 'Files'
         });
       } catch (error) {
-        Notify.show({ title: _t('apps.files.notifications.couldNotCopyPath'), body: error.message, type: 'error', appName: 'Files' });
+        Notify.show({ title: _t('apps.files.notifications.couldNotCopyPath'), body: fsErrorMessage(error), type: 'error', appName: 'Files' });
       }
     }
 
@@ -2740,7 +2784,7 @@
           timeout: 10 * 60 * 1000,
           maxBuffer: 2 * 1024 * 1024
         }, (error, stdout, stderr) => {
-          if (error) reject(new Error(String(stderr || '').trim() || error.message));
+          if (error) reject(new Error(String(stderr || '').trim() || fsErrorMessage(error)));
           else resolve();
         });
       });
@@ -2767,7 +2811,7 @@
       } catch (error) {
         if (target) await this.fs.rm(target, { force: true }).catch(() => {});
         console.error('[Files] compress failed:', error);
-        Notify.show({ title: _t('apps.files.notifications.compressFailed'), body: error.message, type: 'error', appName: 'Files' });
+        Notify.show({ title: _t('apps.files.notifications.compressFailed'), body: fsErrorMessage(error), type: 'error', appName: 'Files' });
       }
     }
 
@@ -2790,7 +2834,7 @@
         // dest was created by this call, so it only ever holds a partial extract.
         if (dest) await this.fs.rm(dest, { recursive: true, force: true }).catch(() => {});
         console.error('[Files] extract failed:', error);
-        Notify.show({ title: _t('apps.files.notifications.extractFailed'), body: error.message, type: 'error', appName: 'Files' });
+        Notify.show({ title: _t('apps.files.notifications.extractFailed'), body: fsErrorMessage(error), type: 'error', appName: 'Files' });
       }
     }
 
@@ -2810,7 +2854,7 @@
         ]);
       } catch (error) {
         console.error('[Files] ISO listing failed:', error);
-        Notify.show({ title: _t('apps.files.notifications.couldNotReadIso'), body: error.message, type: 'error', appName: 'Files' });
+        Notify.show({ title: _t('apps.files.notifications.couldNotReadIso'), body: fsErrorMessage(error), type: 'error', appName: 'Files' });
       }
     }
 
@@ -2834,12 +2878,12 @@
         });
         child.once('error', error => {
           console.error('[Files] executable launch failed:', error);
-          Notify.show({ title: _t('apps.files.notifications.couldNotRunProgram'), body: error.message, type: 'error', appName: 'Files' });
+          Notify.show({ title: _t('apps.files.notifications.couldNotRunProgram'), body: fsErrorMessage(error), type: 'error', appName: 'Files' });
         });
         child.unref();
         Notify.show({ title: _t('apps.files.notifications.programStarted'), body: this.path.basename(filePath), type: 'success', appName: 'Files' });
       } catch (error) {
-        Notify.show({ title: _t('apps.files.notifications.cannotRunProgram'), body: error.message, type: 'error', appName: 'Files' });
+        Notify.show({ title: _t('apps.files.notifications.cannotRunProgram'), body: fsErrorMessage(error), type: 'error', appName: 'Files' });
       }
     }
 
@@ -2849,7 +2893,7 @@
         this.assertWritablePath(entry.path);
         if (this.isProtectedSystemPath(entry.path)) throw new Error('This NovaByte system file is protected from filesystem changes.');
       } catch (error) {
-        Notify.show({ title: _t('apps.files.notifications.renameFailed'), body: error.message, type: 'error', appName: 'Files' });
+        Notify.show({ title: _t('apps.files.notifications.renameFailed'), body: fsErrorMessage(error), type: 'error', appName: 'Files' });
         return;
       }
       const name = await showPrompt(_t('common.rename'), entry.name);
@@ -2875,7 +2919,7 @@
         }
         await this.render();
       } catch (error) {
-        Notify.show({ title: _t('apps.files.notifications.renameFailed'), body: error.message, type: 'error', appName: 'Files' });
+        Notify.show({ title: _t('apps.files.notifications.renameFailed'), body: fsErrorMessage(error), type: 'error', appName: 'Files' });
       }
     }
 
@@ -2888,7 +2932,7 @@
           throw new Error('This NovaByte system file is protected from filesystem changes.');
         }
       } catch (error) {
-        Notify.show({ title: _t('apps.files.notifications.deleteFailed'), body: error.message, type: 'error', appName: 'Files' });
+        Notify.show({ title: _t('apps.files.notifications.deleteFailed'), body: fsErrorMessage(error), type: 'error', appName: 'Files' });
         return;
       }
       const confirmed = await showModal(
@@ -2913,7 +2957,7 @@
         this.selectedPath = null;
         await this.render();
       } catch (error) {
-        Notify.show({ title: _t('apps.files.notifications.deleteFailed'), body: error.message, type: 'error', appName: 'Files' });
+        Notify.show({ title: _t('apps.files.notifications.deleteFailed'), body: fsErrorMessage(error), type: 'error', appName: 'Files' });
       }
     }
   }
@@ -2989,7 +3033,7 @@
           Notify.show({ title: _t('apps.files.notifications.fileAdded'), body: file.name, type: 'success', appName: 'Files' });
         } catch (err) {
           console.error('[Files] Linux file drop failed:', err);
-          Notify.show({ title: _t('common.error'), body: err.message || _t('apps.files.notifications.failedToAdd'), type: 'error', appName: 'Files' });
+          Notify.show({ title: _t('common.error'), body: fsErrorMessage(err) || _t('apps.files.notifications.failedToAdd'), type: 'error', appName: 'Files' });
         }
         return;
       }

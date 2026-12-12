@@ -139,14 +139,17 @@ The scope differs by surface:
 | Built-in Web App Manager shortcut (`webapp_*` / `wa_*`) | Its trusted host guest prompts by origin for location/media. These legacy shortcuts have no `.novaapp` manifest or per-app `device:*` grant layer. |
 | App Manager-launched `.novaapp` with `type: "webapp"` | Prompts only after the app has the relevant app-level device grant. |
 | Nested view made with `nova.browser.createView()` | Prompts through the host after the containing app has the relevant device grant. The `sandbox:nested-webview` grant and manifest opt-in remain separate requirements for creating the view. |
-| Ordinary sandboxed app page | Does not receive this site prompt. Direct page geolocation remains denied; use `novaOS.geolocation.getCurrentPosition()`. The existing media gate still requires both camera and microphone grants before allowing a generic media request. |
+| Ordinary sandboxed app page | Does not receive this site prompt. Direct page geolocation remains denied; use `novaOS.geolocation.getCurrentPosition()`. A generic media request is allowed for exactly the device(s) the app was just authorized for through the facade (`novaOS.media.getUserMedia`, `nova.getUserMedia`); a request that did not come through the facade needs both camera and microphone grants. |
 
 For app-managed guests, the host requires `device:geolocation` before
 prompting for location. The site must use HTTPS; HTTP geolocation is denied
 without a prompt. The native media permission event does not identify whether
-the site requested a camera, microphone, or both, so **both**
-`device:camera` and `device:microphone` must already be granted before the
-site prompt is shown. Chromium's own secure-context restrictions still apply
+the site requested a camera, microphone, or both. The host therefore uses the
+device authorization the facade has just recorded (a short-lived lease from
+`nova:device:camera` / `nova:device:microphone`): an app holding only
+`device:microphone` can capture audio, and one holding only `device:camera`
+can capture video, before the site prompt is shown. A generic media request
+with no such authorization still needs **both** grants. Chromium's own secure-context restrictions still apply
 to media capture. Browser and the built-in Web App Manager are trusted host
 surfaces rather than `.novaapp` guests; their origin prompts do not depend on
 an app manifest's `device:*` grants.
@@ -546,7 +549,7 @@ method signatures and API-specific errors.
 
 ### `device:camera` — Risk: critical — Category: device
 - **User-visible label:** "Access camera"
-- **What it unlocks:** camera authorization through `novaOS.media.checkCamera` and `getUserMedia({ video: true })`. The native webview media request is generic and does not identify the requested device, so App Manager-launched `.novaapp` and nested guests require both camera and microphone grants before their separate site-origin prompt. Browser and the built-in Web App Manager use host site prompts without a `.novaapp` device-grant layer.
+- **What it unlocks:** camera authorization through `novaOS.media.checkCamera` and `getUserMedia({ video: true })`. The native webview media request is generic and does not identify the requested device, so App Manager-launched `.novaapp` and nested guests are checked against the device authorization the facade just granted (camera-only is enough for video) before their separate site-origin prompt; a media request that bypasses the facade needs both grants. Browser and the built-in Web App Manager use host site prompts without a `.novaapp` device-grant layer.
 - **Extra gates:** `media.getUserMedia({})` with no constraints rejects with `TypeError` before any IPC.
 - **How to request:** declare the permission or request it at runtime.
 - **Working example:**
@@ -556,13 +559,13 @@ method signatures and API-specific errors.
   }
   ```
 - **What the user sees:** standard dialog — "Access camera" · reason · Risk · CRITICAL · device.
-- **On denial:** app runs; `nova:device:camera` rejects with `PERMISSION_DENIED`. App-managed generic media requests are denied if either device grant is missing; app-managed webapp/nested guests are also denied if the user blocks or dismisses the site prompt. Browser and built-in Web App Manager media requests are denied when their site prompt is blocked or dismissed.
+- **On denial:** app runs; `nova:device:camera` rejects with `PERMISSION_DENIED`. App-managed media requests are denied if the device they were authorized for is not granted (or, without facade authorization, if either grant is missing); app-managed webapp/nested guests are also denied if the user blocks or dismisses the site prompt. Browser and built-in Web App Manager media requests are denied when their site prompt is blocked or dismissed.
 - **Limits tied to this permission:** none documented.
-- **Overlap guidance:** with `device:microphone` — the app-level probes and facade checks are per-device; the native browser media gate requires both grants because NW.js does not expose the requested device type.
+- **Overlap guidance:** with `device:microphone` — the app-level probes and facade checks are per-device; the native browser media gate relies on the facade's just-recorded per-device authorization because NW.js does not expose the requested device type, and falls back to requiring both grants when there is none.
 
 ### `device:microphone` — Risk: critical — Category: device
 - **User-visible label:** "Access microphone"
-- **What it unlocks:** `nova:device:microphone` — authorization-only probe; facades `novaOS.media.checkMicrophone`, `nova.getUserMedia({audio:true})`, `novaOS.media.getUserMedia`. App-managed browser-level capture also requires `device:camera` because NW.js exposes only a generic media request. App Manager-launched webapp and nested guests additionally require a site-origin Allow; Browser and built-in Web App Manager handle access through their host site prompts.
+- **What it unlocks:** `nova:device:microphone` — authorization-only probe; facades `novaOS.media.checkMicrophone`, `nova.getUserMedia({audio:true})`, `novaOS.media.getUserMedia`. App-managed browser-level capture needs only this grant when it goes through the facade; NW.js exposes only a generic media request, so a call that bypasses the facade still needs `device:camera` too. App Manager-launched webapp and nested guests additionally require a site-origin Allow; Browser and built-in Web App Manager handle access through their host site prompts.
 - **Extra gates:** same TypeError on empty constraints.
 - **How to request:** declare the permission or request it at runtime.
 - **Working example:**
@@ -570,7 +573,7 @@ method signatures and API-specific errors.
   const stream = await nova.getUserMedia({ audio: true });
   ```
 - **What the user sees:** standard dialog — "Access microphone" · reason · Risk · CRITICAL · device.
-- **On denial:** app runs; `nova:device:microphone` rejects with `PERMISSION_DENIED`; app-managed generic media access is denied if this or the camera grant is missing, and app-managed webapp/nested guests are also denied when the user blocks/dismisses the site prompt. Browser and built-in Web App Manager media requests are denied when their site prompt is blocked or dismissed.
+- **On denial:** app runs; `nova:device:microphone` rejects with `PERMISSION_DENIED`; app-managed media access is denied if this grant is missing (a call that bypasses the facade also needs the camera grant), and app-managed webapp/nested guests are also denied when the user blocks/dismisses the site prompt. Browser and built-in Web App Manager media requests are denied when their site prompt is blocked or dismissed.
 - **Limits tied to this permission:** none documented.
 - **Overlap guidance:** see `device:camera`.
 
