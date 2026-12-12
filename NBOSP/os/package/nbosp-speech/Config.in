@@ -1,0 +1,8 @@
+config BR2_PACKAGE_NBOSP_SPEECH
+	bool "nbosp-speech"
+	depends on BR2_x86_64
+	depends on BR2_TOOLCHAIN_USES_GLIBC
+	select BR2_PACKAGE_ALSA_LIB
+	help
+	  Offline English speech-to-text (sherpa-onnx and a streaming
+	  zipformer model) behind the webkitSpeechRecognition app shim.

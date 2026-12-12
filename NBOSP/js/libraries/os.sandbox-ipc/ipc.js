@@ -4403,6 +4403,159 @@ const { activeSandboxes } = g.SandboxStateKit;
     return respond(webview, 'nova:device:microphone', requestId, { success: true, authorized: true });
   }
 
+  // Speech recognition
+  //
+  // The host records and recognizes, so audio never enters the app and an app
+  // only needs device:microphone. Capturing in the guest would also require
+  // device:camera, because NW.js reports one generic 'media' permission.
+
+  const SPEECH_BINARY = '/usr/bin/sherpa-onnx-alsa';
+  const SPEECH_MODEL_DIR = '/usr/share/nbosp-speech';
+  // Longer than the engine's 1.2 s endpoint silence, so a pause this long means
+  // it has already moved on to a new segment.
+  const SPEECH_SILENCE_MS = 2000;
+  const SPEECH_STARTUP_MS = 15000;
+  const SPEECH_NO_SPEECH_MS = 8000;
+  const SPEECH_MAX_MS = 60000;
+  let activeSpeech = null;
+
+  function startSpeechProcess() {
+    const model = name => `${SPEECH_MODEL_DIR}/${name}`;
+    return require('child_process').spawn(SPEECH_BINARY, [
+      `--tokens=${model('tokens.txt')}`,
+      `--encoder=${model('encoder.onnx')}`,
+      `--decoder=${model('decoder.onnx')}`,
+      `--joiner=${model('joiner.onnx')}`,
+      '--num-threads=2',
+      'default',
+    ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  }
+
+  async function handleSpeechStart({ payload, requestId, app, webview }) {
+    const fail = (code, message) => respondError(webview, 'nova:speech:start', requestId, code, message);
+    if (!grantedFor(app, 'device:microphone')) {
+      return fail('PERMISSION_DENIED', 'device:microphone permission required');
+    }
+    const sessionId = payload?.sessionId;
+    if (typeof sessionId !== 'string' || !sessionId || sessionId.length > 64) {
+      return fail('INVALID_ARGS', 'sessionId is required');
+    }
+    if (payload.lang && !/^en(-|$)/i.test(String(payload.lang))) {
+      return fail('LANGUAGE_UNSUPPORTED', 'Only English speech recognition is installed');
+    }
+    if (activeSpeech) return fail('RESOURCE_LIMIT', 'Speech recognition is already in use');
+
+    let child;
+    try {
+      child = startSpeechProcess();
+    } catch (error) {
+      return fail('UNAVAILABLE', error?.message || 'Speech recognizer could not start');
+    }
+
+    const continuous = payload.continuous === true;
+    let pending = '';
+    let segment = -1;
+    let text = '';
+    let finalized = '';
+    let resultIndex = 0;
+    let ready = false;
+    let ended = false;
+    let silenceTimer = null;
+    let deadline = null;
+    let maxTimer = null;
+
+    const send = (kind, detail = {}) => {
+      if (webview.isConnected === false) return;
+      respond(webview, 'nova:speech:event', generateRequestId(), { sessionId, kind, ...detail });
+    };
+    const end = (error) => {
+      if (ended) return;
+      ended = true;
+      clearTimeout(silenceTimer);
+      clearTimeout(deadline);
+      clearTimeout(maxTimer);
+      clearInterval(watchdog);
+      child.kill('SIGKILL');
+      activeSpeech = null;
+      if (error) send('error', { error });
+      send('end');
+    };
+    const finalize = () => {
+      clearTimeout(silenceTimer);
+      if (!text) return;
+      send('result', { index: resultIndex, transcript: text, isFinal: true });
+      resultIndex += 1;
+      finalized += text;
+      text = '';
+    };
+    const stop = (discard) => {
+      if (!discard) finalize();
+      end();
+    };
+    const onSegment = (id, raw) => {
+      if (id !== segment) {
+        if (!continuous && text) return stop(false);
+        finalize();
+        segment = id;
+        finalized = '';
+      }
+      const whole = raw.trim().toLowerCase();
+      // Already reported, or a redraw that has only partly arrived.
+      if (finalized.startsWith(whole)) return;
+      const next = whole.startsWith(finalized) ? whole.slice(finalized.length) : whole;
+      if (next === text) return;
+      text = next;
+      clearTimeout(deadline);
+      if (payload.interimResults === true) {
+        send('result', { index: resultIndex, transcript: text, isFinal: false });
+      }
+      clearTimeout(silenceTimer);
+      silenceTimer = setTimeout(() => (continuous ? finalize() : stop(false)), SPEECH_SILENCE_MS);
+    };
+
+    // The recognizer redraws the whole segment as "\r<id>:TEXT" on stderr,
+    // wrapping long lines with "\n\r " and clearing them with ANSI escapes.
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', (chunk) => {
+      if (ended) return;
+      pending += chunk;
+      if (!ready && pending.includes('Please speak')) {
+        ready = true;
+        send('start');
+        clearTimeout(deadline);
+        deadline = setTimeout(() => end('no-speech'), SPEECH_NO_SPEECH_MS);
+        maxTimer = setTimeout(() => stop(false), SPEECH_MAX_MS);
+      }
+      let lastFrameAt = -1;
+      for (const frame of pending.matchAll(/\r(\d+):((?:[^\r\n\x1b]|\n\r )*)/g)) {
+        lastFrameAt = frame.index;
+        onSegment(Number(frame[1]), frame[2].replace(/\n\r /g, ''));
+        if (ended) return;
+      }
+      // Keep the last frame, which may still be arriving.
+      pending = lastFrameAt >= 0 ? pending.slice(lastFrameAt) : pending.slice(-4096);
+    });
+    child.on('error', () => end('audio-capture'));
+    child.on('exit', () => end('audio-capture'));
+
+    // Covers the app closing or losing the permission while the mic is open.
+    const watchdog = setInterval(() => {
+      if (webview.isConnected === false) end();
+      else if (!grantedFor(app, 'device:microphone')) end('not-allowed');
+    }, 500);
+    deadline = setTimeout(() => end('audio-capture'), SPEECH_STARTUP_MS);
+    activeSpeech = { sessionId, webview, stop };
+
+    return respond(webview, 'nova:speech:start', requestId, { success: true });
+  }
+
+  async function handleSpeechStop({ payload, requestId, webview }) {
+    if (activeSpeech && activeSpeech.webview === webview && activeSpeech.sessionId === payload?.sessionId) {
+      activeSpeech.stop(payload.discard === true);
+    }
+    return respond(webview, 'nova:speech:stop', requestId, { success: true });
+  }
+
   // Calendar
   //
   // Shared calendar service for sandboxed third-party apps. The trusted host
@@ -6049,6 +6202,8 @@ const { activeSandboxes } = g.SandboxStateKit;
     'nova:device:geolocation': handleDeviceGeolocation,
     'nova:device:camera': handleDeviceCamera,
     'nova:device:microphone': handleDeviceMicrophone,
+    'nova:speech:start': handleSpeechStart,
+    'nova:speech:stop': handleSpeechStop,
     'nova:calendar:read': handleCalendarRead,
     'nova:calendar:write': handleCalendarWrite,
     'nova:calendar:delete': handleCalendarDelete,

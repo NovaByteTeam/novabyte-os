@@ -1545,6 +1545,12 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       return;
     }
 
+    if (msg.type === 'nova:speech:event:response' && msg.result) {
+      const recognition = speechSessions.get(msg.result.sessionId);
+      if (recognition) recognition._receive(msg.result);
+      return;
+    }
+
     if (msg.type === 'nova:overlay:event:response' && msg.result) {
       for (let i = 0; i < overlayListeners.length; i++) {
         try { overlayListeners[i](msg.result); } catch (_) {}
@@ -1853,6 +1859,105 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
   };
 
   // Public API for apps that want to use the bridge directly.
+  // NW.js has no working recognizer of its own (Chrome's needs Google's
+  // service), so the standard names are backed by the OS one.
+  const speechSessions = new Map();
+  const SPEECH_ERROR_CODES = {
+    PERMISSION_DENIED: 'not-allowed',
+    LANGUAGE_UNSUPPORTED: 'language-not-supported',
+    RESOURCE_LIMIT: 'audio-capture',
+  };
+
+  class NovaSpeechRecognition extends EventTarget {
+    constructor() {
+      super();
+      this.lang = '';
+      this.continuous = false;
+      this.interimResults = false;
+      this.maxAlternatives = 1;
+      this.onstart = this.onaudiostart = this.onspeechstart = null;
+      this.onresult = this.onnomatch = this.onerror = null;
+      this.onspeechend = this.onaudioend = this.onend = null;
+      this._sessionId = null;
+      this._results = [];
+      this._heardSpeech = false;
+    }
+
+    start() {
+      if (this._sessionId) throw new DOMException('Recognition has already started', 'InvalidStateError');
+      const sessionId = generateId();
+      this._sessionId = sessionId;
+      this._results = [];
+      this._heardSpeech = false;
+      speechSessions.set(sessionId, this);
+      ipc('nova:speech:start', {
+        sessionId: sessionId,
+        lang: this.lang,
+        continuous: !!this.continuous,
+        interimResults: !!this.interimResults,
+      }).catch((error) => {
+        this._receive({ kind: 'error', error: SPEECH_ERROR_CODES[error.code] || 'service-not-allowed' });
+        this._receive({ kind: 'end' });
+      });
+    }
+
+    stop() {
+      this._stop(false);
+    }
+
+    abort() {
+      this._stop(true);
+    }
+
+    _stop(discard) {
+      if (!this._sessionId) return;
+      ipc('nova:speech:stop', { sessionId: this._sessionId, discard: discard })
+        .catch(function(error) { console.error('Speech recognition did not stop:', error); });
+    }
+
+    _emit(type, properties) {
+      const event = new Event(type);
+      for (const name in properties) {
+        Object.defineProperty(event, name, { value: properties[name], enumerable: true });
+      }
+      this.dispatchEvent(event);
+      const handler = this['on' + type];
+      if (typeof handler !== 'function') return;
+      try { handler.call(this, event); } catch (error) { console.error('Speech handler failed:', error); }
+    }
+
+    _receive(message) {
+      if (message.kind === 'start') {
+        this._emit('start');
+        this._emit('audiostart');
+      } else if (message.kind === 'result') {
+        if (!this._heardSpeech) {
+          this._heardSpeech = true;
+          this._emit('speechstart');
+        }
+        // The engine reports no confidence, so final results claim 1.
+        const result = [{ transcript: message.transcript, confidence: message.isFinal ? 1 : 0 }];
+        result.isFinal = message.isFinal;
+        result.item = function(index) { return this[index]; };
+        this._results[message.index] = result;
+        const results = this._results.slice();
+        results.item = function(index) { return this[index]; };
+        this._emit('result', { resultIndex: message.index, results: results });
+      } else if (message.kind === 'error') {
+        this._emit('error', { error: message.error, message: '' });
+      } else if (message.kind === 'end') {
+        speechSessions.delete(this._sessionId);
+        this._sessionId = null;
+        if (this._heardSpeech) this._emit('speechend');
+        this._emit('audioend');
+        this._emit('end');
+      }
+    }
+  }
+
+  window.SpeechRecognition = NovaSpeechRecognition;
+  window.webkitSpeechRecognition = NovaSpeechRecognition;
+
   window.nova = {
     ipc: ipc,
     files: {

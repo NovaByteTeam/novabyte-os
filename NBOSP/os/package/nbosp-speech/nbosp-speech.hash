@@ -1,0 +1,3 @@
+# Locally computed from the upstream release assets
+sha256  9c559283e8498d3fe95913c79ca1cb454bb26281ac2b102b41306c7d752765d9  sherpa-onnx-streaming-zipformer-en-20M-2023-02-17.tar.bz2
+sha256  a2e7e02c39c31727f3066361c211f588c42c0a3eb8cd0554695fcb3f7b73142f  sherpa-onnx-v2.0.4-linux-x64-static.tar.bz2

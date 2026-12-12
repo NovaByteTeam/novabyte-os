@@ -226,6 +226,7 @@ const { activeSandboxes } = g.SandboxStateKit;
       'nova:device:geolocation': ['device:geolocation'],
       'nova:device:camera': ['device:camera'],
       'nova:device:microphone': ['device:microphone'],
+      'nova:speech:start': ['device:microphone'],
       // Calendar / contacts.
       'nova:calendar:read': ['calendar:read'],
       'nova:calendar:write': ['calendar:write'],
@@ -256,6 +257,7 @@ const { activeSandboxes } = g.SandboxStateKit;
       'nova:home:apps:list': null,
       'nova:net:ws:send': null,
       'nova:net:ws:close': null,
+      'nova:speech:stop': null,
       'nova:ipc:broadcast:unsubscribe': null,
       'nova:events:subscribe': null,
       'nova:events:unsubscribe': null,

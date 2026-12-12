@@ -141,6 +141,7 @@ for option in \
   BR2_PACKAGE_CALADEA \
   BR2_PACKAGE_GELASIO \
   BR2_PACKAGE_LIBV4L \
+  BR2_PACKAGE_NBOSP_SPEECH \
   BR2_PACKAGE_ESPEAK \
   BR2_PACKAGE_SPEECHD \
   BR2_PACKAGE_NBOSP_KIOSK \
@@ -640,6 +641,11 @@ if [[ ! -s "$OUTPUT_DIR/target/etc/ssl/certs/ca-certificates.crt" ]]; then
 fi
 if [[ ! -x "$OUTPUT_DIR/target/usr/bin/certutil" ]]; then
   echo "NSS certutil is missing from the target image; the kiosk cannot verify its local CA trust." >&2
+  exit 1
+fi
+if [[ ! -x "$OUTPUT_DIR/target/usr/bin/sherpa-onnx-alsa" \
+  || ! -f "$OUTPUT_DIR/target/usr/share/nbosp-speech/encoder.onnx" ]]; then
+  echo "The speech recognizer or its model is missing from the target image." >&2
   exit 1
 fi
 if [[ ! -f "$OUTPUT_DIR/target/opt/nbosp/lib/libffmpeg.so" ]]; then

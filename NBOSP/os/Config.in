@@ -17,5 +17,6 @@ source "$BR2_EXTERNAL_NBOSP_PATH/package/noto-scripts/Config.in"
 source "$BR2_EXTERNAL_NBOSP_PATH/package/carlito/Config.in"
 source "$BR2_EXTERNAL_NBOSP_PATH/package/caladea/Config.in"
 source "$BR2_EXTERNAL_NBOSP_PATH/package/gelasio/Config.in"
+source "$BR2_EXTERNAL_NBOSP_PATH/package/nbosp-speech/Config.in"
 
 endmenu
