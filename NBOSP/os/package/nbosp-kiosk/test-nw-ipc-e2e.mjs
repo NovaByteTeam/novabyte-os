@@ -6600,7 +6600,7 @@ async function run() {
       }
     }
     report.completedAt = new Date().toISOString();
-    report = summarizeReport(report);
+    summarizeReport(report);
     if (report.status !== "failed" && report.failures.length) report.status = "failed";
     if (report.status !== "failed" && report.skips.length) {
       report.status = "passed-with-skips";
