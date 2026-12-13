@@ -127,11 +127,6 @@ const AppPermissionManager = (() => {
     // context, comparable risk to allow-same-origin, with none of the same
     // gating. See app-sandbox.js.
     SANDBOX_ESCAPE_POPUPS : 'sandbox:escape-popups',
-    // Same double gate again: runtime: "iframe" in the manifest AND this grant.
-    // An iframe app has no storage partition and runs in the OS window's
-    // process tree, so the user opts in per app. Without the grant the app
-    // simply launches in its <webview> as before.
-    SANDBOX_IFRAME_RUNTIME : 'sandbox:iframe-runtime',
     // NovaByte Registry — the typed hierarchical config store the OS reads
     // at boot. read is 'low' (config facts; the HKNS/security subtree is
     // still blocked without registry.system), write is 'medium' (the app may
@@ -242,7 +237,6 @@ const AppPermissionManager = (() => {
     // to allow-same-origin." See sanitizeSandboxAttr() in app-sandbox.js for
     // the actual gate this backs.
     'sandbox:escape-popups': { category: 'sandbox', risk: 'high', label: 'Open unrestricted popup windows' },
-    'sandbox:iframe-runtime': { category: 'sandbox', risk: 'high', label: 'Run in the main OS process' },
     // See REGISTRY_* above — reads are config facts ('low'), writes land in
     // the app's own quota'd namespace ('medium'), full-store access includes
     // the keys the OS boots from ('critical'). Per-hive rules are enforced

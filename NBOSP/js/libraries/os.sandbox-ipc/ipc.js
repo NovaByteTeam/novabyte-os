@@ -6860,11 +6860,55 @@ const { activeSandboxes } = g.SandboxStateKit;
 // event reaches the guest without changes. Nothing is dispatched until the
 // document echoes the per-launch token, and a navigated or reloaded frame gets a
 // fresh port that must authenticate again.
+//
+// A second port carries a once-a-second ping. The echo comes from the app's own thread,
+// so a hung app stops answering. The frame then fires 'nova:unresponsive' (and
+// 'nova:responsive' when it recovers) for the lifecycle code to act on.
+const IFRAME_PING_INTERVAL_MS = 1000;
+const IFRAME_UNRESPONSIVE_AFTER_MS = 5000;
+
 function setupIframeBridge(frame, app, sandboxId, token) {
   let port = null;
   let authed = false;
+  let heartbeat = null;
+  let unresponsive = false;
+
+  const setUnresponsive = (next) => {
+    if (next === unresponsive) return;
+    unresponsive = next;
+    frame.dispatchEvent(new CustomEvent(next ? 'nova:unresponsive' : 'nova:responsive'));
+  };
+
+  const stopHeartbeat = () => {
+    if (heartbeat) {
+      clearInterval(heartbeat.timer);
+      heartbeat.port.onmessage = null;
+      try { heartbeat.port.close(); } catch { /* already closed */ }
+    }
+    heartbeat = null;
+    setUnresponsive(false);
+  };
+
+  const startHeartbeat = (pingPort) => {
+    let lastPong = performance.now();
+    let lastTick = lastPong;
+    pingPort.onmessage = () => {
+      lastPong = performance.now();
+      setUnresponsive(false);
+    };
+    const timer = setInterval(() => {
+      const now = performance.now();
+      // This timer ran late, so the host was stalled, not the app. Give the app a fresh window.
+      if (now - lastTick > IFRAME_PING_INTERVAL_MS * 3) lastPong = now;
+      lastTick = now;
+      try { pingPort.postMessage(0); } catch { /* port closed */ }
+      if (now - lastPong > IFRAME_UNRESPONSIVE_AFTER_MS) setUnresponsive(true);
+    }, IFRAME_PING_INTERVAL_MS);
+    heartbeat = { port: pingPort, timer };
+  };
 
   const closePort = () => {
+    stopHeartbeat();
     if (port) {
       port.onmessage = null;
       try { port.close(); } catch { /* already closed */ }
@@ -6911,12 +6955,14 @@ function setupIframeBridge(frame, app, sandboxId, token) {
   const onLoad = () => {
     closePort();
     const channel = new MessageChannel();
+    const ping = new MessageChannel();
     const mine = channel.port1;
     port = mine;
     mine.onmessage = (event) => onPortMessage(mine, event.data);
     try {
       // The sandboxed document has an opaque origin, so '*' is the only usable target.
-      frame.contentWindow.postMessage({ nova: 'port' }, '*', [channel.port2]);
+      frame.contentWindow.postMessage({ nova: 'port' }, '*', [channel.port2, ping.port2]);
+      startHeartbeat(ping.port1);
     } catch (e) {
       log('warn', `Could not hand IPC port to iframe app ${app?.id || 'unknown'}: ${e?.message || e}`);
       closePort();

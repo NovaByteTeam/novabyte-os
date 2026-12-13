@@ -1863,7 +1863,7 @@ describe('documented runtime inventories', () => {
     expect(sorted(documentedKeys)).toEqual(sorted(runtimeKeys));
   });
 
-  it('matches the 54 permission names and risk levels in the runtime catalog', () => {
+  it('matches the 53 permission names and risk levels in the runtime catalog', () => {
     const runtime = readFileSync(
       path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.app-permission-manager', 'app-permission-manager.js'),
       'utf8',
@@ -1880,7 +1880,7 @@ describe('documented runtime inventories', () => {
       /^### `([^`]+)` — Risk: (low|medium|high|critical) — Category:/gm,
     )].map(([, name, risk]) => `${name}:${risk}`);
 
-    expect(runtimePermissions).toHaveLength(54);
+    expect(runtimePermissions).toHaveLength(53);
     expect(sorted(docPermissions)).toEqual(sorted(runtimePermissions));
   });
 

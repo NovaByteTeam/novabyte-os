@@ -160,7 +160,6 @@ registerApp({
       'fs:access': 'Manage all files (special access)', 'fs:metadata': 'Read shared file metadata', 'fs:watch': 'File change alerts',
       'fs:read:images': 'Read shared images', 'fs:read:video': 'Read shared videos', 'fs:read:audio': 'Read shared audio',
       'net:internal': 'Internal network', 'net:external': 'Public internet', 'net:websocket': 'Public WebSocket',
-      'sandbox:iframe-runtime': 'Run in the main OS process',
       'clipboard:read': 'Read clipboard', 'clipboard:write': 'Write clipboard',
       'data:export': 'Export this app\u2019s data', 'data:backup': 'Back up and restore this app\u2019s data', 'secrets:store': 'Secure secrets storage',
       'mail:read': 'Read emails', 'mail:write': 'Compose emails', 'mail:send': 'Send emails', 'mail:delete': 'Delete emails',

@@ -327,30 +327,22 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
   }
 
   // runtime: "iframe" in the manifest asks to run in a sandboxed <iframe> instead of
-  // a <webview>. Like allowPopupsToEscapeSandbox this is only half the gate: the
-  // user must also grant sandbox:iframe-runtime (the iframe shares the OS thread).
+  // a <webview>. The manifest is the whole opt-in; resolveRuntime still sends the app
+  // back to a webview if any compatibility gate fails.
   function isIframeRuntimeOptedIn(app) {
     if (!app) return false;
     return app.runtime === 'iframe' || app.manifest?.runtime === 'iframe';
   }
 
-  function isIframeRuntimePermitted(app) {
-    if (!isIframeRuntimeOptedIn(app)) return false;
-    try {
-      return grantedFor(app, 'sandbox:iframe-runtime');
-    } catch (_) {
-      return false;
-    }
-  }
-
   // Runs first in an iframe app's document. The host posts a MessagePort on frame
   // load; this proves the per-launch token on it, then hands the port to the
   // capability shim through the same claim-port-ack message the webview transport
-  // uses, so the shim and every IPC handler stay unchanged.
+  // uses, so the shim and every IPC handler stay unchanged. A second port, if the host
+  // sent one, just echoes: the host uses the echo to tell a hung app from a busy one.
   function buildIframeBootstrap(token) {
     return '<script>(function(){var T=' + JSON.stringify(token) + ',M=' + JSON.stringify(BRIDGE_MARKER) + ';' +
       'addEventListener("message",function f(e){var d=e.data;if(!d||d.nova!=="port"||!e.ports[0])return;' +
-      'removeEventListener("message",f);var p=e.ports[0];p.postMessage({kind:"hello",token:T});' +
+      'removeEventListener("message",f);var p=e.ports[0],h=e.ports[1];if(h)h.onmessage=function(){h.postMessage(1)};p.postMessage({kind:"hello",token:T});' +
       'window.postMessage({__novaBridge:M,kind:"claim-port-ack"},"*",[p]);});})()<\/script>\n';
   }
 
@@ -4710,7 +4702,7 @@ function _resetWebviewState() {
 }
 
 const SandboxWebviewKit = {
-  APP_SERVE_APP_ID_PATTERN, APP_SERVE_HEARTBEAT_INTERVAL_MS, BRIDGE_MARKER, LEADING_DOCTYPE_RE, RELAXED_CSP_META, buildCapabilityShim, buildIframeBootstrap, buildIsolatedTransportScript, buildLibraryBootstrap, buildNovaOSFacadeSource, buildRelaxedCspMeta, buildUnrestrictedLibraryApi, canNestedWebviewNavigate, createDefaultAppShell, deferPackagedScripts, handleNestedWebview, importLibraryModule, injectCapabilityShim, isEscapePopupsOptedIn, isIframeRuntimeOptedIn, isIframeRuntimePermitted, isNestedWebviewOptedIn, isNestedWebviewPermitted, libraryLoaderScript, loadAppContent, safeScriptJson, sanitizeSandboxAttr, setupErrorHandling, setupPermissionRequestGate, setupSandboxPopupHandler, showErrorPage, stableServeAppId,
+  APP_SERVE_APP_ID_PATTERN, APP_SERVE_HEARTBEAT_INTERVAL_MS, BRIDGE_MARKER, LEADING_DOCTYPE_RE, RELAXED_CSP_META, buildCapabilityShim, buildIframeBootstrap, buildIsolatedTransportScript, buildLibraryBootstrap, buildNovaOSFacadeSource, buildRelaxedCspMeta, buildUnrestrictedLibraryApi, canNestedWebviewNavigate, createDefaultAppShell, deferPackagedScripts, handleNestedWebview, importLibraryModule, injectCapabilityShim, isEscapePopupsOptedIn, isIframeRuntimeOptedIn, isNestedWebviewOptedIn, isNestedWebviewPermitted, libraryLoaderScript, loadAppContent, safeScriptJson, sanitizeSandboxAttr, setupErrorHandling, setupPermissionRequestGate, setupSandboxPopupHandler, showErrorPage, stableServeAppId,
   _resetState: _resetWebviewState,
 };
 g.SandboxWebviewKit = SandboxWebviewKit;

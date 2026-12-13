@@ -1,7 +1,7 @@
 'use strict';
 // Out-of-process hang watchdog. Spawned by client.js; the host writes a byte
-// to our stdin every second. If the beats stop (renderer frozen, e.g. by a
-// same-process iframe app spinning), we kill NW.js and relaunch it.
+// to our stdin every second. If the beats stop (renderer frozen, e.g. by an
+// iframe app spinning in the main context), we kill NW.js and relaunch it.
 // Timers inside NW.js freeze with the window, so this has to be a separate process.
 const { spawn, execFileSync } = require('child_process');
 
@@ -31,11 +31,14 @@ function killPid(pid) {
 }
 
 function relaunch() {
+  // client.js sets NWJS_RUN_AS_NODE when it runs this script with NW.js as the Node binary.
+  // Passing it on would make the relaunched NW.js start as plain Node.
+  const { NWJS_RUN_AS_NODE, ...env } = process.env;
   const child = spawn(cfg.execPath, cfg.argv || [], {
     cwd: cfg.cwd,
     detached: true,
     stdio: 'ignore',
-    env: { ...process.env, NB_WD_RESTARTS: String(restarts + 1), NB_WD_CONFIG: '' },
+    env: { ...env, NB_WD_RESTARTS: String(restarts + 1), NB_WD_CONFIG: '' },
   });
   child.unref();
   process.exit(0);

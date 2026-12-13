@@ -39,17 +39,13 @@ All of these must hold:
 | 6 | App declares none of the incompatible permissions below | `declares a webview-only permission` |
 | 7 | App does not use nested webviews, escape popups or a VPN boundary | `requires webview features` |
 | 8 | The app origin server is running | `app origin server unavailable` |
-| 9 | The user has granted `sandbox:iframe-runtime` | `user declined` or `permission not granted` |
+| 9 | The app has not hung the OS before (§4) | `app hung the OS before` |
 
 Apps with NXF units always use the webview.
 
 Incompatible permissions: `device:camera`, `device:microphone`,
 `device:geolocation`, `system:background:live`, `vpn:provider`,
 `sandbox:nested-webview`, `sandbox:escape-popups`, `sandbox:same-origin`.
-
-The user is asked for `sandbox:iframe-runtime` once, at first launch, only after
-every other condition passes. The grant is permanent until revoked and has risk
-`high`. The app does not call anything to request it.
 
 ## 3. How the app is isolated
 
@@ -63,7 +59,27 @@ IPC bridge and its permission checks, exactly like a webview app.
 If the app origin port is taken, set `NOVA_APP_ORIGIN_PORT`. Until it binds,
 every iframe app runs in a webview.
 
-## 4. Troubleshooting
+## 4. If the app hangs
+
+An iframe app runs in the same process as the NW.js main context, so a hung app
+can stall more than itself. A webview can't do that, which is why the OS watches
+iframe apps:
+
+- The OS pings the app once a second. After 5 s without an answer it shows
+  "Not responding" over the app's window with **Wait** and **Close app**. If the
+  app recovers, the prompt goes away by itself.
+- Closing the app while it is hung, with the button or the title bar, bars it
+  from the iframe runtime. From then on it runs in a webview.
+- If the stall lasts 8 s, the watchdog restarts NovaByte. It is on by default;
+  start NovaByte with `NB_WATCHDOG=0` to turn it off. It gives up after 3
+  restarts in a row. Apps that were not responding when it restarted are barred
+  from the iframe runtime too, so they can't take the OS down again.
+
+To let an app back in, for example after you fixed a hang, remove its id from
+`iframe-hangs.json` in the NW.js profile folder (`nw.App.dataPath`), or run
+`SandboxLifecycleKit.clearIframeBlock('<appId>')` in DevTools on the OS page.
+
+## 5. Troubleshooting
 
 | Symptom | Check |
 |---|---|
@@ -71,9 +87,10 @@ every iframe app runs in a webview.
 | Every iframe app falls back with `app origin server unavailable` | Look for `[AppOrigin] iframe runtime unavailable` in the server log. Usually the port is taken. |
 | Falls back with `host page is not on localhost` | The OS was opened at `127.0.0.1` or another hostname. Use `https://localhost:3003`. |
 | `localStorage` throws `SecurityError` | Expected in the iframe runtime. Use the storage APIs. |
+| Runs in a webview and the log says `app hung the OS before` | The OS barred it after a hang (§4). Fix the hang, then clear the block as described there. |
 | App needs camera, popups or transparency | Remove `runtime: "iframe"`; those only work in a webview. |
 
-## 5. Source
+## 6. Source
 
 [`lifecycle.js`](../../NBOSP/js/libraries/os.sandbox-lifecycle/lifecycle.js)
 holds the checks and frame setup,

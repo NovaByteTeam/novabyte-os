@@ -19,7 +19,7 @@ const { activeSandboxes } = g.SandboxStateKit;
 const { getRootAuditEntries, installRootApiAudit, isRootExecutionApp, recordRootAudit, reloadAfterRootRevocation, rootAuditSubscribers, rootExecutionApps } = g.SandboxRootAuditKit;
 const { API_HANDLERS, GUEST_FORBIDDEN_IPC_APIS, appBadgeState, cancelAppIpcForSandbox, clearAppAlarms, decodeBase64Utf8, deliverPushMessage, deliverShareTarget, dispatchIsolatedProcessRequest, encodeBase64Utf8, ensurePushConnection, escapeHtml, eventSubscriptions, flushPushQueue, generateRequestId, generateSandboxId, getBadge, handleAPICall, loadPushState, log, normalizedShareTargetMimes, openDialogs, parsePositiveInt, pauseAppAlarms, publishBadge, pushUnitRuns, respond, resumeAppAlarms, serialMirror, setupAPIBridge, setupIframeBridge, shareTargetMatches } = g.SandboxIpcKit;
 const { StorageLedger, clearAllStorage, fsWatchConfig, fsWatchers, handleStorageGet, looksLikeUtf8Text, migrateStorageOwner, normalizeFsSavePayload, normalizePickerAcceptList, pickerAcceptMatcher, stopFsWatchersForApp, storageClear, storageLedgerSnapshot, storageUserQuotaBytes, validateStorageKey } = g.SandboxStorageKit;
-const { APP_SERVE_HEARTBEAT_INTERVAL_MS, RELAXED_CSP_META, buildCapabilityShim, buildIsolatedTransportScript, buildLibraryBootstrap, buildNovaOSFacadeSource, buildUnrestrictedLibraryApi, deferPackagedScripts, injectCapabilityShim, isEscapePopupsOptedIn, isIframeRuntimeOptedIn, isIframeRuntimePermitted, isNestedWebviewOptedIn, isNestedWebviewPermitted, loadAppContent, sanitizeSandboxAttr, setupErrorHandling, setupPermissionRequestGate, setupSandboxPopupHandler, showErrorPage, stableServeAppId } = g.SandboxWebviewKit;
+const { APP_SERVE_HEARTBEAT_INTERVAL_MS, RELAXED_CSP_META, buildCapabilityShim, buildIsolatedTransportScript, buildLibraryBootstrap, buildNovaOSFacadeSource, buildUnrestrictedLibraryApi, deferPackagedScripts, injectCapabilityShim, isEscapePopupsOptedIn, isIframeRuntimeOptedIn, isNestedWebviewOptedIn, isNestedWebviewPermitted, loadAppContent, sanitizeSandboxAttr, setupErrorHandling, setupPermissionRequestGate, setupSandboxPopupHandler, showErrorPage, stableServeAppId } = g.SandboxWebviewKit;
 const { isInternalHost, resolveAndClassifyUrl, resolveAndClassifyWebSocketUrl } = g.SandboxNetworkKit;
 const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
 
@@ -384,8 +384,10 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
   // ── iframe runtime ──────────────────────────────────────────────────────────
   // Opt-in alternative to <webview>: a sandboxed <iframe> served from a separate
   // origin (see server/core/app-origin.js) that talks over a MessagePort into the
-  // same IPC dispatcher. Weaker than a webview: it has no storage partition, and cannot be transparent. So it needs both
-  // runtime: "iframe" in the manifest and the user's sandbox:iframe-runtime grant.
+  // same IPC dispatcher. Weaker than a webview: it has no storage partition and cannot be
+  // transparent. runtime: "iframe" in the manifest is the opt-in. A hung iframe app stalls
+  // the NW.js main context, so the bridge pings it, offers "Force close" and remembers
+  // the app (see watchForHang), and the watchdog restarts a stuck OS.
   const IFRAME_SANDBOX = 'allow-scripts allow-forms allow-modals';
   // Features the iframe path cannot provide. Apps declaring any of them stay on <webview>.
   const IFRAME_INCOMPATIBLE_PERMISSIONS = [
@@ -413,33 +415,175 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
 
   // Returns 'iframe' only when every gate passes; anything else is the normal <webview>.
   async function resolveRuntime(app) {
+    reconcileAfterWatchdogRestart();
     if (!isIframeRuntimeOptedIn(app)) return 'webview';
     const fallback = (reason) => {
       log('debug', `iframe runtime not used for ${app.id}: ${reason}`);
       return 'webview';
     };
-    // Revoked or tampered apps never get the iframe path. This is an integrity check, not a
-    // freeze check: the main window opens with new_instance, which keeps a hung app off the OS thread.
+    // Revoked or tampered apps never get the iframe path (an integrity check).
     const record = (typeof AppRegistry !== 'undefined' && AppRegistry.getApp?.(app.id)) || app;
     if (record.revoked === true || record.tampered === true) return fallback('app is revoked or tampered');
     // Different sites is what keeps the app out of the OS process's origin. 127.0.0.1 would be same-site.
     if (window.location.hostname !== 'localhost') return fallback('host page is not on localhost');
     if (app.transparent) return fallback('transparent apps need a webview');
     if (!(app.entry && app.files && app.files[app.entry])) return fallback('no packaged entry');
+    if (hangStore().blocked.includes(app.id)) return fallback('app hung the OS before');
     if (declaredPermissions(app).some(p => IFRAME_INCOMPATIBLE_PERMISSIONS.includes(p))) return fallback('declares a webview-only permission');
     if (isNestedWebviewOptedIn(app) || isEscapePopupsOptedIn(app) || isVpnBoundaryRequired(app)) return fallback('requires webview features');
     if (!(await probeAppOrigin())) return fallback('app origin server unavailable');
 
-    if (!isIframeRuntimePermitted(app)) {
-      if (typeof AppPermissionManager === 'undefined') return fallback('permission manager unavailable');
-      if (AppPermissionManager.isDenied?.('sandbox:iframe-runtime', app.id)) return fallback('user declined');
-      const granted = await AppPermissionManager.requestPermission('sandbox:iframe-runtime', app.id, {
-        reason: `${app.name || app.id} wants to run in the main OS process. It starts faster, but it has no storage partition and runs closer to the OS than a normal app.`,
-        permanent: true,
-      });
-      if (granted !== true || !isIframeRuntimePermitted(app)) return fallback('permission not granted');
-    }
     return 'iframe';
+  }
+
+  // ── hang handling for iframe apps ───────────────────────────────────────────
+  // What has to survive a watchdog restart: which apps were hung when NW.js got killed
+  // (suspects), and which apps are barred from the iframe runtime (blocked). It goes in a
+  // file in the NW.js profile dir, written synchronously: the watchdog can kill NW.js
+  // seconds after a write, and localStorage is flushed lazily. Without Node it stays in memory.
+  const stringList = (value) => (Array.isArray(value) ? value.filter(item => typeof item === 'string') : []);
+  let hangState = null;
+
+  function hangFile() {
+    try {
+      const dir = typeof nw !== 'undefined' ? nw.App?.dataPath : null;
+      return dir && typeof require === 'function' ? require('path').join(dir, 'iframe-hangs.json') : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function hangStore() {
+    if (hangState) return hangState;
+    hangState = { suspects: [], blocked: [] };
+    const file = hangFile();
+    if (!file) return hangState;
+    try {
+      const saved = JSON.parse(require('fs').readFileSync(file, 'utf8'));
+      hangState = { suspects: stringList(saved.suspects), blocked: stringList(saved.blocked) };
+    } catch (error) {
+      if (error.code !== 'ENOENT') log('warn', `Could not read ${file}: ${error.message}`);
+    }
+    return hangState;
+  }
+
+  function saveHangStore() {
+    const file = hangFile();
+    if (!file) return;
+    try {
+      require('fs').writeFileSync(file, JSON.stringify(hangStore()));
+    } catch (error) {
+      log('warn', `Could not save ${file}: ${error.message}`);
+    }
+  }
+
+  function markSuspect(appId, suspected) {
+    const store = hangStore();
+    if (store.suspects.includes(appId) === suspected) return;
+    store.suspects = suspected ? [...store.suspects, appId] : store.suspects.filter(id => id !== appId);
+    saveHangStore();
+  }
+
+  function blockIframe(appId) {
+    const store = hangStore();
+    if (!store.blocked.includes(appId)) store.blocked.push(appId);
+    store.suspects = store.suspects.filter(id => id !== appId);
+    saveHangStore();
+  }
+
+  // Lets an app back into the iframe runtime, e.g. after its developer fixed the hang.
+  function clearIframeBlock(appId) {
+    const store = hangStore();
+    store.blocked = store.blocked.filter(id => id !== appId);
+    saveHangStore();
+  }
+
+  // The watchdog relaunches NW.js with NB_WD_RESTARTS set. Apps that were hung when it
+  // pulled the plug are the likely cause, so they lose the iframe runtime. On any other
+  // boot a leftover suspect is just a quit mid-hang and is forgotten.
+  let restartReconciled = false;
+  function reconcileAfterWatchdogRestart() {
+    if (restartReconciled) return;
+    restartReconciled = true;
+    const store = hangStore();
+    if (!store.suspects.length) return;
+    const afterWatchdog = typeof process !== 'undefined' && Number(process.env?.NB_WD_RESTARTS) > 0;
+    if (afterWatchdog) {
+      for (const id of store.suspects) {
+        log('warn', `${id} was hung when the watchdog restarted NovaByte; it will use a webview from now on`);
+        if (!store.blocked.includes(id)) store.blocked.push(id);
+      }
+    }
+    store.suspects = [];
+    saveHangStore();
+  }
+
+  function buildNotRespondingPanel(app, { onWait, onForceClose }) {
+    const overlay = document.createElement('div');
+    overlay.setAttribute('role', 'alertdialog');
+    overlay.dataset.novaNotResponding = '';
+    overlay.style.cssText = 'position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.55);font-family:var(--font-ui,sans-serif);';
+    const box = document.createElement('div');
+    box.style.cssText = 'max-width:340px;margin:12px;padding:18px 20px;border-radius:12px;background:var(--bg-elevated,#1e1e1e);border:1px solid var(--border,#333);color:var(--text-primary,#eee);box-shadow:0 8px 30px rgba(0,0,0,0.4);';
+    const title = document.createElement('div');
+    title.style.cssText = 'font-size:14px;font-weight:700;margin-bottom:6px;';
+    title.textContent = `${app.name || app.id} is not responding`;
+    const body = document.createElement('div');
+    body.style.cssText = 'font-size:12.5px;line-height:1.5;color:var(--text-secondary,#bbb);margin-bottom:14px;';
+    body.textContent = 'Waiting may let it recover. Closing it loses unsaved work, and the app will use the regular webview runtime from now on.';
+    const buttons = document.createElement('div');
+    buttons.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;';
+    const button = (label, danger, onClick) => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.textContent = label;
+      el.style.cssText = `padding:6px 14px;border-radius:7px;font-size:13px;cursor:pointer;border:1px solid ${danger ? 'rgba(248,81,73,0.4)' : 'var(--border,#444)'};background:${danger ? 'rgba(248,81,73,0.15)' : 'none'};color:${danger ? '#f85149' : 'var(--text-primary,#eee)'};`;
+      el.addEventListener('click', onClick);
+      return el;
+    };
+    buttons.append(button('Wait', false, onWait), button('Close app', true, onForceClose));
+    box.append(title, body, buttons);
+    overlay.append(box);
+    return overlay;
+  }
+
+  // Windows-style "not responding": the bridge reports when the app stops answering its
+  // ping, and the host page (still running) offers Wait or Close app. Closing, by the
+  // button or the title bar, bars the app from the iframe runtime. The frame leaves the
+  // screen at once, but a hung app's script can only stop when its own loop ends.
+  function watchForHang(frame, app, state, sandboxId) {
+    let hung = false;
+    let panel = null;
+    const dismiss = () => { panel?.remove(); panel = null; };
+    const forceClose = () => {
+      blockIframe(app.id);
+      hung = false;
+      dismiss();
+      if (state?.id && typeof WM !== 'undefined' && typeof WM.closeWindow === 'function') WM.closeWindow(state.id);
+      else destroy(sandboxId);
+    };
+    const onUnresponsive = () => {
+      hung = true;
+      markSuspect(app.id, true);
+      log('warn', `${app.name || app.id} is not responding`);
+      if (panel || !state?.content) return;
+      panel = buildNotRespondingPanel(app, { onWait: dismiss, onForceClose: forceClose });
+      state.content.append(panel);
+    };
+    const onResponsive = () => {
+      hung = false;
+      markSuspect(app.id, false);
+      dismiss();
+    };
+    frame.addEventListener('nova:unresponsive', onUnresponsive);
+    frame.addEventListener('nova:responsive', onResponsive);
+    return () => {
+      frame.removeEventListener('nova:unresponsive', onUnresponsive);
+      frame.removeEventListener('nova:responsive', onResponsive);
+      if (hung) blockIframe(app.id);
+      else markSuspect(app.id, false);
+      dismiss();
+    };
   }
 
   function createIframeSandbox(app, state) {
@@ -501,6 +645,7 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
     // the cleanup half is used here.
     teardownFns.push(setupAPIBridge(frame, app, sandboxId, sandboxRecord));
     teardownFns.push(setupIframeBridge(frame, app, sandboxId, token));
+    teardownFns.push(watchForHang(frame, app, state, sandboxId));
     sandboxRecord.cleanup = () => cleanupSandboxRecord(sandboxRecord, teardownFns);
 
     log('debug', `Created iframe sandbox for ${app.name} (${sandboxId})`);
@@ -1404,7 +1549,7 @@ if (typeof window !== 'undefined') {
 }
 
 const SandboxLifecycleKit = {
-  CLEAR_PARTITION_TIMEOUT_MS, appPartitionNames, cleanupSandboxRecord, clearAppExecutionPartition, clearAppPartition, clearAppPartitions, clearAppPartitionsByName, createSandbox, destroy, detachToBackground, dispatchBackgroundWake, ensureExecutionPartitionClean, getAllSandboxes, getSandbox, handlePermissionRevoked, launch, launchHome, launchRootApp, launchUnrestrictedHostApp, liveSandboxForApp, partitionCleanupPromises, partitionCleanupRequired, queueExecutionPartitionCleanup, reattachFromBackground, terminateBackground, uninstallThroughAppManagement,
+  CLEAR_PARTITION_TIMEOUT_MS, appPartitionNames, cleanupSandboxRecord, clearIframeBlock, clearAppExecutionPartition, clearAppPartition, clearAppPartitions, clearAppPartitionsByName, createSandbox, destroy, detachToBackground, dispatchBackgroundWake, ensureExecutionPartitionClean, getAllSandboxes, getSandbox, handlePermissionRevoked, launch, launchHome, launchRootApp, launchUnrestrictedHostApp, liveSandboxForApp, partitionCleanupPromises, partitionCleanupRequired, queueExecutionPartitionCleanup, reattachFromBackground, terminateBackground, uninstallThroughAppManagement,
   AppSandbox,
 };
 g.SandboxLifecycleKit = SandboxLifecycleKit;
