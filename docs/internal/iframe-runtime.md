@@ -194,14 +194,23 @@ In a plain NW.js window, an iframe app and the OS page share a thread. A
 busy loop in the app stalled the OS page for about 2.5 s in the spike, and
 neither `--site-per-process` nor `Origin-Agent-Cluster` changed that.
 
-The likely reason is that NW.js node frames exist to let the host page reach
-into frames synchronously (the NW.js docs say a node frame can read the
-contents of an iframe pointing at a remote site). Chromium can only move a
-frame to another process if that access can be asynchronous, so a page that is
-allowed synchronous access keeps its frames in-process. This is an inference
-from the NW.js and Chromium docs plus the measurements; no page states it
-directly. It also does not explain why `nwdisable` frames, which are not node
-frames, end up in the same process.
+The project's explanation is about how NW.js sets up processes. NW.js runs
+every app on the Chrome Apps model internally, and it applies its own
+same-process rule to the renderer the app starts in, not to renderers created
+afterwards. Everything in the startup window, including the iframe app, is
+pinned to that one process, so ordinary Chromium process isolation never gets
+to move the frame. That matches the measurements: the stall was on the same
+thread, and neither `--site-per-process` nor `Origin-Agent-Cluster` had any
+effect.
+
+What the NW.js docs do confirm is the lineage and the option: the `nw.Window`
+API is defined the same way as the Chrome Apps window API, and `new_instance`
+is documented as opening a window in a separate render process. NW.js's own
+tracker shows the process assignment for `new_instance` has been special-cased
+before (issue 5163, where it stopped creating a new renderer in 0.13). The
+specific claim that the same-process rule is applied only to the startup
+process is not stated in the public docs and has not been checked against the
+NW.js source here.
 
 ### The fix
 
@@ -212,10 +221,11 @@ frames, end up in the same process.
 longest host stall of 51 ms and the app frame stayed out of the host's
 process.
 
-The mechanism is not established. The NW.js docs describe
-`new_instance` as a separate render process, and a GitHub issue reports that
-it sometimes did not create one, so treat it as measured on this build rather
-than guaranteed.
+So a window opened with `new_instance: true` is outside that rule, and the
+app frame gets normal Chromium isolation: `127.0.0.1` against `localhost` is
+cross-site, and a sandboxed frame has an opaque origin. Treat the explanation
+as the working model and the 51 ms as the measurement. If the two ever
+disagree, believe the measurement and re-run the spike on that NW.js build.
 
 `new_instance` does not change the security model. Isolation still comes from
 the sandbox, the separate origin and `nwdisable` (§4). A `new_instance` window
