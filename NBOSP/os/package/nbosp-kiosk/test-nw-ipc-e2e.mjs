@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -18,6 +19,27 @@ const IPC_SOURCE_PATH = path.join(
   "libraries",
   "os.sandbox-ipc",
   "ipc.js",
+);
+const STORAGE_SOURCE_PATH = path.join(
+  NBOSP_DIR,
+  "js",
+  "libraries",
+  "os.sandbox-storage",
+  "storage.js",
+);
+const NETWORK_SOURCE_PATH = path.join(
+  NBOSP_DIR,
+  "js",
+  "libraries",
+  "os.sandbox-network",
+  "network.js",
+);
+const REGISTRY_PATHS_SOURCE_PATH = path.join(
+  NBOSP_DIR,
+  "js",
+  "libraries",
+  "os.registry-paths",
+  "paths.js",
 );
 const LIFECYCLE_SOURCE_PATH = path.join(
   NBOSP_DIR,
@@ -346,9 +368,9 @@ const EXPECTED_VALID_ERROR_CODES = Object.freeze({
   "nova:ipc:invoke": ["NOT_FOUND", "RATE_LIMITED"],
   "nova:ipc:reply": ["NOT_FOUND"],
   "nova:ipc:broadcast": ["RATE_LIMITED"],
-  "nova:net:ws:send": ["NOT_FOUND"],
+  "nova:net:ws:send": ["NOT_FOUND", "RATE_LIMITED"],
   "nova:net:fetch": ["NETWORK_ERROR", "TIMEOUT"],
-  "nova:net:websocket": ["CONNECT_FAILED", "TIMEOUT"],
+  "nova:net:websocket": ["CONNECT_FAILED", "TIMEOUT", "RESOURCE_LIMIT"],
   "nova:open-url": ["RATE_LIMITED", "UNAVAILABLE"],
   "nova:share": ["RATE_LIMITED", "UNAVAILABLE"],
   "nova:appearance:set": ["RATE_LIMITED"],
@@ -1090,9 +1112,20 @@ function syntaxOnly() {
     defaultApps: readDefaultAppsRateLimit(),
     appIpc: readAppIpcRateLimit(),
     badge: readBadgeRateLimit(),
+    openUrl: readOpenUrlRateLimit(),
+    appLaunch: readIpcNumericConstant("LAUNCH_RATE_LIMIT_MAX"),
+    alarms: readIpcNumericConstant("ALARMS_MAX_PER_APP"),
+    notifications: readIpcNumericConstant("NOTIF_RATE_LIMIT_MAX"),
+    notificationUpdates: readIpcNumericConstant("NOTIF_UPDATE_RATE_LIMIT_MAX"),
+    notificationChannels: readIpcNumericConstant("NOTIF_CHANNEL_LIMIT"),
+    filesystemWatchers: readSourceNumericConstant(STORAGE_SOURCE_PATH, "FS_WATCH_MAX_PER_APP"),
+    websocketsPerApp: readSourceNumericConstant(NETWORK_SOURCE_PATH, "APP_WEBSOCKET_MAX_PER_APP"),
+    websocketSendsPerSecond: readSourceNumericConstant(NETWORK_SOURCE_PATH, "APP_WEBSOCKET_MAX_SENDS_PER_SECOND"),
+    registryValueBytes: readSourceNumericConstant(REGISTRY_PATHS_SOURCE_PATH, "MAX_VALUE_BYTES"),
+    registryPathDepth: readSourceNumericConstant(REGISTRY_PATHS_SOURCE_PATH, "MAX_DEPTH"),
   };
   console.log(
-    `IPC E2E source contract valid: ${channels.length} API_HANDLERS channels, ${CHANNEL_SPECS.length} spec rows, six real-runtime probe packages, rate limits ${JSON.stringify(rateLimits)}, and ${yamlFiles.length} YAML files.`,
+    `IPC E2E source contract valid: ${channels.length} API_HANDLERS channels, ${CHANNEL_SPECS.length} spec rows, six real-runtime probe packages, exercised quota thresholds ${JSON.stringify(rateLimits)}, and ${yamlFiles.length} YAML files.`,
   );
 }
 
@@ -1360,6 +1393,7 @@ function newReport({ binaryPath, packageDir, repeats, smoke, tempRoot }) {
     malformedPayloads: [],
     rootPermissionTests: [],
     hostOnlyOperations: [],
+    notApplicableChecks: [],
     revocations: [],
     teardownTests: [],
     hangScenarios: [],
@@ -1515,6 +1549,16 @@ function appendSummary(report) {
     for (const skip of skips) {
       lines.push(
         `| ${skip.scenario || "scenario"} | ${skip.channel || "—"} | ${skip.runtime || "—"} | ${skip.reason || "Not exercised"} |`,
+      );
+    }
+  }
+  const notApplicable = report.notApplicableChecks || [];
+  if (notApplicable.length) {
+    lines.push("", `### Not applicable (${notApplicable.length})`, "");
+    lines.push("| Scenario | Channel | Runtime | Reason |", "|---|---|---|---|");
+    for (const check of notApplicable) {
+      lines.push(
+        `| ${check.scenario || "scenario"} | ${check.channel || "—"} | ${check.runtime || "—"} | ${check.reason || "Not applicable"} |`,
       );
     }
   }
@@ -2200,6 +2244,49 @@ async function startRevocationServer() {
   };
 }
 
+async function startWebSocketProbeServer() {
+  const sockets = new Set();
+  const server = http.createServer();
+  server.on("upgrade", (request, socket) => {
+    const key = request.headers["sec-websocket-key"];
+    if (typeof key !== "string") {
+      socket.destroy();
+      return;
+    }
+    const accept = createHash("sha1")
+      .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+      .digest("base64");
+    socket.write([
+      "HTTP/1.1 101 Switching Protocols",
+      "Upgrade: websocket",
+      "Connection: Upgrade",
+      `Sec-WebSocket-Accept: ${accept}`,
+      "",
+      "",
+    ].join("\r\n"));
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
+    socket.on("error", () => sockets.delete(socket));
+    socket.on("data", () => {});
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  return {
+    url: `ws://127.0.0.1:${address.port}/nova-ipc-e2e`,
+    async close() {
+      for (const socket of sockets) socket.destroy();
+      server.closeAllConnections();
+      await new Promise((resolve, reject) => {
+        server.close((error) => error ? reject(error) : resolve());
+      });
+    },
+  };
+}
+
 const CANCELLABLE_CHANNELS = new Set([
   "nova:context-menu:show",
   "nova:files:open",
@@ -2648,11 +2735,38 @@ function readBadgeRateLimit() {
 
 function readIpcNumericConstant(name) {
   const source = fs.readFileSync(IPC_SOURCE_PATH, "utf8");
-  const match = source.match(new RegExp(`const ${name}\\\\s*=\\\\s*(\\\\d+)\\\\s*;`));
+  const match = source.match(new RegExp(`const ${name}\\s*=\\s*(\\d+)\\s*;`));
   assert.ok(match, `Could not parse ${name} from IPC source`);
   const value = Number(match[1]);
   assert.ok(Number.isSafeInteger(value) && value > 0);
   return value;
+}
+
+function readSourceNumericConstant(sourcePath, name) {
+  const source = fs.readFileSync(sourcePath, "utf8");
+  const match = source.match(new RegExp(`\\b${name}\\s*(?:=|:)\\s*([\\d\\s*]+)[,;]`));
+  assert.ok(match, `Could not parse ${name} from ${path.relative(REPO_ROOT, sourcePath)}`);
+  const factors = match[1].trim().split(/\s*\*\s*/).map(Number);
+  assert.ok(
+    factors.length > 0
+      && factors.every((factor) => Number.isSafeInteger(factor) && factor > 0),
+    `Invalid numeric expression for ${name}`,
+  );
+  const value = factors.reduce((product, factor) => product * factor, 1);
+  assert.ok(Number.isSafeInteger(value) && value > 0);
+  return value;
+}
+
+function readOpenUrlRateLimit() {
+  const source = fs.readFileSync(IPC_SOURCE_PATH, "utf8");
+  const start = source.indexOf("async function handleOpenUrl(");
+  const end = source.indexOf("\n  function handleShare(", start);
+  assert.ok(start >= 0 && end > start, "Could not locate open-url rate-limit source");
+  const match = source.slice(start, end).match(/openTimes\.length\s*>=\s*(\d+)/);
+  assert.ok(match, "Could not parse open-url rate-limit threshold");
+  const limit = Number(match[1]);
+  assert.ok(Number.isSafeInteger(limit) && limit > 0);
+  return limit;
 }
 
 async function probeSubscriptionQuotas(page, report, { appId, runtime, repeat }) {
@@ -2707,6 +2821,14 @@ async function probeSubscriptionQuotas(page, report, { appId, runtime, repeat })
       }
     }
     report.rateLimits.push(entry);
+    if (entry.status === "not-applicable") {
+      report.notApplicableChecks.push({
+        channel,
+        runtime,
+        reason: entry.reason,
+        timestamp: entry.timestamp,
+      });
+    }
     if (entry.status === "fail") {
       report.runtimeFailures.push({
         timestamp: new Date().toISOString(),
@@ -2716,6 +2838,383 @@ async function probeSubscriptionQuotas(page, report, { appId, runtime, repeat })
         guestConsole: report.guestConsole.slice(-20),
       });
     }
+  }
+}
+
+async function probeFilesystemWatcherQuota(page, report, { appId, runtime, repeat }) {
+  const limit = readSourceNumericConstant(STORAGE_SOURCE_PATH, "FS_WATCH_MAX_PER_APP");
+  const path = "nova-ipc-e2e-watch-quota.txt";
+  const seed = await invokeSingleChannel(
+    page,
+    appId,
+    runtime,
+    "nova:fs:write",
+    { path, content: "watch quota probe\n", mimeType: "text/plain" },
+    "fs-watch-quota-seed",
+  );
+  const entry = {
+    appId,
+    runtime,
+    repeat,
+    channel: "nova:fs:watch",
+    sourceLimit: limit,
+    path,
+    attempts: [],
+    status: "fail",
+    timestamp: new Date().toISOString(),
+  };
+  const watcherIds = [];
+  try {
+    assert.equal(seed.outcome, "resolved", "Could not create the app-owned watch target");
+    const priorWatch = await invokeSingleChannel(
+      page,
+      appId,
+      runtime,
+      "nova:fs:unwatch",
+      { watcherId: "w_nova_ipc_e2e" },
+      "fs-watch-quota-clear-spec-watcher",
+    );
+    assert.equal(priorWatch.outcome, "resolved");
+    const commandId = `${appId}:fs-watch-quota:${randomUUID()}`;
+    const cases = Array.from({ length: limit + 1 }, (_, index) => {
+      const watcherId = `w_nova_quota_${randomUUID().replaceAll("-", "").slice(0, 10)}_${index}`;
+      watcherIds.push(watcherId);
+      return {
+        requestId: `${commandId}:${index}`,
+        channel: "nova:fs:watch",
+        payload: { path, watcherId },
+        timeoutMs: DEFAULT_IPC_TIMEOUT_MS,
+      };
+    });
+    await sendCommand(page, appId, runtime, { commandId, cases });
+    const results = await waitForCommandResults(
+      page,
+      appId,
+      runtime,
+      commandId,
+      DEFAULT_IPC_TIMEOUT_MS * 3,
+    );
+    const byRequestId = new Map(results.map((result) => [result.requestId, result]));
+    entry.attempts = cases.map((testCase, index) => {
+      const result = byRequestId.get(testCase.requestId);
+      const shouldLimit = index === limit;
+      const passed = shouldLimit
+        ? result?.outcome === "rejected" && result.code === "RATE_LIMITED"
+        : result?.outcome === "resolved"
+          && result.value?.success === true
+          && result.value?.watcherId === watcherIds[index];
+      return {
+        attempt: index + 1,
+        requestId: testCase.requestId,
+        expected: shouldLimit ? "RATE_LIMITED" : "resolved watcher registration",
+        actual: result?.outcome === "rejected" ? result.code : result?.outcome || "missing",
+        status: passed ? "pass" : "fail",
+      };
+    });
+    entry.status = entry.attempts.length === limit + 1
+      && entry.attempts.every((attempt) => attempt.status === "pass")
+      ? "pass"
+      : "fail";
+  } catch (error) {
+    entry.message = error.message;
+  } finally {
+    for (const watcherId of watcherIds) {
+      const cleanup = await invokeSingleChannel(
+        page,
+        appId,
+        runtime,
+        "nova:fs:unwatch",
+        { watcherId },
+        "fs-watch-quota-cleanup",
+      );
+      if (cleanup.outcome !== "resolved") {
+        entry.cleanupError = cleanup.message || cleanup.code || cleanup.outcome;
+        entry.status = "fail";
+      }
+    }
+  }
+  report.rateLimits.push(entry);
+  if (entry.status === "fail") {
+    report.runtimeFailures.push({
+      timestamp: entry.timestamp,
+      code: "FILESYSTEM_WATCHER_QUOTA_CONTRACT",
+      ...entry,
+      hostConsole: report.hostConsole.slice(-20),
+      guestConsole: report.guestConsole.slice(-20),
+    });
+  }
+}
+
+async function probeRegistryQuotas(page, report, { appId, runtime, repeat }) {
+  const maxBytes = readSourceNumericConstant(REGISTRY_PATHS_SOURCE_PATH, "MAX_VALUE_BYTES");
+  const maxDepth = readSourceNumericConstant(REGISTRY_PATHS_SOURCE_PATH, "MAX_DEPTH");
+  const path = `HKNU/software/${appId}/ipc-e2e-${randomUUID()}`;
+  const overDepthPath = `HKNU/${Array.from({ length: maxDepth + 1 }, (_, index) => `d${index}`).join("/")}`;
+  const value = "x".repeat(maxBytes + 1);
+  const oversized = await invokeSingleChannel(
+    page,
+    appId,
+    runtime,
+    "nova:reg:set",
+    { path, value, type: "REG_SZ" },
+    "registry-value-quota",
+  );
+  const deep = await invokeSingleChannel(
+    page,
+    appId,
+    runtime,
+    "nova:reg:set",
+    { path: overDepthPath, value: "depth probe", type: "REG_SZ" },
+    "registry-depth-quota",
+  );
+  const entry = {
+    appId,
+    runtime,
+    repeat,
+    channel: "nova:reg:set",
+    sourceLimits: { maxValueBytes: maxBytes, maxPathDepth: maxDepth },
+    oversizedValue: {
+      expected: { outcome: "rejected", code: "QUOTA_EXCEEDED" },
+      actual: oversized,
+      status: oversized.outcome === "rejected" && oversized.code === "QUOTA_EXCEEDED"
+        ? "pass" : "fail",
+    },
+    pathDepth: {
+      expected: { outcome: "rejected", code: "INVALID_ARGS" },
+      actual: deep,
+      status: deep.outcome === "rejected" && deep.code === "INVALID_ARGS"
+        ? "pass" : "fail",
+    },
+    status: oversized.outcome === "rejected" && oversized.code === "QUOTA_EXCEEDED"
+      && deep.outcome === "rejected" && deep.code === "INVALID_ARGS"
+      ? "pass" : "fail",
+    timestamp: new Date().toISOString(),
+  };
+  if (oversized.outcome === "resolved") {
+    const cleanup = await invokeSingleChannel(
+      page,
+      appId,
+      runtime,
+      "nova:reg:delete",
+      { path },
+      "registry-quota-cleanup",
+    );
+    entry.cleanup = cleanup;
+    if (cleanup.outcome !== "resolved" || cleanup.value?.success !== true) {
+      entry.status = "fail";
+    }
+  }
+  report.rateLimits.push(entry);
+  if (entry.status === "fail") {
+    report.runtimeFailures.push({
+      timestamp: entry.timestamp,
+      code: "REGISTRY_QUOTA_CONTRACT",
+      ...entry,
+      hostConsole: report.hostConsole.slice(-20),
+      guestConsole: report.guestConsole.slice(-20),
+    });
+  }
+}
+
+async function probeWebSocketQuotas(page, report, { appId, runtime, repeat }, server) {
+  const maxConnections = readSourceNumericConstant(
+    NETWORK_SOURCE_PATH,
+    "APP_WEBSOCKET_MAX_PER_APP",
+  );
+  const maxSends = readSourceNumericConstant(
+    NETWORK_SOURCE_PATH,
+    "APP_WEBSOCKET_MAX_SENDS_PER_SECOND",
+  );
+  const entry = {
+    appId,
+    runtime,
+    repeat,
+    channel: "nova:net:websocket",
+    sourceLimits: { maxConnections, maxSendsPerSecond: maxSends },
+    connections: [],
+    sends: [],
+    status: "fail",
+    timestamp: new Date().toISOString(),
+  };
+  const wsIds = [];
+  try {
+    for (let index = 1; index <= maxConnections; index += 1) {
+      const result = await invokeSingleChannel(
+        page,
+        appId,
+        runtime,
+        "nova:net:websocket",
+        { url: server.url },
+        `websocket-quota-open-${index}`,
+      );
+      if (result.outcome === "resolved" && result.value?.success === true
+        && typeof result.value.wsId === "string") {
+        wsIds.push(result.value.wsId);
+      }
+      entry.connections.push({
+        attempt: index,
+        expected: "resolved open connection",
+        actual: result.outcome === "rejected" ? result.code : result,
+        status: result.outcome === "resolved"
+          && result.value?.success === true
+          && typeof result.value.wsId === "string"
+          ? "pass" : "fail",
+      });
+    }
+    const overLimit = await invokeSingleChannel(
+      page,
+      appId,
+      runtime,
+      "nova:net:websocket",
+      { url: server.url },
+      "websocket-quota-over-limit",
+    );
+    entry.connections.push({
+      attempt: maxConnections + 1,
+      expected: { outcome: "rejected", code: "RESOURCE_LIMIT" },
+      actual: overLimit,
+      status: overLimit.outcome === "rejected" && overLimit.code === "RESOURCE_LIMIT"
+        ? "pass" : "fail",
+    });
+
+    if (wsIds.length) {
+      const commandId = `${appId}:websocket-send-quota:${randomUUID()}`;
+      const cases = Array.from({ length: maxSends + 1 }, (_, index) => ({
+        requestId: `${commandId}:${index}`,
+        channel: "nova:net:ws:send",
+        payload: { wsId: wsIds[0], data: `quota-probe-${index}` },
+        timeoutMs: DEFAULT_IPC_TIMEOUT_MS,
+        concurrent: true,
+      }));
+      await sendCommand(page, appId, runtime, { commandId, cases });
+      const results = await waitForCommandResults(
+        page,
+        appId,
+        runtime,
+        commandId,
+        DEFAULT_IPC_TIMEOUT_MS * 3,
+      );
+      const byRequestId = new Map(results.map((result) => [result.requestId, result]));
+      entry.sends = cases.map((testCase, index) => {
+        const result = byRequestId.get(testCase.requestId);
+        const limited = index === maxSends;
+        const passed = limited
+          ? result?.outcome === "rejected" && result.code === "RATE_LIMITED"
+          : result?.outcome === "resolved" && result.value?.success === true;
+        return {
+          attempt: index + 1,
+          requestId: testCase.requestId,
+          expected: limited ? "RATE_LIMITED" : "resolved {success:true}",
+          actual: result?.outcome === "rejected" ? result.code : result?.outcome || "missing",
+          status: passed ? "pass" : "fail",
+        };
+      });
+    }
+    entry.status = wsIds.length === maxConnections
+      && entry.connections.every((attempt) => attempt.status === "pass")
+      && entry.sends.length === maxSends + 1
+      && entry.sends.every((attempt) => attempt.status === "pass")
+      ? "pass"
+      : "fail";
+  } catch (error) {
+    entry.message = error.message;
+  } finally {
+    for (const wsId of wsIds) {
+      const closed = await invokeSingleChannel(
+        page,
+        appId,
+        runtime,
+        "nova:net:ws:close",
+        { wsId },
+        "websocket-quota-cleanup",
+      );
+      if (closed.outcome !== "resolved" || closed.value?.success !== true) {
+        entry.cleanupError = closed.message || closed.code || closed.outcome;
+        entry.status = "fail";
+      }
+    }
+  }
+  report.rateLimits.push(entry);
+  if (entry.status === "fail") {
+    report.runtimeFailures.push({
+      timestamp: entry.timestamp,
+      code: "WEBSOCKET_QUOTA_CONTRACT",
+      ...entry,
+      hostConsole: report.hostConsole.slice(-20),
+      guestConsole: report.guestConsole.slice(-20),
+    });
+  }
+}
+
+async function probePermissionPromptRateLimit(page, report, { appId, runtime, repeat }) {
+  const permission = "clipboard:read";
+  const promptActionsBefore = report.dialogActions.filter((entry) =>
+    entry.action === "deny-permission").length;
+  const attempts = [];
+  for (let attempt = 1; attempt <= 4; attempt += 1) {
+    const result = await invokeSingleChannel(
+      page,
+      appId,
+      runtime,
+      "nova:request-permission",
+      {
+        permission,
+        reason: "Verify the production permission-prompt burst limit.",
+        permanent: false,
+      },
+      `permission-prompt-rate-${attempt}`,
+    );
+    attempts.push({
+      attempt,
+      requestId: result.requestId,
+      expected: { outcome: "resolved", granted: false },
+      actual: result,
+      status: result.outcome === "resolved" && result.value?.granted === false
+        ? "pass" : "fail",
+      promptDenyCount: report.dialogActions.filter((entry) =>
+        entry.action === "deny-permission").length - promptActionsBefore,
+    });
+  }
+  const limited = await invokeSingleChannel(
+    page,
+    appId,
+    runtime,
+    "nova:permission-rate-limited",
+    { permission },
+    "permission-prompt-rate-status",
+  );
+  const deniedPromptCount = report.dialogActions.filter((entry) =>
+    entry.action === "deny-permission").length - promptActionsBefore;
+  const entry = {
+    appId,
+    runtime,
+    repeat,
+    channel: "nova:request-permission",
+    relatedStatusChannel: "nova:permission-rate-limited",
+    sourceLimit: 3,
+    attempts,
+    deniedPromptCount,
+    status: attempts.every((attempt) => attempt.status === "pass")
+      && attempts.slice(0, 3).every((attempt) => attempt.promptDenyCount === attempt.attempt)
+      && attempts[3].promptDenyCount === 3
+      && limited.outcome === "resolved"
+      && limited.value?.limited === true
+      && Number.isFinite(limited.value?.retryAfterMs)
+      && limited.value.retryAfterMs > 0
+      ? "pass"
+      : "fail",
+    statusResult: limited,
+    timestamp: new Date().toISOString(),
+  };
+  report.rateLimits.push(entry);
+  if (entry.status === "fail") {
+    report.runtimeFailures.push({
+      timestamp: entry.timestamp,
+      code: "PERMISSION_PROMPT_RATE_LIMIT_CONTRACT",
+      ...entry,
+      hostConsole: report.hostConsole.slice(-20),
+      guestConsole: report.guestConsole.slice(-20),
+    });
   }
 }
 
@@ -2871,12 +3370,294 @@ async function probeAlarmAndSecretQuotas(page, report, { appId, runtime, repeat 
   }
 }
 
+async function probeNotificationRateLimits(page, report, { appId, runtime, repeat }) {
+  const newPostLimit = readIpcNumericConstant("NOTIF_RATE_LIMIT_MAX");
+  const updateLimit = readIpcNumericConstant("NOTIF_UPDATE_RATE_LIMIT_MAX");
+  const existingShow = report.channels.find((row) =>
+    row.channel === "nova:notifications:show" && row.runtime === runtime)
+    ?.outcomes.some((outcome) => outcome.repeat === repeat
+      && outcome.role === "a"
+      && outcome.outcome === "resolved") ? 1 : 0;
+  const existingNewPost = report.channels.find((row) =>
+    row.channel === "nova:notifications:post" && row.runtime === runtime)
+    ?.outcomes.some((outcome) => outcome.repeat === repeat
+      && outcome.role === "a"
+      && outcome.outcome === "resolved") ? 1 : 0;
+  const channelId = "nova-ipc-e2e";
+  const statusFor = (results) => results.every((attempt) => attempt.status === "pass")
+    ? "pass" : "fail";
+  const runThreshold = async ({ channel, limit, priorCalls, payloadFor, expectedSuccess }) => {
+    const attempts = [];
+    for (let attempt = priorCalls + 1; attempt <= limit + 1; attempt += 1) {
+      const limited = attempt === limit + 1;
+      const result = await invokeSingleChannel(
+        page,
+        appId,
+        runtime,
+        channel,
+        payloadFor(attempt),
+        `notification-rate-${channel}-${attempt}`,
+      );
+      const passed = limited
+        ? result.outcome === "rejected" && result.code === "RATE_LIMITED"
+        : result.outcome === "resolved" && expectedSuccess(result.value);
+      attempts.push({
+        attempt,
+        requestId: result.requestId,
+        expected: limited ? "RATE_LIMITED" : "resolved notification",
+        actual: result.outcome === "rejected" ? result.code : result.outcome,
+        status: passed ? "pass" : "fail",
+        latencyMs: result.latencyMs,
+      });
+      if (result.outcome === "rejected" && result.code === "UNAVAILABLE") {
+        return { status: "not-applicable", attempts, reason: "The production notification host service is unavailable in this runtime." };
+      }
+    }
+    return { status: statusFor(attempts), attempts };
+  };
+  const show = await runThreshold({
+    channel: "nova:notifications:show",
+    limit: newPostLimit,
+    priorCalls: existingShow,
+    payloadFor: (attempt) => ({
+      title: `IPC E2E notification ${attempt}`,
+      body: "Temporary rate-limit probe",
+      type: "info",
+    }),
+    expectedSuccess: (value) => value?.success === true,
+  });
+  report.rateLimits.push({
+    appId, runtime, repeat, channel: "nova:notifications:show",
+    sourceLimit: newPostLimit, priorCalls: existingShow, ...show,
+    timestamp: new Date().toISOString(),
+  });
+
+  const newPosts = await runThreshold({
+    channel: "nova:notifications:post",
+    limit: newPostLimit,
+    priorCalls: existingNewPost,
+    payloadFor: (attempt) => ({
+      channelId,
+      tag: `nova-ipc-e2e-new-${attempt}`,
+      title: `IPC E2E post ${attempt}`,
+      body: "Temporary rate-limit probe",
+    }),
+    expectedSuccess: (value) => value?.success === true,
+  });
+  report.rateLimits.push({
+    appId, runtime, repeat, channel: "nova:notifications:post:new",
+    sourceLimit: newPostLimit, priorCalls: existingNewPost, ...newPosts,
+    timestamp: new Date().toISOString(),
+  });
+
+  const updates = await runThreshold({
+    channel: "nova:notifications:post",
+    limit: updateLimit,
+    priorCalls: 0,
+    payloadFor: (attempt) => ({
+      channelId,
+      tag: "nova-ipc-e2e",
+      title: `IPC E2E update ${attempt}`,
+      body: "Temporary update quota probe",
+    }),
+    expectedSuccess: (value) => value?.success === true,
+  });
+  report.rateLimits.push({
+    appId, runtime, repeat, channel: "nova:notifications:post:update",
+    sourceLimit: updateLimit, priorCalls: 0, ...updates,
+    timestamp: new Date().toISOString(),
+  });
+  try {
+    await invokeSingleChannel(
+      page, appId, runtime, "nova:notifications:clear", {}, "notification-rate-cleanup",
+    );
+  } catch (error) {
+    report.runtimeFailures.push({
+      timestamp: new Date().toISOString(),
+      code: "NOTIFICATION_RATE_CLEANUP",
+      appId,
+      runtime,
+      message: error.message,
+    });
+  }
+  for (const entry of report.rateLimits.filter((candidate) =>
+    candidate.appId === appId
+    && candidate.runtime === runtime
+    && candidate.repeat === repeat
+    && [
+      "nova:notifications:show",
+      "nova:notifications:post:new",
+      "nova:notifications:post:update",
+    ].includes(candidate.channel))) {
+    if (entry.status === "not-applicable") {
+      report.notApplicableChecks.push({
+        channel: entry.channel,
+        runtime,
+        reason: entry.reason,
+        timestamp: entry.timestamp,
+      });
+    } else if (entry.status === "fail") {
+      report.runtimeFailures.push({
+        timestamp: entry.timestamp,
+        code: "NOTIFICATION_RATE_LIMIT_CONTRACT",
+        ...entry,
+        hostConsole: report.hostConsole.slice(-20),
+        guestConsole: report.guestConsole.slice(-20),
+      });
+    }
+  }
+}
+
+async function probeNotificationChannelQuota(page, report, { appId, runtime, repeat }) {
+  const limit = readIpcNumericConstant("NOTIF_CHANNEL_LIMIT");
+  const baseline = await withDeadline(
+    () => page.evaluate((id) => {
+      if (typeof Notify?.listChannels !== "function") {
+        throw new Error("Production notification channel registry is unavailable");
+      }
+      return Notify.listChannels(id).length;
+    }, appId),
+    5000,
+    "Read production notification channel quota baseline",
+  );
+  assert.ok(baseline <= limit, `App already exceeds the ${limit}-channel quota`);
+  const attempts = [];
+  for (let index = 0; index <= limit - baseline; index += 1) {
+    const shouldLimit = index === limit - baseline;
+    const id = `e2e-limit-${runtime}-${index}-${crypto.randomUUID().slice(0, 6)}`;
+    const result = await invokeSingleChannel(
+      page,
+      appId,
+      runtime,
+      "nova:notifications:createChannel",
+      { id, name: `E2E channel ${index}`, importance: "low" },
+      `notification-channel-quota-${index + 1}`,
+    );
+    const expectedCode = shouldLimit ? "LIMIT_REACHED" : null;
+    const passed = shouldLimit
+      ? result.outcome === "rejected" && result.code === expectedCode
+      : result.outcome === "resolved" && result.value?.success === true;
+    attempts.push({
+      attempt: index + 1,
+      requestId: result.requestId,
+      expected: expectedCode || "resolved channel creation",
+      actual: result.outcome === "rejected" ? result.code : result.outcome,
+      status: passed ? "pass" : "fail",
+      latencyMs: result.latencyMs,
+    });
+  }
+  const entry = {
+    appId,
+    runtime,
+    repeat,
+    channel: "nova:notifications:createChannel",
+    sourceLimit: limit,
+    baselineCount: baseline,
+    attempts,
+    status: attempts.every((attempt) => attempt.status === "pass") ? "pass" : "fail",
+    timestamp: new Date().toISOString(),
+    cleanup: "Channels have no app-facing delete operation; their scope is the sacrificial profile and app.",
+  };
+  report.rateLimits.push(entry);
+  if (entry.status === "fail") {
+    report.runtimeFailures.push({
+      timestamp: entry.timestamp,
+      code: "NOTIFICATION_CHANNEL_QUOTA",
+      ...entry,
+      hostConsole: report.hostConsole.slice(-20),
+      guestConsole: report.guestConsole.slice(-20),
+    });
+  }
+}
+
+async function probeOpenAndLaunchRateLimits(page, report, { appId, runtime, repeat }) {
+  const plans = [
+    {
+      channel: "nova:open-url",
+      limit: readOpenUrlRateLimit(),
+      payload: { url: "http://127.0.0.1:1/nova-ipc-e2e-rate-limit" },
+    },
+    {
+      channel: "nova:app:launch",
+      limit: readIpcNumericConstant("LAUNCH_RATE_LIMIT_MAX"),
+      payload: { appId: "com.nbosp.settings" },
+    },
+  ];
+  for (const plan of plans) {
+    const row = report.channels.find((candidate) =>
+      candidate.channel === plan.channel && candidate.runtime === runtime);
+    const priorCalls = row?.outcomes.filter((outcome) => outcome.role === "a"
+      && outcome.repeat === repeat
+      && (outcome.outcome === "resolved"
+        || (plan.channel === "nova:open-url"
+          && ["UNAVAILABLE", "ERROR"].includes(outcome.code)))).length || 0;
+    assert.ok(priorCalls < plan.limit, `${plan.channel} reached its rate limit before the dedicated boundary probe`);
+    const attempts = [];
+    for (let attempt = priorCalls + 1; attempt <= plan.limit + 1; attempt += 1) {
+      const shouldLimit = attempt === plan.limit + 1;
+      const result = await invokeSingleChannel(
+        page,
+        appId,
+        runtime,
+        plan.channel,
+        plan.payload,
+        `documented-rate-limit-${attempt}`,
+      );
+      if (result.outcome === "resolved" && typeof result.value?.windowId === "string") {
+        await closeProbe(page, result.value.windowId);
+      }
+      const passed = shouldLimit
+        ? result.outcome === "rejected" && result.code === "RATE_LIMITED"
+        : result.outcome === "resolved"
+          && responseConformsToSpec(
+            CHANNEL_SPECS.find((spec) => spec.channel === plan.channel),
+            result.value,
+          );
+      attempts.push({
+        attempt,
+        requestId: result.requestId,
+        expected: shouldLimit ? "RATE_LIMITED" : "resolved documented response",
+        actual: result.outcome === "rejected" ? result.code : result.outcome,
+        status: passed ? "pass" : "fail",
+        latencyMs: result.latencyMs,
+      });
+    }
+    const entry = {
+      appId,
+      runtime,
+      repeat,
+      channel: plan.channel,
+      sourceLimit: plan.limit,
+      priorCalls,
+      attempts,
+      status: attempts.every((attempt) => attempt.status === "pass") ? "pass" : "fail",
+      timestamp: new Date().toISOString(),
+    };
+    report.rateLimits.push(entry);
+    if (entry.status === "fail") {
+      report.runtimeFailures.push({
+        timestamp: entry.timestamp,
+        code: "OPEN_OR_LAUNCH_RATE_LIMIT_CONTRACT",
+        ...entry,
+        hostConsole: report.hostConsole.slice(-20),
+        guestConsole: report.guestConsole.slice(-20),
+        cdpTargets: await captureCdpTargets(report.runtime?.cdpPort || DEFAULT_CDP_PORT),
+      });
+    }
+  }
+}
+
 async function probeAppearanceRateLimit(page, report, { appId, runtime, repeat }) {
   const limit = readAppearanceSetLimit();
   const channel = "nova:appearance:set";
   const spec = CHANNEL_SPECS.find((entry) => entry.channel === channel);
+  const priorCalls = report.channels.find((row) =>
+    row.channel === channel && row.runtime === runtime)
+    ?.outcomes.filter((outcome) => outcome.role === "a"
+      && outcome.outcome === "resolved").length || 0;
+  assert.ok(priorCalls < limit, `${channel} reached its rate limit before the dedicated boundary probe`);
   const results = [];
-  for (let attempt = 1; attempt <= limit; attempt += 1) {
+  for (let attempt = 1; attempt <= limit - priorCalls + 1; attempt += 1) {
     const result = await invokeSingleChannel(
       page,
       appId,
@@ -2885,9 +3666,9 @@ async function probeAppearanceRateLimit(page, report, { appId, runtime, repeat }
       buildChannelPayload(channel, { appId, role: "a", repeat }),
       `rate-limit-${attempt}`,
     );
-    const expected = attempt === limit ? "RATE_LIMITED" : "resolved";
+    const expected = attempt === limit - priorCalls + 1 ? "RATE_LIMITED" : "resolved";
     const actual = result.outcome === "rejected" ? result.code : result.outcome;
-    const conforms = attempt === limit
+    const conforms = attempt === limit - priorCalls + 1
       ? result.outcome === "rejected" && result.code === expected
       : result.outcome === "resolved" && responseConformsToSpec(spec, result.value);
     results.push({
@@ -2905,7 +3686,7 @@ async function probeAppearanceRateLimit(page, report, { appId, runtime, repeat }
     runtime,
     channel,
     sourceLimit: limit,
-    baselineRequests: 1,
+    baselineRequests: priorCalls,
     attempts: results,
     status: failures.length ? "fail" : "pass",
     timestamp: new Date().toISOString(),
@@ -3058,7 +3839,7 @@ async function probeAppIpcRateLimits(page, report, { appId, runtime, repeat }) {
   }
 }
 
-async function probeMalformedPayloadContracts(page, report, { appId, runtime, repeat }) {
+async function probeMalformedPayloadContracts(page, report, { appId, runtime, role, repeat }) {
   const cases = [
     { channel: "nova:appearance:set", payload: { appearance: { unknownPreference: true } }, code: "INVALID_ARGS" },
     { channel: "nova:fs:write", payload: { path: "nova-ipc-e2e-malformed.txt" }, code: "INVALID_ARGS" },
@@ -3106,10 +3887,10 @@ async function probeMalformedPayloadContracts(page, report, { appId, runtime, re
   }
   for (const [index, testCase] of cases.entries()) {
     const spec = CHANNEL_SPECS.find((entry) => entry.channel === testCase.channel);
-    const iframeDeniedPermission = runtime === "iframe"
-      ? spec?.requiredPermissions.find((permission) =>
-        IFRAME_INCOMPATIBLE_PERMISSIONS.has(permission))
-      : null;
+    const deniedPermission = spec?.requiredPermissions.find((permission) =>
+      role === "b"
+      || NEVER_AUTO_GRANT_PERMISSIONS.has(permission)
+      || (runtime === "iframe" && IFRAME_INCOMPATIBLE_PERMISSIONS.has(permission)));
     const entry = {
       appId,
       runtime,
@@ -3124,7 +3905,7 @@ async function probeMalformedPayloadContracts(page, report, { appId, runtime, re
             : JSON.stringify(testCase.payload).length > 10_000_000
               ? "oversize"
               : "wrong-field-type",
-      expectedCode: iframeDeniedPermission
+      expectedCode: deniedPermission
         ? "PERMISSION_DENIED"
         : testCase.code || "documented response or documented typed error",
       source: testCase.source || "explicit source-derived invalid-field case",
@@ -3141,7 +3922,7 @@ async function probeMalformedPayloadContracts(page, report, { appId, runtime, re
       );
       entry.requestId = result.requestId;
       entry.actual = result;
-      const expectedCode = iframeDeniedPermission
+      const expectedCode = deniedPermission
         ? "PERMISSION_DENIED"
         : testCase.code;
       if (expectedCode) {
@@ -3160,8 +3941,8 @@ async function probeMalformedPayloadContracts(page, report, { appId, runtime, re
             : "fail";
       }
       if (entry.status === "fail") {
-        entry.message = iframeDeniedPermission
-          ? `Iframe runtime must reject webview-only ${iframeDeniedPermission} before payload validation.`
+        entry.message = deniedPermission
+          ? `Permission denial for ${deniedPermission} must occur before payload validation.`
           : "Malformed payload did not produce INVALID_ARGS or a documented response/error.";
       }
     } catch (error) {
@@ -3633,6 +4414,26 @@ async function probeOpenWithAndDefaultPaths(page, report, { appId, runtime, repe
       status: limitedPass ? "pass" : "fail",
       latencyMs: limited.latencyMs,
     });
+    const appSettings = await invokeSingleChannel(
+      page,
+      appId,
+      runtime,
+      "nova:app:openDefaultAppsSettings",
+      { category },
+      "shared-default-app-settings-rate-limit",
+    );
+    const homeSettings = await invokeSingleChannel(
+      page,
+      appId,
+      runtime,
+      "nova:home:openDefaultAppsSettings",
+      {},
+      "home-default-app-settings-caller-gate",
+    );
+    const sharedSettingsLimitPass = appSettings.outcome === "rejected"
+      && appSettings.code === "RATE_LIMITED";
+    const homeCallerGatePass = homeSettings.outcome === "rejected"
+      && homeSettings.code === "PERMISSION_DENIED";
     const rateLimitEntry = {
       appId,
       runtime,
@@ -3640,7 +4441,22 @@ async function probeOpenWithAndDefaultPaths(page, report, { appId, runtime, repe
       sourceLimit: limit,
       baselineRequests: 2,
       attempts,
-      status: attempts.every((attempt) => attempt.status === "pass") ? "pass" : "fail",
+      sharedSettingsPath: {
+        channel: "nova:app:openDefaultAppsSettings",
+        expected: "RATE_LIMITED after shared requestDefault budget is exhausted",
+        actual: appSettings,
+        status: sharedSettingsLimitPass ? "pass" : "fail",
+      },
+      homeSettingsPath: {
+        channel: "nova:home:openDefaultAppsSettings",
+        expected: "PERMISSION_DENIED for a non-Home caller before rate-limit check",
+        actual: homeSettings,
+        status: homeCallerGatePass ? "pass" : "fail",
+      },
+      status: attempts.every((attempt) => attempt.status === "pass")
+        && sharedSettingsLimitPass
+        && homeCallerGatePass
+        ? "pass" : "fail",
       timestamp: new Date().toISOString(),
     };
     report.rateLimits.push(rateLimitEntry);
@@ -4060,6 +4876,11 @@ async function probeChannels(page, report, { appId, runtime, role, channels, rep
     );
     assert.ok(row, `Missing report row ${testCase.channel} × ${runtime}`);
     const spec = CHANNEL_SPECS.find((entry) => entry.channel === testCase.channel);
+    if (result?.outcome === "resolved"
+      && typeof result.value?.windowId === "string"
+      && ["nova:app:launch", "nova:open-url", "nova:email:open-link"].includes(testCase.channel)) {
+      await closeProbe(page, result.value.windowId);
+    }
     const permissionProtected = (spec?.requiredPermissions.length || 0) > 0;
     const expectedDenied = role === "b"
       || (role === "a" && runtime === "iframe"
@@ -4075,7 +4896,10 @@ async function probeChannels(page, report, { appId, runtime, role, channels, rep
       && responseConformsToSpec(spec, result.value);
     const isExpectedValidError = result?.outcome === "rejected"
       && Boolean(result.code)
-      && (spec?.expectedValidErrorCodes || []).includes(result.code);
+      && ((spec?.expectedValidErrorCodes || []).includes(result.code)
+        || (result.code === "RATE_LIMITED"
+          && spec?.documentedRateLimit
+          && spec.documentedRateLimit !== "none"));
     const status = result?.outcome === "hung"
       ? "fail"
         : isExpectedPermissionDenial
@@ -4239,6 +5063,112 @@ async function probeAuxiliaryIpcSurfaces(page, report, { appId, runtime, repeat 
       message: result?.message || null,
       latencyMs: result?.latencyMs ?? null,
       timestamp: new Date().toISOString(),
+    });
+  }
+}
+
+async function probeHostOnlySystemActions(page, report, packages) {
+  const entry = {
+    timestamp: new Date().toISOString(),
+    profilePath: report.inputs.profileDir,
+    invocation: "production host-side SandboxIpcKit handlers through the real OS page",
+    status: "fail",
+  };
+  const invokeHostHandler = async (handlerName, requestId, payload = {}) =>
+    withDeadline(
+      () => page.evaluate(async ({ method, id, body }) => {
+        const handler = window.SandboxIpcKit?.[method];
+        if (typeof handler !== "function") {
+          throw new Error(`Production host handler ${method} is unavailable`);
+        }
+        return new Promise((resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(new Error(`${method} did not return a typed host response`)),
+            45_000,
+          );
+          const webview = {
+            dataset: { appId: "com.example.nova-ipc-e2e-host" },
+            __directResponder(message) {
+              clearTimeout(timer);
+              resolve(message);
+            },
+          };
+          Promise.resolve(handler({
+            payload: body,
+            requestId: id,
+            webview,
+          })).catch((error) => {
+            clearTimeout(timer);
+            reject(error);
+          });
+        });
+      }, { method: handlerName, id: requestId, body: payload }),
+      50_000,
+      `Invoke production host-only handler ${handlerName}`,
+    );
+  try {
+    const recovery = await invokeHostHandler(
+      "handleSystemBootRecovery",
+      `ipc-e2e-recovery-${crypto.randomUUID()}`,
+    );
+    entry.recovery = recovery;
+    assert.equal(recovery.error?.code, "UNAVAILABLE");
+    assert.match(
+      recovery.error?.message || "",
+      /Could not start the recovery handoff/,
+      "CI's throwaway HOME must not trigger the real NBOSP reboot handoff",
+    );
+    entry.recoveryStatus = "pass";
+
+    const clear = await invokeHostHandler(
+      "handleSystemDataClear",
+      `ipc-e2e-profile-clear-${crypto.randomUUID()}`,
+      { mode: "all" },
+    );
+    entry.clear = clear;
+    assert.equal(clear.error, null);
+    assert.equal(clear.result?.success, true);
+    assert.equal(clear.result?.mode, "all");
+    assert.ok(Array.isArray(clear.result?.cleared));
+    entry.clearStatus = "pass";
+
+    await withDeadline(
+      () => page.waitForFunction(
+        () => typeof MyAppsManager !== "undefined"
+          && typeof WM !== "undefined"
+          && typeof AppRegistry !== "undefined",
+        { timeout: 60_000 },
+      ),
+      61_000,
+      "Wait for OS host services after sacrificial full-profile clear reload",
+    );
+    await instrumentHost(page);
+    report.adminMode = await readAdminMode(page);
+    await installProbe(
+      page,
+      packages.get("com.example.nova-ipc-e2e-a-iframe"),
+      "com.example.nova-ipc-e2e.a.iframe",
+    );
+    await installProbe(
+      page,
+      packages.get("com.example.nova-ipc-e2e-b-iframe"),
+      "com.example.nova-ipc-e2e.b.iframe",
+    );
+    entry.reinstalledWatchdogFixtures = true;
+    entry.status = "pass";
+  } catch (error) {
+    entry.message = error.message;
+  }
+  entry.completedAt = new Date().toISOString();
+  report.hostOnlyOperations.push(entry);
+  if (entry.status !== "pass") {
+    report.runtimeFailures.push({
+      timestamp: entry.completedAt,
+      code: "HOST_ONLY_SYSTEM_ACTIONS",
+      ...entry,
+      hostConsole: report.hostConsole.slice(-30),
+      guestConsole: report.guestConsole.slice(-30),
+      cdpTargets: await captureCdpTargets(report.runtime?.cdpPort || DEFAULT_CDP_PORT),
     });
   }
 }
@@ -4810,7 +5740,17 @@ async function reloadProbe(page, appId, runtime, selector) {
   }, { appId, runtime, selector });
 }
 
-async function runForProbe(page, report, packages, runtime, role, channels, repeat, revocationServer) {
+async function runForProbe(
+  page,
+  report,
+  packages,
+  runtime,
+  role,
+  channels,
+  repeat,
+  revocationServer,
+  webSocketProbeServer,
+) {
   const appId = `com.example.nova-ipc-e2e.${role}.${runtime}`;
   const folderName = `com.example.nova-ipc-e2e-${role}-${runtime}`;
   await installProbe(page, packages.get(folderName), appId);
@@ -5007,9 +5947,25 @@ async function runForProbe(page, report, packages, runtime, role, channels, repe
     && repeat === 1
     && channels.includes("nova:dialog:save")) {
     await probeRootPermissionGate(page, report, { appId, runtime, repeat });
-    await probeMalformedPayloadContracts(page, report, { appId, runtime, repeat });
+    await probeMalformedPayloadContracts(page, report, { appId, runtime, role, repeat });
+    await probeSubscriptionQuotas(page, report, { appId, runtime, repeat });
+    await probeFilesystemWatcherQuota(page, report, { appId, runtime, repeat });
+    await probeRegistryQuotas(page, report, { appId, runtime, repeat });
+    await probeAlarmAndSecretQuotas(page, report, { appId, runtime, repeat });
+    await probeNotificationRateLimits(page, report, { appId, runtime, repeat });
+    await probeNotificationChannelQuota(page, report, { appId, runtime, repeat });
+    await probeOpenAndLaunchRateLimits(page, report, { appId, runtime, repeat });
+    if (webSocketProbeServer) {
+      await probeWebSocketQuotas(page, report, { appId, runtime, repeat }, webSocketProbeServer);
+    }
     await probeDialogPaths(page, report, { appId, runtime, repeat });
     await probeOpenWithAndDefaultPaths(page, report, { appId, runtime, repeat });
+  }
+  if (role === "b"
+    && repeat === 1
+    && channels.includes("nova:dialog:save")) {
+    await probePermissionPromptRateLimit(page, report, { appId, runtime, repeat });
+    await probeMalformedPayloadContracts(page, report, { appId, runtime, role, repeat });
   }
   if (!channels.every((channel) => SMOKE_CHANNELS.includes(channel))) {
     await probeConcurrentCalls(page, report, { appId, runtime, role, repeat });
@@ -5256,9 +6212,9 @@ async function probeIframeWatchdogRestart(state, report, packages, {
         }
       }
     }
-    report.skips.push({
+    report.notApplicableChecks.push({
       scenario: "typed IPC result across watchdog process termination",
-      status: "skipped",
+      status: "not-applicable",
       reason: "A watchdog restart destroys the entire NW.js process and every guest JavaScript realm; no caller remains to observe a Promise rejection. The test verifies process termination, restart count, blocklisting, and that the job does not hang.",
       timestamp: new Date().toISOString(),
     });
@@ -5329,6 +6285,7 @@ async function run() {
   let browser;
   let page;
   let revocationServer;
+  let webSocketProbeServer;
   let stopDialogResponder;
   let globalTimer;
   let timedOut = false;
@@ -5358,7 +6315,10 @@ async function run() {
     }, smoke ? 8 * 60 * 1000 : GLOBAL_TIMEOUT_MS);
     globalTimer.unref();
     const packages = packProbePackages(tempRoot);
-    if (!smoke) revocationServer = await startRevocationServer();
+    if (!smoke) {
+      revocationServer = await startRevocationServer();
+      webSocketProbeServer = await startWebSocketProbeServer();
+    }
     runtimeBinary = copyRuntime(binaryPath, runtimeDir);
     fs.mkdirSync(path.join(profileDir, ".config"), { recursive: true });
     fs.mkdirSync(downloadsDir, { recursive: true });
@@ -5478,8 +6438,14 @@ async function run() {
     for (let repeat = 1; repeat <= (smoke ? 1 : repeats); repeat += 1) {
       for (const runtime of activeRuntimes) {
         const order = smoke ? channels : shuffle(channels);
-        await runForProbe(page, report, packages, runtime, "a", order, repeat, revocationServer);
-        await runForProbe(page, report, packages, runtime, "b", order, repeat, revocationServer);
+        await runForProbe(
+          page, report, packages, runtime, "a", order, repeat,
+          revocationServer, webSocketProbeServer,
+        );
+        await runForProbe(
+          page, report, packages, runtime, "b", order, repeat,
+          revocationServer, webSocketProbeServer,
+        );
         writeReport();
       }
       if (!smoke && repeat === 1) {
@@ -5539,6 +6505,8 @@ async function run() {
     }
 
     if (!smoke) {
+      await probeHostOnlySystemActions(page, report, packages);
+      writeReport();
       const runtimeState = { browser, page, child, stopDialogResponder };
       await probeIframeWatchdogRestart(runtimeState, report, packages, {
         chromium,
@@ -5616,6 +6584,17 @@ async function run() {
         report.runtimeFailures.push({
           timestamp: new Date().toISOString(),
           code: "REVOCATION_SERVER_CLEANUP",
+          message: error.message,
+        });
+      }
+    }
+    if (webSocketProbeServer) {
+      try {
+        await webSocketProbeServer.close();
+      } catch (error) {
+        report.runtimeFailures.push({
+          timestamp: new Date().toISOString(),
+          code: "WEBSOCKET_PROBE_SERVER_CLEANUP",
           message: error.message,
         });
       }

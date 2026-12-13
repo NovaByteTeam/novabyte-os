@@ -123,11 +123,14 @@
     const interactive = [];
     const regular = [];
     const concurrent = [];
+    const burst = [];
     for (const testCase of cases) {
       if (INTERACTIVE_CHANNELS.has(testCase.channel)) interactive.push(testCase);
+      else if (testCase.concurrent === true) burst.push(testCase);
       else if (CONCURRENT_READ_ONLY_CHANNELS.has(testCase.channel)) concurrent.push(testCase);
       else regular.push(testCase);
     }
+    if (burst.length) results.push(...await Promise.all(burst.map(invoke)));
     for (let index = 0; index < concurrent.length; index += 24) {
       results.push(...await Promise.all(
         concurrent.slice(index, index + 24).map(invoke),
