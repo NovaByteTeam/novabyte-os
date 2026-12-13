@@ -686,9 +686,10 @@ Notable deliberate design points:
 | `registry` | §4.17 | `vpn` | §4.18 |
 
 The sandbox permission names are `sandbox:nested-webview`,
-`sandbox:same-origin`, and `sandbox:escape-popups`. Each remains governed by
-the manifest opt-in and live-grant rules in
-[`permissions.md`](permissions.md).
+`sandbox:same-origin`, `sandbox:escape-popups`, and `sandbox:iframe-runtime`.
+Each remains governed by the manifest opt-in and live-grant rules in
+[`permissions.md`](permissions.md). The last one adds no API: it only changes
+whether the app runs in an iframe or a webview.
 
 ### 4.1 `capabilities`
 
@@ -1621,6 +1622,7 @@ Common errors include `PERMISSION_DENIED`, `INVALID_ARGS`, `NOT_FOUND`, `TIMEOUT
 | Code | API area | Trigger (representative message) |
 |---|---|---|
 | `INVALID_ARGS` | Various APIs | A required value is missing or invalid; see §5 rows |
+| `INVALID_PAYLOAD` | iframe-runtime transport | `Payload must be JSON-serializable`; the request payload did not survive a JSON round trip |
 | `INVALID_VALUE` | Registry API | value doesn't fit declared type |
 | `INVALID_OPERATION` | `nova:fs:list`, `nova:fs:write` | `Path is not a folder` / `Cannot write to a folder` |
 | `INVALID_STATE` | `nova:net:ws:send`; registry batches | socket not OPEN (`WebSocket is not open`); nested batch |

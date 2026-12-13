@@ -1875,7 +1875,7 @@ The window unit looks like the ordinary app window. Background and push units ru
 
 **Goal.** Embed a live webview with the custom element and use the separate same-origin/popup escape opt-ins where needed.
 
-**Permissions.** `sandbox:nested-webview` plus `allowNestedWebview: true`; navigation additionally needs `net:external` or `net:internal`. `sandbox:same-origin` plus `sandbox.allowSameOrigin: true` enables a real origin. `sandbox:escape-popups` plus `allowPopupsToEscapeSandbox: true` enables escaped popup cards.
+**Permissions.** `sandbox:nested-webview` plus `allowNestedWebview: true`; navigation additionally needs `net:external` or `net:internal`. `sandbox:same-origin` plus `sandbox.allowSameOrigin: true` enables a real origin. `sandbox:escape-popups` plus `allowPopupsToEscapeSandbox: true` enables escaped popup cards. `sandbox:iframe-runtime` is unrelated to embedding: with `runtime: "iframe"` in the manifest it runs the app itself in an iframe, and an app that needs any of the three features above stays on a webview instead.
 
 ### Manifest
 

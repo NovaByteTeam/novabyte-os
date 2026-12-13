@@ -16,6 +16,7 @@ to implementing or auditing NovaByte OS itself.
 | [`legacy-and-removed.md`](legacy-and-removed.md) | Removed APIs and retained compatibility APIs deprecated for new apps |
 | [`nxf.md`](nxf.md) | NXF window, background and push units with per-unit permission limits |
 | [`users-and-sessions.md`](internal/users-and-sessions.md) | Host-side account and session records, state transitions and per-user storage (implementation reference) |
+| [`iframe-runtime.md`](internal/iframe-runtime.md) | The opt-in `runtime: "iframe"` path: launch gates, app origin, IPC port, process isolation and the watchdog (implementation reference) |
 
 ## Where to start
 
@@ -25,6 +26,7 @@ to implementing or auditing NovaByte OS itself.
 - Look up a facade method, payload, limit or error: [`api-reference.md`](api-reference.md).
 - Split an app into permission-limited units: [`nxf.md`](nxf.md).
 - Understand the host's account/session implementation: [`users-and-sessions.md`](internal/users-and-sessions.md).
+- Understand how iframe-runtime apps are isolated and why one can fall back to a webview: [`iframe-runtime.md`](internal/iframe-runtime.md).
 
 ## Documentation policy
 
@@ -32,5 +34,6 @@ The package format and runtime behavior described here are NovaByte OS app
 contracts. NovaByte Studio is a build tool, not part of an app's runtime.
 Prefer the public facade APIs and documented manifest fields; internal OS
 modules and implementation details are not app contracts. The
-[`users-and-sessions.md`](internal/users-and-sessions.md) page is explicitly an
-implementation reference, not a third-party app contract.
+[`users-and-sessions.md`](internal/users-and-sessions.md) and
+[`iframe-runtime.md`](internal/iframe-runtime.md) pages are explicitly
+implementation references, not third-party app contracts.

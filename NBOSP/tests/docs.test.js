@@ -26,6 +26,7 @@ const DOC_FILES = [
   'permissions.md',
   'legacy-and-removed.md',
   'internal/users-and-sessions.md',
+  'internal/iframe-runtime.md',
 ];
 const SUPPORTED_FENCES = new Set([
   'js', 'json', 'html', 'text', 'bash', 'sh', 'powershell',
@@ -1862,7 +1863,7 @@ describe('documented runtime inventories', () => {
     expect(sorted(documentedKeys)).toEqual(sorted(runtimeKeys));
   });
 
-  it('matches the 53 permission names and risk levels in the runtime catalog', () => {
+  it('matches the 54 permission names and risk levels in the runtime catalog', () => {
     const runtime = readFileSync(
       path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.app-permission-manager', 'app-permission-manager.js'),
       'utf8',
@@ -1879,7 +1880,7 @@ describe('documented runtime inventories', () => {
       /^### `([^`]+)` — Risk: (low|medium|high|critical) — Category:/gm,
     )].map(([, name, risk]) => `${name}:${risk}`);
 
-    expect(runtimePermissions).toHaveLength(53);
+    expect(runtimePermissions).toHaveLength(54);
     expect(sorted(docPermissions)).toEqual(sorted(runtimePermissions));
   });
 
