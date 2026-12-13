@@ -116,3 +116,24 @@ describe('iframe heartbeat', () => {
     expect(events).toHaveLength(2);
   });
 });
+
+describe('capability shim in an opaque-origin frame', () => {
+  // The claim-port message must not name location.origin when the document origin is
+  // "null": that throws "target origin does not match the recipient window's origin".
+  const targetExpr = () => {
+    const src = read('js/libraries/os.sandbox-webview/webview.js');
+    const m = src.match(/kind: 'claim-port' \}, (.+)\);/);
+    expect(m, 'claim-port postMessage not found').toBeTruthy();
+    return m[1];
+  };
+  const targetFor = (win) => new Function('window', `return ${targetExpr()};`)(win);
+
+  it('uses * when the document origin is opaque', () => {
+    expect(targetFor({ origin: 'null', location: { origin: 'https://127.0.0.1:3004' } })).toBe('*');
+  });
+
+  it('keeps the exact origin for webview apps', () => {
+    expect(targetFor({ origin: 'https://localhost:3003', location: { origin: 'https://localhost:3003' } }))
+      .toBe('https://localhost:3003');
+  });
+});

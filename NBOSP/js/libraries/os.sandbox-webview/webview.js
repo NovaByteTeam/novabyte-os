@@ -1431,7 +1431,10 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
   // Ask the isolated transport script for a port. Sent exactly once; the
   // isolated script's handshake listener is single-use on its end too, so
   // a duplicate/replayed claim from anywhere else is a no-op.
-  window.postMessage({ __novaBridge: BRIDGE_MARKER, kind: 'claim-port' }, window.location.origin);
+  // An iframe-runtime app has an opaque origin (window.origin is "null"), so naming
+  // location.origin as the target throws and kills the rest of this shim. That runtime's
+  // bootstrap hands over the port itself, and this message carries no data, so "*" is safe.
+  window.postMessage({ __novaBridge: BRIDGE_MARKER, kind: 'claim-port' }, window.origin === 'null' ? '*' : window.location.origin);
 
   function generateId() {
     if (window.crypto && typeof window.crypto.randomUUID === 'function') {
