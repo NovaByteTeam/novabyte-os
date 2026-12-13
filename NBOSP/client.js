@@ -17,6 +17,31 @@ process.on('unhandledRejection', (reason) => {
   process.exit(1);
 });
 
+// Out-of-process hang watchdog (EXPERIMENTAL, opt-in: set NB_WATCHDOG=1): same-process iframe apps can freeze the whole UI,
+// and nothing inside NW.js can recover from that. See scripts/watchdog.js.
+if (process.env.NB_WATCHDOG === '1') try {
+  const { spawn } = require('child_process');
+  const wd = spawn('node', [path.join(__dirname, 'scripts', 'watchdog.js')], {
+    stdio: ['pipe', 'ignore', 'inherit'],
+    env: {
+      ...process.env,
+      NB_WD_CONFIG: JSON.stringify({
+        pid: process.pid,
+        browserPid: process.ppid,
+        execPath: process.execPath,
+        argv: nw.App.fullArgv,
+        cwd: process.cwd(),
+        restarts: Number(process.env.NB_WD_RESTARTS || 0),
+      }),
+    },
+  });
+  wd.on('error', () => {}); // no Node on PATH: run without a watchdog
+  wd.stdin.on('error', () => {});
+  setInterval(() => { try { wd.stdin.write('.'); } catch { /* watchdog gone */ } }, 1000);
+} catch (err) {
+  console.error('[NovaByte] watchdog not started:', err && err.message);
+}
+
 // Run main application startup sequence
 (async () => {
   try {
