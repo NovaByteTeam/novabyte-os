@@ -8,6 +8,8 @@
 
 const fs = require('fs');
 const path = require('path');
+// ESM helper (no TLA) — require(esm), Node >= 22.12.
+const { loadEntryAsCjsSync } = require('./novalib-entries.js');
 
 const NBOSP = path.join(__dirname, '..', '..');
 
@@ -26,9 +28,15 @@ global.localStorage = {
 };
 
 global.window = {
+  // Unlocks AppSandbox._internal._resetState (read once, at module load).
+  __NOVA_TEST_MODE__: true,
   setTimeout, clearTimeout, setInterval, clearInterval,
   location: { href: 'file:///usr/share/novabyte/index.html' },
 };
+
+// NW.js exposes `require` as a page-level global; in Node ESM it is module-local.
+// nova:download / nova:tts:* probe `typeof require` at call time.
+global.require = require;
 
 // Node ≥21 exposes a read-only global `navigator` getter — override safely.
 Object.defineProperty(globalThis, 'navigator', {
@@ -140,13 +148,13 @@ global.updateNotificationBadge = () => {};
 // CommonJS-style module so its internal require('fs'/'path'/'crypto') and
 // the entry-anchored app-ownership fallback resolve like the flat's CJS
 // require provided.
-const AppPermissionManager = await loadEntryAsCjs('os.app-permission-manager');
+const AppPermissionManager = loadEntryAsCjsSync('os.app-permission-manager');
 global.AppPermissionManager = AppPermissionManager;
 // app-secrets moved verbatim into the os.app-secrets NovaLib library (phase
 // I whole-file conversion); evaluate the ENTRY as a CommonJS-style module so
 // its internal require('fs'/'path'/'crypto') bootstrapping keeps this
 // environment in the fs-backed mode the flat's CJS require provided.
-const AppSecrets = await loadEntryAsCjs('os.app-secrets');
+const AppSecrets = loadEntryAsCjsSync('os.app-secrets');
 global.AppSecrets = AppSecrets;
 
 // ── load the real NovaByte Registry engine (window.NovaRegistry) ──
@@ -193,7 +201,8 @@ const svcSource = fs.readFileSync(path.join(NBOSP, 'js/apps/notifications/servic
 global.Notify = global.window.Notify;
 
 // ── load the real sandbox ──
-const AppSandbox = require(path.join(NBOSP, 'js/platform/security/app-sandbox.js'));
+// app-sandbox.js is an ESM facade now: require(esm) hands back the namespace.
+const AppSandbox = require(path.join(NBOSP, 'js/platform/security/app-sandbox.js')).default;
 
 // ── network stubs ──
 const fetchCalls = [];

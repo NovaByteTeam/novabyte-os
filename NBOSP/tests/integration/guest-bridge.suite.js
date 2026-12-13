@@ -1,5 +1,5 @@
 'use strict';
-import { readStrippedEntrySource } from '../helpers/novalib-entries.js';
+const { readStrippedEntrySource } = require('../helpers/novalib-entries.js');
 // NovaByte OS — real guest-bridge audit suite.
 //
 // Where test_ipc_matrix.js drives the host dispatcher directly and

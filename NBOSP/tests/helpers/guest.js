@@ -661,6 +661,8 @@ function launchGuestApp(opts) {
     Headers: global.Headers, Response: global.Response, Request: global.Request,
     fetch: global.fetch,
     TextDecoder, TextEncoder, atob, btoa, URL, URLSearchParams,
+    // The shim's speech/tts/browser-view classes extend EventTarget.
+    EventTarget, Event, CustomEvent,
     MessageChannel: SimMessageChannel,
     ArrayBuffer: global.ArrayBuffer, Uint8Array: global.Uint8Array,
     Blob: global.Blob,

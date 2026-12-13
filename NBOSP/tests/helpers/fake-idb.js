@@ -200,7 +200,7 @@ function install(target) {
               cursor.key = null;
               for (const [id, rec] of store.rows) {
                 if (visited.has(id)) continue;
-                const key = rec.value[keyPath];
+                const key = Array.isArray(keyPath) ? keyPath.map((f) => rec.value[f]) : rec.value[keyPath];
                 if (!range || range.test(key)) {
                   visited.add(id);
                   cursor.__id = id;
