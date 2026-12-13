@@ -39,6 +39,8 @@ function getMainWindowOptions(kiosk = process.env.NBOSP_KIOSK === '1') {
     fullscreen: kiosk,
     kiosk,
     resizable: !kiosk,
+    // Separate render process: a hung iframe app can't stall the desktop.
+    new_instance: true,
   };
 }
 

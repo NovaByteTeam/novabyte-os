@@ -417,6 +417,7 @@ describe('startup.getMainWindowOptions', () => {
       fullscreen: true,
       kiosk: true,
       resizable: false,
+      new_instance: true,
     });
   });
 
@@ -429,6 +430,7 @@ describe('startup.getMainWindowOptions', () => {
       fullscreen: false,
       kiosk: false,
       resizable: true,
+      new_instance: true,
     });
   });
 
