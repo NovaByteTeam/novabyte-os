@@ -937,8 +937,8 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
     }),
     // App facade — info/list/launch plus the user-mediated intents. Same
     // permission gates as the raw channels (list/install need system:apps,
-    // launch needs system:app-launch or system:apps, share/openUrl/openWith
-    // are user-mediated and ungated).
+    // launch needs system:app-launch or system:apps; share/openUrl/openWith
+    // and requestDefault are user-mediated and ungated).
     app: Object.freeze({
       info: function() { return ipc('nova:app:info', {}); },
       list: function() { return ipc('nova:app:list', {}); },
@@ -1383,6 +1383,7 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
     'nova:sysdialog:open': true,
     'nova:sysdialog:save': true,
     'nova:open-with': true,
+    'nova:app:requestDefault': true,
     'nova:clock:alarm:dialog': true,
   };
   const pendingRequests = new Map();
@@ -2493,12 +2494,11 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       launch: function(appId, options) { return ipc('nova:app:launch', { appId: appId, options: options || {} }); },
       install: function(pkg) { return ipc('nova:app:install', { package: pkg }); },
       uninstall: function(appId) { return ipc('nova:app:uninstall', { appId: appId }); },
+      requestDefault: function(category) { return ipc('nova:app:requestDefault', { category: category }); },
       // Sends the user to Settings -> Default Apps. category is an
       // optional hint (e.g. 'browser', 'texteditor') telling nook which
-      // row to highlight — it does not change the default on the app's
-      // own behalf. Meant to be called from a real button click; the host
-      // rate-limits this call since a postMessage-based sandbox boundary
-      // can't otherwise tell a click apart from a script loop.
+      // row to highlight. It requires system:apps; requestDefault instead
+      // presents a confirmation to make this app the default.
       openDefaultAppsSettings: function(category) { return ipc('nova:app:openDefaultAppsSettings', { category: category || null }); }
     },
     // admin:* — requires both the per-app permission grant AND the

@@ -1,0 +1,8 @@
+{
+  "id": "com.example.nova-ipc-e2e.d.iframe",
+  "name": "Nova IPC E2E Watchdog D",
+  "version": "1.0.0",
+  "entry": "index.html",
+  "runtime": "iframe",
+  "permissions": []
+}

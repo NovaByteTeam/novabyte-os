@@ -1,0 +1,7 @@
+{
+  "id": "com.example.nova-ipc-e2e.b.webview",
+  "name": "Nova IPC E2E B Webview",
+  "version": "1.0.0",
+  "entry": "index.html",
+  "permissions": []
+}

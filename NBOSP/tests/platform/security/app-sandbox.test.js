@@ -927,6 +927,7 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     expect(shim).toContain('launch: function(appId, options)');
     expect(shim).toContain('onStateChange: function(callback)');
     expect(shim).toContain('share: function(data)');
+    expect(shim).toContain("requestDefault: function(category) { return ipc('nova:app:requestDefault'");
     expect(shim).toContain("this._emit('navigation-commit'");
     expect(shim).toContain("this._emit('url-change'");
     expect(shim).toContain('let __NOVA_PENDING_INITIAL_URL__ = null;');
@@ -935,12 +936,58 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     expect(AppSandbox._internal.API_HANDLERS['nova:nested-webview']).toBeTypeOf('function');
     expect(AppSandbox._internal.API_HANDLERS['nova:files:open']).toBeTypeOf('function');
     expect(AppSandbox._internal.API_HANDLERS['nova:open-with']).toBeTypeOf('function');
+    expect(AppSandbox._internal.API_HANDLERS['nova:app:requestDefault']).toBeTypeOf('function');
     expect(AppSandbox._internal.API_HANDLERS['nova:share']).toBeTypeOf('function');
     expect(AppSandbox._internal.API_HANDLERS['nova:appearance:get']).toBeTypeOf('function');
     expect(AppSandbox._internal.API_HANDLERS['nova:appearance:set']).toBeTypeOf('function');
     expect(AppSandbox._internal.API_HANDLERS['nova:home:openDefaultAppsSettings']).toBeTypeOf('function');
     expect(AppSandbox._internal.API_HANDLERS['nova:home:apps:list']).toBeTypeOf('function');
     expect(AppSandbox._internal.API_HANDLERS['nova:home:apps:launch']).toBeTypeOf('function');
+  });
+
+  it('sets only the calling app as a supported default after OS confirmation', async () => {
+    const responses = [];
+    const categoryApps = [{ id: 'com.test.default-request', name: 'Example Browser' }];
+    const DefaultApps = {
+      CATEGORIES: { browser: { name: 'Web Browser' } },
+      getAppsForCategory: vi.fn(category => category === 'browser' ? categoryApps : []),
+      getDefault: vi.fn(() => null),
+      setDefault: vi.fn(() => true),
+    };
+    const show = vi.fn(async (_title, _body, actions) => actions[1].value);
+    vi.stubGlobal('DefaultApps', DefaultApps);
+    vi.stubGlobal('window', { ModalService: { show } });
+    const webview = { __directResponder: message => responses.push(message) };
+
+    try {
+      await AppSandbox._internal.API_HANDLERS['nova:app:requestDefault']({
+        payload: { category: 'browser', appId: 'com.test.other' },
+        requestId: 'default-request-accepted',
+        app: { id: 'com.test.default-request', name: 'Example Browser' },
+        webview,
+      });
+      expect(responses[0].result).toEqual({
+        success: true,
+        categoryId: 'browser',
+        appId: 'com.test.default-request',
+        alreadyDefault: false,
+      });
+      expect(show).toHaveBeenCalledOnce();
+      expect(show.mock.calls[0][1]).toContain('Example Browser');
+      expect(DefaultApps.setDefault).toHaveBeenCalledWith('browser', 'com.test.default-request');
+
+      await AppSandbox._internal.API_HANDLERS['nova:app:requestDefault']({
+        payload: { category: 'gallery' },
+        requestId: 'default-request-unsupported',
+        app: { id: 'com.test.default-request', name: 'Example Browser' },
+        webview,
+      });
+      expect(responses[1].error.code).toBe('INVALID_ARGS');
+      expect(show).toHaveBeenCalledOnce();
+      expect(DefaultApps.setDefault).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('matches shared files by declared MIME type and refuses files over 25 MiB', async () => {

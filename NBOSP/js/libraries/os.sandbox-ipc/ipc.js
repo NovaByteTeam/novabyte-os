@@ -2277,6 +2277,65 @@ const { activeSandboxes } = g.SandboxStateKit;
     }
   }
 
+  async function handleAppRequestDefault({ payload, requestId, app, webview }) {
+    const channel = 'nova:app:requestDefault';
+    const categoryId = typeof payload?.category === 'string' ? payload.category : '';
+    if (typeof DefaultApps === 'undefined' || !DefaultApps?.CATEGORIES) {
+      return respondError(webview, channel, requestId, 'UNAVAILABLE', 'Default apps service not available');
+    }
+    const category = DefaultApps.CATEGORIES[categoryId];
+    if (!category) {
+      return respondError(webview, channel, requestId, 'INVALID_ARGS', 'A supported default-app category is required');
+    }
+    const candidate = DefaultApps.getAppsForCategory(categoryId)
+      .find(entry => entry.id === app?.id);
+    if (!candidate) {
+      return respondError(webview, channel, requestId, 'INVALID_ARGS', 'This app does not support the requested default-app category');
+    }
+    if (!checkDefaultAppsRateLimit(app.id)) {
+      return respondError(webview, channel, requestId, 'RATE_LIMITED', `Max ${DEFAULT_APPS_RATE_LIMIT_MAX} per minute`);
+    }
+    if (DefaultApps.getDefault(categoryId) === app.id) {
+      return respond(webview, channel, requestId, {
+        success: true,
+        categoryId,
+        appId: app.id,
+        alreadyDefault: true,
+      });
+    }
+    const dialogService = (typeof window.ModalService?.show === 'function')
+      ? window.ModalService.show.bind(window.ModalService)
+      : (typeof window.showModal === 'function' ? window.showModal : null);
+    if (!dialogService) {
+      return respondError(webview, channel, requestId, 'UNAVAILABLE', 'System dialog service not available');
+    }
+    try {
+      const body = `${candidate.name || app.name || app.id} wants to become the default ${String(category.name || 'app').toLowerCase()}. This changes how matching links and files are opened.`;
+      const selected = await dialogService(
+        `Set default ${String(category.name || 'app')}`,
+        body,
+        [
+          { label: t('common.cancel') || 'Cancel', value: null },
+          { label: t('common.setAsDefault') || 'Set as default', value: '__SET_DEFAULT_APP__', primary: true },
+        ],
+      );
+      if (selected !== '__SET_DEFAULT_APP__') {
+        return respond(webview, channel, requestId, { cancelled: true });
+      }
+      if (!DefaultApps.setDefault(categoryId, app.id)) {
+        return respondError(webview, channel, requestId, 'ERROR', 'Could not save the default-app preference');
+      }
+      return respond(webview, channel, requestId, {
+        success: true,
+        categoryId,
+        appId: app.id,
+        alreadyDefault: false,
+      });
+    } catch (error) {
+      return respondError(webview, channel, requestId, 'DIALOG_ERROR', error?.message || 'Default-app confirmation failed');
+    }
+  }
+
   async function handleHomeOpenDefaultAppsSettings({ requestId, app, sandbox, webview }) {
     if (!sandbox?.homeSurface || typeof DefaultApps === 'undefined'
       || DefaultApps.getDefault('home') !== app?.id) {
@@ -6414,6 +6473,7 @@ const { activeSandboxes } = g.SandboxStateKit;
     'nova:email:open-link': handleEmailOpenLink,
     'nova:open-url': handleOpenUrl,
     'nova:open-with': handleOpenWith,
+    'nova:app:requestDefault': handleAppRequestDefault,
     'nova:app:openDefaultAppsSettings': handleOpenDefaultAppsSettings,
     'nova:home:openDefaultAppsSettings': handleHomeOpenDefaultAppsSettings,
     'nova:home:apps:list': handleHomeAppsList,

@@ -5,6 +5,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 0"
 
 permissions:
   contents: read
@@ -71,6 +73,7 @@ jobs:
         run: |
           node os/package/nbosp-kiosk/test-nw-chromium-errors.mjs --syntax-only
           node os/package/nbosp-kiosk/test-nw-doc-examples.mjs --syntax-only
+          node os/package/nbosp-kiosk/test-nw-ipc-e2e.mjs --syntax-only
 
       - name: Build example NovaApp and NovaLib packages with NXF
         working-directory: NBOSP
@@ -99,6 +102,39 @@ jobs:
           xvfb-run -a node os/package/nbosp-kiosk/test-nw-node.mjs
           ../build/linux-x64/NovaByte
           ../build/linux-x64/package.nw
+
+      - name: Smoke-test real IPC in webview and iframe
+        working-directory: NBOSP
+        timeout-minutes: 10
+        run: >-
+          xvfb-run -a node os/package/nbosp-kiosk/test-nw-ipc-e2e.mjs
+          --smoke
+          ../build/linux-x64/NovaByte
+          ../build/linux-x64/package.nw
+          "$RUNNER_TEMP/nova-ipc-e2e-smoke-report.json"
+
+      - name: Run real IPC E2E contracts in webview and iframe
+        working-directory: NBOSP
+        timeout-minutes: 50
+        env:
+          NBOSP_IPC_E2E_REPEATS: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && '50' || '3' }}
+        run: >-
+          xvfb-run -a node os/package/nbosp-kiosk/test-nw-ipc-e2e.mjs
+          ../build/linux-x64/NovaByte
+          ../build/linux-x64/package.nw
+          "$RUNNER_TEMP/nova-ipc-e2e-report.json"
+
+      - name: Upload IPC E2E reports and runtime logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-ipc-e2e-linux-x64
+          path: |
+            ${{ runner.temp }}/nova-ipc-e2e-smoke-report.json
+            ${{ runner.temp }}/nova-ipc-e2e-smoke-report.json.*
+            ${{ runner.temp }}/nova-ipc-e2e-report.json
+            ${{ runner.temp }}/nova-ipc-e2e-report.json.*
+          if-no-files-found: warn
 
       - name: Force and capture Chromium 158 runtime failures
         working-directory: NBOSP

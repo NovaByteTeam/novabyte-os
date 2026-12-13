@@ -939,6 +939,19 @@ A sandboxed file manager can show the OS chooser itself: `await nova.openWith(fi
 
 Your app appears in Settings → Default Apps and in **Open with** menus for matching files. If offered, the chooser can save a per-file-type default.
 
+To ask the user to make your app the default for a category you support, call `nova.apps.requestDefault(category)`. The OS displays a confirmation; the app cannot change the default silently or choose another app:
+
+```js
+const result = await nova.apps.requestDefault('browser');
+if (result.cancelled) {
+  console.log('The user kept the current default');
+} else if (result.success) {
+  console.log('This app is now the default for', result.categoryId);
+}
+```
+
+The category must be one supported by your app's declared handlers (for example, `browser`, `texteditor`, or `gallery`). The request is limited to 12 per minute per app; opening Default Apps settings is a separate option and requires `system:apps`.
+
 ---
 
 ## 15. Calendar, contacts, mail — shared provider snippets
@@ -2059,7 +2072,7 @@ A standard high-risk permission prompt may be shown. When enabled, the app may l
 
 **Goal.** Use the raw lifecycle and app/window channels directly when a facade response or channel-specific payload is required.
 
-**Permissions.** None for `ready`, `app:info`, window controls, open-url, open-with, or download. `system:apps` is required for app list/install/uninstall/default-app settings; cross-app launch needs `system:app-launch` or `system:apps`.
+**Permissions.** None for `ready`, `app:info`, window controls, open-url, open-with, download, or the user-confirmed default-app request. `system:apps` is required for app list/install/uninstall and opening Default Apps settings; cross-app launch needs `system:app-launch` or `system:apps`.
 
 ```js
 async function tryIpc(type, payload = {}) {
@@ -2082,6 +2095,7 @@ await tryIpc('nova:app:launch', {
 // flow. Do not hand-build a sample package with placeholder signature or integrity:
 // it will fail closed.
 await tryIpc('nova:app:uninstall', { appId: 'com.example.obsolete' });
+await tryIpc('nova:app:requestDefault', { category: 'browser' });
 await tryIpc('nova:app:openDefaultAppsSettings', { category: 'browser' });
 await tryIpc('nova:open-url', { url: 'https://example.com/docs' });
 await tryIpc('nova:open-with', { fileId: 'picked-file-id' });
@@ -2102,7 +2116,8 @@ await tryIpc('nova:download', {
 
 // Raw channel inventory covered: nova:ready, nova:app:info,
 // nova:app:list, nova:app:launch, nova:app:install,
-// nova:app:uninstall, nova:app:openDefaultAppsSettings,
+// nova:app:uninstall, nova:app:requestDefault,
+// nova:app:openDefaultAppsSettings,
 // nova:open-url, nova:open-with, nova:email:open-link,
 // nova:window:close, nova:window:minimize, nova:window:maximize,
 // nova:window:setTitle, nova:window:resize, nova:window:getState,
