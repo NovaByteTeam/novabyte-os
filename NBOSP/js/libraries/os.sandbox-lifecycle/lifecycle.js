@@ -419,6 +419,14 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       log('debug', `iframe runtime not used for ${app.id}: ${reason}`);
       return 'webview';
     };
+    // A same-thread iframe can freeze the whole OS (measured on NW.js 0.121; flags don't help),
+    // so only signed publishers get it. Same definition of "verified" as the system:root prompt.
+    const record = (typeof AppRegistry !== 'undefined' && AppRegistry.getApp?.(app.id)) || app;
+    const signedPublisher = record.verified === true
+      && typeof record.signer === 'string' && record.signer.trim() !== ''
+      && record.signer !== 'integrity-only'
+      && record.revoked !== true && record.tampered !== true;
+    if (!signedPublisher) return fallback('iframe runtime is limited to signed apps');
     // Different sites is what keeps the app out of the OS process's origin. 127.0.0.1 would be same-site.
     if (window.location.hostname !== 'localhost') return fallback('host page is not on localhost');
     if (app.transparent) return fallback('transparent apps need a webview');
