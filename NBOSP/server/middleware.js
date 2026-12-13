@@ -115,6 +115,19 @@ function setupMiddleware(app) {
     });
 
     // Security middleware
+    // A sandboxed iframe-runtime app can navigate its own frame to any URL the host's
+    // frame-src allows, and its CSP cannot stop that. Chromium sets these headers and
+    // page script cannot forge them, so refuse any cross-origin frame load of the host.
+    // /api/apps/serve/ is exempt: app documents legitimately load there.
+    app.use((req, res, next) => {
+        const dest = req.headers['sec-fetch-dest'];
+        const framed = dest === 'iframe' || dest === 'frame' || dest === 'embed' || dest === 'object';
+        if (framed && req.headers['sec-fetch-site'] !== 'same-origin' && !req.path.startsWith('/api/apps/serve/')) {
+            return res.status(403).end();
+        }
+        next();
+    });
+
     app.use(helmet({
         contentSecurityPolicy: {
             directives: {

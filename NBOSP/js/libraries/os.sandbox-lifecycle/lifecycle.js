@@ -17,9 +17,9 @@ const g = (typeof window !== 'undefined' ? window : globalThis);
 const { MacPolicy, executionAppForUnit, hasNxfDeclaration, hasRootExecutionGrant, isFullyUnrestricted, macPolicySnapshot, manifestForApp, t } = g.SandboxPermissionsKit;
 const { activeSandboxes } = g.SandboxStateKit;
 const { getRootAuditEntries, installRootApiAudit, isRootExecutionApp, recordRootAudit, reloadAfterRootRevocation, rootAuditSubscribers, rootExecutionApps } = g.SandboxRootAuditKit;
-const { API_HANDLERS, GUEST_FORBIDDEN_IPC_APIS, appBadgeState, cancelAppIpcForSandbox, clearAppAlarms, decodeBase64Utf8, deliverPushMessage, deliverShareTarget, dispatchIsolatedProcessRequest, encodeBase64Utf8, ensurePushConnection, escapeHtml, eventSubscriptions, flushPushQueue, generateRequestId, generateSandboxId, getBadge, handleAPICall, loadPushState, log, normalizedShareTargetMimes, openDialogs, parsePositiveInt, pauseAppAlarms, publishBadge, pushUnitRuns, respond, resumeAppAlarms, serialMirror, setupAPIBridge, shareTargetMatches } = g.SandboxIpcKit;
+const { API_HANDLERS, GUEST_FORBIDDEN_IPC_APIS, appBadgeState, cancelAppIpcForSandbox, clearAppAlarms, decodeBase64Utf8, deliverPushMessage, deliverShareTarget, dispatchIsolatedProcessRequest, encodeBase64Utf8, ensurePushConnection, escapeHtml, eventSubscriptions, flushPushQueue, generateRequestId, generateSandboxId, getBadge, handleAPICall, loadPushState, log, normalizedShareTargetMimes, openDialogs, parsePositiveInt, pauseAppAlarms, publishBadge, pushUnitRuns, respond, resumeAppAlarms, serialMirror, setupAPIBridge, setupIframeBridge, shareTargetMatches } = g.SandboxIpcKit;
 const { StorageLedger, clearAllStorage, fsWatchConfig, fsWatchers, handleStorageGet, looksLikeUtf8Text, migrateStorageOwner, normalizeFsSavePayload, normalizePickerAcceptList, pickerAcceptMatcher, stopFsWatchersForApp, storageClear, storageLedgerSnapshot, storageUserQuotaBytes, validateStorageKey } = g.SandboxStorageKit;
-const { APP_SERVE_HEARTBEAT_INTERVAL_MS, RELAXED_CSP_META, buildCapabilityShim, buildIsolatedTransportScript, buildLibraryBootstrap, buildNovaOSFacadeSource, buildUnrestrictedLibraryApi, deferPackagedScripts, injectCapabilityShim, isEscapePopupsOptedIn, isNestedWebviewOptedIn, isNestedWebviewPermitted, loadAppContent, sanitizeSandboxAttr, setupErrorHandling, setupPermissionRequestGate, setupSandboxPopupHandler, showErrorPage, stableServeAppId } = g.SandboxWebviewKit;
+const { APP_SERVE_HEARTBEAT_INTERVAL_MS, RELAXED_CSP_META, buildCapabilityShim, buildIsolatedTransportScript, buildLibraryBootstrap, buildNovaOSFacadeSource, buildUnrestrictedLibraryApi, deferPackagedScripts, injectCapabilityShim, isEscapePopupsOptedIn, isIframeRuntimeOptedIn, isIframeRuntimePermitted, isNestedWebviewOptedIn, isNestedWebviewPermitted, loadAppContent, sanitizeSandboxAttr, setupErrorHandling, setupPermissionRequestGate, setupSandboxPopupHandler, showErrorPage, stableServeAppId } = g.SandboxWebviewKit;
 const { isInternalHost, resolveAndClassifyUrl, resolveAndClassifyWebSocketUrl } = g.SandboxNetworkKit;
 const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
 
@@ -381,6 +381,132 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
     return webview;
   }
 
+  // ── iframe runtime ──────────────────────────────────────────────────────────
+  // Opt-in alternative to <webview>: a sandboxed <iframe> served from a separate
+  // origin (see server/core/app-origin.js) that talks over a MessagePort into the
+  // same IPC dispatcher. Weaker than a webview: it shares the OS renderer thread,
+  // has no storage partition, and cannot be transparent. So it needs both
+  // runtime: "iframe" in the manifest and the user's sandbox:iframe-runtime grant.
+  const IFRAME_SANDBOX = 'allow-scripts allow-forms allow-modals';
+  // Features the iframe path cannot provide. Apps declaring any of them stay on <webview>.
+  const IFRAME_INCOMPATIBLE_PERMISSIONS = [
+    'device:camera', 'device:microphone', 'device:geolocation', 'system:background:live',
+    'vpn:provider', 'sandbox:nested-webview', 'sandbox:escape-popups', 'sandbox:same-origin',
+  ];
+  let appOriginAvailable = null;
+
+  async function probeAppOrigin() {
+    if (appOriginAvailable === true) return true;
+    try {
+      const res = await fetch('/api/apps/iframe-origin');
+      const body = res.ok ? await res.json() : null;
+      if (body?.available === true) appOriginAvailable = true;
+      return body?.available === true;
+    } catch {
+      return false;
+    }
+  }
+
+  function declaredPermissions(app) {
+    const raw = app?.permissions || app?.manifest?.permissions;
+    return Array.isArray(raw) ? raw.map(p => (typeof p === 'string' ? p : p?.name)).filter(Boolean) : [];
+  }
+
+  // Returns 'iframe' only when every gate passes; anything else is the normal <webview>.
+  async function resolveRuntime(app) {
+    if (!isIframeRuntimeOptedIn(app)) return 'webview';
+    const fallback = (reason) => {
+      log('debug', `iframe runtime not used for ${app.id}: ${reason}`);
+      return 'webview';
+    };
+    // Different sites is what keeps the app out of the OS process's origin. 127.0.0.1 would be same-site.
+    if (window.location.hostname !== 'localhost') return fallback('host page is not on localhost');
+    if (app.transparent) return fallback('transparent apps need a webview');
+    if (!(app.entry && app.files && app.files[app.entry])) return fallback('no packaged entry');
+    if (declaredPermissions(app).some(p => IFRAME_INCOMPATIBLE_PERMISSIONS.includes(p))) return fallback('declares a webview-only permission');
+    if (isNestedWebviewOptedIn(app) || isEscapePopupsOptedIn(app) || isVpnBoundaryRequired(app)) return fallback('requires webview features');
+    if (!(await probeAppOrigin())) return fallback('app origin server unavailable');
+
+    if (!isIframeRuntimePermitted(app)) {
+      if (typeof AppPermissionManager === 'undefined') return fallback('permission manager unavailable');
+      if (AppPermissionManager.isDenied?.('sandbox:iframe-runtime', app.id)) return fallback('user declined');
+      const granted = await AppPermissionManager.requestPermission('sandbox:iframe-runtime', app.id, {
+        reason: `${app.name || app.id} wants to run in the main OS process. It starts faster, but if it hangs it can freeze the whole system.`,
+        permanent: true,
+      });
+      if (granted !== true || !isIframeRuntimePermitted(app)) return fallback('permission not granted');
+    }
+    return 'iframe';
+  }
+
+  function createIframeSandbox(app, state) {
+    if (app?.id) resumeAppAlarms(app.id);
+    const sandboxId = generateSandboxId(app.id);
+    const token = crypto.randomUUID();
+
+    const frame = document.createElement('iframe');
+    frame.setAttribute('sandbox', IFRAME_SANDBOX);
+    // nwdisable stops NW.js from treating the frame as Node-capable; nwfaketop hides the real parent.
+    frame.setAttribute('nwdisable', '');
+    frame.setAttribute('nwfaketop', '');
+    frame.setAttribute('referrerpolicy', 'no-referrer');
+    frame.style.cssText = 'width:100%;height:100%;border:none;display:block;';
+    frame.dataset.sandboxId = sandboxId;
+    frame.dataset.appId = app.id;
+    frame.dataset.runtime = 'iframe';
+    frame.__novaIframeToken = token; // host-side expando; the guest cannot see it
+
+    const teardownFns = [];
+    // Registry entries expire after 30 idle minutes; the heartbeat pins this launch's files.
+    const serveHeartbeatTimer = setInterval(() => {
+      fetch('/api/apps/serve/heartbeat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sandboxId }),
+      }).catch(() => {});
+    }, APP_SERVE_HEARTBEAT_INTERVAL_MS);
+    teardownFns.push(() => clearInterval(serveHeartbeatTimer));
+
+    const sandboxRecord = {
+      sandboxId,
+      appId: app.id,
+      unit: app.unit || null,
+      manifest: manifestForApp(app),
+      runtime: 'iframe',
+      ready: false,
+      iframe: frame,
+      webview: frame,
+      created: new Date().toISOString(),
+      state,
+      windowId: state?.id,
+      wsConnections: new Map(),
+      appIpcEndpoints: new Set(),
+      ipcBroadcastActions: new Set(),
+      nestedWebviewOptedIn: false,
+      openFile: null,
+      homeSurface: false,
+      cleanup: null,
+    };
+    activeSandboxes.set(sandboxId, sandboxRecord);
+    if (state?.content && getComputedStyle(state.content).position === 'static') {
+      state.content.style.position = 'relative';
+    }
+    eventSubscriptions.set(sandboxId, new Map());
+
+    // setupAPIBridge's returned cleanup also closes websockets, dialogs and event
+    // subscriptions. Its 'consolemessage' listener never fires on an iframe, so only
+    // the cleanup half is used here.
+    teardownFns.push(setupAPIBridge(frame, app, sandboxId, sandboxRecord));
+    teardownFns.push(setupIframeBridge(frame, app, sandboxId, token));
+    sandboxRecord.cleanup = () => cleanupSandboxRecord(sandboxRecord, teardownFns);
+
+    log('debug', `Created iframe sandbox for ${app.name} (${sandboxId})`);
+    if (typeof EventLog !== 'undefined') {
+      EventLog.log({ app: 'AppSandbox', category: 'security', severity: 'info', message: `Created iframe sandbox for ${app.name}`, data: { appId: app.id, sandboxId, runtime: 'iframe' } });
+    }
+    return frame;
+  }
+
   function cleanupSandboxRecord(sandboxRecord, teardownFns = []) {
     if (!sandboxRecord) return;
     cancelAppIpcForSandbox(sandboxRecord.webview?.dataset?.sandboxId);
@@ -702,7 +828,10 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
     container.innerHTML = '';
 
     if (!hasNxfUnits) app = { ...app, unit: 'main' };
-    const webview = createSandbox(app, container, state, options, hasNxfUnits);
+    const runtime = hasNxfUnits ? 'webview' : await resolveRuntime(app);
+    const webview = runtime === 'iframe'
+      ? createIframeSandbox(app, state)
+      : createSandbox(app, container, state, options, hasNxfUnits);
     container.appendChild(webview);
 
     // The shared system-webview service serializes first navigation across

@@ -11,6 +11,7 @@ const app = express();
 
 const { validateEnvironment } = require('./env');
 const { configureSSL } = require('./ssl');
+const { createAppOrigin } = require('./app-origin');
 const { setupMiddleware, closeSessionDb } = require('../middleware');
 const { mountRoutes } = require('../routes');
 const { setupFaviconRoutes, closeFaviconDb } = require('../favicons');
@@ -411,7 +412,7 @@ function requireSameOrigin(req, res, next) {
 
 // Register app files for serving (called by app-sandbox.js loadAppContent)
 app.post('/api/apps/serve/register', requireSameOrigin, (req, res) => {
-    const { sandboxId, files, allowExternalFrames, appId } = req.body || {};
+    const { sandboxId, files, allowExternalFrames, appId, runtime } = req.body || {};
     if (!sandboxId || typeof sandboxId !== 'string' || !files || typeof files !== 'object') {
         return res.status(400).json({ error: 'sandboxId (string) and files (object) are required' });
     }
@@ -451,6 +452,13 @@ app.post('/api/apps/serve/register', requireSameOrigin, (req, res) => {
         }
         aliasKey = `sandbox_${appId}`;
     }
+    // runtime "iframe": served from the separate app origin only, never under the
+    // host origin and never through the stable alias.
+    const wantsIframe = runtime === 'iframe';
+    if (wantsIframe) {
+        if (!appOrigin.state.origin) return res.status(409).json({ error: 'iframe runtime unavailable' });
+        aliasKey = null;
+    }
     _pruneAppServeRegistry();
     const normalizedFiles = new Map();
     for (const [filePath, fileData] of Object.entries(files)) {
@@ -468,13 +476,15 @@ app.post('/api/apps/serve/register', requireSameOrigin, (req, res) => {
         // whether the alias still belongs to the dying session, and by the
         // heartbeat as the lookup key).
         registeredBy: sandboxId,
-        aliasKey
+        aliasKey,
+        runtime: wantsIframe ? 'iframe' : 'webview'
     };
     _appServeRegistry.set(sandboxId, entry);
     if (aliasKey) _appServeRegistry.set(aliasKey, entry);
     res.json({
         ok: true,
         baseUrl: `/api/apps/serve/${sandboxId}`,
+        ...(wantsIframe ? { frameBaseUrl: `${appOrigin.state.origin}/${sandboxId}` } : {}),
         ...(aliasKey ? { stableBaseUrl: `/api/apps/serve/${aliasKey}` } : {})
     });
 });
@@ -530,12 +540,24 @@ const APP_SERVE_MIME = {
     wasm: 'application/wasm'
 };
 
+const appOrigin = createAppOrigin({
+    registry: _appServeRegistry,
+    normalizePath: _normalizeAppServePath,
+    mime: APP_SERVE_MIME,
+    getHostOrigin: () => `https://localhost:${process.env.PORT || 3003}`,
+});
+
+// Lets the client decide up front whether iframe-runtime apps can launch.
+app.get('/api/apps/iframe-origin', requireSameOrigin, (req, res) => {
+    res.json({ available: !!appOrigin.state.origin, origin: appOrigin.state.origin });
+});
+
 // Serve app files with a relaxed CSP.
 // The webview's separate renderer process provides the real isolation boundary.
 // server-sent CSP header takes effect (replaces the main page's strict policy).
 app.get('/api/apps/serve/:sandboxId/{*file}', (req, res) => { // <-- Valid stable Express 5 syntax
     const entry = _appServeRegistry.get(req.params.sandboxId);
-    if (!entry) return res.status(404).end();
+    if (!entry || entry.runtime === 'iframe') return res.status(404).end();
     // Refresh the idle timer: a session (or stable alias) that keeps getting
     // loaded is alive, whatever its age. See the registry comment above.
     entry.lastAccess = Date.now();
@@ -641,7 +663,7 @@ app.use((err, req, res, next) => {
 });
 
 // 16. SSL Configuration
-const { server } = configureSSL(app);
+const { server, tlsOptions } = configureSSL(app);
 
 const PORT = process.env.PORT || 3003;
 const HOST = process.env.HOST || '127.0.0.1';
@@ -668,6 +690,7 @@ server.on('error', (error) => {
 function closeResources() {
     try { _indexHtmlWatcher.close(); } catch (_) {}
     clearInterval(_appServeSweepTimer);
+    appOrigin.close();
     closeFaviconDb();
     closeSessionDb();
     usersDb.close();
@@ -709,6 +732,10 @@ server.listen(PORT, HOST, () => {
     console.log('  ──────────────────────────────────');
     console.log('');
 });
+
+if (tlsOptions) {
+    appOrigin.start(tlsOptions, Number(process.env.NOVA_APP_ORIGIN_PORT) || 3004);
+}
 
 // 20. Performance tuning
 server.keepAliveTimeout = 65000;

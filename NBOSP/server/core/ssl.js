@@ -80,7 +80,7 @@ function respondPlainHttpOverRawSocket(socket) {
 function configureSSL(app) {
   if (process.env.HTTPS !== 'true') {
     console.warn('[SSL Core] Local CA is not trusted; using loopback HTTP.');
-    return { server: http.createServer(app) };
+    return { server: http.createServer(app), tlsOptions: null };
   }
 
   const dataDir = process.env.NBOSP_DATA_DIR || path.resolve(__dirname, '..', '..');
@@ -121,7 +121,7 @@ function configureSSL(app) {
 
   console.log('[SSL Core] Secure HTTPS Server initialized successfully.');
 
-  return { server };
+  return { server, tlsOptions: httpsOptions };
 }
 
 module.exports = {

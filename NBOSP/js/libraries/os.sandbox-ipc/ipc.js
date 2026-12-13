@@ -6855,6 +6855,82 @@ const { activeSandboxes } = g.SandboxStateKit;
     };
   }
 
+// Transport for runtime "iframe" apps. The frame element is its own responder:
+// respond() already honors __directResponder, so every handler and every pushed
+// event reaches the guest without changes. Nothing is dispatched until the
+// document echoes the per-launch token, and a navigated or reloaded frame gets a
+// fresh port that must authenticate again.
+function setupIframeBridge(frame, app, sandboxId, token) {
+  let port = null;
+  let authed = false;
+
+  const closePort = () => {
+    if (port) {
+      port.onmessage = null;
+      try { port.close(); } catch { /* already closed */ }
+    }
+    port = null;
+    authed = false;
+  };
+
+  // Same JSON round trip the webview transport applies, so handlers see identical data.
+  frame.__directResponder = (message) => {
+    if (!port || !authed) return;
+    try {
+      port.postMessage(JSON.parse(JSON.stringify(message)));
+    } catch (e) {
+      log('warn', `Failed to deliver ${message?.type} to iframe app ${app?.id || 'unknown'}: ${e?.message || e}`);
+    }
+  };
+
+  const onPortMessage = (source, data) => {
+    if (source !== port || !data || typeof data !== 'object') return;
+    if (data.kind === 'hello') {
+      if (!authed) authed = typeof data.token === 'string' && data.token === token;
+      return;
+    }
+    if (!authed || data.kind !== 'request') return;
+    const { type, requestId } = data;
+    if (typeof type !== 'string' || !type) return;
+    if (typeof requestId !== 'string' || !requestId) return;
+    const resolvedType = resolveLegacyIpcType(type);
+    if (!Object.prototype.hasOwnProperty.call(API_HANDLERS, resolvedType) && !GUEST_FORBIDDEN_IPC_APIS.has(resolvedType)) {
+      log('warn', `Rejected IPC message with unknown type from ${app?.id || 'unknown app'}: ${type}`);
+      return respondError(frame, type, requestId, 'UNKNOWN_API', `Unknown API: ${type}`);
+    }
+    if (!activeSandboxes.has(sandboxId)) return;
+    let payload = null;
+    try {
+      payload = data.payload === undefined ? null : JSON.parse(JSON.stringify(data.payload));
+    } catch {
+      return respondError(frame, type, requestId, 'INVALID_PAYLOAD', 'Payload must be JSON-serializable');
+    }
+    handleAPICall(type, payload, requestId, app, frame, activeSandboxes.get(sandboxId));
+  };
+
+  const onLoad = () => {
+    closePort();
+    const channel = new MessageChannel();
+    const mine = channel.port1;
+    port = mine;
+    mine.onmessage = (event) => onPortMessage(mine, event.data);
+    try {
+      // The sandboxed document has an opaque origin, so '*' is the only usable target.
+      frame.contentWindow.postMessage({ nova: 'port' }, '*', [channel.port2]);
+    } catch (e) {
+      log('warn', `Could not hand IPC port to iframe app ${app?.id || 'unknown'}: ${e?.message || e}`);
+      closePort();
+    }
+  };
+  frame.addEventListener('load', onLoad);
+
+  return () => {
+    frame.removeEventListener('load', onLoad);
+    closePort();
+    delete frame.__directResponder;
+  };
+}
+
 function _resetIpcState() {
   for (const pending of pendingAppIpcCalls.values()) {
     clearTimeout(pending.timer);
@@ -6872,7 +6948,7 @@ function _resetIpcState() {
 }
 
 const SandboxIpcKit = {
-  ALARMS_MAX_NAME_LEN, ALARMS_MAX_PER_APP, ALARMS_MAX_WHEN_AHEAD_MS, ALARMS_MIN_PERIOD_MINUTES, ALARMS_QUEUE_MAX, ALARMS_STORAGE_KEY, ALLOWED_EVENT_NAMES, ALLOWED_NOTIF_ACTIONS, ALLOWED_NOTIF_ICONS, ALLOWED_NOTIF_TYPES, API_HANDLERS, API_PREFIX, APP_IPC_ACTION_PATTERN, APP_IPC_ENDPOINT_PATTERN, APP_IPC_LEGACY_MAX_PAYLOAD_BYTES, APP_IPC_TIMEOUT_MS, BADGE_COUNT_MAX, BADGE_RATE_MAX, BADGE_TEXT_MAX, CALENDAR_COLORS, CALENDAR_STORE_KEY, CLIPBOARD_HISTORY_MAX, CONTACTS_STORE_KEY, DEFAULT_APPS_RATE_LIMIT_MAX, DEFAULT_APPS_RATE_LIMIT_WINDOW_MS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, DOWNLOAD_DIALOG_TIMEOUT_MS, EVENT_DOMAIN_PERMISSIONS, GUEST_FORBIDDEN_IPC_APIS, HOME_ALWAYS_LAUNCHABLE_APP_IDS, IPC_ERROR_LOG_SKIP, IPC_MARKER, ISOLATED_PROCESS_API_TYPES, LAUNCH_RATE_LIMIT_MAX, LEGACY_VFS_CHANNEL_ALIASES, MIN_WINDOW_DIMENSION, NOTIF_ACTIONS_MAX, NOTIF_ACTION_ID_MAX_LEN, NOTIF_ACTION_LABEL_MAX_LEN, NOTIF_BODY_MAX_LEN, NOTIF_CHANNEL_ID_MAX, NOTIF_CHANNEL_LIMIT, NOTIF_PROGRESS_MAX, NOTIF_RATE_LIMIT_MAX, NOTIF_RATE_LIMIT_WINDOW_MS, NOTIF_SLUG_RE, NOTIF_TAG_MAX_LEN, NOTIF_TITLE_MAX_LEN, NOTIF_UPDATE_RATE_LIMIT_MAX, NOTIF_UPDATE_RATE_LIMIT_WINDOW_MS, PUBLIC_APPEARANCE_FIELDS, PUBLIC_APPEARANCE_SETTING_KEYS, PUBLIC_THEMES, PUSH_BACKOFF_STEPS_MS, PUSH_BODY_MAX, PUSH_DATA_MAX_BYTES, PUSH_DEVICE_ID_KEY, PUSH_ID_MAX, PUSH_QUEUE_MAX, PUSH_STORAGE_KEY, PUSH_TITLE_MAX, PUSH_TOKEN_PREFIX_LENGTH, PUSH_UNIT_DEADLINE_MS, SENSITIVE_EVENT_NAMES, SETTINGS_READABLE_KEYS, SETTINGS_WRITABLE_KEYS, SHARE_FILE_MAX_BYTES, SHARE_TARGET_QUEUE_KEY, SHARE_TARGET_QUEUE_MAX, SHARE_TARGET_SHEET_MAX, WS_PUSH_EVENT_NAMES, acknowledgePushDelivery, activeSandboxId, alarmStorageKey, alarmTimerKey, alarmsTimers, appBadgeState, appDataSegment, appIpcRateLimit, appIpcRateLimits, appIsPushDisabled, appearanceSetRateLimits, badgeRateLimited, badgeRateLimits, bootstrapAlarms, cancelAppIpcForSandbox, checkDefaultAppsRateLimit, checkNotificationRateLimit, checkNotificationUpdateRateLimit, clearAppAlarms, clearDefaultAppsRateLimit, clearNotificationRateLimit, clearNotificationUpdateRateLimit, clockService, clockSnapshot, crossAppLaunchRateLimits, cryptoRandomId, declaredIpcValues, decodeBase64Utf8, defaultAppsRateLimitLog, deleteHostIndexedDBs, deliverPushMessage, deliverShareTarget, dispatchIsolatedProcessRequest, encodeBase64Bytes, encodeBase64Utf8, enqueuePushMessage, ensureClockAlarmStylesheet, ensurePushConnection, escapeHtml, eventSubscriptions, fireAlarm, firstDayOfWeekForRegion, flushPushQueue, flushShareInboundQueue, generatePushToken, generateRequestId, generateSandboxId, getAdminStateService, getAppIpcManifest, getBadge, getHomeAppListEntry, getPublicAppearance, handleAPICall, handleAdminApps, handleAdminAudit, handleAdminSystem, handleAdminUsers, handleAlarmsClear, handleAlarmsCreate, handleAlarmsGetAll, handleAppInfo, handleAppInstall, handleAppIpcBroadcast, handleAppIpcBroadcastSubscribe, handleAppIpcBroadcastUnsubscribe, handleAppIpcInvoke, handleAppIpcRegister, handleAppIpcReply, handleAppIpcUnregister, handleAppLaunch, handleAppList, handleAppUninstall, handleAppearanceGet, handleAppearanceSet, handleAppearanceSubscribe, handleAppearanceUnsubscribe, handleAuditEval, handleBackgroundStayAlive, handleBackgroundWakeDone, handleBadgeClear, handleBadgeSet, handleCalendarDelete, handleCalendarRead, handleCalendarWrite, handleClipboardRead, handleClipboardWrite, handleClockAlarmDialog, handleClockAlarmsGet, handleClockAlarmsSet, handleClockStateGet, handleClockStatePersist, handleClockStopwatchLap, handleClockStopwatchPause, handleClockStopwatchReset, handleClockStopwatchStart, handleClockTimerPause, handleClockTimerReset, handleClockTimerRestart, handleClockTimerSetPreset, handleClockTimerStart, handleContactsDelete, handleContactsRead, handleContactsWrite, handleContextMenuHide, handleContextMenuShow,   handleDeviceCamera, handleDeviceGeolocation, handleDeviceMicrophone, getNativeGeolocation, handleDownload, handleEmailOpenLink, handleEventsSubscribe, handleEventsUnsubscribe, handleHomeAppsLaunch, handleHomeAppsList, handleHomeOpenDefaultAppsSettings, handleLocaleGet, handleMailDelete, handleMailRead, handleMailSend, handleMailSession, handleMailWrite, handleNotificationsCancel, handleNotificationsCancelAll, handleNotificationsClear, handleNotificationsConsumeActions, handleNotificationsCreateChannel, handleNotificationsPost, handleNotificationsShow, handleOpenDefaultAppsSettings, handleOpenUrl, handleOpenWith, handleOverlayHide, handleOverlayShow, handlePermissionRateLimited, handlePushRegister, handlePushUnregister, handleReady, handleRegDelete, handleRegExport, handleRegGet, handleRegImport, handleRegList, handleRegSet, handleRequestPermission, handleSecretsDelete, handleSecretsGet, handleSecretsKeys, handleSecretsSet, handleSettingsGet, handleSettingsSet, handleSettingsSetWithType, handleShare, handleSystemAdminModeGet, handleSystemAdminModeSet, handleSystemBootRecovery, handleSystemDataBackup, handleSystemDataClear, handleSystemDataRestore, handleSystemDefaultAppsChoose, handleSystemDefaultAppsGet, handleSystemDefaultAppsSet, handleSystemDeveloperModeConfirm, handleSystemDialog, handleSystemInfo, handleSystemPermissionsList, handleSystemPermissionsReset, handleSystemPermissionsSet, handleSystemPreferencesGet, handleSystemPreferencesSet, handleSystemStorageEstimate, handleWallpaperSet, handleWindowClose, handleWindowGetState, handleWindowMaximize, handleWindowMinimize, handleWindowResize, handleWindowSetTitle, isActiveHomeCaller, isAdminEnabledClient, isAdminSession, isProtectedSecurityRegistryPath, isValidContact, launchPushUnit, loadAlarmState, loadCalendarEvents, loadContacts, loadPushState, loadShareQueue, log, mailNotConnectedError, normalizeAppIpcPayload, normalizePushMessage, normalizedShareTargetMimes, notifRateLimitLog, notifUpdateRateLimitLog, openDialogs, parsePositiveInt, pauseAppAlarms, pendingAppIpcCalls, publishBadge, pushAlarmToSandbox, pushDeviceId, pushPermissionHolders, pushStreamLoop, pushTransportAvailable, pushUnitLaunches, pushUnitRuns, queueShareInbound, regAclDenied, regDefaultScopes, regEngine, regEngineError, regParseOrError, regReadDeniedReason, regScopeAllows, regWriteDeniedReason, resolveAlarmStorageKey, resolveLegacyIpcType, resolveSandboxAppIcon, respond, respondError, resumeAppAlarms, safeShareFileName, sanitizeAppIdSegment, sanitizeCalendarEvent, sanitizeDownloadFilename, sanitizeNotifActions, sanitizeNotifProgress, sanitizeNotificationPayload, sanitizeNotificationPayloadV2, saveAlarmState, saveCalendarEvents, saveContacts, savePushState, saveShareQueue, scheduleAlarmTimer, schedulePushReconnect, seedManifestNotificationChannels, serialMirror, setupAPIBridge, shareDialogs, shareFileByteLength, shareRateLimits, shareTargetMatches, sharedTextDecoder, sharedTextEncoder, showPushNotification, stopAlarmTimer, storeShareTargetFile, syncPushSubscriptions, sysState, systemAppRateLimitHeaders, systemDefaultAppsState, validAlarmName, validateWallpaperSetting, wallpaperPresetIds,
+  ALARMS_MAX_NAME_LEN, ALARMS_MAX_PER_APP, ALARMS_MAX_WHEN_AHEAD_MS, ALARMS_MIN_PERIOD_MINUTES, ALARMS_QUEUE_MAX, ALARMS_STORAGE_KEY, ALLOWED_EVENT_NAMES, ALLOWED_NOTIF_ACTIONS, ALLOWED_NOTIF_ICONS, ALLOWED_NOTIF_TYPES, API_HANDLERS, API_PREFIX, APP_IPC_ACTION_PATTERN, APP_IPC_ENDPOINT_PATTERN, APP_IPC_LEGACY_MAX_PAYLOAD_BYTES, APP_IPC_TIMEOUT_MS, BADGE_COUNT_MAX, BADGE_RATE_MAX, BADGE_TEXT_MAX, CALENDAR_COLORS, CALENDAR_STORE_KEY, CLIPBOARD_HISTORY_MAX, CONTACTS_STORE_KEY, DEFAULT_APPS_RATE_LIMIT_MAX, DEFAULT_APPS_RATE_LIMIT_WINDOW_MS, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, DOWNLOAD_DIALOG_TIMEOUT_MS, EVENT_DOMAIN_PERMISSIONS, GUEST_FORBIDDEN_IPC_APIS, HOME_ALWAYS_LAUNCHABLE_APP_IDS, IPC_ERROR_LOG_SKIP, IPC_MARKER, ISOLATED_PROCESS_API_TYPES, LAUNCH_RATE_LIMIT_MAX, LEGACY_VFS_CHANNEL_ALIASES, MIN_WINDOW_DIMENSION, NOTIF_ACTIONS_MAX, NOTIF_ACTION_ID_MAX_LEN, NOTIF_ACTION_LABEL_MAX_LEN, NOTIF_BODY_MAX_LEN, NOTIF_CHANNEL_ID_MAX, NOTIF_CHANNEL_LIMIT, NOTIF_PROGRESS_MAX, NOTIF_RATE_LIMIT_MAX, NOTIF_RATE_LIMIT_WINDOW_MS, NOTIF_SLUG_RE, NOTIF_TAG_MAX_LEN, NOTIF_TITLE_MAX_LEN, NOTIF_UPDATE_RATE_LIMIT_MAX, NOTIF_UPDATE_RATE_LIMIT_WINDOW_MS, PUBLIC_APPEARANCE_FIELDS, PUBLIC_APPEARANCE_SETTING_KEYS, PUBLIC_THEMES, PUSH_BACKOFF_STEPS_MS, PUSH_BODY_MAX, PUSH_DATA_MAX_BYTES, PUSH_DEVICE_ID_KEY, PUSH_ID_MAX, PUSH_QUEUE_MAX, PUSH_STORAGE_KEY, PUSH_TITLE_MAX, PUSH_TOKEN_PREFIX_LENGTH, PUSH_UNIT_DEADLINE_MS, SENSITIVE_EVENT_NAMES, SETTINGS_READABLE_KEYS, SETTINGS_WRITABLE_KEYS, SHARE_FILE_MAX_BYTES, SHARE_TARGET_QUEUE_KEY, SHARE_TARGET_QUEUE_MAX, SHARE_TARGET_SHEET_MAX, WS_PUSH_EVENT_NAMES, acknowledgePushDelivery, activeSandboxId, alarmStorageKey, alarmTimerKey, alarmsTimers, appBadgeState, appDataSegment, appIpcRateLimit, appIpcRateLimits, appIsPushDisabled, appearanceSetRateLimits, badgeRateLimited, badgeRateLimits, bootstrapAlarms, cancelAppIpcForSandbox, checkDefaultAppsRateLimit, checkNotificationRateLimit, checkNotificationUpdateRateLimit, clearAppAlarms, clearDefaultAppsRateLimit, clearNotificationRateLimit, clearNotificationUpdateRateLimit, clockService, clockSnapshot, crossAppLaunchRateLimits, cryptoRandomId, declaredIpcValues, decodeBase64Utf8, defaultAppsRateLimitLog, deleteHostIndexedDBs, deliverPushMessage, deliverShareTarget, dispatchIsolatedProcessRequest, encodeBase64Bytes, encodeBase64Utf8, enqueuePushMessage, ensureClockAlarmStylesheet, ensurePushConnection, escapeHtml, eventSubscriptions, fireAlarm, firstDayOfWeekForRegion, flushPushQueue, flushShareInboundQueue, generatePushToken, generateRequestId, generateSandboxId, getAdminStateService, getAppIpcManifest, getBadge, getHomeAppListEntry, getPublicAppearance, handleAPICall, handleAdminApps, handleAdminAudit, handleAdminSystem, handleAdminUsers, handleAlarmsClear, handleAlarmsCreate, handleAlarmsGetAll, handleAppInfo, handleAppInstall, handleAppIpcBroadcast, handleAppIpcBroadcastSubscribe, handleAppIpcBroadcastUnsubscribe, handleAppIpcInvoke, handleAppIpcRegister, handleAppIpcReply, handleAppIpcUnregister, handleAppLaunch, handleAppList, handleAppUninstall, handleAppearanceGet, handleAppearanceSet, handleAppearanceSubscribe, handleAppearanceUnsubscribe, handleAuditEval, handleBackgroundStayAlive, handleBackgroundWakeDone, handleBadgeClear, handleBadgeSet, handleCalendarDelete, handleCalendarRead, handleCalendarWrite, handleClipboardRead, handleClipboardWrite, handleClockAlarmDialog, handleClockAlarmsGet, handleClockAlarmsSet, handleClockStateGet, handleClockStatePersist, handleClockStopwatchLap, handleClockStopwatchPause, handleClockStopwatchReset, handleClockStopwatchStart, handleClockTimerPause, handleClockTimerReset, handleClockTimerRestart, handleClockTimerSetPreset, handleClockTimerStart, handleContactsDelete, handleContactsRead, handleContactsWrite, handleContextMenuHide, handleContextMenuShow,   handleDeviceCamera, handleDeviceGeolocation, handleDeviceMicrophone, getNativeGeolocation, handleDownload, handleEmailOpenLink, handleEventsSubscribe, handleEventsUnsubscribe, handleHomeAppsLaunch, handleHomeAppsList, handleHomeOpenDefaultAppsSettings, handleLocaleGet, handleMailDelete, handleMailRead, handleMailSend, handleMailSession, handleMailWrite, handleNotificationsCancel, handleNotificationsCancelAll, handleNotificationsClear, handleNotificationsConsumeActions, handleNotificationsCreateChannel, handleNotificationsPost, handleNotificationsShow, handleOpenDefaultAppsSettings, handleOpenUrl, handleOpenWith, handleOverlayHide, handleOverlayShow, handlePermissionRateLimited, handlePushRegister, handlePushUnregister, handleReady, handleRegDelete, handleRegExport, handleRegGet, handleRegImport, handleRegList, handleRegSet, handleRequestPermission, handleSecretsDelete, handleSecretsGet, handleSecretsKeys, handleSecretsSet, handleSettingsGet, handleSettingsSet, handleSettingsSetWithType, handleShare, handleSystemAdminModeGet, handleSystemAdminModeSet, handleSystemBootRecovery, handleSystemDataBackup, handleSystemDataClear, handleSystemDataRestore, handleSystemDefaultAppsChoose, handleSystemDefaultAppsGet, handleSystemDefaultAppsSet, handleSystemDeveloperModeConfirm, handleSystemDialog, handleSystemInfo, handleSystemPermissionsList, handleSystemPermissionsReset, handleSystemPermissionsSet, handleSystemPreferencesGet, handleSystemPreferencesSet, handleSystemStorageEstimate, handleWallpaperSet, handleWindowClose, handleWindowGetState, handleWindowMaximize, handleWindowMinimize, handleWindowResize, handleWindowSetTitle, isActiveHomeCaller, isAdminEnabledClient, isAdminSession, isProtectedSecurityRegistryPath, isValidContact, launchPushUnit, loadAlarmState, loadCalendarEvents, loadContacts, loadPushState, loadShareQueue, log, mailNotConnectedError, normalizeAppIpcPayload, normalizePushMessage, normalizedShareTargetMimes, notifRateLimitLog, notifUpdateRateLimitLog, openDialogs, parsePositiveInt, pauseAppAlarms, pendingAppIpcCalls, publishBadge, pushAlarmToSandbox, pushDeviceId, pushPermissionHolders, pushStreamLoop, pushTransportAvailable, pushUnitLaunches, pushUnitRuns, queueShareInbound, regAclDenied, regDefaultScopes, regEngine, regEngineError, regParseOrError, regReadDeniedReason, regScopeAllows, regWriteDeniedReason, resolveAlarmStorageKey, resolveLegacyIpcType, resolveSandboxAppIcon, respond, respondError, resumeAppAlarms, safeShareFileName, sanitizeAppIdSegment, sanitizeCalendarEvent, sanitizeDownloadFilename, sanitizeNotifActions, sanitizeNotifProgress, sanitizeNotificationPayload, sanitizeNotificationPayloadV2, saveAlarmState, saveCalendarEvents, saveContacts, savePushState, saveShareQueue, scheduleAlarmTimer, schedulePushReconnect, seedManifestNotificationChannels, serialMirror, setupAPIBridge, setupIframeBridge, shareDialogs, shareFileByteLength, shareRateLimits, shareTargetMatches, sharedTextDecoder, sharedTextEncoder, showPushNotification, stopAlarmTimer, storeShareTargetFile, syncPushSubscriptions, sysState, systemAppRateLimitHeaders, systemDefaultAppsState, validAlarmName, validateWallpaperSetting, wallpaperPresetIds,
   _resetState: _resetIpcState,
 };
 SandboxIpcKit.revokeEventSubscriptions = revokeEventSubscriptions;

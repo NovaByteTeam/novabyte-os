@@ -326,6 +326,34 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       || app.manifest?.allowPopupsToEscapeSandbox === true;
   }
 
+  // runtime: "iframe" in the manifest asks to run in a sandboxed <iframe> instead of
+  // a <webview>. Like allowPopupsToEscapeSandbox this is only half the gate: the
+  // user must also grant sandbox:iframe-runtime (the iframe shares the OS thread).
+  function isIframeRuntimeOptedIn(app) {
+    if (!app) return false;
+    return app.runtime === 'iframe' || app.manifest?.runtime === 'iframe';
+  }
+
+  function isIframeRuntimePermitted(app) {
+    if (!isIframeRuntimeOptedIn(app)) return false;
+    try {
+      return grantedFor(app, 'sandbox:iframe-runtime');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // Runs first in an iframe app's document. The host posts a MessagePort on frame
+  // load; this proves the per-launch token on it, then hands the port to the
+  // capability shim through the same claim-port-ack message the webview transport
+  // uses, so the shim and every IPC handler stay unchanged.
+  function buildIframeBootstrap(token) {
+    return '<script>(function(){var T=' + JSON.stringify(token) + ',M=' + JSON.stringify(BRIDGE_MARKER) + ';' +
+      'addEventListener("message",function f(e){var d=e.data;if(!d||d.nova!=="port"||!e.ports[0])return;' +
+      'removeEventListener("message",f);var p=e.ports[0];p.postMessage({kind:"hello",token:T});' +
+      'window.postMessage({__novaBridge:M,kind:"claim-port-ack"},"*",[p]);});})()<\/script>\n';
+  }
+
   function isNestedWebviewPermitted(app) {
     if (!isNestedWebviewOptedIn(app)) return false;
     try {
@@ -4015,6 +4043,10 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
   // App loading
 
   function navigateInitialWebview(webview, url) {
+    if (webview.tagName === 'IFRAME') {
+      webview.src = url;
+      return;
+    }
     const systemWebview = window.NovaSystemWebview;
     if (typeof systemWebview?.navigateInitial === 'function') {
       systemWebview.navigateInitial(webview, url);
@@ -4104,7 +4136,9 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         const shimmedFiles = Object.assign({}, app.files);
         const rawHtml = decodeBase64Utf8(shimmedFiles[app.entry]);
         const allowExternalFrames = isExternalFramesPermitted(app);
-        shimmedFiles[app.entry] = encodeBase64Utf8(injectCapabilityShim(rawHtml, app, launchOptions, libraryBootstrap));
+        const isFrame = webview.tagName === 'IFRAME';
+        const frameBootstrap = isFrame ? buildIframeBootstrap(webview.__novaIframeToken) : '';
+        shimmedFiles[app.entry] = encodeBase64Utf8(injectCapabilityShim(rawHtml, app, launchOptions, libraryBootstrap + frameBootstrap));
 
         const regRes = await fetch('/api/apps/serve/register', {
           method: 'POST',
@@ -4112,17 +4146,30 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
           // appId requests the stable per-app serving alias (sandbox_<appId>,
           // no unique suffix) alongside this launch's own session path. Dropped
           // from the JSON entirely when the id isn't alias-eligible.
-          body: JSON.stringify({ sandboxId, files: shimmedFiles, allowExternalFrames, appId: stableServeAppId(app.id) || undefined }),
+          body: JSON.stringify(isFrame
+            ? { sandboxId, files: shimmedFiles, allowExternalFrames, runtime: 'iframe' }
+            : { sandboxId, files: shimmedFiles, allowExternalFrames, appId: stableServeAppId(app.id) || undefined }),
         });
         if (!regRes.ok) throw new Error(`File registration failed: ${regRes.status}`);
-        const { baseUrl } = await regRes.json();
+        const { baseUrl, frameBaseUrl } = await regRes.json();
+        if (isFrame) {
+          if (!frameBaseUrl) throw new Error('App origin unavailable');
+          webview.src = frameBaseUrl + '/' + app.entry;
+          return;
+        }
         navigateInitialWebview(webview, window.location.origin + baseUrl + '/' + app.entry);
       } catch (error) {
         log('error', `Failed to load app content for ${app.name}:`, error);
         if (typeof EventLog !== 'undefined') {
           EventLog.log({ app: 'AppSandbox', category: 'apps', severity: 'error', message: `Failed to load content for ${app.name}: ${error?.message || error}`, data: { appId: app.id } });
         }
-        showErrorPage(webview, app, error?.code === 'LIBRARY_LOAD_FAILED' ? error.message : 'Failed to load app content');
+        const failure = error?.code === 'LIBRARY_LOAD_FAILED' ? error.message : 'Failed to load app content';
+        if (webview.tagName === 'IFRAME') {
+          const safe = String(failure).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+          webview.srcdoc = '<!doctype html><meta charset="utf-8"><body style="font:14px sans-serif;padding:24px">' + safe + '</body>';
+          return;
+        }
+        showErrorPage(webview, app, failure);
       }
     } else {
       createDefaultAppShell(webview, app, state);
@@ -4663,7 +4710,7 @@ function _resetWebviewState() {
 }
 
 const SandboxWebviewKit = {
-  APP_SERVE_APP_ID_PATTERN, APP_SERVE_HEARTBEAT_INTERVAL_MS, BRIDGE_MARKER, LEADING_DOCTYPE_RE, RELAXED_CSP_META, buildCapabilityShim, buildIsolatedTransportScript, buildLibraryBootstrap, buildNovaOSFacadeSource, buildRelaxedCspMeta, buildUnrestrictedLibraryApi, canNestedWebviewNavigate, createDefaultAppShell, deferPackagedScripts, handleNestedWebview, importLibraryModule, injectCapabilityShim, isEscapePopupsOptedIn, isNestedWebviewOptedIn, isNestedWebviewPermitted, libraryLoaderScript, loadAppContent, safeScriptJson, sanitizeSandboxAttr, setupErrorHandling, setupPermissionRequestGate, setupSandboxPopupHandler, showErrorPage, stableServeAppId,
+  APP_SERVE_APP_ID_PATTERN, APP_SERVE_HEARTBEAT_INTERVAL_MS, BRIDGE_MARKER, LEADING_DOCTYPE_RE, RELAXED_CSP_META, buildCapabilityShim, buildIframeBootstrap, buildIsolatedTransportScript, buildLibraryBootstrap, buildNovaOSFacadeSource, buildRelaxedCspMeta, buildUnrestrictedLibraryApi, canNestedWebviewNavigate, createDefaultAppShell, deferPackagedScripts, handleNestedWebview, importLibraryModule, injectCapabilityShim, isEscapePopupsOptedIn, isIframeRuntimeOptedIn, isIframeRuntimePermitted, isNestedWebviewOptedIn, isNestedWebviewPermitted, libraryLoaderScript, loadAppContent, safeScriptJson, sanitizeSandboxAttr, setupErrorHandling, setupPermissionRequestGate, setupSandboxPopupHandler, showErrorPage, stableServeAppId,
   _resetState: _resetWebviewState,
 };
 g.SandboxWebviewKit = SandboxWebviewKit;
