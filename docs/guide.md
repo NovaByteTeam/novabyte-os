@@ -164,7 +164,7 @@ that you control, such as `com.example.notes`.
 | `sandbox` | Supported sandbox options. Same-origin access requires both `sandbox.allowSameOrigin: true` and the `sandbox:same-origin` grant. |
 | `allowPopupsToEscapeSandbox` | Opt-in for OAuth-style popups; it also requires the `sandbox:escape-popups` grant. |
 | `allowNestedWebview` | Opt-in for embedded browser views; it also requires `sandbox:nested-webview`. |
-| `runtime` | Optional. `"iframe"` asks to run in a sandboxed iframe instead of a webview, which starts faster but isolates less. It needs a signed publisher and the `sandbox:iframe-runtime` grant, and the app cannot be transparent or use camera, microphone, geolocation, nested webviews, popups or a VPN boundary. If any condition fails the app runs in a webview without an error. See [`internal/iframe-runtime.md`](internal/iframe-runtime.md). |
+| `runtime` | Optional. `"iframe"` asks to run in a sandboxed iframe instead of a webview, which starts faster but isolates less. It needs the `sandbox:iframe-runtime` grant, and the app cannot be transparent or use camera, microphone, geolocation, nested webviews, popups or a VPN boundary. If any condition fails the app runs in a webview without an error. See [`internal/iframe-runtime.md`](internal/iframe-runtime.md). |
 | `handles` | File types or protocols the app can open. It is a selection declaration, not a permission. |
 | `ipc` | App-to-app endpoints in `exports` and accepted broadcast actions in `receives`. Requires `apps:communicate`. |
 | `notifications` | Declared notification channels and their initial importance. |

@@ -16,7 +16,7 @@ to implementing or auditing NovaByte OS itself.
 | [`legacy-and-removed.md`](legacy-and-removed.md) | Removed APIs and retained compatibility APIs deprecated for new apps |
 | [`nxf.md`](nxf.md) | NXF window, background and push units with per-unit permission limits |
 | [`users-and-sessions.md`](internal/users-and-sessions.md) | Host-side account and session records, state transitions and per-user storage (implementation reference) |
-| [`iframe-runtime.md`](internal/iframe-runtime.md) | The opt-in `runtime: "iframe"` path: launch gates, app origin, IPC port, process isolation and the watchdog (implementation reference) |
+| [`iframe-runtime.md`](internal/iframe-runtime.md) | The opt-in `runtime: "iframe"` path: when the OS uses it, what changes for the app, and troubleshooting |
 
 ## Where to start
 

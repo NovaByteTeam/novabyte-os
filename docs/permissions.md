@@ -1138,16 +1138,16 @@ All four `admin:*` permissions share one extra gate layer: the grant itself requ
 - **Overlap guidance:** see `sandbox:nested-webview` — use this for OAuth/relay popups, nested-webview for embedded browsing.
 
 ### `sandbox:iframe-runtime` — Risk: high — Category: sandbox
-- **User-visible label:** "Run in the main OS process (can freeze the system)"
+- **User-visible label:** "Run in the main OS process"
 - **What it unlocks:** no channel — it lets the app run in a sandboxed `<iframe>` inside the OS window instead of its own `<webview>` process. The app starts faster and uses the same facades and permission checks, but it has no storage partition and shares a window with the OS page. Host internals are in [`internal/iframe-runtime.md`](internal/iframe-runtime.md).
-- **Extra gates:** double gate — manifest `runtime: "iframe"` **AND** this grant. The host also requires a signed publisher (`verified`, a real `signer`, not revoked or tampered), a packaged entry, a non-transparent app, and none of `device:camera`, `device:microphone`, `device:geolocation`, `system:background:live`, `vpn:provider`, `sandbox:nested-webview`, `sandbox:escape-popups` or `sandbox:same-origin`. Apps with NXF units always use a webview. If any condition fails, the app runs in a webview and no error is raised.
+- **Extra gates:** double gate — manifest `runtime: "iframe"` **AND** this grant. The host also requires that the app is not revoked or tampered, a packaged entry, a non-transparent app, and none of `device:camera`, `device:microphone`, `device:geolocation`, `system:background:live`, `vpn:provider`, `sandbox:nested-webview`, `sandbox:escape-popups` or `sandbox:same-origin`. Apps with NXF units always use a webview. If any condition fails, the app runs in a webview and no error is raised.
 - **How to request:** set `"runtime": "iframe"` in the manifest. The host asks for the grant itself at launch, so the app does not call a request API for it.
 - **Working example:**
   ```js
   // manifest: "runtime": "iframe"
   // Nothing to call at runtime: the host shows the grant prompt on first launch.
   ```
-- **What the user sees:** standard dialog — "Run in the main OS process (can freeze the system)" · reason ("<app> wants to run in the main OS process. It starts faster, but if it hangs it can freeze the whole system.") · Risk · HIGH · sandbox. An accepted grant is permanent until revoked.
+- **What the user sees:** standard dialog — "Run in the main OS process" · reason ("<app> wants to run in the main OS process. It starts faster, but it has no storage partition and runs closer to the OS than a normal app.") · Risk · HIGH · sandbox. An accepted grant is permanent until revoked.
 - **On denial:** the app runs in a webview. Nothing rejects, because the permission gates a runtime, not an API. A declined request is remembered and the prompt is not shown again.
 - **Limits tied to this permission:** the iframe document has an opaque origin, so `localStorage` throws `SecurityError` (expect the same from other origin-bound storage); use the documented storage APIs instead. `window.open` is blocked, and the app cannot be transparent.
 - **Overlap guidance:** see `sandbox:nested-webview`. The other `sandbox:*` grants widen what an app can do inside its webview; this one changes where the app runs, trading isolation for startup speed. An app that needs any of them stays on the webview.
@@ -1224,4 +1224,4 @@ All 54 permissions. "Extra gates" beyond the consent dialog are abbreviated; see
 | 51 | `sandbox:nested-webview` | sandbox | critical | Embed live web content (nested browser view) | `nova:nested-webview` | new manifests use `allowNestedWebview:true` plus the live grant; nav needs `net:*` |
 | 52 | `sandbox:same-origin` | sandbox | high | Access shared cookies & storage | none (`allow-same-origin` token) | manifest `sandbox.allowSameOrigin:true` + grant |
 | 53 | `sandbox:escape-popups` | sandbox | high | Open unrestricted popup windows | none (`allow-popups-to-escape-sandbox` token) | manifest `allowPopupsToEscapeSandbox:true` + grant (permission alone is not the opt-in) |
-| 54 | `sandbox:iframe-runtime` | sandbox | high | Run in the main OS process (can freeze the system) | none (changes the app runtime) | manifest `runtime:"iframe"` + grant + signed publisher; falls back to webview otherwise |
+| 54 | `sandbox:iframe-runtime` | sandbox | high | Run in the main OS process | none (changes the app runtime) | manifest `runtime:"iframe"` + grant; falls back to webview otherwise |

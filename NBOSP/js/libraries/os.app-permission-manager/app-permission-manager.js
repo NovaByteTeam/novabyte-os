@@ -242,7 +242,7 @@ const AppPermissionManager = (() => {
     // to allow-same-origin." See sanitizeSandboxAttr() in app-sandbox.js for
     // the actual gate this backs.
     'sandbox:escape-popups': { category: 'sandbox', risk: 'high', label: 'Open unrestricted popup windows' },
-    'sandbox:iframe-runtime': { category: 'sandbox', risk: 'high', label: 'Run in the main OS process (can freeze the system)' },
+    'sandbox:iframe-runtime': { category: 'sandbox', risk: 'high', label: 'Run in the main OS process' },
     // See REGISTRY_* above — reads are config facts ('low'), writes land in
     // the app's own quota'd namespace ('medium'), full-store access includes
     // the keys the OS boots from ('critical'). Per-hive rules are enforced
