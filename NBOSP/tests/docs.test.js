@@ -589,6 +589,20 @@ function makeMockNovaBridge({ denyNotification = false, runtimeWindow = null } =
         value: context[name],
       });
     }
+    // The NW.js harness passes the real iframe window. A native alert(),
+    // confirm() or prompt() there is a synchronous modal that nobody can
+    // dismiss under xvfb, and it freezes the renderer so no timer can fire.
+    for (const [name, value] of Object.entries({
+      alert() {},
+      confirm: () => false,
+      prompt: () => null,
+    })) {
+      Object.defineProperty(runtimeWindow, name, {
+        configurable: true,
+        writable: true,
+        value,
+      });
+    }
   }
   return {
     context,
@@ -713,6 +727,15 @@ describe('developer documentation examples', () => {
       path.join(REPO_ROOT, 'NBOSP', 'tests', 'docs.test.js'),
       'utf8',
     )).toContain('SpeechRecognition: undefined');
+  });
+
+  it('stubs blocking dialogs on the iframe window used by the NW.js harness', () => {
+    const blocked = () => { throw new Error('native dialog opened'); };
+    const runtimeWindow = { alert: blocked, confirm: blocked, prompt: blocked };
+    makeMockNovaBridge({ runtimeWindow });
+    expect(() => runtimeWindow.alert('x')).not.toThrow();
+    expect(runtimeWindow.confirm('x')).toBe(false);
+    expect(runtimeWindow.prompt('x')).toBeNull();
   });
 
   it('closes screenshot dialogs through their explicit cancel controls', () => {
