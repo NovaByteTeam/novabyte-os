@@ -571,6 +571,8 @@ function makeMockNovaBridge({ denyNotification = false, runtimeWindow = null } =
     importSnippet() {},
     refreshNote() {},
     renderTheme() {},
+    SpeechRecognition: undefined,
+    webkitSpeechRecognition: undefined,
     setTimeout,
     clearTimeout,
   };
@@ -579,7 +581,7 @@ function makeMockNovaBridge({ denyNotification = false, runtimeWindow = null } =
       'fetch', 'localStorage', 'wireGuardConfig', 'syncNow', 'render', 'refresh',
       'importNote', 'NovaLibraries', 'address', 'backBtn', 'status', 'opened',
       'dataUrl', 'drainAfterRelaunch', 'importFile', 'importSnippet',
-      'refreshNote', 'renderTheme',
+      'refreshNote', 'renderTheme', 'SpeechRecognition', 'webkitSpeechRecognition',
     ]) {
       Object.defineProperty(runtimeWindow, name, {
         configurable: true,
@@ -703,9 +705,14 @@ describe('developer documentation examples', () => {
     expect(harness).toContain('const concurrency = 8;');
     expect(harness).toContain('status: "running"');
     expect(harness).toContain('status: "failed"');
-    expect(harness).toContain('timeout: 600_000');
+    expect(harness).toContain('timeout: 180_000');
     expect(harness).toContain('assert.equal(childResult.error, undefined, diagnostics);');
     expect(harness).toContain('report status: ${report.status ?? "unknown"}');
+    expect(harness).toContain('inFlight: [...inFlight.entries()]');
+    expect(readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'tests', 'docs.test.js'),
+      'utf8',
+    )).toContain('SpeechRecognition: undefined');
   });
 
   it('closes screenshot dialogs through their explicit cancel controls', () => {
@@ -719,6 +726,10 @@ describe('developer documentation examples', () => {
     expect(capture).toMatch(
       /page\.locator\("\.nova-open-with-dialog"\)\s*\.getByRole\("button", \{ name: "Cancel" \}\)\s*\.click\(\)/,
     );
+    expect(capture.indexOf('let exited = await waitForExit(5_000)'))
+      .toBeLessThan(capture.indexOf('await closeBrowser(5_000)'));
+    expect(capture).toContain('child.kill("SIGKILL")');
+    expect(capture).toContain('Playwright CDP connection did not close within');
   });
 
   it('documents window-size defaults and validation limits from the runtime', () => {

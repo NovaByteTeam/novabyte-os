@@ -92,6 +92,24 @@ async function waitForExit(timeoutMs) {
   ]);
 }
 
+async function closeBrowser(timeoutMs) {
+  if (!browser?.isConnected()) return;
+  let timer;
+  try {
+    await Promise.race([
+      browser.close(),
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`Playwright CDP connection did not close within ${timeoutMs} ms`)),
+          timeoutMs,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 let browser;
 try {
   const cdpUrl = "http://127.0.0.1:9222";
@@ -278,12 +296,19 @@ try {
   await page.evaluate(() => window.nw?.App?.quit?.());
   console.log(`Captured NovaByte documentation screenshots in ${outputDir}`);
 } finally {
-  if (browser?.isConnected()) await browser.close();
   let exited = await waitForExit(5_000);
   if (!exited && child.exitCode === null && child.signalCode === null) {
     child.kill("SIGTERM");
     exited = await waitForExit(5_000);
   }
-  await fs.rm(tempRoot, { recursive: true, force: true });
+  if (!exited && child.exitCode === null && child.signalCode === null) {
+    child.kill("SIGKILL");
+    exited = await waitForExit(5_000);
+  }
+  try {
+    await closeBrowser(5_000);
+  } finally {
+    await fs.rm(tempRoot, { recursive: true, force: true });
+  }
   assert.ok(exited, "NovaByte did not exit after screenshot capture");
 }

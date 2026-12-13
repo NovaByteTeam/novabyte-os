@@ -72,6 +72,7 @@ const runtime = {
   hardwareConcurrency: navigator.hardwareConcurrency || null,
 };
 const results = new Array(examples.length);
+const inFlight = new Map();
 let nextIndex = 0;
 const writeReport = report => {
   fs.writeFileSync(reportPath, JSON.stringify(report, null, 2) + "\\n");
@@ -145,20 +146,36 @@ async function runExample(example) {
       startedAt: new Date(startedAt).toISOString(),
       completed: 0,
       total: examples.length,
+      inFlight: [],
       failures: []
     });
     const workers = Array.from({ length: concurrency }, async () => {
       while (nextIndex < examples.length) {
         const index = nextIndex++;
+        const example = examples[index];
+        inFlight.set(index, { file: example.file, example: example.example });
+        writeReport({
+          status: "running",
+          runtime,
+          concurrency,
+          startedAt: new Date(startedAt).toISOString(),
+          elapsedMs: Date.now() - startedAt,
+          completed: results.filter(Boolean).length,
+          total: examples.length,
+          inFlight: [...inFlight.entries()].map(([index, value]) => ({ index, ...value })),
+          failures: results.filter(result => result?.status === "failed")
+        });
         try {
-          results[index] = await runExample(examples[index]);
+          results[index] = await runExample(example);
         } catch (error) {
           results[index] = {
-            file: examples[index].file,
-            example: examples[index].example,
+            file: example.file,
+            example: example.example,
             status: "failed",
             error: "Runner error: " + (error && typeof error.message === "string" ? error.message : String(error))
           };
+        } finally {
+          inFlight.delete(index);
         }
         writeReport({
           status: "running",
@@ -168,6 +185,7 @@ async function runExample(example) {
           elapsedMs: Date.now() - startedAt,
           completed: results.filter(Boolean).length,
           total: examples.length,
+          inFlight: [...inFlight.entries()].map(([index, value]) => ({ index, ...value })),
           failures: results.filter(result => result?.status === "failed")
         });
       }
@@ -181,6 +199,7 @@ async function runExample(example) {
       elapsedMs: Date.now() - startedAt,
       total: examples.length,
       passed: results.filter(result => result.status === "passed").length,
+      inFlight: [],
       failures: results.filter(result => result.status === "failed"),
       results
     };
@@ -195,6 +214,7 @@ async function runExample(example) {
       elapsedMs: Date.now() - startedAt,
       completed: results.filter(Boolean).length,
       total: examples.length,
+      inFlight: [...inFlight.entries()].map(([index, value]) => ({ index, ...value })),
       failures: results.filter(result => result?.status === "failed"),
       fatalError: {
         name: error?.name || "Error",
@@ -265,7 +285,7 @@ try {
     {
       cwd: runtimeDir,
       encoding: "utf8",
-      timeout: 600_000,
+      timeout: 180_000,
     },
   );
 
