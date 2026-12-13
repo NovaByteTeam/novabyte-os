@@ -22,7 +22,9 @@
 //
 // Entry paths resolve through js/libraries/<id>/<entry-from-manifest>.js.
 
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 
 const NBOSP_BASE = new URL('../../', import.meta.url);
 const EXPORT_LINE_RE = /\nexport \{[^}]*\};?\s*$/;
@@ -139,4 +141,16 @@ export async function readManifest(id) {
 /** Resolve an entry's source path (for direct file reads). */
 export async function entryRelPath(id) {
   return entryPathFor(id);
+}
+
+/** Sync twin of loadEntryAsCjs for the CommonJS integration harness
+ *  (tests/helpers/env.js), which cannot use top-level await. Same evaluation
+ *  contract: stripped entry, entry-anchored require, fresh module each call. */
+export function loadEntryAsCjsSync(id) {
+  const manifest = JSON.parse(readFileSync(new URL(`js/libraries/${id}/manifest.json`, NBOSP_BASE), 'utf8'));
+  const rel = `js/libraries/${id}/${manifest.entry}`;
+  const stripped = stripExportStatement(readFileSync(new URL(rel, NBOSP_BASE), 'utf8'), rel);
+  const mod = { exports: {} };
+  new Function('require', 'module', 'exports', stripped)(createRequire(new URL(rel, NBOSP_BASE)), mod, mod.exports);
+  return mod.exports;
 }
