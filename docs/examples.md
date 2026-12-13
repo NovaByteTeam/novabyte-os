@@ -918,20 +918,20 @@ All four keys are optional and independent; arrays ≤ 100 strings; `roles` supp
 
 ### Receiving a file open intent
 
-When the user opens a matching file through the desktop, **Open with**, or a per-type default, the launch options carry a `fileIntent` and the host grants access to that file only. The handler is checked against your current declaration at launch:
+When the user opens a matching file through the desktop (including double-click), **Open with**, or a per-type default, the launch options carry a `fileIntent`. These launch paths provide the same intent context: it identifies the file and launches a matching handler, but it does not grant permission to read the file contents. The handler is checked against your current declaration at launch:
 
 ```js
 const launchOptions = await window.nova.app.getLaunchOptions();
 const intent = launchOptions.fileIntent;
 // intent: { action: 'open', file: { id, name, mimeType } }
 if (intent?.action === 'open') {
-  const file = await nova.ipc('nova:fs:read', { id: intent.file.id });   // file.data
-  await nova.ipc('nova:fs:write', { id: intent.file.id, content: 'Updated' });
+  // Read only if your app has the required shared-file permission.
+  const file = await nova.ipc('nova:fs:read', { id: intent.file.id }); // file.data
 }
 // Or the facade route: const opts = await nova.app.getLaunchOptions();
 ```
 
-File-intent access is limited to the selected file id; it does not grant directory listing or access to sibling files. Cross-app launches cannot supply a file intent: file access must come from a user-selection flow.
+Reading a shared-tree file still requires the ordinary read authorization: `fs:access`, a matching media-read permission (`fs:read:images`, `fs:read:video`, or `fs:read:audio`), or access from a separate file-picker selection. Without one of these, `nova:fs:read` fails with `PERMISSION_DENIED`; the intent does not bypass that check. An intent does not grant directory listing or access to sibling files. Cross-app launches cannot supply a file intent: file access must come from a user-selection flow.
 
 A sandboxed file manager can show the OS chooser itself: `await nova.openWith(fileId)` → `{ success, appId, windowId, defaultSaved }`, or `{ cancelled:true, reason:'no-compatible-apps' }` when nothing matches; foreign file ids → `NOT_FOUND`.
 
