@@ -36,7 +36,7 @@ failure returns `'webview'` and writes a `debug` log line
 | # | Gate | Log reason on failure |
 |---|---|---|
 | 1 | Manifest has `runtime: "iframe"` | none, this is the normal path |
-| 2 | Publisher is signed: `verified === true`, a non-empty `signer` other than `integrity-only`, and the app is neither `revoked` nor `tampered` | `iframe runtime is limited to signed apps` |
+| 2 | App is neither `revoked` nor `tampered` | `app is revoked or tampered` |
 | 3 | The OS page is served from the `localhost` hostname | `host page is not on localhost` |
 | 4 | App is not `transparent` | `transparent apps need a webview` |
 | 5 | App has a packaged `entry` present in `files` | `no packaged entry` |
@@ -51,9 +51,10 @@ Incompatible permissions (gate 6): `device:camera`, `device:microphone`,
 `device:geolocation`, `system:background:live`, `vpn:provider`,
 `sandbox:nested-webview`, `sandbox:escape-popups`, `sandbox:same-origin`.
 
-Gate 2 is the one that keeps unknown code out. It uses the same definition of
-"verified" as the `system:root` prompt. Its original reason was the freeze in
-§7, which §7 now mostly addresses; see §10.
+Gate 2 used to require a signed publisher, because a hung iframe app froze the
+whole OS. With `new_instance` on the main window that is no longer the measured
+behavior (§7), so any app can opt in. Revoked and tampered apps are still
+refused; that is an integrity check and has nothing to do with the freeze.
 
 The grant prompt reads "wants to run in the main OS process", is permanent once
 accepted, and has risk `high`. Gate 9 runs last, so users are only asked about a
@@ -308,18 +309,10 @@ URL the host's `frame-src` allows and its CSP cannot stop that.
 
 ## 10. Open questions
 
-- **Is the signed-only gate still needed?** Gate 2 was added when a hung iframe
-  app froze everything. With `new_instance` that is no longer the measured
-  behavior, so the gate may be stricter than the risk. Loosening it is a
-  security decision, not a cleanup. Do it on purpose, after the desktop check
-  in §8.
-- **The grant prompt wording.** It still warns that a hung app "can freeze the
-  whole system" (see `sandbox:iframe-runtime` in
-  [`app-permission-manager.js`](../../NBOSP/js/libraries/os.app-permission-manager/app-permission-manager.js)).
-  Update it if the freeze stops being true.
-- **The comment in `resolveRuntime`.** It says a same-thread iframe can freeze
-  the whole OS and that flags do not help. True for a plain window; out of date
-  for the main window now.
+- **Signed-only gate: removed.** Reruns of the freeze test did not freeze the
+  host with `new_instance`. A stress run designed to hang it (§8) is the thing
+  to repeat if that ever changes. The grant prompt and the `resolveRuntime`
+  comment were updated with it.
 
 ## 11. Troubleshooting
 

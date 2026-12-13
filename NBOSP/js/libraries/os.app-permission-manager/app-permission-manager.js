@@ -128,8 +128,8 @@ const AppPermissionManager = (() => {
     // gating. See app-sandbox.js.
     SANDBOX_ESCAPE_POPUPS : 'sandbox:escape-popups',
     // Same double gate again: runtime: "iframe" in the manifest AND this grant.
-    // An iframe app shares the OS renderer thread (a busy loop freezes the
-    // whole desktop), so the user opts in per app. Without the grant the app
+    // An iframe app has no storage partition and runs in the OS window's
+    // process tree, so the user opts in per app. Without the grant the app
     // simply launches in its <webview> as before.
     SANDBOX_IFRAME_RUNTIME : 'sandbox:iframe-runtime',
     // NovaByte Registry — the typed hierarchical config store the OS reads

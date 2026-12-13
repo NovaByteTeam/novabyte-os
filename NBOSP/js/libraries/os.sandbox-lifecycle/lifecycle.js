@@ -384,8 +384,7 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
   // ── iframe runtime ──────────────────────────────────────────────────────────
   // Opt-in alternative to <webview>: a sandboxed <iframe> served from a separate
   // origin (see server/core/app-origin.js) that talks over a MessagePort into the
-  // same IPC dispatcher. Weaker than a webview: it shares the OS renderer thread,
-  // has no storage partition, and cannot be transparent. So it needs both
+  // same IPC dispatcher. Weaker than a webview: it has no storage partition, and cannot be transparent. So it needs both
   // runtime: "iframe" in the manifest and the user's sandbox:iframe-runtime grant.
   const IFRAME_SANDBOX = 'allow-scripts allow-forms allow-modals';
   // Features the iframe path cannot provide. Apps declaring any of them stay on <webview>.
@@ -419,14 +418,10 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       log('debug', `iframe runtime not used for ${app.id}: ${reason}`);
       return 'webview';
     };
-    // A same-thread iframe can freeze the whole OS (measured on NW.js 0.121; flags don't help),
-    // so only signed publishers get it. Same definition of "verified" as the system:root prompt.
+    // Revoked or tampered apps never get the iframe path. This is an integrity check, not a
+    // freeze check: the main window opens with new_instance, which keeps a hung app off the OS thread.
     const record = (typeof AppRegistry !== 'undefined' && AppRegistry.getApp?.(app.id)) || app;
-    const signedPublisher = record.verified === true
-      && typeof record.signer === 'string' && record.signer.trim() !== ''
-      && record.signer !== 'integrity-only'
-      && record.revoked !== true && record.tampered !== true;
-    if (!signedPublisher) return fallback('iframe runtime is limited to signed apps');
+    if (record.revoked === true || record.tampered === true) return fallback('app is revoked or tampered');
     // Different sites is what keeps the app out of the OS process's origin. 127.0.0.1 would be same-site.
     if (window.location.hostname !== 'localhost') return fallback('host page is not on localhost');
     if (app.transparent) return fallback('transparent apps need a webview');
@@ -439,7 +434,7 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       if (typeof AppPermissionManager === 'undefined') return fallback('permission manager unavailable');
       if (AppPermissionManager.isDenied?.('sandbox:iframe-runtime', app.id)) return fallback('user declined');
       const granted = await AppPermissionManager.requestPermission('sandbox:iframe-runtime', app.id, {
-        reason: `${app.name || app.id} wants to run in the main OS process. It starts faster, but if it hangs it can freeze the whole system.`,
+        reason: `${app.name || app.id} wants to run in the main OS process. It starts faster, but it has no storage partition and runs closer to the OS than a normal app.`,
         permanent: true,
       });
       if (granted !== true || !isIframeRuntimePermitted(app)) return fallback('permission not granted');
