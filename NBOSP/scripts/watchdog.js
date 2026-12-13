@@ -46,8 +46,11 @@ setInterval(() => {
   tripped = true;
   console.error(`[watchdog] no heartbeat for ${Date.now() - lastBeat} ms, killing NW.js`);
   // browserPid is the NW.js browser process; its helpers die with it.
+  console.error('[watchdog] killing browser pid ' + cfg.browserPid);
   killPid(cfg.browserPid);
+  console.error('[watchdog] killing renderer pid ' + cfg.pid);
   killPid(cfg.pid);
+  console.error('[watchdog] kills done');
   if (restarts >= MAX_RESTARTS) {
     console.error('[watchdog] restart limit reached, not relaunching');
     process.exit(1);

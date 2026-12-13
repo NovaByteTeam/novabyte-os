@@ -22,6 +22,7 @@ process.on('unhandledRejection', (reason) => {
 if (process.env.NB_WATCHDOG === '1') try {
   const { spawn } = require('child_process');
   const wd = spawn('node', [path.join(__dirname, 'scripts', 'watchdog.js')], {
+    detached: true, // break away so killing NW.js doesn't take the watchdog down with it
     stdio: ['pipe', 'ignore', 'inherit'],
     env: {
       ...process.env,
@@ -35,6 +36,7 @@ if (process.env.NB_WATCHDOG === '1') try {
       }),
     },
   });
+  wd.unref();
   wd.on('error', () => {}); // no Node on PATH: run without a watchdog
   wd.stdin.on('error', () => {});
   setInterval(() => { try { wd.stdin.write('.'); } catch { /* watchdog gone */ } }, 1000);
