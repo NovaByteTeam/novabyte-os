@@ -6275,6 +6275,31 @@ const { activeSandboxes } = g.SandboxStateKit;
   const PUBLIC_THEMES = new Set(['nova-dark', 'nova-light', 'nord', 'dracula', 'catppuccin', 'tokyo-night', 'gruvbox']);
   const appearanceSetRateLimits = new Map();
 
+  // Theme variables guests may read (os.nova-ui maps these to --nova-*).
+  // Values are read back from the host root so accent and high-contrast
+  // overrides are included without duplicating the palettes in shell-ui.
+  const PUBLIC_APPEARANCE_TOKEN_VARS = Object.freeze([
+    '--bg-base', '--bg-elevated', '--bg-sunken', '--bg-hover',
+    '--text-primary', '--text-secondary', '--text-muted',
+    '--text-danger', '--text-success', '--text-warning', '--text-on-accent',
+    '--accent', '--accent-hover', '--accent-muted',
+    '--border-subtle', '--border-default', '--border-strong',
+    '--r-sm', '--r-md', '--r-lg',
+    '--font-ui', '--font-size', '--t-fast', '--t-normal',
+  ]);
+
+  function readAppearanceTokens() {
+    if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return {};
+    const computed = getComputedStyle(document.documentElement);
+    const tokens = {};
+    for (const name of PUBLIC_APPEARANCE_TOKEN_VARS) {
+      const value = computed.getPropertyValue(name).trim();
+      if (value) tokens[name] = value;
+    }
+    if (computed.colorScheme) tokens['color-scheme'] = computed.colorScheme;
+    return tokens;
+  }
+
   function getPublicAppearance() {
     const settings = OS?.settings;
     return {
@@ -6283,6 +6308,7 @@ const { activeSandboxes } = g.SandboxStateKit;
       highContrast: settings?.get?.('highContrast') === true,
       reduceMotion: settings?.get?.('reduceMotion') === true,
       transparentSurfaces: settings?.get?.('removeTransparency') !== true,
+      tokens: readAppearanceTokens(),
     };
   }
 
@@ -6342,7 +6368,14 @@ const { activeSandboxes } = g.SandboxStateKit;
     }
     const handler = change => {
       if (!PUBLIC_APPEARANCE_SETTING_KEYS.has(change?.key)) return;
-      respond(webview, 'nova:appearance:changed:event', generateRequestId(), getPublicAppearance());
+      // Tokens come from the host root, which the shell updates in its own
+      // settings:changed listener. Read after this tick so we never see the
+      // previous theme regardless of listener order.
+      setTimeout(() => {
+        if (sandbox.appearanceSubscription) {
+          respond(webview, 'nova:appearance:changed:event', generateRequestId(), getPublicAppearance());
+        }
+      }, 0);
     };
     OS.events.on('settings:changed', handler);
     sandbox.appearanceSubscription = () => OS.events.off?.('settings:changed', handler);

@@ -330,6 +330,12 @@
     "systemOnly": true
   },
   {
+    "id": "os.nova-ui",
+    "api": 1,
+    "file": "js/libraries/os.nova-ui.novalib",
+    "systemOnly": false
+  },
+  {
     "id": "os.nxf",
     "api": 1,
     "file": "js/libraries/os.nxf.novalib",

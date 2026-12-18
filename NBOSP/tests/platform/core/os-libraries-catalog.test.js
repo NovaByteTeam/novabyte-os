@@ -31,6 +31,7 @@ export const EXPECTED_LIBRARY_IDS = [
   'os.text-safety', 'os.arithmetic', 'os.browser-detection', 'os.byte-format',
   'os.date-time-format', 'os.async', 'os.storage-compat', 'os.dom-elements',
   'os.select-popup', 'os.icons', 'os.element-contrast', 'os.image-error-ui', 'os.ids',
+  'os.nova-ui',
 ];
 
 function loadCatalog() {
