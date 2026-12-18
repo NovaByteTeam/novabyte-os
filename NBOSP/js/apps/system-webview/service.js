@@ -391,7 +391,12 @@
 
   function captureGuest(child) {
     return new Promise(resolve => {
-      if (!child || typeof child.capturePage !== 'function') return resolve(null);
+      // Chrome-app style <webview> guests expose captureVisibleRegion;
+      // capturePage is the older/NW.js-window name. Try whichever exists.
+      const capture = typeof child?.capturePage === 'function' ? 'capturePage'
+        : typeof child?.captureVisibleRegion === 'function' ? 'captureVisibleRegion'
+        : null;
+      if (!capture) return resolve(null);
       let settled = false;
       const finish = value => {
         if (settled) return;
@@ -400,15 +405,18 @@
         resolve(value);
       };
       const timer = setTimeout(() => finish(null), CAPTURE_TIMEOUT_MS);
+      const onResult = result => {
+        let dataUrl = result;
+        if (dataUrl && typeof dataUrl === 'object' && typeof dataUrl.toDataURL === 'function') {
+          try { dataUrl = dataUrl.toDataURL(); } catch (_) { dataUrl = null; }
+        }
+        finish(typeof dataUrl === 'string' && dataUrl.startsWith('data:image') ? dataUrl : null);
+      };
       try {
-        const maybe = child.capturePage(result => {
-          let dataUrl = result;
-          if (dataUrl && typeof dataUrl === 'object' && typeof dataUrl.toDataURL === 'function') {
-            try { dataUrl = dataUrl.toDataURL(); } catch (_) { dataUrl = null; }
-          }
-          finish(typeof dataUrl === 'string' && dataUrl.startsWith('data:image') ? dataUrl : null);
-        });
-        if (maybe && typeof maybe.then === 'function') maybe.then(finish, () => finish(null));
+        const maybe = capture === 'capturePage'
+          ? child.capturePage(onResult)
+          : child.captureVisibleRegion({ format: 'png' }, onResult);
+        if (maybe && typeof maybe.then === 'function') maybe.then(onResult, () => finish(null));
       } catch (_) {
         finish(null);
       }
@@ -710,9 +718,11 @@
       child.setAttribute('enableremotemodule', 'false');
       child.setAttribute('partition', `persist:${app.partitionId || `app_${app.id}`}_webcontent`);
       child.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;border:0;display:none;z-index:1;';
-      const contextMenuMarker = app.id === 'com.nbosp.browser'
-        ? `__NOVA_BROWSER_CONTEXT_MENU__:${generateRequestId()}:`
-        : null;
+      // Every nested-webview app gets the bridge, not just the built-in
+      // browser. The guest's native menu (Copy / Reload app / Inspect...) is
+      // useless to apps, and without this the 'contextmenu' event on a
+      // BrowserView never fires for third-party apps.
+      const contextMenuMarker = `__NOVA_BROWSER_CONTEXT_MENU__:${generateRequestId()}:`;
       const contextMenuScript = `(() => {
         if (window.__novaContextMenuBridgeInstalled) return;
         window.__novaContextMenuBridgeInstalled = true;
@@ -822,7 +832,11 @@
             if (!Number.isFinite(contextData?.clientX) || !Number.isFinite(contextData?.clientY)
               || !Number.isFinite(contextData?.viewportWidth) || !Number.isFinite(contextData?.viewportHeight)) return;
             const bounded = value => typeof value === 'string' ? value.slice(0, 2000) : '';
-            sendEvent('contextmenu', {
+            // sendEvent() only forwards a fixed allowlist of keys (url, reason,
+            // ...), which silently dropped every context field. Respond directly.
+            respond(webview, 'nova:nested-webview:event', id, {
+              proxyId: id,
+              eventName: 'contextmenu',
               clientX: contextData.clientX,
               clientY: contextData.clientY,
               viewportWidth: contextData.viewportWidth,

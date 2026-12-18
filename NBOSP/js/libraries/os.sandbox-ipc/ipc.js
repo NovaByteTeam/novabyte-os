@@ -1304,10 +1304,19 @@ const { activeSandboxes } = g.SandboxStateKit;
     iframe.style.border = '0';
     iframe.style.zIndex = '2147483647';
     iframe.style.background = 'transparent';
+    /* An iframe whose document color-scheme differs from the embedding
+       element's gets an opaque canvas (white box around the overlay card on
+       a dark host). Pin both sides to the host's computed scheme. */
+    let colorScheme = 'normal';
+    try {
+      const computed = getComputedStyle(overlayParent).colorScheme;
+      if (typeof computed === 'string' && /^[a-z ]{1,40}$/.test(computed)) colorScheme = computed;
+    } catch (_) { /* keep 'normal' */ }
+    iframe.style.colorScheme = colorScheme;
     iframe.style.display = 'block';
     iframe.style.overflow = 'hidden';
     const csp = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src 'none'; connect-src 'none'; frame-src 'none'; child-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'";
-    iframe.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><style>html,body{margin:0;min-height:100%;background:transparent}</style></head><body></body></html>`;
+    iframe.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><style>html{color-scheme:${colorScheme}}html,body{margin:0;min-height:100%;background:transparent}</style></head><body></body></html>`;
 
     const overlayId = generateRequestId();
     const cleanups = [];

@@ -261,7 +261,9 @@ describe('SystemWebview annotation layer', () => {
     const child = await request({ action: 'create', id: 'nvw_annot1', attributes: {} });
     const codes = [];
     child.executeScript = (details, cb) => {
-      codes.push(details.code);
+      // The right-click bridge is injected on every loadstop too; these
+      // tests only care about the annotation scripts.
+      if (!details.code.includes('__novaContextMenuBridgeInstalled')) codes.push(details.code);
       if (typeof cb === 'function') cb([true]);
     };
     await request({ action: 'annotation', id: 'nvw_annot1', command: 'enable', options });
@@ -291,6 +293,45 @@ describe('SystemWebview annotation layer', () => {
     expect(codes[1]).toContain('#010203');
     await request({ action: 'annotation', id: 'nvw_annot1', command: 'style', options: { color: '#445566' } });
     expect(codes[codes.length - 1]).toContain('#445566');
+  });
+
+  it('bridges right-click to a contextmenu view event for any app, not just the browser', async () => {
+    const root = setup();
+    const { responses, request, getChild } = makeService(root);
+    await request({ action: 'create', id: 'nvw_ctx1', attributes: {} });
+    const child = getChild();
+    const injected = [];
+    child.executeScript = (details, cb) => {
+      injected.push(details.code);
+      if (typeof cb === 'function') cb([true]);
+    };
+    child.dispatch('loadstop', { url: 'https://example.test/' });
+    const bridge = injected.find(code => code.includes('__novaContextMenuBridgeInstalled'));
+    expect(bridge).toBeDefined();
+    const marker = /const marker = ("[^"]+");/.exec(bridge)[1];
+    expect(JSON.parse(marker)).toMatch(/^__NOVA_BROWSER_CONTEXT_MENU__:/);
+
+    responses.length = 0;
+    child.dispatch('consolemessage', {
+      message: JSON.parse(marker) + JSON.stringify({
+        clientX: 10, clientY: 20, viewportWidth: 800, viewportHeight: 600,
+        linkUrl: 'https://example.test/a', selectedText: 'hi',
+      }),
+    });
+    const event = responses.find(entry => entry.type === 'nova:nested-webview:event');
+    expect(event?.result).toMatchObject({
+      eventName: 'contextmenu', clientX: 10, clientY: 20, linkUrl: 'https://example.test/a', selectedText: 'hi',
+    });
+  });
+
+  it('falls back to captureVisibleRegion when the guest has no capturePage', async () => {
+    const root = setup();
+    const { request, getChild, sandbox } = makeService(root, { captureResult: null });
+    await request({ action: 'create', id: 'nvw_cap1', attributes: {} });
+    const child = getChild();
+    child.captureVisibleRegion = (opts, cb) => cb('data:image/png;base64,CCCC');
+    const result = await window.NovaSystemWebview.freezeSandbox(sandbox);
+    expect(result.captured).toBe(true);
   });
 
   it('forwards guest export payloads as annotation-export view events', async () => {
