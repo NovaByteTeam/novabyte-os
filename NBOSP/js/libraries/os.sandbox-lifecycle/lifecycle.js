@@ -47,10 +47,19 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
         || typeof packageStore?.getLibraries !== 'function') {
       throw new Error('App Manager package store is unavailable');
     }
-    const appManager = (await packageStore.loadRegistry())
-      .find(record => record?.id === 'com.nbosp.appmanager');
-    if (!appManager) throw new Error('Installed App Manager package is unavailable');
-
+    const record = (await packageStore.loadRegistry())
+      .find(entry => entry?.id === 'com.nbosp.appmanager');
+    if (!record) throw new Error('Installed App Manager package is unavailable');
+    // Hydrate before resolving: the registry row is files-stripped metadata,
+    // and library resolution below re-verifies the App Manager package's own
+    // signature over the FULL signed payload (novabyte_app, manifest, files,
+    // compiled_at). A files-less record can never verify, which made EVERY
+    // programmatic nova.apps.uninstall die with "Apps using libraries must
+    // have a valid trusted package signature" — for any target app.
+    let appManager = record;
+    if (record.files == null && typeof packageStore.hydrateApp === 'function') {
+      appManager = await packageStore.hydrateApp(record);
+    }
     const stored = await packageStore.getLibraries(appManager);
     const systemLibraryCatalog = stored
       .filter(record => record.package?.manifest?.id?.startsWith('os.'))

@@ -118,6 +118,18 @@ async function refreshInstalledAppTrust(appData) {
     return { changed: false, app: appData };
   }
 
+  // Envelope guard: the signature covers novabyte_app, manifest, files AND
+  // compiled_at, byte-exact. A record that lost any of those (files-stripped
+  // registry rows, pre-envelope IPC installs) reconstructs a DIFFERENT
+  // payload, so verification is mathematically guaranteed to fail — and the
+  // flip below would mark a perfectly intact app trusted:false. Skip the
+  // re-check entirely for such records and keep their stored trust state.
+  if (appData.files == null
+      || appData.compiled_at == null
+      || appData.novabyte_app == null) {
+    return { changed: false, app: appData };
+  }
+
   try {
     const pkg = {
       novabyte_app: appData.novabyte_app || 1,

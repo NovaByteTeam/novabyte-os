@@ -504,6 +504,10 @@ function makeMockNovaBridge({ denyNotification = false, runtimeWindow = null } =
       setAttribute() {},
       click() {},
     }),
+    // DOM event registration appears in examples (e.g. the pointer-lock
+    // mousemove steering sample); without a no-op addEventListener the
+    // executed example throws ReferenceError in this bare context.
+    addEventListener: () => {},
   };
   if (runtimeWindow) {
     const fallbackElements = new Map();
@@ -526,6 +530,12 @@ function makeMockNovaBridge({ denyNotification = false, runtimeWindow = null } =
     clear: () => localStorageData.clear(),
   };
   const window = runtimeWindow || {};
+  if (!runtimeWindow) {
+    // Bare mock window has no event target; DOM-listener examples (e.g. the
+    // pointer-lock mousemove steering sample) call window.addEventListener.
+    window.addEventListener = () => {};
+    window.removeEventListener = () => {};
+  }
   Object.assign(window, {
     novaOS,
     nova,

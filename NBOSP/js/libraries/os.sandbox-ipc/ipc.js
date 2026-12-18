@@ -3740,7 +3740,13 @@ const { activeSandboxes } = g.SandboxStateKit;
       description: a.description || '',
       categories: a.categories || [],
       verified: !!a.verified,
-      system: a.system === true || a.manifest?.system === true,
+      // Authoritative classification only. Echoing manifest.system here
+      // (a.system === true || a.manifest?.system === true) let any catalog
+      // package whose manifest merely DECLARES "system": true hide the
+      // Uninstall button of every store app — the signed manifest flag is
+      // an input to AppRegistry.registerApp's isSystemSigned check, never
+      // the final verdict, and the record's own `system` is the verdict.
+      system: a.system === true,
       signer: a.signer || null,
       manifest: a.manifest ? { system: a.manifest.system === true } : undefined,
       source: a.source || 'local',
@@ -3922,6 +3928,14 @@ const { activeSandboxes } = g.SandboxStateKit;
         files: pkg.files,
         signature: pkg.signature,
         integrity: pkg.integrity,
+        // Preserve the FULL signed envelope. Without novabyte_app /
+        // compiled_at / signing, the persisted record can never re-verify
+        // against the signature at the next boot (createPayload covers all
+        // four members), so refreshInstalledAppTrust flipped every store
+        // install to verified:false / trusted:false.
+        novabyte_app: pkg.novabyte_app,
+        compiled_at: pkg.compiled_at,
+        signing: pkg.signing,
         verified: true,
         signer: trustResult.signer,
         signerIdentity: trustResult.signerIdentity,
@@ -3929,6 +3943,43 @@ const { activeSandboxes } = g.SandboxStateKit;
         installedDate: new Date().toISOString(),
       };
       const registered = AppRegistry.registerApp(appData);
+      // Persist through the package store exactly like the manual install
+      // path — otherwise the app vanished from the registry after reboot and
+      // never appeared in App Manager (both read the package store, not
+      // APP_REGISTRY).
+      const packageStore = window.NovaAppPackageStore;
+      if (packageStore && typeof packageStore.installApp === 'function') {
+        await packageStore.installApp({
+          novabyte_app: pkg.novabyte_app,
+          compiled_at: pkg.compiled_at,
+          id: registered.id,
+          name: registered.name,
+          version: registered.version,
+          entry: registered.entry,
+          icon: registered.icon,
+          description: registered.description || '',
+          category: registered.category || 'other',
+          permissions: registered.permissions || [],
+          optionalPermissions: registered.optionalPermissions || [],
+          files: pkg.files || {},
+          signature: pkg.signature,
+          verified: true,
+          signer: trustResult.signer,
+          signerIdentity: trustResult.signerIdentity,
+          ownerId: registered.ownerId,
+          legacyDataOwnerId: registered.legacyDataOwnerId,
+          legacyPartitionOwnerId: registered.legacyPartitionOwnerId,
+          partitionId: registered.partitionId,
+          partitionByOwner: registered.partitionByOwner,
+          dataSegmentByOwner: registered.dataSegmentByOwner,
+          system: registered.system === true,
+          source: 'file',
+          installedDate: registered.installedDate,
+          manifest: pkg.manifest,
+          signing: pkg.signing,
+          integrity: pkg.integrity,
+        });
+      }
       return respond(webview, 'nova:app:install', requestId, {
         success: true,
         id: registered.id,

@@ -873,14 +873,18 @@ await novaOS.window.setAlwaysOnTop(true, 'win-helper');
 // Raise a specific window of this app (restores it if minimized):
 await novaOS.window.focus('win-helper');
 
-// OS-level pointer lock for 3D games / remote desktop — the browser
-// pointerLock API is denied in sandboxes, this is the replacement. The host
-// releases it on Escape, focus moving to another window, or window close.
-// It only hides the cursor: `mousemove` still gives you normal absolute
-// clientX/clientY (so mouse-aimed controls keep working), but the pointer is
-// not confined, and events stop if it leaves the window content.
+// OS-level pointer lock for 3D games / remote desktop — drives the
+// browser's REAL Pointer Lock API inside the app's content: the cursor is
+// hidden and trapped, `mousemove` reports relative `movementX`/
+// `movementY`, and Escape releases it (the host also releases it when focus
+// moves to another window or on window close). Calling
+// `requestPointerLock()` directly is equally permitted for the app's own
+// content; the OS-level form additionally re-engages the lock after
+// in-app navigations. The native lock needs user activation — calling it
+// outside a user gesture hides the cursor immediately and engages the true
+// lock on the next pointerdown/keydown.
 await novaOS.window.setPointerLock(true);
-addEventListener('mousemove', (e) => aimAt(e.clientX, e.clientY));
+window.addEventListener('mousemove', (e) => steer(e.movementX, e.movementY));
 // ...on exiting the 3D view:
 await novaOS.window.setPointerLock(false);
 

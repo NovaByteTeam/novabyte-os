@@ -371,10 +371,13 @@ Window control now covers the full control set: `setFullscreen()` toggles
 true edge-to-edge fullscreen (covering the OS taskbar/top bar, prior bounds
 restored on `false`), `setAlwaysOnTop()` pins or unpins the window,
 `focus()` raises one of the app's own windows, and `setPointerLock()` is the
-OS-level cursor lock for 3D games and remote desktop apps — the browser
-pointerLock API is denied for sandboxed app pages, so the host provides this
-replacement and releases it automatically on Escape, focus moving to another
-window, or window close. `window.onChange(cb)` receives
+OS-level pointer lock for 3D games and remote desktop apps — it drives the
+browser's real Pointer Lock API inside the app's own content (calling
+`requestPointerLock()` directly is equally permitted), so the cursor is
+hidden and trapped and `mousemove` delivers relative `movementX`/
+`movementY`. The host releases the lock automatically on Escape, focus
+moving to another window, or window close, and re-engages it after in-app
+navigations. `window.onChange(cb)` receives
 `{windowId, event, bounds}` for every window of the app — user-driven
 drags/resizes/close and app-driven move/resize/fullscreen alike. The full
 payload and error contracts are in [`api-reference.md`](api-reference.md) §4.8
@@ -384,10 +387,13 @@ Window control now covers the full control set: `setFullscreen()` toggles
 true edge-to-edge fullscreen (covering the OS taskbar/top bar, prior bounds
 restored on `false`), `setAlwaysOnTop()` pins or unpins the window,
 `focus()` raises one of the app's own windows, and `setPointerLock()` is the
-OS-level cursor lock for 3D games and remote desktop apps — the browser
-pointerLock API is denied for sandboxed app pages, so the host provides this
-replacement and releases it automatically on Escape, focus moving to another
-window, or window close. `window.onChange(cb)` receives
+OS-level pointer lock for 3D games and remote desktop apps — it drives the
+browser's real Pointer Lock API inside the app's own content (calling
+`requestPointerLock()` directly is equally permitted), so the cursor is
+hidden and trapped and `mousemove` delivers relative `movementX`/
+`movementY`. The host releases the lock automatically on Escape, focus
+moving to another window, or window close, and re-engages it after in-app
+navigations. `window.onChange(cb)` receives
 `{windowId, event, bounds}` for every window of the app — user-driven
 drags/resizes/close and app-driven move/resize/fullscreen alike. The full
 payload and error contracts are in [`api-reference.md`](api-reference.md) §4.8
@@ -488,8 +494,8 @@ an OS-level effect.
 | `navigator.clipboard` | Chromium clipboard access can be unavailable or denied; it is not the NovaByte permission contract. | `novaOS.clipboard.readText/writeText()` with the matching clipboard permission. |
 | `navigator.geolocation` | Direct requests from an ordinary sandboxed app page are denied. The built-in Browser and Web App Manager use host site prompts; App Manager-launched `.novaapp` webapp guests and permitted nested views also require the app's `device:geolocation` grant before an HTTPS site prompt. | `novaOS.geolocation.getCurrentPosition()` with `device:geolocation` for ordinary app features; see [`permissions.md`](permissions.md#browser-and-webview-site-origin-prompts) for the webview behavior. |
 | `new Notification()` | Native browser notification permission is not a supported app contract; browser permission requests without an OS mapping are denied. | `novaOS.notifications.show()` or `post()` with `device:notifications`. |
-| `requestFullscreen()` / `requestPointerLock()` | Browser fullscreen and pointerLock requests from sandboxed app pages are always denied (the embedded-page permission gate has no mapping for them). | `novaOS.window.setFullscreen()` for true edge-to-edge fullscreen (prior bounds restored on exit) and `novaOS.window.setPointerLock()` for the OS-level cursor lock — released automatically on Escape, focus moving to another window, or window close. The lock only hides the cursor, so `mousemove` still gives you normal absolute `clientX`/`clientY`; the pointer is not confined to the window. |
-| `requestFullscreen()` / `requestPointerLock()` | Browser fullscreen and pointerLock requests from sandboxed app pages are always denied (the embedded-page permission gate has no mapping for them). | `novaOS.window.setFullscreen()` for true edge-to-edge fullscreen (prior bounds restored on exit) and `novaOS.window.setPointerLock()` for the OS-level cursor lock — released automatically on Escape, focus moving to another window, or window close. The lock only hides the cursor, so `mousemove` still gives you normal absolute `clientX`/`clientY`; the pointer is not confined to the window. |
+| `requestFullscreen()` / `requestPointerLock()` | Browser fullscreen requests from sandboxed app pages are denied — the OS-level edge-to-edge replacement owns window bounds. Pointer lock is NOT denied: the app's own content may call `requestPointerLock()` directly. | `novaOS.window.setFullscreen()` for true edge-to-edge fullscreen (prior bounds restored on exit) and `novaOS.window.setPointerLock()` for the OS-level pointer lock — it drives the browser's real Pointer Lock API (cursor hidden and trapped, relative `movementX`/`movementY` on `mousemove`), released automatically on Escape, focus moving to another window, or window close. |
+| `requestFullscreen()` / `requestPointerLock()` | Browser fullscreen requests from sandboxed app pages are denied — the OS-level edge-to-edge replacement owns window bounds. Pointer lock is NOT denied: the app's own content may call `requestPointerLock()` directly. | `novaOS.window.setFullscreen()` for true edge-to-edge fullscreen (prior bounds restored on exit) and `novaOS.window.setPointerLock()` for the OS-level pointer lock — it drives the browser's real Pointer Lock API (cursor hidden and trapped, relative `movementX`/`movementY` on `mousemove`), released automatically on Escape, focus moving to another window, or window close. |
 | `alert()`, `confirm()`, `prompt()` | Chromium modal dialogs (the default sandbox includes `allow-modals`), not NovaByte-styled OS dialogs. | Use app UI for messages and confirmations; `novaOS.dialog` is for OS file pickers. |
 
 Browser storage is separate from the host's `novaOS.storage`, app files, and
