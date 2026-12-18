@@ -64,9 +64,75 @@ if (trayWifi) {
 
     popup.append(header, row);
 
+    // ── Quick settings: real radio toggles ─────────────────────────────
+    // The flyout used to be a passive status readout with ZERO interactive
+    // elements — the OS "quick controls" did nothing because nothing was
+    // wired to click. Wi-Fi and Bluetooth both have first-class backends
+    // (NovaConnectivity through NovaByteSystem.hardware.network); the
+    // toggles read the live state and flip it, best-effort and honest
+    // about failures (the status line re-reads after every change).
+    const divider = document.createElement('div');
+    divider.style.cssText = 'height:1px;background:var(--border-subtle,rgba(255,255,255,0.1));margin:12px 0 4px;';
+    popup.appendChild(divider);
+
     const nm = window.NovaByteSystem?.hardware?.network;
-    if (nm && typeof nm.getStatus === 'function') {
-      nm.getStatus().then((status) => {
+    let liveStatus = null;
+
+    const makeToggle = (labelKey, onKey, offKey, readState, apply) => {
+      const toggleRow = document.createElement('div');
+      toggleRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:10px;font-size:13px;';
+      const labelEl = document.createElement('span');
+      labelEl.textContent = _t(labelKey);
+      const btnEl = document.createElement('button');
+      btnEl.type = 'button';
+      btnEl.style.cssText = 'background:var(--bg-inset,rgba(255,255,255,0.06));border:1px solid var(--border,#444);border-radius:7px;color:var(--text-primary,#eee);padding:5px 12px;font-size:12px;cursor:pointer;';
+      const render = () => {
+        const state = readState();
+        if (state === null || state === undefined) {
+          btnEl.textContent = _t('shell.tray.toggleUnavailable');
+          btnEl.disabled = true;
+        } else {
+          btnEl.textContent = _t(state ? offKey : onKey);
+          btnEl.disabled = false;
+        }
+      };
+      btnEl.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        if (btnEl.disabled || typeof apply !== 'function') return;
+        btnEl.disabled = true;
+        try {
+          await apply(!readState());
+        } catch (_) { /* the status re-read below surfaces the outcome */ }
+        await refreshStatus();
+      });
+      toggleRow.append(labelEl, btnEl);
+      popup.appendChild(toggleRow);
+      render();
+      return { render };
+    };
+
+    const wifiToggle = makeToggle(
+      'shell.tray.wifi',
+      'shell.tray.wifiToggleOn', 'shell.tray.wifiToggleOff',
+      () => (liveStatus && liveStatus.supported ? liveStatus.wifiEnabled : null),
+      nm && typeof nm.setWifiEnabled === 'function' ? nm.setWifiEnabled.bind(nm) : null,
+    );
+    const bluetoothToggle = makeToggle(
+      'shell.tray.bluetooth',
+      'shell.tray.bluetoothToggleOn', 'shell.tray.bluetoothToggleOff',
+      () => (liveStatus && liveStatus.supported === false ? null : (liveStatus ? liveStatus.bluetoothEnabled : null)),
+      nm && typeof nm.setBluetoothEnabled === 'function' ? nm.setBluetoothEnabled.bind(nm) : null,
+    );
+
+    async function refreshStatus() {
+      if (!nm || typeof nm.getStatus !== 'function') {
+        const up = navigator.onLine;
+        setState(up ? 'var(--text-success)' : 'var(--text-danger)', up ? _t('shell.tray.connectedToNetwork') : _t('shell.tray.noInternet'));
+        return;
+      }
+      try {
+        const status = await nm.getStatus();
+        liveStatus = status;
         if (!status || !status.supported) {
           const up = navigator.onLine;
           setState(up ? 'var(--text-success)' : 'var(--text-danger)', up ? _t('shell.tray.connectedToNetwork') : _t('shell.tray.noInternet'));
@@ -75,16 +141,17 @@ if (trayWifi) {
         } else if (status.connectivity === 'limited' || status.connectivity === 'portal') {
           setState('var(--text-warning, orange)', _t('shell.tray.connectedNoInternet'));
         } else if (status.connectivity === 'unknown' && /^connected/.test(status.networkState)) {
-          // NM has no connectivity-check URI configured; trust the link state.
           setState('var(--text-success)', _t('shell.tray.connectedToNetwork'));
         } else {
           setState('var(--text-danger)', status.networkState === 'disconnected' ? _t('shell.tray.notConnectedCable') : _t('shell.tray.noInternet'));
         }
-      }).catch(() => setState('var(--text-danger)', _t('shell.tray.networkStatusUnavailable')));
-    } else {
-      const up = navigator.onLine;
-      setState(up ? 'var(--text-success)' : 'var(--text-danger)', up ? _t('shell.tray.connectedToNetwork') : _t('shell.tray.noInternet'));
+      } catch (_) {
+        setState('var(--text-danger)', _t('shell.tray.networkStatusUnavailable'));
+      }
+      wifiToggle.render();
+      bluetoothToggle.render();
     }
+    void refreshStatus();
   });
 }
 
@@ -426,6 +493,78 @@ async function updateBattery() {
   } catch { /* getBattery rejected — battery info unavailable, silently ignore */ }
 }
 updateBattery();
+
+// TRAY — Battery status popup
+
+// #tray-battery had NO click handler anywhere — a dead tray button by
+// construction. Clicking it now opens a small status popup (level, charge
+// state) using the same glass-flyout + one-flyout-at-a-time coordination
+// as every other tray popup.
+(() => {
+  const batteryBtn = document.getElementById('tray-battery');
+  if (!batteryBtn) return;
+
+  const describeBattery = (battery) => {
+    const level = Math.round(battery.level * 100);
+    let state = '';
+    if (battery.charging) state = _t('shell.tray.batteryCharging');
+    else if (level >= 100) state = _t('shell.tray.batteryFull');
+    else state = _t('shell.tray.batteryDischarging');
+    return { level, state };
+  };
+
+  batteryBtn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    const existing = document.getElementById('battery-popup');
+    if (existing) {
+      existing.remove();
+      window.ShellPopupCoordinator?.unregister('battery');
+      return;
+    }
+    window.ShellPopupCoordinator?.closeAllExcept('battery');
+
+    const popup = document.createElement('div');
+    popup.id = 'battery-popup';
+    popup.className = 'wifi-popup';
+    popup.style.cssText = 'position:fixed;bottom:60px;z-index:9999';
+    document.body.appendChild(popup);
+
+    const close = () => {
+      document.getElementById('battery-popup')?.remove();
+      window.ShellPopupCoordinator?.unregister('battery');
+    };
+    window.ShellPopupCoordinator?.register('battery', close);
+    document.addEventListener('click', close, { once: true });
+    popup.addEventListener('click', (ev) => { ev.stopPropagation(); });
+
+    const rect = batteryBtn.getBoundingClientRect();
+    popup.style.left = Math.max(0, rect.left - 60) + 'px';
+
+    const header = document.createElement('div');
+    header.style.cssText = 'font-weight:600;margin-bottom:8px;';
+    header.textContent = _t('shell.tray.battery');
+
+    const body = document.createElement('div');
+    body.style.cssText = 'display:flex;flex-direction:column;gap:6px;font-size:13px;';
+    if (!('getBattery' in navigator)) {
+      body.textContent = _t('shell.tray.networkStatusUnavailable');
+    } else {
+      try {
+        const battery = await navigator.getBattery();
+        const info = describeBattery(battery);
+        const levelEl = document.createElement('div');
+        levelEl.textContent = `${info.level}%`;
+        const stateEl = document.createElement('div');
+        stateEl.style.cssText = 'color:var(--text-muted);';
+        stateEl.textContent = info.state;
+        body.append(levelEl, stateEl);
+      } catch (_) {
+        body.textContent = _t('shell.tray.networkStatusUnavailable');
+      }
+    }
+    popup.append(header, body);
+  });
+})();
 
 // TRAY — Power menu
 

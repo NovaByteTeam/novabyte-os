@@ -128,38 +128,75 @@ const WM = window.WM = (() => {
   window.addEventListener('resize', _clearWACache, { passive: true });
   window.addEventListener('scroll', resetShellScroll, { passive: true });
 
-  // ── OS-level pointer lock: guest-side cursor hiding ─────────────────────
-  // The window's chrome is host DOM, but the app's CONTENT renders inside a
-  // <webview> — an out-of-process guest whose own renderer owns cursor
-  // selection for its region. Host-side 'cursor:none' on the webview element
-  // is never consulted there, so a host-only CSS class hides the cursor only
-  // over the titlebar/border pixels while the cursor stays visible over the
-  // content — the exact area the lock exists for. The cursor must therefore
-  // be hidden inside the guest document itself. Both scripts are idempotent,
-  // best-effort, and never throw into either page.
+  // ── OS-level pointer lock: driving the browser's real pointer lock ────────
+  // nova:window:setPointerLock now drives the GUEST'S OWN native Pointer
+  // Lock API (requestPointerLock) via webview.executeScript: the cursor is
+  // genuinely trapped and hidden by the browser, mousemove reports relative
+  // movementX/movementY, and Escape releases it natively — the semantics 3D
+  // games and remote-desktop apps need, not a cursor-hide mock. Two details
+  // the injection handles:
+  //  - requestPointerLock needs transient user activation; when called from
+  //    the host it may initially fail, so a fallback cursor-hide is applied
+  //    and the real lock is retried on the guest's next pointerdown/keydown.
+  //  - executeScript runs in the guest's ISOLATED world: window.novaOS is not
+  //    reachable there, so state sync back to the host uses a DOM custom
+  //    event ('novaos:pointer-lock-lost') which the main-world capability
+  //    shim forwards over the IPC bridge. Both scripts are idempotent,
+  //    best-effort, and never throw into either page.
   const GUEST_POINTER_LOCK_ON = `(function () {
     try {
       var root = document.documentElement;
       if (!root) return;
-      root.classList.add('nova-os-pointer-lock');
-      root.style.cursor = 'none';
+      window.__novaOsPointerLock = true;
       if (!document.getElementById('nova-os-pointer-lock-style')) {
         var style = document.createElement('style');
         style.id = 'nova-os-pointer-lock-style';
         style.textContent = 'html.nova-os-pointer-lock, html.nova-os-pointer-lock * { cursor: none !important; }';
         (document.head || root).appendChild(style);
       }
-      // Key events inside the guest never reach the host document, so the
-      // documented Esc-release needs an in-guest listener calling the
-      // facade's own unlock path (idempotent; harmless if already unlocked).
-      if (!window.__novaOsPointerLockEsc) {
-        window.__novaOsPointerLockEsc = function (e) {
-          if (e && e.key === 'Escape') {
-            try { window.novaOS && window.novaOS.window && window.novaOS.window.setPointerLock && window.novaOS.window.setPointerLock(false); } catch (_) {}
-          }
-        };
-        document.addEventListener('keydown', window.__novaOsPointerLockEsc, true);
+      function hideCursorFallback() {
+        root.classList.add('nova-os-pointer-lock');
+        root.style.cursor = 'none';
       }
+      function showCursor() {
+        root.classList.remove('nova-os-pointer-lock');
+        root.style.cursor = '';
+      }
+      function lockLost() {
+        window.__novaOsPointerLock = false;
+        showCursor();
+        try { document.dispatchEvent(new CustomEvent('novaos:pointer-lock-lost', { bubbles: true })); } catch (e) {}
+      }
+      if (!window.__novaOsPointerLockChange) {
+        window.__novaOsPointerLockChange = function () {
+          if (document.pointerLockElement) showCursor();
+          else if (window.__novaOsPointerLock) lockLost();
+        };
+        document.addEventListener('pointerlockchange', window.__novaOsPointerLockChange);
+      }
+      function armRetry() {
+        hideCursorFallback();
+        if (window.__novaOsPointerLockRetry) return;
+        var retry = function () {
+          document.removeEventListener('pointerdown', retry, true);
+          document.removeEventListener('keydown', retry, true);
+          window.__novaOsPointerLockRetry = null;
+          if (window.__novaOsPointerLock) request();
+        };
+        window.__novaOsPointerLockRetry = retry;
+        document.addEventListener('pointerdown', retry, true);
+        document.addEventListener('keydown', retry, true);
+      }
+      function request() {
+        try {
+          var target = document.body || root;
+          var result = target.requestPointerLock();
+          if (result && typeof result.then === 'function') {
+            result.then(null, armRetry);
+          }
+        } catch (e) { armRetry(); }
+      }
+      request();
     } catch (e) { /* best-effort; never break the guest page */ }
   })();`;
 
@@ -167,12 +204,22 @@ const WM = window.WM = (() => {
     try {
       var root = document.documentElement;
       if (!root) return;
+      window.__novaOsPointerLock = false;
       root.classList.remove('nova-os-pointer-lock');
       root.style.cursor = '';
-      if (window.__novaOsPointerLockEsc) {
-        document.removeEventListener('keydown', window.__novaOsPointerLockEsc, true);
-        window.__novaOsPointerLockEsc = null;
+      if (window.__novaOsPointerLockChange) {
+        document.removeEventListener('pointerlockchange', window.__novaOsPointerLockChange);
+        window.__novaOsPointerLockChange = null;
       }
+      if (window.__novaOsPointerLockRetry) {
+        document.removeEventListener('pointerdown', window.__novaOsPointerLockRetry, true);
+        document.removeEventListener('keydown', window.__novaOsPointerLockRetry, true);
+        window.__novaOsPointerLockRetry = null;
+      }
+      // Removed BEFORE exitPointerLock so the change-listener (and its
+      // novaos:pointer-lock-lost sync) does not fire for a host-initiated
+      // release — the host already knows it is unlocking.
+      try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) {}
     } catch (e) { /* best-effort; never break the guest page */ }
   })();`;
 
@@ -995,6 +1042,11 @@ const WM = window.WM = (() => {
         state.element.style.width  = `${state.width}px`;
         state.element.style.height = `${state.height}px`;
         state.preFullscreenState = null;
+        // Return the window to the NORMAL stacking range. Enter raised it
+        // to 9999+n (above the taskbar) for edge-to-edge cover; without this
+        // restore, an exited window kept that top-stack z-index and stayed
+        // stacked over the taskbar forever after.
+        state.element.style.zIndex = String(++OS.windowZCounter);
       }
       wm._notifyWindowChanged(state, 'fullscreen');
       return true;
@@ -1017,14 +1069,14 @@ const WM = window.WM = (() => {
       return true;
     },
 
-    // OS-level pointer lock: hides the cursor over this window's content —
-    // the app-facing replacement for the browser pointerLock API, which the
-    // sandbox permission gate always denies for app pages. Escape, focus
-    // moving to another window, or closing the window releases the lock.
-    // Idempotent in both directions. The content area is a guest <webview>,
-    // so the hide is injected into the guest document (applyGuestPointerLock)
-    // alongside the host CSS class — host-side 'cursor:none' alone cannot
-    // reach the guest's region.
+    // OS-level pointer lock: drives the browser's real pointer lock inside
+    // the window's guest webview — the app-facing replacement for calling
+    // requestPointerLock() by hand (which is also permitted in sandboxes,
+    // for the app's own content). Escape, focus moving to another window,
+    // or window close releases the lock. Idempotent in both directions.
+    // The content area is a guest <webview>, so the lock is engaged inside
+    // the guest document (applyGuestPointerLock) alongside the host CSS
+    // class — host-side 'cursor:none' alone cannot reach the guest's region.
     setPointerLock(id, locked = true) {
       const state = OS.windows.get(id);
       if (!state) return false;
@@ -1032,10 +1084,10 @@ const WM = window.WM = (() => {
       if (locked === true) {
         state.pointerLocked = true;
         state.element.classList.add('app-window--pointer-locked');
-        // Hide the cursor over the app CONTENT (guest document), not just the
-        // host chrome. Re-applied on the guest's loadstop while locked, so a
-        // mid-lock navigation restores the hide instead of resurrecting the
-        // cursor with WM still reporting locked.
+        // Engage the real browser pointer lock over the app CONTENT (guest
+        // document), not just the host chrome. Re-applied on the guest's
+        // loadstop while locked, so a mid-lock navigation restores the lock
+        // instead of resurrecting the cursor with WM still reporting locked.
         const guestWebview = applyGuestPointerLock(state, true);
         if (guestWebview) {
           if (!state._pointerLockLoadStop) {
@@ -1062,8 +1114,8 @@ const WM = window.WM = (() => {
       } else {
         state.pointerLocked = false;
         state.element.classList.remove('app-window--pointer-locked');
-        // Restore the cursor inside the guest document and drop the
-        // loadstop re-apply hook alongside the other release listeners.
+        // Release the real pointer lock inside the guest document and drop
+        // the loadstop re-apply hook alongside the other release listeners.
         applyGuestPointerLock(state, false);
         try {
           state?.content?.querySelector?.('webview')?.removeEventListener?.('loadstop', state._pointerLockLoadStop);

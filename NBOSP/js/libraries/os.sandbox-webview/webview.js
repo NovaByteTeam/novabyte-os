@@ -219,9 +219,19 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       // Without this, <webview> denies as soon as the listener returns, so an
       // allow() after the host prompt throws "already decided".
       e.preventDefault?.();
-      if (e.permission === 'fullscreen' || e.permission === 'pointerLock') {
-        // These capabilities are not granted automatically to sandboxed apps.
+      if (e.permission === 'fullscreen') {
+        // Fullscreen is not granted automatically to sandboxed apps — the
+        // OS-level replacement (nova:window:setFullscreen) covers the taskbar
+        // and owns window bounds, which the browser API cannot.
         decide(e, false);
+        return;
+      }
+      if (e.permission === 'pointerLock') {
+        // The browser pointer lock IS allowed for the app's own content: it
+        // is confined to this webview's own viewport, needs no OS-level
+        // grant, and is what nova:window:setPointerLock drives underneath
+        // (real trapping + movementX/movementY, not a cursor-hide mock).
+        decide(e, true);
         return;
       }
       if (e.permission === 'geolocation') {
@@ -2972,6 +2982,16 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       openLink: function(url) { return ipc('nova:email:open-link', { url: url }); }
     }
   };
+
+  // Native pointer-lock state sync: wm.setPointerLock drives the browser's
+  // own pointer lock inside this guest via an injected isolated-world
+  // script. When the lock exits natively (Escape, browser focus policy), that
+  // script dispatches the 'novaos:pointer-lock-lost' DOM event so the host
+  // can clear its window lock state — otherwise the OS would still report
+  // locked while the browser already released the cursor.
+  document.addEventListener('novaos:pointer-lock-lost', function() {
+    try { void ipc('nova:window:setPointerLock', { locked: false }); } catch (e) { /* never throw from a DOM listener */ }
+  });
 
   // Add a v2 facade without replacing or mutating the established v1 object.
   // Both API surfaces use the same secure IPC bridge and host-side services.
