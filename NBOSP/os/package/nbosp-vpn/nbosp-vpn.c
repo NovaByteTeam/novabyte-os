@@ -12,10 +12,13 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/file.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <linux/netlink.h>
+#include <linux/rtnetlink.h>
 
 #define PROFILE_DIR "/etc/novabyte-vpn"
 #define PROFILE_PATH_FMT PROFILE_DIR "/%s.conf"
@@ -28,6 +31,15 @@
 #define MAX_CANONICAL 8192
 /* BusyBox ip rejects routing table IDs above 1023, so 51820 cannot be used. */
 #define VPN_ROUTE_TABLE "820"
+/*
+ * The kernel instantiates a routing table only when its first route is
+ * added. Until then a table-filtered route dump fails with ENOENT, which
+ * iproute2 reports as "ipv4: FIB table does not exist" plus
+ * "Dump terminated"/"Flush terminated" and a non-zero exit status, so the
+ * VPN checks below speak rtnetlink directly and recognise an absent table
+ * as empty instead of "cannot verify".
+ */
+#define VPN_ROUTE_TABLE_ID 820u
 
 struct profile {
 	char canonical[MAX_CANONICAL];
@@ -507,69 +519,118 @@ static int run_ip(char *const argv[])
 	return run_command("ip", argv);
 }
 
-static int vpn_route_table_has_entries(void)
+static bool route_in_table(const struct nlmsghdr *header, unsigned int table_id)
 {
-	int pipe_fds[2], status;
-	char buffer[4096];
-	bool has_entries = false;
-	pid_t child;
-	ssize_t count;
+	const struct rtmsg *message = NLMSG_DATA(header);
+	const struct rtattr *attribute;
+	int remaining;
 
-	if (pipe(pipe_fds) == -1) {
+	if (header->nlmsg_len < NLMSG_LENGTH(sizeof(*message)))
+		return false;
+	remaining = (int)header->nlmsg_len - NLMSG_LENGTH(sizeof(*message));
+	for (attribute = RTM_RTA(message); RTA_OK(attribute, remaining);
+	     attribute = RTA_NEXT(attribute, remaining)) {
+		if (attribute->rta_type == RTA_TABLE &&
+		    RTA_PAYLOAD(attribute) >= (int)sizeof(unsigned int))
+			return *(const unsigned int *)RTA_DATA(attribute) == table_id;
+	}
+	/* Table IDs below 256 also travel directly in rtm_table. */
+	return message->rtm_table == (unsigned char)table_id;
+}
+
+static int route_table_has_entries(unsigned int table_id)
+{
+	struct sockaddr_nl kernel = { .nl_family = AF_NETLINK };
+	struct {
+		struct nlmsghdr header;
+		struct rtmsg message;
+		struct rtattr table_attribute;
+		unsigned int table;
+	} request;
+	bool has_entries = false, finished = false;
+	unsigned char buffer[8192];
+	int strict_check = 1, extended_ack = 1;
+	int fd;
+
+	fd = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_ROUTE);
+	if (fd == -1) {
 		report("Cannot inspect VPN routes: %s", strerror(errno));
 		return -1;
 	}
-	child = fork();
-	if (child == -1) {
-		report("Cannot inspect VPN routes: %s", strerror(errno));
-		close(pipe_fds[0]);
-		close(pipe_fds[1]);
+	/* Without the strict-check socket option the kernel ignores the table
+	 * filter and dumps every routing table. */
+	if (setsockopt(fd, SOL_NETLINK, NETLINK_GET_STRICT_CHK,
+		       &strict_check, sizeof(strict_check)) == -1) {
+		report("Cannot enable strict netlink dumps: %s", strerror(errno));
+		close(fd);
 		return -1;
 	}
-	if (child == 0) {
-		close(pipe_fds[0]);
-		if (dup2(pipe_fds[1], STDOUT_FILENO) == -1)
-			_exit(126);
-		close(pipe_fds[1]);
-		if (setuid(0) == -1)
-			_exit(126);
-		clearenv();
-		setenv("PATH", "/usr/sbin:/usr/bin:/sbin:/bin", 1);
-		execlp("ip", "ip", "-4", "route", "show", "table",
-		       VPN_ROUTE_TABLE, (char *)NULL);
-		_exit(127);
+	(void)setsockopt(fd, SOL_NETLINK, NETLINK_EXT_ACK,
+			 &extended_ack, sizeof(extended_ack));
+	memset(&request, 0, sizeof(request));
+	request.header.nlmsg_len = sizeof(request);
+	request.header.nlmsg_type = RTM_GETROUTE;
+	request.header.nlmsg_flags = NLM_F_REQUEST | NLM_F_DUMP;
+	request.header.nlmsg_seq = 1;
+	request.message.rtm_family = AF_INET;
+	request.table_attribute.rta_len = RTA_LENGTH(sizeof(request.table));
+	request.table_attribute.rta_type = RTA_TABLE;
+	request.table = table_id;
+	if (sendto(fd, &request, sizeof(request), 0,
+		   (struct sockaddr *)&kernel, sizeof(kernel)) == -1) {
+		report("Cannot request VPN routes: %s", strerror(errno));
+		close(fd);
+		return -1;
 	}
-	close(pipe_fds[1]);
-	while ((count = read(pipe_fds[0], buffer, sizeof(buffer))) != 0) {
-		ssize_t i;
-		if (count < 0) {
+	while (!finished) {
+		struct nlmsghdr *header;
+		ssize_t received;
+		int remaining;
+
+		received = recv(fd, buffer, sizeof(buffer), 0);
+		if (received < 0) {
 			if (errno == EINTR)
 				continue;
 			report("Cannot read VPN routes: %s", strerror(errno));
-			close(pipe_fds[0]);
-			while (waitpid(child, &status, 0) == -1 && errno == EINTR)
-				;
+			close(fd);
 			return -1;
 		}
-		for (i = 0; i < count; i++) {
-			if (!isspace((unsigned char)buffer[i])) {
-				has_entries = true;
+		remaining = (int)received;
+		header = (struct nlmsghdr *)buffer;
+		for (; NLMSG_OK(header, remaining);
+		     header = NLMSG_NEXT(header, remaining)) {
+			if (header->nlmsg_type == NLMSG_ERROR) {
+				const struct nlmsgerr *error = NLMSG_DATA(header);
+
+				if (error->error == 0)
+					continue;
+				if (error->error == -ENOENT) {
+					/* The routing table was never instantiated,
+				 * so it has no entries. */
+					finished = true;
+					break;
+				}
+				report("Cannot verify VPN routes: netlink error %d",
+				       -error->error);
+				close(fd);
+				return -1;
+			}
+			if (header->nlmsg_type == NLMSG_DONE) {
+				finished = true;
 				break;
 			}
+			if (header->nlmsg_type == RTM_NEWROUTE &&
+			    route_in_table(header, table_id))
+				has_entries = true;
 		}
 	}
-	close(pipe_fds[0]);
-	while (waitpid(child, &status, 0) == -1) {
-		if (errno != EINTR) {
-			report("Cannot wait for VPN route query: %s", strerror(errno));
-			return -1;
-		}
-	}
-	if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-		report("Cannot verify VPN routes");
-		return -1;
-	}
+	close(fd);
 	return has_entries ? 1 : 0;
+}
+
+static int vpn_route_table_has_entries(void)
+{
+	return route_table_has_entries(VPN_ROUTE_TABLE_ID);
 }
 
 static int flush_vpn_routes(void)
@@ -579,16 +640,19 @@ static int flush_vpn_routes(void)
 	int attempt, remaining = -1;
 
 	for (attempt = 0; attempt < 3; attempt++) {
-		run_ip(argv);
 		remaining = vpn_route_table_has_entries();
 		if (remaining == 0)
+			/* An absent or already empty routing table has nothing to
+			 * flush; `ip route flush` would only fail on the absent case
+			 * with "Flush terminated". */
 			return 0;
+		if (remaining < 0) {
+			report("Could not verify that VPN routing table %s is empty",
+			       VPN_ROUTE_TABLE);
+			return -1;
+		}
+		run_ip(argv);
 		usleep(100000);
-	}
-	if (remaining < 0) {
-		report("Could not verify that VPN routing table %s is empty",
-		       VPN_ROUTE_TABLE);
-		return -1;
 	}
 	report("VPN routing table %s still contains routes after cleanup",
 	       VPN_ROUTE_TABLE);
