@@ -256,7 +256,9 @@ unknown permission or non-semver version) do not grant capabilities and
 should be resolved before release. A valid manifest alone does not establish
 package integrity, signer trust, or scanner approval; see
 [`build.md`](build.md#package-format-and-signing), §5, and
-[`examples.md`](examples.md) for common install symptoms.
+[`examples.md`](examples.md) for common install symptoms. The integrity
+block and `payloadHash` — what is hashed, and when it is recomputed — are
+specified in [`build.md`](build.md#the-integrity-block-and-payloaddhash).
 
 ### 4.5 Nested manifest field schemas
 

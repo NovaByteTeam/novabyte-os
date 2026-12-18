@@ -1798,7 +1798,7 @@ Common errors include `PERMISSION_DENIED`, `INVALID_ARGS`, `NOT_FOUND`, `TIMEOUT
 | `SCANNER_UNAVAILABLE` | `nova:app:install` | scanner service is missing; installation is refused (fail closed) with generic message `Package content scanner is unavailable; installation was refused` |
 | `SCAN_FAILED` | `nova:app:install` | scanner threw while checking a file; installation is refused (fail closed). `error.message` is `Could not scan "<relPath>": <err.message || err>`, so it includes the relative filename and thrown error detail. |
 | `UNVERIFIED` | `nova:app:install` | `Package has no integrity record — install manually via App Manager` |
-| `TAMPERED` | `nova:app:install` | integrity verification failed |
+| `TAMPERED` | `nova:app:install` | integrity verification failed — the recomputed `payloadHash`/`fileHashes` do not match the recorded block; the exact hashed bytes are specified in [`build.md`](build.md#the-integrity-block-and-payloaddhash) |
 | `UNTRUSTED` | `nova:app:install` | signer not in trust store / revoked |
 | `ALREADY_INSTALLED` | `nova:app:install` | existing install |
 | `NOT_UNINSTALLABLE` | `nova:app:uninstall` | built-in / system-signed app |

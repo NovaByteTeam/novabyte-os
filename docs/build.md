@@ -242,6 +242,101 @@ Blake3 and SHA-256 integrity use lowercase hexadecimal digests. SHA-512 uses
 the same object shape with 512-bit hexadecimal digests. An integrity method of
 `none` without a payload digest proves no integrity and fails verification.
 
+### The integrity block and `payloadHash`
+
+The `integrity` block is a build-time record of exactly what the package
+contained. It is recomputed and compared when the package is installed,
+launched, or reconciled:
+
+- `method` — the digest algorithm: `blake3` (default), `sha256`, `sha512`,
+  or `none`.
+- `payloadHash` — the digest of the package's **canonical payload string**
+  (defined below) as lowercase hex without a `0x` prefix. BLAKE3 and SHA-256
+  produce 256-bit digests (64 hex characters); SHA-512 produces a 512-bit
+  digest (128 hex characters). BLAKE3 verification requires `@noble/hashes`
+  to be available at runtime.
+- `fileHashes` — one digest per packaged file, keyed by its package-relative
+  path.
+
+`payloadHash` covers the canonical payload — the exact byte sequence the
+digital signature also covers:
+
+```text
+JSON.stringify({ novabyte_app, manifest, files, compiled_at })
+```
+
+- Only those four top-level fields, in that order, serialized with
+  `JSON.stringify`'s default formatting (no whitespace between tokens) and
+  UTF-8 encoded.
+- `files` contributes its values as the base64-encoded **text** stored in the
+  package — not the decoded file bytes.
+- The `signature`, `signer`, `signing`, and `integrity` fields themselves are
+  not part of the payload, so the record can describe the package without
+  digesting itself. Adding or changing a signature never changes
+  `payloadHash`.
+- Any change to any covered field — a modified file, an edited manifest
+  value, even a re-build of identical content that stamps a new
+  `compiled_at` — produces a different `payloadHash`. Treat
+  `payloadHash` equality as "same build", not "same app version".
+
+`fileHashes` complements it per file: each value is the digest of the
+**decoded** bytes of that file (base64 decoded, then hashed), not of the
+encoded text. When verification fails, App Manager names the file(s) whose
+`fileHashes` entries no longer match, which localizes the change;
+`payloadHash` mismatches indicate a change outside the file set itself
+(manifest, format version, or `compiled_at`).
+
+Verification (`AppPackage.verifyIntegrity`) recomputes the payload and file
+digests from the package as received and compares them against the recorded
+block. It runs:
+
+- **On install.** A mismatch fails unattended `nova.apps.install` with
+  `TAMPERED`; a missing integrity record fails with `UNVERIFIED`. A manual
+  App Manager install shows the Tamper Detected dialog listing the affected
+  files, installable only through its typed confirmation.
+- **At every launch.** Installed packages are re-verified against their
+  stored files before running, so post-install modification of the app's
+  records or files trips the same tamper dialog at launch time.
+- **For system apps at boot.** System-bundle reconciliation compares each
+  installed system app's stored `payloadHash` against the shipping bundle's
+  to decide whether the app still matches the OS image.
+
+A block recorded with `method: "none"`, or without a `payloadHash`, has no
+hashes to compare: it proves nothing and verification fails closed. Building
+with `--integrity none` (the Studio UI default; the build CLI defaults to
+BLAKE3) therefore yields "no tamper evidence", not "verified"; App Manager
+reports such packages as having no integrity information rather than as
+tampered.
+
+The same payload string is what an Ed25519 signature signs, so the signature
+and the hashes attest exactly the same bytes: the signature proves **who**
+published those bytes, the integrity block proves the contents are **still**
+those bytes. A trusted signature does not bypass the tamper check.
+
+To audit a package by hand, recompute `payloadHash` (matching the recorded
+`method`):
+
+```sh
+node -e '
+  const fs = require("node:fs");
+  const crypto = require("node:crypto");
+  const pkg = JSON.parse(fs.readFileSync("my-app.novaapp", "utf8"));
+  const payload = JSON.stringify({
+    novabyte_app: pkg.novabyte_app,
+    manifest: pkg.manifest,
+    files: pkg.files,
+    compiled_at: pkg.compiled_at,
+  });
+  const digest = crypto.createHash("sha512").update(payload, "utf8").digest("hex");
+  console.log(pkg.integrity.method, digest === pkg.integrity.payloadHash);
+'
+```
+
+Swap `'sha512'` for `'sha256'` when the block records SHA-256. Node's
+`crypto` does not implement BLAKE3 — verify those packages with
+`@noble/hashes` (`blake3(new TextEncoder().encode(payload))`) or trust the
+OS's own verification path.
+
 Builds are unsigned unless you explicitly configure signing. The Studio CLI
 accepts a private JWK JSON file:
 
