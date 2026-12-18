@@ -3919,6 +3919,13 @@ const { activeSandboxes } = g.SandboxStateKit;
   const ALLOWED_EVENT_NAMES = new Set([
     'system:notification', 'system:volumeChanged', 'system:themeChanged',
     'system:workspaceChanged', 'system:power', 'system:network',
+    // Power & lock lifecycle (NBOSP 3.1): benign facts about the machine —
+    // the machine slept, woke, or the session locked. No payload beyond the
+    // event itself reaches apps, so they join the no-grat-required benign
+    // set rather than the sensitive set. Distinct from system:power, which
+    // stays a dormant allowlist entry with no active producer. Producers
+    // live in os.nova-host-services (ensureSystemEventBridge).
+    'system:sleep', 'system:wake', 'system:lock',
     'app:installed', 'app:uninstalled', 'app:launched',
     'mail:new', 'mail:updated',
     'calendar:reminder', 'calendar:updated',
@@ -6535,6 +6542,46 @@ const { activeSandboxes } = g.SandboxStateKit;
     get 'nova:sysdialog:save'() { return g.SandboxStorageKit.handleSysDialogSave; },
     'nova:audit:eval': handleAuditEval,
     'nova:download': handleDownload,
+    // ── NBOSP 3.1 host services (os.nova-host-services, late-bound getters
+    // exactly like the network/vpn/storage kits above) ──────────────────
+    // Multi-window & displays (window.multi.v1 / display.v1 — ungated).
+    get 'nova:window:create'() { return g.SandboxHostServicesKit.handleWindowCreate; },
+    get 'nova:window:setPosition'() { return g.SandboxHostServicesKit.handleWindowSetPosition; },
+    get 'nova:display:getAll'() { return g.SandboxHostServicesKit.handleDisplayGetAll; },
+    // In-app OS auth verification (auth.v1 — ungated, 5/min).
+    get 'nova:auth:verify'() { return g.SandboxHostServicesKit.handleAuthVerify; },
+    // Tray (system:tray — tray.v1).
+    get 'nova:tray:create'() { return g.SandboxHostServicesKit.handleTrayCreate; },
+    get 'nova:tray:update'() { return g.SandboxHostServicesKit.handleTrayUpdate; },
+    get 'nova:tray:remove'() { return g.SandboxHostServicesKit.handleTrayRemove; },
+    // Global shortcuts (system:shortcuts:global — shortcuts.v1).
+    get 'nova:shortcuts:register'() { return g.SandboxHostServicesKit.handleShortcutsRegister; },
+    get 'nova:shortcuts:unregister'() { return g.SandboxHostServicesKit.handleShortcutsUnregister; },
+    // Desktop/taskbar widgets (system:widgets — widgets.v1).
+    get 'nova:widgets:update'() { return g.SandboxHostServicesKit.handleWidgetsUpdate; },
+    get 'nova:widgets:remove'() { return g.SandboxHostServicesKit.handleWidgetsRemove; },
+    // Screen capture & system audio loopback pickers.
+    get 'nova:media:getDisplayMedia'() { return g.SandboxHostServicesKit.handleMediaGetDisplayMedia; },
+    get 'nova:media:getSystemAudio'() { return g.SandboxHostServicesKit.handleMediaGetSystemAudio; },
+    // Persisted file handles (fs:persist-handles).
+    get 'nova:fs:retainHandle'() { return g.SandboxHostServicesKit.handleFsRetainHandle; },
+    get 'nova:fs:listHandles'() { return g.SandboxHostServicesKit.handleFsListHandles; },
+    get 'nova:fs:releaseHandle'() { return g.SandboxHostServicesKit.handleFsReleaseHandle; },
+    // Trash (fs:trash — trash.v1).
+    get 'nova:fs:trash:list'() { return g.SandboxHostServicesKit.handleFsTrashList; },
+    get 'nova:fs:trash:restore'() { return g.SandboxHostServicesKit.handleFsTrashRestore; },
+    get 'nova:fs:trash:empty'() { return g.SandboxHostServicesKit.handleFsTrashEmpty; },
+    // Continuous geolocation + geofencing (device:geolocation:background).
+    get 'nova:device:geolocation:watch'() { return g.SandboxHostServicesKit.handleGeoWatch; },
+    get 'nova:device:geolocation:unwatch'() { return g.SandboxHostServicesKit.handleGeoUnwatch; },
+    get 'nova:device:geolocation:addGeofence'() { return g.SandboxHostServicesKit.handleGeoAddGeofence; },
+    get 'nova:device:geolocation:removeGeofence'() { return g.SandboxHostServicesKit.handleGeoRemoveGeofence; },
+    // Long-running background tasks (system:background:task — bgTask.v1).
+    get 'nova:background:startTask'() { return g.SandboxHostServicesKit.handleBackgroundStartTask; },
+    get 'nova:background:stopTask'() { return g.SandboxHostServicesKit.handleBackgroundStopTask; },
+    // Autofill broker (system:autofill — autofill.v1).
+    get 'nova:autofill:registerProvider'() { return g.SandboxHostServicesKit.handleAutofillRegisterProvider; },
+    get 'nova:autofill:reply'() { return g.SandboxHostServicesKit.handleAutofillReply; },
   };
 
   const ISOLATED_PROCESS_API_TYPES = new Set([
@@ -6794,6 +6841,10 @@ const { activeSandboxes } = g.SandboxStateKit;
   // collects alongside the other setup functions. destroy() runs them all.
   function setupAPIBridge(webview, app, sandboxId, sandboxRecord) {
     const teardown = [];
+    // System power/lock event producers (system:sleep / system:wake /
+    // system:lock bridge off SessionManager's session:* bus events —
+    // idempotent, installs once for the whole host).
+    g.SandboxHostServicesKit?.ensureSystemEventBridge?.();
 
     const consoleHandler = (event) => {
       const msg = event?.message;

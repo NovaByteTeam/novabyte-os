@@ -592,6 +592,24 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
     'vpn.v1': true,
     // NovaByte Registry — nova:reg:* channels + the nova:reg:changed event.
     'registry.v1': true,
+    // ── NBOSP 3.1 host services ────────────────────────────────────
+    // Ungated surfaces.
+    'window.multi.v1': true,
+    'display.v1': true,
+    'auth.v1': true,
+    'protocolIntent.v1': true,
+    // Permission-gated surfaces (capability = "the runtime ships it",
+    // never "the app may use it" — see each permission in permissions.md).
+    'tray.v1': true,
+    'shortcuts.v1': true,
+    'widgets.v1': true,
+    'screenCapture.v1': true,
+    'systemAudio.v1': true,
+    'persistHandles.v1': true,
+    'trash.v1': true,
+    'geofence.v1': true,
+    'bgTask.v1': true,
+    'autofill.v1': true,
   });
   // Listener state for the v2 event-bus, background-wake, and net facades.
   // Deliberately separate from the v1 bridge's own collections
@@ -625,6 +643,21 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
   // push dispatch fans out to both, and each surface manages only its own
   // entries (a wsId's entry goes when its close push arrives).
   const novaOSWsListeners = {};
+  // ── NBOSP 3.1 push listener registries (novaOS surface) ────────────
+  // Each fan-out below mirrors the alarm/share/push pattern: plain arrays
+  // keyed by nothing (the host targets this sandbox's pushes precisely),
+  // dispatched by the outer inbox poller on the corresponding push type.
+  const novaOSProtocolListeners = [];      // nova:app:protocol
+  const novaOSTrayListeners = [];         // nova:tray:action
+  const novaOSShortcutListeners = [];    // nova:shortcuts:triggered
+  const novaOSWidgetListeners = [];        // nova:widgets:event
+  const novaOSGeofenceListeners = [];     // nova:device:geolocation:geofence
+  const novaOSTaskStoppedListeners = [];  // nova:background:taskStopped
+  const novaOSAutofillListeners = [];      // nova:autofill:query
+  // watchId -> [callback, ...] — populated by novaOS.geolocation
+  // .watchPosition(); the pushed nova:device:geolocation:update events fan
+  // out to the matching watch's callbacks (same lifecycle as fsWatchListeners).
+  const novaOSGeoWatchListeners = {};
   const __v1EventListeners = (typeof eventListeners === 'object' && eventListeners !== null) ? eventListeners : null;
   // Shared subscription machinery for the events facade AND registry.watch()
   // (which is v2 sugar over the 'nova:reg:changed' event with a guest-side
@@ -775,6 +808,36 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       unwatch: function(watcherId) {
         return ipc('nova:fs:unwatch', { watcherId: watcherId }).then(function() {});
       },
+      // persistHandles.v1 (fs:persist-handles) — retain a user-picked file
+      // or folder id across restarts (only ids the user picked THIS session;
+      // max 32/app; rehydrated into pickedFileIds on the next launch).
+      retainHandle: function(id, purpose) {
+        return ipc('nova:fs:retainHandle', { id: id, purpose: purpose });
+      },
+      listHandles: function() {
+        return ipc('nova:fs:listHandles', {}).then(function(result) {
+          return result && Array.isArray(result.handles) ? result.handles : [];
+        });
+      },
+      releaseHandle: function(handleId) {
+        return ipc('nova:fs:releaseHandle', { handleId: handleId });
+      },
+      // trash.v1 (fs:trash) — the OS Trash: list trashed items, restore one
+      // back to its original parent, or empty it (empty asks the user to
+      // confirm host-side).
+      trash: Object.freeze({
+        list: function() {
+          return ipc('nova:fs:trash:list', {}).then(function(result) {
+            return result && Array.isArray(result.items) ? result.items : [];
+          });
+        },
+        restore: function(id) {
+          return ipc('nova:fs:trash:restore', { id: id });
+        },
+        empty: function() {
+          return ipc('nova:fs:trash:empty', {});
+        },
+      }),
       appdata: Object.freeze({
         list: function(path) {
           return ipc('nova:fs:list', { path: 'appdata:/' + String(path || '').replace(/^\\/+$|^\\/+/, '') });
@@ -848,6 +911,39 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
           return navigator.mediaDevices.getUserMedia(constraints);
         });
       },
+      // screenCapture.v1 (device:screen-capture) — the trusted host picker
+      // (chrome.desktopCapture.chooseDesktopMedia) resolves a Chromium
+      // desktop stream id for the screen/window the user chose; this turns
+      // that id into a real MediaStream in the app document. Cancellation
+      // resolves {cancelled:true} instead of rejecting.
+      getDisplayMedia: function() {
+        return ipc('nova:media:getDisplayMedia', {}).then(function(result) {
+          if (!result || result.cancelled || !result.streamId) return result || { cancelled: true };
+          if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+            return Promise.reject(new TypeError('getUserMedia not available in this environment'));
+          }
+          return navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: result.streamId } },
+          });
+        });
+      },
+      // systemAudio.v1 (device:audio-loopback) — the host probes the Linux
+      // sound server (PulseAudio/PipeWire monitor) and the trusted picker
+      // resolves the desktop stream id; the facade turns it into an
+      // audio-only MediaStream capturing the system audio loopback.
+      getSystemAudio: function() {
+        return ipc('nova:media:getSystemAudio', {}).then(function(result) {
+          if (!result || result.cancelled || !result.streamId) return result || { cancelled: true };
+          if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+            return Promise.reject(new TypeError('getUserMedia not available in this environment'));
+          }
+          return navigator.mediaDevices.getUserMedia({
+            audio: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: result.streamId } },
+            video: false,
+          });
+        });
+      },
     }),
     // Clipboard facade. readText() normalizes to the text itself (null when
     // nothing is readable — matches nova:clipboard:read's null text field);
@@ -911,6 +1007,107 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
           };
         });
       },
+      // window.multi.v1 — spawn a secondary OS window for this app (the
+      // entry runs again; launch options mark it secondary so the app can
+      // route its UI). setPosition moves one of the app's OWN windows
+      // (windowId optional — the current window by default).
+      create: function(options) {
+        return ipc('nova:window:create', { options: options || {} });
+      },
+      setPosition: function(x, y, windowId) {
+        return ipc('nova:window:setPosition', { x: x, y: y, windowId: windowId });
+      },
+    }),
+    // display.v1 — Chromium display geometry as the window manager sees it.
+    // No permission: geometry facts, the same tier as nova:locale:get.
+    display: Object.freeze({
+      getAll: function() {
+        return ipc('nova:display:getAll', {}).then(function(result) {
+          return result && Array.isArray(result.displays) ? result.displays : [];
+        });
+      },
+    }),
+    // auth.v1 — in-app OS auth verification: nova:auth:verify shows the
+    // trusted host PIN/passphrase/WebAuthn dialog and resolves the boolean.
+    // Credentials never cross the sandbox boundary (the host dialog feeds
+    // SessionManager directly); 5/min per app.
+    auth: Object.freeze({
+      verify: function(reason) {
+        return ipc('nova:auth:verify', { reason: reason }).then(function(result) {
+          return !!(result && result.verified);
+        });
+      },
+    }),
+    // tray.v1 (system:tray) — host tray icon. create() takes
+    // {tooltip, icon, menu}; menu item clicks arrive via onAction pushes
+    // carrying {trayId, actionId}.
+    tray: Object.freeze({
+      create: function(options) { return ipc('nova:tray:create', options || {}); },
+      update: function(options) { return ipc('nova:tray:update', options || {}); },
+      remove: function() { return ipc('nova:tray:remove', {}); },
+      onAction: function(callback) {
+        if (typeof callback !== 'function') return Promise.reject(new TypeError('callback must be a function'));
+        novaOSTrayListeners.push(callback);
+        return function() {
+          const index = novaOSTrayListeners.indexOf(callback);
+          if (index >= 0) novaOSTrayListeners.splice(index, 1);
+        };
+      },
+    }),
+    // shortcuts.v1 (system:shortcuts:global) — registerGlobal accepts a
+    // 'Ctrl+Alt+P'-style accelerator; triggers arrive via onTriggered as
+    // {shortcutId, accelerator}.
+    shortcuts: Object.freeze({
+      registerGlobal: function(accelerator) {
+        return ipc('nova:shortcuts:register', { accelerator: accelerator });
+      },
+      unregisterGlobal: function(shortcutId) {
+        return ipc('nova:shortcuts:unregister', { shortcutId: shortcutId });
+      },
+      onTriggered: function(callback) {
+        if (typeof callback !== 'function') return Promise.reject(new TypeError('callback must be a function'));
+        novaOSShortcutListeners.push(callback);
+        return function() {
+          const index = novaOSShortcutListeners.indexOf(callback);
+          if (index >= 0) novaOSShortcutListeners.splice(index, 1);
+        };
+      },
+    }),
+    // widgets.v1 (system:widgets) — DOMPurify-sanitized, script-free
+    // desktop/taskbar widgets. update({widgetId?, html, css?}) creates or
+    // updates (max 4 per app, 30 updates/min); [data-nova-action]/
+    // [data-nova-field] interactions arrive via onAction as
+    // {widgetId, type, action, field, value?}.
+    widgets: Object.freeze({
+      update: function(options) { return ipc('nova:widgets:update', options || {}); },
+      remove: function(widgetId) { return ipc('nova:widgets:remove', { widgetId: widgetId }); },
+      onAction: function(callback) {
+        if (typeof callback !== 'function') return Promise.reject(new TypeError('callback must be a function'));
+        novaOSWidgetListeners.push(callback);
+        return function() {
+          const index = novaOSWidgetListeners.indexOf(callback);
+          if (index >= 0) novaOSWidgetListeners.splice(index, 1);
+        };
+      },
+    }),
+    // autofill.v1 (system:autofill) — register as a credential/passkey
+    // provider; queries arrive via onQuery as {callId, type, origin,
+    // formFields}; reply() answers with the filled fields (or cancelled).
+    autofill: Object.freeze({
+      registerProvider: function(types) {
+        return ipc('nova:autofill:registerProvider', { types: types });
+      },
+      reply: function(callId, fields) {
+        return ipc('nova:autofill:reply', { callId: callId, fields: fields });
+      },
+      onQuery: function(callback) {
+        if (typeof callback !== 'function') return Promise.reject(new TypeError('callback must be a function'));
+        novaOSAutofillListeners.push(callback);
+        return function() {
+          const index = novaOSAutofillListeners.indexOf(callback);
+          if (index >= 0) novaOSAutofillListeners.splice(index, 1);
+        };
+      },
     }),
     // Dialog facade — unifies the two historical pickers behind one pair of
     // methods. style: 'styled' (default) uses the OS-styled picker
@@ -948,6 +1145,28 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       openUrl: function(url) { return ipc('nova:open-url', { url: url }); },
       share: function(data) { return ipc('nova:share', data || {}); },
       openWith: function(fileId) { return ipc('nova:open-with', { fileId: fileId }); },
+      // protocolIntent.v1 — custom URL protocols (manifest.handles.protocols).
+      // The launch that carried a protocolIntent replays it here (the same
+      // queue-first semantics as alarms/shares), and later opens of one of
+      // the app's schemes arrive live as onProtocol callbacks with
+      // {scheme, url}. Returns an off function.
+      onProtocol: function(callback) {
+        if (typeof callback !== 'function') return Promise.reject(new TypeError('callback must be a function'));
+        novaOSProtocolListeners.push(callback);
+        const options = (typeof window !== 'undefined' && window.__NOVA_APP_OPTIONS__) || {};
+        if (options.protocolIntent && options.protocolIntent.scheme) {
+          queueMicrotask(function() {
+            if (novaOSProtocolListeners.indexOf(callback) >= 0) {
+              try { callback({ scheme: options.protocolIntent.scheme, url: options.protocolIntent.url }); }
+              catch (error) { console.error('App protocol listener failed:', error); }
+            }
+          });
+        }
+        return function() {
+          const index = novaOSProtocolListeners.indexOf(callback);
+          if (index >= 0) novaOSProtocolListeners.splice(index, 1);
+        };
+      },
     }),
     // Data portability facade — thin sugar over nova:data:* (see the
     // Data portability chapter; envelopes are checksummed and pinned to
@@ -1124,14 +1343,57 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
     // Geolocation (device:geolocation) — one-shot position fix. Same
     // PositionOptions payload as the raw channel (timeout, maximumAge,
     // enableHighAccuracy — passed through as options), normalized to
-    // { coords, timestamp } (the raw response minus its success flag).
-    // There is deliberately no watchPosition: the v1 channel is one-shot
-    // by design and the facade does not invent host behavior.
+    // { coords, timestamp } (the raw response minus its success flag). The
+    // one-shot surface stays one-shot; continuous tracking lives here too,
+    // but ONLY under device:geolocation:background (watchPosition), which
+    // is a separate critical-tier grant from the spot fix.
     geolocation: Object.freeze({
       getCurrentPosition: function(options) {
         return ipc('nova:device:geolocation', { options: options || {} }).then(function(result) {
           return { coords: result.coords, timestamp: result.timestamp };
         });
+      },
+      // geofence.v1 (device:geolocation:background) — continuous tracking
+      // plus geofences. watchPosition resolves a {watchId} handle whose
+      // clearWatch() stops it (max 1 watch per app; fixes arrive on the
+      // callback as {watchId, position:{coords,timestamp}}). Geofences are
+      // per-app (max 16, radius >= 50 m) and fire enter/exit transitions on
+      // onGeofence as {geofenceId, name, type, latitude, longitude, at}.
+      watchPosition: function(callback, options) {
+        if (typeof callback !== 'function') return Promise.reject(new TypeError('callback must be a function'));
+        const registration = ipc('nova:device:geolocation:watch', { options: options || {} }).then(function(result) {
+          if (!result || !result.watchId) return result;
+          novaOSGeoWatchListeners[result.watchId] = [callback];
+          return {
+            watchId: result.watchId,
+            intervalMs: result.intervalMs,
+            clearWatch: function() {
+              delete novaOSGeoWatchListeners[result.watchId];
+              return ipc('nova:device:geolocation:unwatch', { watchId: result.watchId }).then(function() {});
+            },
+          };
+        }, function(error) {
+          throw error;
+        });
+        return registration;
+      },
+      clearWatch: function(watchId) {
+        if (watchId && novaOSGeoWatchListeners[watchId]) delete novaOSGeoWatchListeners[watchId];
+        return ipc('nova:device:geolocation:unwatch', { watchId: watchId });
+      },
+      addGeofence: function(fence) {
+        return ipc('nova:device:geolocation:addGeofence', fence || {});
+      },
+      removeGeofence: function(geofenceId) {
+        return ipc('nova:device:geolocation:removeGeofence', { geofenceId: geofenceId });
+      },
+      onGeofence: function(callback) {
+        if (typeof callback !== 'function') return Promise.reject(new TypeError('callback must be a function'));
+        novaOSGeofenceListeners.push(callback);
+        return function() {
+          const index = novaOSGeofenceListeners.indexOf(callback);
+          if (index >= 0) novaOSGeofenceListeners.splice(index, 1);
+        };
       },
     }),
     // Calendar/Contacts — the SAME shared stores the host Calendar and
@@ -1235,6 +1497,24 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         return function() {
           const index = novaOSWakeListeners.indexOf(callback);
           if (index >= 0) novaOSWakeListeners.splice(index, 1);
+        };
+      },
+      // bgTask.v1 (system:background:task) — long-running foreground tasks
+      // that bypass the 10 s wake cutoff. Each task pins a taskbar/
+      // notification Stop badge; stopTask (or the badge, or teardown) stops
+      // it and a taskStopped push reports the reason.
+      startTask: function(name) {
+        return ipc('nova:background:startTask', { name: name });
+      },
+      stopTask: function(taskId) {
+        return ipc('nova:background:stopTask', { taskId: taskId });
+      },
+      onTaskStopped: function(callback) {
+        if (typeof callback !== 'function') return Promise.reject(new TypeError('callback must be a function'));
+        novaOSTaskStoppedListeners.push(callback);
+        return function() {
+          const index = novaOSTaskStoppedListeners.indexOf(callback);
+          if (index >= 0) novaOSTaskStoppedListeners.splice(index, 1);
         };
       },
     }),
@@ -1699,6 +1979,84 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       return;
     }
 
+    // ── NBOSP 3.1 host-service pushes ────────────────────────────────
+    // Custom URL protocol delivery (protocolIntent.v1). Live opens arrive
+    // here as nova:app:protocol pushes; the launch-time intent replays from
+    // __NOVA_APP_OPTIONS__ inside onProtocol itself (same queue-first split
+    // as alarms: launch delivery is a replay, later deliveries are pushes).
+    if (msg.type === 'nova:app:protocol:response' && msg.result) {
+      for (let i = 0; i < protocolListeners.length; i++) {
+        try { protocolListeners[i](msg.result); } catch (_) {}
+      }
+      for (let i = 0; i < novaOSProtocolListeners.length; i++) {
+        try { novaOSProtocolListeners[i](msg.result); } catch (_) {}
+      }
+      return;
+    }
+
+    // Tray menu item clicks (tray.v1).
+    if (msg.type === 'nova:tray:action:response' && msg.result) {
+      for (let i = 0; i < novaOSTrayListeners.length; i++) {
+        try { novaOSTrayListeners[i](msg.result); } catch (_) {}
+      }
+      return;
+    }
+
+    // Global shortcut triggers (shortcuts.v1).
+    if (msg.type === 'nova:shortcuts:triggered:response' && msg.result) {
+      for (let i = 0; i < novaOSShortcutListeners.length; i++) {
+        try { novaOSShortcutListeners[i](msg.result); } catch (_) {}
+      }
+      return;
+    }
+
+    // Widget interactions (widgets.v1).
+    if (msg.type === 'nova:widgets:event:response' && msg.result) {
+      for (let i = 0; i < novaOSWidgetListeners.length; i++) {
+        try { novaOSWidgetListeners[i](msg.result); } catch (_) {}
+      }
+      return;
+    }
+
+    // Continuous geolocation fixes (geofence.v1) — dispatched per watchId,
+    // exactly like fs watch events.
+    if (msg.type === 'nova:device:geolocation:update:response' && msg.result && msg.result.watchId) {
+      const cbs = novaOSGeoWatchListeners[msg.result.watchId] || [];
+      for (let k = 0; k < cbs.length; k++) {
+        try { cbs[k](msg.result); } catch (error) { console.error('Geolocation watch listener failed:', error); }
+      }
+      return;
+    }
+
+    // Geofence enter/exit transitions + watch teardown notices (geofence.v1).
+    if ((msg.type === 'nova:device:geolocation:geofence:response' || msg.type === 'nova:device:geolocation:unwatched:response') && msg.result) {
+      if (msg.type === 'nova:device:geolocation:unwatched:response') {
+        if (novaOSGeoWatchListeners[msg.result.watchId]) delete novaOSGeoWatchListeners[msg.result.watchId];
+        return;
+      }
+      for (let i = 0; i < novaOSGeofenceListeners.length; i++) {
+        try { novaOSGeofenceListeners[i](msg.result); } catch (_) {}
+      }
+      return;
+    }
+
+    // Background task stop notices (bgTask.v1).
+    if (msg.type === 'nova:background:taskStopped:response' && msg.result) {
+      for (let i = 0; i < novaOSTaskStoppedListeners.length; i++) {
+        try { novaOSTaskStoppedListeners[i](msg.result); } catch (_) {}
+      }
+      return;
+    }
+
+    // Autofill queries (autofill.v1) — the trusted host broker asking this
+    // provider to fill a form.
+    if (msg.type === 'nova:autofill:query:response' && msg.result) {
+      for (let i = 0; i < novaOSAutofillListeners.length; i++) {
+        try { novaOSAutofillListeners[i](msg.result); } catch (_) {}
+      }
+      return;
+    }
+
     if (typeof msg.requestId !== 'string') return;
     const entry = pendingRequests.get(msg.requestId);
     if (!entry) return;
@@ -1826,6 +2184,9 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
   const ipcBroadcastListeners = new Map();
   let appearanceSubscriptionPromise = null;
   const launchListeners = [];
+  // Callbacks registered via nova.app.onProtocol() / novaOS.app.onProtocol()
+  // — protocolIntent delivery for custom URL schemes (manifest.handles.protocols).
+  const protocolListeners = [];
 
   // Callbacks registered via window.nova.onBackgroundWake(). Plain array,
   // not keyed by name — there's exactly one wake channel per sandbox
@@ -2328,6 +2689,27 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
           document.removeEventListener('visibilitychange', listener);
           window.removeEventListener('focus', listener);
           window.removeEventListener('blur', listener);
+        };
+      },
+      // protocolIntent.v1 — custom URL protocols (manifest.handles.protocols).
+      // A launch carrying a protocolIntent replays it to the first listener
+      // (queued via microtask, exactly like onLaunch), and later opens of
+      // one of the app's schemes arrive live as pushes. Returns an off function.
+      onProtocol: function(callback) {
+        if (typeof callback !== 'function') throw new TypeError('callback must be a function');
+        protocolListeners.push(callback);
+        const options = window.__NOVA_APP_OPTIONS__ || {};
+        if (options.protocolIntent && options.protocolIntent.scheme) {
+          queueMicrotask(() => {
+            if (protocolListeners.includes(callback)) {
+              try { callback({ scheme: options.protocolIntent.scheme, url: options.protocolIntent.url }); }
+              catch (error) { console.error('App protocol listener failed:', error); }
+            }
+          });
+        }
+        return function() {
+          const index = protocolListeners.indexOf(callback);
+          if (index >= 0) protocolListeners.splice(index, 1);
         };
       },
     },

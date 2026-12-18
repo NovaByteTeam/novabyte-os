@@ -386,6 +386,60 @@ const { appDataSegment, generateRequestId, handleAPICall, log, openDialogs, resp
     return grantedFor(app, 'fs:access');
   }
 
+  // ── fs:write:media (NBOSP 3.1) ──────────────────────────────────────────
+  // The shared media folders (shared:/Pictures, shared:/Music, shared:/Videos)
+  // accept direct nova:fs:write/nova:fs:mkdir from an app holding
+  // fs:write:media when the written file's MIME type matches the folder's media
+  // family (image/* into Pictures, audio/* into Music, video/* into Videos).
+  // No fs:access, no save dialog, no per-write confirm — the grant is the
+  // consent. Everything OUTSIDE those three folders keeps the ordinary
+  // shared-tree rules untouched.
+  const SHARED_MEDIA_WRITABLE_FOLDERS = Object.freeze({
+    '/Pictures': 'image/',
+    '/Music': 'audio/',
+    '/Videos': 'video/',
+  });
+
+  function sharedMediaFolderForPath(canonicalPath) {
+    if (typeof canonicalPath !== 'string') return null;
+    for (const [folder, prefix] of Object.entries(SHARED_MEDIA_WRITABLE_FOLDERS)) {
+      if (canonicalPath === folder || canonicalPath.startsWith(folder + '/')) return { folder, prefix };
+    }
+    return null;
+  }
+
+  function hasMediaWriteGrant(app) {
+    return grantedFor(app, 'fs:write:media');
+  }
+
+  // Direct write/create of a media file in the writable folders. For a NEW
+  // file the caller-supplied mimeType decides the match; for an update the
+  // node's own mimeType decides (an image editor holding fs:write:media may
+  // overwrite shared:/Pictures/cat.jpg but not shared:/Pictures/notes.txt).
+  function mediaWriteAllowed(app, canonicalPath, mimeType) {
+    if (!hasMediaWriteGrant(app)) return false;
+    const folder = sharedMediaFolderForPath(canonicalPath);
+    if (!folder) return false;
+    const type = typeof mimeType === 'string' ? mimeType.toLowerCase() : '';
+    return type.startsWith(folder.prefix);
+  }
+
+  // Best-effort MIME inference for a create whose caller sent no mimeType:
+  // the extension decides the media family (the fallback of text/plain does
+  // not match any of the three folders, which is correct — a grant for saving
+  // photos must not become a grant to drop arbitrary text in /Pictures).
+  function inferMediaTypeFromName(name) {
+    const extension = typeof name === 'string' && name.includes('.')
+      ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '';
+    const imageTypes = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'heic', 'avif'];
+    const audioTypes = ['mp3', 'wav', 'ogg', 'flac', 'aac', 'm4a', 'opus'];
+    const videoTypes = ['mp4', 'webm', 'mkv', 'mov', 'avi', 'm4v'];
+    if (imageTypes.includes(extension)) return `image/${extension === 'jpg' ? 'jpeg' : extension}`;
+    if (audioTypes.includes(extension)) return `audio/${extension}`;
+    if (videoTypes.includes(extension)) return `video/${extension}`;
+    return 'text/plain';
+  }
+
   function hasPickedFileAccess(sandbox, node) {
     return !!node && (
       (sandbox?.pickedFileIds instanceof Set && sandbox.pickedFileIds.has(node.id))
@@ -1071,10 +1125,11 @@ const { appDataSegment, generateRequestId, handleAPICall, log, openDialogs, resp
       if (node.type === 'folder') {
         return respondError(webview, 'nova:fs:write', requestId, 'INVALID_OPERATION', 'Cannot write to a folder');
       }
-      if (!canMutateFile(node, app, sandbox)) {
+      const mediaWrite = mediaWriteAllowed(app, filesystemRelativePath(FS.getPath(node.id)), node.mimeType);
+      if (!canMutateFile(node, app, sandbox) && !mediaWrite) {
         return respondError(webview, 'nova:fs:write', requestId, 'PERMISSION_DENIED', 'Write app-owned files directly; shared files must be selected by the user or require fs:access');
       }
-      const confirmed = confirmSharedFileChange(app, node, 'modify', sandbox);
+      const confirmed = mediaWrite || confirmSharedFileChange(app, node, 'modify', sandbox);
       if (confirmed === null) {
         return respondError(webview, 'nova:fs:write', requestId, 'UNAVAILABLE', 'User confirmation is required to modify a shared file');
       }
@@ -1102,7 +1157,9 @@ const { appDataSegment, generateRequestId, handleAPICall, log, openDialogs, resp
     if (!parent || parent.type !== 'folder') {
       return respondError(webview, 'nova:fs:write', requestId, 'NOT_FOUND', 'Parent folder not found');
     }
-    if (!resolveFile({ id: parent.id }, app.id, true, broadAccess)) {
+    const createMediaType = typeof mimeType === 'string' && mimeType ? mimeType : inferMediaTypeFromName(fileName);
+    if (!resolveFile({ id: parent.id }, app.id, true, broadAccess)
+      && !mediaWriteAllowed(app, filesystemRelativePath(FS.getPath(parent.id)) + '/' + fileName, createMediaType)) {
       return respondError(webview, 'nova:fs:write', requestId, 'PERMISSION_DENIED', 'New files can only be created in app-owned storage unless fs:access is enabled');
     }
     // fileContent was coerced by coerceFsWriteContent above (strings pass
@@ -1234,7 +1291,11 @@ const { appDataSegment, generateRequestId, handleAPICall, log, openDialogs, resp
     if (!parent || parent.type !== 'folder') {
       return respondError(webview, 'nova:fs:mkdir', requestId, 'NOT_FOUND', 'Parent folder not found');
     }
-    if (!resolveFile({ id: parent.id }, app.id, true, broadAccess)) {
+    // fs:write:media also admits mkdir: the writable folders accept media
+    // project subfolders (shared:/Pictures/Trip2026) without fs:access.
+    const mkdirInMediaFolder = hasMediaWriteGrant(app)
+      && !!sharedMediaFolderForPath(filesystemRelativePath(FS.getPath(parent.id)));
+    if (!resolveFile({ id: parent.id }, app.id, true, broadAccess) && !mkdirInMediaFolder) {
       return respondError(webview, 'nova:fs:mkdir', requestId, 'PERMISSION_DENIED', 'Folders can only be created in app-owned storage unless fs:access is enabled');
     }
     const newFolder = await FS.createFolder(parent.id, name);

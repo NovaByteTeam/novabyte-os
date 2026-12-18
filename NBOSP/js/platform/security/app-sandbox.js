@@ -23,6 +23,7 @@ import '../../libraries/os.sandbox-ipc/ipc.js';
 import '../../libraries/os.sandbox-network/network.js';
 import '../../libraries/os.sandbox-vpn/vpn.js';
 import '../../libraries/os.sandbox-storage/storage.js';
+import '../../libraries/os.nova-host-services/host-services.js';
 import '../../libraries/os.sandbox-webview/webview.js';
 import { AppSandbox } from '../../libraries/os.sandbox-lifecycle/lifecycle.js';
 

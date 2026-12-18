@@ -189,6 +189,19 @@ Declare file or protocol associations under `handles`. Supported keys are
 leading dot; matching is case-insensitive. The `home` role is reserved for
 the Home surface. The user chooses whether your app becomes the default.
 
+`handles.protocols` is wired into the host protocol router: opening a URL
+with one of your declared schemes (case-insensitive, leading scheme
+characters per the manifest pattern, no `http`/`https`/`file`/`ws`/`wss`)
+routes to the saved per-scheme default or the first registered handler —
+launching it with a `protocolIntent` `{scheme, url}`, or pushing
+`nova:app:protocol` to an already-running sandbox instead of opening a second
+window. Receive intents with `nova.app.onProtocol(cb)` /
+`novaOS.app.onProtocol(cb)`; the launch that carried the intent replays it to
+the first listener on registration. Like `handles` itself, protocol routing is
+a selection declaration, not a permission — but see §6.2 for the one file
+exception and [`examples.md`](examples.md#404-custom-url-protocols) for the
+full flow.
+
 ### 4.2 App-to-app IPC
 
 Declare endpoints your app serves in `ipc.exports` and actions it receives in
@@ -340,6 +353,17 @@ Use the manifest for initial window size and behavior, and
 the app session. A background-live grant and explicit per-session opt-in can
 keep the app active after its window closes; the user sees that it remains
 active and can terminate it. See §9.
+
+Two later additions to this lifecycle: `novaOS.window.create(options)` spawns
+secondary windows of the same app (up to 8 open at once; the entry runs again
+with a secondary marker in the launch options, so route your UI on
+`nova.app.getLaunchOptions()`), and a host-attached file-open intent now
+seeds the intent file's id into the new sandbox's picked-file set —
+`nova:fs:read`/`nova:fs:write` honor that one file for the sandbox lifetime
+without any filesystem grant. Apps cannot forge the grant:
+`nova:app:launch` strips `fileIntent`/`fileId`/`folderId` from app-supplied
+options, so only a trusted host surface (desktop double-click, Open with,
+Files) can attach one.
 
 ### 6.3 Scripts, modules, and external resources
 
@@ -552,6 +576,17 @@ try {
 | Secrets | `novaOS.secrets` and `secrets:store` |
 | Export/import app data | `novaOS.data` and `data:export` / `data:backup` |
 | Calendar/contacts/mail | corresponding `novaOS` namespace and permissions |
+| Secondary windows & displays | `novaOS.window.create` / `setPosition`, `novaOS.display.getAll` |
+| In-app re-authentication | `novaOS.auth.verify` (trusted dialog, 5/min) |
+| Custom URL schemes | `manifest.handles.protocols` + `nova.app.onProtocol` |
+| Tray icon / global shortcuts / widgets | `novaOS.tray`, `novaOS.shortcuts`, `novaOS.widgets` |
+| Screen or system-audio capture | `novaOS.media.getDisplayMedia` / `getSystemAudio` |
+| Remember picked files | `novaOS.fs.retainHandle` / `listHandles` |
+| Save media to shared folders | `novaOS.fs.write` into `shared:/Pictures` etc. (`fs:write:media`) |
+| Trash management | `novaOS.fs.trash` |
+| Continuous location / geofences | `novaOS.geolocation.watchPosition` + `addGeofence` |
+| Long background tasks | `novaOS.background.startTask` (pinned Stop badge) |
+| Autofill provider | `novaOS.autofill.registerProvider` + `onQuery` |
 
 See [`api-reference.md`](api-reference.md) for exact arguments, return values,
 limits, and errors; [`examples.md`](examples.md) provides complete recipes.
@@ -655,6 +690,12 @@ units, and error codes.
 | Named alarms | 32 per app; recurring period at least 15 minutes |
 | Push delivery | Host queue 8; server mailbox 64 messages/token for 7 days; NXF push-unit sandbox deadline 10 seconds |
 | Permission prompts | 3 requests per permission per minute before cooldown |
+| Auth verification | 5 per minute per app (trusted PIN/passphrase dialog) |
+| Global shortcuts | 16 per app; tray 1 icon (32 menu items); widgets 4 (30 updates/min) |
+| App windows | 8 open windows per app |
+| Geofences | 16 per app, minimum 50 m radius; 1 active location watch |
+| Background tasks | 4 per app; 30-minute wake-extension ceiling |
+| Retained file handles | 32 per app (user-picked files only) |
 
 ## 13. OS compatibility
 

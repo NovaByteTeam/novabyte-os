@@ -313,6 +313,25 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       ? { id: requestedFile.id, node: requestedFile }
       : null;
 
+    // Host-attached file intents carry read (and picked-id write) access for
+    // the sandbox lifetime. The launch options only ever reach this point
+    // with fileIntent attached by a trusted host surface — WM.createWindow
+    // from Desktop/Open-with/Files — because nova:app:launch strips
+    // fileIntent/fileId/folderId from app-supplied options before they get
+    // here (see handleAppLaunch), so an app cannot forge this grant. The id
+    // joins pickedFileIds exactly like a picker selection: nova:fs:read and
+    // nova:fs:write honor it for the sandbox lifetime, and nothing else — no
+    // sibling listing, no folder access, no persistent grant.
+    // (DefaultApps.supportsFile still decides the richer openFile editor flow
+    // above; pickedFileIds is the baseline read/write access the intent now
+    // guarantees even for apps that are NOT the registered type handler —
+    // the Open-with chooser case.)
+    const intentPickedFileIds = new Set();
+    if (requestedFile?.type === 'file' && typeof requestedFile.id === 'string') {
+      intentPickedFileIds.add(requestedFile.id);
+    }
+    // Retained persist-handles (fs:persist-handles) rehydrate on top of the
+    // intent grant, exactly like a fresh pick of each retained id.
     const sandboxRecord = {
       sandboxId,
       appId: app.id,
@@ -329,10 +348,17 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       ipcBroadcastActions: new Set(),
       nestedWebviewOptedIn,
       openFile,
+      protocolIntent: launchOptions?.protocolIntent && typeof launchOptions.protocolIntent === 'object'
+        ? { ...launchOptions.protocolIntent }
+        : null,
+      pickedFileIds: intentPickedFileIds,
       homeSurface: state?.homeSurface === true,
       cleanup: null, // populated below after all setup runs
     };
     activeSandboxes.set(sandboxId, sandboxRecord);
+    // fs:persist-handles rehydration (no-op without the grant) — adds this
+    // app's retained ids from its (uid, appId, signer) store.
+    g.SandboxHostServicesKit?.rehydratePersistedHandles?.(sandboxRecord, app);
     if (state?.content && getComputedStyle(state.content).position === 'static') {
       state.content.style.position = 'relative';
     }
@@ -669,6 +695,11 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
     catch (e) { log('warn', 'system webview cleanup failed', e); }
     try { sandboxRecord.appearanceSubscription?.(); } catch (e) { log('debug', 'appearance unsubscribe failed', e); }
     sandboxRecord.appearanceSubscription = null;
+    // Host-service state (tray icon, global shortcuts, widgets, geolocation
+    // watch + geofences, background tasks, autofill provider) is keyed by
+    // sandboxId — release it with the sandbox exactly like the other surfaces
+    // above.
+    try { g.SandboxHostServicesKit?.teardownSandbox?.(sandboxRecord); } catch (e) { log('debug', 'host-service teardown threw', e); }
     for (const fn of teardownFns) {
       try { fn(); } catch (e) { log('debug', 'sandbox cleanup step threw', e); }
     }

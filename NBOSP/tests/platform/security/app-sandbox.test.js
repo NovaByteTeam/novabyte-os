@@ -502,19 +502,44 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     }
     // Full method surface of the new areas.
     expect(Object.keys(api.events).sort()).toEqual(['on', 'subscribe', 'unsubscribe']);
-    expect(Object.keys(api.geolocation).sort()).toEqual(['getCurrentPosition']);
+    // geofence.v1 (NBOSP 3.1): the one-shot spot fix plus the continuous
+    // watch/geofence members gated by device:geolocation:background.
+    expect(Object.keys(api.geolocation).sort()).toEqual(['addGeofence', 'clearWatch', 'getCurrentPosition', 'onGeofence', 'removeGeofence', 'watchPosition']);
     // Merged media surface: the indexed-media query AND the device
     // authorization checks live on one namespace (an earlier draft shipped
-    // them as two media keys, where the later one clobbered query()).
-    expect(Object.keys(api.media).sort()).toEqual(['checkCamera', 'checkMicrophone', 'getUserMedia', 'query']);
+    // them as two media keys, where the later one clobbered query()). The
+    // NBOSP 3.1 pickers (getDisplayMedia / getSystemAudio) join the same
+    // namespace — one media surface, never two.
+    expect(Object.keys(api.media).sort()).toEqual(['checkCamera', 'checkMicrophone', 'getDisplayMedia', 'getSystemAudio', 'getUserMedia', 'query']);
     expect(Object.keys(api.calendar).sort()).toEqual(['list', 'remove', 'save']);
     expect(Object.keys(api.contacts).sort()).toEqual(['list', 'remove', 'save']);
     expect(Object.keys(api.mail).sort()).toEqual(['account', 'connect', 'disconnect', 'folders', 'markRead', 'message', 'messages', 'move', 'openLink', 'preview', 'remove', 'restore', 'search', 'send']);
     expect(Object.keys(api.admin).sort()).toEqual(['appsList', 'auditQuery', 'systemGet', 'systemSet', 'usersList', 'usersRevoke']);
-    expect(Object.keys(api.background).sort()).toEqual(['onWake', 'stayAlive', 'wakeDone']);
+    // bgTask.v1 (system:background:task) joins the background namespace.
+    expect(Object.keys(api.background).sort()).toEqual(['onTaskStopped', 'onWake', 'startTask', 'stayAlive', 'stopTask', 'wakeDone']);
     expect(Object.keys(api.permissions).sort()).toEqual(['checkRateLimited', 'request']);
     expect(Object.keys(api.net).sort()).toEqual(['websocket']);
     expect(Object.keys(api.vpn).sort()).toEqual(['getStatus', 'registerProvider', 'removeProvider']);
+    // NBOSP 3.1 namespaces and window/display extensions.
+    for (const cap of ['window.multi.v1', 'display.v1', 'auth.v1', 'protocolIntent.v1', 'tray.v1', 'shortcuts.v1', 'widgets.v1', 'screenCapture.v1', 'systemAudio.v1', 'persistHandles.v1', 'trash.v1', 'geofence.v1', 'bgTask.v1', 'autofill.v1']) {
+      expect(api.capabilities.has(cap)).toBe(true);
+    }
+    expect(Object.isFrozen(api.window)).toBe(true);
+    expect(Object.isFrozen(api.display)).toBe(true);
+    expect(Object.isFrozen(api.auth)).toBe(true);
+    expect(Object.isFrozen(api.tray)).toBe(true);
+    expect(Object.isFrozen(api.shortcuts)).toBe(true);
+    expect(Object.isFrozen(api.widgets)).toBe(true);
+    expect(Object.isFrozen(api.autofill)).toBe(true);
+    expect(Object.keys(api.window).sort()).toEqual(['close', 'create', 'getState', 'maximize', 'minimize', 'resize', 'setPosition', 'setTitle']);
+    expect(Object.keys(api.display).sort()).toEqual(['getAll']);
+    expect(Object.keys(api.auth).sort()).toEqual(['verify']);
+    expect(Object.keys(api.tray).sort()).toEqual(['create', 'onAction', 'remove', 'update']);
+    expect(Object.keys(api.shortcuts).sort()).toEqual(['onTriggered', 'registerGlobal', 'unregisterGlobal']);
+    expect(Object.keys(api.widgets).sort()).toEqual(['onAction', 'remove', 'update']);
+    expect(Object.keys(api.autofill).sort()).toEqual(['onQuery', 'registerProvider', 'reply']);
+    expect(Object.keys(api.fs).sort()).toEqual(['appdata', 'list', 'listHandles', 'mkdir', 'move', 'read', 'releaseHandle', 'remove', 'rename', 'retainHandle', 'shared', 'stat', 'trash', 'unwatch', 'watch', 'write']);
+    expect(Object.keys(api.app).sort()).toEqual(['info', 'launch', 'list', 'onProtocol', 'openUrl', 'openWith', 'share']);
   });
 
   it('exposes the novaOS v2 events facade with a host-subscription lifecycle', async () => {

@@ -172,7 +172,13 @@ registerApp({
       'system:background': 'Background tasks', 'system:background:live': 'Keep running in background', 'system:autostart': 'Start at launch',
       'system:badge': 'Taskbar badge', 'system:schedule': 'Named alarms', 'system:share-target': 'Receive shared content',
       'push:receive': 'Push from its own server',
-      'admin:apps': 'Manage apps (admin)', 'admin:system': 'System administration', 'admin:users': 'Manage users', 'admin:audit': 'Audit logs'
+      'admin:apps': 'Manage apps (admin)', 'admin:system': 'System administration', 'admin:users': 'Manage users', 'admin:audit': 'Audit logs',
+      // NBOSP 3.1 host services (fallback labels only — the authoritative
+      // labels live in AppPermissionManager.PERMISSION_CATEGORIES).
+      'fs:persist-handles': 'Remember picked files', 'fs:write:media': 'Save media to shared folders', 'fs:trash': 'Manage the Trash',
+      'device:screen-capture': 'Screen capture', 'device:audio-loopback': 'System audio', 'device:geolocation:background': 'Background location',
+      'system:tray': 'Tray icon', 'system:shortcuts:global': 'Global shortcuts', 'system:widgets': 'Desktop widgets',
+      'system:background:task': 'Long background tasks', 'system:autofill': 'Autofill provider'
     };
 
     const RISK_COLOR = {

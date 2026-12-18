@@ -8,7 +8,8 @@
   "main": "client.js",
   "permissions": [
     "downloads",
-    "debugger"
+    "debugger",
+    "desktopCapture"
   ],
   "scripts": {
     "start": "nw .",

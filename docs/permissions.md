@@ -1,6 +1,6 @@
 # Permissions reference (.novaapp)
 
-NovaByte OS apps use a catalog of **53 permissions in 11 categories**. Declare
+NovaByte OS apps use a catalog of **64 permissions in 11 categories**. Declare
 needed permissions in the manifest, explain them in `permissionReasons`, and
 handle denial as a normal app state. The complete catalog begins in §4.
 
@@ -25,7 +25,7 @@ useful fallback when access is not granted.
 1. [How requesting works](#1-how-requesting-works)
 2. [What the user sees](#2-what-the-user-sees)
 3. [Grant lifetime](#3-grant-lifetime)
-4. [The reference — all 53 permissions](#4-the-reference--all-53-permissions)
+4. [The reference — all 64 permissions](#4-the-reference--all-64-permissions)
 5. [Legacy `vfs:*` aliases](#5-legacy-vfs-aliases)
 6. [Consolidated quick-reference table](#6-consolidated-quick-reference-table)
 
@@ -218,12 +218,12 @@ choice with additional device requirements. See the relevant entries below.
 
 ---
 
-## 4. The reference — all 53 permissions
+## 4. The reference — all 64 permissions
 
-Grouped by the 11 catalog categories: filesystem 6, network 4, email 4,
-calendar 3, contacts 3, device 6, data 3, apps 1, system 16, admin 4, and
-sandbox 3 — **53 entries** total. The risk distribution is low 10, medium 16,
-high 15, and critical 12.
+Grouped by the 11 catalog categories: filesystem 9, network 4, email 4,
+calendar 3, contacts 3, device 9, data 3, apps 1, system 21, admin 4, and
+sandbox 3 — **64 entries** total. The risk distribution is low 11, medium 20,
+high 18, and critical 15.
 
 Each entry describes what the permission enables and any additional limits
 or consent requirements. See [`api-reference.md`](api-reference.md) for the
@@ -325,6 +325,63 @@ method signatures and API-specific errors.
 - **On denial:** app runs; shared-audio reads reject with `PERMISSION_DENIED`.
 - **Limits tied to this permission:** none documented.
 - **Overlap guidance:** see `fs:read:images`.
+
+### `fs:persist-handles` — Risk: medium — Category: filesystem
+- **User-visible label:** "Remember files you picked"
+- **What it unlocks:** `nova:fs:retainHandle`, `nova:fs:listHandles`, `nova:fs:releaseHandle` — facades `novaOS.fs.retainHandle(id, purpose?)`, `listHandles()`, `releaseHandle(handleId)`. Retaining persists a user-picked file id per `(uid, appId, signer)` across restarts: on the next launch the retained ids rehydrate into the sandbox's `pickedFileIds`, so `nova:fs:read` and `nova:fs:write` honor them exactly like a fresh pick. `listHandles()` returns `{handleId, id, purpose, retainedAt}[]`.
+- **Extra gates:** only an id that is in this session's `pickedFileIds` — a file the user actually picked — can be retained (`INVALID_ARGS` otherwise); the store is keyed per `(uid, appId, signer)` so a re-signed or renamed build inherits nothing.
+- **How to request:** manifest and/or runtime.
+- **Working example:**
+  ```js
+  const pick = await novaOS.dialog.pickOpen({ accept: '.json' });
+  // pick: { file: { id, name, mimeType, size, path } }
+  await novaOS.fs.retainHandle(pick.file ? pick.file.id : 'file-1', 'Project file');
+  // next launch, before first read:
+  const handles = await novaOS.fs.listHandles();
+  // handles: { handleId, id, purpose, retainedAt }[]
+  if (handles[0]) {
+    const file = await novaOS.fs.read({ id: handles[0].id }); // file.data
+    await novaOS.fs.releaseHandle(handles[0].handleId);
+  }
+  ```
+- **What the user sees:** standard dialog — "Remember files you picked" · reason · Risk · MEDIUM · filesystem.
+- **On denial:** app runs; `retainHandle` rejects with `PERMISSION_DENIED`; picked-file access stays session-only, so re-pick after relaunch (a picked id is not a durable token).
+- **Limits tied to this permission:** **32 retained handles per app** (`RATE_LIMITED` 'Max 32 retained file handles per app'); `purpose` ≤ 200 characters.
+- **Overlap guidance:** vs `fs:access` — retention re-establishes access to the *specific* files the user picked, never the whole shared tree; pair with `fs:watch` for watchers that survive restarts.
+
+### `fs:write:media` — Risk: medium — Category: filesystem
+- **User-visible label:** "Save media to shared folders"
+- **What it unlocks:** direct `nova:fs:write` and `nova:fs:mkdir` inside `shared:/Pictures`, `shared:/Music`, and `shared:/Videos` (and subfolders) for **matching MIME types** — `image/*` into Pictures, `audio/*` into Music, `video/*` into Videos — without `fs:access` and without a save dialog. A create matches on the caller-supplied `mimeType` (raw channel) or the filename extension (`.png` → `image/png`); an update matches on the node's existing MIME type, so a media editor may overwrite `shared:/Pictures/cat.jpg` but not `shared:/Pictures/notes.txt`.
+- **Extra gates:** MIME-family match per folder; the three shared media folders only — every other shared path keeps the ordinary rules (`fs:access`, a pick, or a save dialog).
+- **How to request:** manifest and/or runtime.
+- **Working example:**
+  ```js
+  // Facade: the filename extension infers the media family.
+  await novaOS.fs.write('shared:/Pictures/cover.png', '<PNG bytes>');
+  await novaOS.fs.write('shared:/Music/track.wav', '<WAV bytes>');
+  // Folders for a project:
+  await novaOS.fs.mkdir('shared:/Pictures', 'Trip2026');
+  ```
+- **What the user sees:** standard dialog — "Save media to shared folders" · reason · Risk · MEDIUM · filesystem.
+- **On denial:** app runs; writes into those folders reject with `PERMISSION_DENIED` and fall back to the ordinary shared-tree rules (the picker/save dialog still works grant-free).
+- **Limits tied to this permission:** none specific to the grant beyond the MIME-family match; write content follows the normal serialization rules.
+- **Overlap guidance:** vs `fs:access` — this is the narrow camera-app shape (save my media where the user expects it); request it instead of full file management when that is the whole feature.
+
+### `fs:trash` — Risk: medium — Category: filesystem
+- **User-visible label:** "Manage the Trash"
+- **What it unlocks:** the host Trash/Recycle Bin service — `nova:fs:trash:list`, `nova:fs:trash:restore`, `nova:fs:trash:empty` — facades `novaOS.fs.trash.{list, restore, empty}`. `list()` returns `{id, name, type, mimeType, size, parentId}[]`; `restore(id)` moves a trashed node back toward its original parent (Desktop fallback when that parent no longer exists); `empty()` permanently deletes everything in Trash.
+- **Extra gates:** `empty` asks the user to confirm host-side (`UNAVAILABLE` 'User confirmation is required to empty Trash' when confirmation is unavailable; dismiss resolves `{cancelled:true}`).
+- **How to request:** manifest and/or runtime.
+- **Working example:**
+  ```js
+  const items = await novaOS.fs.trash.list();
+  if (items[0]) await novaOS.fs.trash.restore(items[0].id);
+  // else: await novaOS.fs.trash.empty();  // asks first
+  ```
+- **What the user sees:** standard dialog — "Manage the Trash" · reason · Risk · MEDIUM · filesystem; plus the host confirm before an empty.
+- **On denial:** app runs; all three channels reject with `PERMISSION_DENIED`. Deleting your *own* files still lands them in Trash (`deleteToTrash`) without any grant — this permission is only for *managing* the bin.
+- **Limits tied to this permission:** none documented beyond the confirm.
+- **Overlap guidance:** vs `fs:access` — trash management is its own narrow grant (restore/empty); full file managers want both.
 
 ### network (4)
 
@@ -640,6 +697,65 @@ method signatures and API-specific errors.
 - **On denial:** app runs; `nova:clipboard:write` rejects with `PERMISSION_DENIED`.
 - **Limits tied to this permission:** none documented.
 - **Overlap guidance:** the safe sibling of `clipboard:read`; request it alone for copy buttons.
+
+### `device:screen-capture` — Risk: critical — Category: device
+- **User-visible label:** "Capture the screen or windows"
+- **What it unlocks:** `nova:media:getDisplayMedia` — facade `novaOS.media.getDisplayMedia()`. The trusted host picker (`chrome.desktopCapture.chooseDesktopMedia`) lists screens and windows; the user's choice resolves a Chromium desktop stream id, and the facade turns that id into a real `MediaStream` (`chromeMediaSource: 'desktop'`) inside the app document. The app only ever receives the id and display name of the source the user picked.
+- **Extra gates:** the picker is user-mediated — Cancel dismisses to `{cancelled:true}` rather than rejecting; the host picker needs the OS package's `desktopCapture` capability (present in NBOSP 3.1).
+- **How to request:** declare the permission or request it at runtime.
+- **Working example:**
+  ```js
+  const stream = await novaOS.media.getDisplayMedia();
+  // stream: MediaStream of the picked screen/window (or {cancelled:true})
+  if (!stream.cancelled) {
+    // attach it: videoEl.srcObject = stream;
+  }
+  ```
+- **What the user sees:** the trusted picker modal listing screens and windows, naming the requesting app.
+- **On denial:** app runs; `nova:media:getDisplayMedia` rejects with `PERMISSION_DENIED` and no picker opens.
+- **Limits tied to this permission:** none beyond the user's source choice; a missing picker surfaces `UNAVAILABLE` 'Screen capture picker is unavailable'.
+- **Overlap guidance:** vs `device:camera` — the camera is one device; this is the whole screen or any window, hence the critical tier.
+
+### `device:audio-loopback` — Risk: high — Category: device
+- **User-visible label:** "Capture system audio"
+- **What it unlocks:** `nova:media:getSystemAudio` — facade `novaOS.media.getSystemAudio()`. The host first probes the Linux sound server (PulseAudio `pactl` / PipeWire monitor routing); when a monitor exists, the trusted picker resolves a desktop stream id and the facade builds an audio-only `MediaStream` capturing the system loopback.
+- **Extra gates:** no sound server, no loopback — the probe fails closed with `UNAVAILABLE` 'System audio loopback is unavailable'.
+- **How to request:** declare the permission or request it at runtime.
+- **Working example:**
+  ```js
+  const stream = await novaOS.media.getSystemAudio();
+  // stream: MediaStream of the system loopback (or {cancelled:true})
+  if (!stream.cancelled) {
+    // feed stream into your recorder / Web Audio graph
+  }
+  ```
+- **What the user sees:** the trusted picker for the audio-capable source, naming the requesting app.
+- **On denial:** app runs; `nova:media:getSystemAudio` rejects with `PERMISSION_DENIED`.
+- **Limits tied to this permission:** captures *all* system audio — ambient, not app-scoped.
+- **Overlap guidance:** vs `device:microphone` — the microphone is the input device; this is every sound the machine plays.
+
+### `device:geolocation:background` — Risk: critical — Category: device
+- **User-visible label:** "Track location in the background"
+- **What it unlocks:** continuous GeoClue polling and geofencing — `nova:device:geolocation:watch`, `nova:device:geolocation:unwatch`, `nova:device:geolocation:addGeofence`, `nova:device:geolocation:removeGeofence` plus `nova:device:geolocation:update` and `nova:device:geolocation:geofence` pushes. Facades: `novaOS.geolocation.watchPosition(cb)` (fixes arrive as `{watchId, position:{coords, timestamp}}`), `clearWatch(watchId)`, `addGeofence({name?, latitude, longitude, radius})`, `removeGeofence(geofenceId)`, and `onGeofence(cb)` receiving `{geofenceId, name, type:'enter'|'exit', latitude, longitude, at}`.
+- **Extra gates:** the grant is re-checked on every poll — revoking mid-watch stops delivery at the next fix. Geofence transitions re-arm only after the position clears the boundary (hysteresis), so a fence flapping on the edge emits one enter, not a burst.
+- **How to request:** declare the permission or request it at runtime (critical tier).
+- **Working example:**
+  ```js
+  const watch = await novaOS.geolocation.watchPosition((fix) => {
+    map.center(fix.position.coords);
+  });
+  await novaOS.geolocation.addGeofence({
+    name: 'home', latitude: 51.5, longitude: -0.12, radius: 100
+  });
+  novaOS.geolocation.onGeofence((event) => {
+    if (event.type === 'enter') startHomeMode(event.name);
+  });
+  // later: await watch.clearWatch();
+  ```
+- **What the user sees:** standard dialog — "Track location in the background" · reason · Risk · CRITICAL · device.
+- **On denial:** app runs; all four channels reject with `PERMISSION_DENIED`. One-shot fixes still need only `device:geolocation`.
+- **Limits tied to this permission:** **1 active watch per app** (`RESOURCE_LIMIT` 'An app may have at most 1 active geolocation watch'); poll interval 1000–60000 ms (default 5000); **16 geofences per app**; **minimum radius 50 m**.
+- **Overlap guidance:** vs `device:geolocation` — the spot fix vs continuous tracking, the same split Android draws between foreground and background location; this grant does not imply the one-shot grant for manifest purposes, though the handler serves fixes from the same GeoClue source.
 
 ### data (3)
 
@@ -1020,6 +1136,106 @@ method signatures and API-specific errors.
 - **Limits tied to this permission:** path depth, name length, and value-size limits apply to all registry operations.
 - **Overlap guidance:** the widest registry tier — request only for administration tooling; everything else is covered by read/write.
 
+### `system:tray` — Risk: medium — Category: system
+- **User-visible label:** "Show a tray icon"
+- **What it unlocks:** the host tray icon service — `nova:tray:create`, `nova:tray:update`, `nova:tray:remove` — facades `novaOS.tray.{create(options), update(options), remove()}` plus `onAction(cb)` for menu clicks. `create({tooltip?, icon?, menu?})` installs the app's tray icon (icon from the 22-id notification allowlist); menu items are `{id, label}` and clicks push `nova:tray:action` with `{trayId, actionId}`.
+- **Extra gates:** **one tray icon per app** (`RESOURCE_LIMIT` 'An app may have at most 1 tray icon'); the icon renders through the host tray surface.
+- **How to request:** manifest and/or runtime.
+- **Working example:**
+  ```js
+  await novaOS.tray.create({
+    tooltip: 'Sync running',
+    icon: 'refresh',
+    menu: [
+      { id: 'open', label: 'Open Notes' },
+      { id: 'sync', label: 'Sync now' },
+    ],
+  });
+  const off = novaOS.tray.onAction((event) => {
+    if (event.actionId === 'sync') syncNow();
+  });
+  // later: await novaOS.tray.remove();
+  ```
+- **What the user sees:** standard dialog — "Show a tray icon" · reason · Risk · MEDIUM · system; then the icon itself in the tray surface.
+- **On denial:** app runs; all tray channels reject with `PERMISSION_DENIED`.
+- **Limits tied to this permission:** 1 icon per app; **≤ 32 menu items** with unique `id`/`label` entries (`INVALID_ARGS` otherwise); tooltip ≤ 100 characters.
+- **Overlap guidance:** vs `device:notifications` — notifications are transient events; the tray is persistent chrome. Combine both for a sync indicator with alerts.
+
+### `system:shortcuts:global` — Risk: high — Category: system
+- **User-visible label:** "Use global keyboard shortcuts"
+- **What it unlocks:** the host global hotkey service — `nova:shortcuts:register`, `nova:shortcuts:unregister` — facades `novaOS.shortcuts.{registerGlobal(accelerator), unregisterGlobal(shortcutId)}` plus `onTriggered(cb)` receiving `{shortcutId, accelerator}`. Accelerators are `Ctrl+Alt+P`-style strings; the host registers them machine-wide (DOM capture listener plus NW's global hotkey API when available), so they fire even while the app is unfocused.
+- **Extra gates:** **reserved OS keys are rejected** — the Super/Meta/Cmd family and Escape (`INVALID_ARGS` 'Reserved OS keys cannot be used in global shortcuts'), as are modifier-only combos; the host observes the keystroke and forwards only the app's own registered combo, never raw key events.
+- **How to request:** manifest and/or runtime.
+- **Working example:**
+  ```js
+  const { shortcutId } = await novaOS.shortcuts.registerGlobal('Ctrl+Alt+P');
+  const off = novaOS.shortcuts.onTriggered(() => togglePalette());
+  // later: await novaOS.shortcuts.unregisterGlobal(shortcutId);
+  ```
+- **What the user sees:** standard dialog — "Use global keyboard shortcuts" · reason · Risk · HIGH · system.
+- **On denial:** app runs; register/unregister reject with `PERMISSION_DENIED`; in-page hotkeys (while the app is focused) never needed the grant.
+- **Limits tied to this permission:** **16 global shortcuts per app** (`RESOURCE_LIMIT` 'An app may register at most 16 global shortcuts'); accelerators ≤ 64 characters and normalized (sorted modifiers + exactly one key).
+- **Overlap guidance:** none — this is the only keyboard-surface grant; ordinary in-app `keydown` handling is not gated.
+
+### `system:widgets` — Risk: low — Category: system
+- **User-visible label:** "Show desktop widgets"
+- **What it unlocks:** the host desktop/taskbar widget container — `nova:widgets:update`, `nova:widgets:remove` — facades `novaOS.widgets.{update(options), remove(widgetId)}` plus `onAction(cb)`. `update({widgetId?, html, css?})` creates or updates a widget; only `[data-nova-action]`/`[data-nova-field]` interactions push back as `nova:widgets:event` with `{widgetId, type:'click'|'input'|'change', action, field, value?}`.
+- **Extra gates:** widget HTML is sanitized with DOMPurify (script/iframe/object/embed/base/meta/link tags and `srcdoc` stripped, exactly like app overlays) and rendered under the script-free CSP posture — `on*` attributes are stripped from the live subtree too, so a sanitized bypass still cannot run scripts.
+- **How to request:** manifest declaration is auto-granted at launch with no dialog (low risk); runtime request shows the standard dialog.
+- **Working example:**
+  ```js
+  const { widgetId } = await novaOS.widgets.update({
+    html: '<div>Now playing: <span data-nova-field="track">—</span></div>'
+  });
+  const off = novaOS.widgets.onAction((event) => {
+    if (event.field === 'track') marquee(event.value);
+  });
+  // later: await novaOS.widgets.remove(widgetId);
+  ```
+- **What the user sees:** no dialog at launch (silent auto-grant); runtime request shows "Show desktop widgets" with the standard anatomy.
+- **On denial:** app runs; widget channels reject with `PERMISSION_DENIED`.
+- **Limits tied to this permission:** **4 widgets per app**; **30 widget updates per minute** (`RATE_LIMITED` 'Max 30 widget updates per minute'); html ≤ 100,000 characters, css ≤ 50,000; action/field ≤ 100, value ≤ 4096.
+- **Overlap guidance:** vs app overlays (`sandbox:nested-webview`) — widgets are sanitized static chrome needing no nested-webview opt-in; overlays can carry richer content but sit behind the critical-tier grant.
+
+### `system:background:task` — Risk: high — Category: system
+- **User-visible label:** "Run long background tasks"
+- **What it unlocks:** long-running foreground tasks that **bypass the 10 s wake cutoff** — `nova:background:startTask`, `nova:background:stopTask` — facades `novaOS.background.{startTask(name?), stopTask(taskId)}` plus `onTaskStopped(cb)` receiving `{taskId, name, reason, at}`. While a task is running the scheduler re-arms the wake deadline (in 10 s slices, hard ceiling **30 min per wake**) instead of tearing the sandbox down; each task pins a taskbar/notification **Stop badge** whose Terminate stops it.
+- **Extra gates:** tasks live and die with their sandbox — closing the window stops them silently; the Stop badge is the user's kill switch.
+- **How to request:** manifest and/or runtime.
+- **Working example:**
+  ```js
+  const { taskId } = await novaOS.background.startTask('Encoding trip.mp4');
+  novaOS.background.onTaskStopped((event) => {
+    if (event.taskId === taskId) showResumableUI();
+  });
+  // on completion: await novaOS.background.stopTask(taskId);
+  ```
+- **What the user sees:** standard dialog — "Run long background tasks" · reason · Risk · HIGH · system; then the pinned Stop notification while a task runs.
+- **On denial:** app runs; both channels reject with `PERMISSION_DENIED`, and wake cycles keep their 10 s deadline.
+- **Limits tied to this permission:** **4 tasks per app** (`RESOURCE_LIMIT` 'An app may run at most 4 background tasks'); task name 1–64 characters; max extension 30 min per wake.
+- **Overlap guidance:** vs `system:background:live` — stay-alive keeps a process alive after window close (unbounded, user-visible via pinned Terminate); tasks extend wake deadlines for bounded work with a Stop control. They compose but do not imply each other.
+
+### `system:autofill` — Risk: critical — Category: system
+- **User-visible label:** "Provide autofill credentials"
+- **What it unlocks:** the host credential/passkey autofill broker — `nova:autofill:registerProvider`, `nova:autofill:reply` — facades `novaOS.autofill.{registerProvider(types), reply(callId, fields), onQuery(cb)}`. The app registers as a provider for a subset of `password`, `passkey`, `card`, `address`; when a trusted host surface asks, the broker pushes `nova:autofill:query` with `{callId, type, origin, formFields}`; the provider replies with the filled fields (or cancels).
+- **Extra gates:** credentials only flow provider → the trusted host broker → the requesting host surface — the requesting app's sandbox never sees them. A query expires after **60 s**; the trusted host popup is the only thing that can start a query.
+- **How to request:** manifest and/or runtime (critical tier).
+- **Working example:**
+  ```js
+  await novaOS.autofill.registerProvider(['password', 'passkey']);
+  const off = novaOS.autofill.onQuery(async (query) => {
+    const entry = await vaultLookup(query.origin);
+    if (!entry) return novaOS.autofill.reply(query.callId, null);
+    await novaOS.autofill.reply(query.callId, {
+      username: entry.user, password: entry.secret,
+    });
+  });
+  ```
+- **What the user sees:** standard dialog — "Provide autofill credentials" · reason · Risk · CRITICAL · system.
+- **On denial:** app runs; both channels reject with `PERMISSION_DENIED` and the broker never routes queries to it.
+- **Limits tied to this permission:** replies carry **≤ 32 fields of ≤ 4096 characters**; queries time out after 60 s (`NOT_FOUND` 'Autofill query is no longer active' on a late reply).
+- **Overlap guidance:** vs `secrets:store` — secrets *store* credentials; this grant *serves* them on request. A password manager typically holds both.
+
 ### admin (4)
 
 All four `admin:*` permissions share one extra gate layer: the grant itself requires an **admin-role session** when multi-user is on, and server-mediated `/api` calls additionally need the machine **Admin Access** flag in Settings → Privacy. This is checked against the explicit machine flag on every request; an admin-role session or an app grant alone does not enable it. Some operations also require administrator eligibility. On single-user machines the client-side session check passes for everyone, so the grant and server flag are the effective gates.
@@ -1152,7 +1368,7 @@ should use the `fs:*` names documented in §4.
 
 ## 6. Consolidated quick-reference table
 
-All 53 permissions. "Extra gates" beyond the consent dialog are abbreviated; see the full entries above.
+All 64 permissions. "Extra gates" beyond the consent dialog are abbreviated; see the full entries above.
 
 | # | Permission | Category | Risk | User-visible label | Gated channels (short) | Extra gates |
 |---|---|---|---|---|---|---|
@@ -1162,50 +1378,61 @@ All 53 permissions. "Extra gates" beyond the consent dialog are abbreviated; see
 | 4 | `fs:read:images` | filesystem | medium | Read shared images | `nova:fs:read`, `nova:media:query` (image MIME) | per-MIME handler rules |
 | 5 | `fs:read:video` | filesystem | medium | Read shared videos | `nova:fs:read`, `nova:media:query` (video MIME) | per-MIME handler rules |
 | 6 | `fs:read:audio` | filesystem | medium | Read shared audio | `nova:fs:read`, `nova:media:query` (audio MIME) | per-MIME handler rules |
-| 7 | `apps:communicate` | apps | high | Communicate with other apps | `nova:ipc:register/unregister/invoke/reply/broadcast(+subscribe)` | manifest `ipc.exports`/`ipc.receives`; target must also hold it |
-| 8 | `net:internal` | network | high | Internal network | `nova:net:fetch` (internal), `nova:net:websocket` (internal), nested-webview nav | — |
-| 9 | `net:external` | network | low | Public internet access | `nova:net:fetch` (external), nested-webview nav | auto-granted to web apps |
-| 10 | `net:websocket` | network | low | Public WebSocket connections | `nova:net:websocket` (plus app-owned `ws:send`/`ws:close` data-plane channels); ws event bus | internal destinations also need `net:internal`; auto-granted to web apps |
-| 11 | `vpn:provider` | network | critical | Set up a device VPN | `nova:vpn:register/remove/status` | restricted WireGuard profile; activation is user-controlled in Settings |
-| 12 | `mail:read` | email | high | Read emails | `nova:mail:read` | connected account required |
-| 13 | `mail:write` | email | critical | Compose emails | `nova:mail:write`, `nova:mail:session` | connected account required |
-| 14 | `mail:send` | email | critical | Send emails | `nova:mail:send` | connected account + `smtpHost` |
-| 15 | `mail:delete` | email | critical | Delete emails | `nova:mail:delete` | connected account required |
-| 16 | `calendar:read` | calendar | medium | Read calendar | `nova:calendar:read` | — |
-| 17 | `calendar:write` | calendar | high | Edit calendar | `nova:calendar:write` | title + YYYY-MM-DD required |
-| 18 | `calendar:delete` | calendar | high | Delete calendar events | `nova:calendar:delete` | — |
-| 19 | `contacts:read` | contacts | medium | Read contacts | `nova:contacts:read` | — |
-| 20 | `contacts:write` | contacts | high | Edit contacts | `nova:contacts:write` | name required |
-| 21 | `contacts:delete` | contacts | high | Delete contacts | `nova:contacts:delete` | — |
-| 22 | `device:notifications` | device | low | Send notifications | `nova:notifications:*` (show/clear/post/createChannel/cancel/cancelAll/consumeActions) | — |
-| 23 | `device:geolocation` | device | high | Access location | `nova:device:geolocation`; HTTPS site prompts on Browser/Web App Manager, app-webapp, and nested surfaces | — |
-| 24 | `device:camera` | device | critical | Access camera | `nova:device:camera` + generic media gate; app webapp/nested guests also need site Allow | — |
-| 25 | `device:microphone` | device | critical | Access microphone | `nova:device:microphone` + generic media gate; app webapp/nested guests also need site Allow | — |
-| 26 | `clipboard:read` | device | high | Read clipboard | `nova:clipboard:read` | — |
-| 27 | `clipboard:write` | device | low | Write clipboard | `nova:clipboard:write` | — |
-| 28 | `data:export` | data | low | Export this app’s data | `nova:data:export`, `nova:data:import` | — |
-| 29 | `data:backup` | data | low | Back up and restore this app’s data | `nova:data:backup`, `nova:data:restore` | — |
-| 30 | `secrets:store` | data | medium | Securely store passwords and tokens | `nova:secrets:set/get/delete/keys` | — |
-| 31 | `system:info` | system | medium | System information | `nova:system:info`, `nova:settings:get` | readable-key allowlist |
-| 32 | `system:settings` | system | medium | System settings | `nova:settings:set` | writable-key allowlist (osVersion/devMode/rootAccessEnabled blocked) |
-| 33 | `system:apps` | system | medium | Manage apps | `nova:app:list/install/uninstall/openDefaultAppsSettings`; `nova:app:launch` (ANY-of) | — |
-| 34 | `system:app-launch` | system | low | Launch installed apps | `nova:app:launch` (ANY-of with `system:apps`) | — |
-| 35 | `system:root` | system | critical | Unrestricted OS access (Root) | Root-tier host execution and `window.NovaRoot` | `unrestrictedEntry`, device settings, consent; use only when essential |
-| 36 | `system:events` | system | medium | System events | `nova:events:subscribe` (9 sensitive names) | domain events also need the domain read grant |
-| 37 | `system:background` | system | medium | Run scheduled background tasks | none (scheduler wake; push ladder rung 2) | — |
-| 38 | `system:background:live` | system | high | Keep running after you close it | `nova:background:stay-alive` | per-session opt-in via stayAlive |
-| 39 | `system:autostart` | system | high | Start automatically when NovaByte starts | none (boot launch) | the user must enable automatic startup in Settings |
-| 40 | `system:badge` | system | low | Show a badge on the taskbar | `nova:badge:set`, `nova:badge:clear` | — |
-| 41 | `system:schedule` | system | medium | Schedule named alarms | `nova:alarms:create/clear/getAll` | exactly one of `when` / `periodMinutes` ≥ 15 |
-| 42 | `system:share-target` | system | medium | Receive shared content | `nova:share:inbound` push (delivery re-checks grant) | manifest `shareTarget` MIME types |
-| 43 | `push:receive` | system | medium | Receive push messages from its own server | `nova:push:register/unregister`; `nova:push:message` delivery ladder | ladder re-checks grant every message; rung 2 needs `system:background` |
-| 44 | `registry.read` | system | low | Read the NovaByte Registry | `nova:reg:get/list/export`; `nova:reg:changed` events | HKNS/security needs `registry.system`; ACLs apply |
-| 45 | `registry.write` | system | medium | Store settings in the NovaByte Registry | `nova:reg:set/delete/import` | own `HKNA/<appId>/` subtree (or `registryScopes` prefixes) |
-| 46 | `registry.system` | system | critical | Full Registry access, including system keys | extends reg read/write reach; bypasses ACLs | — |
-| 47 | `admin:apps` | admin | high | Manage apps (admin) | `nova:admin:apps` | admin session (multi-user) + Admin Access flag |
-| 48 | `admin:users` | admin | critical | Manage users | `nova:admin:users` | admin session + Admin Access flag |
-| 49 | `admin:system` | admin | critical | System administration | `nova:admin:system` | admin session + Admin Access flag |
-| 50 | `admin:audit` | admin | high | Audit logs | `nova:admin:audit` | admin session + Admin Access flag |
-| 51 | `sandbox:nested-webview` | sandbox | critical | Embed live web content (nested browser view) | `nova:nested-webview` | new manifests use `allowNestedWebview:true` plus the live grant; nav needs `net:*` |
-| 52 | `sandbox:same-origin` | sandbox | high | Access shared cookies & storage | none (`allow-same-origin` token) | manifest `sandbox.allowSameOrigin:true` + grant |
-| 53 | `sandbox:escape-popups` | sandbox | high | Open unrestricted popup windows | none (`allow-popups-to-escape-sandbox` token) | manifest `allowPopupsToEscapeSandbox:true` + grant (permission alone is not the opt-in) |
+| 7 | `fs:persist-handles` | filesystem | medium | Remember files you picked | `nova:fs:retainHandle/listHandles/releaseHandle` | only this session's picked ids can be retained
+| 8 | `fs:write:media` | filesystem | medium | Save media to shared folders | `nova:fs:write`, `nova:fs:mkdir` (shared:/Pictures, /Music, /Videos) | per-folder MIME-family match
+| 9 | `fs:trash` | filesystem | medium | Manage the Trash | `nova:fs:trash:list/restore/empty` | empty needs host confirm
+| 10 | `apps:communicate` | apps | high | Communicate with other apps | `nova:ipc:register/unregister/invoke/reply/broadcast(+subscribe)` | manifest `ipc.exports`/`ipc.receives`; target must also hold it |
+| 11 | `net:internal` | network | high | Internal network | `nova:net:fetch` (internal), `nova:net:websocket` (internal), nested-webview nav | — |
+| 12 | `net:external` | network | low | Public internet access | `nova:net:fetch` (external), nested-webview nav | auto-granted to web apps |
+| 13 | `net:websocket` | network | low | Public WebSocket connections | `nova:net:websocket` (plus app-owned `ws:send`/`ws:close` data-plane channels); ws event bus | internal destinations also need `net:internal`; auto-granted to web apps |
+| 14 | `vpn:provider` | network | critical | Set up a device VPN | `nova:vpn:register/remove/status` | restricted WireGuard profile; activation is user-controlled in Settings |
+| 15 | `mail:read` | email | high | Read emails | `nova:mail:read` | connected account required |
+| 16 | `mail:write` | email | critical | Compose emails | `nova:mail:write`, `nova:mail:session` | connected account required |
+| 17 | `mail:send` | email | critical | Send emails | `nova:mail:send` | connected account + `smtpHost` |
+| 18 | `mail:delete` | email | critical | Delete emails | `nova:mail:delete` | connected account required |
+| 19 | `calendar:read` | calendar | medium | Read calendar | `nova:calendar:read` | — |
+| 20 | `calendar:write` | calendar | high | Edit calendar | `nova:calendar:write` | title + YYYY-MM-DD required |
+| 21 | `calendar:delete` | calendar | high | Delete calendar events | `nova:calendar:delete` | — |
+| 22 | `contacts:read` | contacts | medium | Read contacts | `nova:contacts:read` | — |
+| 23 | `contacts:write` | contacts | high | Edit contacts | `nova:contacts:write` | name required |
+| 24 | `contacts:delete` | contacts | high | Delete contacts | `nova:contacts:delete` | — |
+| 25 | `device:notifications` | device | low | Send notifications | `nova:notifications:*` (show/clear/post/createChannel/cancel/cancelAll/consumeActions) | — |
+| 26 | `device:geolocation` | device | high | Access location | `nova:device:geolocation`; HTTPS site prompts on Browser/Web App Manager, app-webapp, and nested surfaces | — |
+| 27 | `device:camera` | device | critical | Access camera | `nova:device:camera` + generic media gate; app webapp/nested guests also need site Allow | — |
+| 28 | `device:microphone` | device | critical | Access microphone | `nova:device:microphone` + generic media gate; app webapp/nested guests also need site Allow | — |
+| 29 | `device:screen-capture` | device | critical | Capture the screen or windows | `nova:media:getDisplayMedia` | trusted host picker; user picks the source
+| 30 | `device:audio-loopback` | device | high | Capture system audio | `nova:media:getSystemAudio` | PulseAudio/PipeWire monitor probe; trusted picker
+| 31 | `device:geolocation:background` | device | critical | Track location in the background | `nova:device:geolocation:watch/unwatch/addGeofence/removeGeofence` + update/geofence pushes | 1 watch; 16 fences; ≥ 50 m radius
+| 32 | `clipboard:read` | device | high | Read clipboard | `nova:clipboard:read` | — |
+| 33 | `clipboard:write` | device | low | Write clipboard | `nova:clipboard:write` | — |
+| 34 | `data:export` | data | low | Export this app’s data | `nova:data:export`, `nova:data:import` | — |
+| 35 | `data:backup` | data | low | Back up and restore this app’s data | `nova:data:backup`, `nova:data:restore` | — |
+| 36 | `secrets:store` | data | medium | Securely store passwords and tokens | `nova:secrets:set/get/delete/keys` | — |
+| 37 | `system:info` | system | medium | System information | `nova:system:info`, `nova:settings:get` | readable-key allowlist |
+| 38 | `system:settings` | system | medium | System settings | `nova:settings:set` | writable-key allowlist (osVersion/devMode/rootAccessEnabled blocked) |
+| 39 | `system:apps` | system | medium | Manage apps | `nova:app:list/install/uninstall/openDefaultAppsSettings`; `nova:app:launch` (ANY-of) | — |
+| 40 | `system:app-launch` | system | low | Launch installed apps | `nova:app:launch` (ANY-of with `system:apps`) | — |
+| 41 | `system:root` | system | critical | Unrestricted OS access (Root) | Root-tier host execution and `window.NovaRoot` | `unrestrictedEntry`, device settings, consent; use only when essential |
+| 42 | `system:events` | system | medium | System events | `nova:events:subscribe` (9 sensitive names) | domain events also need the domain read grant |
+| 43 | `system:background` | system | medium | Run scheduled background tasks | none (scheduler wake; push ladder rung 2) | — |
+| 44 | `system:background:live` | system | high | Keep running after you close it | `nova:background:stay-alive` | per-session opt-in via stayAlive |
+| 45 | `system:autostart` | system | high | Start automatically when NovaByte starts | none (boot launch) | the user must enable automatic startup in Settings |
+| 46 | `system:badge` | system | low | Show a badge on the taskbar | `nova:badge:set`, `nova:badge:clear` | — |
+| 47 | `system:schedule` | system | medium | Schedule named alarms | `nova:alarms:create/clear/getAll` | exactly one of `when` / `periodMinutes` ≥ 15 |
+| 48 | `system:share-target` | system | medium | Receive shared content | `nova:share:inbound` push (delivery re-checks grant) | manifest `shareTarget` MIME types |
+| 49 | `push:receive` | system | medium | Receive push messages from its own server | `nova:push:register/unregister`; `nova:push:message` delivery ladder | ladder re-checks grant every message; rung 2 needs `system:background` |
+| 50 | `registry.read` | system | low | Read the NovaByte Registry | `nova:reg:get/list/export`; `nova:reg:changed` events | HKNS/security needs `registry.system`; ACLs apply |
+| 51 | `registry.write` | system | medium | Store settings in the NovaByte Registry | `nova:reg:set/delete/import` | own `HKNA/<appId>/` subtree (or `registryScopes` prefixes) |
+| 52 | `registry.system` | system | critical | Full Registry access, including system keys | extends reg read/write reach; bypasses ACLs | — |
+| 53 | `system:tray` | system | medium | Show a tray icon | `nova:tray:create/update/remove` + `nova:tray:action` push | max 1 icon; ≤ 32 menu items
+| 54 | `system:shortcuts:global` | system | high | Use global keyboard shortcuts | `nova:shortcuts:register/unregister` + triggered push | reserved OS keys rejected; max 16
+| 55 | `system:widgets` | system | low | Show desktop widgets | `nova:widgets:update/remove` + `nova:widgets:event` push | DOMPurify + script-free CSP; 4 widgets; 30 updates/min
+| 56 | `system:background:task` | system | high | Run long background tasks | `nova:background:startTask/stopTask` + taskStopped push | 4 tasks; pinned Stop badge; 30-min ceiling
+| 57 | `system:autofill` | system | critical | Provide autofill credentials | `nova:autofill:registerProvider/reply` + query push | trusted host broker; 60-s query timeout
+| 58 | `admin:apps` | admin | high | Manage apps (admin) | `nova:admin:apps` | admin session (multi-user) + Admin Access flag |
+| 59 | `admin:users` | admin | critical | Manage users | `nova:admin:users` | admin session + Admin Access flag |
+| 60 | `admin:system` | admin | critical | System administration | `nova:admin:system` | admin session + Admin Access flag |
+| 61 | `admin:audit` | admin | high | Audit logs | `nova:admin:audit` | admin session + Admin Access flag |
+| 62 | `sandbox:nested-webview` | sandbox | critical | Embed live web content (nested browser view) | `nova:nested-webview` | new manifests use `allowNestedWebview:true` plus the live grant; nav needs `net:*` |
+| 63 | `sandbox:same-origin` | sandbox | high | Access shared cookies & storage | none (`allow-same-origin` token) | manifest `sandbox.allowSameOrigin:true` + grant |
+| 64 | `sandbox:escape-popups` | sandbox | high | Open unrestricted popup windows | none (`allow-popups-to-escape-sandbox` token) | manifest `allowPopupsToEscapeSandbox:true` + grant (permission alone is not the opt-in) |

@@ -28,6 +28,7 @@ const { onInstall, onUninstall } = (typeof window !== 'undefined' ? window : glo
 
   const KNOWN_PERMISSIONS = new Set([
     'fs:access', 'fs:metadata', 'fs:watch', 'fs:read:images', 'fs:read:video', 'fs:read:audio',
+    'fs:persist-handles', 'fs:write:media', 'fs:trash',
     'apps:communicate',
     'clipboard:read', 'clipboard:write',
     'data:export', 'data:backup', 'secrets:store',
@@ -37,9 +38,12 @@ const { onInstall, onUninstall } = (typeof window !== 'undefined' ? window : glo
     'calendar:read', 'calendar:write', 'calendar:delete',
     'contacts:read', 'contacts:write', 'contacts:delete',
     'device:notifications', 'device:geolocation', 'device:camera', 'device:microphone',
+    'device:screen-capture', 'device:audio-loopback', 'device:geolocation:background',
     'system:info', 'system:settings', 'system:apps', 'system:app-launch', 'system:events', 'system:root',
     'system:badge', 'system:schedule', 'system:share-target',
     'system:background', 'system:background:live', 'system:autostart',
+    'system:tray', 'system:shortcuts:global', 'system:widgets',
+    'system:background:task', 'system:autofill',
     'push:receive',
     'registry.read', 'registry.write', 'registry.system',
     'sandbox:nested-webview', 'sandbox:same-origin', 'sandbox:escape-popups',

@@ -306,6 +306,12 @@
     "systemOnly": true
   },
   {
+    "id": "os.nova-host-services",
+    "api": 1,
+    "file": "js/libraries/os.nova-host-services.novalib",
+    "systemOnly": true
+  },
+  {
     "id": "os.nova-package-watcher",
     "api": 1,
     "file": "js/libraries/os.nova-package-watcher.novalib",

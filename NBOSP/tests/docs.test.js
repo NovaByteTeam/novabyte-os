@@ -1863,7 +1863,7 @@ describe('documented runtime inventories', () => {
     expect(sorted(documentedKeys)).toEqual(sorted(runtimeKeys));
   });
 
-  it('matches the 53 permission names and risk levels in the runtime catalog', () => {
+  it('matches the 64 permission names and risk levels in the runtime catalog', () => {
     const runtime = readFileSync(
       path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.app-permission-manager', 'app-permission-manager.js'),
       'utf8',
@@ -1880,7 +1880,9 @@ describe('documented runtime inventories', () => {
       /^### `([^`]+)` — Risk: (low|medium|high|critical) — Category:/gm,
     )].map(([, name, risk]) => `${name}:${risk}`);
 
-    expect(runtimePermissions).toHaveLength(53);
+    // NBOSP 3.1 expanded the catalog 53 → 64 (11 new permissions across the
+    // system/device/filesystem categories — see permissions.md §4).
+    expect(runtimePermissions).toHaveLength(64);
     expect(sorted(docPermissions)).toEqual(sorted(runtimePermissions));
   });
 
@@ -1910,7 +1912,7 @@ describe('documented runtime inventories', () => {
       .filter(line => line.startsWith('| `'))
       .flatMap(line => [...line.split('|')[1].matchAll(/`([^`]+)`/g)].map(([, name]) => name));
 
-    expect(runtimeEvents).toHaveLength(18);
+    expect(runtimeEvents).toHaveLength(21);
     expect(sorted(docEvents)).toEqual(sorted(runtimeEvents));
 
     const inactiveEvents = [
@@ -2442,6 +2444,42 @@ describe('audit regressions: exact contracts and cross-document parity', () => {
       'envelope.storage must be an object of key/value pairs',
       'envelope belongs to a different app — envelopes only restore into their own app',
       'envelope checksum mismatch — the data is corrupt or was modified',
+      // NBOSP 3.1 host services (os.nova-host-services) — every message the
+      // new respondError call sites emit, verbatim.
+      'system:tray permission required',
+      'Tray menus are limited to 32 items with unique id/label entries',
+      'No tray icon is registered for this app',
+      'system:shortcuts:global permission required',
+      'A global shortcut needs a valid accelerator like Ctrl+Alt+P with at least one non-modifier key',
+      'Reserved OS keys cannot be used in global shortcuts',
+      'system:widgets permission required',
+      'Max 30 widget updates per minute',
+      'Widget HTML is required, limited to 100000 characters, and must survive sanitization',
+      'device:screen-capture permission required',
+      'Screen capture picker is unavailable',
+      'device:audio-loopback permission required',
+      'System audio loopback is unavailable',
+      'fs:persist-handles permission required',
+      'Only files picked by the user in this session can be retained',
+      'Max 32 retained file handles per app',
+      'fs:trash permission required',
+      'Trash is unavailable',
+      'File is not in Trash',
+      'User confirmation is required to empty Trash',
+      'device:geolocation:background permission required',
+      'An app may have at most 1 active geolocation watch',
+      'geofence radius must be at least 50 meters',
+      'Max 16 geofences per app',
+      'system:background:task permission required',
+      'An app may run at most 4 background tasks',
+      'system:autofill permission required',
+      'types must be a non-empty subset of password, passkey, card, address',
+      'Autofill query is no longer active',
+      'fields must be an object of at most 32 string values of at most 4096 characters',
+      'Max 5 authentication verifications per minute',
+      'An app may have at most 8 open windows',
+      'That window belongs to another app',
+      'x and y must be finite numbers',
     ]) {
       expect(catalog, `Missing verbatim error message: ${message}`).toContain(message);
     }

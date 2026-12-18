@@ -342,6 +342,23 @@ const AppScheduler = (() => {
     const pending = pendingWakes.get(sandboxId);
     if (!pending) return;
 
+    // NBOSP 3.1 (system:background:task — bgTask.v1): a sandbox with a
+    // running long task BYPASSES the 10 s cutoff here. Instead of tearing
+    // the wake-owned sandbox down, re-arm the deadline in 10 s slices while
+    // the kit reports an active task, up to a hard 30-minute ceiling
+    // (wakeDeadlineExtensionMs returns 0 once the ceiling is reached, and
+    // the teardown below then proceeds exactly as before). The Stop-badge
+    // notification is the user's kill switch throughout.
+    const hostServices = (typeof window !== 'undefined' ? window : globalThis).SandboxHostServicesKit;
+    if (hostServices?.hasActiveBackgroundTasks?.(sandboxId)) {
+      const extensionMs = hostServices.wakeDeadlineExtensionMs?.(sandboxId) || 0;
+      if (extensionMs > 0) {
+        clearTimeout(pending.timeoutId);
+        pending.timeoutId = setTimeout(() => endWake(sandboxId), extensionMs);
+        return;
+      }
+    }
+
     clearTimeout(pending.timeoutId);
     clearTimeout(pending.readyTimeoutId);
     pendingWakes.delete(sandboxId);

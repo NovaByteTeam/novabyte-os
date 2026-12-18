@@ -137,6 +137,51 @@ const AppPermissionManager = (() => {
     REGISTRY_READ    : 'registry.read',
     REGISTRY_WRITE   : 'registry.write',
     REGISTRY_SYSTEM  : 'registry.system',
+    // ── NBOSP 3.1 host-service expansion (catalog 53 → 64) ──────────────
+    // Host tray icon — one presentational icon per app, host-rate-limited
+    // menu, clicks pushed back. 'medium': it is persistent host chrome the
+    // app renders outside its own window, but it discloses itself on click
+    // and can never touch other apps' icons or user data.
+    SYSTEM_TRAY            : 'system:tray',
+    // Global hotkeys — the app may observe keystrokes machine-wide, not just
+    // while focused. 'high': keylogging-shaped capability (the host only
+    // forwards the app's OWN registered combos, but those fire anywhere).
+    // Reserved OS keys (Super/Meta family, Escape) are rejected outright.
+    SYSTEM_SHORTCUTS_GLOBAL: 'system:shortcuts:global',
+    // Desktop/taskbar widgets — DOMPurify-sanitized, script-free host chrome.
+    // 'low': presentational, bounded (4/app, 30 updates/min), no read surface.
+    SYSTEM_WIDGETS         : 'system:widgets',
+    // Screen/window capture — the picker is user-mediated but the resulting
+    // stream IS the whole screen. 'critical' tier, same family as camera.
+    DEVICE_SCREEN_CAPTURE  : 'device:screen-capture',
+    // System audio loopback (PulseAudio/PipeWire monitor) — captures every
+    // sound the machine plays. 'high': ambient audio, not scoped to the app.
+    DEVICE_AUDIO_LOOPBACK  : 'device:audio-loopback',
+    // Persist user-picked file handles across restarts. 'medium': only the
+    // ids the USER picked can be retained, keyed per (uid, appId, signer) so
+    // re-signed builds never inherit them; bounded at 32.
+    FS_PERSIST_HANDLES    : 'fs:persist-handles',
+    // Write media into shared:/Pictures, shared:/Music, shared:/Videos for
+    // matching MIME types without fs:access or a save dialog. 'medium':
+    // writes land in the user's shared media folders only, MIME-matched.
+    FS_WRITE_MEDIA        : 'fs:write:media',
+    // Trash management — list/restore/empty. 'medium': restore is additive;
+    // empty permanently destroys the user's trashed files behind a confirm.
+    FS_TRASH             : 'fs:trash',
+    // Continuous location tracking + geofencing. 'critical': the app learns
+    // the user's location over time, not just a one-shot fix — the exact
+    // distinction Android draws between ACCESS_FINE_LOCATION and
+    // ACCESS_BACKGROUND_LOCATION. Subsumes the spot-fix surface's privacy
+    // envelope, so it is rated above device:geolocation.
+    DEVICE_GEOLOCATION_BACKGROUND: 'device:geolocation:background',
+    // Long-running foreground tasks that outlive the 10 s wake cutoff with
+    // a pinned Stop badge. 'high': extends runtime resource use, but is
+    // user-visible (Stop badge) and sandbox-bounded (4/app).
+    SYSTEM_BACKGROUND_TASK: 'system:background:task',
+    // Credential/passkey autofill provider. 'critical': the app hands out
+    // stored credentials when the trusted host asks — a misuse shape equals
+    // password exfiltration, hence the same tier as the stores it serves.
+    SYSTEM_AUTOFILL       : 'system:autofill',
   });
 
   const PERMISSION_CATEGORIES = Object.freeze({
@@ -244,6 +289,20 @@ const AppPermissionManager = (() => {
     'registry.read'     : { category: 'system', risk: 'low',      label: 'Read the NovaByte Registry' },
     'registry.write'    : { category: 'system', risk: 'medium',   label: 'Store settings in the NovaByte Registry' },
     'registry.system'   : { category: 'system', risk: 'critical', label: 'Full Registry access, including system keys' },
+    // ── NBOSP 3.1 expansion — see the PERMISSION_TYPES comments above for
+    // the per-risk rationale. Categories: system 16→21, device 6→9,
+    // filesystem 6→9.
+    'system:tray'       : { category: 'system',   risk: 'medium',   label: 'Show a tray icon' },
+    'system:shortcuts:global': { category: 'system', risk: 'high',   label: 'Use global keyboard shortcuts' },
+    'system:widgets'    : { category: 'system',    risk: 'low',      label: 'Show desktop widgets' },
+    'system:background:task': { category: 'system', risk: 'high',   label: 'Run long background tasks' },
+    'system:autofill'   : { category: 'system',    risk: 'critical', label: 'Provide autofill credentials' },
+    'device:screen-capture'   : { category: 'device', risk: 'critical', label: 'Capture the screen or windows' },
+    'device:audio-loopback'   : { category: 'device', risk: 'high',     label: 'Capture system audio' },
+    'device:geolocation:background': { category: 'device', risk: 'critical', label: 'Track location in the background' },
+    'fs:persist-handles': { category: 'filesystem', risk: 'medium',   label: 'Remember files you picked' },
+    'fs:write:media'    : { category: 'filesystem', risk: 'medium',   label: 'Save media to shared folders' },
+    'fs:trash'          : { category: 'filesystem', risk: 'medium',   label: 'Manage the Trash' },
   });
 
   // Legacy vfs:* permission names from the pre-fs era. Mirrors

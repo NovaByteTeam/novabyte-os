@@ -316,6 +316,41 @@ const { activeSandboxes } = g.SandboxStateKit;
       'nova:reg:set': ['registry.write'],
       'nova:reg:delete': ['registry.write'],
       'nova:reg:import': ['registry.write'],
+      // ── NBOSP 3.1 host services (os.nova-host-services) ──────────────
+      // Every one of these handlers checks its permission unconditionally at
+      // the top (context-free), so each gets a grant-coupled row — mirroring
+      // the MATRIX rows in tests/integration/ipc-matrix.suite.js. The
+      // ungated surfaces (nova:window:*, nova:display:getAll, nova:auth:verify)
+      // stay advisory: family nova:window is already advisory below, and the
+      // other two get explicit advisory rows so policy coverage is a
+      // statement, not an accident (same treatment as nova:locale:get).
+      'nova:tray:create': ['system:tray'],
+      'nova:tray:update': ['system:tray'],
+      'nova:tray:remove': ['system:tray'],
+      'nova:shortcuts:register': ['system:shortcuts:global'],
+      'nova:shortcuts:unregister': ['system:shortcuts:global'],
+      'nova:widgets:update': ['system:widgets'],
+      'nova:widgets:remove': ['system:widgets'],
+      'nova:media:getDisplayMedia': ['device:screen-capture'],
+      'nova:media:getSystemAudio': ['device:audio-loopback'],
+      'nova:fs:retainHandle': ['fs:persist-handles'],
+      'nova:fs:listHandles': ['fs:persist-handles'],
+      'nova:fs:releaseHandle': ['fs:persist-handles'],
+      'nova:fs:trash:list': ['fs:trash'],
+      'nova:fs:trash:restore': ['fs:trash'],
+      'nova:fs:trash:empty': ['fs:trash'],
+      'nova:device:geolocation:watch': ['device:geolocation:background'],
+      'nova:device:geolocation:unwatch': ['device:geolocation:background'],
+      'nova:device:geolocation:addGeofence': ['device:geolocation:background'],
+      'nova:device:geolocation:removeGeofence': ['device:geolocation:background'],
+      'nova:background:startTask': ['system:background:task'],
+      'nova:background:stopTask': ['system:background:task'],
+      'nova:autofill:registerProvider': ['system:autofill'],
+      'nova:autofill:reply': ['system:autofill'],
+      // Ungated NBOSP 3.1 surfaces (advisory rows, like nova:locale:get):
+      // display geometry facts and the user-mediated auth dialog.
+      'nova:display:getAll': null,
+      'nova:auth:verify': null,
     });
 
     // Families with NO grant-coupled endpoints: every endpoint in them is

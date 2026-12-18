@@ -164,6 +164,14 @@ JsonValue[] | {[key:string]:JsonValue}`, `JsonObject` means
 | `novaOS.background.stayAlive(enabled?)` | `{enabled:boolean}`. `wakeDone()` resolves `undefined`. |
 | `novaOS.permissions.request(permission,reason?)` | Boolean `granted`; `checkRateLimited()` retains the raw response. |
 | `novaOS.registry.get(path)` | `JsonValue` directly, or `undefined` if absent; `stat/list/set/remove/export/import` retain the raw response. |
+| `novaOS.auth.verify(reason?)` | Boolean `verified`; a dismissed dialog resolves `false` (the raw channel reports `{cancelled:true}`). |
+| `novaOS.display.getAll()` | Display record array `{id:string,index:number,x:number,y:number,width:number,height:number,scaleFactor:number,isPrimary:boolean,workArea:{x:number,y:number,width:number,height:number}}[]`; malformed or missing host arrays normalize to `[]`. |
+| `novaOS.media.getDisplayMedia()`, `novaOS.media.getSystemAudio()` | Browser `MediaStream` for the user-picked source, or `{cancelled:true}`; not an IPC response. |
+| `novaOS.geolocation.watchPosition(cb, options?)` | `{watchId:string,intervalMs:number,clearWatch:()=>Promise<void>}`; the callback receives every `{watchId,position:{coords,timestamp}}` push. |
+| `novaOS.fs.listHandles()` | `{handleId:string,id:string,purpose:string|null,retainedAt:string}[]`; malformed or missing host arrays normalize to `[]`. |
+| `novaOS.fs.trash.list()` | Trash item array `{id:string,name:string,type:'file'\|'folder',mimeType:string,size:number,parentId:string|null}[]`; malformed or missing host arrays normalize to `[]`. |
+| `nova.app.onProtocol(cb)`, `novaOS.app.onProtocol(cb)` | `off: () => void`; callbacks receive `{scheme:string,url:string}`. |
+| `novaOS.tray.onAction(cb)`, `novaOS.shortcuts.onTriggered(cb)`, `novaOS.widgets.onAction(cb)`, `novaOS.geolocation.onGeofence(cb)`, `novaOS.background.onTaskStopped(cb)`, `novaOS.autofill.onQuery(cb)` | `off: () => void`; callback payloads are documented in §6. |
 
 Methods not listed in this table are raw-response passthroughs. A method that
 returns a callback handle or local value without calling IPC is explicitly
@@ -224,6 +232,11 @@ implicit range or unit conversion.
 | `novaOS.settings.set(key,value)` / `nova:settings:set`, `nova.wallpaper.set(key,value)` / `nova:wallpaper:set` | `key` and `value` are top-level payload fields; `value` is passed to the settings service as the setting value. The handler does not forward unrelated payload keys. Wallpaper values have the per-key type checks and policy behavior in §5.18. |
 | `novaOS.registry.set(path,value,type)` / `nova:reg:set`, `novaOS.registry.import(path,data)` / `nova:reg:import` | `value` and `data` are top-level JSON values, not wrapper objects; their nested JSON keys are registry data and are preserved subject to the registry schema/depth/size/ACL checks. Other payload keys are ignored. |
 | `novaOS.push.register()` / `nova:push:register` | The facade sends `{}`. The raw handler does not read any payload fields; caller-supplied keys, including `token`, are ignored. A valid existing token is reused from host-owned state; otherwise the host generates one. |
+| `novaOS.geolocation.watchPosition(cb, options?)` / `nova:device:geolocation:watch` | The facade sends `{options: options || {}}`; the raw handler reads only top-level `payload.options`, then reads `intervalMs` and `enableHighAccuracy` inside it. Top-level `intervalMs` is not an alias and is ignored. `intervalMs` must be a finite number (clamped to 1000–60000 ms, default 5000); `enableHighAccuracy` must be a boolean. Unknown option keys are ignored. |
+| `novaOS.tray.create(options)` / `nova:tray:create` | The facade passes the options object itself as the raw payload; `tooltip`, `icon`, and `menu` are top-level, not nested. The menu is an array of at most 32 `{id, label}` objects; unknown keys inside menu items are ignored. |
+| `novaOS.shortcuts.registerGlobal(accelerator)` / `nova:shortcuts:register` | The facade sends `{accelerator: accelerator}`; the raw handler reads only `payload.accelerator` (a string like `'Ctrl+Alt+P'`). Modifier-only combos and reserved OS keys are rejected with `INVALID_ARGS` before normalization; the normalized form (sorted modifiers + exactly one key) is what `onTriggered` delivers back. |
+| `novaOS.window.create(options)` / `nova:window:create` | The facade sends `{options: options || {}}`; the raw handler reads only `payload.options` and keeps solely the finite `width`, `height`, `x`, `y` numbers, boolean `fullscreen`, and `title` (≤ 200 chars) from it. Other keys — including `url`, `fileIntent`, or `protocolIntent` — are ignored: a secondary window runs the app's own entry, never a script-supplied target. |
+| `novaOS.autofill.registerProvider(types)` / `nova:autofill:registerProvider` | The facade sends `{types: types}`; the raw handler reads only `payload.types` — a non-empty array whose entries must each be one of `password`, `passkey`, `card`, `address`. Unknown top-level keys are ignored. |
 
 These mappings do not change the field-level validation in §5. In particular,
 `maximumAge` is known to browsers but unapplied by the Linux geolocation
@@ -325,7 +338,7 @@ Features without a v1 equivalent are marked in their sections.
 | `appearance` | `get`, `set`, `onChange` | §3.15 |
 | `contextMenu` | `show`, `hide` | §3.16 |
 | `overlay` | `show`, `hide`, `onEvent` | §3.16 |
-| `app` | `getInfo`, `launch`, `getLaunchOptions`, `onLaunch`, `onStateChange` | §3.2 |
+| `app` | `getInfo`, `launch`, `getLaunchOptions`, `onLaunch`, `onStateChange`, `onProtocol` | §3.2 |
 | `home` | `openDefaultAppsSettings`, `apps.list`, `apps.launch` | §3.17 |
 | `wallpaper` | `set` | §3.18 |
 | `vpn` | `registerProvider`, `removeProvider`, `getStatus` | §3.6 |
@@ -366,6 +379,7 @@ Features without a v1 equivalent are marked in their sections.
 | `nova.app.getLaunchOptions` | Deep JSON clone of `window.__NOVA_APP_OPTIONS__` | never rejects except JSON clone errors |
 | `nova.app.onLaunch(cb)` | Registers launch listener; fires `cb({options, reason:'launch'})` on next microtask; returns `off` | **throws** TypeError if cb not fn |
 | `nova.app.onStateChange(cb)` | `{visible:boolean,focused:boolean}` immediately + on `visibilitychange`/`focus`/`blur`; returns `off` | **throws** TypeError if cb not fn |
+| `nova.app.onProtocol(cb)` | Custom-URL-protocol delivery: a launch carrying a `protocolIntent` (from `manifest.handles.protocols`) replays it to the first listener on a microtask, and live protocol opens arrive as `nova:app:protocol` pushes; returns `off`; callback receives `{scheme:string,url:string}` | **throws** TypeError if cb not fn; no permission (protocol routing is a selection declaration, not a grant) |
 
 ### 3.3 Storage / key-value
 
@@ -686,6 +700,7 @@ Notable deliberate design points:
 | `dialog` | §4.9 | `contacts` | §4.13 |
 | `app`, `data` | §4.10 | `mail`, `admin` | §4.14 |
 | `background`, `permissions` | §4.15 | `net` | §4.16 |
+| `display`, `auth`, `tray`, `shortcuts`, `widgets`, `autofill` | §4.19 | | |
 | `registry` | §4.17 | `vpn` | §4.18 |
 
 The sandbox permission names are `sandbox:nested-webview`,
@@ -700,7 +715,7 @@ whether the app runs in an iframe or a webview.
 |---|---|---|
 | `capabilities.has(name)` | — | `boolean` — true iff the runtime ships the surface (`hasOwnProperty` and `=== true`). **Not** a permission check. |
 
-Available capability names: `storage.v2`, `fs.v2`, `clipboard.v2`, `notifications.v2`, `window.v2`, `dialogs.v2`, `app.v2`, `data.v2`, `locale.v1`, `badge.v1`, `fsWatch.v1`, `alarms.v1`, `secrets.v1`, `shareTarget.v1`, `push.v1`, `settings.v2`, `ready.v2`, `events.v2`, `geolocation.v2`, `media.v2`, `calendar.v2`, `contacts.v2`, `mail.v2`, `admin.v2`, `background.v2`, `permissions.v2`, `net.v2`, `registry.v1`, `vpn.v1`.
+Available capability names: `storage.v2`, `fs.v2`, `clipboard.v2`, `notifications.v2`, `window.v2`, `dialogs.v2`, `app.v2`, `data.v2`, `locale.v1`, `badge.v1`, `fsWatch.v1`, `alarms.v1`, `secrets.v1`, `shareTarget.v1`, `push.v1`, `settings.v2`, `ready.v2`, `events.v2`, `geolocation.v2`, `media.v2`, `calendar.v2`, `contacts.v2`, `mail.v2`, `admin.v2`, `background.v2`, `permissions.v2`, `net.v2`, `registry.v1`, `vpn.v1`, plus the NBOSP 3.1 host-service surfaces: `window.multi.v1`, `display.v1`, `auth.v1`, `protocolIntent.v1`, `tray.v1`, `shortcuts.v1`, `widgets.v1`, `screenCapture.v1`, `systemAudio.v1`, `persistHandles.v1`, `trash.v1`, `geofence.v1`, `bgTask.v1`, `autofill.v1`.
 
 ### 4.2 `storage` — per-app key-value store
 
@@ -737,6 +752,12 @@ is the broad shared-file grant.
 | `fs.remove(path)` | `{success:true}` | `NOT_FOUND`, `PROTECTED_LOCATION`, `PERMISSION_DENIED`, `UNAVAILABLE` (confirm unavailable); confirm-cancel resolves `{cancelled:true}` |
 | `fs.watch(path, callback)` | `{watcherId:string,path:string,unwatch:()=>Promise<void>}`; callback gets `{watcherId:string,path:string,kind:'changed'\|'created'\|'deleted',timestamp:string}` | `fs:watch` grant plus read access to the path; TypeError if callback is not a function; `RATE_LIMITED` at 8 watchers/app; events coalesced/debounced, 60 pushes/min |
 | `fs.unwatch(watcherId)` | `undefined` (idempotent; foreign/unknown ids resolve `cleared:false`) | No permission required |
+| `fs.retainHandle(id, purpose?)` | Raw `{success:boolean,handleId:string,retainedAt:string}` — persists a user-picked file id per `(uid, appId, signer)` across restarts | `fs:persist-handles`; only an id in this session's `pickedFileIds` is retainable (`INVALID_ARGS` `Only files picked by the user in this session can be retained`); **32 handles/app** (`RATE_LIMITED` `Max 32 retained file handles per app`); `purpose` ≤ 200 chars |
+| `fs.listHandles()` | `{handleId:string,id:string,purpose:string|null,retainedAt:string}[]` (raw response unwrapped) | `fs:persist-handles` |
+| `fs.releaseHandle(handleId)` | Raw `{success:boolean,released:boolean}` | `fs:persist-handles`; `INVALID_ARGS` `handleId is required` |
+| `fs.trash.list()` | Trash item array `{id:string,name:string,type:'file'\|'folder',mimeType:string,size:number,parentId:string|null}[]` (raw `{success:boolean,items:...[]}` is unwrapped) | `fs:trash`; `UNAVAILABLE` `Trash is unavailable` |
+| `fs.trash.restore(id)` | Raw `{success:boolean,restored:boolean,parentId:string}` — restores toward the original parent (Desktop fallback) | `fs:trash`; `NOT_FOUND` `File is not in Trash`; `INVALID_ARGS` `id is required` |
+| `fs.trash.empty()` | Raw `{success:boolean,emptied:number}` or `{cancelled:true}` when the user declines the host confirm | `fs:trash`; `UNAVAILABLE` `User confirmation is required to empty Trash` when confirm is unavailable |
 | `fs.appdata.list(path)` | as `fs.list` | as `fs.list` |
 | `fs.appdata.read(path)` | as `fs.read` | as `fs.read` |
 | `fs.appdata.write(path, content)` | as `fs.write` | as `fs.write` |
@@ -763,6 +784,8 @@ with `{id:string}` because the facade methods accept paths and send
 | `media.checkCamera` | `true` | rejects `PERMISSION_DENIED` without `device:camera` |
 | `media.checkMicrophone` | `true` | rejects `PERMISSION_DENIED` without `device:microphone` |
 | `media.getUserMedia(constraints)` | `MediaStream` | rejects TypeError (no video/audio); `PERMISSION_DENIED`; browser gate runs separately (ANY-of camera/mic) |
+| `media.getDisplayMedia()` | `MediaStream` for the screen/window the user picked in the trusted host picker, or `{cancelled:true}` | `device:screen-capture`; `UNAVAILABLE` `Screen capture picker is unavailable` when `chrome.desktopCapture` is absent |
+| `media.getSystemAudio()` | Audio-only `MediaStream` capturing the PulseAudio/PipeWire system loopback, or `{cancelled:true}` | `device:audio-loopback`; `UNAVAILABLE` `System audio loopback is unavailable` when no sound server responds |
 
 The media facade exposes a single `query` method for enumerating supported shared media.
 
@@ -811,6 +834,8 @@ Secrets are excluded from data export and backup.
 | `window.setTitle(title)` | `undefined` | title stringified and capped at **200 chars** |
 | `window.resize(width, height)` | `undefined` (unmaximizes) | Each dimension is parsed with base-10 `parseInt`; invalid or below 100 falls back to 800/600, with no upper bound |
 | `window.getState` | `{id:string,x:number,y:number,width:number,height:number,maximized:boolean,minimized:boolean}` | `NOT_FOUND` `Window not found` |
+| `window.create(options?)` | Raw `{success:boolean,windowId:string}` — spawns a secondary OS window running the app's entry again (the launch options mark it secondary) | no permission; `options` may carry finite `width`, `height`, `x`, `y`, boolean `fullscreen`, and `title` (≤ 200 chars); **max 8 open windows/app** (`RESOURCE_LIMIT` `An app may have at most 8 open windows`); `UNAVAILABLE` `Window manager not available` |
+| `window.setPosition(x, y, windowId?)` | Raw `{success:true,x:number,y:number}` (work-area-clamped); `windowId` defaults to the sandbox's own window | no permission; `x`/`y` must be finite (`INVALID_ARGS` `x and y must be finite numbers`); another app's `windowId` rejects `PERMISSION_DENIED` `That window belongs to another app`; `NOT_FOUND` `Window not found`; `INVALID_OPERATION` `Unmaximize the window before setting its position` |
 
 ### 4.9 `dialog` — unified pickers
 
@@ -831,6 +856,7 @@ Both styles only ever hand the app what the user actively chose — that is the 
 | `app.openUrl(url)` | Raw `{success:true,windowId:string}` | no permission; http(s), credential-free |
 | `app.share(data)` | action result (§5) | no permission; **5 sheets/min**; text ≤ 4000, title ≤ 120 |
 | `app.openWith(fileId)` | chooser result | fileId ≤ 200 chars; file must be granted/resolvable |
+| `app.onProtocol(cb)` | `off: () => void`; callback receives `{scheme:string,url:string}` — the launch-time `protocolIntent` replays on registration, live opens arrive as pushes | no permission (`manifest.handles.protocols` selection); throws TypeError if cb not fn |
 | `data.export(options)` | `{success, envelope}` | `data:export`; `keys` ≤ 1000 |
 | `data.import(envelope)` | `{success:boolean,importedKeys:number,failedKeys:{key:string,reason:string}[]}` | `data:export`; merge-only; `POLICY_BLOCKED` foreign envelope |
 | `data.backup` | `{success, envelope}` | `data:backup` |
@@ -859,7 +885,12 @@ Both styles only ever hand the app what the user actively chose — that is the 
 | `events.on(name, cb)` | Promise<off>; host unsubscribes when the last listener for the name goes (and no v1 listener holds it) | see §6.2 for names/gates; rejects the host error on refusal (local listener rolled back) |
 | `events.subscribe(name)` | raw | rejects `ALREADY_SUBSCRIBED` if `on`/v1 already subscribed the name |
 | `events.unsubscribe(name)` | `undefined` | none (own-sandbox only) |
-| `geolocation.getCurrentPosition(options?)` | `{coords:{latitude:number,longitude:number,altitude:number|null,accuracy:number,altitudeAccuracy:number|null,heading:number|null,speed:number|null},timestamp:number}` | `device:geolocation`; supported Linux options and timeout behavior are in §5.24; Linux uses GeoClue/BeaconDB and accepts city-level IP fixes when precise hardware is unavailable; **no watchPosition by design** |
+| `geolocation.getCurrentPosition(options?)` | `{coords:{latitude:number,longitude:number,altitude:number|null,accuracy:number,altitudeAccuracy:number|null,heading:number|null,speed:number|null},timestamp:number}` | `device:geolocation`; supported Linux options and timeout behavior are in §5.24; Linux uses GeoClue/BeaconDB and accepts city-level IP fixes when precise hardware is unavailable; the one-shot surface has **no watchPosition by design** — continuous tracking is the separate critical-tier grant below |
+| `geolocation.watchPosition(cb, options?)` | `{watchId:string,intervalMs:number,clearWatch:()=>Promise<void>}`; the callback receives `{watchId,position:{coords:{latitude:number,longitude:number,altitude:number|null,accuracy:number,altitudeAccuracy:number|null,heading:number|null,speed:number|null},timestamp:number}}` pushes | `device:geolocation:background`; **1 watch/app** (`RESOURCE_LIMIT` `An app may have at most 1 active geolocation watch`); poll interval 1000–60000 ms (default 5000); the grant is re-checked every poll, so revocation stops delivery mid-watch |
+| `geolocation.clearWatch(watchId)` | Raw `{success:boolean,cleared:boolean}` | `device:geolocation:background` |
+| `geolocation.addGeofence({name?, latitude, longitude, radius})` | Raw `{success:boolean,geofenceId:string,radius:number}` | `device:geolocation:background`; `name` ≤ 64 chars; **16 fences/app** (`RESOURCE_LIMIT` `Max 16 geofences per app`); radius ≥ 50 m (`INVALID_ARGS` `geofence radius must be at least 50 meters`); enter/exit transitions re-arm only after the position clears the boundary |
+| `geolocation.removeGeofence(geofenceId)` | Raw `{success:boolean,removed:boolean}` | `device:geolocation:background`; `INVALID_ARGS` `geofenceId is required` |
+| `geolocation.onGeofence(cb)` | `off: () => void`; callback receives `{geofenceId:string,name:string|null,type:'enter'\|'exit',latitude:number,longitude:number,at:string}` | `device:geolocation:background`; rejects TypeError if cb not fn |
 
 Readable settings keys (29, case-sensitive): `_hiddenDevIconPositions`,
 `accentColor`, `autoLock`, `browserPartitionId`, `clockFormat`, `cursorSize`,
@@ -897,6 +928,9 @@ These namespaces follow the same behavior as their v1 counterparts (§3.21 and �
 | `background.stayAlive(enabled?)` | `{enabled}` | `system:background:live`; session-only |
 | `background.wakeDone` | `undefined` | none (scheduler pre-verified) |
 | `background.onWake(cb)` | `off`; fires only in wake-cycle sandboxes; payload `{wokeAt, deadlineMs}` | rejects TypeError |
+| `background.startTask(name?)` | Raw `{success:boolean,taskId:string,name?:string}` — a long-running task that bypasses the 10 s wake cutoff; the scheduler re-arms the wake deadline while tasks run (hard ceiling 30 min per wake) and a pinned Stop-badge notification appears | `system:background:task`; `name` 1–64 chars; **4 tasks/app** (`RESOURCE_LIMIT` `An app may run at most 4 background tasks`); tasks die with the sandbox |
+| `background.stopTask(taskId)` | Raw `{success:boolean,stopped:boolean}` | `system:background:task`; `INVALID_ARGS` `taskId is required` |
+| `background.onTaskStopped(cb)` | `off`; callback receives `{taskId:string,name:string|null,reason:string,at:string}` | `system:background:task`; rejects TypeError if cb not fn |
 | `permissions.request(permission, reason?)` | **boolean** granted | prompt rate limit 3/60 s + 5 s→15 min cooldown (§7) |
 | `permissions.checkRateLimited(permission)` | Raw `{limited:false}` or `{limited:true,retryAfterMs:number}` | none (peek only; never prompts) |
 
@@ -930,6 +964,28 @@ Types: `REG_SZ`, `REG_DWORD`, `REG_QWORD`, `REG_BOOL`, `REG_JSON`, `REG_BINARY`,
 | `vpn.registerProvider(config)` | `{registered:true, providerId}` | `vpn:provider`; restricted WireGuard profile, ≤16 KiB; profile is stored but not activated |
 | `vpn.removeProvider` | `{removed, providerId?}` | `vpn:provider`; removes this app's profile and disconnects it if active |
 | `vpn.getStatus` | `{registered, active}` for the calling app | `vpn:provider` |
+
+### 4.19 `display` / `auth` / `tray` / `shortcuts` / `widgets` / `autofill` — NBOSP 3.1 host services
+
+The NBOSP 3.1 host-service expansion. `display`, `auth`, `window.create/setPosition`, and protocol delivery are ungated surfaces; `tray`, `shortcuts`, `widgets`, the media pickers (§4.4), persist handles and trash (§4.3), background watches and tasks (§4.12/§4.15), and autofill sit behind their own permissions (see [`permissions.md`](permissions.md)). Raw channel rows live in §5.30.
+
+| Namespace | Member contract |
+|---|---|
+| `display.getAll()` | Display record array `{id:string,index:number,x:number,y:number,width:number,height:number,scaleFactor:number,isPrimary:boolean,workArea:{x:number,y:number,width:number,height:number}}[]`; Chromium display geometry as the window manager sees it (NW `Screen` when available, else the single virtual screen). No permission — geometry facts. |
+| `auth.verify(reason?)` | `true` after the user passes the trusted host PIN/passphrase/WebAuthn verification dialog, `false` otherwise (a dismissed dialog resolves `false`, not a rejection). `reason` ≤ 200 characters is shown in the dialog. The secret only travels dialog → `SessionManager.unlock` (the `/api/auth/reverify` round trip); the app sandbox receives the boolean and never the credential. **5/min per app** (`RATE_LIMITED` `Max 5 authentication verifications per minute`); `UNAVAILABLE` when the dialog or session re-verification is unavailable. |
+| `tray.create({tooltip?, icon?, menu?})` | Raw `{success:true,trayId:string}`; `tooltip` ≤ 100 chars (defaults to the app name), `icon` from the 22-id allowlist, `menu` up to 32 `{id:string,label:string}` items (id slug ≤ 64). **1 icon/app** (`RESOURCE_LIMIT` `An app may have at most 1 tray icon`). |
+| `tray.update({tooltip?, icon?, menu?})` | Raw `{success:true,trayId:string}`; `NOT_FOUND` `No tray icon is registered for this app` before a create. |
+| `tray.remove()` | Raw `{success:true,removed:boolean}` (idempotent). |
+| `tray.onAction(cb)` | `off`; callback receives `{trayId:string,actionId:string}` when a menu item is clicked. |
+| `shortcuts.registerGlobal(accelerator)` | Raw `{success:true,shortcutId:string,accelerator:string}` (re-registering an accelerator returns `replaced:true`); accelerators are `Ctrl+Alt+P`-style strings ≤ 64 chars, normalized to sorted modifiers plus exactly one key. Reserved OS keys — the Super/Meta/Cmd family and Escape — are rejected (`INVALID_ARGS` `Reserved OS keys cannot be used in global shortcuts`), as are modifier-only combos (`INVALID_ARGS` `A global shortcut needs a valid accelerator like Ctrl+Alt+P with at least one non-modifier key`). **16 shortcuts/app** (`RESOURCE_LIMIT` `An app may register at most 16 global shortcuts`). |
+| `shortcuts.unregisterGlobal(shortcutId?)` | Raw `{success:true,removed:boolean}`; omitting `shortcutId` clears every registered shortcut. |
+| `shortcuts.onTriggered(cb)` | `off`; callback receives `{shortcutId:string,accelerator:string}` when the combo fires machine-wide. |
+| `widgets.update({widgetId?, html, css?})` | Raw `{success:true,widgetId:string}` — creates the first widget or updates the addressed/first existing one. `html` is required (≤ 100,000 chars) and must survive DOMPurify sanitization with `script`/`iframe`/`object`/`embed`/`base`/`meta`/`link` and `srcdoc` stripped (`INVALID_ARGS` `Widget HTML is required, limited to 100000 characters, and must survive sanitization`); `css` ≤ 50,000 chars; every `on*` attribute of the rendered subtree is stripped — the script-free CSP posture. **4 widgets/app** (`RESOURCE_LIMIT` `An app may have at most 4 widgets`); **30 updates/min** (`RATE_LIMITED` `Max 30 widget updates per minute`). |
+| `widgets.remove(widgetId?)` | Raw `{success:true,removed:boolean}`; omitting `widgetId` removes every widget. |
+| `widgets.onAction(cb)` | `off`; callback receives `{widgetId:string,type:'click'\|'input'\|'change',action:string|null,field:string|null,value?:string,checked?:boolean}` — only `[data-nova-action]`/`[data-nova-field]` interactions push back (action/field ≤ 100, value ≤ 4096). |
+| `autofill.registerProvider(types)` | Raw `{success:true,types:string[]}`; `types` is a non-empty subset of `password`, `passkey`, `card`, `address` (`INVALID_ARGS` `types must be a non-empty subset of password, passkey, card, address`). The most recently registered provider serves a type. |
+| `autofill.reply(callId, fields)` | Raw `{success:true,delivered:boolean}` — answers a query with `{[name:string]:string}` fields (**≤ 32 fields of ≤ 4096 chars**, `INVALID_ARGS` otherwise) or `null`/`{cancelled:true}`; `NOT_FOUND` `Autofill query is no longer active` after the 60 s expiry. |
+| `autofill.onQuery(cb)` | `off`; callback receives `{callId:string,type:string,origin:string|null,formFields:{name:string,type:string}[]}` — the trusted host broker asking this provider to fill. |
 
 ---
 
@@ -986,6 +1042,7 @@ field is validated, forwarded, or preserved.
 | Mail | Mail permissions | §5.27 |
 | Admin | Admin permissions and account eligibility | §5.28 |
 | Nested webview | `sandbox:nested-webview` | §5.29 |
+| NBOSP 3.1 host services | Ungated or per-service permissions | §5.30 |
 
 ### 5.1 Lifecycle & meta
 
@@ -1431,6 +1488,42 @@ part of the third-party contract.
 it is intentionally absent from the public channel tables. Its internal
 `WIPE_ERROR` handler failure is not an app-callable API error.
 
+### 5.30 NBOSP 3.1 host services
+
+Multi-window/display/auth/protocol surfaces are ungated; every other family is gated by its own permission (see [`permissions.md`](permissions.md)). Pushes for these families are listed in §6.
+
+| Channel | Facade | Permission | Rate limit | Payload | Response | Errors |
+|---|---|---|---|---|---|---|
+| `nova:window:create` | `novaOS.window.create(options)` | None | **8 open windows/app total** | `{options?:{width?:number,height?:number,x?:number,y?:number,fullscreen?:boolean,title?:string}}` — only the listed finite-number/boolean/title fields are read; `title` ≤ 200 chars | `{success:true,windowId:string}` | `RESOURCE_LIMIT` `An app may have at most 8 open windows`; `UNAVAILABLE` `Window manager not available` / `Window could not be created`; `ERROR` `Window creation failed` |
+| `nova:window:setPosition` | `novaOS.window.setPosition(x,y,windowId?)` | None | none | `{x:number,y:number,windowId?:string}` — `windowId` defaults to the calling sandbox's own window; only the app's OWN windows are movable | `{success:true,x:number,y:number}` (work-area-clamped) | `INVALID_ARGS` `x and y must be finite numbers`; `NOT_FOUND` `Window not found`; `PERMISSION_DENIED` `That window belongs to another app`; `INVALID_OPERATION` `Unmaximize the window before setting its position`; `UNAVAILABLE` `Window manager not available` |
+| `nova:display:getAll` | `novaOS.display.getAll()` | None | none | `{}` | `{success:true,displays:{id:string,index:number,x:number,y:number,width:number,height:number,scaleFactor:number,isPrimary:boolean,workArea:{x:number,y:number,width:number,height:number}}[]}` | — |
+| `nova:auth:verify` | `novaOS.auth.verify(reason?)` | None (the trusted dialog is the consent) | **5/min** `Max 5 authentication verifications per minute` | `{reason?:string}` ≤ 200 chars | `{success:true,verified:boolean,cancelled?:true}` | `RATE_LIMITED`; `UNAVAILABLE` `Auth verification dialog is unavailable` / `Session re-verification is unavailable` |
+| `nova:tray:create` | `novaOS.tray.create(options)` | **`system:tray`** | 1 icon/app | `{tooltip?:string (≤100), icon?:string (22-id allowlist), menu?:{id:string (slug ≤64),label:string (non-empty ≤100)}[] (≤32, unique ids)}` | `{success:true,trayId:string}` | `PERMISSION_DENIED` `system:tray permission required`; `RESOURCE_LIMIT` `An app may have at most 1 tray icon`; `INVALID_ARGS` `Tray menus are limited to 32 items with unique id/label entries` |
+| `nova:tray:update` | `novaOS.tray.update(options)` | **`system:tray`** | none | same fields as create, all optional | `{success:true,trayId:string}` | `PERMISSION_DENIED` `system:tray permission required`; `NOT_FOUND` `No tray icon is registered for this app`; `INVALID_ARGS` (menu shape) |
+| `nova:tray:remove` | `novaOS.tray.remove()` | **`system:tray`** | none | `{}` | `{success:true,removed:boolean}` (idempotent) | `PERMISSION_DENIED` `system:tray permission required` |
+| `nova:shortcuts:register` | `novaOS.shortcuts.registerGlobal(accelerator)` | **`system:shortcuts:global`** | 16 shortcuts/app | `{accelerator:string}` — `Ctrl+Alt+P`-style, ≤ 64 chars, normalized to sorted modifiers + exactly one key; Super/Meta/Cmd and Escape rejected | `{success:true,shortcutId:string,accelerator:string,replaced?:boolean}` | `PERMISSION_DENIED` `system:shortcuts:global permission required`; `INVALID_ARGS` `A global shortcut needs a valid accelerator like Ctrl+Alt+P with at least one non-modifier key` / `Reserved OS keys cannot be used in global shortcuts`; `RESOURCE_LIMIT` `An app may register at most 16 global shortcuts`; `UNAVAILABLE` `App sandbox is not active` |
+| `nova:shortcuts:unregister` | `novaOS.shortcuts.unregisterGlobal(shortcutId?)` | **`system:shortcuts:global`** | none | `{shortcutId?:string}` — omit to clear every registered shortcut | `{success:true,removed:boolean}` | `PERMISSION_DENIED` `system:shortcuts:global permission required` |
+| `nova:widgets:update` | `novaOS.widgets.update(options)` | **`system:widgets`** | **30/min** `Max 30 widget updates per minute` | `{widgetId?:string, html:string (non-empty ≤100000), css?:string (≤50000)}` — html must survive DOMPurify sanitization | `{success:true,widgetId:string}` | `PERMISSION_DENIED` `system:widgets permission required`; `RATE_LIMITED`; `INVALID_ARGS` `Widget HTML is required, limited to 100000 characters, and must survive sanitization`; `RESOURCE_LIMIT` `An app may have at most 4 widgets`; `UNAVAILABLE` `App sandbox is not active` |
+| `nova:widgets:remove` | `novaOS.widgets.remove(widgetId?)` | **`system:widgets`** | none | `{widgetId?:string}` — omit to remove every widget | `{success:true,removed:boolean}` | `PERMISSION_DENIED` `system:widgets permission required` |
+| `nova:media:getDisplayMedia` | `novaOS.media.getDisplayMedia()` | **`device:screen-capture`** | none | `{}` | `{success:true,streamId:string,source:{id:string,name:string,type:'screen'\|'window'},audio?:true}` or `{cancelled:true}` | `PERMISSION_DENIED` `device:screen-capture permission required`; `UNAVAILABLE` `Screen capture picker is unavailable`; `ERROR` `Screen capture picker failed` |
+| `nova:media:getSystemAudio` | `novaOS.media.getSystemAudio()` | **`device:audio-loopback`** | none | `{}` | `{success:true,streamId:string,monitor:'default'}` or `{cancelled:true}` | `PERMISSION_DENIED` `device:audio-loopback permission required`; `UNAVAILABLE` `System audio loopback is unavailable` / `Screen capture picker is unavailable`; `ERROR` `System audio capture failed` |
+| `nova:fs:retainHandle` | `novaOS.fs.retainHandle(id, purpose?)` | **`fs:persist-handles`** | 32 handles/app | `{id:string, purpose?:string (≤200)}` — the id must be in this sandbox's `pickedFileIds` (a real user pick this session) | `{success:true,handleId:string,retainedAt:string,persisted?:false}` | `PERMISSION_DENIED` `fs:persist-handles permission required`; `INVALID_ARGS` `id is required` / `Only files picked by the user in this session can be retained`; `RATE_LIMITED` `Max 32 retained file handles per app` |
+| `nova:fs:listHandles` | `novaOS.fs.listHandles()` | **`fs:persist-handles`** | none | `{}` | `{success:true,handles:{handleId:string,id:string,purpose:string|null,retainedAt:string}[]}` | `PERMISSION_DENIED` `fs:persist-handles permission required` |
+| `nova:fs:releaseHandle` | `novaOS.fs.releaseHandle(handleId)` | **`fs:persist-handles`** | none | `{handleId:string}` | `{success:true,released:boolean}` | `PERMISSION_DENIED` `fs:persist-handles permission required`; `INVALID_ARGS` `handleId is required` |
+| `nova:fs:trash:list` | `novaOS.fs.trash.list()` | **`fs:trash`** | none | `{}` | `{success:true,items:{id:string,name:string,type:'file'\|'folder',mimeType:string,size:number,parentId:string|null}[]}` | `PERMISSION_DENIED` `fs:trash permission required`; `UNAVAILABLE` `Trash is unavailable` |
+| `nova:fs:trash:restore` | `novaOS.fs.trash.restore(id)` | **`fs:trash`** | none | `{id:string}` | `{success:true,restored:boolean,parentId:string}` | `PERMISSION_DENIED` `fs:trash permission required`; `INVALID_ARGS` `id is required`; `NOT_FOUND` `File is not in Trash`; `UNAVAILABLE` `Trash is unavailable`; `ERROR` `Restore failed` |
+| `nova:fs:trash:empty` | `novaOS.fs.trash.empty()` | **`fs:trash`** | none | `{}` | `{success:true,emptied:number}`; declining the host confirm resolves `{cancelled:true}` | `PERMISSION_DENIED` `fs:trash permission required`; `UNAVAILABLE` `Trash is unavailable` / `User confirmation is required to empty Trash`; `ERROR` `Emptying Trash failed` |
+| `nova:device:geolocation:watch` | `novaOS.geolocation.watchPosition(cb, options?)` | **`device:geolocation:background`** | 1 watch/app | `{options?:{intervalMs?:number, enableHighAccuracy?:boolean}}` — `intervalMs` is clamped to 1000–60000 ms (default 5000); `enableHighAccuracy` must be boolean | `{success:true,watchId:string,intervalMs:number}` | `PERMISSION_DENIED` `device:geolocation:background permission required`; `RESOURCE_LIMIT` `An app may have at most 1 active geolocation watch`; `INVALID_ARGS` `intervalMs must be a number of milliseconds` / `enableHighAccuracy must be a boolean`; `UNAVAILABLE` `App sandbox is not active` |
+| `nova:device:geolocation:unwatch` | `novaOS.geolocation.clearWatch(watchId)` | **`device:geolocation:background`** | none | `{watchId?:string}` — omit (or a foreign id) for the idempotent `{cleared:false}` | `{success:true,cleared:boolean}` | `PERMISSION_DENIED` `device:geolocation:background permission required` |
+| `nova:device:geolocation:addGeofence` | `novaOS.geolocation.addGeofence(fence)` | **`device:geolocation:background`** | 16 fences/app | `{name?:string (≤64), latitude:number (-90..90), longitude:number (-180..180), radius:number (meters, ≥50)}` | `{success:true,geofenceId:string,radius:number}` | `PERMISSION_DENIED` `device:geolocation:background permission required`; `INVALID_ARGS` `latitude (-90..90) and longitude (-180..180) are required numbers` / `geofence radius must be at least 50 meters`; `RESOURCE_LIMIT` `Max 16 geofences per app`; `UNAVAILABLE` `App sandbox is not active` |
+| `nova:device:geolocation:removeGeofence` | `novaOS.geolocation.removeGeofence(geofenceId)` | **`device:geolocation:background`** | none | `{geofenceId:string}` | `{success:true,removed:boolean}` | `PERMISSION_DENIED` `device:geolocation:background permission required`; `INVALID_ARGS` `geofenceId is required` |
+| `nova:background:startTask` | `novaOS.background.startTask(name?)` | **`system:background:task`** | 4 tasks/app | `{name?:string (1-64 chars)}` | `{success:true,taskId:string,name?:string}` | `PERMISSION_DENIED` `system:background:task permission required`; `RESOURCE_LIMIT` `An app may run at most 4 background tasks`; `UNAVAILABLE` `App sandbox is not active` |
+| `nova:background:stopTask` | `novaOS.background.stopTask(taskId)` | **`system:background:task`** | none | `{taskId:string}` | `{success:true,stopped:boolean}` | `PERMISSION_DENIED` `system:background:task permission required`; `INVALID_ARGS` `taskId is required` |
+| `nova:autofill:registerProvider` | `novaOS.autofill.registerProvider(types)` | **`system:autofill`** | none | `{types:string[]}` — non-empty subset of `password`, `passkey`, `card`, `address` | `{success:true,types:string[]}` | `PERMISSION_DENIED` `system:autofill permission required`; `INVALID_ARGS` `types must be a non-empty subset of password, passkey, card, address`; `UNAVAILABLE` `App sandbox is not active` |
+| `nova:autofill:reply` | `novaOS.autofill.reply(callId, fields)` | **`system:autofill`** | none | `{callId:string, fields?:{[name:string]:string} (≤32 entries of ≤4096 chars), cancelled?:boolean}` | `{success:true,delivered:boolean}` | `PERMISSION_DENIED` `system:autofill permission required`; `INVALID_ARGS` `callId is required` / `fields must be an object of at most 32 string values of at most 4096 characters`; `NOT_FOUND` `Autofill query is no longer active` |
+
+Retained file handles rehydrate into the launching sandbox's `pickedFileIds` exactly like fresh picks — `nova:fs:read`/`nova:fs:write` honor them from the first call. Geofence pushes re-arm only after the position clears the boundary (hysteresis), so an edge-flapping fence emits one enter, not a burst; a revoked `device:geolocation:background` stops the watch at the next poll and delivers a final `nova:device:geolocation:unwatched {watchId,reason:'revoked'}` notice. Background tasks die with their sandbox; the scheduler re-arms the wake deadline in 10 s slices while the kit reports a running task, up to the 30-minute-per-wake ceiling.
+
 ---
 
 ## 6. Pushed events
@@ -1455,6 +1548,15 @@ Raw pushed messages carry the payloads shown below. Callback values are not alwa
 | `nova:background:alarm` | `{name:string,alarm:{name:string,when:number|null,periodMinutes:number|null,scheduledTime:number},firedAt:string,queued?:true}` | `novaOS.alarms.onAlarm(cb)` receives the object | An alarm fires; missed one-shots have null `when` and `periodMinutes` and `queued:true` |
 | `nova:share:inbound` | `{title:string,text:string,url:string,file?:{id:string,name:string,mimeType:string,size:number},sourceAppId:string|null,firedAt:string,queued?:true}` | `novaOS.share.onInbound(cb)` receives the object | The user chooses this app in the share sheet |
 | `nova:push:message` | `{appId:string,id:string,title:string,body:string,data:string|number|boolean|null|{[key:string]:string|number|boolean|null|(string|number|boolean|null)[]}|(string|number|boolean|null)[],sentAt:string,queued?:true}`; absent title/body/data normalize to `''`, `''`, and `null` | `novaOS.push.onMessage(cb)` receives the object | A push message is delivered |
+| `nova:app:protocol` | `{scheme:string,url:string}` | `nova.app.onProtocol(cb)` and `novaOS.app.onProtocol(cb)` receive the object | The protocol router opens one of the app's `manifest.handles.protocols` schemes while the app is running; the launch that carried the intent replays it to the first listener on registration |
+| `nova:tray:action` | `{trayId:string,actionId:string}` | `novaOS.tray.onAction(cb)` receives the object | A tray menu item is clicked |
+| `nova:shortcuts:triggered` | `{shortcutId:string,accelerator:string}` | `novaOS.shortcuts.onTriggered(cb)` receives the object | A registered global shortcut fires machine-wide |
+| `nova:widgets:event` | `{widgetId:string,type:'click'\|'input'\|'change',action:string|null,field:string|null,value?:string,checked?:boolean}` | `novaOS.widgets.onAction(cb)` receives the object | A `[data-nova-action]`/`[data-nova-field]` interaction in a widget |
+| `nova:device:geolocation:update` | `{watchId:string,position:{coords:{latitude:number,longitude:number,altitude:number|null,accuracy:number,altitudeAccuracy:number|null,heading:number|null,speed:number|null},timestamp:number}}` | `novaOS.geolocation.watchPosition(cb, options?)` receives the object | A watch poll produces a position fix |
+| `nova:device:geolocation:geofence` | `{geofenceId:string,name:string|null,type:'enter'\|'exit',latitude:number,longitude:number,at:string}`; `at` is ISO 8601 | `novaOS.geolocation.onGeofence(cb)` receives the object | A tracked geofence transitions enter/exit (re-armed after the position clears the boundary) |
+| `nova:device:geolocation:unwatched` | `{watchId:string,reason:'revoked'}` | `novaOS.geolocation` watch callbacks are cleared; the notice is informational | The watch's grant was revoked mid-watch; delivery stops at the next poll |
+| `nova:background:taskStopped` | `{taskId:string,name:string|null,reason:string,at:string}`; `at` is ISO 8601 | `novaOS.background.onTaskStopped(cb)` receives the object | A background task stops (app `stopTask`, the pinned Stop badge) |
+| `nova:autofill:query` | `{callId:string,type:string,origin:string|null,formFields:{name:string,type:string}[]}` | `novaOS.autofill.onQuery(cb)` receives the object | The trusted host autofill broker asks this provider to fill a form |
 
 Remove listeners when no longer needed. APIs that provide an `off` callback
 can use it to stop receiving events.
@@ -1469,6 +1571,9 @@ Only documented event names can be subscribed to. Sensitive events require `syst
 | `system:volumeChanged` | none | Active payload `{volume:number}` |
 | `system:themeChanged` | none | Active payload `{theme:string|undefined}`; the `theme` property is emitted with value `undefined` when the setting is unset |
 | `system:workspaceChanged`, `system:power`, `system:network` | none | Allowlisted; no active `OS.events.emit` producer exists |
+| `system:sleep` | none (benign) | Active event with empty payload `{}` — emitted by the host power bridge when SessionManager suspends the session (and by NW.js's page-lifecycle `freeze` when the runtime delivers it) |
+| `system:wake` | none (benign) | Active event with empty payload `{}` — the suspend counterpart, bridged from `session:resumed` (and NW.js `resume`) |
+| `system:lock` | none (benign) | Active event with empty payload `{}` — bridged from `session:locked` when the session locks |
 | `app:installed`, `app:uninstalled` | none (sensitive: `system:events`) | Active payload `{appId:string,name:string,version:string}` |
 | `app:launched` | none (sensitive: `system:events`) | Active payload `{appId:string,name:string,launchCount:number}` |
 | `mail:new` | `mail:read` | Active payload `{accountId:string,count:number,subject:string}` |
@@ -1543,6 +1648,10 @@ Rate limits and default budgets are listed below. Some limits may vary by app co
 | Window title | per call | **200 chars** (sliced) |
 | Window resize | per call | integers, minimum **100**, fallback **800×600** |
 | Appearance updates | per app | **10/min** (`Max 10 appearance updates per minute`); 5 writable fields (`theme`, `accentColor`, `highContrast`, `reduceMotion`, `transparentSurfaces`); 7 themes; accentColor `#rrggbb` or null |
+| Tray | per app | **1 icon**, **≤ 32 menu items** (id slug ≤ 64, label ≤ 100), tooltip ≤ 100; icon from the 22-id allowlist |
+| Global shortcuts | per app | **16 accelerators**; reserved OS keys (Super/Meta/Cmd family, Escape) rejected; accelerator ≤ 64 chars |
+| Widgets | per app | **4 widgets**; **30 updates/min**; html ≤ **100 000** chars, css ≤ **50 000**; event fields: action/field ≤ 100, value ≤ 4096 |
+| App windows | per app | **8 open windows** (multi-window surface); setPosition requires finite coords and an own-window id |
 
 ### 7.5 Launches & prompts
 
@@ -1551,6 +1660,7 @@ Rate limits and default budgets are listed below. Some limits may vary by app co
 | Cross-app launches, Home launches, and browser windows | per app | **30/min total, shared** across `nova:app:launch`, `nova:home:apps:launch`, and `nova:open-url` (`Max 30 cross-app launches per minute` / `Max 30 Home app launches per minute` / `Max 30 browser windows per minute`) |
 | Default-app requests and deep links | per app | **12/min total, shared** (`Max 12 per minute`) across `nova:app:requestDefault`, `nova:app:openDefaultAppsSettings`, and `nova:home:openDefaultAppsSettings` |
 | Permission prompts | per app+permission | **3 per 60 s** burst; cooldown **5 s base → 15 min cap** (denial streak capped at 20); excess requests auto-denied without a dialog; already-granted calls are never rate-limited; `retryAfterMs` example 30000 |
+| Auth verification | per app | **5/min** (`Max 5 authentication verifications per minute`); the trusted PIN/passphrase/WebAuthn dialog; credentials never reach the app sandbox |
 
 ### 7.6 Filesystem & pickers
 
@@ -1562,6 +1672,9 @@ Rate limits and default budgets are listed below. Some limits may vary by app co
 | Picker `accept` | per dialog | array ≤ **20** entries × **64** chars (MIME or `.ext`), or one string ≤ **512** chars (unvalidated pass-through) |
 | sysdialog fields | per call | title ≤ 100, `suggestedName` ≤ 255, `startPath` ≤ 4096 |
 | Download | per call | **no byte cap** (the native save dialog is the control); dialog cap **5 min** |
+| Retained file handles | per app | **32** (`Max 32 retained file handles per app`); only ids the user picked this session are retainable; rehydrated into `pickedFileIds` at the next launch |
+| Geofences | per app | **16** (`Max 16 geofences per app`); minimum radius **50 m**; 1 active geolocation watch (poll 1000–60000 ms, default 5000) |
+| Background tasks | per app | **4** (`An app may run at most 4 background tasks`); max wake extension **30 min** per wake cycle; task name 1–64 chars |
 
 ### 7.7 Alarms, push, events
 
@@ -2222,6 +2335,90 @@ The table below is the complete app-reachable `respondError` message set, groupe
 | `nova:data:import` | `INVALID_ARGS` | `envelope checksum mismatch — the data is corrupt or was modified` |
 | `nova:data:restore` | `INVALID_ARGS` | `envelope checksum mismatch — the data is corrupt or was modified` |
 
+| `nova:app:protocol` | — | push channel only (no `respondError` call sites); see §6 |
+| `nova:auth:verify` | `RATE_LIMITED` | `Max 5 authentication verifications per minute` |
+| `nova:auth:verify` | `UNAVAILABLE` | `Auth verification dialog is unavailable` |
+| `nova:auth:verify` | `UNAVAILABLE` | `Session re-verification is unavailable` |
+| `nova:background:startTask` | `PERMISSION_DENIED` | `system:background:task permission required` |
+| `nova:background:startTask` | `RESOURCE_LIMIT` | `An app may run at most 4 background tasks` |
+| `nova:background:startTask` | `UNAVAILABLE` | `App sandbox is not active` |
+| `nova:background:stopTask` | `PERMISSION_DENIED` | `system:background:task permission required` |
+| `nova:background:stopTask` | `INVALID_ARGS` | `taskId is required` |
+| `nova:device:geolocation:watch` | `PERMISSION_DENIED` | `device:geolocation:background permission required` |
+| `nova:device:geolocation:watch` | `RESOURCE_LIMIT` | `An app may have at most 1 active geolocation watch` |
+| `nova:device:geolocation:watch` | `INVALID_ARGS` | `intervalMs must be a number of milliseconds` |
+| `nova:device:geolocation:watch` | `INVALID_ARGS` | `enableHighAccuracy must be a boolean` |
+| `nova:device:geolocation:watch` | `UNAVAILABLE` | `App sandbox is not active` |
+| `nova:device:geolocation:unwatch` | `PERMISSION_DENIED` | `device:geolocation:background permission required` |
+| `nova:device:geolocation:addGeofence` | `PERMISSION_DENIED` | `device:geolocation:background permission required` |
+| `nova:device:geolocation:addGeofence` | `INVALID_ARGS` | `latitude (-90..90) and longitude (-180..180) are required numbers` |
+| `nova:device:geolocation:addGeofence` | `INVALID_ARGS` | `geofence radius must be at least 50 meters` |
+| `nova:device:geolocation:addGeofence` | `RESOURCE_LIMIT` | `Max 16 geofences per app` |
+| `nova:device:geolocation:addGeofence` | `UNAVAILABLE` | `App sandbox is not active` |
+| `nova:device:geolocation:removeGeofence` | `PERMISSION_DENIED` | `device:geolocation:background permission required` |
+| `nova:device:geolocation:removeGeofence` | `INVALID_ARGS` | `geofenceId is required` |
+| `nova:display:getAll` | — | no error branch (geometry facts only) |
+| `nova:fs:retainHandle` | `PERMISSION_DENIED` | `fs:persist-handles permission required` |
+| `nova:fs:retainHandle` | `INVALID_ARGS` | `id is required` |
+| `nova:fs:retainHandle` | `INVALID_ARGS` | `Only files picked by the user in this session can be retained` |
+| `nova:fs:retainHandle` | `RATE_LIMITED` | `Max 32 retained file handles per app` |
+| `nova:fs:listHandles` | `PERMISSION_DENIED` | `fs:persist-handles permission required` |
+| `nova:fs:releaseHandle` | `PERMISSION_DENIED` | `fs:persist-handles permission required` |
+| `nova:fs:releaseHandle` | `INVALID_ARGS` | `handleId is required` |
+| `nova:fs:trash:list` | `PERMISSION_DENIED` | `fs:trash permission required` |
+| `nova:fs:trash:list` | `UNAVAILABLE` | `Trash is unavailable` |
+| `nova:fs:trash:restore` | `PERMISSION_DENIED` | `fs:trash permission required` |
+| `nova:fs:trash:restore` | `INVALID_ARGS` | `id is required` |
+| `nova:fs:trash:restore` | `NOT_FOUND` | `File is not in Trash` |
+| `nova:fs:trash:restore` | `UNAVAILABLE` | `Trash is unavailable` |
+| `nova:fs:trash:restore` | `ERROR` | `Restore failed` |
+| `nova:fs:trash:empty` | `PERMISSION_DENIED` | `fs:trash permission required` |
+| `nova:fs:trash:empty` | `UNAVAILABLE` | `Trash is unavailable` |
+| `nova:fs:trash:empty` | `UNAVAILABLE` | `User confirmation is required to empty Trash` |
+| `nova:fs:trash:empty` | `ERROR` | `Emptying Trash failed` |
+| `nova:media:getDisplayMedia` | `PERMISSION_DENIED` | `device:screen-capture permission required` |
+| `nova:media:getDisplayMedia` | `UNAVAILABLE` | `Screen capture picker is unavailable` |
+| `nova:media:getDisplayMedia` | `ERROR` | `Screen capture picker failed` |
+| `nova:media:getSystemAudio` | `PERMISSION_DENIED` | `device:audio-loopback permission required` |
+| `nova:media:getSystemAudio` | `UNAVAILABLE` | `System audio loopback is unavailable` |
+| `nova:media:getSystemAudio` | `UNAVAILABLE` | `Screen capture picker is unavailable` |
+| `nova:media:getSystemAudio` | `ERROR` | `System audio capture failed` |
+| `nova:shortcuts:register` | `PERMISSION_DENIED` | `system:shortcuts:global permission required` |
+| `nova:shortcuts:register` | `INVALID_ARGS` | `A global shortcut needs a valid accelerator like Ctrl+Alt+P with at least one non-modifier key` |
+| `nova:shortcuts:register` | `INVALID_ARGS` | `Reserved OS keys cannot be used in global shortcuts` |
+| `nova:shortcuts:register` | `RESOURCE_LIMIT` | `An app may register at most 16 global shortcuts` |
+| `nova:shortcuts:register` | `UNAVAILABLE` | `App sandbox is not active` |
+| `nova:shortcuts:unregister` | `PERMISSION_DENIED` | `system:shortcuts:global permission required` |
+| `nova:tray:create` | `PERMISSION_DENIED` | `system:tray permission required` |
+| `nova:tray:create` | `RESOURCE_LIMIT` | `An app may have at most 1 tray icon` |
+| `nova:tray:create` | `INVALID_ARGS` | `Tray menus are limited to 32 items with unique id/label entries` |
+| `nova:tray:update` | `PERMISSION_DENIED` | `system:tray permission required` |
+| `nova:tray:update` | `NOT_FOUND` | `No tray icon is registered for this app` |
+| `nova:tray:update` | `INVALID_ARGS` | `Tray menus are limited to 32 items with unique id/label entries` |
+| `nova:tray:remove` | `PERMISSION_DENIED` | `system:tray permission required` |
+| `nova:widgets:update` | `PERMISSION_DENIED` | `system:widgets permission required` |
+| `nova:widgets:update` | `RATE_LIMITED` | `Max 30 widget updates per minute` |
+| `nova:widgets:update` | `INVALID_ARGS` | `Widget HTML is required, limited to 100000 characters, and must survive sanitization` |
+| `nova:widgets:update` | `RESOURCE_LIMIT` | `An app may have at most 4 widgets` |
+| `nova:widgets:update` | `UNAVAILABLE` | `App sandbox is not active` |
+| `nova:widgets:remove` | `PERMISSION_DENIED` | `system:widgets permission required` |
+| `nova:window:create` | `RESOURCE_LIMIT` | `An app may have at most 8 open windows` |
+| `nova:window:create` | `UNAVAILABLE` | `Window manager not available` |
+| `nova:window:create` | `UNAVAILABLE` | `Window could not be created` |
+| `nova:window:create` | `ERROR` | `Window creation failed` |
+| `nova:window:setPosition` | `INVALID_ARGS` | `x and y must be finite numbers` |
+| `nova:window:setPosition` | `NOT_FOUND` | `Window not found` |
+| `nova:window:setPosition` | `PERMISSION_DENIED` | `That window belongs to another app` |
+| `nova:window:setPosition` | `INVALID_OPERATION` | `Unmaximize the window before setting its position` |
+| `nova:window:setPosition` | `UNAVAILABLE` | `Window manager not available` |
+| `nova:autofill:registerProvider` | `PERMISSION_DENIED` | `system:autofill permission required` |
+| `nova:autofill:registerProvider` | `INVALID_ARGS` | `types must be a non-empty subset of password, passkey, card, address` |
+| `nova:autofill:registerProvider` | `UNAVAILABLE` | `App sandbox is not active` |
+| `nova:autofill:reply` | `PERMISSION_DENIED` | `system:autofill permission required` |
+| `nova:autofill:reply` | `INVALID_ARGS` | `callId is required` |
+| `nova:autofill:reply` | `INVALID_ARGS` | `fields must be an object of at most 32 string values of at most 4096 characters` |
+| `nova:autofill:reply` | `NOT_FOUND` | `Autofill query is no longer active` |
+
 ---
 ## 9. Legacy compatibility
 
@@ -2298,3 +2495,20 @@ and lifecycle methods. `window.__novaPrivateStore` is not a supported API.
 | Embed a web view | manifest `allowNestedWebview: true` + `sandbox:nested-webview`; `nova.browser.createView({ container })` | every navigation re-checked against `net:*` grants |
 | React to registry changes | `novaOS.registry.watch('HKNU/software/myapp', cb)` | `registry.read`; prefix-filtered `nova:reg:changed` |
 | Export/import my data | `novaOS.data.backup` / `restore(env)`; subsets via `export({keys})` / `import(env)` | `data:backup` / `data:export`; envelopes are checksummed + appId-pinned |
+| Open a secondary window | `await novaOS.window.create({ title: 'Editor', width: 480 })` | no permission; 8 windows/app; entry runs again with a secondary marker in launch options |
+| Move my window to a display | `novaOS.display.getAll()` then `novaOS.window.setPosition(x, y)` | no permission; finite coords; own windows only |
+| Re-verify the user in-app | `if (await novaOS.auth.verify('Open the vault')) openVault()` | no permission; 5/min; the secret stays host-side |
+| React to system sleep/wake/lock | `novaOS.events.on('system:sleep', cb)` (also `system:wake`, `system:lock`) | benign allowlist names; no grant needed |
+| Register a custom protocol | declare `handles.protocols` (`"myapp"`) and `nova.app.onProtocol(cb)` | no permission — selection declaration; router prefers the saved default |
+| Install a tray icon | `novaOS.tray.create({ icon: 'refresh', menu: [{ id, label }] })` + `onAction(cb)` | `system:tray`; 1 icon; 32 menu items |
+| Bind a global hotkey | `novaOS.shortcuts.registerGlobal('Ctrl+Alt+P')` + `onTriggered(cb)` | `system:shortcuts:global`; 16/app; reserved OS keys rejected |
+| Show a desktop widget | `novaOS.widgets.update({ html, css })` + `onAction(cb)` | `system:widgets`; 4 widgets; 30 updates/min; DOMPurify + script-free CSP |
+| Capture the screen | `const stream = await novaOS.media.getDisplayMedia()` | `device:screen-capture`; trusted picker; `{cancelled:true}` on dismiss |
+| Record system audio | `const stream = await novaOS.media.getSystemAudio()` | `device:audio-loopback`; PulseAudio/PipeWire monitor; `UNAVAILABLE` without a sound server |
+| Remember a picked file | `novaOS.fs.retainHandle(id, 'project')` after a pick; `listHandles()` next launch | `fs:persist-handles`; 32 handles; only this session's picked ids |
+| Save media without a dialog | `novaOS.fs.write('shared:/Pictures/cover.png', bytes)` | `fs:write:media`; MIME-family match (image/`Pictures`, audio/`Music`, video/`Videos`) |
+| Restore from Trash | `novaOS.fs.trash.list()` → `restore(id)`; `empty()` to clear | `fs:trash`; empty asks the user first |
+| Track location continuously | `novaOS.geolocation.watchPosition(cb, options?)` + `addGeofence({...})` / `onGeofence(cb)` | `device:geolocation:background`; 1 watch; 16 fences ≥ 50 m |
+| Run a long background task | `novaOS.background.startTask('encode')` + `onTaskStopped(cb)` | `system:background:task`; 4 tasks; pinned Stop badge; 30-min ceiling |
+| Provide autofill | `novaOS.autofill.registerProvider(['password'])` + `onQuery(cb)` / `reply(callId, fields)` | `system:autofill`; the broker only routes trusted-host queries |
+

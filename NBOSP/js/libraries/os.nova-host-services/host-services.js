@@ -1,0 +1,1872 @@
+'use strict';
+
+// os.nova-host-services — the NBOSP 3.1 host-service expansion.
+//
+// Implements the host services behind the 11 new permissions (catalog 53 → 64)
+// and the ungated multi-window/display/auth/protocol surfaces, as one kit
+// (SandboxHostServicesKit) that os.sandbox-ipc late-binds through getters in
+// API_HANDLERS, exactly like SandboxVpnKit/SandboxStorageKit:
+//
+//   window.multi.v1 / display.v1  → nova:window:create / setPosition,
+//                                   nova:display:getAll (no permission)
+//   auth.v1                       → nova:auth:verify (5/min, trusted dialog)
+//   tray.v1                       → nova:tray:*  (system:tray)
+//   shortcuts.v1                  → nova:shortcuts:* (system:shortcuts:global)
+//   widgets.v1                    → nova:widgets:* (system:widgets)
+//   screenCapture.v1/systemAudio  → nova:media:getDisplayMedia / getSystemAudio
+//                                   (device:screen-capture / device:audio-loopback)
+//   persistHandles.v1             → nova:fs:retainHandle / listHandles /
+//                                   releaseHandle (fs:persist-handles)
+//   trash.v1                      → nova:fs:trash:list / restore / empty
+//                                   (fs:trash)
+//   geofence.v1                   → nova:device:geolocation:watch / unwatch /
+//                                   addGeofence / removeGeofence + update /
+//                                   geofence pushes (device:geolocation:background)
+//   bgTask.v1                     → nova:background:startTask / stopTask +
+//                                   taskStopped push (system:background:task)
+//   autofill.v1                   → nova:autofill:registerProvider / reply +
+//                                   query push (system:autofill)
+//   protocolIntent.v1             → the NovaProtocolRouter delivering
+//                                   protocolIntent {scheme, url} on launch and
+//                                   live nova:app:protocol pushes
+//
+// Sandbox-lifetime state (tray icons, shortcuts, widgets, watches, geofences,
+// tasks, autofill providers) is keyed by sandboxId and torn down by
+// lifecycle.js through teardownSandbox() (see cleanupSandboxRecord).
+
+const g = (typeof window !== 'undefined' ? window : globalThis);
+const { grantedFor } = g.SandboxPermissionsKit;
+const { activeSandboxes } = g.SandboxStateKit;
+const { log, respond, respondError, generateRequestId, getNativeGeolocation } = g.SandboxIpcKit;
+
+// ── Shared constants ────────────────────────────────────────────────────────
+
+// Sliding-window rate limiter shared by the kit's budgeted channels.
+const rateLimitLogs = new Map(); // key -> array of timestamps (ms)
+function checkRateLimit(key, max, windowMs = 60 * 1000) {
+  const now = Date.now();
+  const times = (rateLimitLogs.get(key) || []).filter(time => time > now - windowMs);
+  if (times.length >= max) {
+    rateLimitLogs.set(key, times);
+    return false;
+  }
+  times.push(now);
+  rateLimitLogs.set(key, times);
+  return true;
+}
+function clearRateLimits(prefix) {
+  for (const key of [...rateLimitLogs.keys()]) {
+    if (String(key).startsWith(prefix)) rateLimitLogs.delete(key);
+  }
+}
+
+function sanitizeText(value, max, fallback = '') {
+  if (typeof value !== 'string') return fallback;
+  return value.slice(0, max);
+}
+
+// The app-facing sandbox record for a call. Handlers receive { payload,
+// requestId, app, webview, sandbox } exactly like the ipc.js handlers.
+function sandboxIdOf(webview, sandbox) {
+  return sandbox?.sandboxId || webview?.dataset?.sandboxId || null;
+}
+
+// Best-effort host DOM container for app-requested surfaces (tray icons,
+// widgets). Absent in tests and headless hosts — the state registry and the
+// permission/push contract still hold; only the visual representation is
+// skipped.
+function hostSurfaceContainer(id) {
+  if (typeof document === 'undefined') return null;
+  let host = document.getElementById(id);
+  if (!host) {
+    host = document.createElement('div');
+    host.id = id;
+    // Never let app-requested chrome capture pointer events outside the
+    // widget's own content: the container itself is inert.
+    host.style.pointerEvents = 'none';
+    document.body?.appendChild?.(host);
+  }
+  return host;
+}
+
+// ── 1. Tray (system:tray — capability tray.v1) ──────────────────────────────
+//
+// Host tray icon service. One icon per app, at most 32 menu items; menu item
+// clicks are pushed back as nova:tray:action. The icon/toolkit renders through
+// the host tray surface when one exists and always keeps the registry state
+// (tests assert state + pushes, never pixels).
+
+const TRAY_MENU_MAX = 32;
+const TRAY_TOOLTIP_MAX = 100;
+const TRAY_ACTION_ID_MAX = 64;
+const TRAY_ACTION_SLUG_RE = /^[a-zA-Z0-9_-]+$/;
+// Icons reuse the notification icon allowlist — the same svgIcon() renderer
+// backs both surfaces, so the same charset discipline applies.
+const TRAY_ICON_IDS = new Set(g.SandboxIpcKit.ALLOWED_NOTIF_ICONS || [
+  'archive', 'bell', 'bookmark', 'box', 'clock', 'file', 'folder', 'globe',
+  'image', 'layout', 'lock', 'monitor', 'music', 'package', 'play', 'refresh',
+  'search', 'sound', 'star', 'unlock', 'users', 'x',
+]);
+const trayRegistry = new Map(); // sandboxId -> { trayId, tooltip, icon, menu, el }
+
+function sanitizeTrayMenu(menu) {
+  if (menu === undefined || menu === null) return { ok: true, menu: null };
+  if (!Array.isArray(menu)) return { ok: false };
+  if (menu.length > TRAY_MENU_MAX) return { ok: false };
+  const items = [];
+  const seen = new Set();
+  for (const item of menu) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return { ok: false };
+    const id = typeof item.id === 'string' && TRAY_ACTION_SLUG_RE.test(item.id) && item.id.length <= TRAY_ACTION_ID_MAX
+      ? item.id : null;
+    if (!id) return { ok: false };
+    if (seen.has(id)) return { ok: false };
+    seen.add(id);
+    const label = typeof item.label === 'string' && item.label.trim() ? item.label.slice(0, 100) : null;
+    if (!label) return { ok: false };
+    items.push({ id, label, disabled: item.disabled === true });
+  }
+  return { ok: true, menu: items };
+}
+
+function renderTrayIcon(app, entry) {
+  if (typeof document === 'undefined') return null;
+  try {
+    const host = hostSurfaceContainer('nova-app-tray-icons');
+    if (!host) return null;
+    entry.el?.remove?.();
+    const el = document.createElement('div');
+    el.className = 'nova-app-tray-icon';
+    el.dataset.appId = app.id;
+    el.title = entry.tooltip || app.name || app.id;
+    // The icon glyph reuses the notification icon renderer when present; a
+    // neutral dot otherwise. App content never flows in here beyond the
+    // allowlisted icon id + tooltip text.
+    if (typeof g.svgIcon === 'function' && entry.icon && TRAY_ICON_IDS.has(entry.icon)) {
+      el.innerHTML = g.svgIcon(entry.icon, 16);
+    } else {
+      el.textContent = '•';
+    }
+    el.style.pointerEvents = 'auto';
+    el.addEventListener('click', (event) => {
+      event.stopPropagation();
+      showTrayMenu(app, entry, el);
+    });
+    host.appendChild(el);
+    return el;
+  } catch (error) {
+    log('debug', 'Tray icon render failed', error);
+    return null;
+  }
+}
+
+function showTrayMenu(app, entry, anchor) {
+  if (!entry.menu?.length || typeof document === 'undefined') return;
+  try {
+    const existing = document.getElementById('nova-tray-menu');
+    existing?.remove?.();
+    const menu = document.createElement('div');
+    menu.id = 'nova-tray-menu';
+    for (const item of entry.menu) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.disabled = item.disabled === true;
+      btn.textContent = item.label;
+      btn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        menu.remove();
+        deliverTrayAction(app, entry, item.id);
+      });
+      menu.appendChild(btn);
+    }
+    const rect = anchor.getBoundingClientRect?.();
+    if (rect) {
+      menu.style.position = 'fixed';
+      menu.style.left = `${Math.max(0, rect.left)}px`;
+      menu.style.top = `${Math.max(0, rect.bottom)}px`;
+    }
+    document.body?.appendChild?.(menu);
+    setTimeout(() => {
+      if (menu.isConnected) {
+        document.addEventListener('click', function dismiss() {
+          menu.remove();
+          document.removeEventListener('click', dismiss);
+        }, { once: true, capture: true });
+      }
+    }, 0);
+  } catch (error) {
+    log('debug', 'Tray menu render failed', error);
+  }
+}
+
+function deliverTrayAction(app, entry, actionId) {
+  const sandbox = [...activeSandboxes.values()].find(candidate =>
+    candidate.appId === app.id && trayRegistry.has(candidate.sandboxId));
+  const webview = sandbox?.webview;
+  if (!webview) return;
+  respond(webview, 'nova:tray:action', generateRequestId(), {
+    trayId: entry.trayId,
+    actionId,
+  });
+}
+
+function handleTrayCreate({ payload, requestId, app, webview, sandbox }) {
+  if (!grantedFor(app, 'system:tray')) {
+    return respondError(webview, 'nova:tray:create', requestId, 'PERMISSION_DENIED', 'system:tray permission required');
+  }
+  const sandboxId = sandboxIdOf(webview, sandbox);
+  if (!sandboxId || trayRegistry.has(sandboxId)) {
+    return respondError(webview, 'nova:tray:create', requestId, 'RESOURCE_LIMIT', 'An app may have at most 1 tray icon');
+  }
+  const tooltip = sanitizeText(payload?.tooltip, TRAY_TOOLTIP_MAX, '') || (app.name || app.id);
+  const icon = typeof payload?.icon === 'string' && TRAY_ICON_IDS.has(payload.icon) ? payload.icon : null;
+  const menuResult = sanitizeTrayMenu(payload?.menu);
+  if (!menuResult.ok) {
+    return respondError(webview, 'nova:tray:create', requestId, 'INVALID_ARGS', `Tray menus are limited to ${TRAY_MENU_MAX} items with unique id/label entries`);
+  }
+  const entry = {
+    trayId: `tray_${String(app.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`,
+    tooltip, icon, menu: menuResult.menu || [],
+    el: null,
+  };
+  entry.el = renderTrayIcon(app, entry);
+  trayRegistry.set(sandboxId, entry);
+  return respond(webview, 'nova:tray:create', requestId, { success: true, trayId: entry.trayId });
+}
+
+function handleTrayUpdate({ payload, requestId, app, webview, sandbox }) {
+  if (!grantedFor(app, 'system:tray')) {
+    return respondError(webview, 'nova:tray:update', requestId, 'PERMISSION_DENIED', 'system:tray permission required');
+  }
+  const sandboxId = sandboxIdOf(webview, sandbox);
+  const entry = sandboxId ? trayRegistry.get(sandboxId) : null;
+  if (!entry) {
+    return respondError(webview, 'nova:tray:update', requestId, 'NOT_FOUND', 'No tray icon is registered for this app');
+  }
+  if (payload?.tooltip !== undefined) {
+    entry.tooltip = sanitizeText(payload.tooltip, TRAY_TOOLTIP_MAX, entry.tooltip) || entry.tooltip;
+  }
+  if (payload?.icon !== undefined) {
+    entry.icon = typeof payload.icon === 'string' && TRAY_ICON_IDS.has(payload.icon) ? payload.icon : null;
+  }
+  if (payload?.menu !== undefined) {
+    const menuResult = sanitizeTrayMenu(payload.menu);
+    if (!menuResult.ok) {
+      return respondError(webview, 'nova:tray:update', requestId, 'INVALID_ARGS', `Tray menus are limited to ${TRAY_MENU_MAX} items with unique id/label entries`);
+    }
+    entry.menu = menuResult.menu || [];
+  }
+  entry.el?.remove?.();
+  entry.el = renderTrayIcon(app, entry);
+  return respond(webview, 'nova:tray:update', requestId, { success: true, trayId: entry.trayId });
+}
+
+function handleTrayRemove({ payload, requestId, app, webview, sandbox }) {
+  if (!grantedFor(app, 'system:tray')) {
+    return respondError(webview, 'nova:tray:remove', requestId, 'PERMISSION_DENIED', 'system:tray permission required');
+  }
+  const sandboxId = sandboxIdOf(webview, sandbox);
+  const entry = sandboxId ? trayRegistry.get(sandboxId) : null;
+  if (!entry) {
+    return respond(webview, 'nova:tray:remove', requestId, { success: true, removed: false });
+  }
+  entry.el?.remove?.();
+  trayRegistry.delete(sandboxId);
+  return respond(webview, 'nova:tray:remove', requestId, { success: true, removed: true });
+}
+
+// ── 2. Global shortcuts (system:shortcuts:global — shortcuts.v1) ───────────
+//
+// Host global hotkey registry. Accelerators are "Ctrl+Alt+P"-style; the
+// reserved OS keys (Super/Meta/Cmd and the bare OS hotkeys) are rejected so an
+// app can never shadow the window manager or the OS shell. Max 16 per app.
+// When NW's global hotkey API is available the accelerator is also registered
+// with the OS; the DOM capture listener covers the in-shell path and tests.
+
+const SHORTCUTS_MAX_PER_APP = 16;
+const SHORTCUT_ACCELERATOR_MAX = 64;
+const SHORTCUT_MODIFIERS = new Set(['ctrl', 'alt', 'shift']);
+const SHORTCUT_KEYS = new Set([
+  'a','b','c','d','e','f','g','h','i','j','k','l','m','n','o','p','q','r','s','t','u','v','w','x','y','z',
+  '0','1','2','3','4','5','6','7','8','9',
+  'space','tab','insert','delete','home','end','pageup','pagedown',
+  'arrowup','arrowdown','arrowleft','arrowright',
+  ...Array.from({ length: 24 }, (unused, i) => `f${i + 1}`),
+]);
+// Reserved OS keys: the Super/Meta/Cmd modifier family belongs to the OS
+// shell (window management, launcher, overview) and is never app-grabbable.
+const SHORTCUT_RESERVED_KEYS = new Set(['super', 'meta', 'cmd', 'command', 'win', 'esc', 'escape']);
+
+const shortcutsRegistry = new Map(); // sandboxId -> Map<shortcutId, {accelerator, handler, native}>
+let shortcutsDomListenerInstalled = false;
+
+function normalizeAccelerator(accelerator) {
+  if (typeof accelerator !== 'string' || !accelerator.trim() || accelerator.length > SHORTCUT_ACCELERATOR_MAX) return { error: 'invalid' };
+  const parts = accelerator.split('+').map(part => part.trim().toLowerCase()).filter(Boolean);
+  if (!parts.length) return { error: 'invalid' };
+  const modifiers = [];
+  const keys = [];
+  for (const part of parts) {
+    if (SHORTCUT_MODIFIERS.has(part)) modifiers.push(part);
+    else if (SHORTCUT_RESERVED_KEYS.has(part)) return { error: 'reserved' };
+    else if (SHORTCUT_KEYS.has(part)) keys.push(part);
+    else return { error: 'invalid' };
+  }
+  if (keys.length !== 1) return { error: 'invalid' };
+  return { accelerator: [...new Set(modifiers)].sort().join('+') + '+' + keys[0] };
+}
+
+function acceleratorMatchesEvent(accelerator, event) {
+  const parts = accelerator.split('+');
+  const key = parts.pop();
+  const modifiers = new Set(parts);
+  const eventKey = event.key?.toLowerCase?.() || '';
+  const keyMatches = key === eventKey
+    || (key === 'space' && eventKey === ' ')
+    || (key === 'arrowup' && eventKey === 'arrowup');
+  if (!keyMatches) return false;
+  const ctrl = event.ctrlKey || event.metaKey === true && false;
+  const eventModifiers = new Set([
+    ...(event.ctrlKey ? ['ctrl'] : []),
+    ...(event.altKey ? ['alt'] : []),
+    ...(event.shiftKey ? ['shift'] : []),
+  ]);
+  if (modifiers.size !== eventModifiers.size) return false;
+  for (const modifier of modifiers) {
+    if (!eventModifiers.has(modifier)) return false;
+  }
+  return true;
+}
+
+function ensureShortcutsDomListener() {
+  if (shortcutsDomListenerInstalled || typeof document === 'undefined') return;
+  shortcutsDomListenerInstalled = true;
+  document.addEventListener('keydown', (event) => {
+    if (!shortcutsRegistry.size) return;
+    for (const [sandboxId, shortcuts] of shortcutsRegistry) {
+      for (const [shortcutId, entry] of shortcuts) {
+        if (!acceleratorMatchesEvent(entry.accelerator, event)) continue;
+        // The host, not the app, observes the physical keystroke — apps only
+        // learn that THEIR shortcut fired, never raw key events.
+        const sandbox = activeSandboxes.get(sandboxId);
+        if (!sandbox?.webview || !grantedFor({ id: sandbox.appId, unit: sandbox.unit }, 'system:shortcuts:global')) continue;
+        event.preventDefault();
+        event.stopPropagation();
+        respond(sandbox.webview, 'nova:shortcuts:triggered', generateRequestId(), {
+          shortcutId,
+          accelerator: entry.accelerator,
+        });
+        return;
+      }
+    }
+  }, { capture: true });
+}
+
+function unregisterNativeShortcut(entry) {
+  if (entry?.native && typeof g.nw !== 'undefined' && g.nw?.App?.unregisterGlobalHotkey) {
+    try { g.nw.App.unregisterGlobalHotkey(entry.native); } catch (_) { /* best-effort */ }
+  }
+}
+
+function registerNativeShortcut(app, sandbox, entry) {
+  if (typeof g.nw === 'undefined' || !g.nw?.App?.registerGlobalHotkey || typeof g.nw?.Shortcut !== 'function') return;
+  try {
+    const shortcut = new g.nw.Shortcut({
+      key: entry.accelerator.split('+').pop().toUpperCase(),
+      modifiers: entry.accelerator.split('+').slice(0, -1)
+        .map(part => part === 'ctrl' ? 'ctrl' : part)
+        .join('+'),
+      active: () => {
+        respond(sandbox.webview, 'nova:shortcuts:triggered', generateRequestId(), {
+          shortcutId: entry.shortcutId,
+          accelerator: entry.accelerator,
+        });
+      },
+    });
+    g.nw.App.registerGlobalHotkey(shortcut);
+    entry.native = shortcut;
+  } catch (error) {
+    log('debug', `Native hotkey registration failed for ${app.id}`, error);
+  }
+}
+
+function handleShortcutsRegister({ payload, requestId, app, webview, sandbox }) {
+  if (!grantedFor(app, 'system:shortcuts:global')) {
+    return respondError(webview, 'nova:shortcuts:register', requestId, 'PERMISSION_DENIED', 'system:shortcuts:global permission required');
+  }
+  const normalized = normalizeAccelerator(payload?.accelerator);
+  if (normalized.error === 'reserved') {
+    return respondError(webview, 'nova:shortcuts:register', requestId, 'INVALID_ARGS', 'Reserved OS keys cannot be used in global shortcuts');
+  }
+  if (!normalized.accelerator) {
+    return respondError(webview, 'nova:shortcuts:register', requestId, 'INVALID_ARGS', 'A global shortcut needs a valid accelerator like Ctrl+Alt+P with at least one non-modifier key');
+  }
+  const sandboxId = sandboxIdOf(webview, sandbox);
+  if (!sandboxId) {
+    return respondError(webview, 'nova:shortcuts:register', requestId, 'UNAVAILABLE', 'App sandbox is not active');
+  }
+  if (!shortcutsRegistry.has(sandboxId)) shortcutsRegistry.set(sandboxId, new Map());
+  const shortcuts = shortcutsRegistry.get(sandboxId);
+  const appShortcutCount = [...shortcutsRegistry.values()]
+    .reduce((total, map) => total + [...map.values()].filter(entry => entry.appId === app.id).length, 0);
+  if (appShortcutCount >= SHORTCUTS_MAX_PER_APP && ![...shortcuts.values()].some(entry => entry.accelerator === normalized.accelerator)) {
+    return respondError(webview, 'nova:shortcuts:register', requestId, 'RESOURCE_LIMIT', 'An app may register at most 16 global shortcuts');
+  }
+  const existing = [...shortcuts.values()].find(entry => entry.accelerator === normalized.accelerator);
+  if (existing) {
+    return respond(webview, 'nova:shortcuts:register', requestId, {
+      success: true, shortcutId: existing.shortcutId, accelerator: existing.accelerator, replaced: true,
+    });
+  }
+  const entry = {
+    shortcutId: `sc_${generateRequestId().slice(4)}`,
+    accelerator: normalized.accelerator,
+    appId: app.id,
+    native: null,
+  };
+  shortcuts.set(entry.shortcutId, entry);
+  registerNativeShortcut(app, { webview }, entry);
+  ensureShortcutsDomListener();
+  return respond(webview, 'nova:shortcuts:register', requestId, {
+    success: true, shortcutId: entry.shortcutId, accelerator: entry.accelerator,
+  });
+}
+
+function handleShortcutsUnregister({ payload, requestId, app, webview, sandbox }) {
+  if (!grantedFor(app, 'system:shortcuts:global')) {
+    return respondError(webview, 'nova:shortcuts:unregister', requestId, 'PERMISSION_DENIED', 'system:shortcuts:global permission required');
+  }
+  const sandboxId = sandboxIdOf(webview, sandbox);
+  const shortcuts = sandboxId ? shortcutsRegistry.get(sandboxId) : null;
+  if (!shortcuts || !shortcuts.size) {
+    return respond(webview, 'nova:shortcuts:unregister', requestId, { success: true, removed: false });
+  }
+  if (payload?.shortcutId) {
+    const entry = shortcuts.get(payload.shortcutId);
+    if (!entry) {
+      return respond(webview, 'nova:shortcuts:unregister', requestId, { success: true, removed: false });
+    }
+    unregisterNativeShortcut(entry);
+    shortcuts.delete(payload.shortcutId);
+    return respond(webview, 'nova:shortcuts:unregister', requestId, { success: true, removed: true });
+  }
+  for (const entry of shortcuts.values()) unregisterNativeShortcut(entry);
+  shortcuts.clear();
+  return respond(webview, 'nova:shortcuts:unregister', requestId, { success: true, removed: true });
+}
+
+// ── 3. Widgets (system:widgets — widgets.v1) ────────────────────────────────
+//
+// Host desktop/taskbar widget container. Widget HTML is sanitized with
+// DOMPurify and rendered under a script-free CSP (same posture as app
+// overlays), max 4 widgets per app, 30 updates per minute. Only
+// [data-nova-action]/[data-nova-field] interactions are pushed back — the
+// app never receives raw DOM events.
+
+const WIDGETS_MAX_PER_APP = 4;
+const WIDGET_HTML_MAX = 100_000;
+const WIDGET_CSS_MAX = 50_000;
+const WIDGET_ACTION_MAX = 100;
+const WIDGET_VALUE_MAX = 4096;
+const WIDGET_FIELD_MAX = 100;
+const WIDGET_UPDATE_RATE_MAX = 30;
+const widgetsRegistry = new Map(); // sandboxId -> Map<widgetId, {html, css, el}>
+
+function sanitizeWidgetHtml(html) {
+  if (typeof html !== 'string' || !html || html.length > WIDGET_HTML_MAX) return null;
+  if (typeof g.DOMPurify?.sanitize === 'function') {
+    try {
+      return g.DOMPurify.sanitize(html, { FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'base', 'meta', 'link'], FORBID_ATTR: ['srcdoc'] });
+    } catch (_) { return null; }
+  }
+  // No DOMPurify in the host (headless test): reject active content markers
+  // rather than rendering unsanitized app HTML. Fail closed.
+  if (/<script|javascript:|srcdoc|<iframe|<object|<embed|on[a-z]+\s*=/i.test(html)) return null;
+  return html;
+}
+
+function renderWidget(app, entry) {
+  if (typeof document === 'undefined') return null;
+  try {
+    const host = hostSurfaceContainer('nova-app-widgets');
+    if (!host) return null;
+    entry.el?.remove?.();
+    const el = document.createElement('div');
+    el.className = 'nova-app-widget';
+    el.dataset.appId = app.id;
+    el.style.pointerEvents = 'auto';
+    el.innerHTML = entry.html;
+    if (entry.css) {
+      const style = document.createElement('style');
+      style.textContent = entry.css;
+      el.appendChild(style);
+    }
+    // The script-free CSP posture: never allow inline handlers to run even
+    // if sanitization let one slip through — strip every on* attribute of the
+    // live subtree before attaching.
+    for (const node of el.querySelectorAll?.('*') || []) {
+      for (const attribute of [...(node.attributes || [])]) {
+        if (/^on[a-z]+$/i.test(attribute.name)) node.removeAttribute(attribute.name);
+      }
+    }
+    el.addEventListener('click', (event) => {
+      const target = event.target?.closest?.('[data-nova-action], [data-nova-field]');
+      if (!target) return;
+      deliverWidgetEvent(app, entry, {
+        type: 'click',
+        action: sanitizeText(target.dataset?.novaAction, WIDGET_ACTION_MAX) || null,
+        field: sanitizeText(target.dataset?.novaField, WIDGET_FIELD_MAX) || null,
+        value: target.value !== undefined ? sanitizeText(String(target.value), WIDGET_VALUE_MAX) : undefined,
+      });
+    });
+    el.addEventListener('input', (event) => {
+      const target = event.target?.closest?.('[data-nova-action], [data-nova-field]');
+      if (!target) return;
+      deliverWidgetEvent(app, entry, {
+        type: 'input',
+        action: sanitizeText(target.dataset?.novaAction, WIDGET_ACTION_MAX) || null,
+        field: sanitizeText(target.dataset?.novaField, WIDGET_FIELD_MAX) || null,
+        value: target.value !== undefined ? sanitizeText(String(target.value), WIDGET_VALUE_MAX) : undefined,
+      });
+    });
+    el.addEventListener('change', (event) => {
+      const target = event.target?.closest?.('[data-nova-action], [data-nova-field]');
+      if (!target) return;
+      deliverWidgetEvent(app, entry, {
+        type: 'change',
+        action: sanitizeText(target.dataset?.novaAction, WIDGET_ACTION_MAX) || null,
+        field: sanitizeText(target.dataset?.novaField, WIDGET_FIELD_MAX) || null,
+        value: target.value !== undefined ? sanitizeText(String(target.value), WIDGET_VALUE_MAX) : undefined,
+      });
+    });
+    host.appendChild(el);
+    return el;
+  } catch (error) {
+    log('debug', 'Widget render failed', error);
+    return null;
+  }
+}
+
+function deliverWidgetEvent(app, entry, detail) {
+  const sandbox = [...activeSandboxes.values()].find(candidate =>
+    candidate.appId === app.id && widgetsRegistry.has(candidate.sandboxId));
+  const webview = sandbox?.webview;
+  if (!webview) return;
+  respond(webview, 'nova:widgets:event', generateRequestId(), {
+    widgetId: entry.widgetId,
+    type: detail.type,
+    action: detail.action,
+    field: detail.field,
+    ...(detail.value !== undefined ? { value: detail.value } : {}),
+    ...(detail.type === 'change' && detail.value !== undefined && typeof detail.value === 'string'
+      ? { checked: /^(?:true|on|checked)$/i.test(detail.value) } : {}),
+  });
+}
+
+function handleWidgetsUpdate({ payload, requestId, app, webview, sandbox }) {
+  if (!grantedFor(app, 'system:widgets')) {
+    return respondError(webview, 'nova:widgets:update', requestId, 'PERMISSION_DENIED', 'system:widgets permission required');
+  }
+  if (!checkRateLimit(`widgets:${app.id}`, WIDGET_UPDATE_RATE_MAX)) {
+    return respondError(webview, 'nova:widgets:update', requestId, 'RATE_LIMITED', 'Max 30 widget updates per minute');
+  }
+  const sandboxId = sandboxIdOf(webview, sandbox);
+  if (!sandboxId) {
+    return respondError(webview, 'nova:widgets:update', requestId, 'UNAVAILABLE', 'App sandbox is not active');
+  }
+  const html = sanitizeWidgetHtml(payload?.html);
+  if (html === null) {
+    return respondError(webview, 'nova:widgets:update', requestId, 'INVALID_ARGS', 'Widget HTML is required, limited to 100000 characters, and must survive sanitization');
+  }
+  const css = typeof payload?.css === 'string' && payload.css.length <= WIDGET_CSS_MAX ? payload.css : '';
+  if (!widgetsRegistry.has(sandboxId)) widgetsRegistry.set(sandboxId, new Map());
+  const widgets = widgetsRegistry.get(sandboxId);
+  // An explicit widgetId targets an existing widget; without one, update()
+  // CREATES the next widget (the 4-widget cap below is what stops an app
+  // that keeps calling update() from hoarding slots).
+  let entry = null;
+  if (typeof payload?.widgetId === 'string' && payload.widgetId) {
+    entry = widgets.get(payload.widgetId) || null;
+  }
+  if (entry) {
+    entry.html = html;
+    entry.css = css;
+    entry.el = renderWidget(app, entry);
+    return respond(webview, 'nova:widgets:update', requestId, { success: true, widgetId: entry.widgetId });
+  }
+  const appWidgetCount = [...widgetsRegistry.values()]
+    .reduce((total, map) => total + [...map.values()].filter(candidate => candidate.appId === app.id).length, 0);
+  if (appWidgetCount >= WIDGETS_MAX_PER_APP) {
+    return respondError(webview, 'nova:widgets:update', requestId, 'RESOURCE_LIMIT', 'An app may have at most 4 widgets');
+  }
+  const widgetId = `wdg_${generateRequestId().slice(4)}`;
+  entry = { widgetId, appId: app.id, html, css, el: null };
+  widgets.set(widgetId, entry);
+  entry.el = renderWidget(app, entry);
+  return respond(webview, 'nova:widgets:update', requestId, { success: true, widgetId });
+}
+
+function handleWidgetsRemove({ payload, requestId, app, webview, sandbox }) {
+  if (!grantedFor(app, 'system:widgets')) {
+    return respondError(webview, 'nova:widgets:remove', requestId, 'PERMISSION_DENIED', 'system:widgets permission required');
+  }
+  const sandboxId = sandboxIdOf(webview, sandbox);
+  const widgets = sandboxId ? widgetsRegistry.get(sandboxId) : null;
+  if (!widgets || !widgets.size) {
+    return respond(webview, 'nova:widgets:remove', requestId, { success: true, removed: false });
+  }
+  if (typeof payload?.widgetId === 'string' && payload.widgetId) {
+    const entry = widgets.get(payload.widgetId);
+    if (!entry) {
+      return respond(webview, 'nova:widgets:remove', requestId, { success: true, removed: false });
+    }
+    entry.el?.remove?.();
+    widgets.delete(payload.widgetId);
+    return respond(webview, 'nova:widgets:remove', requestId, { success: true, removed: true });
+  }
+  for (const entry of widgets.values()) entry.el?.remove?.();
+  widgets.clear();
+  return respond(webview, 'nova:widgets:remove', requestId, { success: true, removed: true });
+}
+
+// ── 4. Screen capture & system audio (device:screen-capture / audio-loopback) ─
+//
+// Both pickers are user-mediated: the trusted host modal
+// (chrome.desktopCapture.chooseDesktopMedia) shows the screen/window list,
+// the app only ever receives a Chromium desktop stream id for the source the
+// user picked. The facade turns that id into a real MediaStream inside the app
+// document; the host handler never exposes more than the id + display name.
+
+function chooseDesktopMedia(sources) {
+  return new Promise((resolve) => {
+    const chromeApi = g.chrome?.desktopCapture;
+    if (!chromeApi?.chooseDesktopMedia) {
+      resolve({ unavailable: true });
+      return;
+    }
+    try {
+      chromeApi.chooseDesktopMedia(sources, (streamId, options) => {
+        if (!streamId) {
+          resolve({ cancelled: true });
+          return;
+        }
+        const source = Array.isArray(options) && options[0]
+          ? { id: String(options[0].id ?? ''), name: String(options[0].name ?? ''), type: sources.includes('screen') ? 'screen' : 'window' }
+          : null;
+        resolve({ streamId, source });
+      });
+    } catch (error) {
+      resolve({ error });
+    }
+  });
+}
+
+function handleMediaGetDisplayMedia({ payload, requestId, app, webview }) {
+  if (!grantedFor(app, 'device:screen-capture')) {
+    return respondError(webview, 'nova:media:getDisplayMedia', requestId, 'PERMISSION_DENIED', 'device:screen-capture permission required');
+  }
+  const audioToo = payload?.audio === true;
+  return chooseDesktopMedia(['screen', 'window']).then((outcome) => {
+    if (outcome.unavailable) {
+      return respondError(webview, 'nova:media:getDisplayMedia', requestId, 'UNAVAILABLE', 'Screen capture picker is unavailable');
+    }
+    if (outcome.error) {
+      return respondError(webview, 'nova:media:getDisplayMedia', requestId, 'ERROR', outcome.error?.message || 'Screen capture picker failed');
+    }
+    if (outcome.cancelled) {
+      return respond(webview, 'nova:media:getDisplayMedia', requestId, { cancelled: true });
+    }
+    return respond(webview, 'nova:media:getDisplayMedia', requestId, {
+      success: true,
+      streamId: outcome.streamId,
+      source: outcome.source,
+      ...(audioToo ? { audio: true } : {}),
+    });
+  });
+}
+
+// System audio loopback: the host first probes the Linux sound server
+// (PulseAudio pactl / PipeWire pw-cli) so an honest UNAVAILABLE surfaces when
+// there is no monitor to route, then the same trusted picker provides the
+// desktop stream id the facade turns into an audio-only MediaStream.
+function probeSystemAudioStack(execFile) {
+  return new Promise((resolve) => {
+    let childProcess = null;
+    try {
+      childProcess = (execFile || (typeof require === 'function' ? require('child_process').execFile : null));
+    } catch (_) { childProcess = null; }
+    if (!childProcess) {
+      resolve(false);
+      return;
+    }
+    try {
+      childProcess('pactl', ['info'], { timeout: 2000 }, (error) => resolve(!error));
+    } catch (_) {
+      resolve(false);
+    }
+  });
+}
+
+function handleMediaGetSystemAudio({ payload, requestId, app, webview }) {
+  if (!grantedFor(app, 'device:audio-loopback')) {
+    return respondError(webview, 'nova:media:getSystemAudio', requestId, 'PERMISSION_DENIED', 'device:audio-loopback permission required');
+  }
+  return probeSystemAudioStack().then((stackAvailable) => {
+    if (!stackAvailable) {
+      return respondError(webview, 'nova:media:getSystemAudio', requestId, 'UNAVAILABLE', 'System audio loopback is unavailable');
+    }
+    return chooseDesktopMedia(['screen']).then((outcome) => {
+      if (outcome.unavailable) {
+        return respondError(webview, 'nova:media:getSystemAudio', requestId, 'UNAVAILABLE', 'Screen capture picker is unavailable');
+      }
+      if (outcome.error) {
+        return respondError(webview, 'nova:media:getSystemAudio', requestId, 'ERROR', outcome.error?.message || 'System audio capture failed');
+      }
+      if (outcome.cancelled) {
+        return respond(webview, 'nova:media:getSystemAudio', requestId, { cancelled: true });
+      }
+      return respond(webview, 'nova:media:getSystemAudio', requestId, {
+        success: true,
+        streamId: outcome.streamId,
+        monitor: 'default',
+      });
+    });
+  });
+}
+
+// ── 5. Persisted file handles (fs:persist-handles — persistHandles.v1) ──────
+//
+// A sandbox may retain user-picked file/folder ids across restarts. Only an
+// id the user picked THIS session (sandbox.pickedFileIds) can be retained —
+// the retention store is keyed per (uid, appId, signer) so a reinstalled or
+// re-signed build never inherits another identity's handles. Max 32 per app;
+// on the next launch lifecycle rehydrates them into pickedFileIds so
+// nova:fs:read/nova:fs:write honor them exactly like a fresh pick.
+
+const PERSIST_HANDLES_MAX = 32;
+const PERSIST_HANDLE_PURPOSE_MAX = 200;
+
+function persistHandlesStorageKey(appId, signer) {
+  const uid = (typeof NovaUserScope !== 'undefined' && NovaUserScope?.uid?.()) || '';
+  const signerTag = (typeof require === 'function' ? safeSignerTag(signer) : String(signer || 'unsigned'));
+  return `novabyte:persist-handles:${uid}:${appId}:${signerTag}`;
+}
+
+// A stable, filesystem-safe tag for the signer string (sha256 hex prefix when
+// node crypto is reachable, else a bounded sanitized digest).
+function safeSignerTag(signer) {
+  const value = String(signer || 'unsigned');
+  try {
+    const cryptoModule = require('crypto');
+    return cryptoModule.createHash('sha256').update(value).digest('hex').slice(0, 16);
+  } catch (_) {
+    let hash = 0;
+    for (let i = 0; i < value.length; i++) hash = ((hash * 31) + value.charCodeAt(i)) & 0x7fffffff;
+    return `alt${hash.toString(16)}`;
+  }
+}
+
+function loadPersistedHandles(appId, signer) {
+  try {
+    const raw = g.localStorage?.getItem?.(persistHandlesStorageKey(appId, signer));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.every(entry => entry && typeof entry.id === 'string')
+      ? parsed.slice(0, PERSIST_HANDLES_MAX) : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function savePersistedHandles(appId, signer, handles) {
+  try {
+    g.localStorage?.setItem?.(persistHandlesStorageKey(appId, signer), JSON.stringify(handles.slice(0, PERSIST_HANDLES_MAX)));
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function appSignerOf(app) {
+  return app?.signer || 'unsigned';
+}
+
+function handleFsRetainHandle({ payload, requestId, app, webview, sandbox }) {
+  if (!grantedFor(app, 'fs:persist-handles')) {
+    return respondError(webview, 'nova:fs:retainHandle', requestId, 'PERMISSION_DENIED', 'fs:persist-handles permission required');
+  }
+  const id = payload?.id;
+  if (typeof id !== 'string' || !id || id.length > 4096) {
+    return respondError(webview, 'nova:fs:retainHandle', requestId, 'INVALID_ARGS', 'id is required');
+  }
+  // Only an id this session's user actually picked can be retained — this is
+  // what keeps retention from becoming a durable fs:access forgery.
+  if (!(sandbox?.pickedFileIds instanceof Set) || !sandbox.pickedFileIds.has(id)) {
+    return respondError(webview, 'nova:fs:retainHandle', requestId, 'INVALID_ARGS', 'Only files picked by the user in this session can be retained');
+  }
+  const handles = loadPersistedHandles(app.id, appSignerOf(app));
+  if (handles.length >= PERSIST_HANDLES_MAX && !handles.some(entry => entry.id === id)) {
+    return respondError(webview, 'nova:fs:retainHandle', requestId, 'RATE_LIMITED', 'Max 32 retained file handles per app');
+  }
+  const purpose = sanitizeText(payload?.purpose, PERSIST_HANDLE_PURPOSE_MAX, '') || null;
+  const existing = handles.find(entry => entry.id === id);
+  const retainedAt = new Date().toISOString();
+  if (existing) {
+    existing.purpose = purpose;
+    existing.retainedAt = retainedAt;
+  } else {
+    handles.push({ handleId: `fh_${generateRequestId().slice(4)}`, id, purpose, retainedAt });
+  }
+  const persisted = savePersistedHandles(app.id, appSignerOf(app), handles);
+  const entry = handles.find(candidate => candidate.id === id);
+  return respond(webview, 'nova:fs:retainHandle', requestId, {
+    success: true,
+    handleId: entry.handleId,
+    retainedAt,
+    ...(persisted ? {} : { persisted: false }),
+  });
+}
+
+function handleFsListHandles({ payload, requestId, app, webview }) {
+  if (!grantedFor(app, 'fs:persist-handles')) {
+    return respondError(webview, 'nova:fs:listHandles', requestId, 'PERMISSION_DENIED', 'fs:persist-handles permission required');
+  }
+  const handles = loadPersistedHandles(app.id, appSignerOf(app));
+  return respond(webview, 'nova:fs:listHandles', requestId, {
+    success: true,
+    handles: handles.map(entry => ({
+      handleId: entry.handleId,
+      id: entry.id,
+      purpose: entry.purpose || null,
+      retainedAt: entry.retainedAt,
+    })),
+  });
+}
+
+function handleFsReleaseHandle({ payload, requestId, app, webview }) {
+  if (!grantedFor(app, 'fs:persist-handles')) {
+    return respondError(webview, 'nova:fs:releaseHandle', requestId, 'PERMISSION_DENIED', 'fs:persist-handles permission required');
+  }
+  const handleId = payload?.handleId;
+  if (typeof handleId !== 'string' || !handleId) {
+    return respondError(webview, 'nova:fs:releaseHandle', requestId, 'INVALID_ARGS', 'handleId is required');
+  }
+  const handles = loadPersistedHandles(app.id, appSignerOf(app));
+  const remaining = handles.filter(entry => entry.handleId !== handleId);
+  if (remaining.length === handles.length) {
+    return respond(webview, 'nova:fs:releaseHandle', requestId, { success: true, released: false });
+  }
+  savePersistedHandles(app.id, appSignerOf(app), remaining);
+  return respond(webview, 'nova:fs:releaseHandle', requestId, { success: true, released: true });
+}
+
+// Rehydrate retained handles at sandbox creation. Called by lifecycle.js for
+// every new sandbox; ids that no longer resolve are dropped lazily on the
+// next retain/list cycle (an FS id is not a durable token, only the pointer
+// to the user's earlier pick).
+function rehydratePersistedHandles(sandboxRecord, app) {
+  if (!sandboxRecord || !app?.id) return;
+  try {
+    if (!(sandboxRecord.pickedFileIds instanceof Set)) sandboxRecord.pickedFileIds = new Set();
+    if (!grantedFor({ id: app.id, unit: sandboxRecord.unit }, 'fs:persist-handles')) return;
+    for (const entry of loadPersistedHandles(app.id, appSignerOf(app))) {
+      sandboxRecord.pickedFileIds.add(entry.id);
+    }
+  } catch (error) {
+    log('debug', 'Persist-handle rehydration failed', error);
+  }
+}
+
+// ── 6. Trash (fs:trash — trash.v1) ──────────────────────────────────────────
+//
+// Host Trash/Recycle Bin service over the existing FS trash tree
+// (FS.specialFolders.trash + os.fs-trash's deleteToTrash/emptyTrash). list /
+// restore need only fs:trash; empty additionally asks the user to confirm
+// because it permanently destroys every app's trashed files.
+
+function trashRootId() {
+  const FS = g.FS;
+  return FS?.specialFolders?.trash || null;
+}
+
+function trashChildren() {
+  const FS = g.FS;
+  const rootId = trashRootId();
+  if (!FS || !rootId) return [];
+  const nodes = [];
+  const walk = (parentId) => {
+    for (const node of FS.files.values()) {
+      if (node.parentId === parentId) {
+        nodes.push(node);
+        if (node.type === 'folder') walk(node.id);
+      }
+    }
+  };
+  walk(rootId);
+  return nodes;
+}
+
+function handleFsTrashList({ payload, requestId, app, webview }) {
+  if (!grantedFor(app, 'fs:trash')) {
+    return respondError(webview, 'nova:fs:trash:list', requestId, 'PERMISSION_DENIED', 'fs:trash permission required');
+  }
+  if (!trashRootId()) {
+    return respondError(webview, 'nova:fs:trash:list', requestId, 'UNAVAILABLE', 'Trash is unavailable');
+  }
+  const items = trashChildren().map(node => ({
+    id: node.id,
+    name: node.name,
+    type: node.type,
+    mimeType: node.mimeType || 'application/octet-stream',
+    size: node.type === 'file' ? Number(node.size || 0) : 0,
+    parentId: node.parentId || null,
+  }));
+  return respond(webview, 'nova:fs:trash:list', requestId, { success: true, items });
+}
+
+function handleFsTrashRestore({ payload, requestId, app, webview }) {
+  if (!grantedFor(app, 'fs:trash')) {
+    return respondError(webview, 'nova:fs:trash:restore', requestId, 'PERMISSION_DENIED', 'fs:trash permission required');
+  }
+  const id = payload?.id;
+  if (typeof id !== 'string' || !id) {
+    return respondError(webview, 'nova:fs:trash:restore', requestId, 'INVALID_ARGS', 'id is required');
+  }
+  const FS = g.FS;
+  if (!FS || !trashRootId()) {
+    return respondError(webview, 'nova:fs:trash:restore', requestId, 'UNAVAILABLE', 'Trash is unavailable');
+  }
+  const node = FS.files.get(id);
+  if (!node || node.parentId !== trashRootId()) {
+    return respondError(webview, 'nova:fs:trash:restore', requestId, 'NOT_FOUND', 'File is not in Trash');
+  }
+  // Restore back where it came from; an unreadable/missing original parent
+  // falls back to the Desktop exactly like the Files app's restore.
+  const originalParent = node.originalParentId && FS.files.has(node.originalParentId)
+    ? node.originalParentId
+    : (FS.specialFolders.desktop || trashRootId());
+  const restored = Object.assign({}, node, { parentId: originalParent });
+  try {
+    FS.files.set(restored.id, restored);
+    delete restored.originalParentId;
+    return Promise.resolve((typeof OS !== 'undefined' && OS?.workers?.fs?.call
+      ? OS.workers.fs.call('putFiles', [restored]).catch(() => {})
+      : Promise.resolve())).then(() => {
+      g.OS?.events?.emit?.('fs:trash:changed');
+      return respond(webview, 'nova:fs:trash:restore', requestId, {
+        success: true, restored: true, parentId: originalParent,
+      });
+    });
+  } catch (error) {
+    return respondError(webview, 'nova:fs:trash:restore', requestId, 'ERROR', error?.message || 'Restore failed');
+  }
+}
+
+function handleFsTrashEmpty({ payload, requestId, app, webview }) {
+  if (!grantedFor(app, 'fs:trash')) {
+    return respondError(webview, 'nova:fs:trash:empty', requestId, 'PERMISSION_DENIED', 'fs:trash permission required');
+  }
+  const FS = g.FS;
+  if (!FS || !trashRootId()) {
+    return respondError(webview, 'nova:fs:trash:empty', requestId, 'UNAVAILABLE', 'Trash is unavailable');
+  }
+  if (typeof g.window?.confirm !== 'function' && typeof window?.confirm !== 'function') {
+    return respondError(webview, 'nova:fs:trash:empty', requestId, 'UNAVAILABLE', 'User confirmation is required to empty Trash');
+  }
+  const confirmed = (typeof window !== 'undefined' ? window : g).confirm(`Allow ${app.name || app.id} to permanently empty the Trash?`);
+  if (!confirmed) {
+    return respond(webview, 'nova:fs:trash:empty', requestId, { cancelled: true });
+  }
+  const rootId = trashRootId();
+  const before = trashChildren().length;
+  try {
+    const emptied = (typeof FS.emptyTrash === 'function' ? FS.emptyTrash() : 0);
+    g.OS?.events?.emit?.('fs:trash:changed');
+    return respond(webview, 'nova:fs:trash:empty', requestId, {
+      success: true,
+      emptied: typeof emptied === 'number' ? emptied : before,
+    });
+  } catch (error) {
+    return respondError(webview, 'nova:fs:trash:empty', requestId, 'ERROR', error?.message || 'Emptying Trash failed');
+  }
+}
+
+// ── 7. Background geolocation + geofencing (device:geolocation:background) ──
+//
+// Continuous GeoClue polling plus geofences. One watch per app (the hardware
+// fix is the scarce resource), minimum 1 s poll interval, max 16 geofences
+// with a 50 m minimum radius. Fixes arrive as nova:device:geolocation:update
+// pushes; geofence transitions (enter/exit with hysteresis — a fence only
+// re-arms after the position clears the boundary) as :geofence pushes.
+
+const GEO_WATCH_INTERVAL_DEFAULT_MS = 5000;
+const GEO_WATCH_INTERVAL_MIN_MS = 1000;
+const GEO_WATCH_INTERVAL_MAX_MS = 60000;
+const GEOFENCES_MAX_PER_APP = 16;
+const GEOFENCE_MIN_RADIUS_M = 50;
+const EARTH_RADIUS_M = 6378137;
+const geoWatches = new Map(); // sandboxId -> { watchId, appId, intervalMs, enableHighAccuracy, timer }
+const geofences = new Map(); // sandboxId -> Map<geofenceId, {name, latitude, longitude, radius, inside}>
+
+function haversineMeters(latLngA, latLngB) {
+  const toRad = (value) => value * Math.PI / 180;
+  const dLat = toRad(latLngB.latitude - latLngA.latitude);
+  const dLng = toRad(latLngB.longitude - latLngA.longitude);
+  const a = Math.sin(dLat / 2) ** 2
+    + Math.cos(toRad(latLngA.latitude)) * Math.cos(toRad(latLngB.latitude)) * Math.sin(dLng / 2) ** 2;
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(a));
+}
+
+function deliverGeoPush(sandbox, type, data) {
+  if (!sandbox?.webview) return;
+  respond(sandbox.webview, `nova:device:geolocation:${type}`, generateRequestId(), data);
+}
+
+function geoPollOnce(sandboxId) {
+  const watch = geoWatches.get(sandboxId);
+  const sandbox = activeSandboxes.get(sandboxId);
+  if (!watch || !sandbox) return;
+  // The watch dies with its grant: re-check on every poll so revocation
+  // stops delivery even between polls.
+  if (!grantedFor({ id: sandbox.appId, unit: sandbox.unit }, 'device:geolocation:background')) {
+    stopGeoWatch(sandboxId, 'revoked');
+    return;
+  }
+  let position = null;
+  try {
+    position = getNativeGeolocation({
+      enableHighAccuracy: watch.enableHighAccuracy === true,
+      timeout: Math.min(watch.intervalMs, 30000),
+    });
+  } catch (error) {
+    log('debug', `Geolocation watch poll failed for ${sandbox.appId}`, error);
+  }
+  if (!position) return;
+  deliverGeoPush(sandbox, 'update', {
+    watchId: watch.watchId,
+    position: {
+      coords: position.coords,
+      timestamp: position.timestamp,
+    },
+  });
+  evaluateGeofences(sandboxId, position.coords);
+}
+
+function evaluateGeofences(sandboxId, coords) {
+  const fences = geofences.get(sandboxId);
+  if (!fences || !fences.size) return;
+  const sandbox = activeSandboxes.get(sandboxId);
+  if (!sandbox?.webview) return;
+  for (const [geofenceId, fence] of fences) {
+    const distance = haversineMeters(coords, fence);
+    const inside = distance <= fence.radius;
+    if (inside === fence.inside) continue;
+    fence.inside = inside;
+    deliverGeoPush(sandbox, 'geofence', {
+      geofenceId,
+      name: fence.name || null,
+      type: inside ? 'enter' : 'exit',
+      latitude: coords.latitude,
+      longitude: coords.longitude,
+      at: new Date().toISOString(),
+    });
+  }
+}
+
+function stopGeoWatch(sandboxId, reason) {
+  const watch = geoWatches.get(sandboxId);
+  if (!watch) return false;
+  if (watch.timer) clearInterval(watch.timer);
+  geoWatches.delete(sandboxId);
+  const sandbox = activeSandboxes.get(sandboxId);
+  if (sandbox?.webview && reason) {
+    respond(sandbox.webview, 'nova:device:geolocation:unwatched', generateRequestId(), {
+      watchId: watch.watchId,
+      reason,
+    });
+  }
+  return true;
+}
+
+function handleGeoWatch({ payload, requestId, app, webview, sandbox }) {
+  if (!grantedFor(app, 'device:geolocation:background')) {
+    return respondError(webview, 'nova:device:geolocation:watch', requestId, 'PERMISSION_DENIED', 'device:geolocation:background permission required');
+  }
+  const sandboxId = sandboxIdOf(webview, sandbox);
+  if (!sandboxId) {
+    return respondError(webview, 'nova:device:geolocation:watch', requestId, 'UNAVAILABLE', 'App sandbox is not active');
+  }
+  if (geoWatches.has(sandboxId)) {
+    return respondError(webview, 'nova:device:geolocation:watch', requestId, 'RESOURCE_LIMIT', 'An app may have at most 1 active geolocation watch');
+  }
+  const options = payload?.options && typeof payload.options === 'object' && !Array.isArray(payload.options) ? payload.options : {};
+  let intervalMs = GEO_WATCH_INTERVAL_DEFAULT_MS;
+  if (options.intervalMs !== undefined) {
+    if (typeof options.intervalMs !== 'number' || !Number.isFinite(options.intervalMs)) {
+      return respondError(webview, 'nova:device:geolocation:watch', requestId, 'INVALID_ARGS', 'intervalMs must be a number of milliseconds');
+    }
+    intervalMs = Math.min(Math.max(Math.floor(options.intervalMs), GEO_WATCH_INTERVAL_MIN_MS), GEO_WATCH_INTERVAL_MAX_MS);
+  }
+  if (options.enableHighAccuracy !== undefined && typeof options.enableHighAccuracy !== 'boolean') {
+    return respondError(webview, 'nova:device:geolocation:watch', requestId, 'INVALID_ARGS', 'enableHighAccuracy must be a boolean');
+  }
+  const watchId = `gw_${generateRequestId().slice(4)}`;
+  const entry = {
+    watchId,
+    appId: app.id,
+    intervalMs,
+    enableHighAccuracy: options.enableHighAccuracy === true,
+    timer: setInterval(() => geoPollOnce(sandboxId), intervalMs),
+  };
+  geoWatches.set(sandboxId, entry);
+  return respond(webview, 'nova:device:geolocation:watch', requestId, {
+    success: true, watchId, intervalMs,
+  });
+}
+
+function handleGeoUnwatch({ payload, requestId, app, webview, sandbox }) {
+  if (!grantedFor(app, 'device:geolocation:background')) {
+    return respondError(webview, 'nova:device:geolocation:unwatch', requestId, 'PERMISSION_DENIED', 'device:geolocation:background permission required');
+  }
+  const sandboxId = sandboxIdOf(webview, sandbox);
+  const watch = sandboxId ? geoWatches.get(sandboxId) : null;
+  if (payload?.watchId !== undefined && (!watch || payload.watchId !== watch.watchId)) {
+    return respond(webview, 'nova:device:geolocation:unwatch', requestId, { success: true, cleared: false });
+  }
+  const cleared = sandboxId ? stopGeoWatch(sandboxId) : false;
+  return respond(webview, 'nova:device:geolocation:unwatch', requestId, { success: true, cleared: !!cleared });
+}
+
+function handleGeoAddGeofence({ payload, requestId, app, webview, sandbox }) {
+  if (!grantedFor(app, 'device:geolocation:background')) {
+    return respondError(webview, 'nova:device:geolocation:addGeofence', requestId, 'PERMISSION_DENIED', 'device:geolocation:background permission required');
+  }
+  const { latitude, longitude, radius, name } = payload ?? {};
+  if (typeof latitude !== 'number' || !Number.isFinite(latitude) || latitude < -90 || latitude > 90
+    || typeof longitude !== 'number' || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+    return respondError(webview, 'nova:device:geolocation:addGeofence', requestId, 'INVALID_ARGS', 'latitude (-90..90) and longitude (-180..180) are required numbers');
+  }
+  if (typeof radius !== 'number' || !Number.isFinite(radius) || radius < GEOFENCE_MIN_RADIUS_M) {
+    return respondError(webview, 'nova:device:geolocation:addGeofence', requestId, 'INVALID_ARGS', 'geofence radius must be at least 50 meters');
+  }
+  const sandboxId = sandboxIdOf(webview, sandbox);
+  if (!sandboxId) {
+    return respondError(webview, 'nova:device:geolocation:addGeofence', requestId, 'UNAVAILABLE', 'App sandbox is not active');
+  }
+  if (!geofences.has(sandboxId)) geofences.set(sandboxId, new Map());
+  const fences = geofences.get(sandboxId);
+  const appFenceCount = [...geofences.values()]
+    .reduce((total, map) => total + [...map.values()].filter(entry => entry.appId === app.id).length, 0);
+  if (appFenceCount >= GEOFENCES_MAX_PER_APP) {
+    return respondError(webview, 'nova:device:geolocation:addGeofence', requestId, 'RESOURCE_LIMIT', 'Max 16 geofences per app');
+  }
+  const geofenceId = `gf_${generateRequestId().slice(4)}`;
+  fences.set(geofenceId, {
+    appId: app.id,
+    name: sanitizeText(name, 64) || null,
+    latitude, longitude,
+    radius: Math.floor(radius),
+    inside: null,
+  });
+  return respond(webview, 'nova:device:geolocation:addGeofence', requestId, {
+    success: true, geofenceId, radius: Math.floor(radius),
+  });
+}
+
+function handleGeoRemoveGeofence({ payload, requestId, app, webview, sandbox }) {
+  if (!grantedFor(app, 'device:geolocation:background')) {
+    return respondError(webview, 'nova:device:geolocation:removeGeofence', requestId, 'PERMISSION_DENIED', 'device:geolocation:background permission required');
+  }
+  const sandboxId = sandboxIdOf(webview, sandbox);
+  const fences = sandboxId ? geofences.get(sandboxId) : null;
+  const geofenceId = payload?.geofenceId;
+  if (typeof geofenceId !== 'string' || !geofenceId) {
+    return respondError(webview, 'nova:device:geolocation:removeGeofence', requestId, 'INVALID_ARGS', 'geofenceId is required');
+  }
+  if (!fences || !fences.has(geofenceId)) {
+    return respond(webview, 'nova:device:geolocation:removeGeofence', requestId, { success: true, removed: false });
+  }
+  fences.delete(geofenceId);
+  return respond(webview, 'nova:device:geolocation:removeGeofence', requestId, { success: true, removed: true });
+}
+
+// ── 8. Long-running background tasks (system:background:task — bgTask.v1) ──
+//
+// Foreground-origin tasks that outlive the 10 s wake cutoff: while a task is
+// running the scheduler re-arms the wake deadline instead of tearing the
+// sandbox down (bounded by TASK_MAX_EXTENSION_MS), and each task pins a
+// Stop-badge notification whose Terminate stops the task. Max 4 per app.
+
+const TASKS_MAX_PER_APP = 4;
+const TASK_NAME_MAX = 64;
+const TASK_MAX_EXTENSION_MS = 30 * 60 * 1000; // 30 min hard ceiling per wake
+const tasksRegistry = new Map(); // sandboxId -> Map<taskId, {taskId, name, startedAt, pinId}>
+
+function taskPinId(sandboxId, taskId) {
+  return `pin_task_${sandboxId}_${taskId}`;
+}
+
+function hasActiveBackgroundTasks(sandboxId) {
+  const tasks = tasksRegistry.get(sandboxId);
+  return !!tasks && tasks.size > 0;
+}
+
+function deliverTaskStopped(sandboxId, task, reason) {
+  const sandbox = activeSandboxes.get(sandboxId);
+  if (!sandbox?.webview) return;
+  respond(sandbox.webview, 'nova:background:taskStopped', generateRequestId(), {
+    taskId: task.taskId,
+    name: task.name || null,
+    reason,
+    at: new Date().toISOString(),
+  });
+}
+
+function stopTaskInternal(sandboxId, taskId, reason) {
+  const tasks = tasksRegistry.get(sandboxId);
+  if (!tasks) return false;
+  const task = taskId ? tasks.get(taskId) : [...tasks.values()][0] || null;
+  if (!task) return false;
+  tasks.delete(task.taskId);
+  if (tasks.size === 0) tasksRegistry.delete(sandboxId);
+  if (typeof g.Notify !== 'undefined' && g.Notify?.unpin) {
+    try { g.Notify.unpin(taskPinId(sandboxId, task.taskId)); } catch (_) {}
+  }
+  deliverTaskStopped(sandboxId, task, reason);
+  return true;
+}
+
+function handleBackgroundStartTask({ payload, requestId, app, webview, sandbox }) {
+  if (!grantedFor(app, 'system:background:task')) {
+    return respondError(webview, 'nova:background:startTask', requestId, 'PERMISSION_DENIED', 'system:background:task permission required');
+  }
+  const sandboxId = sandboxIdOf(webview, sandbox);
+  if (!sandboxId) {
+    return respondError(webview, 'nova:background:startTask', requestId, 'UNAVAILABLE', 'App sandbox is not active');
+  }
+  const name = sanitizeText(payload?.name, TASK_NAME_MAX) || null;
+  if (!tasksRegistry.has(sandboxId)) tasksRegistry.set(sandboxId, new Map());
+  const tasks = tasksRegistry.get(sandboxId);
+  const appTaskCount = [...tasksRegistry.values()]
+    .reduce((total, map) => total + [...map.values()].filter(entry => entry.appId === app.id).length, 0);
+  if (appTaskCount >= TASKS_MAX_PER_APP) {
+    return respondError(webview, 'nova:background:startTask', requestId, 'RESOURCE_LIMIT', 'An app may run at most 4 background tasks');
+  }
+  const taskId = `bt_${generateRequestId().slice(4)}`;
+  const task = { taskId, appId: app.id, name, startedAt: new Date().toISOString(), pinId: taskPinId(sandboxId, taskId) };
+  tasks.set(taskId, task);
+  // Pinned Stop badge — the notification's Terminate stops the task without
+  // tearing the sandbox down; the pinned entry also survives until the task
+  // stops or the sandbox closes (see teardownSandbox).
+  if (typeof g.Notify !== 'undefined' && g.Notify?.pin) {
+    try {
+      g.Notify.pin({
+        title: name || `${app.name || app.id} task`,
+        body: 'Stop it from the taskbar notification.',
+        appName: app.name || app.id,
+        onTerminate: () => {
+          stopTaskInternal(sandboxId, taskId, 'stopped');
+        },
+      }, task.pinId);
+    } catch (error) {
+      log('debug', 'Task Stop badge pin failed', error);
+    }
+  }
+  return respond(webview, 'nova:background:startTask', requestId, {
+    success: true, taskId, ...(name ? { name } : {}),
+  });
+}
+
+function handleBackgroundStopTask({ payload, requestId, app, webview, sandbox }) {
+  if (!grantedFor(app, 'system:background:task')) {
+    return respondError(webview, 'nova:background:stopTask', requestId, 'PERMISSION_DENIED', 'system:background:task permission required');
+  }
+  const sandboxId = sandboxIdOf(webview, sandbox);
+  const taskId = payload?.taskId;
+  if (typeof taskId !== 'string' || !taskId) {
+    return respondError(webview, 'nova:background:stopTask', requestId, 'INVALID_ARGS', 'taskId is required');
+  }
+  const stopped = sandboxId ? stopTaskInternal(sandboxId, taskId, 'stopped') : false;
+  return respond(webview, 'nova:background:stopTask', requestId, { success: true, stopped });
+}
+
+// ── 9. Autofill broker (system:autofill — autofill.v1) ──────────────────────
+//
+// Credential/passkey autofill: an app registers as a provider for a set of
+// types; the trusted host popup (NovaAutofillBroker.query) pushes a query into
+// the provider's live sandbox and waits for nova:autofill:reply. Credentials
+// only ever flow provider → the trusted broker → the requesting host surface —
+// never through the requesting app sandbox.
+
+const AUTOFILL_TYPES = new Set(['password', 'passkey', 'card', 'address']);
+const AUTOFILL_FIELDS_MAX = 32;
+const AUTOFILL_VALUE_MAX = 4096;
+const AUTOFILL_QUERY_TIMEOUT_MS = 60 * 1000;
+const autofillProviders = new Map(); // sandboxId -> {appId, types:Set}
+const autofillPending = new Map(); // callId -> {resolve, timer}
+
+function sanitizeAutofillFields(fields) {
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return null;
+  const out = {};
+  let count = 0;
+  for (const [name, value] of Object.entries(fields)) {
+    if (typeof value !== 'string') return null;
+    if (++count > AUTOFILL_FIELDS_MAX) return null;
+    if (value.length > AUTOFILL_VALUE_MAX) return null;
+    out[name] = value;
+  }
+  return out;
+}
+
+function handleAutofillRegisterProvider({ payload, requestId, app, webview, sandbox }) {
+  if (!grantedFor(app, 'system:autofill')) {
+    return respondError(webview, 'nova:autofill:registerProvider', requestId, 'PERMISSION_DENIED', 'system:autofill permission required');
+  }
+  const types = payload?.types;
+  if (!Array.isArray(types) || !types.length || !types.every(type => typeof type === 'string' && AUTOFILL_TYPES.has(type))) {
+    return respondError(webview, 'nova:autofill:registerProvider', requestId, 'INVALID_ARGS', 'types must be a non-empty subset of password, passkey, card, address');
+  }
+  const sandboxId = sandboxIdOf(webview, sandbox);
+  if (!sandboxId) {
+    return respondError(webview, 'nova:autofill:registerProvider', requestId, 'UNAVAILABLE', 'App sandbox is not active');
+  }
+  autofillProviders.set(sandboxId, { appId: app.id, types: new Set(types) });
+  return respond(webview, 'nova:autofill:registerProvider', requestId, { success: true, types });
+}
+
+function handleAutofillReply({ payload, requestId, app, webview, sandbox }) {
+  if (!grantedFor(app, 'system:autofill')) {
+    return respondError(webview, 'nova:autofill:reply', requestId, 'PERMISSION_DENIED', 'system:autofill permission required');
+  }
+  const callId = payload?.callId;
+  if (typeof callId !== 'string' || !callId) {
+    return respondError(webview, 'nova:autofill:reply', requestId, 'INVALID_ARGS', 'callId is required');
+  }
+  const pending = autofillPending.get(callId);
+  if (!pending) {
+    return respondError(webview, 'nova:autofill:reply', requestId, 'NOT_FOUND', 'Autofill query is no longer active');
+  }
+  if (payload?.cancelled === true) {
+    clearTimeout(pending.timer);
+    autofillPending.delete(callId);
+    pending.resolve({ cancelled: true });
+    return respond(webview, 'nova:autofill:reply', requestId, { success: true, delivered: true });
+  }
+  const fields = sanitizeAutofillFields(payload?.fields);
+  if (!fields) {
+    return respondError(webview, 'nova:autofill:reply', requestId, 'INVALID_ARGS', 'fields must be an object of at most 32 string values of at most 4096 characters');
+  }
+  clearTimeout(pending.timer);
+  autofillPending.delete(callId);
+  pending.resolve({ fields });
+  return respond(webview, 'nova:autofill:reply', requestId, { success: true, delivered: true });
+}
+
+// Trusted-host broker surface: a host UI (or a test) calls
+// NovaAutofillBroker.query({...}) — the popup that presents providers is host
+// chrome; the broker only routes the query to the provider's sandbox and
+// awaits its reply. One provider per (type) per app; the most recently
+// registered provider for a type wins.
+const NovaAutofillBroker = {
+  providers(type) {
+    return [...autofillProviders.entries()]
+      .filter(([, provider]) => provider.types.has(type))
+      .map(([sandboxId, provider]) => ({ sandboxId, appId: provider.appId }));
+  },
+  query({ type, formFields = [], origin = null, sandboxId }) {
+    if (!AUTOFILL_TYPES.has(type)) {
+      return Promise.reject(new Error('Unknown autofill type'));
+    }
+    const target = sandboxId && autofillProviders.has(sandboxId)
+      ? { sandboxId }
+      : NovaAutofillBroker.providers(type)[0] || null;
+    if (!target) {
+      return Promise.resolve({ cancelled: true, reason: 'no-provider' });
+    }
+    const sandbox = activeSandboxes.get(target.sandboxId);
+    if (!sandbox?.webview) {
+      return Promise.resolve({ cancelled: true, reason: 'provider-not-running' });
+    }
+    const callId = `af_${generateRequestId().slice(4)}`;
+    const cleanFormFields = (Array.isArray(formFields) ? formFields : []).slice(0, AUTOFILL_FIELDS_MAX)
+      .filter(field => field && typeof field === 'object' && typeof field.name === 'string')
+      .map(field => ({ name: field.name.slice(0, 100), type: typeof field.type === 'string' ? field.type.slice(0, 32) : 'text' }));
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        autofillPending.delete(callId);
+        resolve({ cancelled: true, reason: 'timeout' });
+      }, AUTOFILL_QUERY_TIMEOUT_MS);
+      autofillPending.set(callId, { resolve, timer });
+      respond(sandbox.webview, 'nova:autofill:query', generateRequestId(), {
+        callId,
+        type,
+        origin: typeof origin === 'string' ? origin.slice(0, 2048) : null,
+        formFields: cleanFormFields,
+      });
+    });
+  },
+};
+
+// ── 10. Auth verification (auth.v1 — ungated, 5/min) ────────────────────────
+//
+// nova:auth:verify shows the trusted host PIN/passphrase/WebAuthn
+// re-verification dialog and resolves true/false. The secret travels only
+// dialog → SessionManager.unlock (the /api/auth/reverify round trip); the app
+// sandbox only ever receives the boolean.
+
+const AUTH_VERIFY_RATE_MAX = 5;
+const AUTH_REASON_MAX = 200;
+const authVerifyRateLogs = new Map(); // appId -> array of timestamps
+
+async function showAuthVerifyDialog(app, reason) {
+  const dialogHost = typeof document !== 'undefined' ? document.body : null;
+  if (!dialogHost) {
+    return { ok: false, code: 'UNAVAILABLE', message: 'Auth verification dialog is unavailable' };
+  }
+  return new Promise((resolve) => {
+    try {
+      const overlay = document.createElement('div');
+      overlay.id = 'nova-auth-verify';
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;';
+      const card = document.createElement('form');
+      card.style.cssText = 'background:#111;color:#eee;padding:24px;border-radius:8px;min-width:320px;font:14px system-ui;';
+      const title = document.createElement('h3');
+      title.textContent = 'Verify it is you';
+      const sub = document.createElement('p');
+      sub.textContent = `${app?.name || 'This app'} asks you to re-enter your PIN or passphrase.` + (reason ? ` Reason: ${reason}` : '');
+      const input = document.createElement('input');
+      input.type = 'password';
+      input.placeholder = 'PIN or passphrase';
+      input.autocomplete = 'off';
+      const buttons = document.createElement('div');
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.textContent = 'Cancel';
+      const submit = document.createElement('button');
+      submit.type = 'submit';
+      submit.textContent = 'Verify';
+      buttons.append(cancel, submit);
+      card.append(title, sub, input, buttons);
+      overlay.appendChild(card);
+      dialogHost.appendChild(overlay);
+      const done = (secret) => {
+        overlay.remove();
+        if (secret === null) resolve({ ok: false, cancelled: true });
+        else resolve({ ok: true, secret });
+      };
+      cancel.addEventListener('click', () => done(null));
+      card.addEventListener('submit', (event) => {
+        event.preventDefault();
+        done(input.value);
+      });
+    } catch (error) {
+      resolve({ ok: false, code: 'UNAVAILABLE', message: 'Auth verification dialog is unavailable' });
+    }
+  }).then(async (dialogOutcome) => {
+    if (!dialogOutcome.ok || dialogOutcome.cancelled) return dialogOutcome.cancelled ? { cancelled: true } : dialogOutcome;
+    if (typeof g.SessionManager?.unlock !== 'function') {
+      return { ok: false, code: 'UNAVAILABLE', message: 'Session re-verification is unavailable' };
+    }
+    try {
+      const result = await g.SessionManager.unlock(dialogOutcome.secret);
+      return result?.ok === true ? { ok: true } : { ok: false, code: 'VERIFY_FAILED' };
+    } catch (_) {
+      return { ok: false, code: 'VERIFY_FAILED' };
+    }
+  });
+}
+
+async function handleAuthVerify({ payload, requestId, app, webview }) {
+  const now = Date.now();
+  const times = (authVerifyRateLogs.get(app.id) || []).filter(time => time > now - 60_000);
+  if (times.length >= AUTH_VERIFY_RATE_MAX) {
+    authVerifyRateLogs.set(app.id, times);
+    return respondError(webview, 'nova:auth:verify', requestId, 'RATE_LIMITED', 'Max 5 authentication verifications per minute');
+  }
+  times.push(now);
+  authVerifyRateLogs.set(app.id, times);
+  const reason = typeof payload?.reason === 'string' ? payload.reason.slice(0, AUTH_REASON_MAX) : null;
+  const outcome = await showAuthVerifyDialog(app, reason);
+  if (outcome?.cancelled) {
+    return respond(webview, 'nova:auth:verify', requestId, { success: true, verified: false, cancelled: true });
+  }
+  if (outcome?.ok === true) {
+    return respond(webview, 'nova:auth:verify', requestId, { success: true, verified: true });
+  }
+  if (outcome?.code === 'UNAVAILABLE') {
+    return respondError(webview, 'nova:auth:verify', requestId, 'UNAVAILABLE', outcome.message || 'Session re-verification is unavailable');
+  }
+  return respond(webview, 'nova:auth:verify', requestId, { success: true, verified: false });
+}
+
+// ── 11. Multi-window & displays (window.multi.v1 / display.v1 — ungated) ───
+//
+// nova:window:create spawns a secondary OS window running the same app's entry
+// (launch options mark it secondary so the app can route its UI); max 8 open
+// windows per app. nova:window:setPosition moves one of the app's OWN
+// windows. nova:display:getAll reports Chromium's display geometry.
+
+const WINDOWS_MAX_PER_APP = 8;
+
+function appWindowCount(appId) {
+  if (typeof OS === 'undefined' || !OS?.windows) return 0;
+  let count = 0;
+  for (const state of OS.windows.values()) {
+    if (state.appId === appId) count += 1;
+  }
+  return count;
+}
+
+async function handleWindowCreate({ payload, requestId, app, webview }) {
+  if (appWindowCount(app.id) >= WINDOWS_MAX_PER_APP) {
+    return respondError(webview, 'nova:window:create', requestId, 'RESOURCE_LIMIT', 'An app may have at most 8 open windows');
+  }
+  if (typeof WM === 'undefined' || typeof WM.createWindow !== 'function') {
+    return respondError(webview, 'nova:window:create', requestId, 'UNAVAILABLE', 'Window manager not available');
+  }
+  const options = (payload?.options && typeof payload.options === 'object' && !Array.isArray(payload.options)) ? payload.options : {};
+  const launch = {};
+  for (const key of ['width', 'height', 'x', 'y']) {
+    if (typeof options[key] === 'number' && Number.isFinite(options[key])) launch[key] = options[key];
+  }
+  if (typeof options.fullscreen === 'boolean') launch.fullscreen = options.fullscreen;
+  const title = typeof options.title === 'string' ? options.title.slice(0, 200) : null;
+  try {
+    const win = WM.createWindow(app.id, launch);
+    if (!win) {
+      return respondError(webview, 'nova:window:create', requestId, 'UNAVAILABLE', 'Window could not be created');
+    }
+    if (title) {
+      try {
+        const state = typeof OS !== 'undefined' ? OS.windows.get(win.id) : null;
+        if (state) {
+          state.titleText.textContent = title;
+        }
+      } catch (_) { /* best-effort title */ }
+    }
+    return respond(webview, 'nova:window:create', requestId, { success: true, windowId: win.id });
+  } catch (error) {
+    return respondError(webview, 'nova:window:create', requestId, 'ERROR', error?.message || 'Window creation failed');
+  }
+}
+
+async function handleWindowSetPosition({ payload, requestId, app, webview, sandbox }) {
+  if (typeof OS === 'undefined' || typeof WM === 'undefined') {
+    return respondError(webview, 'nova:window:setPosition', requestId, 'UNAVAILABLE', 'Window manager not available');
+  }
+  const { x, y } = payload ?? {};
+  if (typeof x !== 'number' || !Number.isFinite(x) || typeof y !== 'number' || !Number.isFinite(y)) {
+    return respondError(webview, 'nova:window:setPosition', requestId, 'INVALID_ARGS', 'x and y must be finite numbers');
+  }
+  const windowId = typeof payload?.windowId === 'string' && payload.windowId
+    ? payload.windowId
+    : sandbox?.windowId || null;
+  const state = windowId ? OS.windows.get(windowId) : null;
+  if (!state) {
+    return respondError(webview, 'nova:window:setPosition', requestId, 'NOT_FOUND', 'Window not found');
+  }
+  if (state.appId !== app.id) {
+    return respondError(webview, 'nova:window:setPosition', requestId, 'PERMISSION_DENIED', 'That window belongs to another app');
+  }
+  const clamped = typeof WM.clampWindowRect === 'function'
+    ? WM.clampWindowRect(state, x, y, state.width, state.height, WM.getWorkArea?.())
+    : { x, y, w: state.width, h: state.height };
+  state.x = clamped.x;
+  state.y = clamped.y;
+  if (state.maximized) {
+    return respondError(webview, 'nova:window:setPosition', requestId, 'INVALID_OPERATION', 'Unmaximize the window before setting its position');
+  }
+  state.element.style.left = `${state.x}px`;
+  state.element.style.top = `${state.y}px`;
+  return respond(webview, 'nova:window:setPosition', requestId, { success: true, x: state.x, y: state.y });
+}
+
+async function handleDisplayGetAll({ payload, requestId, app, webview }) {
+  let displays = [];
+  if (typeof g.nw !== 'undefined' && g.nw?.Screen?.screens?.length) {
+    displays = g.nw.Screen.screens.map((screen, index) => ({
+      id: `display-${index}`,
+      index,
+      x: screen.bounds?.x ?? 0,
+      y: screen.bounds?.y ?? 0,
+      width: screen.bounds?.width ?? 0,
+      height: screen.bounds?.height ?? 0,
+      scaleFactor: screen.display_scale || screen.scaleFactor || 1,
+      isPrimary: index === 0,
+    }));
+  } else if (typeof screen !== 'undefined' && screen) {
+    displays = [{
+      id: 'display-0',
+      index: 0,
+      x: 0,
+      y: 0,
+      width: screen.width || (g.innerWidth || 0),
+      height: screen.height || (g.innerHeight || 0),
+      scaleFactor: (g.devicePixelRatio || 1),
+      isPrimary: true,
+    }];
+  }
+  return respond(webview, 'nova:display:getAll', requestId, {
+    success: true,
+    displays: displays.map(display => ({
+      ...display,
+      workArea: { x: display.x, y: display.y, width: display.width, height: display.height },
+    })),
+  });
+}
+
+// ── 12. Custom URL protocols (protocolIntent — ungated like openWith) ──────
+//
+// The host protocol router: manifest.handles.protocols is a selection
+// declaration (like handles.extensions), so routing is user-visible behavior,
+// not a grant. NovaProtocolRouter.route(url) resolves the scheme's handlers,
+// prefers the saved per-scheme default, delivers protocolIntent
+// {scheme, url} on launch (WM.createWindow options) or as a live
+// nova:app:protocol push into an already-running sandbox.
+
+const NovaProtocolRouter = {
+  appsForScheme(scheme) {
+    const normalized = String(scheme || '').toLowerCase();
+    const candidates = [];
+    const seen = new Set();
+    const consider = (app) => {
+      if (!app?.id || seen.has(app.id)) return;
+      const manifest = app.manifest && typeof app.manifest === 'object' ? app.manifest : app;
+      const protocols = Array.isArray(manifest?.handles?.protocols) ? manifest.handles.protocols : null;
+      if (protocols && protocols.some(entry => typeof entry === 'string' && entry.replace(/:$/, '').toLowerCase() === normalized)) {
+        seen.add(app.id);
+        candidates.push(app);
+      }
+    };
+    if (typeof APP_REGISTRY !== 'undefined' && Array.isArray(APP_REGISTRY)) {
+      for (const candidate of APP_REGISTRY) consider(candidate);
+    } else if (typeof OS !== 'undefined' && OS?.apps) {
+      for (const candidate of Object.values(OS.apps)) consider(candidate);
+    }
+    return candidates;
+  },
+  protocolDefault(scheme) {
+    try {
+      const raw = g.localStorage?.getItem?.('novabyte:protocol-defaults');
+      if (!raw) return null;
+      const map = JSON.parse(raw);
+      return map && typeof map[scheme] === 'string' ? map[scheme] : null;
+    } catch (_) {
+      return null;
+    }
+  },
+  setProtocolDefault(scheme, appId) {
+    try {
+      const raw = g.localStorage?.getItem?.('novabyte:protocol-defaults');
+      const map = raw ? JSON.parse(raw) : {};
+      map[scheme] = appId;
+      g.localStorage?.setItem?.('novabyte:protocol-defaults', JSON.stringify(map));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  },
+  // route('myapp://open/notes') — resolves the handler and delivers the intent.
+  route(url, options = {}) {
+    let parsed = null;
+    try {
+      parsed = new URL(String(url));
+    } catch (_) {
+      return Promise.resolve({ cancelled: true, reason: 'invalid-url' });
+    }
+    const scheme = parsed.protocol.replace(/:$/, '').toLowerCase();
+    if (!scheme || ['http', 'https', 'file', 'ws', 'wss'].includes(scheme)) {
+      return Promise.resolve({ cancelled: true, reason: 'reserved-scheme' });
+    }
+    const candidates = NovaProtocolRouter.appsForScheme(scheme);
+    if (!candidates.length) {
+      return Promise.resolve({ cancelled: true, reason: 'no-protocol-handlers' });
+    }
+    const defaultId = options.appId || NovaProtocolRouter.protocolDefault(scheme);
+    const target = candidates.find(candidate => candidate.id === defaultId) || candidates[0];
+    const intent = { scheme, url: String(url) };
+    // Live delivery: an already-running sandbox for the target app receives a
+    // push instead of a second window (the user's single instance keeps
+    // handling protocol opens).
+    const live = [...activeSandboxes.values()].find(sandbox => sandbox.appId === target.id && !sandbox.backgrounded);
+    if (live?.webview) {
+      respond(live.webview, 'nova:app:protocol', generateRequestId(), intent);
+      return Promise.resolve({ success: true, appId: target.id, delivered: 'live', protocolIntent: intent });
+    }
+    if (typeof WM === 'undefined' || typeof WM.createWindow !== 'function') {
+      return Promise.resolve({ cancelled: true, reason: 'window-manager-unavailable' });
+    }
+    try {
+      const win = WM.createWindow(target.id, { protocolIntent: intent });
+      return Promise.resolve({
+        success: !!win,
+        appId: target.id,
+        windowId: win?.id || null,
+        protocolIntent: intent,
+      });
+    } catch (_) {
+      return Promise.resolve({ cancelled: true, reason: 'launch-failed' });
+    }
+  },
+};
+
+// ── 13. System power & lock events (system:sleep / wake / lock) ─────────────
+//
+// SessionManager already emits session:suspended / session:resumed /
+// session:locked onto the OS event bus; this bridge re-publishes those as the
+// app-visible system:sleep / system:wake / system:lock names (all three are
+// benign allowlist entries — no system:events grant, no domain gate: they carry
+// no payload beyond the fact the machine slept, woke, or locked). The names
+// are distinct from system:power, which stays a dormant allowlist entry.
+// NW.js's own freeze/resume page-lifecycle events ride along as a second,
+// hardware-level producer when the runtime delivers them.
+
+let systemEventBridgeInstalled = false;
+function ensureSystemEventBridge() {
+  if (systemEventBridgeInstalled) return;
+  systemEventBridgeInstalled = true;
+  const events = g.OS?.events;
+  if (!events?.on || !events.emit) return;
+  const bridge = (sourceName, targetName, shape) => {
+    try {
+      events.on(sourceName, (data) => {
+        try { events.emit(targetName, shape ? shape(data) : {}); } catch (_) {}
+      });
+    } catch (_) { /* bus optional in headless hosts */ }
+  };
+  bridge('session:suspended', 'system:sleep');
+  bridge('session:resumed', 'system:wake');
+  bridge('session:locked', 'system:lock');
+  if (typeof document !== 'undefined') {
+    // NW.js/Chromium page-lifecycle producers: 'freeze' reaches a backgrounded
+    // renderer at suspend time, 'resume' at wake. Guarded — many hosts never
+    // deliver them, and the SessionManager bridge above remains the primary
+    // producer either way.
+    try {
+      document.addEventListener('freeze', () => {
+        try { events.emit('system:sleep', {}); } catch (_) {}
+      });
+      document.addEventListener('resume', () => {
+        try { events.emit('system:wake', {}); } catch (_) {}
+      });
+    } catch (_) { /* document optional */ }
+  }
+}
+
+// ── 14. Sandbox-lifetime teardown ────────────────────────────────────────────
+//
+// lifecycle.js calls teardownSandbox(sandboxRecord) from
+// cleanupSandboxRecord: every registry keyed by sandboxId releases its state
+// here, pushes stop, pinned badges unpin, and background tasks report
+// taskStopped with the sandbox-closed reason.
+
+function teardownSandbox(sandboxRecord) {
+  if (!sandboxRecord?.sandboxId) return;
+  const { sandboxId } = sandboxRecord;
+  // Tray icon + DOM node.
+  const trayEntry = trayRegistry.get(sandboxId);
+  if (trayEntry) {
+    trayEntry.el?.remove?.();
+    trayRegistry.delete(sandboxId);
+  }
+  // Global shortcuts (host DOM listener + native hotkeys).
+  const shortcuts = shortcutsRegistry.get(sandboxId);
+  if (shortcuts) {
+    for (const entry of shortcuts.values()) unregisterNativeShortcut(entry);
+    shortcutsRegistry.delete(sandboxId);
+  }
+  // Widgets.
+  const widgets = widgetsRegistry.get(sandboxId);
+  if (widgets) {
+    for (const entry of widgets.values()) entry.el?.remove?.();
+    widgetsRegistry.delete(sandboxId);
+  }
+  // Geolocation watch + geofences.
+  if (geoWatches.has(sandboxId)) stopGeoWatch(sandboxId);
+  geofences.delete(sandboxId);
+  // Background tasks — stop them silently (the sandbox is going away; the
+  // taskStopped push would have nowhere to land).
+  const tasks = tasksRegistry.get(sandboxId);
+  if (tasks) {
+    for (const task of [...tasks.values()]) {
+      stopTaskInternal(sandboxId, task.taskId, null);
+    }
+    tasksRegistry.delete(sandboxId);
+  }
+  // Autofill provider registration + any pending query from it.
+  if (autofillProviders.delete(sandboxId)) {
+    for (const [callId, pending] of autofillPending) {
+      clearTimeout(pending.timer);
+      autofillPending.delete(callId);
+      pending.resolve({ cancelled: true, reason: 'provider-not-running' });
+    }
+  }
+  clearRateLimits(`widgets:${sandboxRecord.appId}`);
+}
+
+// ── 15. Wake-deadline bypass for running tasks ──────────────────────────────
+//
+// AppScheduler's endWake consults this before tearing down a wake-owned
+// sandbox: while the app has at least one running background task the wake
+// deadline re-arms (up to TASK_MAX_EXTENSION_MS total) instead of enforcing
+// the 10 s cutoff.
+
+function wakeDeadlineExtensionMs(sandboxId) {
+  if (!hasActiveBackgroundTasks(sandboxId)) return 0;
+  const tasks = tasksRegistry.get(sandboxId);
+  const oldest = [...tasks.values()].reduce((min, task) => {
+    const started = Date.parse(task.startedAt) || Date.now();
+    return Math.min(min, started);
+  }, Date.now());
+  const elapsed = Date.now() - oldest;
+  return Math.max(0, Math.min(TASK_MAX_EXTENSION_MS - elapsed, 10 * 1000));
+}
+
+// ── Kit assembly ─────────────────────────────────────────────────────────────
+
+const SandboxHostServicesKit = {
+  // constants (mirrored into docs §7)
+  TRAY_MENU_MAX, SHORTCUTS_MAX_PER_APP, WIDGETS_MAX_PER_APP, WIDGET_UPDATE_RATE_MAX,
+  PERSIST_HANDLES_MAX, GEOFENCES_MAX_PER_APP, GEOFENCE_MIN_RADIUS_M, TASKS_MAX_PER_APP,
+  TASK_MAX_EXTENSION_MS, WINDOWS_MAX_PER_APP, AUTH_VERIFY_RATE_MAX,
+  GEO_WATCH_INTERVAL_MIN_MS, GEO_WATCH_INTERVAL_MAX_MS,
+  // handlers (registered by os.sandbox-ipc's API_HANDLERS getters)
+  handleTrayCreate, handleTrayUpdate, handleTrayRemove,
+  handleShortcutsRegister, handleShortcutsUnregister,
+  handleWidgetsUpdate, handleWidgetsRemove,
+  handleMediaGetDisplayMedia, handleMediaGetSystemAudio,
+  handleFsRetainHandle, handleFsListHandles, handleFsReleaseHandle,
+  handleFsTrashList, handleFsTrashRestore, handleFsTrashEmpty,
+  handleGeoWatch, handleGeoUnwatch, handleGeoAddGeofence, handleGeoRemoveGeofence,
+  handleBackgroundStartTask, handleBackgroundStopTask,
+  handleAutofillRegisterProvider, handleAutofillReply,
+  handleAuthVerify, handleWindowCreate, handleWindowSetPosition, handleDisplayGetAll,
+  // lifecycle integration (called from os.sandbox-lifecycle)
+  rehydratePersistedHandles, teardownSandbox,
+  // scheduler integration (called from os.app-scheduler)
+  hasActiveBackgroundTasks, wakeDeadlineExtensionMs,
+  // boot integration (called from os.sandbox-ipc setupAPIBridge)
+  ensureSystemEventBridge,
+  // host surfaces
+  NovaProtocolRouter, NovaAutofillBroker,
+  // test/reset hook
+  _resetState() {
+    for (const sandboxId of [...trayRegistry.keys()]) {
+      trayRegistry.get(sandboxId)?.el?.remove?.();
+    }
+    trayRegistry.clear();
+    shortcutsRegistry.clear();
+    widgetsRegistry.clear();
+    geoWatches.clear();
+    geofences.clear();
+    tasksRegistry.clear();
+    autofillProviders.clear();
+    autofillPending.clear();
+    authVerifyRateLogs.clear();
+    rateLimitLogs.clear();
+    systemEventBridgeInstalled = false;
+  },
+};
+g.SandboxHostServicesKit = SandboxHostServicesKit;
+
+export { SandboxHostServicesKit, NovaProtocolRouter, NovaAutofillBroker };
