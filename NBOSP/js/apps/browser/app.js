@@ -4291,6 +4291,9 @@ registerApp({
       // never mistake an ordinary page's own console.log for our signal.
       wv.addEventListener('consolemessage', (e) => {
         const msg = e?.message;
+        // The behavior/diagnostic branches below key off the tab; read it
+        // from the element (see _nbTabId) — there is no `tabId` in this scope.
+        const tabId = wv._nbTabId;
         if (typeof msg === 'string' && msg.startsWith(BROWSER_LOGIN_MARKER)) {
           try {
             const login = JSON.parse(msg.slice(BROWSER_LOGIN_MARKER.length));
