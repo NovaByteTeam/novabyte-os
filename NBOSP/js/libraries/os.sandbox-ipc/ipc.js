@@ -1237,7 +1237,11 @@ const { activeSandboxes } = g.SandboxStateKit;
     window.NovaSystemWebview?.freezeSandbox?.(sandbox)?.catch?.(() => {});
 
     const selectedIndex = await selection;
-    if (sandbox.contextMenuCleanup === cleanup) sandbox.contextMenuCleanup = null;
+    // A pick or an outside click resolves the selection without going through
+    // hide(), so this is the only place that lifts the freeze. Skipped when a
+    // newer menu replaced this one: whoever replaced it already ran our
+    // cleanup, and running it again would unfreeze the newer menu's guests.
+    if (sandbox.contextMenuCleanup === cleanup) cleanup();
     return respond(webview, 'nova:context-menu:show', requestId, {
       cancelled: selectedIndex === null,
       index: selectedIndex,
