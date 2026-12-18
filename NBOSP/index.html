@@ -230,6 +230,9 @@
        rate limiter instead of competing for the untrusted per-IP budget.
        Must load before any module that fetches. -->
   <script type="application/json" data-novalib-id="os.system-fetch"></script>
+  <!-- Shared UI kit for host-DOM apps: --nova-* tokens and <nova-*> elements.
+       Sandboxed apps opt in through manifest "uses" instead. -->
+  <script type="application/json" data-novalib-id="os.nova-ui"></script>
   <!-- App Registry and Permission Manager (must load before app sandbox) -->
 
   <script type="application/json" data-novalib-id="os.app-ownership"></script>
