@@ -876,7 +876,11 @@ await novaOS.window.focus('win-helper');
 // OS-level pointer lock for 3D games / remote desktop — the browser
 // pointerLock API is denied in sandboxes, this is the replacement. The host
 // releases it on Escape, focus moving to another window, or window close.
+// It only hides the cursor: `mousemove` still gives you normal absolute
+// clientX/clientY (so mouse-aimed controls keep working), but the pointer is
+// not confined, and events stop if it leaves the window content.
 await novaOS.window.setPointerLock(true);
+addEventListener('mousemove', (e) => aimAt(e.clientX, e.clientY));
 // ...on exiting the 3D view:
 await novaOS.window.setPointerLock(false);
 
