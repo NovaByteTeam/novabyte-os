@@ -476,8 +476,15 @@
   }
 
   async function freezeSandbox(sandbox, { capture = true } = {}) {
-    const state = sandboxStates.get(sandbox);
-    if (!state) return { captured: false };
+    // Register the state ON DEMAND. It used to early-return when the sandbox
+    // had no state entry — but states were only ever created by nested-webview
+    // requests, so any app that had NOT created a nested webview made this a
+    // silent no-op: overlay and context-menu host DOM then rendered BEHIND
+    // the app's live webview guest (host DOM always loses to a guest surface
+    // unless the guest is frozen behind a captured still) — nova.overlay.show
+    // was invisible and every context menu click "did nothing" because the
+    // menu was rendered underneath the app the whole time.
+    const state = getSandboxState(sandbox, sandbox?.appId);
     /* Generation guard: restoreSandbox (or a newer freeze) while captures
        are in flight must not leave half-frozen guests behind. */
     const generation = ++state.freezeSeq;

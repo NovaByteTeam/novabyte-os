@@ -3671,14 +3671,25 @@ registerApp({
         } else if (e.permission === 'pointerLock') {
           decide(true);
         } else if (e.permission === 'download') {
-          // Deny Chromium's own download (it opens the host's native
-          // chooser) and save through the OS Save As dialog instead.
-          decide(false);
           const downloadUrl = e.request?.url || e.url;
           const requestedName = e.request?.filename || e.request?.suggestedFilename;
           if (/^blob:/i.test(downloadUrl || '')) {
-            saveGuestBlobViaDialog(wv, downloadUrl, requestedName);
+            // ALLOW Chromium's own blob: downloads. This is the one point
+            // where the blob bytes are captured race-free (the
+            // BlobDataHandle is taken synchronously, immune to the page's
+            // URL.revokeObjectURL immediately after). Denying here and
+            // re-fetching the blob: URL later from the guest lost that race
+            // on every programmatic download (github.com's detached-anchor
+            // idiom), producing "The page released this file before it
+            // could be saved". The host-level downloads bridge
+            // (downloads-history service) records the download into the OS
+            // Downloads folder without any native chooser.
+            decide(true);
           } else {
+            // Deny Chromium's own download (it opens the host's native
+            // chooser) and save through the OS Save As dialog instead — the
+            // Node re-fetch is reliable for plain http(s)/data URLs.
+            decide(false);
             saveDownloadViaDialog(
               downloadUrl,
               requestedName,

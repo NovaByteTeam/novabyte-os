@@ -518,27 +518,27 @@ describe('Browser app (js/apps/browser)', () => {
       expect(await fsPromises.readFile(dataFile, 'utf8')).toBe('Hello data');
 
       const blobPermission = new window.Event('permissionrequest');
+      let blobAllowed = false;
       Object.defineProperties(blobPermission, {
         permission: { value: 'download' },
         request: {
-          value: { url: 'blob:https://example.test/abc123', filename: 'raw.txt', deny() {}, allow() {} },
+          value: {
+            url: 'blob:https://example.test/abc123',
+            filename: 'raw.txt',
+            deny() { throw new Error('blob: downloads must not be denied'); },
+            allow() { blobAllowed = true; },
+          },
         },
       });
       webview.dispatchEvent(blobPermission);
-      const bridgeScript = injectedScripts.at(-1);
-      const marker = JSON.parse(bridgeScript.match(/var marker = ("[^"]+");/)[1]);
-      const blobId = JSON.parse(bridgeScript.match(/var id = ("[^"]+");/)[1]);
-      const dispatchBlobMessage = payload => {
-        const event = new window.Event('consolemessage');
-        Object.defineProperty(event, 'message', { value: marker + JSON.stringify(payload) });
-        webview.dispatchEvent(event);
-      };
-      const rawBytes = Buffer.from('raw GitHub contents');
-      dispatchBlobMessage({ id: blobId, index: 0, base64: rawBytes.toString('base64') });
-      dispatchBlobMessage({ id: blobId, done: true, size: rawBytes.length });
-      for (let i = 0; i < 50 && !nodeFs.existsSync(blobFile); i++) await settle(20);
-      expect(savedPaths.has('raw.txt')).toBe(true);
-      expect(await fsPromises.readFile(blobFile, 'utf8')).toBe('raw GitHub contents');
+      // 2026-12-19 fix: blob: downloads are allowed through Chromium's own
+      // downloader (the BlobDataHandle is captured synchronously, immune to
+      // URL.revokeObjectURL) instead of being denied and re-read from the
+      // guest later — the re-read lost that race on every programmatic
+      // download ("The page released this file before it could be saved").
+      // The guest-bridge blob re-read path no longer runs for these.
+      await settle(20);
+      expect(blobAllowed).toBe(true);
       expect(savedPaths.has('protected.bin')).toBe(true);
       expect(notifications.calls.some((item) => item.title === 'Download complete')).toBe(true);
 
