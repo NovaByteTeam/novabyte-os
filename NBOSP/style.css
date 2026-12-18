@@ -702,7 +702,11 @@
   /* OS-level pointer lock (nova:window:setPointerLock): the cursor is hidden
      over this window's content while the lock is held — the app-facing
      replacement for the browser pointerLock API the sandbox gate denies.
-     Escape, focus loss, or window close releases it (see wm.setPointerLock). */
+     This host-side rule covers the window chrome; the CONTENT area is an
+     out-of-process <webview> guest whose renderer owns its own cursor, so
+     wm.setPointerLock additionally injects the same cursor:none into the
+     guest document (see applyGuestPointerLock in wm.js). Escape, focus
+     loss, or window close releases it (see wm.setPointerLock). */
   .app-window--pointer-locked,
   .app-window--pointer-locked * {
     cursor: none !important;

@@ -128,6 +128,70 @@ const WM = window.WM = (() => {
   window.addEventListener('resize', _clearWACache, { passive: true });
   window.addEventListener('scroll', resetShellScroll, { passive: true });
 
+  // ── OS-level pointer lock: guest-side cursor hiding ─────────────────────
+  // The window's chrome is host DOM, but the app's CONTENT renders inside a
+  // <webview> — an out-of-process guest whose own renderer owns cursor
+  // selection for its region. Host-side 'cursor:none' on the webview element
+  // is never consulted there, so a host-only CSS class hides the cursor only
+  // over the titlebar/border pixels while the cursor stays visible over the
+  // content — the exact area the lock exists for. The cursor must therefore
+  // be hidden inside the guest document itself. Both scripts are idempotent,
+  // best-effort, and never throw into either page.
+  const GUEST_POINTER_LOCK_ON = `(function () {
+    try {
+      var root = document.documentElement;
+      if (!root) return;
+      root.classList.add('nova-os-pointer-lock');
+      root.style.cursor = 'none';
+      if (!document.getElementById('nova-os-pointer-lock-style')) {
+        var style = document.createElement('style');
+        style.id = 'nova-os-pointer-lock-style';
+        style.textContent = 'html.nova-os-pointer-lock, html.nova-os-pointer-lock * { cursor: none !important; }';
+        (document.head || root).appendChild(style);
+      }
+      // Key events inside the guest never reach the host document, so the
+      // documented Esc-release needs an in-guest listener calling the
+      // facade's own unlock path (idempotent; harmless if already unlocked).
+      if (!window.__novaOsPointerLockEsc) {
+        window.__novaOsPointerLockEsc = function (e) {
+          if (e && e.key === 'Escape') {
+            try { window.novaOS && window.novaOS.window && window.novaOS.window.setPointerLock && window.novaOS.window.setPointerLock(false); } catch (_) {}
+          }
+        };
+        document.addEventListener('keydown', window.__novaOsPointerLockEsc, true);
+      }
+    } catch (e) { /* best-effort; never break the guest page */ }
+  })();`;
+
+  const GUEST_POINTER_LOCK_OFF = `(function () {
+    try {
+      var root = document.documentElement;
+      if (!root) return;
+      root.classList.remove('nova-os-pointer-lock');
+      root.style.cursor = '';
+      if (window.__novaOsPointerLockEsc) {
+        document.removeEventListener('keydown', window.__novaOsPointerLockEsc, true);
+        window.__novaOsPointerLockEsc = null;
+      }
+    } catch (e) { /* best-effort; never break the guest page */ }
+  })();`;
+
+  // Inject the cursor-hide (or its removal) into the window's guest webview.
+  // Returns the webview element when found (null when the window has no
+  // webview yet — e.g. chrome-only mocks — in which case the host-side CSS
+  // class above still applies and the call stays silent and idempotent).
+  const applyGuestPointerLock = (state, locked) => {
+    try {
+      const webview = state?.content?.querySelector?.('webview');
+      if (!webview || typeof webview.executeScript !== 'function') return null;
+      webview.executeScript({ code: locked ? GUEST_POINTER_LOCK_ON : GUEST_POINTER_LOCK_OFF }, () => {});
+      return webview;
+    } catch (err) {
+      console.warn('[WM] guest pointer-lock injection skipped:', err?.message || err);
+      return null;
+    }
+  };
+
   // ── WM object ──────────────────────────────────────────────────────────────
   const wm = {
     container:   null,
@@ -957,7 +1021,10 @@ const WM = window.WM = (() => {
     // the app-facing replacement for the browser pointerLock API, which the
     // sandbox permission gate always denies for app pages. Escape, focus
     // moving to another window, or closing the window releases the lock.
-    // Idempotent in both directions.
+    // Idempotent in both directions. The content area is a guest <webview>,
+    // so the hide is injected into the guest document (applyGuestPointerLock)
+    // alongside the host CSS class — host-side 'cursor:none' alone cannot
+    // reach the guest's region.
     setPointerLock(id, locked = true) {
       const state = OS.windows.get(id);
       if (!state) return false;
@@ -965,6 +1032,19 @@ const WM = window.WM = (() => {
       if (locked === true) {
         state.pointerLocked = true;
         state.element.classList.add('app-window--pointer-locked');
+        // Hide the cursor over the app CONTENT (guest document), not just the
+        // host chrome. Re-applied on the guest's loadstop while locked, so a
+        // mid-lock navigation restores the hide instead of resurrecting the
+        // cursor with WM still reporting locked.
+        const guestWebview = applyGuestPointerLock(state, true);
+        if (guestWebview) {
+          if (!state._pointerLockLoadStop) {
+            state._pointerLockLoadStop = () => {
+              if (state.pointerLocked) applyGuestPointerLock(state, true);
+            };
+          }
+          guestWebview.addEventListener('loadstop', state._pointerLockLoadStop);
+        }
         if (!state._pointerLockEsc) {
           state._pointerLockEsc = (e) => { if (e?.key === 'Escape') wm.setPointerLock(id, false); };
         }
@@ -982,6 +1062,13 @@ const WM = window.WM = (() => {
       } else {
         state.pointerLocked = false;
         state.element.classList.remove('app-window--pointer-locked');
+        // Restore the cursor inside the guest document and drop the
+        // loadstop re-apply hook alongside the other release listeners.
+        applyGuestPointerLock(state, false);
+        try {
+          state?.content?.querySelector?.('webview')?.removeEventListener?.('loadstop', state._pointerLockLoadStop);
+        } catch (_) { /* webview already detached — nothing to clean */ }
+        state._pointerLockLoadStop = null;
         if (state._pointerLockEsc) {
           document.removeEventListener('keydown', state._pointerLockEsc);
           state._pointerLockEsc = null;
