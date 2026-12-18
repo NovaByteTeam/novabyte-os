@@ -1,0 +1,16 @@
+{
+  "id": "os.nova-ui",
+  "name": "NovaUI",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": false,
+  "entry": "nova-ui.js",
+  "styles": [
+    "nova-ui.css"
+  ],
+  "exports": [
+    "NovaUI"
+  ],
+  "uses": []
+}
