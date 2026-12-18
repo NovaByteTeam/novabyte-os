@@ -1539,7 +1539,41 @@ const { activeSandboxes } = g.SandboxStateKit;
       width: state.width, height: state.height,
       maximized: !!state.maximized,
       minimized: !!state.minimized,
+      // NBOSP 3.2: the two window-mode flags apps can set themselves
+      // (nova:window:setFullscreen / setAlwaysOnTop) join the state record.
+      fullscreen: state.fullscreen === true,
+      alwaysOnTop: state.alwaysOnTop === true,
     });
+  }
+
+  // ── nova:permissions:query (NBOSP 3.2) ────────────────────────────────────
+  // Live permission state, distinct from both ready.get()'s launch-time
+  // snapshot and checkRateLimited's cooldown peek: granted/denied/prompt
+  // as the permission manager knows it right now. No permission is needed
+  // (the app can only ever learn about ITS OWN grants — AppPermissionManager
+  // is app-scoped on every call) and it NEVER prompts, so it is safe to call
+  // in a render path. 'prompt' means neither granted nor explicitly denied:
+  // a runtime request would show the consent dialog.
+  async function handlePermissionsQuery({ payload, requestId, app, webview }) {
+    const { permission } = payload ?? {};
+    if (typeof permission !== 'string' || !permission) {
+      return respondError(webview, 'nova:permissions:query', requestId, 'INVALID_ARGS', 'permission is required');
+    }
+    if (typeof AppPermissionManager === 'undefined' || typeof AppPermissionManager.isGranted !== 'function') {
+      return respondError(webview, 'nova:permissions:query', requestId, 'UNAVAILABLE', 'Permission manager not available');
+    }
+    try {
+      if (AppPermissionManager.isGranted(permission, app.id) === true) {
+        return respond(webview, 'nova:permissions:query', requestId, { success: true, state: 'granted' });
+      }
+      const denied = typeof AppPermissionManager.isDenied === 'function'
+        && AppPermissionManager.isDenied(permission, app.id) === true;
+      return respond(webview, 'nova:permissions:query', requestId, {
+        success: true, state: denied ? 'denied' : 'prompt',
+      });
+    } catch (error) {
+      return respondError(webview, 'nova:permissions:query', requestId, 'ERROR', error?.message || 'Permission query failed');
+    }
   }
 
   async function handleClipboardRead({ requestId, app, webview }) {
@@ -6467,6 +6501,7 @@ const { activeSandboxes } = g.SandboxStateKit;
     'nova:window:setTitle': handleWindowSetTitle,
     'nova:window:resize': handleWindowResize,
     'nova:window:getState': handleWindowGetState,
+    'nova:permissions:query': handlePermissionsQuery,
     'nova:clipboard:read': handleClipboardRead,
     'nova:clipboard:write': handleClipboardWrite,
     'nova:app:launch': handleAppLaunch,
@@ -6547,6 +6582,11 @@ const { activeSandboxes } = g.SandboxStateKit;
     // Multi-window & displays (window.multi.v1 / display.v1 — ungated).
     get 'nova:window:create'() { return g.SandboxHostServicesKit.handleWindowCreate; },
     get 'nova:window:setPosition'() { return g.SandboxHostServicesKit.handleWindowSetPosition; },
+    // NBOSP 3.2 window controls (ungated — the app's own windows only).
+    get 'nova:window:setFullscreen'() { return g.SandboxHostServicesKit.handleWindowSetFullscreen; },
+    get 'nova:window:setAlwaysOnTop'() { return g.SandboxHostServicesKit.handleWindowSetAlwaysOnTop; },
+    get 'nova:window:focus'() { return g.SandboxHostServicesKit.handleWindowFocus; },
+    get 'nova:window:setPointerLock'() { return g.SandboxHostServicesKit.handleWindowSetPointerLock; },
     get 'nova:display:getAll'() { return g.SandboxHostServicesKit.handleDisplayGetAll; },
     // In-app OS auth verification (auth.v1 — ungated, 5/min).
     get 'nova:auth:verify'() { return g.SandboxHostServicesKit.handleAuthVerify; },

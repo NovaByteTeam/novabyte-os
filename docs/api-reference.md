@@ -147,7 +147,7 @@ JsonValue[] | {[key:string]:JsonValue}`, `JsonObject` means
 | `novaOS.media.checkCamera()`, `novaOS.media.checkMicrophone()` | `true` after the corresponding permission check succeeds. `media.query()` retains the raw response. |
 | `novaOS.clipboard.readText()` | Text string or `null`, extracted from raw `text`; `writeText()` resolves `undefined`. |
 | `novaOS.notifications.cancelAll()`, `novaOS.notifications.clear()` | `undefined`; other notification methods retain raw responses. |
-| `novaOS.window.close/minimize/maximize/setTitle/resize()` | `undefined`; `window.getState()` returns `{id:string,x:number,y:number,width:number,height:number,maximized:boolean,minimized:boolean}`. |
+| `novaOS.window.close/minimize/maximize/setTitle/resize/setFullscreen/setAlwaysOnTop/focus/setPointerLock()` | `undefined`; `window.getState()` returns `{id:string,x:number,y:number,width:number,height:number,maximized:boolean,minimized:boolean,fullscreen:boolean,alwaysOnTop:boolean}`. `window.onChange(cb)` registers a change listener and resolves `off: () => void`. |
 | `novaOS.locale.get()` | `{locale:string,region:string|null,timeZone:string|null,firstDayOfWeek:'monday'\|'sunday'}` with normalized defaults. |
 | `novaOS.badge.set/clear()` | `undefined`. |
 | `novaOS.secrets.set/delete()` | `undefined`; `get()` returns `string|null`; `keys()` returns `string[]` (malformed/missing values normalize to `[]`). |
@@ -162,7 +162,7 @@ JsonValue[] | {[key:string]:JsonValue}`, `JsonObject` means
 | `novaOS.calendar.save(event)`, `novaOS.contacts.save(contact)` | The saved event/contact record directly, extracted from raw `event`/`contact`. |
 | `novaOS.calendar.remove(id)`, `novaOS.contacts.remove(id)` | Boolean `removed`, extracted from the raw response. |
 | `novaOS.background.stayAlive(enabled?)` | `{enabled:boolean}`. `wakeDone()` resolves `undefined`. |
-| `novaOS.permissions.request(permission,reason?)` | Boolean `granted`; `checkRateLimited()` retains the raw response. |
+| `novaOS.permissions.request(permission, reason?)` | Boolean `granted`; `checkRateLimited()` retains the raw response; `query(permission)` resolves `'granted'|'denied'|'prompt'` (the raw `state` string, `'prompt'` when the host answer is missing). |
 | `novaOS.registry.get(path)` | `JsonValue` directly, or `undefined` if absent; `stat/list/set/remove/export/import` retain the raw response. |
 | `novaOS.auth.verify(reason?)` | Boolean `verified`; a dismissed dialog resolves `false` (the raw channel reports `{cancelled:true}`). |
 | `novaOS.display.getAll()` | Display record array `{id:string,index:number,x:number,y:number,width:number,height:number,scaleFactor:number,isPrimary:boolean,workArea:{x:number,y:number,width:number,height:number}}[]`; malformed or missing host arrays normalize to `[]`. |
@@ -833,8 +833,13 @@ Secrets are excluded from data export and backup.
 | `window.maximize()` | `undefined` (best-effort, always success) | none |
 | `window.setTitle(title)` | `undefined` | title stringified and capped at **200 chars** |
 | `window.resize(width, height)` | `undefined` (unmaximizes) | Each dimension is parsed with base-10 `parseInt`; invalid or below 100 falls back to 800/600, with no upper bound |
-| `window.getState` | `{id:string,x:number,y:number,width:number,height:number,maximized:boolean,minimized:boolean}` | `NOT_FOUND` `Window not found` |
-| `window.create(options?)` | Raw `{success:boolean,windowId:string}` — spawns a secondary OS window running the app's entry again (the launch options mark it secondary) | no permission; `options` may carry finite `width`, `height`, `x`, `y`, boolean `fullscreen`, and `title` (≤ 200 chars); **max 8 open windows/app** (`RESOURCE_LIMIT` `An app may have at most 8 open windows`); `UNAVAILABLE` `Window manager not available` |
+| `window.getState` | `{id:string,x:number,y:number,width:number,height:number,maximized:boolean,minimized:boolean,fullscreen:boolean,alwaysOnTop:boolean}` | `NOT_FOUND` `Window not found` |
+| `window.setFullscreen(fullscreen?, windowId?)` | `undefined` — toggles true edge-to-edge fullscreen (covering the OS taskbar/top bar); `false` restores the prior bounds; omitted `fullscreen` defaults to `true`; `windowId` defaults to the sandbox's own window | `INVALID_OPERATION` is never returned here (an unmaximized precondition applies only to `setPosition`); foreign `windowId` → `PERMISSION_DENIED` `That window belongs to another app`; `NOT_FOUND` `Window not found`; `UNAVAILABLE` `Window manager not available` |
+| `window.setAlwaysOnTop(alwaysOnTop, windowId?)` | `undefined` — pins the window above the normal stacking range or returns it to it | `INVALID_ARGS` `alwaysOnTop must be a boolean`; foreign `windowId` → `PERMISSION_DENIED`; `NOT_FOUND`; `UNAVAILABLE` |
+| `window.focus(windowId?)` | `undefined` — raises and focuses one of the app's OWN windows (restores a minimized one) | `NOT_FOUND` `Window not found`; foreign `windowId` → `PERMISSION_DENIED`; `UNAVAILABLE` `Window manager not available` |
+| `window.setPointerLock(locked, windowId?)` | `undefined` — OS-level cursor lock: hides the cursor over the window's content for 3D games and remote desktop apps while the window is focused; the host releases it on Escape, focus moving to another window, or window close (the browser pointerLock API is denied for sandboxed app pages) | `INVALID_ARGS` `locked must be a boolean`; foreign `windowId` → `PERMISSION_DENIED`; `NOT_FOUND`; `UNAVAILABLE` |
+| `window.onChange(cb)` | `off: () => void`; callback receives `{windowId:string,event:'moved'\|'resized'\|'fullscreen'\|'closed',bounds:{x:number,y:number,width:number,height:number}}` for every window of THIS app — user-driven drags/resizes/close and app-driven move/resize/fullscreen alike | rejects TypeError if cb not fn |
+| `window.create(options?)` | Raw `{success:boolean,windowId:string}` — spawns a secondary OS window running the app's entry again (the launch options mark it secondary) | no permission; `options` may carry finite `width`, `height`, `x`, `y`, booleans `fullscreen`, `frame`, and `alwaysOnTop` (`frame:false` creates a frameless window; an `alwaysOnTop:true` create is applied to the created window), and `title` (≤ 200 chars); **max 8 open windows/app** (`RESOURCE_LIMIT` `An app may have at most 8 open windows`); `UNAVAILABLE` `Window manager not available` |
 | `window.setPosition(x, y, windowId?)` | Raw `{success:true,x:number,y:number}` (work-area-clamped); `windowId` defaults to the sandbox's own window | no permission; `x`/`y` must be finite (`INVALID_ARGS` `x and y must be finite numbers`); another app's `windowId` rejects `PERMISSION_DENIED` `That window belongs to another app`; `NOT_FOUND` `Window not found`; `INVALID_OPERATION` `Unmaximize the window before setting its position` |
 
 ### 4.9 `dialog` — unified pickers
@@ -933,6 +938,7 @@ These namespaces follow the same behavior as their v1 counterparts (§3.21 and �
 | `background.onTaskStopped(cb)` | `off`; callback receives `{taskId:string,name:string|null,reason:string,at:string}` | `system:background:task`; rejects TypeError if cb not fn |
 | `permissions.request(permission, reason?)` | **boolean** granted | prompt rate limit 3/60 s + 5 s→15 min cooldown (§7) |
 | `permissions.checkRateLimited(permission)` | Raw `{limited:false}` or `{limited:true,retryAfterMs:number}` | none (peek only; never prompts) |
+| `permissions.query(permission)` | `'granted'\|'denied'\|'prompt'` — the LIVE grant state, distinct from `ready.get()`'s launch-time snapshot: it reflects revocations and runtime grants made since launch; never prompts, so it is safe to call in render paths | no permission (only ever answers about the caller's own grants); `INVALID_ARGS` `permission is required`; `UNAVAILABLE` `Permission manager not available` |
 
 ### 4.16 `net`
 
@@ -1167,7 +1173,13 @@ images. Sanitization is silent removal, not a way to include active content.
 | `nova:window:close` / `nova:window:minimize` / `nova:window:maximize` | `novaOS.window.close/minimize/maximize` | None | none | `{}` | `{success:true}` (best-effort, always success) | — |
 | `nova:window:setTitle` | `novaOS.window.setTitle(title)` | None | none | `{title:string}` expected; handler applies `String(title ?? '')` to any supplied JavaScript value and truncates to 200 UTF-16 code units | `{success:boolean}` | — |
 | `nova:window:resize` | `novaOS.window.resize(width,height)` | None | none | `{width:number,height:number}` expected; handler applies base-10 `parseInt` to each supplied value; invalid or below 100 independently defaults to 800 (width) or 600 (height); no upper bound; unmaximizes | `{success:boolean}` | — |
-| `nova:window:getState` | `novaOS.window.getState` | None | none | `{}` | `{success, id, x, y, width, height, maximized, minimized}` | `NOT_FOUND` `Window not found` |
+| `nova:window:getState` | `novaOS.window.getState` | None | none | `{}` | `{success, id, x, y, width, height, maximized, minimized, fullscreen, alwaysOnTop}` | `NOT_FOUND` `Window not found` |
+| `nova:window:setFullscreen` | `novaOS.window.setFullscreen(fullscreen?, windowId?)` | None | none | `{fullscreen?:boolean, windowId?:string}` — `fullscreen` defaults to `true`; `windowId` defaults to the calling sandbox's own window; only the app's OWN windows are addressable | `{success:true, fullscreen:boolean}` (the applied state); the prior bounds are saved on enter and restored on exit | `NOT_FOUND` `Window not found`; `PERMISSION_DENIED` `That window belongs to another app`; `UNAVAILABLE` `Window manager not available` |
+| `nova:window:setAlwaysOnTop` | `novaOS.window.setAlwaysOnTop(alwaysOnTop, windowId?)` | None | none | `{alwaysOnTop:boolean, windowId?:string}` — `alwaysOnTop` is required; `windowId` defaults to the calling sandbox's own window | `{success:true, alwaysOnTop:boolean}` (the applied state) | `INVALID_ARGS` `alwaysOnTop must be a boolean`; `NOT_FOUND` `Window not found`; `PERMISSION_DENIED` `That window belongs to another app`; `UNAVAILABLE` `Window manager not available` |
+| `nova:window:focus` | `novaOS.window.focus(windowId?)` | None | none | `{windowId?:string}` — defaults to the calling sandbox's own window; a minimized window is restored and raised | `{success:true}` | `NOT_FOUND` `Window not found`; `PERMISSION_DENIED` `That window belongs to another app`; `UNAVAILABLE` `Window manager not available` |
+| `nova:window:setPointerLock` | `novaOS.window.setPointerLock(locked, windowId?)` | None | none | `{locked:boolean, windowId?:string}` — `windowId` defaults to the calling sandbox's own window; the cursor is hidden over that window's content while locked and the window is focused | `{success:true, locked:boolean}` (the applied state); automatic release on Escape, focus moving to another window, or window close | `INVALID_ARGS` `locked must be a boolean`; `NOT_FOUND` `Window not found`; `PERMISSION_DENIED` `That window belongs to another app`; `UNAVAILABLE` `Window manager not available` |
+
+The window-control family (including the §5.30 multi-window channels) emits `nova:window:changed` pushes — `{windowId, event:'moved'|'resized'|'fullscreen'|'closed', bounds:{x,y,width,height}}` — for the app's own windows on user drags, user resizes, app-driven `setPosition`/`resize`/`setFullscreen`, and closes (bounds snapshotted at emit time). Register with `novaOS.window.onChange(cb)`.
 
 ### 5.11 Clipboard
 
@@ -1182,6 +1194,7 @@ images. Sanitization is silent removal, not a way to include active content.
 |---|---|---|---|---|---|---|
 | `nova:request-permission` | `nova.requestPermission(permission, reason?)`, `novaOS.permissions.request(permission, reason?)` | None (self-service prompt) | prompt engine: **3 per 60 s burst**, then cooldown 5 s base doubling to 15 min cap (denial streak capped at 20) — excess asks are silently auto-denied, no dialog | `{permission:string,reason?:string,permanent?:boolean}`; `permission` is required and must be truthy (the handler does not validate it against a permission-name allowlist); `reason` defaults to `<app.name> wants to access this permission.` when falsy and is otherwise passed through; `permanent` defaults to `true` and only literal `false` disables permanence. Unknown top-level keys are ignored. | `{granted:boolean}` | `INVALID_ARGS` `permission is required`; `ERROR` on throw |
 | `nova:permission-rate-limited` | `novaOS.permissions.checkRateLimited` | None | none | `{permission:string}` | `{limited:false}` or `{limited:true,retryAfterMs:number}` | — |
+| `nova:permissions:query` | `novaOS.permissions.query(permission)` | None (only ever answers about the caller's own grants; the peek itself can never prompt) | none | `{permission:string}` — required | `{success:true, state:'granted'\|'denied'\|'prompt'}` — the LIVE grant state; `'prompt'` means neither granted nor explicitly denied, so a runtime request would show the consent dialog | `INVALID_ARGS` `permission is required`; `UNAVAILABLE` `Permission manager not available`; `ERROR` `Permission query failed` |
 
 ### 5.13 Events bus
 
@@ -1549,6 +1562,7 @@ Raw pushed messages carry the payloads shown below. Callback values are not alwa
 | `nova:share:inbound` | `{title:string,text:string,url:string,file?:{id:string,name:string,mimeType:string,size:number},sourceAppId:string|null,firedAt:string,queued?:true}` | `novaOS.share.onInbound(cb)` receives the object | The user chooses this app in the share sheet |
 | `nova:push:message` | `{appId:string,id:string,title:string,body:string,data:string|number|boolean|null|{[key:string]:string|number|boolean|null|(string|number|boolean|null)[]}|(string|number|boolean|null)[],sentAt:string,queued?:true}`; absent title/body/data normalize to `''`, `''`, and `null` | `novaOS.push.onMessage(cb)` receives the object | A push message is delivered |
 | `nova:app:protocol` | `{scheme:string,url:string}` | `nova.app.onProtocol(cb)` and `novaOS.app.onProtocol(cb)` receive the object | The protocol router opens one of the app's `manifest.handles.protocols` schemes while the app is running; the launch that carried the intent replays it to the first listener on registration |
+| `nova:window:changed` | `{windowId:string,event:'moved'\|'resized'\|'fullscreen'\|'closed',bounds:{x:number,y:number,width:number,height:number}}` | `novaOS.window.onChange(cb)` receives the object | A window of the app moved, resized, entered/left fullscreen, or closed — user-driven (drag, resize, close) or app-driven (`setPosition`, `resize`, `setFullscreen`); bounds are snapshotted at emit time |
 | `nova:tray:action` | `{trayId:string,actionId:string}` | `novaOS.tray.onAction(cb)` receives the object | A tray menu item is clicked |
 | `nova:shortcuts:triggered` | `{shortcutId:string,accelerator:string}` | `novaOS.shortcuts.onTriggered(cb)` receives the object | A registered global shortcut fires machine-wide |
 | `nova:widgets:event` | `{widgetId:string,type:'click'\|'input'\|'change',action:string|null,field:string|null,value?:string,checked?:boolean}` | `novaOS.widgets.onAction(cb)` receives the object | A `[data-nova-action]`/`[data-nova-field]` interaction in a widget |
@@ -2418,6 +2432,11 @@ The table below is the complete app-reachable `respondError` message set, groupe
 | `nova:autofill:reply` | `INVALID_ARGS` | `callId is required` |
 | `nova:autofill:reply` | `INVALID_ARGS` | `fields must be an object of at most 32 string values of at most 4096 characters` |
 | `nova:autofill:reply` | `NOT_FOUND` | `Autofill query is no longer active` |
+| `nova:window:setAlwaysOnTop` | `INVALID_ARGS` | `alwaysOnTop must be a boolean` |
+| `nova:window:setPointerLock` | `INVALID_ARGS` | `locked must be a boolean` |
+| `nova:permissions:query` | `INVALID_ARGS` | `permission is required` |
+| `nova:permissions:query` | `UNAVAILABLE` | `Permission manager not available` |
+| `nova:permissions:query` | `ERROR` | `Permission query failed` |
 
 ---
 ## 9. Legacy compatibility

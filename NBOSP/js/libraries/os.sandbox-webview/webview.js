@@ -654,6 +654,9 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
   const novaOSGeofenceListeners = [];     // nova:device:geolocation:geofence
   const novaOSTaskStoppedListeners = [];  // nova:background:taskStopped
   const novaOSAutofillListeners = [];      // nova:autofill:query
+  // NBOSP 3.2 — nova:window:changed pushes (user drags/resizes/close and
+  // app-driven move/resize/fullscreen), delivered to novaOS.window.onChange.
+  const novaOSWindowChangeListeners = [];
   // watchId -> [callback, ...] — populated by novaOS.geolocation
   // .watchPosition(); the pushed nova:device:geolocation:update events fan
   // out to the matching watch's callbacks (same lifecycle as fsWatchListeners).
@@ -1004,6 +1007,7 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
             id: result.id, x: result.x, y: result.y,
             width: result.width, height: result.height,
             maximized: !!result.maximized, minimized: !!result.minimized,
+            fullscreen: !!result.fullscreen, alwaysOnTop: !!result.alwaysOnTop,
           };
         });
       },
@@ -1016,6 +1020,37 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       },
       setPosition: function(x, y, windowId) {
         return ipc('nova:window:setPosition', { x: x, y: y, windowId: windowId });
+      },
+      // NBOSP 3.2 window controls. setFullscreen(fullscreen?) toggles true
+      // edge-to-edge fullscreen (covering the OS taskbar/top bar) and
+      // restores prior bounds on false — the OS-level API; the browser
+      // Fullscreen API is denied for sandboxed app pages. setAlwaysOnTop
+      // pins/unpins. focus raises one of the app's own windows.
+      // setPointerLock is the OS-level cursor lock for 3D games and remote
+      // desktop apps — the browser pointerLock API is denied in sandboxes;
+      // the host releases it on Escape, blur, or window close.
+      setFullscreen: function(fullscreen, windowId) {
+        return ipc('nova:window:setFullscreen', { fullscreen: fullscreen, windowId: windowId }).then(function() {});
+      },
+      setAlwaysOnTop: function(alwaysOnTop, windowId) {
+        return ipc('nova:window:setAlwaysOnTop', { alwaysOnTop: alwaysOnTop, windowId: windowId }).then(function() {});
+      },
+      focus: function(windowId) {
+        return ipc('nova:window:focus', { windowId: windowId }).then(function() {});
+      },
+      setPointerLock: function(locked, windowId) {
+        return ipc('nova:window:setPointerLock', { locked: locked, windowId: windowId }).then(function() {});
+      },
+      // Window-change pushes: { windowId, event: 'moved'|'resized'|
+      // 'fullscreen'|'closed', bounds } for every window of THIS app — both
+      // user-driven (drag/resize/close) and app-driven changes.
+      onChange: function(callback) {
+        if (typeof callback !== 'function') return Promise.reject(new TypeError('callback must be a function'));
+        novaOSWindowChangeListeners.push(callback);
+        return function() {
+          const index = novaOSWindowChangeListeners.indexOf(callback);
+          if (index >= 0) novaOSWindowChangeListeners.splice(index, 1);
+        };
       },
     }),
     // display.v1 — Chromium display geometry as the window manager sees it.
@@ -1533,6 +1568,18 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       },
       checkRateLimited: function(permission) {
         return ipc('nova:permission-rate-limited', { permission: permission });
+      },
+      // NBOSP 3.2 — live permission state: 'granted' | 'denied' | 'prompt'.
+      // Distinct from ready.get()'s LAUNCH-TIME snapshot: this is the grant
+      // state right now, and it never prompts (safe in render paths).
+      // 'prompt' means a runtime request would show the consent dialog.
+      query: function(permission) {
+        return ipc('nova:permissions:query', { permission: permission }).then(function(result) {
+          if (result && (result.state === 'granted' || result.state === 'denied' || result.state === 'prompt')) {
+            return result.state;
+          }
+          return 'prompt';
+        });
       },
     }),
     // WebSocket (nova:net:websocket + ws:send/ws:close) — 1:1 with the v1
@@ -2053,6 +2100,16 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
     if (msg.type === 'nova:autofill:query:response' && msg.result) {
       for (let i = 0; i < novaOSAutofillListeners.length; i++) {
         try { novaOSAutofillListeners[i](msg.result); } catch (_) {}
+      }
+      return;
+    }
+
+    // Window-change pushes (NBOSP 3.2) — { windowId, event, bounds } for
+    // user-driven drags/resizes/close and app-driven move/resize/fullscreen
+    // of any of the app's windows.
+    if (msg.type === 'nova:window:changed:response' && msg.result) {
+      for (let i = 0; i < novaOSWindowChangeListeners.length; i++) {
+        try { novaOSWindowChangeListeners[i](msg.result); } catch (_) {}
       }
       return;
     }

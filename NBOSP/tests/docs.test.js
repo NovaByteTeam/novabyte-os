@@ -1193,7 +1193,9 @@ describe('documented runtime inventories', () => {
       'nova:alarms:getAll': { success: true, alarms: null },
       'nova:calendar:read': { success: true, events: null },
       'nova:contacts:read': { success: true, contacts: 'invalid' },
-      'nova:window:getState': { success: true, id: 'window-1', x: 1, y: 2, width: 800, height: 600, maximized: 1, minimized: 0 },
+      'nova:window:getState': { success: true, id: 'window-1', x: 1, y: 2, width: 800, height: 600, maximized: 1, minimized: 0, fullscreen: 1, alwaysOnTop: 0 },
+      // NBOSP 3.2 — live permission state peek (never prompts).
+      'nova:permissions:query': { success: true, state: 'denied' },
       'nova:locale:get': { success: true, locale: 42, region: null, timeZone: 5, firstDayOfWeek: 'invalid' },
     }[type] || {}));
     try {
@@ -1208,7 +1210,9 @@ describe('documented runtime inventories', () => {
       await expect(novaOS.contacts.list()).resolves.toEqual([]);
       await expect(novaOS.window.getState()).resolves.toEqual({
         id: 'window-1', x: 1, y: 2, width: 800, height: 600, maximized: true, minimized: false,
+        fullscreen: true, alwaysOnTop: false,
       });
+      await expect(novaOS.permissions.query('clipboard:read')).resolves.toBe('denied');
       await expect(novaOS.locale.get()).resolves.toEqual({
         locale: 'en-US', region: null, timeZone: null, firstDayOfWeek: 'monday',
       });
@@ -1220,14 +1224,19 @@ describe('documented runtime inventories', () => {
         'nova:calendar:read',
         'nova:contacts:read',
         'nova:window:getState',
+        'nova:permissions:query',
         'nova:locale:get',
       ]);
       for (const shape of [
         '`{usage:number,budget:number}`; each non-finite or missing host value normalizes to `0`',
         '`{files:{id:string,name:string,type:\'image\'\\|\'audio\'\\|\'video\',mimeType:string,size:number,created:number,modified:number,path:string}[]}`',
-        '`{id:string,x:number,y:number,width:number,height:number,maximized:boolean,minimized:boolean}`',
+        '`{id:string,x:number,y:number,width:number,height:number,maximized:boolean,minimized:boolean,fullscreen:boolean,alwaysOnTop:boolean}`',
         '`{locale:string,region:string|null,timeZone:string|null,firstDayOfWeek:\'monday\'\\|\'sunday\'}`',
       ]) expect(docs).toContain(shape);
+      // NBOSP 3.2: the getState record gains the two window-mode flags, and
+      // permissions.query resolves the bare state string.
+      expect(docs).toContain('`{id:string,x:number,y:number,width:number,height:number,maximized:boolean,minimized:boolean,fullscreen:boolean,alwaysOnTop:boolean}`');
+      expect(docs).toContain("`'granted'|'denied'|'prompt'`");
     } finally {
       dom.window.close();
     }
@@ -1309,7 +1318,7 @@ describe('documented runtime inventories', () => {
       ['novaOS.storage.get', '`JsonValue` directly, or `null`'],
       ['novaOS.storage.usage', '`{usage:number,budget:number}`'],
       ['novaOS.clipboard.readText', 'Text string or `null`'],
-      ['novaOS.window.getState', '`{id:string,x:number,y:number,width:number,height:number,maximized:boolean,minimized:boolean}`'],
+      ['novaOS.window.getState', '`{id:string,x:number,y:number,width:number,height:number,maximized:boolean,minimized:boolean,fullscreen:boolean,alwaysOnTop:boolean}`'],
       ['novaOS.locale.get', '`{locale:string,region:string|null,timeZone:string|null,firstDayOfWeek:'],
       ['novaOS.secrets.get', '`string|null`'],
       ['novaOS.alarms.getAll', 'Alarm record array `{name:string,when:number|null,periodMinutes:number|null,scheduledTime:number}[]`'],

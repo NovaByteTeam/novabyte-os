@@ -85,6 +85,106 @@ be denied without showing a dialog; use
 wait before asking again. The v2 request returns `true` when granted and
 `false` when denied.
 
+To read the LIVE state of a permission without prompting, use
+`novaOS.permissions.query(name)` → `'granted' | 'denied' | 'prompt'` (raw
+channel: `nova:permissions:query`). It needs no permission of its own, only
+ever answers about the caller's own grants, and never shows a dialog, so it is
+safe to call in render paths:
+
+```js
+const state = await window.novaOS.permissions.query('clipboard:read');
+// 'granted' | 'denied' | 'prompt'
+if (state === 'prompt') {
+  // A runtime request would show the consent dialog now.
+  const allowed = await window.novaOS.permissions.request(
+    'clipboard:read', 'Read text when you choose Paste'
+  );
+  // render your paste button as enabled/disabled per `allowed`
+} else {
+  // render the paste button only when state === 'granted'
+}
+```
+
+`'prompt'` means neither granted nor explicitly denied. This is distinct from
+`ready.get()`, whose `permissions`/`optionalPermissions` arrays are a
+LAUNCH-TIME snapshot: they do not reflect revocations or runtime grants made
+after launch, which is exactly what `query()` reads.
+
+To read the LIVE state of a permission without prompting, use
+`novaOS.permissions.query(name)` → `'granted' | 'denied' | 'prompt'` (raw
+channel: `nova:permissions:query`). It needs no permission of its own, only
+ever answers about the caller's own grants, and never shows a dialog, so it is
+safe to call in render paths:
+
+```js
+const state = await window.novaOS.permissions.query('clipboard:read');
+// 'granted' | 'denied' | 'prompt'
+if (state === 'prompt') {
+  // A runtime request would show the consent dialog now.
+  const allowed = await window.novaOS.permissions.request(
+    'clipboard:read', 'Read text when you choose Paste'
+  );
+  // render your paste button as enabled/disabled per `allowed`
+} else {
+  // render the paste button only when state === 'granted'
+}
+```
+
+`'prompt'` means neither granted nor explicitly denied. This is distinct from
+`ready.get()`, whose `permissions`/`optionalPermissions` arrays are a
+LAUNCH-TIME snapshot: they do not reflect revocations or runtime grants made
+after launch, which is exactly what `query()` reads.
+
+To read the LIVE state of a permission without prompting, use
+`novaOS.permissions.query(name)` → `'granted' | 'denied' | 'prompt'` (raw
+channel: `nova:permissions:query`). It needs no permission of its own, only
+ever answers about the caller's own grants, and never shows a dialog, so it is
+safe to call in render paths:
+
+```js
+const state = await window.novaOS.permissions.query('clipboard:read');
+// 'granted' | 'denied' | 'prompt'
+if (state === 'prompt') {
+  // A runtime request would show the consent dialog now.
+  const allowed = await window.novaOS.permissions.request(
+    'clipboard:read', 'Read text when you choose Paste'
+  );
+  // render your paste button as enabled/disabled per `allowed`
+} else {
+  // render the paste button only when state === 'granted'
+}
+```
+
+`'prompt'` means neither granted nor explicitly denied. This is distinct from
+`ready.get()`, whose `permissions`/`optionalPermissions` arrays are a
+LAUNCH-TIME snapshot: they do not reflect revocations or runtime grants made
+after launch, which is exactly what `query()` reads.
+
+To read the LIVE state of a permission without prompting, use
+`novaOS.permissions.query(name)` → `'granted' | 'denied' | 'prompt'` (raw
+channel: `nova:permissions:query`). It needs no permission of its own, only
+ever answers about the caller's own grants, and never shows a dialog, so it is
+safe to call in render paths:
+
+```js
+const state = await window.novaOS.permissions.query('clipboard:read');
+// 'granted' | 'denied' | 'prompt'
+if (state === 'prompt') {
+  // A runtime request would show the consent dialog now.
+  const allowed = await window.novaOS.permissions.request(
+    'clipboard:read', 'Read text when you choose Paste'
+  );
+  // render your paste button as enabled/disabled per `allowed`
+} else {
+  // render the paste button only when state === 'granted'
+}
+```
+
+`'prompt'` means neither granted nor explicitly denied. This is distinct from
+`ready.get()`, whose `permissions`/`optionalPermissions` arrays are a
+LAUNCH-TIME snapshot: they do not reflect revocations or runtime grants made
+after launch, which is exactly what `query()` reads.
+
 `fs:access` is special access: apps cannot prompt for it. The user enables or
 revokes it in App Manager. Some other features also require a manifest opt-in
 in addition to a permission grant; those conditions are called out in the
@@ -210,7 +310,10 @@ A normal update signed by the same owner can retain grants; a different or
 unverified signer does not inherit the previous owner's grants. Uninstalling
 an app removes its grants. Users may revoke permissions at any time, so check
 and handle `PERMISSION_DENIED` when using a protected API rather than relying
-on an earlier prompt.
+on an earlier prompt — and re-read the current state with
+`novaOS.permissions.query(name)` instead of caching a one-time `true`; it
+answers `'denied'` after a revocation and `'granted'` after a runtime grant,
+while `ready.get()`'s snapshot stays frozen at launch.
 
 Special permissions may have different grant rules. In particular,
 `fs:access` is controlled in App Manager, and Root Access is an explicit user

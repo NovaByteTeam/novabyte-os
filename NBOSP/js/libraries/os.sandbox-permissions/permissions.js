@@ -351,6 +351,9 @@ const { activeSandboxes } = g.SandboxStateKit;
       // display geometry facts and the user-mediated auth dialog.
       'nova:display:getAll': null,
       'nova:auth:verify': null,
+      // NBOSP 3.2: live own-permission state peek — never prompts, only ever
+      // answers about the caller's own grants, so no permission needed.
+      'nova:permissions:query': null,
     });
 
     // Families with NO grant-coupled endpoints: every endpoint in them is

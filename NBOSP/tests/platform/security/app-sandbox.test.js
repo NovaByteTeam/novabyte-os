@@ -517,7 +517,8 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     expect(Object.keys(api.admin).sort()).toEqual(['appsList', 'auditQuery', 'systemGet', 'systemSet', 'usersList', 'usersRevoke']);
     // bgTask.v1 (system:background:task) joins the background namespace.
     expect(Object.keys(api.background).sort()).toEqual(['onTaskStopped', 'onWake', 'startTask', 'stayAlive', 'stopTask', 'wakeDone']);
-    expect(Object.keys(api.permissions).sort()).toEqual(['checkRateLimited', 'request']);
+    // NBOSP 3.2 adds permissions.query to the permissions namespace.
+    expect(Object.keys(api.permissions).sort()).toEqual(['checkRateLimited', 'query', 'request']);
     expect(Object.keys(api.net).sort()).toEqual(['websocket']);
     expect(Object.keys(api.vpn).sort()).toEqual(['getStatus', 'registerProvider', 'removeProvider']);
     // NBOSP 3.1 namespaces and window/display extensions.
@@ -531,7 +532,7 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     expect(Object.isFrozen(api.shortcuts)).toBe(true);
     expect(Object.isFrozen(api.widgets)).toBe(true);
     expect(Object.isFrozen(api.autofill)).toBe(true);
-    expect(Object.keys(api.window).sort()).toEqual(['close', 'create', 'getState', 'maximize', 'minimize', 'resize', 'setPosition', 'setTitle']);
+    expect(Object.keys(api.window).sort()).toEqual(['close', 'create', 'focus', 'getState', 'maximize', 'minimize', 'onChange', 'resize', 'setAlwaysOnTop', 'setFullscreen', 'setPointerLock', 'setPosition', 'setTitle']);
     expect(Object.keys(api.display).sort()).toEqual(['getAll']);
     expect(Object.keys(api.auth).sort()).toEqual(['verify']);
     expect(Object.keys(api.tray).sort()).toEqual(['create', 'onAction', 'remove', 'update']);

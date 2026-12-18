@@ -565,3 +565,437 @@ describe('protocol router and power events', () => {
     expect(emitted.some(entry => entry.name === 'system:power')).toBe(false);
   });
 });
+
+describe('NBOSP 3.2 — window controls (fullscreen, alwaysOnTop, focus, pointer lock)', () => {
+  function installWmStub() {
+    // A WM stub with the real method surface the new handlers call. The
+    // methods mutate the OS.windows state records directly, mirroring how
+    // wm.js works, so behavior assertions read the state back. `mutations`
+    // counts actual state changes (idempotent early returns excluded).
+    const windows = new Map();
+    const focusOrder = [];
+    let mutations = 0;
+    const windowsApi = {
+      get(id) { return windows.get(id) || null; },
+      values() { return windows.values(); },
+    };
+    vi.stubGlobal('OS', { windows: windowsApi, windowZCounter: 10, events: { emit: () => {}, on: () => {}, off: () => {} }, settings: { get: () => false }, apps: {} });
+    const WM = {
+      get mutations() { return mutations; },
+      createWindow: vi.fn(() => ({ id: 'win-2' })),
+      getWorkArea: () => ({ left: 0, top: 0, width: 1920, height: 1080 }),
+      clampWindowRect: (state, x, y) => ({ x, y, w: state.width, h: state.height }),
+      focusWindow: vi.fn((id) => { focusOrder.push(id); }),
+      setFullscreen: vi.fn((id, on) => {
+        const state = windows.get(id);
+        if (!state) return false;
+        if ((on === true) === !!state.fullscreen) return true;
+        mutations += 1;
+        if (on === true) {
+          state.preFullscreenState = { x: state.x, y: state.y, w: state.width, h: state.height };
+          state.fullscreen = true;
+        } else {
+          state.fullscreen = false;
+          const prior = state.preFullscreenState || { x: 80, y: 40, w: state.width, h: state.height };
+          Object.assign(state, { x: prior.x, y: prior.y, width: prior.w, height: prior.h });
+          state.preFullscreenState = null;
+        }
+        return true;
+      }),
+      setAlwaysOnTop: vi.fn((id, on) => {
+        const state = windows.get(id);
+        if (!state) return false;
+        if ((on === true) === !!state.alwaysOnTop) return true;
+        mutations += 1;
+        state.alwaysOnTop = on === true;
+        return true;
+      }),
+      setPointerLock: vi.fn((id, locked) => {
+        const state = windows.get(id);
+        if (!state) return false;
+        if ((locked === true) === !!state.pointerLocked) return true;
+        mutations += 1;
+        state.pointerLocked = locked === true;
+        return true;
+      }),
+    };
+    vi.stubGlobal('WM', WM);
+    return { windows, windowsApi, WM, focusOrder };
+  }
+
+  function ownWindowRecord(appId = 'com.example.game', id = 'win-1') {
+    return {
+      id, appId,
+      x: 10, y: 20, width: 800, height: 600,
+      maximized: false, minimized: false,
+      element: { style: {}, classList: { add: vi.fn(), remove: vi.fn() } },
+    };
+  }
+
+  it('setFullscreen toggles the window, defaults to true, and reports the resulting state', async () => {
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => false });
+    const { windows, WM } = installWmStub();
+    const own = ownWindowRecord();
+    windows.set('win-1', own);
+    const app = { id: 'com.example.game' };
+    const sandbox = { sandboxId: 'sandbox_fs_1', appId: app.id, windowId: 'win-1', webview: null };
+    const { responses, webview } = responding();
+
+    await call('nova:window:setFullscreen', {}, app, webview, sandbox);
+    expect(responses[0].result).toEqual({ success: true, fullscreen: true });
+    expect(own.fullscreen).toBe(true);
+    expect(own.preFullscreenState).toEqual({ x: 10, y: 20, w: 800, h: 600 });
+
+    // Restores prior bounds on false.
+    await call('nova:window:setFullscreen', { fullscreen: false }, app, webview, sandbox);
+    expect(responses[1].result).toEqual({ success: true, fullscreen: false });
+    expect(own).toMatchObject({ x: 10, y: 20, width: 800, height: 600 });
+    expect(own.preFullscreenState).toBe(null);
+
+    // Re-enter, then a second enter on an already-fullscreen window is a
+    // no-op: one more actual mutation (tracked by mutations, not mock calls
+    // — an idempotent early return is still a recorded mock call).
+    await call('nova:window:setFullscreen', {}, app, webview, sandbox);
+    await call('nova:window:setFullscreen', {}, app, webview, sandbox);
+    expect(responses[2].result).toEqual({ success: true, fullscreen: true });
+    expect(responses[3].result).toEqual({ success: true, fullscreen: true });
+    expect(WM.mutations).toBe(3); // enter, exit, enter — the 4th was a no-op
+  });
+
+  it('setAlwaysOnTop validates the boolean, applies it, and rejects other apps\' windows', async () => {
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => false });
+    const { windows } = installWmStub();
+    const own = ownWindowRecord();
+    const foreign = ownWindowRecord('com.other.app', 'win-x');
+    windows.set('win-1', own);
+    windows.set('win-x', foreign);
+    const app = { id: 'com.example.game' };
+    const sandbox = { sandboxId: 'sandbox_aot_1', appId: app.id, windowId: 'win-1' };
+    const { responses, webview } = responding();
+
+    await call('nova:window:setAlwaysOnTop', { alwaysOnTop: true }, app, webview, sandbox);
+    expect(responses[0].result).toEqual({ success: true, alwaysOnTop: true });
+    expect(own.alwaysOnTop).toBe(true);
+
+    await call('nova:window:setAlwaysOnTop', {}, app, webview, sandbox);
+    expect(responses[1].error).toEqual({ code: 'INVALID_ARGS', message: 'alwaysOnTop must be a boolean' });
+
+    await call('nova:window:setAlwaysOnTop', { alwaysOnTop: true, windowId: 'win-x' }, app, webview, sandbox);
+    expect(responses[2].error).toEqual({ code: 'PERMISSION_DENIED', message: 'That window belongs to another app' });
+
+    await call('nova:window:setAlwaysOnTop', { alwaysOnTop: false, windowId: 'missing' }, app, webview, sandbox);
+    expect(responses[3].error).toEqual({ code: 'NOT_FOUND', message: 'Window not found' });
+  });
+
+  it('focus raises one of the app\'s own windows and rejects foreign ids', async () => {
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => false });
+    const { windows, focusOrder } = installWmStub();
+    windows.set('win-1', ownWindowRecord());
+    windows.set('win-x', ownWindowRecord('com.other.app', 'win-x'));
+    const app = { id: 'com.example.game' };
+    const sandbox = { sandboxId: 'sandbox_focus_1', appId: app.id, windowId: 'win-1' };
+    const { responses, webview } = responding();
+
+    await call('nova:window:focus', {}, app, webview, sandbox);
+    expect(responses[0].result).toEqual({ success: true });
+    expect(focusOrder).toEqual(['win-1']);
+
+    await call('nova:window:focus', { windowId: 'win-x' }, app, webview, sandbox);
+    expect(responses[1].error).toEqual({ code: 'PERMISSION_DENIED', message: 'That window belongs to another app' });
+  });
+
+  it('setPointerLock validates the boolean and toggles the lock', async () => {
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => false });
+    const { windows } = installWmStub();
+    const own = ownWindowRecord();
+    windows.set('win-1', own);
+    const app = { id: 'com.example.game' };
+    const sandbox = { sandboxId: 'sandbox_pl_1', appId: app.id, windowId: 'win-1' };
+    const { responses, webview } = responding();
+
+    await call('nova:window:setPointerLock', { locked: true }, app, webview, sandbox);
+    expect(responses[0].result).toEqual({ success: true, locked: true });
+    expect(own.pointerLocked).toBe(true);
+
+    await call('nova:window:setPointerLock', { locked: 'yes' }, app, webview, sandbox);
+    expect(responses[1].error).toEqual({ code: 'INVALID_ARGS', message: 'locked must be a boolean' });
+
+    await call('nova:window:setPointerLock', { locked: false }, app, webview, sandbox);
+    expect(responses[2].result).toEqual({ success: true, locked: false });
+    expect(own.pointerLocked).toBe(false);
+  });
+
+  it('getState includes the fullscreen and alwaysOnTop flags', async () => {
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => false });
+    const own = ownWindowRecord();
+    own.fullscreen = true;
+    own.alwaysOnTop = false;
+    vi.stubGlobal('OS', { windows: { get: () => own } });
+    const app = { id: 'com.example.game' };
+    const sandbox = { sandboxId: 'sandbox_gs_1', appId: app.id, windowId: 'win-1' };
+    const { responses, webview } = responding();
+
+    await call('nova:window:getState', {}, app, webview, sandbox);
+    expect(responses[0].result).toEqual({
+      success: true, id: 'win-1', x: 10, y: 20, width: 800, height: 600,
+      maximized: false, minimized: false, fullscreen: true, alwaysOnTop: false,
+    });
+  });
+
+  it('window:create forwards frame and alwaysOnTop booleans as launch options', async () => {
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => false });
+    const own = ownWindowRecord();
+    vi.stubGlobal('OS', { windows: { get: () => own, values: () => [own] }, settings: { get: () => false }, apps: {} });
+    const created = { id: 'win-2' };
+    const createWindow = vi.fn(() => created);
+    const setAlwaysOnTop = vi.fn();
+    vi.stubGlobal('WM', { createWindow, setAlwaysOnTop, focusWindow: vi.fn() });
+    const app = { id: 'com.example.game' };
+    const { responses, webview } = responding();
+
+    await call('nova:window:create', {
+      options: { width: 400, height: 300, x: 1, y: 2, frame: false, alwaysOnTop: true, fullscreen: true },
+    }, app, webview, { sandboxId: 'sandbox_wc_1', appId: app.id });
+
+    expect(createWindow).toHaveBeenCalledWith('com.example.game', {
+      width: 400, height: 300, x: 1, y: 2, frame: false, alwaysOnTop: true, fullscreen: true,
+    });
+    expect(setAlwaysOnTop).toHaveBeenCalledWith('win-2', true);
+    expect(responses[0].result).toEqual({ success: true, windowId: 'win-2' });
+  });
+});
+
+describe('NBOSP 3.2 — window change notification (nova:window:changed / onChange)', () => {
+  it('setPosition emits a moved event with bounds to every live sandbox of the app', async () => {
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => false });
+    const own = {
+      id: 'win-1', appId: 'com.example.game',
+      x: 0, y: 0, width: 640, height: 480,
+      element: { style: {} },
+    };
+    vi.stubGlobal('OS', { windows: { get: () => own } });
+    vi.stubGlobal('WM', {
+      getWorkArea: () => ({ left: 0, top: 0, width: 1920, height: 1080 }),
+      clampWindowRect: (state, x, y) => ({ x, y, w: state.width, h: state.height }),
+    });
+    const app = { id: 'com.example.game' };
+    const primary = { sandboxId: 'sandbox_a', appId: 'com.example.game', windowId: 'win-1' };
+    const secondary = { sandboxId: 'sandbox_b', appId: 'com.example.game', windowId: 'win-2' };
+    const unrelated = { sandboxId: 'sandbox_c', appId: 'com.example.other', windowId: 'win-3' };
+    const primaryResponses = [];
+    const secondaryResponses = [];
+    const unrelatedResponses = [];
+    primary.webview = { __directResponder: m => primaryResponses.push(m) };
+    secondary.webview = { __directResponder: m => secondaryResponses.push(m) };
+    unrelated.webview = { __directResponder: m => unrelatedResponses.push(m) };
+    AppSandbox._internal._activeSandboxes.set('sandbox_a', primary);
+    AppSandbox._internal._activeSandboxes.set('sandbox_b', secondary);
+    AppSandbox._internal._activeSandboxes.set('sandbox_c', unrelated);
+    const { webview } = responding();
+
+    await call('nova:window:setPosition', { x: 30, y: 40 }, app, webview, primary);
+
+    const moved = (list) => list
+      .filter(message => message.type === 'nova:window:changed:response')
+      .map(message => message.result);
+    expect(moved(primaryResponses)).toEqual([{
+      windowId: 'win-1', event: 'moved', bounds: { x: 30, y: 40, width: 640, height: 480 },
+    }]);
+    // The app's OTHER sandbox hears it too; an unrelated app does not.
+    expect(moved(secondaryResponses)).toHaveLength(1);
+    expect(moved(unrelatedResponses)).toHaveLength(0);
+  });
+
+  it('the WM close path emits a closed event and releases a held pointer lock', async () => {
+    // Drive the REAL WM (wm.js): the close path must emit the 'closed'
+    // change notification and release a held pointer lock before the state
+    // entry goes away. Same stub recipe tests/apps/shell-ui.test.js uses.
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => false });
+    const sawChanges = [];
+    const events = { emit: vi.fn(), on: vi.fn(), off: vi.fn() };
+    const OS = {
+      apps: {
+        'com.example.game': {
+          id: 'com.example.game', name: 'Game',
+          defaultSize: [700, 500], minSize: [300, 200],
+          icon: 'box', transparent: false, frame: true, resizable: true,
+          alwaysOnTop: false, startMinimized: false, devOnly: false,
+        },
+      },
+      windows: new Map(),
+      windowZCounter: 5,
+      focusedWindowId: null,
+      settings: { get: vi.fn(() => null), set: vi.fn() },
+      events,
+      workspaces: [{ id: 'ws1', windows: [] }],
+    };
+    vi.stubGlobal('OS', OS);
+    vi.stubGlobal('Notify', { show: vi.fn() });
+    vi.stubGlobal('EventLog', { log: vi.fn() });
+    vi.stubGlobal('RegistryPrefs', { disabledApps: () => [] });
+    vi.stubGlobal('toggleLaunchpad', vi.fn());
+    // wm.js's top-level listeners run against `window` — which IS globalThis
+    // in this suite. Stub the window surface as globals so the module loads
+    // and the notification kit (bound to globalThis at its own import) stays
+    // reachable from the WM's window.SandboxHostServicesKit lookup.
+    vi.stubGlobal('addEventListener', vi.fn());
+    vi.stubGlobal('removeEventListener', vi.fn());
+    vi.stubGlobal('innerWidth', 1920);
+    vi.stubGlobal('innerHeight', 1080);
+    vi.stubGlobal('scrollX', 0);
+    vi.stubGlobal('scrollY', 0);
+    vi.stubGlobal('scrollTo', vi.fn());
+    vi.stubGlobal('getComputedStyle', vi.fn(() => ({ left: '0px', right: 'auto', top: 'auto', bottom: '0px' })));
+    vi.stubGlobal('NovaByteSystem', { settings: { get: vi.fn(() => null) } });
+    // attachTaskbar observes the taskbar node for work-area invalidation.
+    vi.stubGlobal('MutationObserver', class MutationObserver {
+      observe() {}
+      disconnect() {}
+    });
+    vi.stubGlobal('ResizeObserver', class ResizeObserver {
+      observe() {}
+      disconnect() {}
+    });
+    let idCounter = 0;
+    vi.stubGlobal('generateId', () => `win-${++idCounter}`);
+    vi.stubGlobal('throttleRAF', fn => fn);
+    vi.stubGlobal('svgIcon', () => '<svg></svg>');
+    const makeEl = () => {
+      const el = {
+        style: {}, dataset: {}, children: [],
+        classList: {
+          add: vi.fn(), remove: vi.fn(), toggle: vi.fn(),
+          contains: vi.fn(() => false),
+        },
+        appendChild: vi.fn((child) => { el.children.push(child); }),
+        append: vi.fn((...children) => { el.children.push(...children); }),
+        addEventListener: vi.fn(), removeEventListener: vi.fn(),
+        setAttribute: vi.fn(), getAttribute: vi.fn(() => null), removeAttribute: vi.fn(),
+        remove: vi.fn(),
+        querySelector: vi.fn(() => null),
+        querySelectorAll: vi.fn(() => []),
+        contains: vi.fn(() => false),
+        closest: vi.fn(() => null),
+        getBoundingClientRect: vi.fn(() => ({ top: 0, bottom: 48, left: 0, right: 1920 })),
+      };
+      return el;
+    };
+    vi.stubGlobal('createEl', vi.fn(() => makeEl()));
+    const documentStub = {
+      getElementById: vi.fn((id) => {
+        if (id === 'windows') return { appendChild: vi.fn(), replaceChildren: vi.fn() };
+        if (id === 'taskbar') {
+          return {
+            classList: { add: vi.fn(), remove: vi.fn(), contains: vi.fn(() => false) },
+            style: {},
+            getBoundingClientRect: vi.fn(() => ({ top: 800, bottom: 848, left: 0, right: 1920 })),
+          };
+        }
+        return {
+          appendChild: vi.fn(), replaceChildren: vi.fn(),
+          classList: { add: vi.fn(), remove: vi.fn(), contains: vi.fn(() => false) },
+          style: {}, addEventListener: vi.fn(),
+          querySelectorAll: vi.fn(() => []),
+        };
+      }),
+      querySelector: vi.fn(() => null),
+      querySelectorAll: vi.fn(() => []),
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+      createElement: vi.fn(() => makeEl()),
+      documentElement: { clientWidth: 1920, clientHeight: 1080, scrollLeft: 0, scrollTop: 0 },
+      activeElement: null,
+      body: { appendChild: vi.fn(), classList: { add: vi.fn() }, style: {} },
+    };
+    vi.stubGlobal('document', documentStub);
+
+    const app = { id: 'com.example.game' };
+    const sandbox = {
+      sandboxId: 'sandbox_notify_1', appId: 'com.example.game', windowId: 'win-1',
+      webview: { __directResponder: m => sawChanges.push(m) },
+    };
+    AppSandbox._internal._activeSandboxes.set('sandbox_notify_1', sandbox);
+
+    try {
+      const { createRequire } = await import('node:module');
+      const nodeRequire = createRequire(import.meta.url);
+      vi.resetModules();
+      nodeRequire('../../../js/apps/shell-ui/wm.js');
+      const WM = globalThis.WM;
+      WM.init();
+
+      const win = WM.createWindow('com.example.game', {});
+      const state = OS.windows.get(win.id);
+      expect(state).toBeTruthy();
+
+      // Lock the cursor, then close the window: the close path must emit a
+      // 'closed' change (bounds snapshotted) and release the lock state.
+      WM.setPointerLock(win.id, true);
+      expect(state.pointerLocked).toBe(true);
+
+      await WM.closeWindow(win.id);
+
+      const closedPushes = sawChanges.filter(m => m.type === 'nova:window:changed:response');
+      expect(closedPushes).toHaveLength(1);
+      expect(closedPushes[0].result).toEqual({
+        windowId: win.id,
+        event: 'closed',
+        bounds: {
+          x: expect.any(Number), y: expect.any(Number),
+          width: expect.any(Number), height: expect.any(Number),
+        },
+      });
+      for (const value of Object.values(closedPushes[0].result.bounds)) {
+        expect(Number.isFinite(value)).toBe(true);
+      }
+      // The close path released the pointer lock: the OS-bus blur listener
+      // it had registered is gone (no leaked listeners after teardown).
+      expect(events.off).toHaveBeenCalledWith('app:focused', expect.any(Function));
+    } finally {
+      vi.unstubAllGlobals();
+      AppSandbox._internal._activeSandboxes.delete('sandbox_notify_1');
+    }
+  });
+});
+
+describe('NBOSP 3.2 — permissions.query (live grant state)', () => {
+  it('answers granted, denied, and prompt without ever prompting', async () => {
+    const states = new Map([
+      ['device:notifications', 'granted'],
+      ['clipboard:read', 'denied'],
+    ]);
+    vi.stubGlobal('AppPermissionManager', {
+      isGranted: permission => states.get(permission) === 'granted',
+      isDenied: permission => states.get(permission) === 'denied',
+    });
+    const app = { id: 'com.example.notes' };
+    const sandbox = { sandboxId: 'sandbox_pq_1', appId: app.id };
+    const { responses, webview } = responding();
+
+    await call('nova:permissions:query', { permission: 'device:notifications' }, app, webview, sandbox);
+    await call('nova:permissions:query', { permission: 'clipboard:read' }, app, webview, sandbox);
+    await call('nova:permissions:query', { permission: 'fs:read:images' }, app, webview, sandbox);
+    await call('nova:permissions:query', {}, app, webview, sandbox);
+
+    expect(responses[0].result).toEqual({ success: true, state: 'granted' });
+    expect(responses[1].result).toEqual({ success: true, state: 'denied' });
+    expect(responses[2].result).toEqual({ success: true, state: 'prompt' });
+    expect(responses[3].error).toEqual({ code: 'INVALID_ARGS', message: 'permission is required' });
+  });
+
+  it('reports UNAVAILABLE when the permission manager is missing', async () => {
+    vi.stubGlobal('AppPermissionManager', undefined);
+    const app = { id: 'com.example.notes' };
+    const { responses, webview } = responding();
+    await call('nova:permissions:query', { permission: 'clipboard:read' }, app, webview, { sandboxId: 'sandbox_pq_2', appId: app.id });
+    expect(responses[0].error).toEqual({ code: 'UNAVAILABLE', message: 'Permission manager not available' });
+  });
+
+  it('works without any permission of its own (no gate on the channel)', async () => {
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => false, isDenied: () => false });
+    const app = { id: 'com.example.bare' };
+    const { responses, webview } = responding();
+    await call('nova:permissions:query', { permission: 'device:camera' }, app, webview, { sandboxId: 'sandbox_pq_3', appId: app.id });
+    // No PERMISSION_DENIED — the peek itself is ungated; the answer is 'prompt'.
+    expect(responses[0].result).toEqual({ success: true, state: 'prompt' });
+  });
+});

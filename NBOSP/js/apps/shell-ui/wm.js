@@ -579,6 +579,12 @@ const WM = window.WM = (() => {
         clearTimeout(fallback);
         state.element.removeEventListener('animationend', onAnimationEnd);
 
+        // Pointer-lock release: the window is going away — clear its cursor
+        // lock listeners BEFORE the state entry is deleted below (the
+        // setPointerLock lookup is by id, so nothing leaks into the
+        // document/OS-bus after the OS.windows entry is gone).
+        try { if (state.pointerLocked) wm.setPointerLock(id, false); } catch (_) {}
+
         // system:background:live keep-alive check. This only keeps the
         // *sandbox* (the webview + its process) alive — the window chrome,
         // event listeners, and OS.windows entry are still torn down. The
@@ -661,6 +667,7 @@ const WM = window.WM = (() => {
         }
 
         wm.updateTaskbar();
+        wm._notifyWindowChanged(state, 'closed');
         OS.events.emit('app:closed', { id, appId: state.appId });
         if (typeof EventLog !== 'undefined') {
           EventLog.log({ app: 'WM', category: 'window', severity: 'info', message: `Closed window for ${state.appId}`, data: { windowId: id, appId: state.appId } });
@@ -877,6 +884,114 @@ const WM = window.WM = (() => {
         state.x      = area.left;   state.y      = area.top;
         state.width  = area.width;  state.height = area.height;
       }
+      wm._notifyWindowChanged(state, 'resized');
+    },
+
+    // ── NovaByte app-facing window controls (nova:window:* IPC, NBOSP 3.2) ──
+    // These are the WM-owned mutations the sandbox IPC handlers call for
+    // setFullscreen / setAlwaysOnTop / focus / setPointerLock. Keeping them
+    // here (rather than in the handler) means the WM owns every window-state
+    // change and can emit the nova:window:changed notification uniformly —
+    // app-driven changes below and user-driven changes (drag/resize/close)
+    // all funnel through _notifyWindowChanged.
+
+    // Best-effort change notification to the owning app's live sandboxes.
+    // Never throws; absent host kit or absent sandbox just means no push.
+    _notifyWindowChanged(state, event) {
+      try {
+        window.SandboxHostServicesKit?.notifyWindowChanged?.(state, event);
+      } catch (_) { /* notification must never break the WM path */ }
+    },
+
+    // True edge-to-edge fullscreen: covers the taskbar/top bar (the OS's own
+    // .app-window--fullscreen chrome, inset:0 — NOT the browser maximized
+    // work-area form), saves the prior bounds, and restores them on false.
+    // Idempotent in both directions; returns whether a change was applied.
+    setFullscreen(id, on = true) {
+      const state = OS.windows.get(id);
+      if (!state) return false;
+      const enter = on === true;
+      if (enter === !!state.fullscreen) return true;
+      if (enter) {
+        state.preFullscreenState = { x: state.x, y: state.y, w: state.width, h: state.height };
+        state.fullscreen = true;
+        state.element.classList.add('app-window--fullscreen');
+        state.element.style.zIndex = String(9999 + (++OS.windowZCounter));
+        wm.focusWindow(id);
+      } else {
+        state.fullscreen = false;
+        state.element.classList.remove('app-window--fullscreen');
+        const prior = state.preFullscreenState || {
+          x: 80, y: 40, w: state.width || 800, h: state.height || 600,
+        };
+        state.x = prior.x; state.y = prior.y;
+        state.width = prior.w; state.height = prior.h;
+        state.element.style.left   = `${state.x}px`;
+        state.element.style.top    = `${state.y}px`;
+        state.element.style.width  = `${state.width}px`;
+        state.element.style.height = `${state.height}px`;
+        state.preFullscreenState = null;
+      }
+      wm._notifyWindowChanged(state, 'fullscreen');
+      return true;
+    },
+
+    // Keep a window pinned above normal stacking range (or return it to
+    // normal). Deliberately emits no nova:window:changed event — the event
+    // vocabulary is moved/resized/fullscreen/closed, and the new state is
+    // visible through nova:window:getState.
+    setAlwaysOnTop(id, on = true) {
+      const state = OS.windows.get(id);
+      if (!state) return false;
+      if ((on === true) === !!state.alwaysOnTop) return true;
+      state.alwaysOnTop = on === true;
+      if (state.alwaysOnTop) {
+        state.element.style.zIndex = String(9999 + (++OS.windowZCounter));
+      } else {
+        state.element.style.zIndex = ++OS.windowZCounter;
+      }
+      return true;
+    },
+
+    // OS-level pointer lock: hides the cursor over this window's content —
+    // the app-facing replacement for the browser pointerLock API, which the
+    // sandbox permission gate always denies for app pages. Escape, focus
+    // moving to another window, or closing the window releases the lock.
+    // Idempotent in both directions.
+    setPointerLock(id, locked = true) {
+      const state = OS.windows.get(id);
+      if (!state) return false;
+      if ((locked === true) === !!state.pointerLocked) return true;
+      if (locked === true) {
+        state.pointerLocked = true;
+        state.element.classList.add('app-window--pointer-locked');
+        if (!state._pointerLockEsc) {
+          state._pointerLockEsc = (e) => { if (e?.key === 'Escape') wm.setPointerLock(id, false); };
+        }
+        document.addEventListener('keydown', state._pointerLockEsc);
+        // Blur release: when the OS focuses a different window (pointerdown
+        // elsewhere, focusWindow on another app's window) the lock ends —
+        // exactly the browser pointerlock "lost focus" semantics.
+        if (!state._pointerLockBlur) {
+          state._pointerLockBlur = (data) => {
+            if (!data || data.id !== id) wm.setPointerLock(id, false);
+          };
+        }
+        OS.events?.on?.('app:focused', state._pointerLockBlur);
+        wm.focusWindow(id);
+      } else {
+        state.pointerLocked = false;
+        state.element.classList.remove('app-window--pointer-locked');
+        if (state._pointerLockEsc) {
+          document.removeEventListener('keydown', state._pointerLockEsc);
+          state._pointerLockEsc = null;
+        }
+        if (state._pointerLockBlur) {
+          OS.events?.off?.('app:focused', state._pointerLockBlur);
+          state._pointerLockBlur = null;
+        }
+      }
+      return true;
     },
 
     focusWindow(id) {
@@ -1059,6 +1174,7 @@ const WM = window.WM = (() => {
         state.element.style.transform  = 'none';
         document.body.style.cursor     = '';
         resetShellScroll();
+        wm._notifyWindowChanged(state, 'moved');
 
         requestAnimationFrame(() => {
           state.element.style.transform  = '';
@@ -1155,6 +1271,7 @@ const WM = window.WM = (() => {
         state.element.style.transition           = '';
         state.element.style.backdropFilter       = '';
         state.element.style.webkitBackdropFilter = '';
+        wm._notifyWindowChanged(state, 'resized');
       };
 
       for (const h of handles) h.addEventListener('pointerdown', onPointerDown);

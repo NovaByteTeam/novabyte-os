@@ -845,6 +845,72 @@ Failure modes worth catching: badge over 30/min → `RATE_LIMITED: Max 30 badge 
 
 ---
 
+### 12a. Window controls — fullscreen, always-on-top, focus, pointer lock, changes (no permission)
+
+All of these address the app's OWN windows (the calling sandbox's window by
+default; `windowId` targets a secondary window created with
+`novaOS.window.create`). Raw channels: `nova:window:setFullscreen`,
+`nova:window:setAlwaysOnTop`, `nova:window:focus`, `nova:window:setPointerLock`
+plus the `nova:window:changed` push (`nova:window:getState` reports
+`fullscreen` and `alwaysOnTop`).
+
+```js
+// True edge-to-edge fullscreen (covers the OS taskbar/top bar); prior
+// bounds are restored on false. Omitting the argument means true.
+await novaOS.window.setFullscreen();
+// ...later:
+await novaOS.window.setFullscreen(false);
+
+// State read-back (also gains fullscreen / alwaysOnTop):
+const state = await novaOS.window.getState();
+// state: { id, x, y, width, height, maximized, minimized,
+//          fullscreen, alwaysOnTop }
+
+// Pin a small helper window above everything (windowId from create()):
+// const { windowId: helperWindowId } = await novaOS.window.create({});
+await novaOS.window.setAlwaysOnTop(true, 'win-helper');
+
+// Raise a specific window of this app (restores it if minimized):
+await novaOS.window.focus('win-helper');
+
+// OS-level pointer lock for 3D games / remote desktop — the browser
+// pointerLock API is denied in sandboxes, this is the replacement. The host
+// releases it on Escape, focus moving to another window, or window close.
+await novaOS.window.setPointerLock(true);
+// ...on exiting the 3D view:
+await novaOS.window.setPointerLock(false);
+
+// React to window changes (user drags/resizes/close AND app-driven changes):
+const off = novaOS.window.onChange((event) => {
+  // event: { windowId, event: 'moved'|'resized'|'fullscreen'|'closed',
+  //          bounds: { x, y, width, height } }
+  if (event.event === 'resized') relayout(event.bounds);
+});
+```
+
+### 12b. Live permission state — `permissions.query` (no permission, never prompts)
+
+`ready.get()`'s `permissions` array is a launch-time snapshot; `query` reads
+the LIVE state — after revocations and runtime grants alike.
+
+```js
+const state = await novaOS.permissions.query('clipboard:read');
+// raw channel: nova.ipc('nova:permissions:query',
+//                        { permission: 'clipboard:read' })
+if (state === 'granted') {
+  enablePaste(await novaOS.clipboard.readText());
+} else if (state === 'prompt') {
+  // A runtime request would show the consent dialog now.
+  const allowed = await novaOS.permissions.request(
+    'clipboard:read', 'Read text when you choose Paste'
+  );
+  enablePaste(allowed);
+}
+// 'denied': leave the feature disabled without prompting again.
+```
+
+---
+
 ## 13. Registry — typed app configuration
 
 **Goal.** Store typed, user-inspectable configuration in the OS registry and react to changes.

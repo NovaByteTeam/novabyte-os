@@ -698,6 +698,15 @@
     transition: none !important;
     animation: none !important;
   }
+
+  /* OS-level pointer lock (nova:window:setPointerLock): the cursor is hidden
+     over this window's content while the lock is held — the app-facing
+     replacement for the browser pointerLock API the sandbox gate denies.
+     Escape, focus loss, or window close releases it (see wm.setPointerLock). */
+  .app-window--pointer-locked,
+  .app-window--pointer-locked * {
+    cursor: none !important;
+  }
   .app-window--fullscreen::before,
   .app-window--fullscreen::after,
   .app-window--fullscreen .window-titlebar,

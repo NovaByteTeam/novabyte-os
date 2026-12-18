@@ -1517,6 +1517,62 @@ function appWindowCount(appId) {
   return count;
 }
 
+// ── nova:window:changed fan-out (NBOSP 3.2) ─────────────────────────────────
+// WM (and the window IPC handlers below) call this after every window-state
+// change a sandbox should hear about: user drags, user resizes, app-driven
+// move/resize/fullscreen, and close. The push reaches EVERY live sandbox of
+// the window's app, so a primary window's sandbox hears its secondary
+// window's changes exactly like its own (novaOS.window.onChange). Bounds are
+// snapshotted before the event is delivered — 'closed' in particular fires
+// while the WM state entry is still readable.
+function notifyWindowChanged(state, event) {
+  if (!state?.appId || typeof state.id !== 'string') return 0;
+  if (!activeSandboxes.size) return 0;
+  const bounds = {
+    x: Number.isFinite(Number(state.x)) ? Number(state.x) : 0,
+    y: Number.isFinite(Number(state.y)) ? Number(state.y) : 0,
+    width: Number.isFinite(Number(state.width)) ? Number(state.width) : 0,
+    height: Number.isFinite(Number(state.height)) ? Number(state.height) : 0,
+  };
+  let delivered = 0;
+  for (const sandbox of [...activeSandboxes.values()]) {
+    if (sandbox.appId !== state.appId || !sandbox.webview) continue;
+    try {
+      respond(sandbox.webview, 'nova:window:changed', generateRequestId(), {
+        windowId: state.id,
+        event,
+        bounds,
+      });
+      delivered += 1;
+    } catch (_) { /* one sandbox's push must never block the rest */ }
+  }
+  return delivered;
+}
+
+// Shared precondition for the app-addressable window mutations: resolve the
+// target window (calling sandbox's own by default), verify it belongs to the
+// calling app, and hand back the WM state. Returns either { state } or an
+// already-sent error response on the CALLING webview.
+function resolveOwnWindowState(channel, payload, requestId, app, webview, sandbox) {
+  if (typeof OS === 'undefined' || typeof WM === 'undefined') {
+    respondError(webview, channel, requestId, 'UNAVAILABLE', 'Window manager not available');
+    return { error: true };
+  }
+  const windowId = typeof payload?.windowId === 'string' && payload.windowId
+    ? payload.windowId
+    : sandbox?.windowId || null;
+  const state = windowId && OS.windows?.get ? OS.windows.get(windowId) : null;
+  if (!state) {
+    respondError(webview, channel, requestId, 'NOT_FOUND', 'Window not found');
+    return { error: true };
+  }
+  if (state.appId !== app.id) {
+    respondError(webview, channel, requestId, 'PERMISSION_DENIED', 'That window belongs to another app');
+    return { error: true };
+  }
+  return { state };
+}
+
 async function handleWindowCreate({ payload, requestId, app, webview }) {
   if (appWindowCount(app.id) >= WINDOWS_MAX_PER_APP) {
     return respondError(webview, 'nova:window:create', requestId, 'RESOURCE_LIMIT', 'An app may have at most 8 open windows');
@@ -1529,7 +1585,9 @@ async function handleWindowCreate({ payload, requestId, app, webview }) {
   for (const key of ['width', 'height', 'x', 'y']) {
     if (typeof options[key] === 'number' && Number.isFinite(options[key])) launch[key] = options[key];
   }
-  if (typeof options.fullscreen === 'boolean') launch.fullscreen = options.fullscreen;
+  for (const key of ['fullscreen', 'frame', 'alwaysOnTop']) {
+    if (typeof options[key] === 'boolean') launch[key] = options[key];
+  }
   const title = typeof options.title === 'string' ? options.title.slice(0, 200) : null;
   try {
     const win = WM.createWindow(app.id, launch);
@@ -1544,6 +1602,15 @@ async function handleWindowCreate({ payload, requestId, app, webview }) {
         }
       } catch (_) { /* best-effort title */ }
     }
+    // Launch-option flags the WM itself owns (frame / alwaysOnTop) may need a
+    // post-create application for the created window — the createWindow
+    // options path only understands fullscreen natively today.
+    try {
+      const state = typeof OS !== 'undefined' ? OS.windows.get(win.id) : null;
+      if (state && options.alwaysOnTop === true && WM.setAlwaysOnTop) {
+        WM.setAlwaysOnTop(win.id, true);
+      }
+    } catch (_) { /* best-effort flag */ }
     return respond(webview, 'nova:window:create', requestId, { success: true, windowId: win.id });
   } catch (error) {
     return respondError(webview, 'nova:window:create', requestId, 'ERROR', error?.message || 'Window creation failed');
@@ -1578,7 +1645,67 @@ async function handleWindowSetPosition({ payload, requestId, app, webview, sandb
   }
   state.element.style.left = `${state.x}px`;
   state.element.style.top = `${state.y}px`;
+  notifyWindowChanged(state, 'moved');
   return respond(webview, 'nova:window:setPosition', requestId, { success: true, x: state.x, y: state.y });
+}
+
+// ── NBOSP 3.2 window controls (all ungated — the app's own windows only) ──
+
+async function handleWindowSetFullscreen({ payload, requestId, app, webview, sandbox }) {
+  const fullscreen = payload?.fullscreen === undefined ? true : payload.fullscreen === true;
+  const resolved = resolveOwnWindowState('nova:window:setFullscreen', payload, requestId, app, webview, sandbox);
+  if (resolved.error) return;
+  const { state } = resolved;
+  if (typeof WM.setFullscreen !== 'function') {
+    return respondError(webview, 'nova:window:setFullscreen', requestId, 'UNAVAILABLE', 'Window manager not available');
+  }
+  WM.setFullscreen(state.id, fullscreen);
+  return respond(webview, 'nova:window:setFullscreen', requestId, {
+    success: true, fullscreen: state.fullscreen === true,
+  });
+}
+
+async function handleWindowSetAlwaysOnTop({ payload, requestId, app, webview, sandbox }) {
+  if (typeof payload?.alwaysOnTop !== 'boolean') {
+    return respondError(webview, 'nova:window:setAlwaysOnTop', requestId, 'INVALID_ARGS', 'alwaysOnTop must be a boolean');
+  }
+  const resolved = resolveOwnWindowState('nova:window:setAlwaysOnTop', payload, requestId, app, webview, sandbox);
+  if (resolved.error) return;
+  const { state } = resolved;
+  if (typeof WM.setAlwaysOnTop !== 'function') {
+    return respondError(webview, 'nova:window:setAlwaysOnTop', requestId, 'UNAVAILABLE', 'Window manager not available');
+  }
+  WM.setAlwaysOnTop(state.id, payload.alwaysOnTop);
+  return respond(webview, 'nova:window:setAlwaysOnTop', requestId, {
+    success: true, alwaysOnTop: state.alwaysOnTop === true,
+  });
+}
+
+async function handleWindowFocus({ payload, requestId, app, webview, sandbox }) {
+  const resolved = resolveOwnWindowState('nova:window:focus', payload, requestId, app, webview, sandbox);
+  if (resolved.error) return;
+  const { state } = resolved;
+  if (typeof WM.focusWindow !== 'function') {
+    return respondError(webview, 'nova:window:focus', requestId, 'UNAVAILABLE', 'Window manager not available');
+  }
+  WM.focusWindow(state.id);
+  return respond(webview, 'nova:window:focus', requestId, { success: true });
+}
+
+async function handleWindowSetPointerLock({ payload, requestId, app, webview, sandbox }) {
+  if (typeof payload?.locked !== 'boolean') {
+    return respondError(webview, 'nova:window:setPointerLock', requestId, 'INVALID_ARGS', 'locked must be a boolean');
+  }
+  const resolved = resolveOwnWindowState('nova:window:setPointerLock', payload, requestId, app, webview, sandbox);
+  if (resolved.error) return;
+  const { state } = resolved;
+  if (typeof WM.setPointerLock !== 'function') {
+    return respondError(webview, 'nova:window:setPointerLock', requestId, 'UNAVAILABLE', 'Window manager not available');
+  }
+  WM.setPointerLock(state.id, payload.locked);
+  return respond(webview, 'nova:window:setPointerLock', requestId, {
+    success: true, locked: state.pointerLocked === true,
+  });
 }
 
 async function handleDisplayGetAll({ payload, requestId, app, webview }) {
@@ -1841,6 +1968,8 @@ const SandboxHostServicesKit = {
   handleBackgroundStartTask, handleBackgroundStopTask,
   handleAutofillRegisterProvider, handleAutofillReply,
   handleAuthVerify, handleWindowCreate, handleWindowSetPosition, handleDisplayGetAll,
+  handleWindowSetFullscreen, handleWindowSetAlwaysOnTop, handleWindowFocus, handleWindowSetPointerLock,
+  notifyWindowChanged,
   // lifecycle integration (called from os.sandbox-lifecycle)
   rehydratePersistedHandles, teardownSandbox,
   // scheduler integration (called from os.app-scheduler)
