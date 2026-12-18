@@ -2259,29 +2259,9 @@ registerApp({
       }
     }
 
-    function readGuestBlob(wv, blobUrl) {
-      const id = crypto.randomUUID();
-      return new Promise((resolve, reject) => {
-        const timer = window.setTimeout(() => finish(new Error(_t('apps.browser.downloads.timedOut'))), 60000);
-        const finish = (error, bytes) => {
-          window.clearTimeout(timer);
-          wv._nbPendingBlobDownloads.delete(id);
-          if (error) reject(error);
-          else resolve(bytes);
-        };
-        wv._nbPendingBlobDownloads.set(id, { chunks: [], finish });
-        const code = `(function () {
-          var id = ${JSON.stringify(id)};
-          var marker = ${JSON.stringify(wv._nbBlobDownloadPrefix)};
-          var send = function (value) { console.log(marker + JSON.stringify(value)); };
-          var url = ${JSON.stringify(blobUrl)};
-          var cache = window.__nbosp_blobs;
-          var cached = cache && cache.map[url];
-          if (cached) delete cache.map[url];
-          (cached || fetch(url).then(function (response) {
-            if (!response.ok) throw new Error('Could not read the downloaded file (HTTP ' + response.status + ').');
-            return response.blob();
-          })).then(async function (blob) {
+    // Streams a Blob to the host as base64 chunks over console.log. Shared by
+    // the main-world and isolated-world readers; both feed it a Promise<Blob>.
+    const GUEST_BLOB_STREAM_TAIL = `.then(async function (blob) {
             var bytes = new Uint8Array(await blob.arrayBuffer());
             var chunkSize = 65536;
             var total = Math.ceil(bytes.length / chunkSize);
@@ -2295,10 +2275,122 @@ registerApp({
           }).catch(function (error) {
             var m = String(error && error.message || error);
             send({ id: id, error: m, released: /failed to fetch/i.test(m) });
+          })`;
+
+    // Pages do a.click(); URL.revokeObjectURL(url) back to back, and github
+    // clicks a detached anchor, so no document-level listener ever sees it.
+    // By the time the host asks for the bytes the URL is dead, but the Blob
+    // object itself is still valid, so this keeps a reference to every Blob
+    // handed to createObjectURL. It has to run in the page's own world
+    // (mainWorld: true): the isolated world can't see the page's calls.
+    // Only a handful are kept and each is dropped once read.
+    function buildGuestBlobHookScript(key) {
+      return `(function () {
+        var key = ${JSON.stringify(key)};
+        if (window[key]) return;
+        var blobs = new Map();
+        var create = URL.createObjectURL;
+        URL.createObjectURL = function (object) {
+          var url = create.apply(this, arguments);
+          try {
+            if (object instanceof Blob) {
+              blobs.set(url, object);
+              if (blobs.size > 4) blobs.delete(blobs.keys().next().value);
+            }
+          } catch (_e) {}
+          return url;
+        };
+        Object.defineProperty(window, key, {
+          value: function (url, peek) {
+            var blob = blobs.get(url) || null;
+            if (peek) return blob !== null;
+            blobs.delete(url);
+            return blob;
+          },
+          enumerable: false
+        });
+      })();`;
+    }
+
+    function installGuestBlobHook(wv) {
+      if (!wv._nbBlobHookKey) return;
+      try { wv.executeScript({ code: buildGuestBlobHookScript(wv._nbBlobHookKey), mainWorld: true }); }
+      catch { /* guest not ready yet; loadstop tries again */ }
+    }
+
+    // Did the page's hook keep this blob? Resolves false on any failure so the
+    // caller can fall back to Chromium's own download.
+    function guestHoldsBlob(wv, blobUrl) {
+      return new Promise(resolve => {
+        const key = wv._nbBlobHookKey;
+        if (!key || wv._nbDestroyed) { resolve(false); return; }
+        const timer = window.setTimeout(() => resolve(false), 1500);
+        const code = `(function () {
+          var read = window[${JSON.stringify(key)}];
+          return typeof read === 'function' && read(${JSON.stringify(blobUrl)}, true) === true;
+        })()`;
+        try {
+          wv.executeScript({ code, mainWorld: true }, results => {
+            window.clearTimeout(timer);
+            if (typeof chrome !== 'undefined' && chrome.runtime?.lastError) { resolve(false); return; }
+            resolve((Array.isArray(results) ? results[0] : results) === true);
           });
+        } catch {
+          window.clearTimeout(timer);
+          resolve(false);
+        }
+      });
+    }
+
+    function readGuestBlob(wv, blobUrl) {
+      const id = crypto.randomUUID();
+      return new Promise((resolve, reject) => {
+        const timer = window.setTimeout(() => finish(new Error(_t('apps.browser.downloads.timedOut'))), 60000);
+        const finish = (error, bytes) => {
+          window.clearTimeout(timer);
+          wv._nbPendingBlobDownloads.delete(id);
+          if (error) reject(error);
+          else resolve(bytes);
+        };
+        const marker = JSON.stringify(wv._nbBlobDownloadPrefix);
+        const run = (code, mainWorld) => {
+          try { wv.executeScript(mainWorld ? { code, mainWorld: true } : { code }); }
+          catch (error) { finish(error); }
+        };
+        const isolatedCode = `(function () {
+          var id = ${JSON.stringify(id)};
+          var marker = ${marker};
+          var send = function (value) { console.log(marker + JSON.stringify(value)); };
+          var url = ${JSON.stringify(blobUrl)};
+          var cache = window.__nbosp_blobs;
+          var cached = cache && cache.map[url];
+          if (cached) delete cache.map[url];
+          (cached || fetch(url).then(function (response) {
+            if (!response.ok) throw new Error('Could not read the downloaded file (HTTP ' + response.status + ').');
+            return response.blob();
+          }))${GUEST_BLOB_STREAM_TAIL};
         })();`;
-        try { wv.executeScript({ code }); }
-        catch (error) { finish(error); }
+        let fellBack = false;
+        wv._nbPendingBlobDownloads.set(id, {
+          chunks: [],
+          finish,
+          fallback: () => {
+            if (fellBack) return;
+            fellBack = true;
+            run(isolatedCode, false);
+          }
+        });
+        if (!wv._nbBlobHookKey) { run(isolatedCode, false); return; }
+        // the page's own world first; it reports { missing: true } if the
+        // hook never saw this URL, and the handler then runs the isolated path
+        run(`(function () {
+          var id = ${JSON.stringify(id)};
+          var send = function (value) { console.log(${marker} + JSON.stringify(value)); };
+          var read = window[${JSON.stringify(wv._nbBlobHookKey)}];
+          var blob = typeof read === 'function' ? read(${JSON.stringify(blobUrl)}) : null;
+          if (!blob) { send({ id: id, missing: true }); return; }
+          Promise.resolve(blob)${GUEST_BLOB_STREAM_TAIL};
+        })();`, true);
       });
     }
 
@@ -2488,6 +2580,7 @@ registerApp({
       wv._nbDownloadRequestHeaders = new Map();
       wv._nbPendingBlobDownloads = new Map();
       wv._nbBlobDownloadPrefix = '__NBOSP_BLOBDOWNLOAD__:' + crypto.randomUUID() + ':';
+      wv._nbBlobHookKey = '__nbb_' + crypto.randomUUID().replace(/-/g, '');
       applyBrowserColorScheme(wv);
 
       wv.addEventListener('consolemessage', event => {
@@ -2497,6 +2590,7 @@ registerApp({
         try { payload = JSON.parse(message.slice(wv._nbBlobDownloadPrefix.length)); } catch { return; }
         const pending = wv._nbPendingBlobDownloads.get(payload?.id);
         if (!pending) return;
+        if (payload.missing === true) { pending.fallback?.(); return; }
         if (payload.error) {
           pending.finish(new Error(payload.released ? _t('apps.browser.downloads.blobReleased') : payload.error));
           return;
@@ -2520,6 +2614,7 @@ registerApp({
           wv._nbHasCommitted = true;
           wv._nbGuestReady = false;
           applyBrowserColorScheme(wv);
+          installGuestBlobHook(wv);
         }
         if (e.isTopLevel && e.url) syncUrlForTab(e.url, tabId, 'loadcommit');
       });
@@ -3714,17 +3809,16 @@ registerApp({
           const downloadUrl = e.request?.url || e.url;
           const requestedName = e.request?.filename || e.request?.suggestedFilename;
           if (/^blob:/i.test(downloadUrl || '')) {
-            // ALLOW Chromium's own blob: downloads. This is the one point
-            // where the blob bytes are captured race-free (the
-            // BlobDataHandle is taken synchronously, immune to the page's
-            // URL.revokeObjectURL immediately after). Denying here and
-            // re-fetching the blob: URL later from the guest lost that race
-            // on every programmatic download (github.com's detached-anchor
-            // idiom), producing "The page released this file before it
-            // could be saved". The host-level downloads bridge
-            // (downloads-history service) records the download into the OS
-            // Downloads folder without any native chooser.
-            decide(true);
+            // The page's blob hook keeps the Blob alive past
+            // URL.revokeObjectURL, so when it has this one we deny Chromium's
+            // download (whose native chooser ignores the OS dialogs) and save
+            // through SystemDialogs like every other download. If the hook
+            // missed it (installed too late, odd frame), let Chromium take it:
+            // d205f81 showed that is the only way to still get the bytes then.
+            guestHoldsBlob(wv, downloadUrl).then(held => {
+              if (!held) { decide(true); return; }
+              if (decide(false)) saveGuestBlobViaDialog(wv, downloadUrl, requestedName);
+            });
           } else {
             // Deny Chromium's own download (it opens the host's native
             // chooser) and save through the OS Save As dialog instead — the
@@ -4058,6 +4152,7 @@ registerApp({
       wv.addEventListener('loadstop', () => {
         try { wv.executeScript({ code: guestFileScript }); } catch { /* ignore */ }
         try { wv.executeScript({ code: GUEST_BLOB_CAPTURE_SCRIPT }); } catch { /* ignore */ }
+        installGuestBlobHook(wv);
       });
 
       // Open a URL in a new tab (inherits incognito state from the source tab).

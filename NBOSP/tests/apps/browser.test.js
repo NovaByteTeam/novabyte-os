@@ -462,7 +462,28 @@ describe('Browser app (js/apps/browser)', () => {
       urlBar.value = 'https://example.test/page';
       enter(window, urlBar);
       const webview = content.querySelector('webview');
-      webview.executeScript = ({ code }) => injectedScripts.push(code);
+      // Stands in for the guest. `blobHeld` is what the page-world blob hook
+      // would answer to the peek; when it holds the blob, the main-world read
+      // script streams it back over console messages like the real guest.
+      let blobHeld = true;
+      webview.executeScript = ({ code, mainWorld }, callback) => {
+        injectedScripts.push(code);
+        if (typeof callback === 'function') callback([blobHeld]);
+        if (mainWorld && code.includes('missing: true')) {
+          const id = /var id = "([^"]+)"/.exec(code)[1];
+          const emit = (value) => {
+            const event = new window.Event('consolemessage');
+            Object.defineProperty(event, 'message', {
+              value: webview._nbBlobDownloadPrefix + JSON.stringify(value),
+            });
+            webview.dispatchEvent(event);
+          };
+          queueMicrotask(() => {
+            emit({ id, index: 0, base64: Buffer.from('raw blob').toString('base64') });
+            emit({ id, done: true, size: 8 });
+          });
+        }
+      };
       webview.setZoomMode = () => {};
 
       const listeners = {};
@@ -517,30 +538,39 @@ describe('Browser app (js/apps/browser)', () => {
       expect(notifications.calls.filter((item) => item.title === 'Download failed')).toEqual([]);
       expect(await fsPromises.readFile(dataFile, 'utf8')).toBe('Hello data');
 
-      const blobPermission = new window.Event('permissionrequest');
-      let blobAllowed = false;
-      Object.defineProperties(blobPermission, {
-        permission: { value: 'download' },
-        request: {
-          value: {
-            url: 'blob:https://example.test/abc123',
-            filename: 'raw.txt',
-            deny() { throw new Error('blob: downloads must not be denied'); },
-            allow() { blobAllowed = true; },
+      const blobRequest = (state) => {
+        const event = new window.Event('permissionrequest');
+        Object.defineProperties(event, {
+          permission: { value: 'download' },
+          request: {
+            value: {
+              url: 'blob:https://example.test/abc123',
+              filename: 'raw.txt',
+              deny() { state.denied = true; },
+              allow() { state.allowed = true; },
+            },
           },
-        },
-      });
-      webview.dispatchEvent(blobPermission);
-      // 2026-12-19 fix: blob: downloads are allowed through Chromium's own
-      // downloader (the BlobDataHandle is captured synchronously, immune to
-      // URL.revokeObjectURL) instead of being denied and re-read from the
-      // guest later — the re-read lost that race on every programmatic
-      // download ("The page released this file before it could be saved").
-      // The guest-bridge blob re-read path no longer runs for these.
+        });
+        webview.dispatchEvent(event);
+      };
+
+      // The page-world hook kept the blob: Chromium's own download (and its
+      // native chooser) is denied and the bytes go through SystemDialogs.
+      const heldBlob = { denied: false, allowed: false };
+      blobRequest(heldBlob);
+      for (let i = 0; i < 50 && !nodeFs.existsSync(blobFile); i++) await settle(20);
+      expect(heldBlob).toEqual({ denied: true, allowed: false });
+      expect(savedPaths.has('raw.txt')).toBe(true);
+      expect(await fsPromises.readFile(blobFile, 'utf8')).toBe('raw blob');
+      expect(notifications.calls.filter((item) => item.title === 'Download failed')).toEqual([]);
+
+      // The hook never saw this blob (installed too late): let Chromium
+      // download it rather than lose the bytes to a revoked URL.
+      blobHeld = false;
+      const missedBlob = { denied: false, allowed: false };
+      blobRequest(missedBlob);
       await settle(20);
-      expect(blobAllowed).toBe(true);
-      expect(savedPaths.has('protected.bin')).toBe(true);
-      expect(notifications.calls.some((item) => item.title === 'Download complete')).toBe(true);
+      expect(missedBlob).toEqual({ denied: false, allowed: true });
 
       // 2026-11-15 fix (finding M11): a download aimed at a local/internal
       // address is refused before any fetch — guest content must not be able
