@@ -329,9 +329,9 @@ await nova.ipc('nova:fs:write', { id: opened.file.id, content: 'Updated' });
 | `novaOS.dialog.pickOpen({style:'system'})` / `nova:dialog:open` | no size cap — it reads the app-accessible sandbox VFS only  |
 | Non-text file through `nova:files:open` | `UNSUPPORTED_TYPE: Selected file is not available as text`  |
 | Multi-select > 25 | `LIMIT_REACHED`  |
-| Reading another app's `/data` | `NOT_FOUND` (ownership enforced. |
+| Reading another app's `/data` | `NOT_FOUND` (ownership enforced) |
 | Deleting a filesystem root | `PROTECTED_LOCATION: System filesystem roots cannot be deleted`  |
-| Reading shared image without `fs:read:images` | `PERMISSION_DENIED` (per-media gate. |
+| Reading shared image without `fs:read:images` | `PERMISSION_DENIED` (per-media gate) |
 
 ---
 
@@ -427,9 +427,7 @@ Clamps: title ≤ 120, body ≤ 500, action label ≤ 40 chars, 3 actions per no
 
 ### Plain `fetch` is intercepted
 
-The OS mediates `fetch` and XHR requests; you do not need to call `nova:net:fetch` directly:
-
-
+The OS mediates `fetch` and XHR requests; you do not need to call `nova:net:fetch` directly.
 
 Classification is by hostname: `localhost`, `api.novabyte.internal`, RFC1918/loopback/link-local IPv4 and IPv6 → internal; everything else → external. One exception: fetching **your own bundled files** (same-origin under `/api/apps/serve/<sandboxId>/`) bypasses the bridge entirely and needs no `net:*` grant. Bridged responses are capped at **8 MiB while streaming** and each request times out after **15 s**; request bodies use the `httpBodyBytes` budget (16 MiB default). Bundled files are served locally.
 
@@ -983,7 +981,7 @@ await window.nova.mail.send({
 });
 ```
 
-Calendar `color` presets (frozen.: `#58a6ff #3fb950 #d29922 #f85149 #bc8cff #ff7b72 #79c0ff #56d364` — any other value silently falls back to `#58a6ff`.
+Calendar `color` presets (frozen): `#58a6ff #3fb950 #d29922 #f85149 #bc8cff #ff7b72 #79c0ff #56d364` — any other value silently falls back to `#58a6ff`.
 
 Failure modes: calendar event without title or `YYYY-MM-DD` date → `INVALID_EVENT: Event must have a title and a YYYY-MM-DD date`; contact without a name → `INVALID_CONTACT: Contact must have at least a name`; mail with nothing connected → `UNAVAILABLE: No email account connected — open the Email app and connect an account first`; missing `smtpHost` → `INVALID_ARGS: smtpHost is required — the server has no way to infer it from the connected IMAP/POP3/EWS account (they are frequently different hosts)`; `mail.connect({ssl:false})` → `INVALID_ARGS: Plaintext connections are not supported`.
 
@@ -993,7 +991,7 @@ Failure modes: calendar event without title or `YYYY-MM-DD` date → `INVALID_EV
 
 **Goal.** Embed a host-managed browser view (site viewports, OAuth pages, help content).
 
-**Permissions.** Double gate: manifest `"allowNestedWebview": true` **and** a live `sandbox:nested-webview` grant; plus `net:external` (and `net:internal` for private destinations). The opt-in alone exposes the API surface, but every host call still enforces the grant .
+**Permissions.** Double gate: manifest `"allowNestedWebview": true` **and** a live `sandbox:nested-webview` grant; plus `net:external` (and `net:internal` for private destinations). The opt-in alone exposes the API surface, but every host call still enforces the grant.
 
 ### Manifest
 

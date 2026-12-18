@@ -3,7 +3,7 @@
 This is an implementation reference for NovaByte OS's host-side multi-user
 system, based on the current server and SessionManager source. It is not a
 third-party app API contract; app developers should use the documented facades
-in [`api-reference.md`](api-reference.md).
+in [`api-reference.md`](../api-reference.md).
 
 ## 1. Account, session, and guest are different things
 
@@ -23,7 +23,7 @@ permissions, and desktop state.
 ## 2. Persistent account record
 
 The account table is created by
-[`users-db.js`](../NBOSP/server/security/users-db.js). Its stored columns are:
+[`users-db.js`](../../NBOSP/server/security/users-db.js). Its stored columns are:
 
 | Column | Meaning |
 |---|---|
@@ -248,14 +248,14 @@ ends, the host requests cleanup of guest-owned installed app files.
 
 The details above are implemented by:
 
-- [`users-db.js`](../NBOSP/server/security/users-db.js) — account schema,
+- [`users-db.js`](../../NBOSP/server/security/users-db.js) — account schema,
   validators, projections, credential handling, and account/session mapping.
-- [`auth-routes.js`](../NBOSP/server/security/auth-routes.js) — login,
+- [`auth-routes.js`](../../NBOSP/server/security/auth-routes.js) — login,
   introspection, lock, suspend, reverify, and account-management responses.
-- [`middleware.js`](../NBOSP/server/middleware.js) — SQLite session store and
+- [`middleware.js`](../../NBOSP/server/middleware.js) — SQLite session store and
   cookie configuration.
-- [`service.js`](../NBOSP/js/apps/session/service.js) — host session state,
+- [`service.js`](../../NBOSP/js/apps/session/service.js) — host session state,
   account switching, guest login, and mount/teardown sequence.
-- [`native-backend.js`](../NBOSP/js/libraries/os.fs-native-backend/native-backend.js)
-  and [`user-hives.js`](../NBOSP/js/libraries/os.registry-user-hives/user-hives.js)
+- [`native-backend.js`](../../NBOSP/js/libraries/os.fs-native-backend/native-backend.js)
+  and [`user-hives.js`](../../NBOSP/js/libraries/os.registry-user-hives/user-hives.js)
   — per-account filesystem and registry storage.

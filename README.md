@@ -96,7 +96,9 @@ the GRUB bootloader is unsigned.
 ## Apps and NovaByte Studio
 
 Use [NovaByte Studio](https://github.com/NovaByteOfficial/novapack-studio) to
-create and test `.novaapp` packages. Install apps only from sources you trust:
+create and test `.novaapp` packages. The `.novaapp` developer documentation —
+package format, manifest reference, permissions, and the full app API — starts
+at [`docs/index.md`](docs/index.md). Install apps only from sources you trust:
 packages can contain executable code. App isolation on the Linux image is
 permission-based inside one runtime; do not treat it as a proven security
 boundary until the image and ordinary apps have been validated at runtime.

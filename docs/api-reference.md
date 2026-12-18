@@ -2222,7 +2222,6 @@ The table below is the complete app-reachable `respondError` message set, groupe
 | `nova:data:import` | `INVALID_ARGS` | `envelope checksum mismatch — the data is corrupt or was modified` |
 | `nova:data:restore` | `INVALID_ARGS` | `envelope checksum mismatch — the data is corrupt or was modified` |
 
-
 ---
 ## 9. Legacy compatibility
 
