@@ -126,3 +126,190 @@ nova-toggle[disabled] {
   opacity: 0.45;
   pointer-events: none;
 }
+
+/* Page and typography. Opt in with class="nova-app" on <body>. */
+.nova-app {
+  margin: 0;
+  background: var(--nova-bg);
+  color: var(--nova-text);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+}
+.nova-title { font-size: 1.15em; font-weight: 600; }
+.nova-caption { color: var(--nova-text-2); font-size: 0.86em; }
+
+/* Native text controls. */
+.nova-input,
+.nova-textarea {
+  box-sizing: border-box;
+  min-height: 28px;
+  padding: 4px 10px;
+  border: 1px solid var(--nova-border);
+  border-radius: var(--nova-r-sm);
+  background: var(--nova-bg-sunken);
+  color: var(--nova-text);
+  font: inherit;
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+  transition: border-color var(--nova-t-fast);
+}
+.nova-textarea { min-height: 64px; resize: vertical; }
+.nova-input::placeholder,
+.nova-textarea::placeholder { color: var(--nova-text-muted); }
+.nova-input:focus-visible,
+.nova-textarea:focus-visible {
+  outline: 2px solid var(--nova-accent);
+  outline-offset: 1px;
+  border-color: transparent;
+}
+.nova-input:disabled,
+.nova-textarea:disabled { opacity: 0.45; }
+
+/* Layout: a sidebar/content split, a toolbar, and inset grouped rows. */
+nova-split {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+nova-pane {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+nova-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 6px 12px;
+  background: var(--nova-bg-elevated);
+  border-bottom: 1px solid var(--nova-border-subtle);
+}
+nova-spacer { flex: 1; }
+
+nova-group {
+  display: block;
+  margin: 0 0 16px;
+  overflow: hidden;
+  border: 1px solid var(--nova-border-subtle);
+  border-radius: var(--nova-r-md);
+  background: var(--nova-bg-elevated);
+}
+nova-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+}
+nova-row + nova-row { border-top: 1px solid var(--nova-border-subtle); }
+
+/* Lists and sidebar. */
+nova-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+nova-sidebar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  box-sizing: border-box;
+  width: 200px;
+  padding: 8px;
+  overflow-y: auto;
+  background: var(--nova-bg-sunken);
+  border-right: 1px solid var(--nova-border-subtle);
+}
+nova-list-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border-radius: var(--nova-r-sm);
+  color: var(--nova-text);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background var(--nova-t-fast);
+}
+nova-list-item:hover { background: var(--nova-bg-hover); }
+nova-list-item[selected] {
+  background: var(--nova-accent-muted);
+  font-weight: 500;
+}
+nova-list-item[disabled] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+nova-list-item:focus-visible,
+nova-segment:focus-visible {
+  outline: 2px solid var(--nova-accent);
+  outline-offset: -2px;
+}
+
+/* Segmented control. */
+nova-segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--nova-border);
+  border-radius: var(--nova-r-sm);
+  background: var(--nova-bg-sunken);
+}
+nova-segment {
+  padding: 3px 12px;
+  border-radius: calc(var(--nova-r-sm) - 2px);
+  color: var(--nova-text);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background var(--nova-t-fast);
+}
+nova-segment:hover { background: var(--nova-bg-hover); }
+nova-segment[selected] {
+  background: var(--nova-accent);
+  color: var(--nova-on-accent);
+}
+nova-segment[disabled] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+/* Progress bar. Indeterminate when there is no value attribute. */
+nova-progress {
+  position: relative;
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--nova-bg-sunken);
+}
+nova-progress::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--nova-progress, 0%);
+  background: var(--nova-accent);
+  transition: width var(--nova-t);
+}
+nova-progress:not([value])::before {
+  width: 35%;
+  animation: nova-indeterminate 1.2s linear infinite;
+}
+@keyframes nova-indeterminate {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  nova-progress:not([value])::before { animation: none; width: 100%; opacity: 0.5; }
+}
+:root[data-nova-motion="reduced"] nova-progress:not([value])::before {
+  animation: none;
+  width: 100%;
+  opacity: 0.5;
+}
