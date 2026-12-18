@@ -3463,7 +3463,9 @@ registerApp({
           let chromePointerNearTop = false;
           let lastChromeAwaySignal = 0;
           document.addEventListener('pointerdown', event => {
-            if (!event.isPrimary || event.button !== 0) { gestureStart = null; return; }
+            // touch swipes go through the touch handlers below: the browser
+            // claims a touch pan and fires pointercancel, so pointerup never arrives
+            if (event.pointerType === 'touch' || !event.isPrimary || event.button !== 0) { gestureStart = null; return; }
             gestureStart = {
               id: event.pointerId,
               x: event.clientX,
@@ -3485,6 +3487,44 @@ registerApp({
             else if (start.x > innerWidth - 28 && dx < 0) send('forward');
           }, { capture: true, passive: true });
           document.addEventListener('pointercancel', () => { gestureStart = null; }, true);
+          const horizontalScrollerAt = el => {
+            if (document.scrollingElement && document.scrollingElement.scrollWidth > innerWidth + 1) return true;
+            for (let node = el; node && node !== document.documentElement; node = node.parentElement) {
+              if (node.scrollWidth <= node.clientWidth + 1) continue;
+              const overflowX = getComputedStyle(node).overflowX;
+              if (overflowX === 'auto' || overflowX === 'scroll') return true;
+            }
+            return false;
+          };
+          let touchStart = null;
+          document.addEventListener('touchstart', event => {
+            if (event.touches.length !== 1) { touchStart = null; return; }
+            const touch = event.touches[0];
+            touchStart = {
+              x: touch.clientX,
+              y: touch.clientY,
+              at: Date.now(),
+              // carousels, maps and wide tables own the swipe unless it starts at the screen edge
+              pageOwnsSwipe: horizontalScrollerAt(event.target) ||
+                Boolean(event.target.closest?.('input,textarea,select,[contenteditable=\"true\"]'))
+            };
+          }, { capture: true, passive: true });
+          document.addEventListener('touchend', event => {
+            const start = touchStart;
+            touchStart = null;
+            const touch = event.changedTouches[0];
+            if (!start || !touch || !window.__nbosp_browser_prefs.quickControls) return;
+            const dx = touch.clientX - start.x;
+            const dy = touch.clientY - start.y;
+            if (Math.abs(dx) < 90 || Math.abs(dy) > Math.abs(dx) / 2 || Date.now() - start.at > 800) return;
+            if (start.pageOwnsSwipe) {
+              if (start.x < 40 && dx > 0) send('back');
+              else if (start.x > innerWidth - 40 && dx < 0) send('forward');
+              return;
+            }
+            send(dx > 0 ? 'back' : 'forward');
+          }, { capture: true, passive: true });
+          document.addEventListener('touchcancel', () => { touchStart = null; }, true);
           document.addEventListener('wheel', event => {
             const horizontalDelta = event.deltaX || (event.shiftKey ? event.deltaY : 0);
             const verticalDelta = event.shiftKey ? 0 : event.deltaY;
