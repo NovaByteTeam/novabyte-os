@@ -339,9 +339,9 @@ try {
   assert.equal(report.runtime.webviewFind, true);
   assert.match(report.runtime.userAgent, /Chrome\/158\./);
   assert.ok(
-    report.runtime.nwVersion === "0.121.0" ||
-      report.runtime.userAgent.includes("NW.js/0.121.0"),
-    `Expected NW.js 0.121.0, got ${JSON.stringify(report.runtime)}`,
+    report.runtime.nwVersion === "0.122.0" ||
+      report.runtime.userAgent.includes("NW.js/0.122.0"),
+    `Expected NW.js 0.122.0, got ${JSON.stringify(report.runtime)}`,
   );
 
   const observation = (name) =>

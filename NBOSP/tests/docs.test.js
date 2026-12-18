@@ -636,7 +636,7 @@ describe('developer documentation examples', () => {
     expect(documents.has('README.md')).toBe(true);
     expect(documents.get('README.md')).toContain('[`index.md`](index.md)');
     expect(readDoc('guide.md').replace(/\s+/g, ' ')).toContain(
-      'supported app runtime is the NovaByte OS Linux ISO running [NW.js 0.121.0]',
+      'supported app runtime is the NovaByte OS Linux ISO running [NW.js 0.122.0]',
     );
   });
 
@@ -645,7 +645,7 @@ describe('developer documentation examples', () => {
     expect(process.platform).toBe('linux');
     expect(process.arch).toBe('x64');
     expect(readDoc('guide.md')).toContain(
-      'with Chromium 158.',
+      'with Chromium 159.',
     );
   });
 
@@ -654,9 +654,9 @@ describe('developer documentation examples', () => {
       path.join(REPO_ROOT, 'NBOSP', 'package-lock.json'),
       'utf8',
     ));
-    expect(lock.packages['node_modules/nw']?.version).toBe('0.121.0');
+    expect(lock.packages['node_modules/nw']?.version).toBe('0.122.0');
     expect(readDoc('guide.md')).toMatch(
-      /NW\.js 0\.121\.0\]\(https:\/\/nwjs\.io\/blog\/v0\.121\.0\/\) with Chromium 158\./,
+      /NW\.js 0\.122\.0\]\(https:\/\/nwjs\.io\/blog\/v0\.122\.0\/\) with Chromium 159\./,
     );
     const apiReference = readDoc('api-reference.md');
     expect(apiReference).toContain(

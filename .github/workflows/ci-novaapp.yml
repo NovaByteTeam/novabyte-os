@@ -136,7 +136,7 @@ jobs:
             ${{ runner.temp }}/nova-ipc-e2e-report.json.*
           if-no-files-found: warn
 
-      - name: Force and capture Chromium 158 runtime failures
+      - name: Force and capture Chromium 159 runtime failures
         working-directory: NBOSP
         run: >-
           xvfb-run -a node os/package/nbosp-kiosk/test-nw-chromium-errors.mjs

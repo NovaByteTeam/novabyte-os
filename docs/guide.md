@@ -728,7 +728,7 @@ units, and error codes.
 ## 13. OS compatibility
 
 The supported app runtime is the NovaByte OS Linux ISO running
-[NW.js 0.121.0](https://nwjs.io/blog/v0.121.0/) with Chromium 158.
+[NW.js 0.122.0](https://nwjs.io/blog/v0.122.0/) with Chromium 159.
 These docs define that environment; other operating systems and browser
 engines are not supported contracts. Within the supported runtime, use
 capability detection instead of assuming every device has every API:

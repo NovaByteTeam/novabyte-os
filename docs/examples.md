@@ -2832,7 +2832,7 @@ await novaOS.events.on('system:wake', () => { /* resync */ });
 await novaOS.events.on('system:lock', () => { /* clear sensitive UI */ });
 ```
 
-`system:sleep`, `system:wake`, and `system:lock` are benign allowlist names (like `system:themeChanged`): no `system:events` grant, no domain gate, empty payloads. They fire when SessionManager suspends/resumes/locks the session. (Do not duplicate Chromium 158's native `MediaSession`, wake lock, battery, `onLine`, or page-lifecycle APIs — subscribe to the OS events instead.)
+`system:sleep`, `system:wake`, and `system:lock` are benign allowlist names (like `system:themeChanged`): no `system:events` grant, no domain gate, empty payloads. They fire when SessionManager suspends/resumes/locks the session. (Do not duplicate Chromium 159's native `MediaSession`, wake lock, battery, `onLine`, or page-lifecycle APIs — subscribe to the OS events instead.)
 
 ### 40.4 Custom URL protocols (protocolIntent.v1 — manifest.handles.protocols, no permission)
 
