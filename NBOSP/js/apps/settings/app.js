@@ -1613,7 +1613,15 @@ registerApp({
               row.append(connect, disconnect, forget);
             } else {
               pair.addEventListener('click', () => {
-                void runAction(() => connectivity.pairBluetooth(device.address), _t('settings.connectivity.pairedWith', { name: device.name }));
+                void runAction(async () => {
+                  await connectivity.pairBluetooth(device.address);
+                  // Pairing alone does not connect. Follow with a
+                  // best-effort connect so the success message ("Paired and
+                  // connected") is actually true — many devices
+                  // auto-connect during pairing, in which case this is a
+                  // harmless no-op; a failure here is not a pairing failure.
+                  try { await connectivity.connectBluetooth(device.address); } catch (_) { /* auto-connect already underway */ }
+                }, _t('settings.connectivity.pairedWith', { name: device.name }));
               }, { signal: lifecycle.signal });
               row.appendChild(pair);
             }

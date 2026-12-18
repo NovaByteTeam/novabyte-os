@@ -186,8 +186,15 @@ document.addEventListener('DOMContentLoaded', function () {
       requested = false;
       return false;
     }
+    // 'recovery' (not 'restart'): the setuid helper writes the request file
+    // as root AND handles the live-boot case — on a live (initramfs) session
+    // the file under /home cannot survive the reboot, so a plain restart used
+    // to wipe the request and boot back into the normal kiosk every time.
+    // The helper instead launches the recovery environment on VT1 directly,
+    // then restarts. On an installed system the file persists and the next
+    // boot's S99nbosp consumes it and enters recovery.
     try {
-      require('child_process').execFile(POWER_HELPER, ['restart'], function (err) {
+      require('child_process').execFile(POWER_HELPER, ['recovery'], function (err) {
         if (err) {
           showBootFailure(reason, 'Could not restart into recovery: ' + err.message);
           requested = false;

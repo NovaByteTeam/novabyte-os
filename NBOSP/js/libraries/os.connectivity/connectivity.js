@@ -233,9 +233,22 @@
     requireBluetoothTool();
     const deviceAddress = validateBluetoothAddress(address);
     if (!deviceAddress) throw new TypeError('Invalid Bluetooth device address');
-    return run(COMMANDS.bluetoothctl, [
-      '--timeout', '35', '--agent', 'NoInputNoOutput', 'pair', deviceAddress,
+    // No '--timeout' on pair. Under --timeout, bluetoothctl deliberately
+    // discards the command's exit status (bt_shell_noninteractive_quit()
+    // becomes a no-op when a timeout is set), so a FAILED pair still exits 0
+    // — which this run() treated as success and the Settings UI reported as
+    // "Paired and connected" while nothing was paired. Without the flag a
+    // failed pair exits non-zero (rejected here), and execFile's own 40s
+    // timeout still bounds a hang honestly.
+    const output = await run(COMMANDS.bluetoothctl, [
+      '--agent', 'NoInputNoOutput', 'pair', deviceAddress,
     ], { timeout: 40000 });
+    // Belt and braces: some bluez failure modes print "Failed to pair:
+    // <reason>" on stdout while still exiting 0 — treat those as failures
+    // too instead of reporting a false success.
+    const failure = /Failed to pair\s*:?\s*(.+)/i.exec(output);
+    if (failure) throw new Error(`Pairing failed: ${failure[1].trim()}`);
+    return output;
   }
 
   async function connectBluetooth(address) {
