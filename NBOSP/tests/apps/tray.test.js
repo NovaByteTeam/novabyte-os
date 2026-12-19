@@ -8,7 +8,7 @@ const TRAY_MARKUP = `
   <span id="tray-wifi"></span>
   <button id="tray-volume"></button>
   <div id="volume-popup"></div>
-  <input id="volume-slider" type="range" min="0" max="100" value="80" />
+  <nova-slider id="volume-slider" class="volume-slider" min="0" max="100" value="80"></nova-slider>
   <span id="volume-value"></span>
   <span id="tray-clock"></span>
   <div id="calendar-popup">
@@ -26,6 +26,14 @@ const TRAY_MARKUP = `
     <button role="menuitem" data-power-action="restart">Restart</button>
     <button role="menuitem" data-power-action="poweroff">Power off</button>
   </div>`;
+
+// The kit is an ES module whose only module syntax is the trailing export;
+// strip it so the classic-script eval registers the elements (nova-slider,
+// nova-toggle) before the service runs — the calculator nova treatment.
+async function installKit(window) {
+  const kitSource = await readFile(new URL('../../js/libraries/os.nova-ui/nova-ui.js', import.meta.url), 'utf8');
+  window.eval(kitSource.replace(/\nexport \{[^}]*\};?\s*$/, ''));
+}
 
 // The tray wires its DOM listeners while service.js is being evaluated (it
 // grabs #tray-* elements at the top of the script), so the harness's
@@ -45,6 +53,7 @@ async function loadTray({ osOverrides = {}, NovaByteSystem, navigatorExtras, glo
     scripts: [],
     stubs: { extra: { OS: os, ...(NovaByteSystem ? { NovaByteSystem } : {}), ...globals } },
   });
+  await installKit(window);
   document.body.innerHTML = TRAY_MARKUP;
   for (const [key, value] of Object.entries(navigatorExtras ?? {})) {
     Object.defineProperty(window.navigator, key, { value, configurable: true });
@@ -82,11 +91,16 @@ describe('TrayService service (js/apps/tray)', () => {
     });
 
     const slider = document.getElementById('volume-slider');
-    slider.value = '37';
-    slider.dispatchEvent(new window.Event('input', { bubbles: true }));
+    // The user path: the kit's inner range input, whose input event the
+    // slider re-dispatches from the host.
+    const input = slider.querySelector('input');
+    input.value = '37';
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
 
     expect(os.volume).toBe(37);
-    expect(slider.style.getPropertyValue('--volume-level')).toBe('37%');
+    // The kit keeps the filled track in sync; the host carries no
+    // --volume-level variable any more.
+    expect(slider.style.getPropertyValue('--nova-slider-progress')).toBe('37%');
     expect(document.getElementById('volume-value').textContent).toBe('37%');
     expect(emitted).toContainEqual(['os:volumeChanged', { volume: 37 }]);
     expect(emitted).toContainEqual(['system:volumeChanged', { volume: 37 }]);
@@ -125,7 +139,8 @@ describe('TrayService service (js/apps/tray)', () => {
     });
     expect(os.volume).toBe(42);
     expect(document.getElementById('volume-slider').value).toBe('42');
-    expect(document.getElementById('volume-slider').style.getPropertyValue('--volume-level')).toBe('42%');
+    // The programmatic restore keeps the kit's filled track in sync too.
+    expect(document.getElementById('volume-slider').style.getPropertyValue('--nova-slider-progress')).toBe('42%');
     expect(document.getElementById('volume-value').textContent).toBe('42%');
   });
 
@@ -135,10 +150,11 @@ describe('TrayService service (js/apps/tray)', () => {
       osOverrides: { settings: { get: () => 80, set } },
     });
     const slider = document.getElementById('volume-slider');
-    slider.value = '37';
-    slider.dispatchEvent(new window.Event('input', { bubbles: true }));
-    slider.value = '64';
-    slider.dispatchEvent(new window.Event('input', { bubbles: true }));
+    const input = slider.querySelector('input');
+    input.value = '37';
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    input.value = '64';
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
     expect(set).not.toHaveBeenCalled(); // still inside the 500ms debounce window
     await new Promise((resolve) => setTimeout(resolve, 550));
     expect(set).toHaveBeenCalledTimes(1); // one trailing-edge commit of the final value
@@ -161,7 +177,7 @@ describe('TrayService service (js/apps/tray)', () => {
     expect(applied).toBe(100); // clamped to 0-100
     expect(os.volume).toBe(100);
     expect(document.getElementById('volume-slider').value).toBe('100');
-    expect(document.getElementById('volume-slider').style.getPropertyValue('--volume-level')).toBe('100%');
+    expect(document.getElementById('volume-slider').style.getPropertyValue('--nova-slider-progress')).toBe('100%');
     expect(document.getElementById('volume-value').textContent).toBe('100%');
     expect(webview.calls.at(-1)).toContain('var v=1;');
     expect(emitted).toContainEqual(['os:volumeChanged', { volume: 100 }]);
@@ -187,7 +203,7 @@ describe('TrayService service (js/apps/tray)', () => {
     listeners[0]({ key: 'volume', value: 25 });
     expect(os.volume).toBe(25);
     expect(slider.value).toBe('25');
-    expect(slider.style.getPropertyValue('--volume-level')).toBe('25%');
+    expect(slider.style.getPropertyValue('--nova-slider-progress')).toBe('25%');
     expect(document.getElementById('volume-value').textContent).toBe('25%');
     expect(emitted).toContainEqual(['os:volumeChanged', { volume: 25 }]);
     expect(emitted).toContainEqual(['system:volumeChanged', { volume: 25 }]);

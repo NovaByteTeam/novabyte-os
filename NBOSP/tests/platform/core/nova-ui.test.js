@@ -486,6 +486,29 @@ describe('nova-slider', () => {
     expect(slider.querySelector('input').style.getPropertyValue('--nova-slider-progress')).toBe('');
   });
 
+  it('an app listening on the host hears exactly one input per drag', () => {
+    // The inner journey is swallowed with stopImmediatePropagation, not
+    // stopPropagation — same-node listeners must not see the original event
+    // on top of the re-dispatch, or every drag applies twice.
+    const [slider] = mount('<nova-slider value="0" min="0" max="100">').children;
+    const seen = [];
+    slider.addEventListener('input', event => seen.push(event));
+    const input = slider.querySelector('input');
+    input.value = '40';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(seen).toHaveLength(1);
+    expect(seen[0].target).toBe(slider);
+  });
+
+  it('keeps the track in sync when the host value is set programmatically', () => {
+    // The tray's per-user volume restore writes .value directly — the fill
+    // must follow it the same way a user drag does.
+    const [slider] = mount('<nova-slider value="10" min="0" max="100">').children;
+    slider.value = '42';
+    expect(slider.querySelector('input').value).toBe('42');
+    expect(slider.style.getPropertyValue('--nova-slider-progress')).toBe('42%');
+  });
+
   it('clears the progress when min and max leave the value meaningless', () => {
     const [slider] = mount('<nova-slider value="40" min="0" max="100">').children;
     slider.removeAttribute('max');

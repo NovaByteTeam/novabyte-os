@@ -327,11 +327,45 @@ conformance script reaches services.
 Superseded but kept until the conformance pass: `.toast-close`,
 `.empty-state`, `.text-muted` (still used elsewhere).
 
+tray third (this commit). The volume slider in the shell markup is
+nova-slider now: the kit owns the track, thumb and focus ring
+(`--nova-slider-progress` replaces the host's `--volume-level` appearance
+variable, and the service's appearance-sync helper is deleted), the host
+`.value` getter/setter still drives it, and the input event reaches the
+service re-dispatched from the host exactly as browser and music already
+receive it. The wifi flyout's quick-setting toggles are nova-toggle
+switches — state read from NetworkManager, unavailable backends render as
+a disabled switch, and the apply-then-refresh flow keeps the old
+disable-during-apply behaviour; the On/Off text labels are gone (the
+switch carries the state). The calendar, battery and power-menu surfaces
+stayed host-owned: they are shell chrome, not kit primitives.
+
+Two kit fixes fell out of the conversion, both kit-tested: NovaSlider's
+programmatic `value` setter now re-syncs the filled track (the per-user
+volume restore writes `.value` directly and the fill stayed at the stale
+percent), and the wrapper elements' inner-journey swallow is
+`stopImmediatePropagation` instead of `stopPropagation` — a listener on
+the wrapper host itself (the tray's volume section) heard the original
+inner event on top of the re-dispatch and applied every volume change
+twice. All seven swallow sites (text field, select, stepper, slider) got
+the fix, which is what the "apps hear one event per edit" contract always
+meant.
+
+Verified: tray suite 16, kit suite 102, calculator nova and gallery suites
+green (123 with the consumers); browser tests 41 for the slider path;
+`--libraries-only` rebuilt with no novalib-manifest change (the manifest
+carries no hashes); boot probe clean (only the five documented console
+errors).
+
+Superseded but kept until the conformance pass: `.volume-popup
+input.volume-slider` and its thumb/track rules (the inner input has no
+class now), `.volume-slider` width stays for the host.
+
 ## Next action
 
 Phase 2, apps — one app per commit:
 
-1. system-dialogs and notifications — done (see Phase 2 above). Next: tray,
+1. system-dialogs, notifications and tray — done (see Phase 2 above). Next:
    launcher, lock-screen and shell-ui on the kit primitives; the conformance
    script with an allowlist after each.
 2. Settings through a `createNovaToggle` helper, then the small apps

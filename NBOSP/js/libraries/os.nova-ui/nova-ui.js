@@ -264,8 +264,8 @@ if (hasDom) {
       });
       // Swallow the inner events' journey past the host: ancestors hear the
       // re-dispatched copy only, never both.
-      this.addEventListener('input', event => { if (event.target === input) event.stopPropagation(); });
-      this.addEventListener('change', event => { if (event.target === input) event.stopPropagation(); });
+      this.addEventListener('input', event => { if (event.target === input) event.stopImmediatePropagation(); });
+      this.addEventListener('change', event => { if (event.target === input) event.stopImmediatePropagation(); });
       this.addEventListener('click', () => {
         if (!this.hasAttribute('disabled')) input.focus();
       });
@@ -310,7 +310,7 @@ if (hasDom) {
       if (this.hasAttribute('value')) select.value = this.getAttribute('value');
       if (this.hasAttribute('disabled')) select.disabled = true;
       select.addEventListener('change', () => this.dispatchEvent(new Event('change', { bubbles: true })));
-      this.addEventListener('change', event => { if (event.target === select) event.stopPropagation(); });
+      this.addEventListener('change', event => { if (event.target === select) event.stopImmediatePropagation(); });
       this.__optionsObserver = new MutationObserver(() => this.__moveOptions());
       this.__optionsObserver.observe(this, { childList: true });
     }
@@ -379,8 +379,8 @@ if (hasDom) {
         this.dispatchEvent(new Event('input', { bubbles: true }));
       });
       input.addEventListener('change', () => this.dispatchEvent(new Event('change', { bubbles: true })));
-      this.addEventListener('input', event => { if (event.target === input) event.stopPropagation(); });
-      this.addEventListener('change', event => { if (event.target === input) event.stopPropagation(); });
+      this.addEventListener('input', event => { if (event.target === input) event.stopImmediatePropagation(); });
+      this.addEventListener('change', event => { if (event.target === input) event.stopImmediatePropagation(); });
     }
 
     __bump(direction) {
@@ -449,8 +449,15 @@ if (hasDom) {
 
     get value() { return this.__input ? this.__input.value : (this.getAttribute('value') ?? ''); }
     set value(next) {
-      if (this.__input) this.__input.value = next ?? '';
-      else this.setAttribute('value', next ?? '');
+      if (this.__input) {
+        this.__input.value = next ?? '';
+        // A programmatic set must keep the filled track in sync exactly like
+        // a user drag does — the tray's per-user volume restore sets .value
+        // directly and the fill would otherwise stay at the stale percent.
+        this.__syncProgress();
+      } else {
+        this.setAttribute('value', next ?? '');
+      }
     }
 
     connectedCallback() {
@@ -470,8 +477,8 @@ if (hasDom) {
         this.dispatchEvent(new Event('input', { bubbles: true }));
       });
       input.addEventListener('change', () => this.dispatchEvent(new Event('change', { bubbles: true })));
-      this.addEventListener('input', event => { if (event.target === input) event.stopPropagation(); });
-      this.addEventListener('change', event => { if (event.target === input) event.stopPropagation(); });
+      this.addEventListener('input', event => { if (event.target === input) event.stopImmediatePropagation(); });
+      this.addEventListener('change', event => { if (event.target === input) event.stopImmediatePropagation(); });
       this.__syncProgress();
     }
 
