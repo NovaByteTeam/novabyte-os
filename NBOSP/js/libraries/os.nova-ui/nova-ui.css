@@ -63,6 +63,7 @@
   --nova-spinner-size: 18px;
   --nova-spinner-cycle: 800ms;
   --nova-avatar-size: 34px;
+  --nova-overlay: rgba(0, 0, 0, 0.55);
 
   /* Type. Sizes ride on --nova-font-size so a guest font-size change scales
      the caption and title with it. */
@@ -642,6 +643,150 @@ nova-card {
   color: var(--nova-text);
   font-family: var(--nova-font);
   font-size: var(--nova-font-size);
+}
+
+/* Sheet. The element is the overlay; one dialog panel inside. Escape, the
+   backdrop and the close button dispatch close — the app owns `open`. */
+nova-sheet {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--nova-space-8);
+  background: var(--nova-overlay);
+}
+nova-sheet:not([open]) { display: none; }
+.nova-sheet-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nova-space-6);
+  box-sizing: border-box;
+  max-width: min(92vw, 560px);
+  max-height: 86vh;
+  overflow: auto;
+  padding: var(--nova-space-8);
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-lg);
+  background: var(--nova-bg-elevated);
+  box-shadow: var(--nova-elevation-3);
+  color: var(--nova-text);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+  /* The panel takes focus so Tab lands inside; a ring on the container
+     itself is noise. */
+  outline: 0;
+}
+.nova-sheet-header {
+  display: flex;
+  align-items: center;
+  gap: var(--nova-space-4);
+}
+.nova-sheet-header .nova-title { flex: 1; min-width: 0; }
+.nova-sheet-header button {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--nova-text-2);
+  font: inherit;
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+  cursor: default;
+  padding: 0 var(--nova-space-2);
+  transition: color var(--nova-t-fast);
+}
+.nova-sheet-header button:hover,
+.nova-sheet-header button.nova-hover { color: var(--nova-text); }
+
+/* Tabs. One selected; the app renders and switches the panels. */
+nova-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--nova-space-2);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+}
+nova-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nova-space-3);
+  box-sizing: border-box;
+  min-height: var(--nova-control-height);
+  padding: 0 var(--nova-space-6);
+  border: var(--nova-border-width) solid transparent;
+  border-radius: var(--nova-r-control);
+  background: transparent;
+  color: var(--nova-text-2);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background var(--nova-t-fast), color var(--nova-t-fast);
+}
+nova-tab:hover,
+nova-tab.nova-hover { background: var(--nova-bg-hover); color: var(--nova-text); }
+nova-tab:active,
+nova-tab.nova-pressed { opacity: 0.8; }
+nova-tab:focus-visible,
+nova-tab.nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
+}
+nova-tab[selected] {
+  background: var(--nova-accent-muted);
+  color: var(--nova-accent);
+  font-weight: var(--nova-font-weight-title);
+}
+nova-tab[disabled] {
+  opacity: var(--nova-disabled-opacity);
+  pointer-events: none;
+}
+
+/* Disclosure. The header row toggles the body; the chevron turns when
+   open, exactly as settings' permission rows do. */
+nova-disclosure {
+  display: block;
+  box-sizing: border-box;
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-md);
+  background: var(--nova-bg-elevated);
+  color: var(--nova-text);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+  overflow: hidden;
+}
+.nova-disclosure-header {
+  display: flex;
+  align-items: center;
+  gap: var(--nova-space-4);
+  width: 100%;
+  box-sizing: border-box;
+  min-height: var(--nova-control-height);
+  padding: var(--nova-space-4) var(--nova-space-6);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+  font-weight: var(--nova-font-weight-title);
+  text-align: left;
+  cursor: default;
+  transition: background var(--nova-t-fast);
+}
+.nova-disclosure-header:hover,
+.nova-disclosure-header.nova-hover { background: var(--nova-bg-hover); }
+.nova-disclosure-header:focus-visible,
+.nova-disclosure-header.nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: calc(var(--nova-focus-ring-offset) * -1);
+}
+.nova-disclosure-header span[aria-hidden] {
+  color: var(--nova-text-2);
+  transition: transform var(--nova-t);
+}
+.nova-disclosure-body {
+  padding: 0 var(--nova-space-6) var(--nova-space-6);
+  color: var(--nova-text-2);
 }
 
 /* Page and typography. Opt in with class="nova-app" on <body>. */

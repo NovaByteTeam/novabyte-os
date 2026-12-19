@@ -607,6 +607,176 @@ if (hasDom) {
     }
   }
 
+  // system-dialogs' file dialog is the pattern: a dimmed overlay with one
+  // dialog panel. Escape, the backdrop and the close button all ask the app
+  // to close by dispatching `close` — the app owns the open attribute.
+  class NovaSheet extends HTMLElement {
+    static get observedAttributes() { return ['open', 'heading']; }
+
+    get open() { return this.hasAttribute('open'); }
+    set open(value) { this.toggleAttribute('open', Boolean(value)); }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      const panel = document.createElement('div');
+      panel.className = 'nova-sheet-panel';
+      panel.setAttribute('role', 'dialog');
+      panel.setAttribute('aria-modal', 'true');
+      panel.setAttribute('aria-label', this.getAttribute('heading') ?? '');
+      panel.tabIndex = -1;
+      this.__panel = panel;
+      const header = document.createElement('div');
+      header.className = 'nova-sheet-header';
+      const title = document.createElement('div');
+      title.className = 'nova-title';
+      this.__heading = document.createTextNode(this.getAttribute('heading') ?? '');
+      title.append(this.__heading);
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.dataset.novaDismiss = '';
+      close.setAttribute('aria-label', 'Close');
+      close.textContent = '×';
+      close.addEventListener('click', () => this.dispatchEvent(new CustomEvent('close', { bubbles: true })));
+      header.append(title, close);
+      panel.append(header);
+      for (const child of [...this.childNodes]) panel.append(child);
+      this.append(panel);
+      panel.addEventListener('keydown', event => {
+        if (event.key === 'Escape') this.dispatchEvent(new CustomEvent('close', { bubbles: true }));
+      });
+      this.addEventListener('click', event => {
+        if (this.open && event.target === this) this.dispatchEvent(new CustomEvent('close', { bubbles: true }));
+      });
+      this.__panelObserver = new MutationObserver(() => {
+        for (const child of [...this.childNodes]) {
+          if (child.nodeType === Node.ELEMENT_NODE && child !== this.__panel) this.__panel.append(child);
+        }
+      });
+      this.__panelObserver.observe(this, { childList: true });
+      if (this.open) this.__panel.focus();
+    }
+
+    disconnectedCallback() {
+      this.__panelObserver?.disconnect();
+      this.__panelObserver = null;
+    }
+
+    attributeChangedCallback(name) {
+      if (!this.__novaReady || !this.__panel) return;
+      if (name === 'heading') {
+        this.__heading.textContent = this.getAttribute('heading') ?? '';
+        this.__panel.setAttribute('aria-label', this.getAttribute('heading') ?? '');
+      } else if (this.open) this.__panel.focus();
+    }
+  }
+
+  // browser's tab strip is the pattern: a tablist of tabs, one selected;
+  // the app renders and switches the panels — the kit only owns the strip.
+  class NovaTabs extends HTMLElement {
+    connectedCallback() {
+      if (!this.hasAttribute('role')) this.setAttribute('role', 'tablist');
+      this.__novaStop = rovingGroup(this, 'nova-tab', { horizontal: true });
+    }
+
+    disconnectedCallback() {
+      this.__novaStop?.();
+      this.__novaStop = null;
+    }
+  }
+
+  class NovaTab extends HTMLElement {
+    static get observedAttributes() { return ['selected', 'disabled']; }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      this.setAttribute('aria-selected', String(this.hasAttribute('selected')));
+      makeActivatable(this, { role: 'tab', activate: () => this.choose() });
+    }
+
+    choose() {
+      if (this.hasAttribute('selected')) return;
+      const group = this.closest('nova-tabs');
+      if (group) exclusiveSelect(group, 'nova-tab', this);
+      this.dispatchEvent(new CustomEvent('select', {
+        bubbles: true,
+        detail: { value: this.getAttribute('value') },
+      }));
+    }
+
+    attributeChangedCallback(name) {
+      if (!this.__novaReady) return;
+      if (name === 'selected') this.setAttribute('aria-selected', String(this.hasAttribute('selected')));
+      else syncDisabled(this);
+    }
+  }
+
+  // settings' app-permission rows are the pattern: a header row that toggles
+  // a body, with a chevron that turns when open and aria-expanded following.
+  class NovaDisclosure extends HTMLElement {
+    static get observedAttributes() { return ['open', 'heading']; }
+
+    get open() { return this.hasAttribute('open'); }
+    set open(value) { this.toggleAttribute('open', Boolean(value)); }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      const header = document.createElement('button');
+      header.type = 'button';
+      header.className = 'nova-disclosure-header';
+      const chevron = document.createElement('span');
+      chevron.setAttribute('aria-hidden', 'true');
+      chevron.textContent = '›';
+      this.__chevron = chevron;
+      this.__heading = document.createTextNode(this.getAttribute('heading') ?? '');
+      header.append(chevron, this.__heading);
+      header.addEventListener('click', () => {
+        this.open = !this.open;
+        this.dispatchEvent(new CustomEvent('toggle', {
+          bubbles: true,
+          detail: { open: this.open },
+        }));
+      });
+      const body = document.createElement('div');
+      body.className = 'nova-disclosure-body';
+      this.__header = header;
+      this.__body = body;
+      this.append(header, body);
+      for (const child of [...this.childNodes]) {
+        if (child !== header && child !== body) body.append(child);
+      }
+      this.__bodyObserver = new MutationObserver(() => {
+        for (const child of [...this.childNodes]) {
+          if (child.nodeType === Node.ELEMENT_NODE && child !== this.__header && child !== this.__body) {
+            this.__body.append(child);
+          }
+        }
+      });
+      this.__bodyObserver.observe(this, { childList: true });
+      this.__syncOpen();
+    }
+
+    disconnectedCallback() {
+      this.__bodyObserver?.disconnect();
+      this.__bodyObserver = null;
+    }
+
+    __syncOpen() {
+      const open = this.hasAttribute('open');
+      this.__body.style.display = open ? '' : 'none';
+      this.__chevron.style.transform = open ? 'rotate(90deg)' : 'rotate(0deg)';
+      this.__header.setAttribute('aria-expanded', String(open));
+    }
+
+    attributeChangedCallback(name) {
+      if (!this.__novaReady || !this.__body) return;
+      if (name === 'heading') this.__heading.textContent = this.getAttribute('heading') ?? '';
+      else this.__syncOpen();
+    }
+  }
+
   // nova-list and nova-sidebar share behaviour; they only differ in styling.
   class NovaListBase extends HTMLElement {
     connectedCallback() {
@@ -752,6 +922,10 @@ if (hasDom) {
     'nova-banner': NovaBanner,
     'nova-breadcrumb': NovaBreadcrumb,
     'nova-crumb': NovaCrumb,
+    'nova-sheet': NovaSheet,
+    'nova-tabs': NovaTabs,
+    'nova-tab': NovaTab,
+    'nova-disclosure': NovaDisclosure,
   };
   for (const [name, constructor] of Object.entries(ELEMENTS)) {
     if (!customElements.get(name)) customElements.define(name, constructor);

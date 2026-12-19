@@ -35,6 +35,9 @@
 .nova-gallery .ng-controls > label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.86em; color: var(--nova-text-2); }
 .nova-gallery .ng-controls .nova-input { width: auto; min-height: 26px; padding: 3px 8px; }
 .nova-gallery .ng-controls input[type="color"].nova-input { padding: 1px 2px; width: 32px; }
+/* The sheet demo box scopes the overlay to itself; an app gets the fixed,
+   window-covering default. */
+.nova-gallery .ng-sheet-demo nova-sheet { position: absolute; }
 .nova-gallery .ng-state { display: flex; align-items: flex-start; gap: 20px; flex-wrap: wrap; }
 .nova-gallery .ng-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
 .nova-gallery .ng-cell nova-progress { width: 120px; }
@@ -248,6 +251,44 @@
           el('div', { class: 'nova-caption', text: 'No actions, no hover — just the panel.' }))));
   }
 
+  function sheetsSection() {
+    return group('sheets', 'Sheet', 'Escape, backdrop and the close button all dispatch close',
+      el('div', { class: 'ng-sheet-demo', style: 'position:relative;min-height:240px;' },
+        el('nova-sheet', { open: '', heading: 'Open file' },
+          el('div', { class: 'nova-caption', text: 'The grid, the type row and the actions go here.' }),
+          el('div', { style: 'display:flex;gap:var(--nova-space-4);justify-content:flex-end;' },
+            el('nova-button', { text: 'Cancel' }),
+            el('nova-button', { text: 'Open' }))),
+        el('nova-sheet', { heading: 'Closed by default' },
+          el('div', { class: 'nova-caption', text: 'Nothing renders until open is set.' }))),
+      el('div', { class: 'nova-caption', text: 'Shown scoped here; in an app it covers its window.' }));
+  }
+
+  function tabsSection() {
+    return group('tabs', 'Tabs', 'roving tabindex, arrow keys; the app renders the panels',
+      state(
+        cell('default', el('nova-tabs', { 'aria-label': 'Views' },
+          el('nova-tab', { value: 'open', text: 'Open tabs' }),
+          el('nova-tab', { value: 'saved', text: 'Saved', selected: '' }),
+          el('nova-tab', { value: 'history', text: 'History' }),
+          el('nova-tab', { value: 'synced', text: 'Synced', disabled: '' }))),
+        cell('.nova-focus', el('nova-tabs', { 'aria-label': 'Focused views' },
+          el('nova-tab', { value: 'one', text: 'One', selected: '' }),
+          el('nova-tab', { value: 'two', text: 'Two', class: 'nova-focus' }))),
+        cell('.nova-hover', el('nova-tabs', { 'aria-label': 'Hovered views' },
+          el('nova-tab', { value: 'one', text: 'One', selected: '' }),
+          el('nova-tab', { value: 'two', text: 'Two', class: 'nova-hover' })))));
+  }
+
+  function disclosuresSection() {
+    return group('disclosures', 'Disclosure', 'the header row toggles the body; aria-expanded follows',
+      el('nova-disclosure', { heading: 'App permissions', open: '' },
+        el('div', { class: 'nova-caption', text: 'Camera, microphone and storage rows go here.' }),
+        el('nova-toggle', { checked: '', 'aria-label': 'Camera' })),
+      el('nova-disclosure', { heading: 'Collapsed by default' },
+        el('div', { class: 'nova-caption', text: 'Hidden until the header is activated.' })));
+  }
+
   function listsSection() {
     return group('lists', 'Lists and sidebar', 'single select, roving tabindex, arrow keys',
       state(
@@ -451,8 +492,8 @@
     for (const section of [flagGroup, buttonsSection(), togglesSection(), checkboxesSection(),
       textFieldsSection(), selectsSection(), steppersSection(), slidersSection(), fieldsSection(),
       listsSection(), segmentedSection(), progressSection(), spinnersSection(), badgesSection(),
-      avatarsSection(), bannersSection(), emptyStatesSection(), breadcrumbsSection(), cardsSection(),
-      inputsSection(), layoutSection()]) {
+      avatarsSection(), bannersSection(), emptyStatesSection(), sheetsSection(), tabsSection(),
+      disclosuresSection(), breadcrumbsSection(), cardsSection(), inputsSection(), layoutSection()]) {
       pane.append(section);
       sections.push(section);
     }

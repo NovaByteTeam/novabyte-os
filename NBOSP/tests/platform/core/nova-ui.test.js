@@ -51,8 +51,8 @@ describe('public surface', () => {
   it('registers every element exactly once', () => {
     for (const name of ['nova-button', 'nova-toggle', 'nova-checkbox', 'nova-text-field', 'nova-select',
       'nova-stepper', 'nova-slider', 'nova-field', 'nova-empty-state', 'nova-banner', 'nova-breadcrumb',
-      'nova-crumb', 'nova-list', 'nova-sidebar', 'nova-list-item', 'nova-segmented', 'nova-segment',
-      'nova-progress']) {
+      'nova-crumb', 'nova-sheet', 'nova-tabs', 'nova-tab', 'nova-disclosure', 'nova-list', 'nova-sidebar',
+      'nova-list-item', 'nova-segmented', 'nova-segment', 'nova-progress']) {
       expect(customElements.get(name), name).toBeInstanceOf(Function);
     }
   });
@@ -581,6 +581,108 @@ describe('nova-breadcrumb and nova-crumb', () => {
     crumb.addEventListener('select', picked);
     crumb.click();
     expect(picked.mock.calls[0][0].detail.value).toBe('Library');
+  });
+});
+
+describe('nova-sheet', () => {
+  function sheetMarkup(open) {
+    return `<nova-sheet heading="Open file"${open ? ' open' : ''}><div class="nova-caption">Body</div></nova-sheet>`;
+  }
+
+  it('is a modal dialog panel inside the overlay', () => {
+    const [sheet] = mount(sheetMarkup(true)).children;
+    const panel = sheet.querySelector('.nova-sheet-panel');
+    expect(sheet.getAttribute('open')).toBe('');
+    expect(panel.getAttribute('role')).toBe('dialog');
+    expect(panel.getAttribute('aria-modal')).toBe('true');
+    expect(panel.getAttribute('aria-label')).toBe('Open file');
+    expect(panel.textContent).toContain('Body');
+  });
+
+  it('dispatches close from Escape, the backdrop and the close button', () => {
+    const [sheet] = mount(sheetMarkup(true)).children;
+    const closed = vi.fn();
+    sheet.addEventListener('close', closed);
+    const panel = sheet.querySelector('.nova-sheet-panel');
+
+    panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(closed).toHaveBeenCalledTimes(1);
+    sheet.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(closed).toHaveBeenCalledTimes(2);
+    sheet.querySelector('.nova-sheet-header button').click();
+    expect(closed).toHaveBeenCalledTimes(3);
+    // A click inside the panel is not a backdrop click.
+    panel.querySelector('.nova-caption').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(closed).toHaveBeenCalledTimes(3);
+  });
+
+  it('takes focus onto the panel when opened', () => {
+    const [sheet] = mount(sheetMarkup(true)).children;
+    expect(document.activeElement).toBe(sheet.querySelector('.nova-sheet-panel'));
+  });
+});
+
+describe('nova-tabs and nova-tab', () => {
+  const tabMarkup = `
+    <nova-tabs aria-label="Views">
+      <nova-tab value="open">Open tabs</nova-tab>
+      <nova-tab value="saved" selected>Saved</nova-tab>
+      <nova-tab value="history">History</nova-tab>
+      <nova-tab value="synced" disabled>Synced</nova-tab>
+    </nova-tabs>`;
+
+  it('is a tablist whose selected tab is announced', () => {
+    const tabs = mount(tabMarkup).querySelectorAll('nova-tab');
+    expect(tabs[0].closest('nova-tabs').getAttribute('role')).toBe('tablist');
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    expect(tabs[0].getAttribute('aria-selected')).toBe('false');
+  });
+
+  it('moves the tab stop with the arrow keys, like the lists do', () => {
+    const tabs = mount(tabMarkup).querySelectorAll('nova-tab');
+    const picked = vi.fn();
+    document.body.addEventListener('select', picked);
+    tabs[0].click();
+    expect(tabs[0].hasAttribute('selected')).toBe(true);
+    expect(tabs[1].hasAttribute('selected')).toBe(false);
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(picked).toHaveBeenCalledTimes(1);
+    expect(picked.mock.calls[0][0].detail.value).toBe('open');
+    key(tabs[0], 'ArrowRight');
+    expect(tabs[1].getAttribute('tabindex')).toBe('0');
+    expect(picked).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores clicks on a selected or disabled tab', () => {
+    const tabs = mount(tabMarkup).querySelectorAll('nova-tab');
+    const picked = vi.fn();
+    document.body.addEventListener('select', picked);
+    tabs[1].click();
+    tabs[3].click();
+    expect(picked).not.toHaveBeenCalled();
+  });
+});
+
+describe('nova-disclosure', () => {
+  it('toggles the body from the header and follows with aria-expanded', () => {
+    const [disclosure] = mount(
+      '<nova-disclosure heading="App permissions" open><div class="nova-caption">Rows</div></nova-disclosure>').children;
+    const header = disclosure.querySelector('.nova-disclosure-header');
+    const body = disclosure.querySelector('.nova-disclosure-body');
+    expect(header.getAttribute('aria-expanded')).toBe('true');
+    expect(disclosure.querySelector('.nova-caption')).toBeTruthy();
+
+    const toggled = vi.fn();
+    disclosure.addEventListener('toggle', toggled);
+    header.click();
+    expect(toggled).toHaveBeenCalledTimes(1);
+    expect(toggled.mock.calls[0][0].detail.open).toBe(false);
+    expect(disclosure.hasAttribute('open')).toBe(false);
+    expect(header.getAttribute('aria-expanded')).toBe('false');
+    expect(body.style.display).toBe('none');
+    header.click();
+    expect(toggled.mock.calls[1][0].detail.open).toBe(true);
+    expect(disclosure.querySelector('.nova-caption')).toBeTruthy();
   });
 });
 
