@@ -814,6 +814,132 @@ describe('NovaUI.createNovaPopover (experimental)', () => {
   });
 });
 
+describe('NovaUI.createNovaContextMenu (experimental)', () => {
+  function menuHost() {
+    const host = document.createElement('div');
+    document.body.append(host);
+    return host;
+  }
+
+  function menuItems() {
+    const done = vi.fn();
+    return {
+      done,
+      items: [
+        { label: 'Open', action: done },
+        'separator',
+        { label: 'Remove', disabled: true },
+      ],
+    };
+  }
+
+  it('opens at the pointer with the kit menu primitives', () => {
+    const host = menuHost();
+    const { done, items } = menuItems();
+    const controls = NovaUI.createNovaContextMenu(host, items);
+    try {
+      host.dispatchEvent(new MouseEvent('contextmenu', { clientX: 40, clientY: 60, bubbles: true, cancelable: true }));
+      const menu = controls.element;
+      expect(menu.tagName).toBe('NOVA-POPOVER');
+      expect(menu.getAttribute('role')).toBe('menu');
+      expect(menu.style.getPropertyValue('left')).toBe('40px');
+      expect(menu.style.getPropertyValue('top')).toBe('60px');
+      const entries = [...menu.querySelectorAll('nova-list-item')];
+      expect(entries.map(entry => entry.textContent)).toEqual(['Open', 'Remove']);
+      expect(entries[0].getAttribute('role')).toBe('menuitem');
+      expect(entries[1].hasAttribute('disabled')).toBe(true);
+      expect(menu.querySelector('.nova-menu-separator')).toBeTruthy();
+
+      entries[0].click();
+      expect(done).toHaveBeenCalledTimes(1);
+      expect(isPopoverOpen(menu)).toBe(false);
+    } finally {
+      controls.destroy();
+      host.remove();
+    }
+  });
+
+  it('blocks the native menu and cleans up on destroy', () => {
+    const host = menuHost();
+    const { done, items } = menuItems();
+    const controls = NovaUI.createNovaContextMenu(host, items);
+    try {
+      const event = new MouseEvent('contextmenu', { clientX: 1, clientY: 1, cancelable: true });
+      host.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      controls.destroy();
+      expect(controls.element.isConnected).toBe(false);
+      host.dispatchEvent(new MouseEvent('contextmenu', { clientX: 1, clientY: 1, cancelable: true }));
+      expect(done).not.toHaveBeenCalled();
+    } finally {
+      host.remove();
+    }
+  });
+});
+
+describe('NovaUI.createNovaDragReorder (experimental)', () => {
+  function dragList() {
+    const container = document.createElement('ul');
+    for (const label of ['one', 'two', 'three']) {
+      const item = document.createElement('li');
+      item.textContent = label;
+      container.append(item);
+    }
+    document.body.append(container);
+    return container;
+  }
+
+  const drag = (element, type, y) => new MouseEvent(type, { bubbles: true, cancelable: true, clientY: y });
+
+  it('reorders live nodes on drag and announces from, to and the order', () => {
+    const container = dragList();
+    const controls = NovaUI.createNovaDragReorder(container);
+    try {
+      const [one, two] = container.children;
+      const reordered = vi.fn();
+      container.addEventListener('reorder', reordered);
+      // jsdom rects are all zeros; stand in for the layout engine.
+      const rects = [0, 30, 60];
+      [...container.children].forEach((item, index) => {
+        item.getBoundingClientRect = () => ({ top: rects[index], height: 30, bottom: rects[index] + 30 });
+      });
+
+      one.dispatchEvent(drag(one, 'pointerdown', 0));
+      expect(one.classList.contains('nova-dragging')).toBe(true);
+      // one crosses two's midpoint (45px) → one lands at index 1.
+      one.dispatchEvent(drag(one, 'pointermove', 30));
+      one.dispatchEvent(drag(one, 'pointerup', 30));
+      expect(one.classList.contains('nova-dragging')).toBe(false);
+      expect([...container.children].map(item => item.textContent)).toEqual(['two', 'one', 'three']);
+      expect(reordered).toHaveBeenCalledTimes(1);
+      expect(reordered.mock.calls[0][0].detail.from).toBe(0);
+      expect(reordered.mock.calls[0][0].detail.to).toBe(1);
+    } finally {
+      controls.destroy();
+      container.remove();
+    }
+  });
+
+  it('reorders with Alt+Arrow from the keyboard', () => {
+    const container = dragList();
+    const controls = NovaUI.createNovaDragReorder(container);
+    try {
+      const last = container.children[2];
+      last.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true, cancelable: true }));
+      expect([...container.children].map(item => item.textContent)).toEqual(['one', 'three', 'two']);
+      last.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true }));
+      expect([...container.children].map(item => item.textContent)).toEqual(['one', 'two', 'three']);
+    } finally {
+      controls.destroy();
+      container.remove();
+    }
+  });
+});
+
+function isPopoverOpen(popover) {
+  return popover.matches(':popover-open') || popover.hasAttribute('open');
+}
+
 describe('nova-list and nova-sidebar', () => {
   const markup = `
     <nova-list aria-label="Views">

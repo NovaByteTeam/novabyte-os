@@ -854,6 +854,15 @@ nova-popover[popover] {
 }
 nova-popover::backdrop { background: transparent; }
 
+/* The context menu helper reuses the list primitives; the separator and the
+   dragging state are the only new visuals. */
+.nova-menu-separator {
+  height: var(--nova-border-width);
+  margin: var(--nova-space-2) 0;
+  background: var(--nova-border);
+}
+.nova-dragging { opacity: 0.55; }
+
 /* Page and typography. Opt in with class="nova-app" on <body>. */
 .nova-app {
   margin: 0;

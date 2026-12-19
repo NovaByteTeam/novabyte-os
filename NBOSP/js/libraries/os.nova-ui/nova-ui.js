@@ -1199,11 +1199,161 @@ const ready = (async () => {
     });
   }
 
+  // A right-click menu on top of the popover element and the list
+  // primitives. The menu positions itself at the pointer (fixed coordinates
+  // inside the top layer), the native popover gives light dismiss and
+  // Escape, and choosing an item runs its action and closes the menu.
+  // items: [{ label, action, disabled }, 'separator'].
+  function createNovaContextMenu(target, items) {
+    if (!target || target.nodeType !== Node.ELEMENT_NODE) {
+      throw new TypeError('createNovaContextMenu: target must be an element');
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      throw new TypeError('createNovaContextMenu: items must be a non-empty array');
+    }
+    const menu = document.createElement('nova-popover');
+    menu.setAttribute('popover', '');
+    menu.setAttribute('role', 'menu');
+    menu.style.setProperty('position', 'fixed');
+    const list = document.createElement('nova-list');
+    list.setAttribute('aria-label', 'Context menu');
+    for (const item of items) {
+      if (item === 'separator') {
+        const line = document.createElement('div');
+        line.className = 'nova-menu-separator';
+        line.setAttribute('role', 'separator');
+        list.append(line);
+        continue;
+      }
+      const entry = document.createElement('nova-list-item');
+      entry.setAttribute('role', 'menuitem');
+      entry.textContent = item.label;
+      if (item.disabled) entry.setAttribute('disabled', '');
+      else entry.addEventListener('click', () => {
+        menu.hide();
+        item.action?.();
+      });
+      list.append(entry);
+    }
+    menu.append(list);
+    let open = false;
+    function onContextMenu(event) {
+      event.preventDefault();
+      // Fixed coordinates inside the top layer: the pointer is the anchor.
+      menu.style.setProperty('left', `${event.clientX}px`);
+      menu.style.setProperty('top', `${event.clientY}px`);
+      menu.show();
+      open = true;
+    }
+    function hide() {
+      if (!open) return;
+      open = false;
+      menu.hide();
+    }
+    target.addEventListener('contextmenu', onContextMenu);
+    function destroy() {
+      target.removeEventListener('contextmenu', onContextMenu);
+      hide();
+      menu.remove();
+    }
+    return Object.freeze({ element: menu, hide, destroy });
+  }
+
+  // Pointer-plus-keyboard reordering of a container's direct children.
+  // Dragging moves the live DOM nodes (a .nova-dragging class carries the
+  // visual), pointerup dispatches `reorder` with detail.from/detail.to and
+  // the new order; Alt+ArrowUp/Down does the same from the keyboard.
+  function createNovaDragReorder(container, { selector = ':scope > *' } = {}) {
+    if (!container || container.nodeType !== Node.ELEMENT_NODE) {
+      throw new TypeError('createNovaDragReorder: container must be an element');
+    }
+    const items = () => [...container.querySelectorAll(selector)];
+    let dragged = null;
+
+    function indexOf(item) {
+      return items().indexOf(item);
+    }
+
+    function move(item, toIndex) {
+      const list = items();
+      const from = list.indexOf(item);
+      if (from === -1 || toIndex < 0 || toIndex >= list.length || toIndex === from) return;
+      const reference = list[toIndex];
+      container.insertBefore(item, toIndex > from ? reference.nextSibling : reference);
+      container.dispatchEvent(new CustomEvent('reorder', {
+        bubbles: true,
+        detail: { item, from, to: toIndex, order: items() },
+      }));
+    }
+
+    function onPointerDown(event) {
+      const item = event.target.closest?.(selector.replace(':scope > ', ''));
+      if (!item || !container.contains(item)) return;
+      dragged = item;
+      item.classList.add('nova-dragging');
+    }
+
+    function onPointerMove(event) {
+      if (!dragged) return;
+      const list = items();
+      for (const other of list) {
+        if (other === dragged) continue;
+        const box = other.getBoundingClientRect();
+        if (event.clientY < box.top + box.height / 2) {
+          move(dragged, list.indexOf(other));
+          break;
+        }
+        if (event.clientY >= box.top + box.height / 2 && list.indexOf(other) === list.length - 1) {
+          move(dragged, list.length - 1);
+        }
+      }
+    }
+
+    function onPointerUp() {
+      if (!dragged) return;
+      dragged.classList.remove('nova-dragging');
+      dragged = null;
+    }
+
+    function onKeyDown(event) {
+      if (!event.altKey) return;
+      const item = event.target.closest?.(selector.replace(':scope > ', ''));
+      if (!item || !container.contains(item)) return;
+      const index = indexOf(item);
+      if (event.key === 'ArrowUp' && index > 0) {
+        event.preventDefault();
+        move(item, index - 1);
+      } else if (event.key === 'ArrowDown' && index < items().length - 1) {
+        event.preventDefault();
+        move(item, index + 1);
+      }
+    }
+
+    container.addEventListener('pointerdown', onPointerDown);
+    container.addEventListener('pointermove', onPointerMove);
+    container.addEventListener('pointerup', onPointerUp);
+    container.addEventListener('pointercancel', onPointerUp);
+    container.addEventListener('keydown', onKeyDown);
+
+    function destroy() {
+      onPointerUp();
+      container.removeEventListener('pointerdown', onPointerDown);
+      container.removeEventListener('pointermove', onPointerMove);
+      container.removeEventListener('pointerup', onPointerUp);
+      container.removeEventListener('pointercancel', onPointerUp);
+      container.removeEventListener('keydown', onKeyDown);
+    }
+
+    return Object.freeze({ destroy });
+  }
+
   const NovaUI = Object.freeze({
     api: API_VERSION,
     tokens: Object.freeze(Object.values(TOKEN_MAP)),
     applyAppearance,
     createNovaPopover,
+    createNovaContextMenu,
+    createNovaDragReorder,
     ready,
   });
 
