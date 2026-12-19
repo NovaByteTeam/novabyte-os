@@ -60,6 +60,8 @@
   --nova-stepper-width: 64px;
   --nova-slider-track: 4px;
   --nova-slider-thumb: 14px;
+  --nova-spinner-size: 18px;
+  --nova-spinner-cycle: 800ms;
 
   /* Type. Sizes ride on --nova-font-size so a guest font-size change scales
      the caption and title with it. */
@@ -501,6 +503,77 @@ nova-slider[disabled] input {
   opacity: var(--nova-disabled-opacity);
   pointer-events: none;
 }
+
+/* Spinner. Decorative: the loading text beside it carries the meaning,
+   which is why it keeps turning under reduced motion. */
+nova-spinner {
+  display: inline-block;
+  width: var(--nova-spinner-size);
+  height: var(--nova-spinner-size);
+  border: var(--nova-border-width) solid var(--nova-accent-muted);
+  border-top-color: var(--nova-accent);
+  border-radius: 50%;
+  animation: nova-spin var(--nova-spinner-cycle) linear infinite;
+}
+@keyframes nova-spin { to { transform: rotate(360deg); } }
+nova-spinner[size="large"] { --nova-spinner-size: 28px; }
+
+/* Empty state. Heading and hint are attributes; slotted children are the
+   actions under them. */
+nova-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nova-space-3);
+  padding: var(--nova-space-8);
+  text-align: center;
+  color: var(--nova-text-2);
+}
+
+/* Banner. Variants derive from the token colours through color-mix, so no
+   literal colour enters the kit. */
+nova-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--nova-space-4);
+  box-sizing: border-box;
+  min-height: var(--nova-control-height);
+  padding: var(--nova-space-3) var(--nova-space-6);
+  border: var(--nova-border-width) solid color-mix(in srgb, var(--nova-accent) 35%, transparent);
+  border-radius: var(--nova-r-md);
+  background: color-mix(in srgb, var(--nova-accent) 12%, transparent);
+  color: var(--nova-text);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+}
+nova-banner[variant="success"] {
+  border-color: color-mix(in srgb, var(--nova-success) 35%, transparent);
+  background: color-mix(in srgb, var(--nova-success) 12%, transparent);
+}
+nova-banner[variant="warning"] {
+  border-color: color-mix(in srgb, var(--nova-warning) 35%, transparent);
+  background: color-mix(in srgb, var(--nova-warning) 12%, transparent);
+}
+nova-banner[variant="danger"] {
+  border-color: color-mix(in srgb, var(--nova-danger) 35%, transparent);
+  background: color-mix(in srgb, var(--nova-danger) 12%, transparent);
+}
+nova-banner > button[data-nova-dismiss] {
+  margin-left: auto;
+  flex: none;
+  padding: 0 var(--nova-space-2);
+  border: 0;
+  background: transparent;
+  color: var(--nova-text-2);
+  font: inherit;
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+  cursor: default;
+  transition: color var(--nova-t-fast);
+}
+nova-banner > button[data-nova-dismiss]:hover,
+nova-banner > button[data-nova-dismiss].nova-hover { color: var(--nova-text); }
 
 /* Page and typography. Opt in with class="nova-app" on <body>. */
 .nova-app {

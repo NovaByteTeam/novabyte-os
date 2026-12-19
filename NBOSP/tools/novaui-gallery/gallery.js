@@ -186,6 +186,33 @@
         cell('.nova-focus', el('nova-slider', { class: 'nova-focus', value: '60', min: '0', max: '100', 'aria-label': 'Focused zoom' }))));
   }
 
+  function spinnersSection() {
+    return group('spinners', 'Spinner', 'decorative; the loading text carries the meaning',
+      state(
+        cell('default', el('nova-spinner', { 'aria-label': 'Loading' })),
+        cell('size="large"', el('nova-spinner', { size: 'large', 'aria-label': 'Loading' })),
+        cell('with loading text', el('div', { style: 'display:inline-flex;align-items:center;gap:var(--nova-space-4);' },
+          el('nova-spinner', { 'aria-label': 'Loading' }),
+          el('span', { class: 'nova-caption', text: 'Loading the catalog…' })))));
+  }
+
+  function emptyStatesSection() {
+    return group('empty-states', 'Empty state', 'heading and hint are attributes; children are actions',
+      el('nova-row', {},
+        el('nova-empty-state', { heading: 'No results', hint: 'Try a different search term.' },
+          el('nova-button', { text: 'Clear search' })),
+        el('nova-empty-state', { heading: 'Nothing installed yet', hint: 'Packages you install appear here.' })));
+  }
+
+  function bannersSection() {
+    return group('banners', 'Banner', 'variants from the token palette; dismiss bubbles',
+      state(
+        cell('info (default)', el('nova-banner', { text: 'A new version is available.' })),
+        cell('variant="success"', el('nova-banner', { variant: 'success', text: 'Account created.' })),
+        cell('variant="warning"', el('nova-banner', { variant: 'warning', dismissible: '', text: 'Storage is almost full.' })),
+        cell('variant="danger"', el('nova-banner', { variant: 'danger', text: 'Sign-in failed.' }))));
+  }
+
   function listsSection() {
     return group('lists', 'Lists and sidebar', 'single select, roving tabindex, arrow keys',
       state(
@@ -388,8 +415,8 @@
 
     for (const section of [flagGroup, buttonsSection(), togglesSection(), checkboxesSection(),
       textFieldsSection(), selectsSection(), steppersSection(), slidersSection(), fieldsSection(),
-      listsSection(), segmentedSection(), progressSection(), badgesSection(), inputsSection(),
-      layoutSection()]) {
+      listsSection(), segmentedSection(), progressSection(), spinnersSection(), badgesSection(),
+      bannersSection(), emptyStatesSection(), inputsSection(), layoutSection()]) {
       pane.append(section);
       sections.push(section);
     }

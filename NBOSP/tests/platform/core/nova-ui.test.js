@@ -50,8 +50,8 @@ describe('public surface', () => {
 
   it('registers every element exactly once', () => {
     for (const name of ['nova-button', 'nova-toggle', 'nova-checkbox', 'nova-text-field', 'nova-select',
-      'nova-stepper', 'nova-slider', 'nova-field', 'nova-list', 'nova-sidebar', 'nova-list-item',
-      'nova-segmented', 'nova-segment', 'nova-progress']) {
+      'nova-stepper', 'nova-slider', 'nova-field', 'nova-empty-state', 'nova-banner', 'nova-list',
+      'nova-sidebar', 'nova-list-item', 'nova-segmented', 'nova-segment', 'nova-progress']) {
       expect(customElements.get(name), name).toBeInstanceOf(Function);
     }
   });
@@ -495,6 +495,50 @@ describe('nova-slider', () => {
     expect(slider.querySelector('input').disabled).toBe(true);
     slider.removeAttribute('disabled');
     expect(slider.querySelector('input').disabled).toBe(false);
+  });
+});
+
+describe('nova-empty-state', () => {
+  it('renders heading and hint ahead of the slotted actions', () => {
+    const [state] = mount(
+      '<nova-empty-state heading="No results" hint="Try again."><nova-button>Clear</nova-button></nova-empty-state>').children;
+    expect(state.querySelector('.nova-title').textContent).toBe('No results');
+    expect(state.querySelector('.nova-caption').textContent).toBe('Try again.');
+    expect(state.querySelector('.nova-caption').nextElementSibling.tagName).toBe('NOVA-BUTTON');
+  });
+
+  it('updates the texts without touching the actions', () => {
+    const [state] = mount('<nova-empty-state heading="Before" hint="Hint"><input></nova-empty-state>').children;
+    state.setAttribute('heading', 'After');
+    state.setAttribute('hint', 'New hint');
+    expect(state.querySelector('.nova-title').textContent).toBe('After');
+    expect(state.querySelector('.nova-caption').textContent).toBe('New hint');
+    expect(state.querySelector('input')).toBeTruthy();
+  });
+});
+
+describe('nova-banner', () => {
+  it('adds and removes the dismiss button with the attribute', () => {
+    const [banner] = mount('<nova-banner dismissible>Storage is almost full.</nova-banner>').children;
+    const close = banner.querySelector('button[data-nova-dismiss]');
+    expect(close.getAttribute('aria-label')).toBe('Dismiss');
+    expect(banner.textContent).toContain('Storage is almost full.');
+
+    banner.removeAttribute('dismissible');
+    expect(banner.querySelector('button[data-nova-dismiss]')).toBeNull();
+    banner.setAttribute('dismissible', '');
+    expect(banner.querySelector('button[data-nova-dismiss]')).toBeTruthy();
+  });
+
+  it('dispatches dismiss and honours a custom label', () => {
+    const [banner] = mount('<nova-banner dismissible dismiss-label="Schließen">Text</nova-banner>').children;
+    const dismissed = vi.fn();
+    banner.addEventListener('dismiss', dismissed);
+    banner.querySelector('button[data-nova-dismiss]').click();
+    expect(dismissed).toHaveBeenCalledTimes(1);
+    expect(banner.querySelector('button[data-nova-dismiss]').getAttribute('aria-label')).toBe('Schließen');
+    banner.setAttribute('dismiss-label', 'Fermer');
+    expect(banner.querySelector('button[data-nova-dismiss]').getAttribute('aria-label')).toBe('Fermer');
   });
 });
 

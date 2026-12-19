@@ -498,6 +498,71 @@ if (hasDom) {
     }
   }
 
+  // browser, packages and notifications render hand-built empty states; the
+  // heading and hint are attributes, the slotted children are the actions.
+  class NovaEmptyState extends HTMLElement {
+    static get observedAttributes() { return ['heading', 'hint']; }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      const heading = document.createElement('div');
+      heading.className = 'nova-title';
+      this.__heading = document.createTextNode(this.getAttribute('heading') ?? '');
+      heading.append(this.__heading);
+      const hint = document.createElement('div');
+      hint.className = 'nova-caption';
+      this.__hint = document.createTextNode(this.getAttribute('hint') ?? '');
+      hint.append(this.__hint);
+      this.prepend(heading, hint);
+    }
+
+    attributeChangedCallback(name) {
+      if (!this.__novaReady) return;
+      const node = name === 'heading' ? this.__heading : this.__hint;
+      if (node) node.textContent = this.getAttribute(name) ?? '';
+    }
+  }
+
+  // users and settings build hand-styled message rows; the variant maps onto
+  // the token palette and `dismissible` adds a close button that dispatches
+  // `dismiss` — the app decides whether to remove the banner.
+  class NovaBanner extends HTMLElement {
+    static get observedAttributes() { return ['variant', 'dismissible', 'dismiss-label']; }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      this.__syncDismissible();
+    }
+
+    attributeChangedCallback(name) {
+      if (!this.__novaReady) return;
+      if (name === 'dismiss-label') {
+        this.querySelector('button[data-nova-dismiss]')?.setAttribute(
+          'aria-label', this.getAttribute('dismiss-label') || 'Dismiss');
+      } else if (name === 'dismissible') this.__syncDismissible();
+    }
+
+    __syncDismissible() {
+      const existing = this.querySelector('button[data-nova-dismiss]');
+      if (!this.hasAttribute('dismissible')) {
+        existing?.remove();
+        return;
+      }
+      if (existing) return;
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.dataset.novaDismiss = '';
+      close.setAttribute('aria-label', this.getAttribute('dismiss-label') || 'Dismiss');
+      close.textContent = '×';
+      close.addEventListener('click', () => {
+        this.dispatchEvent(new CustomEvent('dismiss', { bubbles: true }));
+      });
+      this.append(close);
+    }
+  }
+
   // nova-list and nova-sidebar share behaviour; they only differ in styling.
   class NovaListBase extends HTMLElement {
     connectedCallback() {
@@ -639,6 +704,8 @@ if (hasDom) {
     'nova-stepper': NovaStepper,
     'nova-field': NovaField,
     'nova-slider': NovaSlider,
+    'nova-empty-state': NovaEmptyState,
+    'nova-banner': NovaBanner,
   };
   for (const [name, constructor] of Object.entries(ELEMENTS)) {
     if (!customElements.get(name)) customElements.define(name, constructor);
