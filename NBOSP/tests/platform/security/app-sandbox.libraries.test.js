@@ -81,13 +81,16 @@ function signedUnrestrictedApp(libraryId) {
     system: true,
     uses: [{ id: libraryId, api: 1 }],
   };
-  const source = `window.AppRegistry.registerApp({
-    id: 'com.nbosp.hostfixture',
-    async init(_container, _state, options) {
-      const library = await options.novaLibraries.import('${libraryId}');
-      window.__hostLibraryValue = library.value;
-    }
-  });`;
+  const source = `window.__hostEntryNovaLibraries = typeof window.NovaLibraries?.import === 'function';
+window.AppRegistry.registerApp({
+  id: 'com.nbosp.hostfixture',
+  async init(_container, _state, options) {
+    window.__hostInitNovaLibraries = typeof window.NovaLibraries?.import === 'function'
+      && window.NovaLibraries === options.novaLibraries;
+    const library = await options.novaLibraries.import('${libraryId}');
+    window.__hostLibraryValue = library.value;
+  }
+});`;
   const pkg = {
     novabyte_app: true,
     manifest,
@@ -480,7 +483,12 @@ describe('AppSandbox shared libraries', () => {
       );
 
       expect(window.__hostLibraryValue).toBe('loaded');
+      // The same frozen surface the guest bootstrap defines, visible to the
+      // entry script and init, and gone again once the launch is over.
+      expect(window.__hostEntryNovaLibraries).toBe(true);
+      expect(window.__hostInitNovaLibraries).toBe(true);
       expect(window.__novaUnrestrictedLibraries).toBeUndefined();
+      expect(window.NovaLibraries).toBeUndefined();
       expect(registry.has('com.nbosp.hostfixture')).toBe(true);
       result.cleanup();
     } finally {
@@ -489,6 +497,8 @@ describe('AppSandbox shared libraries', () => {
       vi.unstubAllGlobals();
       delete window.AppRegistry;
       delete window.__hostLibraryValue;
+      delete window.__hostEntryNovaLibraries;
+      delete window.__hostInitNovaLibraries;
     }
   });
 });

@@ -741,6 +741,28 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
     container.style.padding = '0';
     container.style.overflow = 'hidden';
 
+    // The <webview> guest bootstrap defines window.NovaLibraries for apps
+    // that declare "uses" (libraryLoaderScript). Host-mounted apps get the
+    // same frozen surface here, built by the same loader, so an entry and
+    // init can read window.NovaLibraries identically on both paths. It is
+    // restored after init — the host document outlives the launch and must
+    // not keep one app's library api; async continuations hold the captured
+    // object, so nothing breaks when the property goes away.
+    const previousNovaLibraries = Object.getOwnPropertyDescriptor(window, 'NovaLibraries');
+    const restoreNovaLibraries = () => {
+      if (previousNovaLibraries) Object.defineProperty(window, 'NovaLibraries', previousNovaLibraries);
+      else delete window.NovaLibraries;
+    };
+    if (libraryApi) {
+      Object.defineProperty(window, 'NovaLibraries', {
+        value: libraryApi,
+        configurable: true,
+        writable: false,
+      });
+    } else {
+      delete window.NovaLibraries;
+    }
+
     if (!reuseEntry) {
       const encoded = entryName && app?.files?.[entryName];
       const source = decodeBase64Utf8(encoded);
@@ -779,6 +801,7 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
         (document.body || document.documentElement).appendChild(script);
       } catch (error) {
         libraryApi?.dispose();
+        restoreNovaLibraries();
         throw error;
       } finally {
         if (previousUnrestrictedPackage === undefined) {
@@ -798,6 +821,7 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       (typeof AppRegistry !== 'undefined' && AppRegistry?.getApp?.(app.id)) || null;
     if (!registered || typeof registered.init !== 'function') {
       libraryApi?.dispose();
+      restoreNovaLibraries();
       throw new Error(`Unrestricted app ${app.id} did not register an init() function`);
     }
 
@@ -833,6 +857,8 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
     } catch (error) {
       libraryApi?.dispose();
       throw error;
+    } finally {
+      restoreNovaLibraries();
     }
 
     // Host-rendered apps have no webview or sandbox to tear down. The app's

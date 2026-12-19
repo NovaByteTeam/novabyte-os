@@ -434,9 +434,13 @@
   }
 
   // The platform defines window.NovaLibraries for apps whose manifest
-  // declares "uses" (the vendored os.lit-html and os.signals-core are among
-  // them). Without it — bare guest HTML, test harnesses — the classic mount
-  // runs synchronously so the app is up the moment the script finishes.
+  // declares "uses", on the trusted host (launchUnrestrictedHostApp defines
+  // it around the entry script and init) and in the webview guest
+  // (libraryLoaderScript) alike. Without it — bare guest HTML, test
+  // harnesses — the classic mount runs synchronously so the app is up the
+  // moment the script finishes, and both fallback paths warn: a silent
+  // fallback once made the host run mountClassic while everything upstream
+  // reported success.
   function resolveLibraries() {
     const libraries = window.NovaLibraries;
     if (typeof libraries?.import !== 'function') return null;
@@ -449,12 +453,14 @@
   function mountRoot(root, state) {
     const libraries = resolveLibraries();
     if (!libraries) {
+      console.warn('[Calculator] window.NovaLibraries is unavailable; using the classic mount');
       state?.cleanups?.push(mountCalculator(root));
       return;
     }
     libraries.then(resolved => {
       state?.cleanups?.push(mountCalculator(root, resolved));
-    }).catch(() => {
+    }).catch(error => {
+      console.warn('[Calculator] library import failed; using the classic mount', error);
       state?.cleanups?.push(mountCalculator(root));
     });
   }
@@ -486,11 +492,13 @@
     let cleanup = null;
     const libraries = resolveLibraries();
     if (!libraries) {
+      console.warn('[Calculator] window.NovaLibraries is unavailable; using the classic mount');
       cleanup = mountCalculator(root);
     } else {
       libraries.then(resolved => {
         cleanup = mountCalculator(root, resolved);
-      }).catch(() => {
+      }).catch(error => {
+        console.warn('[Calculator] library import failed; using the classic mount', error);
         cleanup = mountCalculator(root);
       });
     }
