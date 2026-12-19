@@ -542,6 +542,18 @@ describe('nova-text-field', () => {
     field.setAttribute('min', '2');
     expect(input.getAttribute('min')).toBe('2');
   });
+
+  it('forwards the date and time types to the inner input', () => {
+    for (const type of ['date', 'time', 'datetime-local', 'month']) {
+      const [field] = mount(`<nova-text-field type="${type}">`).children;
+      expect(field.querySelector('input').getAttribute('type')).toBe(type);
+      expect(field.querySelector('input').value).toBe('');
+    }
+    const [field] = mount('<nova-text-field type="date" value="2026-02-14">').children;
+    expect(field.querySelector('input').getAttribute('value')).toBe('2026-02-14');
+    field.setAttribute('type', 'week');
+    expect(field.querySelector('input').getAttribute('type')).toBe('week');
+  });
 });
 
 describe('nova-select', () => {
@@ -1594,8 +1606,6 @@ describe('layout elements', () => {
 });
 
 describe('internal reactivity (properties, attributes, batched renders)', () => {
-  const settle = () => new Promise(resolve => queueMicrotask(resolve));
-
   it('reflects property writes to attributes and follows external attribute edits', () => {
     const [toggle] = mount('<nova-toggle>Wi-Fi</nova-toggle>').children;
     toggle.checked = true;
@@ -1672,5 +1682,248 @@ describe('internal reactivity (properties, attributes, batched renders)', () => 
     await settle();
     expect(renders).toHaveBeenCalledTimes(1);
     expect(progress.getAttribute('aria-valuenow')).toBe('40');
+  });
+});
+
+describe('nova-virtual-list', () => {
+  const bigSet = () => Array.from({ length: 1000 }, (_, index) => `item ${index}`);
+
+  it('registers as an element with property parity for its attributes', () => {
+    expect(customElements.get('nova-virtual-list')).toBeInstanceOf(Function);
+    const [list] = mount('<nova-virtual-list row-height="40" overscan="2">').children;
+    expect(list.rowHeight).toBe(40);
+    expect(list.overscan).toBe(2);
+    list.rowHeight = 20;
+    expect(list.getAttribute('row-height')).toBe('20');
+  });
+
+  it('renders only the window plus overscan for a large item set', async () => {
+    const [list] = mount('<nova-virtual-list row-height="40" overscan="2">').children;
+    list.items = bigSet();
+    await settle();
+
+    const rows = list.querySelectorAll('.nova-vlist-row');
+    expect(rows.length).toBeLessThan(20);
+    expect(list.querySelector('.nova-vlist-sizer').style.getPropertyValue('height')).toBe('40000px');
+    expect(rows[0].getAttribute('role')).toBe('listitem');
+    expect(rows[0].getAttribute('aria-posinset')).toBe('1');
+    expect(rows[0].getAttribute('aria-setsize')).toBe('1000');
+    expect(rows[0].textContent).toBe('item 0');
+    expect(list.visibleRange.first).toBe(0);
+    expect(list.visibleRange.last).toBe(rows.length - 1);
+  });
+
+  it('moves the window when the list scrolls', async () => {
+    const [list] = mount('<nova-virtual-list row-height="40" overscan="2">').children;
+    list.items = bigSet();
+    await settle();
+
+    list.scrollTop = 100 * 40;
+    list.dispatchEvent(new Event('scroll'));
+    await settle();
+    const rows = list.querySelectorAll('.nova-vlist-row');
+    expect(rows[0].textContent).toBe('item 98');
+    expect(rows[0].getAttribute('aria-posinset')).toBe('99');
+  });
+
+  it('renders through the renderItem callback without building HTML from strings', async () => {
+    const [list] = mount('<nova-virtual-list row-height="40">').children;
+    const hostile = '<img src=x onerror=alert(1)>';
+    list.items = [{ name: hostile }];
+    list.renderItem = item => item.name;
+    await settle();
+    let row = list.querySelector('.nova-vlist-row');
+    expect(row.querySelector('img')).toBe(null);
+    expect(row.textContent).toBe(hostile);
+
+    // Prepared nodes are appended as-is.
+    list.renderItem = item => {
+      const strong = document.createElement('strong');
+      strong.textContent = item.name;
+      return strong;
+    };
+    await settle();
+    row = list.querySelector('.nova-vlist-row');
+    expect(row.querySelector('strong')?.textContent).toBe(hostile);
+  });
+});
+
+describe('nova-data-table', () => {
+  const columns = [
+    { key: 'name', label: 'Name', sortable: true },
+    { key: 'size', label: 'Size', sortable: true, align: 'right', width: '80px' },
+    { key: 'note', label: 'Note' },
+  ];
+  const rows = () => [
+    { name: 'zeta', size: 30, note: 'last' },
+    { name: 'alpha', size: 10, note: 'first' },
+    { name: 'mid', size: 20, note: 'middle' },
+  ];
+
+  it('renders a grid with the sticky header contract and the counts', async () => {
+    const [table] = mount('<nova-data-table row-height="32">').children;
+    table.columns = columns;
+    table.items = rows();
+    await settle();
+
+    expect(table.getAttribute('role')).toBe('grid');
+    expect(table.getAttribute('aria-colcount')).toBe('3');
+    expect(table.getAttribute('aria-rowcount')).toBe('4');
+    const headers = [...table.querySelectorAll('[role="columnheader"]')];
+    expect(headers).toHaveLength(3);
+    expect(headers[0].querySelector('button')?.textContent).toBe('Name');
+    expect(headers[2].querySelector('button')?.disabled).toBe(true);
+    expect(headers[1].style.getPropertyValue('width')).toBe('80px');
+
+    const body = table.querySelector('nova-virtual-list');
+    expect(body.getAttribute('role')).toBe('rowgroup');
+    expect(body.querySelectorAll('[role="row"]')).toHaveLength(3);
+    expect(body.querySelectorAll('[role="row"]')[0].querySelectorAll('.nova-table-cell')).toHaveLength(3);
+    expect(table.getAttribute('aria-activedescendant')).toBe('nova-table-cell-0-0');
+  });
+
+  it('sorts on header clicks, announces aria-sort and fires sortchange', async () => {
+    const [table] = mount('<nova-data-table>').children;
+    table.columns = columns;
+    table.items = rows();
+    await settle();
+    const sorts = [];
+    table.addEventListener('sortchange', event => sorts.push(event.detail));
+
+    const nameButton = table.querySelector('[role="columnheader"] button');
+    nameButton.click();
+    await settle();
+    expect(sorts).toEqual([{ key: 'name', dir: 'asc' }]);
+    let cells = [...table.querySelectorAll('.nova-table-cell')].filter(cell => cell.id.endsWith('-0'));
+    expect(cells.map(cell => cell.textContent)).toEqual(['alpha', 'mid', 'zeta']);
+    expect(table.querySelector('[aria-sort]')?.getAttribute('aria-sort')).toBe('ascending');
+
+    nameButton.click();
+    await settle();
+    expect(sorts[1]).toEqual({ key: 'name', dir: 'desc' });
+    cells = [...table.querySelectorAll('.nova-table-cell')].filter(cell => cell.id.endsWith('-0'));
+    expect(cells.map(cell => cell.textContent)).toEqual(['zeta', 'mid', 'alpha']);
+
+    // The app's own array is never reordered.
+    expect(table.items[0].name).toBe('zeta');
+  });
+
+  it('sorts numbers numerically through the sortKey property', async () => {
+    const [table] = mount('<nova-data-table>').children;
+    table.columns = columns;
+    table.items = rows();
+    table.sortKey = 'size';
+    table.sortDir = 'asc';
+    await settle();
+    const cells = [...table.querySelectorAll('.nova-table-cell')].filter(cell => cell.id.endsWith('-1'));
+    expect(cells.map(cell => cell.textContent)).toEqual(['10', '20', '30']);
+    expect(table.querySelector('[role="columnheader"][aria-sort="ascending"]')).toBeTruthy();
+  });
+
+  it('moves the cursor with the keyboard and activates cells', async () => {
+    const [table] = mount('<nova-data-table>').children;
+    table.columns = columns;
+    table.items = rows();
+    await settle();
+
+    key(table, 'ArrowDown');
+    await settle();
+    expect(table.getAttribute('aria-activedescendant')).toBe('nova-table-cell-1-0');
+    key(table, 'ArrowRight');
+    await settle();
+    expect(table.getAttribute('aria-activedescendant')).toBe('nova-table-cell-1-1');
+
+    const activations = [];
+    table.addEventListener('cellactivate', event => activations.push(event.detail));
+    key(table, 'Enter');
+    expect(activations).toEqual([{ row: 1, col: 1, item: table.items[1] }]);
+
+    key(table, 'Home');
+    key(table, 'ArrowUp');
+    key(table, 'ArrowUp');
+    await settle();
+    expect(table.getAttribute('aria-activedescendant')).toBe('nova-table-cell-0-0');
+  });
+});
+
+describe('nova-tree', () => {
+  const treeItems = () => [
+    { id: 'a', label: 'A', children: [
+      { id: 'a1', label: 'A1' },
+      { id: 'a2', label: 'A2', children: [{ id: 'a2x', label: 'A2x' }] },
+    ] },
+    { id: 'b', label: 'B' },
+  ];
+
+  const mountTree = async () => {
+    const [tree] = mount('<nova-tree>').children;
+    tree.items = treeItems();
+    await settle();
+    return tree;
+  };
+
+  it('renders visible nodes with levels and expanded state', async () => {
+    const tree = await mountTree();
+    expect(tree.getAttribute('role')).toBe('tree');
+    const items = [...tree.querySelectorAll('[role="treeitem"]')];
+    expect(items.map(item => item.textContent.replace('▾', ''))).toEqual(['A', 'A1', 'A2', 'A2x', 'B']);
+    expect(items[0].getAttribute('aria-level')).toBe('1');
+    expect(items[1].getAttribute('aria-level')).toBe('2');
+    expect(items[3].getAttribute('aria-level')).toBe('3');
+    expect(items[0].getAttribute('aria-expanded')).toBe('true');
+    expect(items[1].hasAttribute('aria-expanded')).toBe(false);
+    expect(items[0].tabIndex).toBe(0);
+    expect(items[1].tabIndex).toBe(-1);
+  });
+
+  it('moves with the arrows, expands, collapses and jumps to the parent', async () => {
+    const tree = await mountTree();
+    const rows = () => [...tree.querySelectorAll('[role="treeitem"]')];
+
+    key(tree, 'ArrowDown');
+    await settle();
+    expect(rows()[1].tabIndex).toBe(0);
+    expect(document.activeElement).toBe(rows()[1]);
+
+    // ArrowRight on the open A2 enters its first child.
+    key(tree, 'ArrowDown');
+    await settle();
+    key(tree, 'ArrowRight');
+    await settle();
+    expect(rows().map(row => row.dataset.id)).toEqual(['a', 'a1', 'a2', 'a2x', 'b']);
+    expect(document.activeElement).toBe(rows()[3]);
+
+    // ArrowLeft on a leaf jumps to its parent, again collapses it.
+    key(tree, 'ArrowLeft');
+    await settle();
+    expect(document.activeElement).toBe(rows()[2]);
+    key(tree, 'ArrowLeft');
+    await settle();
+    expect(rows()).toHaveLength(4);
+    const a2 = rows().find(row => row.dataset.id === 'a2');
+    expect(a2.getAttribute('aria-expanded')).toBe('false');
+
+    key(tree, 'ArrowRight');
+    await settle();
+    expect(rows()).toHaveLength(5);
+    expect(rows().find(row => row.dataset.id === 'a2').getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('selects with Enter and click, and the chevron toggles without selecting', async () => {
+    const tree = await mountTree();
+    const selections = [];
+    tree.addEventListener('select', event => selections.push(event.detail));
+
+    key(tree, ' ');
+    await settle();
+    expect(selections).toEqual([{ id: 'a', item: treeItems()[0] }]);
+    expect(tree.selectedId).toBe('a');
+    expect(tree.querySelector('[aria-selected="true"]')?.dataset.id).toBe('a');
+
+    const chevron = tree.querySelector('.nova-tree-chevron');
+    chevron.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await settle();
+    expect(selections).toHaveLength(1);
+    expect(tree.querySelector('[aria-expanded="false"]')).toBeTruthy();
   });
 });

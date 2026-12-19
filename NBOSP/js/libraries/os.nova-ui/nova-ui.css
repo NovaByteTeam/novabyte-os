@@ -1266,3 +1266,155 @@ nova-layout[type="equal-width"] {
 @supports (display: layout(nova-layout)) {
   nova-layout.nova-layout-upgraded { display: layout(nova-layout); }
 }
+
+/* Data widgets. Light DOM; the JS rebuilds only the visible window of rows,
+   so the CSS styles a handful of row primitives that stay put across
+   re-renders. */
+nova-virtual-list {
+  display: block;
+  position: relative;
+  overflow: auto;
+  min-width: 0;
+  min-height: 0;
+  color: var(--nova-text);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+}
+nova-virtual-list:focus-visible,
+nova-virtual-list.nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
+}
+nova-virtual-list .nova-vlist-sizer { position: relative; }
+nova-virtual-list .nova-vlist-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--nova-space-4);
+  box-sizing: border-box;
+  padding: 0 var(--nova-space-5);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* Data table: a sticky header rowgroup above the virtualized body, one
+   columnheader per column with a sort button when sortable. */
+nova-data-table {
+  display: block;
+  min-width: 0;
+  color: var(--nova-text);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+}
+nova-data-table:focus-visible,
+nova-data-table.nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
+}
+.nova-table-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--nova-bg-elevated);
+}
+.nova-table-row {
+  display: flex;
+  align-items: stretch;
+  border-bottom: var(--nova-border-width) solid var(--nova-border);
+}
+.nova-table-columnheader {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.nova-table-columnheader button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: var(--nova-control-height);
+  padding: 0 var(--nova-space-5);
+  border: 0;
+  background: transparent;
+  color: var(--nova-text-2);
+  font: inherit;
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size-caption);
+  font-weight: var(--nova-font-weight-title);
+  text-align: left;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background var(--nova-t-fast), color var(--nova-t-fast);
+}
+.nova-table-columnheader button:hover,
+.nova-table-columnheader button.nova-hover { background: var(--nova-bg-hover); color: var(--nova-text); }
+.nova-table-columnheader button:disabled { pointer-events: none; }
+.nova-table-columnheader[aria-sort="ascending"] button,
+.nova-table-columnheader[aria-sort="descending"] button { color: var(--nova-accent); }
+
+.nova-table-cell {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: var(--nova-control-height);
+  padding: 0 var(--nova-space-5);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.nova-table-cell.nova-table-active { background: var(--nova-accent-muted); }
+
+/* Tree: indented rows, a turning chevron per expandable node and the same
+   selection treatment as the lists. */
+nova-tree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nova-space-1);
+  min-width: 0;
+  color: var(--nova-text);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+}
+.nova-tree-row {
+  display: flex;
+  align-items: center;
+  gap: var(--nova-space-2);
+  box-sizing: border-box;
+  min-height: var(--nova-control-height);
+  border-radius: var(--nova-r-control);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background var(--nova-t-fast);
+}
+.nova-tree-row:hover,
+.nova-tree-row.nova-hover { background: var(--nova-bg-hover); }
+.nova-tree-row[aria-selected="true"] {
+  background: var(--nova-accent-muted);
+  color: var(--nova-accent);
+  font-weight: var(--nova-font-weight-selected);
+}
+.nova-tree-row:focus-visible,
+.nova-tree-row.nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-inset);
+}
+.nova-tree-chevron {
+  flex: none;
+  width: 1em;
+  text-align: center;
+  color: var(--nova-text-2);
+  transition: transform var(--nova-t-fast);
+}
+.nova-tree-row[aria-expanded="false"] .nova-tree-chevron { transform: rotate(-90deg); }
+.nova-tree-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

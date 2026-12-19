@@ -200,13 +200,18 @@ if (hasDom) {
     novaRenderScheduled = true;
     queueMicrotask(() => {
       novaRenderScheduled = false;
-      for (const queued of [...novaRenderQueue]) {
-        novaRenderQueue.delete(queued);
-        if (!queued.isConnected || typeof queued.__render !== 'function') continue;
-        try {
-          queued.__render();
-        } catch (error) {
-          console.error('[NovaUI] re-render failed:', error);
+      // Drain rounds: a render that schedules another element (a table
+      // feeding its virtual list) runs in this same microtask. The cap
+      // stops a pathological render loop from spinning forever.
+      for (let round = 0; novaRenderQueue.size > 0 && round < 8; round++) {
+        for (const queued of [...novaRenderQueue]) {
+          novaRenderQueue.delete(queued);
+          if (!queued.isConnected || typeof queued.__render !== 'function') continue;
+          try {
+            queued.__render();
+          } catch (error) {
+            console.error('[NovaUI] re-render failed:', error);
+          }
         }
       }
     });
@@ -1273,6 +1278,487 @@ if (hasDom) {
 
   defineNovaReactiveProperty(NovaAvatar, 'label', { type: 'string' });
 
+  // ── Data widgets ─────────────────────────────────────────────────────────
+  // Light DOM, virtualized and keyboard-reachable. Rich state (arrays,
+  // callbacks) is property-only — it never reflects to an attribute — and
+  // writes flow through the same batched render cycle as everything else.
+  // Content reaches the DOM as text nodes or prepared nodes; the widgets
+  // never build HTML from strings, so app pages stay script-CSP clean.
+
+  const NOVA_VLIST_ROW_HEIGHT = 36;
+  const NOVA_VLIST_OVERSCAN = 3;
+
+  // Fixed-row-height windowing: the sizer div carries the full content
+  // height so the scrollbar is honest, and only the visible rows (plus an
+  // overscan) exist in the DOM at any time.
+  class NovaVirtualList extends HTMLElement {
+    static get observedAttributes() { return ['row-height', 'overscan']; }
+
+    get items() { return this.__novaItems ?? []; }
+    set items(value) {
+      this.__novaItems = Array.isArray(value) ? value : [];
+      scheduleNovaRender(this);
+    }
+
+    get renderItem() { return this.__novaRenderItem ?? null; }
+    set renderItem(value) {
+      if (value !== null && value !== undefined && typeof value !== 'function') {
+        throw new TypeError('nova-virtual-list: renderItem must be a function');
+      }
+      this.__novaRenderItem = value ?? null;
+      scheduleNovaRender(this);
+    }
+
+    get visibleRange() { return this.__novaWindow ?? { first: 0, last: -1 }; }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      if (!this.hasAttribute('role')) this.setAttribute('role', 'list');
+      if (!this.hasAttribute('tabindex')) this.setAttribute('tabindex', '0');
+      const sizer = document.createElement('div');
+      sizer.className = 'nova-vlist-sizer';
+      this.__sizer = sizer;
+      this.append(sizer);
+      this.addEventListener('scroll', () => scheduleNovaRender(this), { passive: true });
+      this.addEventListener('keydown', event => this.__scrollByKey(event));
+      scheduleNovaRender(this);
+    }
+
+    // Aligns a row into view; virtualized tables drive this from keyboard
+    // navigation.
+    scrollToIndex(index, { align = 'nearest' } = {}) {
+      const rowHeight = this.__rowHeight();
+      const top = index * rowHeight;
+      if (align === 'start' || top < this.scrollTop) this.scrollTop = top;
+      else if (align === 'end' || top + rowHeight > this.scrollTop + this.clientHeight) {
+        this.scrollTop = Math.max(top + rowHeight - this.clientHeight, 0);
+      }
+      scheduleNovaRender(this);
+    }
+
+    __rowHeight() {
+      return Math.max(Number(this.rowHeight) > 0 ? Number(this.rowHeight) : NOVA_VLIST_ROW_HEIGHT, 1);
+    }
+
+    __scrollByKey(event) {
+      const rowHeight = this.__rowHeight();
+      const jumps = {
+        ArrowDown: rowHeight * 3,
+        ArrowUp: -rowHeight * 3,
+        PageDown: Math.max(this.clientHeight, rowHeight * 3),
+        PageUp: -Math.max(this.clientHeight, rowHeight * 3),
+        Home: -this.scrollTop,
+        End: this.__sizer.scrollHeight,
+      };
+      if (!(event.key in jumps)) return;
+      event.preventDefault();
+      this.scrollTop += jumps[event.key];
+      scheduleNovaRender(this);
+    }
+
+    attributeChangedCallback(name) {
+      if (!this.__novaReady) return;
+      novaSyncAttribute(this, name);
+      scheduleNovaRender(this);
+    }
+
+    __render() {
+      if (!this.__sizer) return;
+      const rowHeight = this.__rowHeight();
+      const items = this.__novaItems ?? [];
+      // No overscan attribute means the documented default of 3.
+      const overscan = this.overscan === null
+        ? NOVA_VLIST_OVERSCAN
+        : Math.max(Number(this.overscan) || 0, 0);
+      this.__sizer.style.setProperty('height', `${items.length * rowHeight}px`);
+
+      const first = Math.max(Math.floor(this.scrollTop / rowHeight) - overscan, 0);
+      const visible = Math.ceil(this.clientHeight / rowHeight) + 2 * overscan + 1;
+      const last = Math.min(first + visible, items.length) - 1;
+      this.__novaWindow = { first, last };
+
+      // Rebuild the window each pass: the window is small by construction,
+      // and rows carry no per-row state worth diffing.
+      this.__sizer.textContent = '';
+      for (let index = first; index <= last; index++) {
+        const row = document.createElement('div');
+        row.className = 'nova-vlist-row';
+        row.setAttribute('role', this.__novaRowRole ?? 'listitem');
+        row.setAttribute('aria-setsize', String(items.length));
+        row.setAttribute('aria-posinset', String(index + 1));
+        row.style.setProperty('top', `${index * rowHeight}px`);
+        row.style.setProperty('height', `${rowHeight}px`);
+        const content = this.__novaRenderItem
+          ? this.__novaRenderItem(items[index], index)
+          : (items[index] === null || items[index] === undefined ? '' : String(items[index]));
+        if (typeof content === 'string') row.append(content);
+        else if (content) row.append(content);
+        this.__sizer.append(row);
+      }
+    }
+  }
+
+  defineNovaReactiveProperty(NovaVirtualList, 'rowHeight', { type: 'number', attribute: 'row-height' });
+  defineNovaReactiveProperty(NovaVirtualList, 'overscan', { type: 'number' });
+
+  // Sortable, keyboard-navigable grid on top of the virtual list. The
+  // header lives outside the scrolling body (sticky), the body is the
+  // virtual list with row roles, and the keyboard moves a cursor that is
+  // announced with aria-activedescendant — DOM focus stays on the grid, so
+  // a re-render can never drop it.
+  class NovaDataTable extends HTMLElement {
+    static get observedAttributes() { return ['row-height']; }
+
+    get columns() { return this.__novaColumns ?? []; }
+    set columns(value) {
+      this.__novaColumns = Array.isArray(value) ? value : [];
+      scheduleNovaRender(this);
+    }
+
+    get items() { return this.__novaItems ?? []; }
+    set items(value) {
+      this.__novaItems = Array.isArray(value) ? value : [];
+      scheduleNovaRender(this);
+    }
+
+    get sortKey() { return this.__novaSortKey ?? null; }
+    set sortKey(value) {
+      this.__novaSortKey = typeof value === 'string' && value ? value : null;
+      if (this.__novaSortKey && !this.sortDir) this.__novaSortDir = 'asc';
+      scheduleNovaRender(this);
+    }
+
+    get sortDir() { return this.__novaSortDir ?? null; }
+    set sortDir(value) {
+      this.__novaSortDir = value === 'asc' || value === 'desc' ? value : null;
+      scheduleNovaRender(this);
+    }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      if (!this.hasAttribute('role')) this.setAttribute('role', 'grid');
+      if (!this.hasAttribute('tabindex')) this.setAttribute('tabindex', '0');
+      this.__cursor = { row: 0, col: 0 };
+
+      const header = document.createElement('div');
+      header.className = 'nova-table-header';
+      header.setAttribute('role', 'rowgroup');
+      this.__headerRow = document.createElement('div');
+      this.__headerRow.className = 'nova-table-row';
+      this.__headerRow.setAttribute('role', 'row');
+      header.append(this.__headerRow);
+      this.__header = header;
+
+      const body = document.createElement('div');
+      body.className = 'nova-table-body';
+      const list = document.createElement('nova-virtual-list');
+      list.setAttribute('role', 'rowgroup');
+      list.__novaRowRole = 'row';
+      this.__list = list;
+      body.append(list);
+      this.__body = body;
+
+      this.append(header, body);
+      this.addEventListener('keydown', event => this.__navigate(event));
+      scheduleNovaRender(this);
+    }
+
+    attributeChangedCallback(name) {
+      if (!this.__novaReady) return;
+      novaSyncAttribute(this, name);
+      scheduleNovaRender(this);
+    }
+
+    __sortedItems() {
+      const items = this.__novaItems ?? [];
+      const { sortKey, sortDir } = this;
+      if (!sortKey) return items;
+      const direction = sortDir === 'desc' ? -1 : 1;
+      return [...items].sort((a, b) => {
+        const av = a?.[sortKey];
+        const bv = b?.[sortKey];
+        if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * direction;
+        return String(av ?? '').localeCompare(String(bv ?? ''), undefined, { numeric: true }) * direction;
+      });
+    }
+
+    __toggleSort(key) {
+      if (this.sortKey === key) this.sortDir = this.sortDir === 'asc' ? 'desc' : 'asc';
+      else {
+        this.__novaSortKey = key;
+        this.__novaSortDir = 'asc';
+      }
+      this.dispatchEvent(new CustomEvent('sortchange', {
+        bubbles: true,
+        detail: { key: this.sortKey, dir: this.sortDir },
+      }));
+      scheduleNovaRender(this);
+    }
+
+    __navigate(event) {
+      const rows = (this.__novaItems ?? []).length;
+      const cols = (this.__novaColumns ?? []).length;
+      if (rows === 0 || cols === 0) return;
+      const cursor = { ...this.__cursor };
+      if (event.key === 'ArrowDown') cursor.row = Math.min(cursor.row + 1, rows - 1);
+      else if (event.key === 'ArrowUp') cursor.row = Math.max(cursor.row - 1, 0);
+      else if (event.key === 'ArrowRight') cursor.col = Math.min(cursor.col + 1, cols - 1);
+      else if (event.key === 'ArrowLeft') cursor.col = Math.max(cursor.col - 1, 0);
+      else if (event.key === 'Home' && !event.ctrlKey) cursor.col = 0;
+      else if (event.key === 'End' && !event.ctrlKey) cursor.col = cols - 1;
+      else if (event.key === 'PageDown') cursor.row = Math.min(cursor.row + 10, rows - 1);
+      else if (event.key === 'PageUp') cursor.row = Math.max(cursor.row - 10, 0);
+      else if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        const item = this.__sortedItems()[this.__cursor.row];
+        this.dispatchEvent(new CustomEvent('cellactivate', {
+          bubbles: true,
+          detail: { row: this.__cursor.row, col: this.__cursor.col, item },
+        }));
+        return;
+      } else return;
+      event.preventDefault();
+      this.__cursor = cursor;
+      this.__list.scrollToIndex(cursor.row);
+      scheduleNovaRender(this);
+    }
+
+    __columnWidth(column) {
+      return column?.width ? `width: ${column.width};` : '';
+    }
+
+    __render() {
+      if (!this.__list) return;
+      const columns = this.__novaColumns ?? [];
+      const items = this.__sortedItems();
+      const rowHeight = Math.max(Number(this.getAttribute('row-height')) > 0
+        ? Number(this.getAttribute('row-height')) : NOVA_VLIST_ROW_HEIGHT, 1);
+      this.setAttribute('aria-colcount', String(columns.length));
+      this.setAttribute('aria-rowcount', String(items.length + 1));
+
+      this.__headerRow.textContent = '';
+      for (const column of columns) {
+        const cell = document.createElement('div');
+        cell.className = 'nova-table-columnheader';
+        cell.setAttribute('role', 'columnheader');
+        cell.setAttribute('scope', 'col');
+        cell.style.cssText = this.__columnWidth(column);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = column.label ?? String(column.key ?? '');
+        if (column.align) button.style.setProperty('justify-content', column.align === 'right' ? 'flex-end' : column.align === 'center' ? 'center' : 'flex-start');
+        if (column.sortable) {
+          button.setAttribute('aria-label', `${column.label ?? column.key}, activate to sort`);
+          button.addEventListener('click', () => this.__toggleSort(column.key));
+          cell.setAttribute('aria-sort', this.sortKey === column.key
+            ? (this.sortDir === 'desc' ? 'descending' : 'ascending') : 'none');
+        } else {
+          button.disabled = true;
+        }
+        cell.append(button);
+        this.__headerRow.append(cell);
+      }
+
+      const cursor = this.__cursor ?? { row: 0, col: 0 };
+      this.__list.rowHeight = rowHeight;
+      this.__list.items = items;
+      this.__list.renderItem = (item, index) => {
+        const fragment = document.createDocumentFragment();
+        columns.forEach((column, col) => {
+          const cell = document.createElement('div');
+          cell.className = 'nova-table-cell';
+          cell.id = `nova-table-cell-${index}-${col}`;
+          cell.style.cssText = this.__columnWidth(column);
+          if (column.align) cell.style.setProperty('justify-content', column.align === 'right' ? 'flex-end' : column.align === 'center' ? 'center' : 'flex-start');
+          if (index === cursor.row && col === cursor.col) cell.classList.add('nova-table-active');
+          const value = item?.[column.key];
+          cell.append(typeof value === 'string' || typeof value === 'number' ? String(value) : '');
+          fragment.append(cell);
+        });
+        return fragment;
+      };
+      // The cursor row is announced on the grid itself; DOM focus never
+      // enters the rebuilt body, so virtualization cannot drop it.
+      if (items.length > 0) this.setAttribute('aria-activedescendant', `nova-table-cell-${cursor.row}-${cursor.col}`);
+      else this.removeAttribute('aria-activedescendant');
+    }
+  }
+
+  defineNovaReactiveProperty(NovaDataTable, 'rowHeight', { type: 'number', attribute: 'row-height' });
+
+  // Collapsible tree with full arrow-key movement: Right expands or enters
+  // the first child, Left collapses or jumps to the parent. Nodes come from
+  // the items property as { id, label, children, expanded } plain objects;
+  // expansion toggles live in the element, never written back into app
+  // objects.
+  class NovaTree extends HTMLElement {
+    get items() { return this.__novaItems ?? []; }
+    set items(value) {
+      this.__novaItems = Array.isArray(value) ? value : [];
+      scheduleNovaRender(this);
+    }
+
+    get selectedId() { return this.__novaSelectedId ?? null; }
+    set selectedId(value) {
+      this.__novaSelectedId = value === null || value === undefined ? null : String(value);
+      scheduleNovaRender(this);
+    }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      if (!this.hasAttribute('role')) this.setAttribute('role', 'tree');
+      this.__collapsed = new Set();
+      this.__active = 0;
+      this.addEventListener('keydown', event => this.__navigate(event));
+      this.addEventListener('click', event => this.__onClick(event));
+      scheduleNovaRender(this);
+    }
+
+    expand(id) { this.__collapsed.delete(String(id)); this.__rerender(); }
+    collapse(id) { this.__collapsed.add(String(id)); this.__rerender(); }
+    toggle(id) {
+      const key = String(id);
+      if (this.__collapsed.has(key)) this.__collapsed.delete(key);
+      else this.__collapsed.add(key);
+      this.__rerender();
+    }
+
+    __rerender() { scheduleNovaRender(this); }
+
+    // Focus follows the cursor after the batched render has rebuilt the
+    // rows, so the tab stop always lands on the row the cursor points at.
+    __focusActive() {
+      Promise.resolve().then(() => {
+        this.querySelectorAll('.nova-tree-row')[this.__active]?.focus();
+      });
+    }
+
+    __isOpen(item) {
+      if (this.__collapsed.has(String(item.id))) return false;
+      return item.expanded !== false;
+    }
+
+    __flatten(items, level, parentIndex, out) {
+      for (const item of items ?? []) {
+        if (!item || typeof item !== 'object') continue;
+        const index = out.length;
+        const children = Array.isArray(item.children) ? item.children : [];
+        out.push({ item, level, parentIndex, hasChildren: children.length > 0 });
+        if (children.length > 0 && this.__isOpen(item)) {
+          this.__flatten(children, level + 1, index, out);
+        }
+      }
+      return out;
+    }
+
+    __visible() {
+      return this.__flatten(this.__novaItems ?? [], 1, -1, []);
+    }
+
+    __onClick(event) {
+      const row = event.target.closest?.('.nova-tree-row');
+      if (!row || !this.contains(row)) return;
+      const index = this.__visible().findIndex(entry => entry.item.id === row.dataset.id);
+      if (event.target.classList.contains('nova-tree-chevron')) {
+        this.toggle(row.dataset.id);
+        this.__active = Math.max(index, 0);
+        this.__focusActive();
+        return;
+      }
+      this.__active = Math.max(index, 0);
+      this.__select(row.dataset.id);
+    }
+
+    __select(id) {
+      this.__novaSelectedId = id === null || id === undefined ? null : String(id);
+      const entry = this.__visible().find(candidate => String(candidate.item.id) === String(id));
+      this.dispatchEvent(new CustomEvent('select', {
+        bubbles: true,
+        detail: { id: this.__novaSelectedId, item: entry?.item ?? null },
+      }));
+      scheduleNovaRender(this);
+    }
+
+    __navigate(event) {
+      const rows = this.__visible();
+      if (rows.length === 0) return;
+      const active = Math.min(Math.max(this.__active, 0), rows.length - 1);
+      if (event.key === 'ArrowDown') this.__active = Math.min(active + 1, rows.length - 1);
+      else if (event.key === 'ArrowUp') this.__active = Math.max(active - 1, 0);
+      else if (event.key === 'Home') this.__active = 0;
+      else if (event.key === 'End') this.__active = rows.length - 1;
+      else if (event.key === 'ArrowRight') {
+        const entry = rows[active];
+        if (entry.hasChildren && !this.__isOpen(entry.item)) {
+          this.expand(entry.item.id);
+          this.dispatchEvent(new CustomEvent('expand', {
+            bubbles: true,
+            detail: { id: String(entry.item.id), expanded: true },
+          }));
+          this.__focusActive();
+          return;
+        }
+        this.__active = Math.min(active + 1, rows.length - 1);
+      } else if (event.key === 'ArrowLeft') {
+        const entry = rows[active];
+        if (entry.hasChildren && this.__isOpen(entry.item)) {
+          this.collapse(entry.item.id);
+          this.dispatchEvent(new CustomEvent('expand', {
+            bubbles: true,
+            detail: { id: String(entry.item.id), expanded: false },
+          }));
+          this.__focusActive();
+          return;
+        }
+        this.__active = Math.max(entry.parentIndex, 0);
+      } else if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        this.__active = active;
+        this.__select(rows[active].item.id);
+        return;
+      } else return;
+      event.preventDefault();
+      scheduleNovaRender(this);
+      this.__focusActive();
+    }
+
+    __render() {
+      if (!this.__novaReady) return;
+      const rows = this.__visible();
+      this.__active = Math.min(Math.max(this.__active, 0), Math.max(rows.length - 1, 0));
+      this.textContent = '';
+      rows.forEach((entry, index) => {
+        const { item, level, hasChildren } = entry;
+        const row = document.createElement('div');
+        row.className = 'nova-tree-row';
+        row.setAttribute('role', 'treeitem');
+        row.dataset.id = String(item.id ?? index);
+        row.setAttribute('aria-level', String(level));
+        if (hasChildren) row.setAttribute('aria-expanded', String(this.__isOpen(item)));
+        if (this.__novaSelectedId !== null && String(item.id) === this.__novaSelectedId) {
+          row.setAttribute('aria-selected', 'true');
+        }
+        row.tabIndex = index === this.__active ? 0 : -1;
+        row.style.setProperty('padding-left', `calc(((${level} - 1) * var(--nova-space-6)) + var(--nova-space-4))`);
+        if (hasChildren) {
+          const chevron = document.createElement('span');
+          chevron.className = 'nova-tree-chevron';
+          chevron.setAttribute('aria-hidden', 'true');
+          chevron.textContent = '▾';
+          row.append(chevron);
+        }
+        const label = document.createElement('span');
+        label.className = 'nova-tree-label';
+        label.textContent = String(item.label ?? item.id ?? '');
+        row.append(label);
+        this.append(row);
+      });
+    }
+  }
+
   // ── Layout elements ─────────────────────────────────────────────────────
   // App developers write no layout CSS: these elements map a few attributes
   // onto inline custom properties that nova-ui.css consumes. A value may be
@@ -1486,6 +1972,9 @@ if (hasDom) {
     'nova-grid': NovaGrid,
     'nova-center': NovaCenter,
     'nova-layout': NovaLayout,
+    'nova-virtual-list': NovaVirtualList,
+    'nova-data-table': NovaDataTable,
+    'nova-tree': NovaTree,
   };
   for (const [name, constructor] of Object.entries(ELEMENTS)) {
     if (!customElements.get(name)) customElements.define(name, constructor);
