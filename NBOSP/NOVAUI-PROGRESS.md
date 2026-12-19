@@ -249,12 +249,15 @@ Toolbar groups are not built: nova-toolbar plus nova-button composition already 
 
 C1 lesson worth keeping: wrapper blocks whose names are class names on plain divs (`.nova-sheet-panel`, `.nova-disclosure-header`) must be class selectors — a bare `nova-sheet-panel` type selector matches `<nova-sheet-panel>` elements, which never exist, and the browser silently renders UA styling. The first probe caught it (transparent sheet panel, unstyled disclosure rows); the fix is in the css and both themes render correctly.
 
+C3 and C4 are done, with C5's location decision recorded: both primitives are vendored as committed ES-module bundles built by `tools/vendor-bundles.mjs` from pinned devDependencies (lit-html 3.3.3, @preact/signals-core 1.15.0, esbuild 0.28.2) into separate system libraries `os.lit-html` (core plus the stable directive set, 47 exports) and `os.signals-core`. Not inside os.nova-ui: the kit stays dependency-free, apps import one primitive without the other, each keeps its own pinned version. Both are declared to the loader in `index.html`, both carry `systemOnly: false` so sandboxed apps can request them through "uses", and the libraries-catalog test's third-party allowlist lists them — the contract os.nova-ui already had. The loader validates every manifest export against the bundle's actual exports, which caught `unsafeMathml` versus lit's real `unsafeMathML` before it could ship; the section probe confirms the shell boots with both libraries and zero console errors. jsdom tests (`tests/platform/core/vendor-bundles.test.js`) cover lit's render/re-render, repeat reconciliation, event binding and `nothing`, and signals' tracking, computed, effect disposal and batching.
+
 ## Next action
 
-Part C1 is complete: every component with a real app site is built, tested, rendered and pushed (22 registered elements, 9 CSS-only ones, 24 gallery sections, 87 kit/gallery tests). Next: Part C3 and C4 — the lit-html and signals-core bundles, then C5's vendoring decision record, C6's jsdom tests and C7's calculator and fixture proofs.
+Part C7: prove opt-in adoption.
 
-1. Read the lit-html and signals-core brief items and the current vendoring state; produce the bundles with the same packaging discipline (novalib, manifest, tests).
-2. Then C7: the calculator fixture app proving the properties-plus-light-DOM pattern end to end.
+1. The calculator: rebuild it as the fixture app on the properties-plus-light-DOM pattern — nova elements plus the vendored bundles where they earn their place — and run its suite.
+2. The third-party sandboxed fixture app (templates and signals) is Phase 3's webview/iframe proof; build the app now, check the webview/iframe runtimes when the built runtime is available.
+3. Then Part D extras and Phase 2's app migration, one app per commit.
 
 Note on A2: the brief's "existing ipc appearance test" is the integration R9 section of `tests/integration/real-use.suite.js`, which needs the built webview runtime and has not been run. The new `tests/platform/core/sandbox-ipc-appearance.test.js` unit-tests `getPublicAppearance` in jsdom instead (the whitelist region is sliced out of ipc.js, as iframe-heartbeat.test.js does for the bridge).
 
