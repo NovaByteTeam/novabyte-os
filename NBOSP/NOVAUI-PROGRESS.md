@@ -241,14 +241,20 @@ Grounded in the built apps' code, not the brief's list order: packages and users
 - **nova-breadcrumb / nova-crumb** (system-dialogs): role=navigation container; crumbs mirror nova-list-item's contract — makeActivatable with role=link, click and Enter dispatch a `select` CustomEvent with `detail.value` (text-content fallback) — while a `current` crumb is inert with `aria-current="page"` and plain-text styling. Separators are CSS-generated between adjacent crumbs; `current`/`disabled` read at connection, matching the dialogs' rebuild-on-navigate pattern.
 - **nova-card** (store): the static elevated panel the store composes its detail views from; buttons stay nova-buttons.
 
-Radio settled: no app builds radio inputs anywhere; nova-segmented's radiogroup is the kit's single-choice primitive and the brief's radio component is not needed. The grounding sweep found no app building tables either — deferred until something needs it. Still with real sites and unbuilt: sheets/modals (system-dialogs), tabs (browser), toolbar button groups, disclosure rows; native `title=` tooltips are the apps' current pattern and are not a kit need on their own.
+- **nova-sheet** (system-dialogs): the element is the overlay; its panel carries role=dialog, aria-modal and the heading as aria-label. Escape, the backdrop and the built-in close button all dispatch `close` — the app owns the `open` attribute, which also focuses the panel so Tab lands inside (the container suppresses its focus ring). The gallery scopes the demo overlay with a class override; apps get the fixed, window-covering default. Token: `--nova-overlay`.
+- **nova-tabs / nova-tab** (browser): roving tabindex horizontally; a tab mirrors nova-list-item's contract — click selects exclusively within the tablist, `select` bubbles with `detail.value`, a selected or disabled tab ignores clicks, and arrows move the tab stop without selecting, consistent with the lists. The app renders and switches the panels.
+- **nova-disclosure** (settings): header button toggles a body wrapper; `open` mirrors through `aria-expanded` and the chevron transform exactly as settings' permission rows do, `toggle` bubbles with `detail.open`, and late children are adopted like the select's options.
+
+Toolbar groups are not built: nova-toolbar plus nova-button composition already covers the cluster shapes. Radio and tables stay settled/deferred as recorded above; native `title=` tooltips are the apps' pattern and not a kit need on their own.
+
+C1 lesson worth keeping: wrapper blocks whose names are class names on plain divs (`.nova-sheet-panel`, `.nova-disclosure-header`) must be class selectors — a bare `nova-sheet-panel` type selector matches `<nova-sheet-panel>` elements, which never exist, and the browser silently renders UA styling. The first probe caught it (transparent sheet panel, unstyled disclosure rows); the fix is in the css and both themes render correctly.
 
 ## Next action
 
-Part C1 batch 7: sheet/modal, tabs, toolbar groups, disclosure — the last components with real sites.
+Part C1 is complete: every component with a real app site is built, tested, rendered and pushed (22 registered elements, 9 CSS-only ones, 24 gallery sections, 87 kit/gallery tests). Next: Part C3 and C4 — the lit-html and signals-core bundles, then C5's vendoring decision record, C6's jsdom tests and C7's calculator and fixture proofs.
 
-1. Read system-dialogs' dialog shell, browser's tab strip, the toolbar group shapes and browser's/settings' disclosure rows to fix the contracts before writing code.
-2. Per component: element and CSS from tokens, a gallery section with every state, jsdom behaviour tests, a render probe, then commit and push.
+1. Read the lit-html and signals-core brief items and the current vendoring state; produce the bundles with the same packaging discipline (novalib, manifest, tests).
+2. Then C7: the calculator fixture app proving the properties-plus-light-DOM pattern end to end.
 
 Note on A2: the brief's "existing ipc appearance test" is the integration R9 section of `tests/integration/real-use.suite.js`, which needs the built webview runtime and has not been run. The new `tests/platform/core/sandbox-ipc-appearance.test.js` unit-tests `getPublicAppearance` in jsdom instead (the whitelist region is sliced out of ipc.js, as iframe-heartbeat.test.js does for the bridge).
 
