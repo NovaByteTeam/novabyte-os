@@ -12,6 +12,7 @@ to implementing or auditing NovaByte OS itself.
 | [`build.md`](build.md) | Build and package `.novaapp`/`.novalib`, configure targets, sign and distribute |
 | [`examples.md`](examples.md) | Working recipes for app services and common workflows |
 | [`api-reference.md`](api-reference.md) | `window.nova` and `window.novaOS` methods, events, channel payloads, limits and errors |
+| [`nova-ui.md`](nova-ui.md) | The NovaUI kit: design tokens, the 26 custom elements, composition helpers, migration playbook |
 | [`permissions.md`](permissions.md) | Permission requests, user consent, grant lifetime and the full permission catalog |
 | [`legacy-and-removed.md`](legacy-and-removed.md) | Removed APIs and retained compatibility APIs deprecated for new apps |
 | [`nxf.md`](nxf.md) | NXF window, background and push units with per-unit permission limits |
@@ -24,6 +25,7 @@ to implementing or auditing NovaByte OS itself.
 - Build, package, or sign an app or library: [`build.md`](build.md).
 - Find a permission and its consent behavior: [`permissions.md`](permissions.md).
 - Look up a facade method, payload, limit or error: [`api-reference.md`](api-reference.md).
+- Build UI from the shared kit: [`nova-ui.md`](nova-ui.md).
 - Split an app into permission-limited units: [`nxf.md`](nxf.md).
 - Understand the host's account/session implementation: [`users-and-sessions.md`](internal/users-and-sessions.md).
 - Understand how iframe-runtime apps are isolated and why one can fall back to a webview: [`iframe-runtime.md`](internal/iframe-runtime.md).

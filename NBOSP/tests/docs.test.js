@@ -20,6 +20,7 @@ const DOC_FILES = [
   'examples.md',
   'build.md',
   'guide.md',
+  'nova-ui.md',
   'README.md',
   'index.md',
   'nxf.md',
@@ -1502,6 +1503,11 @@ describe('documented runtime inventories', () => {
         'utf8',
       ).replace(/\r\n/g, '\n').matchAll(/customElements\.define\(['"]([^'"]+)['"]/g)]
         .map(match => match[1]))
+      .concat([...readFileSync(
+        path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.nova-ui', 'nova-ui.js'),
+        'utf8',
+      ).replace(/\r\n/g, '\n').matchAll(/customElements\.define\(['"]([^'"]+)['"]|'(nova-[a-z-]+)':\s*Nova[A-Za-z]+\b/g)]
+        .map(match => match[1] || match[2]))
       .filter((value, index, values) => values.indexOf(value) === index)
       .sort();
     for (const element of customElements) {
@@ -1535,6 +1541,7 @@ describe('documented runtime inventories', () => {
       'build.md',
       'examples.md',
       'api-reference.md',
+      'nova-ui.md',
       'permissions.md',
       'legacy-and-removed.md',
       'nxf.md',

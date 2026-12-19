@@ -2481,6 +2481,61 @@ and lifecycle methods. `window.__novaPrivateStore` is not a supported API.
 
 ---
 
+## 10. NovaUI kit — components and helpers
+
+The shared UI kit is the system library `os.nova-ui` (API version 1,
+exports `NovaUI`, no dependencies). An app declares
+`uses: [{ "id": "os.nova-ui", "api": 1 }]`, the runtime defines
+`window.NovaLibraries`, and the import resolves to the module namespace —
+destructure the export (`const { NovaUI } = await
+NovaLibraries.import('os.nova-ui')`). Full tokens, helper signatures,
+styling rules, the migration playbook and the testing conventions live in
+[`nova-ui.md`](nova-ui.md); this section is the component inventory.
+
+Every element below registers from `nova-ui.js` and styles itself with
+the `--nova-*` token set, which is bridged from the host theme
+(§2 of [`nova-ui.md`](nova-ui.md)). There is no shadow DOM: apps can add
+layout classes, and state is readable as attributes or properties.
+
+| Element | Kind | Attributes | Events | Purpose |
+|---|---|---|---|---|
+| `nova-button` | action | `disabled` | click | Push button; Enter and Space activate it. |
+| `nova-toggle` | input | `checked`, `disabled` | `change` | Switch with `role="switch"` and synced `aria-checked`. |
+| `nova-checkbox` | input | `checked`, `disabled` | `change` | Checkbox with `role="checkbox"`; the label is its text. |
+| `nova-text-field` | input | `type`, `value`, `placeholder`, `maxlength`, `min`, `max`, `step`, `readonly`, `invalid`, `disabled` | `input`, `change` | Text input wrapper; `focus()` and `select()` forward to the inner input. |
+| `nova-select` | input | `value`, `disabled` | `change` | Select wrapper. |
+| `nova-stepper` | input | `value`, `min`, `max`, `step`, `disabled`, `invalid`, `placeholder` | `input`, `change` | Number field with increment and decrement buttons. |
+| `nova-field` | input | `label` | — | Labelled field shell for a slotted control. |
+| `nova-slider` | input | `value`, `min`, `max`, `step`, `disabled` | `input`, `change` | `role="slider"`; `input` while dragging, `change` on commit; fill follows `--nova-slider-progress`. |
+| `nova-progress` | status | `value`, `max` | — | Determinate bar with `aria-value*` reflection and a `--nova-progress` fill. |
+| `nova-empty-state` | status | `heading`, `hint` | — | Empty panel with room for actions. |
+| `nova-banner` | status | `variant`, `dismissible`, `dismiss-label` | `dismiss` | Inline notice; `dismissible` renders a dismiss button that removes it. |
+| `nova-avatar` | status | `size`, `label` | — | Initials in a circle (`role="img"`, named from `label` or the initials). |
+| `nova-list` | navigation | — | — | Selectable list shell for `nova-list-item` children. |
+| `nova-list-item` | navigation | `selected`, `disabled` | `select` | Selectable row with exclusive selection inside its list. |
+| `nova-sidebar` | navigation | — | — | Vertical navigation shell (list contract) for windowed apps. |
+| `nova-tabs` | navigation | — | — | Tab row with roving tabindex for `nova-tab` children. |
+| `nova-tab` | navigation | `selected`, `disabled` | `select` | Activated by click or arrow keys; exclusive selection. |
+| `nova-breadcrumb` | navigation | — | — | Address-bar shell for `nova-crumb` children with CSS separators. |
+| `nova-crumb` | navigation | `current`, `disabled` | `select` | One path segment; `current` renders as plain text. |
+| `nova-nav` | navigation | — | — | App-level navigation shell for `nova-nav-item` children. |
+| `nova-nav-item` | navigation | `selected`, `disabled` | `select` | Navigation entry with the list selection contract. |
+| `nova-sheet` | overlay | `open`, `heading` | `close` | Modal surface: the element is the backdrop, the panel is `role="dialog"` with `aria-modal` and focus; Escape, backdrop and the header close button dispatch `close`. |
+| `nova-modal` | overlay | `open`, `heading` | `close` | Focus-trapping dialog variant of the sheet contract. |
+| `nova-disclosure` | overlay | `open`, `heading` | `toggle` | Collapsible section with a summary control. |
+| `nova-popover` | overlay | `for`, `placement` | — | Anchored popover; usually created via `createNovaPopover`. |
+| `nova-segmented` | input | — | `change` | Radio-style group of `nova-segment` children. |
+| `nova-segment` | input | `selected`, `disabled` | — | One mutually exclusive button inside `nova-segmented`. |
+
+The `NovaUI` namespace additionally exposes the composition helpers —
+`applyAppearance`, `createNovaPopover`, `createNovaContextMenu`,
+`createNovaToggle`, `createNovaDragReorder`, `ready`, and the `tokens`
+map — whose signatures are documented in §4 of
+[`nova-ui.md`](nova-ui.md). Helpers throw `TypeError` on contract
+violations before touching the DOM.
+
+---
+
 ## Appendix A. Task → API quick map
 
 | Task | Recommended call(s) | Gate / limit to know |

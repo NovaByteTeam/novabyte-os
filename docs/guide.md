@@ -170,7 +170,7 @@ that you control, such as `com.example.notes`.
 | `notifications` | Declared notification channels and their initial importance. |
 | `shareTarget` | MIME types accepted through the OS share sheet. Receiving shares also requires `system:share-target`. |
 | `nxf`, `units` | Optional NXF unit declarations; see [`nxf.md`](nxf.md). |
-| `uses` | Shared-library dependencies; see [`build.md`](build.md#embed-and-pin-a-library-in-an-app). |
+| `uses` | Shared-library dependencies: system libraries (`os.` ids) pin an API version, third-party libraries pin signer and hash; see [`build.md`](build.md#embed-and-pin-a-library-in-an-app) and [`nova-ui.md`](nova-ui.md). |
 | `stores` | Uninstall behavior for app files, config, secrets, and alarms; see §10. |
 | `registryScopes` | Optional write scopes for selected registry paths. Declaring this replaces the default HKNU app scope. |
 | `devOnly` | Hide and block launch unless Developer Mode is enabled. |
@@ -182,7 +182,26 @@ the catalog in [`permissions.md`](permissions.md). Validation and installation
 are separate: always install a build during development and fix all
 manifest/package errors before distributing it.
 
-### 4.1 Default-app handlers
+### 4.1 Shared libraries: NovaLibraries and the NovaUI kit
+
+A declared `uses` entry is what makes the runtime define
+`window.NovaLibraries` for the app — on the trusted host page for system
+apps with an `unrestrictedEntry`, and on the sandboxed webview or iframe
+page for guests. Import through it and destructure the named export; the
+import resolves to the library's module namespace:
+
+```js
+const { NovaUI } = await NovaLibraries.import('os.nova-ui');
+```
+
+Keep a hand-built fallback for contexts where the loader never arrives
+(bare guest HTML without a loader, test harnesses) — the kit should
+change how a control looks and announces itself, not what it means. The
+UI kit itself, its design tokens, the 26 custom elements, the `NovaUI`
+helpers and the migration playbook are documented in
+[`nova-ui.md`](nova-ui.md).
+
+### 4.2 Default-app handlers
 
 Declare file or protocol associations under `handles`. Supported keys are
 `extensions`, `mimeTypes`, `protocols`, and `roles`. Extensions include the
@@ -202,14 +221,14 @@ a selection declaration, not a permission — but see §6.2 for the one file
 exception and [`examples.md`](examples.md#404-custom-url-protocols) for the
 full flow.
 
-### 4.2 App-to-app IPC
+### 4.3 App-to-app IPC
 
 Declare endpoints your app serves in `ipc.exports` and actions it receives in
 `ipc.receives`. Both apps need `apps:communicate`; the caller also needs the
 endpoint/action to be declared. Calls time out after 25 seconds; payloads are
 limited to 256 KiB by default. See [`examples.md`](examples.md) §9.
 
-### 4.3 Manifest examples
+### 4.4 Manifest examples
 
 A permission-aware app should include a reason for every requested
 capability:
@@ -229,7 +248,7 @@ capability:
 }
 ```
 
-### 4.4 Validation and errors
+### 4.5 Validation and errors
 
 Manifest validation reports errors that block a valid package and warnings
 that need review. The installer can add package, signature, trust, and scanner
@@ -260,7 +279,7 @@ package integrity, signer trust, or scanner approval; see
 block and `payloadHash` — what is hashed, and when it is recomputed — are
 specified in [`build.md`](build.md#the-integrity-block-and-payloaddhash).
 
-### 4.5 Nested manifest field schemas
+### 4.6 Nested manifest field schemas
 
 Most nested manifest fields are object or array schemas. Unknown keys may be
 warnings or ignored by a specific subsystem; validate the shapes below instead
@@ -275,7 +294,7 @@ of assuming JSON object fields are automatically retained.
 | `ipc` | `{ exports?: string[], receives?: string[] }`. At most 100 unique values; exports use `service:` or `provider:` endpoint names, and receives use app-broadcast action names. Both apps need `apps:communicate`. |
 | `notifications.channels` | Array of `{ id:string, name:string, importance?:'none'\|'low'\|'default'\|'high', description?:string }`. Channel ids match `^[a-zA-Z0-9_-]+$`, names are non-empty, and at most 32 channels are created per app. |
 | `shareTarget` | `{ mimeTypes:string[] }`. At most 20 unique patterns; wildcard forms `*/*` and `type/*` are supported. Receiving also requires `system:share-target`. |
-| `uses` | Array of pinned libraries `{ id:string, signer:string, sha256:string }`. The hash must match the exact `.novalib` bytes. |
+| `uses` | System libraries (`os.` ids) use `{ id:string, api:number }`: `api` must be a positive integer, and a signer or hash is rejected. Third-party libraries use `{ id:string, signer:string, sha256:string }`: the hash must match the exact `.novalib` bytes, and `api` is rejected. |
 | `stores` | `{ files?: { onUninstall?: 'keep'\|'delete' }, secrets?: {...}, alarms?: {...}, config?: {...} }`. Other store names and keys are rejected. |
 | `registryScopes` | `{ write?: string[] }` for designated HKNU write prefixes. `read` is not a scope grant: registry reads use the normal read permission and protected-hive ACL rules. An explicit field replaces the default scope; an empty object opts out of the default HKNU write scope. |
 | `nxf` / `units` | `nxf:1` and `units?:{ name, run:'window'\|'background'\|'push', file, can?:string[] }[]`. The window unit must use `entry`; see [`nxf.md`](nxf.md). |

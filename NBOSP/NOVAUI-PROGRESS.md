@@ -490,18 +490,66 @@ clock toggle through a real nova-toggle; the other 19 exercise the
 fallback path), kit suite 105, tool and conformance suites green — 153
 tests across the six touched suites; conformance clean.
 
+nova-avatar (the commit before the docs): the kit shipped the avatar's
+CSS — the initials circle, `--nova-avatar-size`, the small and large
+variants — and two shell surfaces render `<nova-avatar>`, but no
+component was ever defined; the element never upgraded and the
+lock-screen test comment claiming it did was describing nothing. The
+component now matches the CSS contract: apps compute the initials, the
+kit adds role=img and an accessible name from `label` or the initials,
+decorative avatars stay unnamed. Three kit tests; the element count is
+26.
+
+Phase 3 docs (this commit) — the kit is fully documented:
+
+- `docs/nova-ui.md` is new and registered in `DOC_FILES`: the library
+  card, the `uses`/import contract with the two-mount fallback, the
+  29-token host↔kit bridge table, all 26 components with their
+  attributes and events, the five composition helpers, styling rules,
+  the testing and tooling conventions (kit tests, screenshot tool with
+  the kit-evidence guard, conformance ratchet), the migration playbook
+  with the superseded-pattern table, and §8 is the change list for the
+  novaapp-builder skill (manifest scaffolding, import pattern, element
+  vocabulary, token-only styling, conformance and kit-evidence checks).
+- The docs test's custom-element inventory now scans `nova-ui.js`
+  (ELEMENTS table keys plus direct defines), so every kit element must
+  appear in api-reference.md AND examples.md — structural, not
+  narrative. api-reference.md gains §10 (the 26-element
+  attribute/event inventory plus the helpers), examples.md gains §41
+  (manifest, import, actions/inputs, status/navigation, overlays,
+  sidebar/nav/popover fences — html fences pass html-validate, the js
+  fences run clean against the mocked bridge).
+- guide.md: the `uses` rows now document both shapes — system libraries
+  `{ id, api }` with pinning rejected, third-party `{ id, signer,
+  sha256 }` with `api` rejected — which is what
+  `os.library-package.validateUses` actually enforces; the old text
+  documented only the third-party shape. New §4.1 covers
+  window.NovaLibraries on host and guest with the destructure pattern
+  (the former §4.1–4.5 renumbered to §4.2–4.6; no cross-references
+  existed). index.md links the new doc.
+- Found and fixed while documenting: guide.md's manifest-table edit
+  briefly glued two lines together (caught in the self-check, repaired).
+
+Verified: docs suite 280/280 — every fence declared and validated, the
+executed examples clean against the mocked bridge, the element inventory
+complete in both reference docs, guide section numbering sequential.
+
 ## Next action
 
 Phase 2, apps — one app per commit:
 
-1. Phase 2's first list is complete: system-dialogs, notifications, tray,
+1. Phase 3's documentation is done: `docs/nova-ui.md` in `DOC_FILES`,
+   the element inventory enforced for api-reference and examples, the
+   guide's `uses` section corrected for both library shapes, and the
+   novaapp-builder change list written (§8 of nova-ui.md). Remaining
+   Phase 3: the sandboxed fixture checked in the webview and iframe
+   runtimes (needs the built runtime, like integration R9).
+2. Phase 2's first list is complete: system-dialogs, notifications, tray,
    launcher, lock-screen and shell-ui — done (see Phase 2 above), the
    conformance script with its baseline allowlist is in, and Settings runs
    on the createNovaToggle helper. Next: superseded classes shrink as the
    remaining surfaces (appmanager, small and large apps) convert; then the
    allowlist empties.
-2. Settings through a `createNovaToggle` helper, then the small apps
-   (calculator done in C7), then the large ones.
 
 Note on A2: the brief's "existing ipc appearance test" is the integration R9 section of `tests/integration/real-use.suite.js`, which needs the built webview runtime and has not been run. The new `tests/platform/core/sandbox-ipc-appearance.test.js` unit-tests `getPublicAppearance` in jsdom instead (the whitelist region is sliced out of ipc.js, as iframe-heartbeat.test.js does for the bridge).
 
