@@ -260,6 +260,8 @@ strings.
   only the visible window plus the overscan exists in the DOM. Rows are
   `role="listitem"` with `aria-setsize` and `aria-posinset`, and the list
   scrolls with the keyboard.
+- Rows of different heights (chat messages, mail, cards) need
+  `createVariableList` from `os.nova-vlist` instead; see §8.
 - `nova-data-table`: a sortable grid built on the virtual list. Set
   `columns` (`{ key, label, sortable, align, width }` rows) and `items`;
   the sticky header sits outside the scrolling body, sortable headers
@@ -312,11 +314,10 @@ primitives (`nova-stack`, `nova-split`, `nova-toolbar`, `nova-row`,
 `nova-group`) still style by tag with no JavaScript and remain fine to
 use.
 
-Reactivity is also the kit's job: setting a property or an attribute
-re-renders the element itself (writes are batched into one render per
-microtask). There is no public reactivity, signals or template API to
-import — apps only ever set properties or attributes and listen to
-events.
+Kit elements update themselves: setting a property or an attribute
+re-renders the element (writes are batched into one render per
+microtask), so apps only set properties or attributes and listen to
+events. For your own app state, see §8.
 
 ## 6. Things that trip people up
 
@@ -352,3 +353,121 @@ resolved, usually in the app's console or on its error page.
 | `System library "os.nova-ui" API does not match the OS catalog` | The `api` in your manifest differs from the version the OS ships. | Declare `api: 1`. |
 | `Invalid library references: ...` | The `uses` array failed validation, for example a system library that carries a hash or a third-party library that carries an `api`. | Fix the entry to match section 1. |
 | `Library "<id>" has an invalid or untrusted signature` | The library package itself failed signature verification. | For a third-party library, rebuild and re-sign it with a trusted key. |
+
+## 8. App state and variable-height lists
+
+Three libraries cover state that outlives a single element and lists whose
+rows aren't one fixed height. Declare what you use:
+
+```json
+{
+  "uses": [
+    { "id": "os.nova-ui", "api": 1 },
+    { "id": "os.signals-core", "api": 1 },
+    { "id": "os.nova-store", "api": 1 },
+    { "id": "os.nova-vlist", "api": 1 }
+  ]
+}
+```
+
+### Signals
+
+`os.signals-core` exports `signal`, `computed`, `effect`, `batch`,
+`untracked` and `Signal`. A `signal` holds a value in `.value`; a
+`computed` derives one; an `effect` re-runs whenever a signal it read
+changes, and returns a function that stops it.
+
+### Binding state to elements
+
+`os.nova-store` exports `createScope(signals)`, which takes the
+`os.signals-core` module and returns a scope that owns every effect and
+listener you create through it. Calling `dispose()` stops them all, so a
+screen that goes away leaves nothing behind.
+
+```js
+const signals = await NovaLibraries.import('os.signals-core');
+const { createScope } = await NovaLibraries.import('os.nova-store');
+const { signal, computed } = signals;
+
+const scope = createScope(signals);
+const count = signal(0);
+const label = computed(() => `Clicked ${count.value} times`);
+
+const button = document.createElement('button');
+document.body.append(button);
+scope.bindText(button, label);
+scope.listen(button, 'click', () => { count.value += 1; });
+
+button.click();
+document.querySelector('#status').textContent = button.textContent;
+scope.dispose();
+```
+
+| Scope method | Purpose |
+|---|---|
+| `effect(callback)` | Run `callback` now and again whenever the signals it reads change. Stopped by `dispose()`. |
+| `listen(target, type, handler, options?)` | `addEventListener` that `dispose()` removes. |
+| `bindProperty(element, property, source)` | Keep `element[property]` equal to a signal or a function that reads signals. |
+| `bindText(element, source)` | `bindProperty` for `textContent`. |
+| `bindAttribute(element, name, source)` | Keep an attribute in sync. `false` and `null` remove it; `true` sets it empty. |
+| `bindModel(element, property, model, options?)` | Two-way binding between a signal and an element property. Writes back to `model` on `options.event` (default `change`), through `options.parse` if given. |
+| `dispose()` | Stop every effect and remove every listener the scope made. Safe to call twice; the scope rejects new work afterwards. |
+
+Pass a signal or a function as `source`. `bindModel` suits kit form
+elements, which only fire `change` and `input` for user edits, so a write
+from the signal never bounces back.
+
+### Variable-height lists
+
+`os.nova-vlist` exports `createVariableList(host, options)`. It measures
+each rendered row, so rows can be any height, and only the visible rows
+plus the overscan exist in the DOM. Give `host` a height; the list fills it.
+
+```js
+const { createVariableList } = await NovaLibraries.import('os.nova-vlist');
+
+const host = document.createElement('div');
+host.style.blockSize = '240px';
+document.body.append(host);
+
+const messages = Array.from({ length: 500 }, (_, index) => ({
+  id: index,
+  text: 'Message '.repeat(1 + (index % 6)),
+}));
+
+const list = createVariableList(host, {
+  items: messages,
+  label: 'Messages',
+  getKey: item => item.id,
+  estimateSize: () => 48,
+  renderRow: item => {
+    const row = document.createElement('div');
+    row.textContent = item.text;
+    return row;
+  },
+});
+
+list.scrollToIndex(250);
+document.querySelector('#status').textContent = list.element.getAttribute('aria-label');
+list.destroy();
+```
+
+| Option | Contract |
+|---|---|
+| `renderRow(item, index)` | Required. Returns a new element for the row. |
+| `items` | The array to show (default empty). |
+| `getKey(item, index)` | Stable key per item (default the index). Use an id so rows survive inserts and removals above them. |
+| `estimateSize(item, index)` | Row height in pixels before it is measured (default 64). A close guess keeps the scrollbar steady. |
+| `overscan` | Extra rows rendered beyond the viewport (default 6). |
+| `label` | Accessible name of the list (default `List`). |
+| `emptyText` | Text shown when there are no items. |
+
+The returned handle has `element` (the scrolling list), `setItems(next)`,
+`scrollToIndex(index, options?)` and `destroy()`. Rows are
+`role="listitem"` with `aria-setsize` and `aria-posinset`, and the list is
+focusable, so arrow keys, Page Up/Down, Home and End scroll it.
+
+Two rules for rows: don't give them margins (use padding inside the row,
+because the measured height can't see a margin), and treat items as
+immutable. A row is reused while its item object is the same, so replace
+the item in a new array and call `setItems` to change what it shows.

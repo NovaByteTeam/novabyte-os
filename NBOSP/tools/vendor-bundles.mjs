@@ -122,6 +122,18 @@ const chartsManifest = {
   exports: ['NovaChart'],
 };
 
+const vlistManifest = {
+  id: 'os.nova-vlist',
+  name: 'nova-vlist',
+  version: '3.19.17',
+  kind: 'library',
+  api: 1,
+  systemOnly: false,
+  entry: 'nova-vlist.js',
+  styles: ['nova-vlist.css'],
+  exports: ['createVariableList'],
+};
+
 // Upstream dists carry no esbuild-recognizable legal comments, so the MIT
 // notices are prepended explicitly. Full license texts live in
 // js/libraries/THIRD-PARTY-NOTICES.md (committed next to the catalog; the
@@ -253,6 +265,47 @@ nova-chart {
 .nova-chart-body .u-select { background: var(--nova-accent-muted); }
 `;
 
+const vlistCss = `/* os.nova-vlist — scroller, spacer and absolutely positioned rows. Colours
+   come from the os.nova-ui token set when the app also loads it; the
+   fallbacks are system colours. */
+.nova-vlist {
+  position: relative;
+  block-size: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* The virtualizer corrects scroll position itself; native anchoring would fight it. */
+  overflow-anchor: none;
+  contain: strict;
+}
+
+.nova-vlist:focus-visible {
+  outline: 2px solid var(--nova-accent, Highlight);
+  outline-offset: -2px;
+}
+
+.nova-vlist-spacer {
+  position: relative;
+  inline-size: 100%;
+}
+
+.nova-vlist-row {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+}
+
+.nova-vlist-empty {
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+  color: var(--nova-text-muted, GrayText);
+}
+
+.nova-vlist-empty:empty {
+  display: none;
+}
+`;
+
 await mkdir(path.join(root, 'js', 'libraries', 'os.nova-rich-text'), { recursive: true });
 await build({
   ...common,
@@ -285,6 +338,22 @@ await writeFile(
   `${chartsCss}`,
 );
 
+await mkdir(path.join(root, 'js', 'libraries', 'os.nova-vlist'), { recursive: true });
+await build({
+  ...common,
+  entryPoints: [path.join(root, 'tools', 'vendored-src', 'nova-vlist.js')],
+  outfile: path.join(root, 'js', 'libraries', 'os.nova-vlist', 'nova-vlist.js'),
+  banner: { js: licenseBanner('@tanstack/virtual-core 3.19.17, Copyright (c) 2021-present Tanner Linsley') },
+});
+await writeFile(
+  path.join(root, 'js', 'libraries', 'os.nova-vlist', 'manifest.json'),
+  JSON.stringify(vlistManifest, null, 2) + '\n',
+);
+await writeFile(
+  path.join(root, 'js', 'libraries', 'os.nova-vlist', 'nova-vlist.css'),
+  vlistCss,
+);
+
 // The full MIT texts for everything bundled by this script that does not
 // carry an esbuild-visible license comment of its own.
 const MIT_TEXT = 'Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.';
@@ -309,10 +378,16 @@ ${MIT_TEXT}
 MIT License. Copyright (c) 2025, Leon Sorokin.
 
 ${MIT_TEXT}
+
+## @tanstack/virtual-core (bundled in os.nova-vlist)
+
+MIT License. Copyright (c) 2021-present, Tanner Linsley.
+
+${MIT_TEXT}
 `;
 await writeFile(
   path.join(root, 'js', 'libraries', 'THIRD-PARTY-NOTICES.md'),
   thirdPartyNotices,
 );
 
-console.log('vendored os.lit-html, os.signals-core, os.nova-rich-text and os.nova-charts');
+console.log('vendored os.lit-html, os.signals-core, os.nova-rich-text, os.nova-charts and os.nova-vlist');

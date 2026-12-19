@@ -70,6 +70,7 @@
   },
   "devDependencies": {
     "@preact/signals-core": "^1.15.0",
+    "@tanstack/virtual-core": "3.19.17",
     "@tiptap/core": "^3.35.3",
     "@tiptap/pm": "^3.35.3",
     "@tiptap/starter-kit": "^3.35.3",

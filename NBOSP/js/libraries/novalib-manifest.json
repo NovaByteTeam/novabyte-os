@@ -348,9 +348,21 @@
     "systemOnly": false
   },
   {
+    "id": "os.nova-store",
+    "api": 1,
+    "file": "js/libraries/os.nova-store.novalib",
+    "systemOnly": false
+  },
+  {
     "id": "os.nova-ui",
     "api": 1,
     "file": "js/libraries/os.nova-ui.novalib",
+    "systemOnly": false
+  },
+  {
+    "id": "os.nova-vlist",
+    "api": 1,
+    "file": "js/libraries/os.nova-vlist.novalib",
     "systemOnly": false
   },
   {

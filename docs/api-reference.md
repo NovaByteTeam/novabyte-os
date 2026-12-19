@@ -2545,9 +2545,10 @@ map — whose signatures are documented in §4 of
 violations before touching the DOM.
 
 Setting a property or an attribute re-renders a kit element by itself
-(writes are batched into one render per microtask); there is no public
-reactivity, signals or template API — apps only set properties or
-attributes and listen to events.
+(writes are batched into one render per microtask); apps only set
+properties or attributes and listen to events. For app state and
+variable-height lists, see `os.signals-core`, `os.nova-store` and
+`os.nova-vlist` in [`nova-ui.md`](nova-ui.md) §8.
 
 Two system libraries extend the kit with the heavy widgets while keeping
 `os.nova-ui` itself dependency-free, exposing element-only surfaces like

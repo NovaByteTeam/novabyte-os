@@ -1,0 +1,12 @@
+{
+  "id": "os.nova-store",
+  "name": "nova-store",
+  "version": "1.0.0",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": false,
+  "entry": "nova-store.js",
+  "exports": [
+    "createScope"
+  ]
+}

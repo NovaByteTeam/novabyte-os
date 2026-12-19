@@ -1,0 +1,39 @@
+/* os.nova-vlist — scroller, spacer and absolutely positioned rows. Colours
+   come from the os.nova-ui token set when the app also loads it; the
+   fallbacks are system colours. */
+.nova-vlist {
+  position: relative;
+  block-size: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* The virtualizer corrects scroll position itself; native anchoring would fight it. */
+  overflow-anchor: none;
+  contain: strict;
+}
+
+.nova-vlist:focus-visible {
+  outline: 2px solid var(--nova-accent, Highlight);
+  outline-offset: -2px;
+}
+
+.nova-vlist-spacer {
+  position: relative;
+  inline-size: 100%;
+}
+
+.nova-vlist-row {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+}
+
+.nova-vlist-empty {
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+  color: var(--nova-text-muted, GrayText);
+}
+
+.nova-vlist-empty:empty {
+  display: none;
+}

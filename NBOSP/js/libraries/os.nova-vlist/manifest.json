@@ -1,0 +1,15 @@
+{
+  "id": "os.nova-vlist",
+  "name": "nova-vlist",
+  "version": "3.19.17",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": false,
+  "entry": "nova-vlist.js",
+  "styles": [
+    "nova-vlist.css"
+  ],
+  "exports": [
+    "createVariableList"
+  ]
+}
