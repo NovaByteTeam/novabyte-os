@@ -213,6 +213,41 @@
         cell('variant="danger"', el('nova-banner', { variant: 'danger', text: 'Sign-in failed.' }))));
   }
 
+  function avatarsSection() {
+    return group('avatars', 'Avatar', 'initials as text; sizes are presets',
+      state(
+        cell('default', el('nova-avatar', { 'aria-label': 'Zoe Kass', text: 'ZK' })),
+        cell('size="small"', el('nova-avatar', { size: 'small', 'aria-label': 'Sam', text: 'S' })),
+        cell('size="large"', el('nova-avatar', { size: 'large', 'aria-label': 'Ada Lovelace', text: 'AL' })),
+        cell('long initials', el('nova-avatar', { 'aria-label': 'Kim', text: 'KIM' }))));
+  }
+
+  function breadcrumbsSection() {
+    return group('breadcrumbs', 'Breadcrumb', 'separators are CSS; current is plain text',
+      el('nova-breadcrumb', { 'aria-label': 'Current folder' },
+        el('nova-crumb', { value: '/home', text: 'Home' }),
+        el('nova-crumb', { value: '/home/z', text: 'z' }),
+        el('nova-crumb', { value: '/home/z/Documents', text: 'Documents', current: '' })),
+      el('nova-breadcrumb', { 'aria-label': 'All segments muted' },
+        el('nova-crumb', { value: 'alpha', text: 'Alpha' }),
+        el('nova-crumb', { value: 'bravo', text: 'Bravo', disabled: '' }),
+        el('nova-crumb', { value: 'charlie', text: 'Charlie', current: '' })));
+  }
+
+  function cardsSection() {
+    return group('cards', 'Card', 'a static elevated panel; apps fill it',
+      el('nova-row', {},
+        el('nova-card', {},
+          el('div', { class: 'nova-title', text: 'Calc Vertex' }),
+          el('div', { class: 'nova-caption', text: 'The calculator fixture app, packaged for the store.' }),
+          el('div', { style: 'display:flex;gap:var(--nova-space-4);margin-top:var(--nova-space-6);' },
+            el('nova-button', { text: 'Install' }),
+            el('nova-button', { variant: 'danger', text: 'Remove' }))),
+        el('nova-card', {},
+          el('div', { class: 'nova-title', text: 'Plain card' }),
+          el('div', { class: 'nova-caption', text: 'No actions, no hover — just the panel.' }))));
+  }
+
   function listsSection() {
     return group('lists', 'Lists and sidebar', 'single select, roving tabindex, arrow keys',
       state(
@@ -416,7 +451,8 @@
     for (const section of [flagGroup, buttonsSection(), togglesSection(), checkboxesSection(),
       textFieldsSection(), selectsSection(), steppersSection(), slidersSection(), fieldsSection(),
       listsSection(), segmentedSection(), progressSection(), spinnersSection(), badgesSection(),
-      bannersSection(), emptyStatesSection(), inputsSection(), layoutSection()]) {
+      avatarsSection(), bannersSection(), emptyStatesSection(), breadcrumbsSection(), cardsSection(),
+      inputsSection(), layoutSection()]) {
       pane.append(section);
       sections.push(section);
     }

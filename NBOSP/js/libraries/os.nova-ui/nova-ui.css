@@ -62,6 +62,7 @@
   --nova-slider-thumb: 14px;
   --nova-spinner-size: 18px;
   --nova-spinner-cycle: 800ms;
+  --nova-avatar-size: 34px;
 
   /* Type. Sizes ride on --nova-font-size so a guest font-size change scales
      the caption and title with it. */
@@ -574,6 +575,74 @@ nova-banner > button[data-nova-dismiss] {
 }
 nova-banner > button[data-nova-dismiss]:hover,
 nova-banner > button[data-nova-dismiss].nova-hover { color: var(--nova-text); }
+
+/* Avatar. Initials in a circle; the apps compute the initials, the kit
+   only sizes and colours them. */
+nova-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--nova-avatar-size);
+  height: var(--nova-avatar-size);
+  border-radius: 50%;
+  background: var(--nova-accent-muted);
+  color: var(--nova-accent);
+  font-family: var(--nova-font);
+  font-size: calc(var(--nova-avatar-size) * 0.42);
+  font-weight: var(--nova-font-weight-title);
+  user-select: none;
+  -webkit-user-select: none;
+}
+nova-avatar[size="small"] { --nova-avatar-size: 24px; }
+nova-avatar[size="large"] { --nova-avatar-size: 44px; }
+
+/* Breadcrumb. Separators are CSS-generated between crumbs; the current
+   segment is plain text and the others dispatch select. */
+nova-breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--nova-space-2);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+}
+nova-crumb {
+  display: inline-flex;
+  align-items: center;
+  color: var(--nova-text-2);
+  border-radius: var(--nova-r-sm);
+  cursor: default;
+  transition: color var(--nova-t-fast);
+}
+nova-crumb:hover,
+nova-crumb.nova-hover { color: var(--nova-text); }
+nova-crumb[current] {
+  color: var(--nova-text);
+  font-weight: var(--nova-font-weight-title);
+}
+nova-crumb[disabled] {
+  opacity: var(--nova-disabled-opacity);
+  pointer-events: none;
+}
+nova-crumb + nova-crumb::before {
+  content: "/";
+  color: var(--nova-text-2);
+}
+
+/* Card. A static elevated panel; the apps fill it and compose buttons. */
+nova-card {
+  display: block;
+  box-sizing: border-box;
+  padding: var(--nova-space-8);
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-lg);
+  background: var(--nova-bg-elevated);
+  box-shadow: var(--nova-elevation-1);
+  color: var(--nova-text);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+}
 
 /* Page and typography. Opt in with class="nova-app" on <body>. */
 .nova-app {

@@ -563,6 +563,50 @@ if (hasDom) {
     }
   }
 
+  // system-dialogs' address bar is the pattern: clickable past segments, a
+  // non-interactive current segment, separators between them drawn in CSS.
+  // current and disabled are set before insertion, like the dialogs' bar,
+  // which is rebuilt on every navigation.
+  class NovaCrumb extends HTMLElement {
+    static get observedAttributes() { return ['current', 'disabled']; }
+
+    get value() { return this.getAttribute('value') ?? this.textContent; }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      this.__syncCurrent();
+      if (!this.hasAttribute('current') && !this.hasAttribute('disabled')) {
+        makeActivatable(this, { role: 'link', activate: () => this.choose() });
+      }
+    }
+
+    choose() {
+      if (this.hasAttribute('current')) return;
+      this.dispatchEvent(new CustomEvent('select', {
+        bubbles: true,
+        detail: { value: this.getAttribute('value') ?? this.textContent },
+      }));
+    }
+
+    attributeChangedCallback(name) {
+      if (!this.__novaReady) return;
+      if (name === 'current') this.__syncCurrent();
+      else syncDisabled(this);
+    }
+
+    __syncCurrent() {
+      if (this.hasAttribute('current')) this.setAttribute('aria-current', 'page');
+      else this.removeAttribute('aria-current');
+    }
+  }
+
+  class NovaBreadcrumb extends HTMLElement {
+    connectedCallback() {
+      if (!this.hasAttribute('role')) this.setAttribute('role', 'navigation');
+    }
+  }
+
   // nova-list and nova-sidebar share behaviour; they only differ in styling.
   class NovaListBase extends HTMLElement {
     connectedCallback() {
@@ -706,6 +750,8 @@ if (hasDom) {
     'nova-slider': NovaSlider,
     'nova-empty-state': NovaEmptyState,
     'nova-banner': NovaBanner,
+    'nova-breadcrumb': NovaBreadcrumb,
+    'nova-crumb': NovaCrumb,
   };
   for (const [name, constructor] of Object.entries(ELEMENTS)) {
     if (!customElements.get(name)) customElements.define(name, constructor);

@@ -50,8 +50,9 @@ describe('public surface', () => {
 
   it('registers every element exactly once', () => {
     for (const name of ['nova-button', 'nova-toggle', 'nova-checkbox', 'nova-text-field', 'nova-select',
-      'nova-stepper', 'nova-slider', 'nova-field', 'nova-empty-state', 'nova-banner', 'nova-list',
-      'nova-sidebar', 'nova-list-item', 'nova-segmented', 'nova-segment', 'nova-progress']) {
+      'nova-stepper', 'nova-slider', 'nova-field', 'nova-empty-state', 'nova-banner', 'nova-breadcrumb',
+      'nova-crumb', 'nova-list', 'nova-sidebar', 'nova-list-item', 'nova-segmented', 'nova-segment',
+      'nova-progress']) {
       expect(customElements.get(name), name).toBeInstanceOf(Function);
     }
   });
@@ -539,6 +540,47 @@ describe('nova-banner', () => {
     expect(banner.querySelector('button[data-nova-dismiss]').getAttribute('aria-label')).toBe('Schließen');
     banner.setAttribute('dismiss-label', 'Fermer');
     expect(banner.querySelector('button[data-nova-dismiss]').getAttribute('aria-label')).toBe('Fermer');
+  });
+});
+
+describe('nova-breadcrumb and nova-crumb', () => {
+  const crumbMarkup = `
+    <nova-breadcrumb aria-label="Current folder">
+      <nova-crumb value="/home">Home</nova-crumb>
+      <nova-crumb value="/home/z">z</nova-crumb>
+      <nova-crumb value="/home/z/Documents" current>Documents</nova-crumb>
+    </nova-breadcrumb>`;
+
+  it('is a navigation whose current crumb is announced but inert', () => {
+    const crumbs = mount(crumbMarkup).querySelectorAll('nova-crumb');
+    expect(crumbs[0].closest('nova-breadcrumb').getAttribute('role')).toBe('navigation');
+    expect(crumbs[2].getAttribute('aria-current')).toBe('page');
+
+    const picked = vi.fn();
+    document.body.addEventListener('select', picked);
+    crumbs[2].click();
+    expect(picked).not.toHaveBeenCalled();
+  });
+
+  it('dispatches select with the value on click and Enter', () => {
+    const crumbs = mount(crumbMarkup).querySelectorAll('nova-crumb');
+    const picked = vi.fn();
+    document.body.addEventListener('select', picked);
+    crumbs[1].click();
+    expect(picked).toHaveBeenCalledTimes(1);
+    expect(picked.mock.calls[0][0].detail.value).toBe('/home/z');
+    key(crumbs[0], 'Enter');
+    expect(picked).toHaveBeenCalledTimes(2);
+    expect(picked.mock.calls[1][0].detail.value).toBe('/home');
+  });
+
+  it('falls back to text content when no value attribute exists', () => {
+    const [crumb] = mount('<nova-crumb>Library</nova-crumb>').children;
+    expect(crumb.value).toBe('Library');
+    const picked = vi.fn();
+    crumb.addEventListener('select', picked);
+    crumb.click();
+    expect(picked.mock.calls[0][0].detail.value).toBe('Library');
   });
 });
 
