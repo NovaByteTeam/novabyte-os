@@ -44,7 +44,7 @@ Status log for the NovaUI kit (`js/libraries/os.nova-ui/`) and the conversion of
 | C5 Vendoring location (stop after it) | not started | |
 | C6 and C7 jsdom tests, calculator and third-party fixture proofs | not started | |
 | D Experimental extras | not started | |
-| 2 Shell surfaces, then Settings (short summary here, no pause) | not started | |
+| 2 Shell surfaces, then Settings (short summary here, no pause) | in progress | this commit |
 | 2 Small apps, large apps, conformance script, superseded classes | not started | |
 | 3 Third-party fixture, docs, guide, skill notes | not started | |
 
@@ -268,12 +268,46 @@ Two bugs found by exercising the screenshot tool against the C7 fixture:
 - `--styles glass` was accepted and did nothing (41292686): the tool validated themes and flags but not styles, wrote any value to `data-nova-style` and recorded it in report.json, while the kit deletes every style it does not know — "glass" captured the default render under a wrong file name (69 differing pixels, channel noise, where the real flat switch moves 6,553). The tool now validates `--styles` against `ALL_STYLES` (`default`, `flat`) and exits with an error before the browser starts; `parseArgs` is exported for the tests.
 - `window.NovaLibraries` was never defined on the trusted-host path. The C7 note above claimed the host and guest paths are identical — that was not true when written: `libraryLoaderScript()` defines `NovaLibraries` only inside the `<webview>` guest, so the host calculator read nothing and ran `mountClassic` silently, with both `.catch(() => mountCalculator(root))` fallbacks hiding the import failure (repro: report.json said kitElements 0; an init-script shim made it 21). Fixed in two layers: `launchUnrestrictedHostApp()` now defines `window.NovaLibraries` from the same `buildUnrestrictedLibraryApi()` result it already builds — the guest's frozen surface (`writable: false`), kept visible for the entry script and `init()` and restored afterwards, because the host document outlives the launch and must not keep one app's library api (async continuations hold the captured object); and both calculator fallback paths `console.warn` now, so a silent fallback can not masquerade as success again. Verified: the app-sandbox.libraries test pins entry+init seeing `NovaLibraries === options.novaLibraries` with the window clean afterwards; the four calculator and lifecycle suites pass (31 tests); the rendered calculator capture shows kitElements 21 with only the three documented console errors. The calculator's classic-mount suites pass unchanged with the warns added. The screenshot tool closes the loop from its side: a capture whose app declares `uses` but renders zero kit elements now fails the run instead of being recorded (`assertKitEvidence`, fed each target's `manifest.uses` read from the live registry), so a silent fallback can never produce a green report again.
 
+## Phase 2: shell surfaces
+
+system-dialogs first (this commit). The file dialog's modal is now
+nova-sheet: the element is the overlay, the panel picks up the host's
+`.modal-dialog` + `.system-file-dialog` classes after connection so the
+dialog's own layout, sizing and entry animation still apply, and the title
+moved into the sheet header (host CSS pads it; the toolbar's top border
+stays the divider). Escape, backdrop clicks and the header close button come
+from the sheet contract and all cancel through one `close` listener; the
+dialog's own keydown now handles only Enter-in-nameInput. The address bar is
+nova-breadcrumb/nova-crumb: one crumb per segment with `value` carrying the
+target path, the last crumb `current`, separators CSS-generated (the
+chevron-right separator span and its helper are gone), and navigation
+through one `select` listener on the bar. The bar keeps its host class for
+its own chrome and the edit-mode toggle.
+
+Verified: 28 jsdom tests (the kit is eval'd into the window with its
+trailing export stripped, the calculator nova test's treatment; the cancel
+test dispatches Escape on the sheet panel and click/Enter on the sheet
+element). Repaired a stale test found failing on pristine main: save-mode
+"New file" expected an immediate empty file on disk while `createNewFile`
+deliberately defers the write to confirm — the test now pins the deferred
+contract instead. Boot probe: 29 apps, only the five documented console
+errors. No capture of the dialog itself: it is a service with no WM window,
+so the tool's `--app` path cannot open it; the jsdom suite is the render
+check until the conformance script reaches services.
+
+Superseded but kept until the conformance pass: `.modal-overlay` (other
+host modals still use it), `.system-file-dialog-crumb`, `-sep`, `-current`
+and `.system-file-dialog-title`.
+
 ## Next action
 
-Phase 2, apps — one app per commit, starting with the shell surfaces:
+Phase 2, apps — one app per commit:
 
-1. system-dialogs' modal and address bar on nova-sheet and nova-breadcrumb; notifications, tray, launcher, lock-screen and shell-ui on the kit primitives; the conformance script with an allowlist after each.
-2. Settings through a `createNovaToggle` helper, then the small apps (calculator done in C7), then the large ones.
+1. system-dialogs — done (see Phase 2 above). Next: notifications, tray,
+   launcher, lock-screen and shell-ui on the kit primitives; the conformance
+   script with an allowlist after each.
+2. Settings through a `createNovaToggle` helper, then the small apps
+   (calculator done in C7), then the large ones.
 
 Note on A2: the brief's "existing ipc appearance test" is the integration R9 section of `tests/integration/real-use.suite.js`, which needs the built webview runtime and has not been run. The new `tests/platform/core/sandbox-ipc-appearance.test.js` unit-tests `getPublicAppearance` in jsdom instead (the whitelist region is sliced out of ipc.js, as iframe-heartbeat.test.js does for the bridge).
 

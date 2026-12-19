@@ -203,9 +203,6 @@ const SystemDialogs = (() => {
   function chevronUp() {
     return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>`;
   }
-  function chevronRight() {
-    return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`;
-  }
   function pencilIcon() {
     return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>`;
   }
@@ -434,19 +431,17 @@ const SystemDialogs = (() => {
         document.body.appendChild(modalRoot);
       }
 
-      const overlay = document.createElement('div');
-      overlay.className = 'modal-overlay';
-      overlay.setAttribute('role', 'dialog');
-      overlay.setAttribute('aria-modal', 'true');
+      // The modal is the kit's nova-sheet: the element is the overlay, the
+      // panel carries role=dialog, aria-modal and the heading, and Escape,
+      // the backdrop and the header close button all dispatch close — the
+      // app decides that means cancel. The panel keeps the host chrome
+      // classes (added once connection has built it) so the file dialog's
+      // own layout and entry animation apply on the kit's sheet contract.
+      const overlay = document.createElement('nova-sheet');
+      overlay.setAttribute('heading', title);
+      // The system modal root disables pointer input; the sheet is the one
+      // surface that takes it, exactly as the plain .modal-overlay did.
       overlay.style.pointerEvents = 'auto';
-
-      const dialog = document.createElement('div');
-      dialog.className = 'modal-dialog system-file-dialog';
-
-      // ── Header ───────────────────────────────────────────────────────
-      const header = document.createElement('div');
-      header.className = 'modal-title system-file-dialog-title';
-      header.textContent = title;
 
       // ── Toolbar ──────────────────────────────────────────────────────
       const toolbar = document.createElement('div');
@@ -469,9 +464,11 @@ const SystemDialogs = (() => {
       const pathBarWrap = document.createElement('div');
       pathBarWrap.className = 'system-file-dialog-path-wrap';
 
-      const crumbs = document.createElement('div');
+      // The address bar is the kit's nova-breadcrumb; the segments are
+      // nova-crumb elements (value = target path, the last one current).
+      // The host class keeps the bar's own chrome and the edit-mode toggle.
+      const crumbs = document.createElement('nova-breadcrumb');
       crumbs.className = 'system-file-dialog-breadcrumbs';
-      crumbs.setAttribute('role', 'navigation');
       crumbs.setAttribute('aria-label', _t('apps.sysdialog.breadcrumbsAria'));
 
       const pathBar = document.createElement('input');
@@ -712,8 +709,7 @@ const SystemDialogs = (() => {
       footer.append(statusEl, nameInput);
       if (typeSelect) footer.appendChild(typeSelect);
       footer.append(cancelBtn, confirmBtn);
-      dialog.append(header, toolbar, body, footer);
-      overlay.appendChild(dialog);
+      overlay.append(toolbar, body, footer);
 
       // ── Navigation state ─────────────────────────────────────────────
       const history = [];
@@ -816,30 +812,17 @@ const SystemDialogs = (() => {
             parts.push({ label: seg, target: acc });
           }
         }
+        // One nova-crumb per segment: value carries the target path, the
+        // last crumb is current (inert, aria-current=page), and the
+        // separators are CSS-generated between adjacent crumbs. The bar is
+        // rebuilt on every navigation, the contract the kit documented.
         parts.forEach((part, idx) => {
-          const isCurrent = idx === parts.length - 1;
-          if (idx > 0) {
-            const sep = document.createElement('span');
-            sep.className = 'system-file-dialog-crumb-sep';
-            sep.setAttribute('aria-hidden', 'true');
-            sep.innerHTML = chevronRight();
-            crumbs.appendChild(sep);
-          }
-          if (isCurrent) {
-            const current = document.createElement('span');
-            current.className = 'system-file-dialog-crumb-current';
-            current.textContent = part.label;
-            crumbs.appendChild(current);
-          } else {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'system-file-dialog-crumb';
-            btn.textContent = part.label;
-            btn.setAttribute('aria-label', part.label);
-            btn.title = part.target;
-            btn.addEventListener('click', () => navigateTo(part.target));
-            crumbs.appendChild(btn);
-          }
+          const crumb = document.createElement('nova-crumb');
+          crumb.textContent = part.label;
+          crumb.setAttribute('value', part.target);
+          crumb.title = part.target;
+          if (idx === parts.length - 1) crumb.setAttribute('current', '');
+          crumbs.appendChild(crumb);
         });
       }
 
@@ -864,6 +847,13 @@ const SystemDialogs = (() => {
       }
 
       editBtn.addEventListener('click', enterEditMode);
+      // nova-crumb dispatches select with detail.value = the segment's
+      // target path (the crumb's value attribute); clicks on the bar's
+      // empty space still toggle the path editor below.
+      crumbs.addEventListener('select', event => {
+        const target = event.detail?.value;
+        if (target) navigateTo(target);
+      });
       // Clicking the breadcrumb bar's empty space toggles the path editor,
       // like the Windows Explorer address bar.
       crumbs.addEventListener('click', e => { if (e.target === crumbs) enterEditMode(); });
@@ -1186,11 +1176,12 @@ const SystemDialogs = (() => {
 
       cancelBtn.addEventListener('click', () => finish(null));
       confirmBtn.addEventListener('click', doConfirm);
-      overlay.addEventListener('click', e => { if (e.target === overlay) finish(null); });
+      // The sheet contract: Escape on the panel, a backdrop click and the
+      // header close button all dispatch close — cancelling the dialog.
+      overlay.addEventListener('close', () => finish(null));
 
       function onKeydown(e) {
-        if (e.key === 'Escape') { e.preventDefault(); finish(null); }
-        else if (e.key === 'Enter' && document.activeElement === nameInput) {
+        if (e.key === 'Enter' && document.activeElement === nameInput) {
           e.preventDefault();
           doConfirm();
         }
@@ -1204,6 +1195,12 @@ const SystemDialogs = (() => {
 
       // ── Init ─────────────────────────────────────────────────────────
       modalRoot.appendChild(overlay);
+      // Connection builds the sheet panel; the host chrome classes go on it
+      // once it exists, and opening it focuses the panel so Tab lands
+      // inside — the sheet's own contract.
+      overlay.querySelector('.nova-sheet-panel')
+        ?.classList.add('modal-dialog', 'system-file-dialog');
+      overlay.open = true;
       navigateTo(cwd, { record: false }).then(() => {
         pushHistory(cwd);
         if (isSave) {
