@@ -67,6 +67,10 @@
   --nova-spinner-track: color-mix(in srgb, var(--nova-text) 22%, transparent);
   --nova-avatar-size: 34px;
   --nova-overlay: rgba(0, 0, 0, 0.55);
+  /* Frosted-glass filter for floating panels. --nova-bg-elevated is mostly
+     transparent, so without this the page behind a sheet shows straight
+     through and its text collides with the panel's own. */
+  --nova-blur: blur(18px) saturate(1.15);
 
   /* Type. Sizes ride on --nova-font-size so a guest font-size change scales
      the caption and title with it. */
@@ -703,6 +707,7 @@ nova-sheet:not([open]) { display: none; }
   border: var(--nova-border-width) solid var(--nova-border);
   border-radius: var(--nova-r-lg);
   background: var(--nova-bg-elevated);
+  backdrop-filter: var(--nova-blur);
   box-shadow: var(--nova-elevation-3);
   color: var(--nova-text);
   font-family: var(--nova-font);
