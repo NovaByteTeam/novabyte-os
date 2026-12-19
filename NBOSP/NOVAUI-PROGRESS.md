@@ -35,8 +35,8 @@ Status log for the NovaUI kit (`js/libraries/os.nova-ui/`) and the conversion of
 | 1a Forced-state classes in the kit stylesheet | done | a5efe37 |
 | 1b Gallery skeleton and `--gallery` in the screenshot tool | done | 9f6455c |
 | A1 Tokens a restyle needs | done | a50f708 |
-| A2 Appearance whitelist and its ipc test | next | |
-| A3 Versioning check (stop after it) | not started | |
+| A2 Appearance whitelist and its ipc test | done | cd189cf |
+| A3 Versioning check (stop after it) | next | |
 | A4 `data-nova-style` switch with a flat example | not started | |
 | A5 Known gaps | not started | |
 | B `nova-stack` and `nova-grid` | not started | |
@@ -210,11 +210,13 @@ None yet. For each component added, record its name, the app that needed it, and
 
 ## Next action
 
-Part A2, the appearance whitelist.
+Part A3, the versioning check. Stop after it.
 
-1. Find the ipc appearance test (`grep -rn "appearance" tests/platform/core | grep -i ipc`) and read it plus `getPublicAppearance` in `js/libraries/os.sandbox-ipc/ipc.js`.
-2. Add the host variables the new tokens fall back to (`--r-xs`, `--shadow-sm`, `--shadow-md`, `--shadow-lg`) to `PUBLIC_APPEARANCE_TOKEN_VARS`. Never add the glass variables (`--glass-*`, `--lg-*`, `--window-blur`).
-3. Extend the test: the new tokens are returned, the glass variables are not. Run only that test file, capture the gallery once, commit and push.
+1. Re-read how `AppPackage.resolveLibraries` and `validateUses` resolve a `uses` entry for a system library (identity `system:<id>:<api>`) and how `buildLibraryBootstrap` picks the package a guest receives.
+2. Write the test that pins the behaviour: a guest declaring `{"id": "os.nova-ui", "api": 1}` receives the OS's current package; an api mismatch is refused; `signer`/`sha256` pins are rejected for `os.*` ids; `systemOnly` gates non-system apps.
+3. Update the A3 section in this file with the confirmed result and what it means for restyles reaching api-1 guests. STOP and report to the user: the A3 answer, the loader fix in 465b874, the partial token exposure in a tool output, the vision-tool caveat for screenshots, and the sandbox commit identity.
+
+Note on A2: the brief's "existing ipc appearance test" is the integration R9 section of `tests/integration/real-use.suite.js`, which needs the built webview runtime and has not been run. The new `tests/platform/core/sandbox-ipc-appearance.test.js` unit-tests `getPublicAppearance` in jsdom instead (the whitelist region is sliced out of ipc.js, as iframe-heartbeat.test.js does for the bridge).
 
 ## Plan after step 1
 
