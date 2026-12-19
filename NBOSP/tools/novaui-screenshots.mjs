@@ -479,7 +479,7 @@ async function closeApp(page, appId) {
 export function assertKitEvidence(target, evidence) {
   if (!Array.isArray(target.uses) || target.uses.length === 0) return;
   if ((evidence?.kitElements ?? 0) > 0) return;
-  throw new Error(`${target.label} declares uses (${target.uses.join(', ')}) but the capture found 0 kit elements — the libraries never reached the app`);
+  throw new Error(`${target.label} declares uses (${target.uses.join(', ')}) but the capture found 0 kit elements — the libraries never reached the app (window held ${evidence?.contentChildren ?? '?'} children: ${String(evidence?.contentSnippet ?? '').slice(0, 160)})`);
 }
 
 // What the browser computed for a capture. Screenshots are the primary
@@ -506,6 +506,11 @@ async function collectEvidence(page, appId) {
       // first component beyond the Phase 0 primitives.
       kitElements: [...content.querySelectorAll('*')].filter(el => el.tagName.toLowerCase().startsWith('nova-')).length,
       kitClasses: content.querySelectorAll('[class*="nova-"]').length,
+      // What the window actually held when the evidence was taken — the
+      // uses-declaring guard reports this, so a silent fallback, an error
+      // page and a timing race are distinguishable from each other.
+      contentChildren: content.children.length,
+      contentSnippet: content.innerHTML.slice(0, 300),
       rootAttributes: { ...document.documentElement.dataset },
     };
   }, appId);

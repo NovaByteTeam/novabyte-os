@@ -454,15 +454,52 @@ superseded CSS rules still in style.css). The vitest suite pins the
 matcher boundaries, the violation logic, and keeps the allowlist in
 lockstep with the tree: no regressions, no slack, no stale entries.
 
+Settings (this commit) through the new `NovaUI.createNovaToggle` helper:
+a label + nova-toggle row with the app's `onChange` deciding what a flip
+means, `rowClass`/`labelClass` carrying the host's row styling, and an
+AbortSignal for the page lifecycle (kit-tested, five tests). Settings'
+manifest declares os.nova-ui in "uses"; its init awaits the library
+import and five plain toggles (24-hour clock, taskbar clock, reduce
+motion, transparency, do-not-disturb) go through a local `buildToggleRow`
+that uses the kit when the library resolves and falls back to the
+hand-built role=switch button otherwise — the calculator's two-mount
+pattern, so bare guest HTML and test harnesses keep working. The
+developer-mode toggle stays hand-built on purpose: its confirm dialog has
+to be able to leave the switch unflipped, which a self-flipping kit
+switch can not express.
+
+Two things the conversion surfaced:
+
+- The screenshot tool's kit-evidence guard caught a real failure on the
+  first Settings capture: the app rendered its own runtime-guard page in
+  plain Chromium ("App data directory missing" — the app needs the real
+  NovaByte system context), which a uses-declaring manifest must never be
+  allowed to pass off as kit content. The guard's error now carries the
+  window's child count and a content snippet (also recorded in
+  report.json), so a silent fallback, an error page and a timing race are
+  distinguishable. Settings is not --app-capturable in this environment;
+  the jsdom suites are the render check.
+- The capture also caught a real Settings bug: the library import
+  resolves to the module namespace, and calling NovaUI.createNovaToggle
+  on the namespace threw mid-render. The fix destructures the export
+  (`({ NovaUI } = await ...import('os.nova-ui'))`).
+
+Verified: settings suite 20 (one new test boots the app with a
+NovaLibraries shim mirroring the helper's DOM contract and drives the
+clock toggle through a real nova-toggle; the other 19 exercise the
+fallback path), kit suite 105, tool and conformance suites green — 153
+tests across the six touched suites; conformance clean.
+
 ## Next action
 
 Phase 2, apps — one app per commit:
 
 1. Phase 2's first list is complete: system-dialogs, notifications, tray,
-   launcher, lock-screen and shell-ui — done (see Phase 2 above), and the
-   conformance script with its baseline allowlist is in. Next: superseded
-   classes shrink as the remaining surfaces (appmanager, settings, small
-   and large apps) convert; then the allowlist empties.
+   launcher, lock-screen and shell-ui — done (see Phase 2 above), the
+   conformance script with its baseline allowlist is in, and Settings runs
+   on the createNovaToggle helper. Next: superseded classes shrink as the
+   remaining surfaces (appmanager, small and large apps) convert; then the
+   allowlist empties.
 2. Settings through a `createNovaToggle` helper, then the small apps
    (calculator done in C7), then the large ones.
 

@@ -247,6 +247,57 @@ describe('nova-toggle', () => {
   });
 });
 
+describe('createNovaToggle', () => {
+  it('builds a label-plus-switch row and reports the new state on change', () => {
+    const seen = [];
+    const row = NovaUI.createNovaToggle({
+      label: 'Reduce motion', checked: true, rowClass: 'settings-row',
+      onChange: next => seen.push(next),
+    });
+    document.body.append(row);
+    expect(row.className).toBe('settings-row');
+    expect(row.querySelector('span').textContent).toBe('Reduce motion');
+    const toggle = row.querySelector('nova-toggle');
+    expect(toggle.getAttribute('role')).toBe('switch');
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    toggle.click();
+    expect(seen).toEqual([false]);
+  });
+
+  it('uses the label as the switch aria-label unless one is given', () => {
+    const row = NovaUI.createNovaToggle({ label: 'Clock', onChange: () => {} });
+    document.body.append(row);
+    expect(row.querySelector('nova-toggle').getAttribute('aria-label')).toBe('Clock');
+    const row2 = NovaUI.createNovaToggle({ label: 'Clock', ariaLabel: 'Toggle clock', onChange: () => {} });
+    document.body.append(row2);
+    expect(row2.querySelector('nova-toggle').getAttribute('aria-label')).toBe('Toggle clock');
+  });
+
+  it('carries the host row and label classes when given', () => {
+    const row = NovaUI.createNovaToggle({
+      label: 'Time format', rowClass: 'nook-row', labelClass: 'nook-row-label', onChange: () => {},
+    });
+    expect(row.className).toBe('nook-row');
+    expect(row.querySelector('span').className).toBe('nook-row-label');
+  });
+
+  it('validates its arguments before touching the DOM', () => {
+    expect(() => NovaUI.createNovaToggle({ label: '', onChange: () => {} })).toThrow(TypeError);
+    expect(() => NovaUI.createNovaToggle({ label: 'x' })).toThrow(TypeError);
+  });
+
+  it('honours a signal so rows clean up with the page lifecycle', () => {
+    const controller = new AbortController();
+    const seen = [];
+    const row = NovaUI.createNovaToggle({ label: 'x', signal: controller.signal, onChange: () => seen.push(1) });
+    document.body.append(row);
+    row.querySelector('nova-toggle').click();
+    controller.abort();
+    row.querySelector('nova-toggle').click();
+    expect(seen).toHaveLength(1);
+  });
+});
+
 describe('nova-checkbox', () => {
   it('is a checkbox that flips on click and announces the change', () => {
     const [box] = mount('<nova-checkbox>Skip verify</nova-checkbox>').children;

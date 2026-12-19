@@ -54,7 +54,7 @@ const WALLPAPERS = [
   { id: 'stock-teal', name: 'Nova Teal', gradient: 'linear-gradient(rgb(10, 94, 112), rgb(4, 40, 50))' },
 ];
 
-async function loadSettings({ system, os, wallpaperService, extra = {} } = {}) {
+async function loadSettings({ system, os, wallpaperService, extra = {}, beforeInit } = {}) {
   const nbs = system ?? makeNovaByteSystem();
   const notify = { calls: [], show: (n) => notify.calls.push(n) };
   const loaded = await loadWindowApp('settings', {
@@ -73,6 +73,9 @@ async function loadSettings({ system, os, wallpaperService, extra = {} } = {}) {
       },
     },
   });
+  // A test that needs the kit's custom elements registered before the app's
+  // async init builds rows installs them here.
+  if (beforeInit) await beforeInit(loaded.window);
   const content = initApp(loaded.app, { window: loaded.window, state: {} });
   // The real window manager attaches the content element; several render
   // paths check content.isConnected before painting.
@@ -257,6 +260,65 @@ describe("'Settings' app (js/apps/settings)", () => {
 
     // Clock format toggle flips 12h → 24h.
     const clockToggle = appearance.querySelector('button[aria-label="Toggle 24-hour time"]');
+    expect(clockToggle.getAttribute('aria-checked')).toBe('false');
+    clockToggle.click();
+    expect(nbs.sets).toContainEqual(['clockFormat', '24h']);
+    expect(clockToggle.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('renders kit nova-toggle rows when the nova-ui library resolves (the uses path)', async () => {
+    // The manifest declares os.nova-ui in "uses"; on the trusted host and
+    // in the webview guest the runtime defines window.NovaLibraries and the
+    // toggle rows come from NovaUI.createNovaToggle. The real helper is
+    // kit-tested in nova-ui.test.js — this test pins the app's side of the
+    // contract: it imports the library, and its rows carry the kit's DOM
+    // shape and change-event semantics. The shim mirrors that contract in
+    // this window's realm (the ESM-imported helper is bound to a different
+    // realm's document).
+    const imports = [];
+    const shimDoc = { current: null }; // set by beforeInit, read by the shim
+    const kitSource = await (await import('node:fs/promises')).readFile(
+      new URL('../../js/libraries/os.nova-ui/nova-ui.js', import.meta.url), 'utf8');
+    const { window, content, nbs } = await loadSettings({
+      beforeInit: (w) => {
+        // The kit must be eval'd BEFORE init runs so nova-toggle upgrades in
+        // this window when the rows are created.
+        shimDoc.current = w.document;
+        w.eval(kitSource.replace(/\nexport \{[^}]*\};?\s*$/, ''));
+      },
+      extra: {
+        NovaLibraries: {
+          import: async (id) => {
+            imports.push(id);
+            const doc = shimDoc.current;
+            return { NovaUI: {
+              createNovaToggle: ({ label, ariaLabel, checked, rowClass, onChange }) => {
+                const row = doc.createElement('div');
+                row.className = rowClass;
+                const span = doc.createElement('span');
+                span.textContent = label;
+                const toggle = doc.createElement('nova-toggle');
+                toggle.setAttribute('aria-label', ariaLabel || label);
+                if (checked) toggle.setAttribute('checked', '');
+                toggle.addEventListener('change', () => onChange(toggle.checked));
+                row.append(span, toggle);
+                return row;
+              },
+            } };
+          },
+        },
+      },
+    });
+
+    // The shim's import suspends init on a microtask (the fallback path
+    // throws synchronously, so the other tests never see this) — let the
+    // async init finish before driving the sections.
+    await settle(30);
+    sidebarBtn(content, 'Appearance').click();
+    expect(imports).toContain('os.nova-ui');
+    const clockToggle = content.querySelector('nova-toggle[aria-label="Toggle 24-hour time"]');
+    expect(clockToggle).toBeTruthy();
+    expect(clockToggle.getAttribute('role')).toBe('switch');
     expect(clockToggle.getAttribute('aria-checked')).toBe('false');
     clockToggle.click();
     expect(nbs.sets).toContainEqual(['clockFormat', '24h']);

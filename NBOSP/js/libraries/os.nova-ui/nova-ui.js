@@ -1360,12 +1360,38 @@ const ready = (async () => {
     return Object.freeze({ destroy });
   }
 
+  // settings builds rows of label + switch by hand today; this is the row.
+  // The label is text (never HTML), the switch is a nova-toggle, and
+  // onChange receives the new state — the kit never writes settings, the
+  // app decides what a flip means. `signal` removes the listener with the
+  // page lifecycle, matching the settings rows' AbortSignal cleanup.
+  function createNovaToggle({ label, ariaLabel, checked = false, disabled = false, rowClass = '', labelClass = '', signal, onChange }) {
+    if (typeof label !== 'string' || !label) throw new TypeError('createNovaToggle: label must be a non-empty string');
+    if (typeof onChange !== 'function') throw new TypeError('createNovaToggle: onChange must be a function');
+    const row = document.createElement('div');
+    if (rowClass) row.className = rowClass;
+    const labelEl = document.createElement('span');
+    if (labelClass) labelEl.className = labelClass;
+    labelEl.textContent = label;
+    const toggle = document.createElement('nova-toggle');
+    toggle.setAttribute('aria-label', ariaLabel || label);
+    toggle.checked = checked === true;
+    if (disabled) toggle.setAttribute('disabled', '');
+    toggle.addEventListener('change', () => {
+      if (toggle.hasAttribute('disabled')) return;
+      onChange(toggle.checked);
+    }, { signal });
+    row.append(labelEl, toggle);
+    return row;
+  }
+
   const NovaUI = Object.freeze({
     api: API_VERSION,
     tokens: Object.freeze(Object.values(TOKEN_MAP)),
     applyAppearance,
     createNovaPopover,
     createNovaContextMenu,
+    createNovaToggle,
     createNovaDragReorder,
     ready,
   });

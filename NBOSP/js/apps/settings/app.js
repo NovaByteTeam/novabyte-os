@@ -8,13 +8,51 @@ registerApp({
   description: 'System Settings',
   defaultSize: [700, 500],
   minSize: [500, 400],
-  init(content, state, options = {}) {
+  async init(content, state, options = {}) {
 
     const systemSettings = window.NovaByteSystem?.settings;
     if (!systemSettings) {
       console.error('[Settings] NovaByte System settings API is unavailable');
       content.textContent = _t('settings.shared.systemUnavailable');
       return;
+    }
+
+    // The kit's toggle rows come from the nova-ui library (the manifest
+    // declares it in "uses"; window.NovaLibraries is defined by the
+    // trusted host and the webview guest alike). The import resolves to
+    // the module namespace — the helper object is its NovaUI export.
+    // Without the library — bare guest HTML, test harnesses —
+    // buildToggleRow falls back to the hand-built role=switch button.
+    let NovaUI = null;
+    try {
+      ({ NovaUI } = await window.NovaLibraries.import('os.nova-ui'));
+    } catch (error) {
+      console.warn('[Settings] os.nova-ui unavailable; toggle rows fall back to hand-built switches', error);
+    }
+
+    // One row builder for the plain toggles. The developer-mode row stays
+    // hand-built: its confirm dialog has to be able to leave the switch
+    // unflipped, which a self-flipping kit switch can not express.
+    function buildToggleRow({ rowClass, labelText, ariaLabel, checked, signal, onChange }) {
+      if (NovaUI) {
+        return NovaUI.createNovaToggle({ label: labelText, ariaLabel, checked, rowClass, signal, onChange });
+      }
+      const row = createEl('div', { className: rowClass });
+      row.appendChild(createEl('span', { textContent: labelText }));
+      const btn = createEl('button', {
+        className: 'toggle' + (checked ? ' active' : ''),
+        role: 'switch',
+        'aria-checked': String(checked),
+        'aria-label': ariaLabel
+      });
+      btn.addEventListener('click', () => {
+        const next = !btn.classList.contains('active');
+        btn.classList.toggle('active', next);
+        btn.setAttribute('aria-checked', String(next));
+        onChange(next);
+      }, { signal });
+      row.appendChild(btn);
+      return row;
     }
     function renderSectionIcon(container, sectionId, icon, size) {
       if (sectionId !== 'vpn') {
@@ -793,22 +831,14 @@ registerApp({
       // Clock format
       const clockGroup = createEl('div', { className: 'nook-group' });
       clockGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.appearance.clock') }));
-      const clockRow = createEl('div', { className: 'nook-row' });
-      clockRow.appendChild(createEl('span', { className: 'nook-row-label', textContent: _t('settings.appearance.timeFormat') }));
-      const is24h = systemSettings.get('clockFormat') === '24h';
-      const clockToggle = createEl('button', {
-        className: 'toggle' + (is24h ? ' active' : ''),
-        role: 'switch',
-        'aria-checked': String(is24h),
-        'aria-label': _t('settings.appearance.toggle24hAria')
+      const clockRow = buildToggleRow({
+        rowClass: 'nook-row',
+        labelText: _t('settings.appearance.timeFormat'),
+        ariaLabel: _t('settings.appearance.toggle24hAria'),
+        checked: systemSettings.get('clockFormat') === '24h',
+        signal: lifecycle.signal,
+        onChange: (next) => systemSettings.set('clockFormat', next ? '24h' : '12h'),
       });
-      clockToggle.addEventListener('click', () => {
-        const was24 = systemSettings.get('clockFormat') === '24h';
-        systemSettings.set('clockFormat', was24 ? '12h' : '24h');
-        clockToggle.classList.toggle('active', !was24);
-        clockToggle.setAttribute('aria-checked', String(!was24));
-      }, { signal: lifecycle.signal });
-      clockRow.appendChild(clockToggle);
       clockGroup.appendChild(clockRow);
       mainContent.appendChild(clockGroup);
     }
@@ -2264,24 +2294,18 @@ registerApp({
       const clockGroup = createEl('div', { className: 'nook-group' });
       clockGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.desktop.taskbar') }));
 
-      const tbClockRow = createEl('div', { className: 'nook-toggle-row' });
-      tbClockRow.appendChild(createEl('span', { textContent: _t('settings.desktop.showClock') }));
-      const clockVisible = systemSettings.get('showTaskbarClock') !== false;
-      const clockToggle = createEl('button', {
-        className: 'toggle' + (clockVisible ? ' active' : ''),
-        role: 'switch',
-        'aria-checked': String(clockVisible),
-        'aria-label': _t('settings.desktop.toggleClockAria')
+      const tbClockRow = buildToggleRow({
+        rowClass: 'nook-toggle-row',
+        labelText: _t('settings.desktop.showClock'),
+        ariaLabel: _t('settings.desktop.toggleClockAria'),
+        checked: systemSettings.get('showTaskbarClock') !== false,
+        signal: lifecycle.signal,
+        onChange: (next) => {
+          systemSettings.set('showTaskbarClock', next);
+          const clockEl = document.getElementById('tray-clock');
+          if (clockEl) clockEl.style.display = next ? 'flex' : 'none';
+        },
       });
-      clockToggle.addEventListener('click', () => {
-        const wasVisible = systemSettings.get('showTaskbarClock') !== false;
-        systemSettings.set('showTaskbarClock', !wasVisible);
-        clockToggle.classList.toggle('active', !wasVisible);
-        clockToggle.setAttribute('aria-checked', String(!wasVisible));
-        const clockEl = document.getElementById('tray-clock');
-        if (clockEl) clockEl.style.display = wasVisible ? 'none' : 'flex';
-      }, { signal: lifecycle.signal });
-      tbClockRow.appendChild(clockToggle);
       clockGroup.appendChild(tbClockRow);
 
       // Taskbar size
@@ -2314,44 +2338,28 @@ registerApp({
       // Reduce Motion
       const motionGroup = createEl('div', { className: 'nook-group' });
       motionGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.accessibility.motion') }));
-      const motionRow = createEl('div', { className: 'nook-toggle-row' });
-      motionRow.appendChild(createEl('span', { textContent: _t('settings.accessibility.reduceMotion') }));
-      const motionOn = !!systemSettings.get('reduceMotion');
-      const motionToggle = createEl('button', {
-        className: 'toggle' + (motionOn ? ' active' : ''),
-        role: 'switch',
-        'aria-checked': String(motionOn),
-        'aria-label': _t('settings.accessibility.toggleMotionAria')
+      const motionRow = buildToggleRow({
+        rowClass: 'nook-toggle-row',
+        labelText: _t('settings.accessibility.reduceMotion'),
+        ariaLabel: _t('settings.accessibility.toggleMotionAria'),
+        checked: !!systemSettings.get('reduceMotion'),
+        signal: lifecycle.signal,
+        onChange: (next) => systemSettings.set('reduceMotion', next),
       });
-      motionToggle.addEventListener('click', () => {
-        const next = !systemSettings.get('reduceMotion');
-        systemSettings.set('reduceMotion', next);
-        motionToggle.classList.toggle('active', next);
-        motionToggle.setAttribute('aria-checked', String(next));
-      }, { signal: lifecycle.signal });
-      motionRow.appendChild(motionToggle);
       motionGroup.appendChild(motionRow);
       mainContent.appendChild(motionGroup);
 
       // Transparency
       const transparencyGroup = createEl('div', { className: 'nook-group' });
       transparencyGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.accessibility.transparency') }));
-      const transparencyRow = createEl('div', { className: 'nook-toggle-row' });
-      transparencyRow.appendChild(createEl('span', { textContent: _t('settings.accessibility.removeTransparency') }));
-      const transOn = !!systemSettings.get('removeTransparency');
-      const transparencyToggle = createEl('button', {
-        className: 'toggle' + (transOn ? ' active' : ''),
-        role: 'switch',
-        'aria-checked': String(transOn),
-        'aria-label': _t('settings.accessibility.toggleTransparencyAria')
+      const transparencyRow = buildToggleRow({
+        rowClass: 'nook-toggle-row',
+        labelText: _t('settings.accessibility.removeTransparency'),
+        ariaLabel: _t('settings.accessibility.toggleTransparencyAria'),
+        checked: !!systemSettings.get('removeTransparency'),
+        signal: lifecycle.signal,
+        onChange: (next) => systemSettings.set('removeTransparency', next),
       });
-      transparencyToggle.addEventListener('click', () => {
-        const next = !systemSettings.get('removeTransparency');
-        systemSettings.set('removeTransparency', next);
-        transparencyToggle.classList.toggle('active', next);
-        transparencyToggle.setAttribute('aria-checked', String(next));
-      }, { signal: lifecycle.signal });
-      transparencyRow.appendChild(transparencyToggle);
       transparencyGroup.appendChild(transparencyRow);
       mainContent.appendChild(transparencyGroup);
       mainContent.appendChild(createEl('p', {
@@ -2394,23 +2402,17 @@ registerApp({
       // Do Not Disturb
       const dndGroup = createEl('div', { className: 'nook-group' });
       dndGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.notifications.dnd') }));
-      const dndRow = createEl('div', { className: 'nook-toggle-row' });
-      dndRow.appendChild(createEl('span', { textContent: _t('settings.notifications.hideToasts') }));
-      const dndOn = !!OS.dnd;
-      const dndToggle = createEl('button', {
-        className: 'toggle' + (dndOn ? ' active' : ''),
-        role: 'switch',
-        'aria-checked': String(dndOn),
-        'aria-label': _t('settings.notifications.toggleDndAria')
+      const dndRow = buildToggleRow({
+        rowClass: 'nook-toggle-row',
+        labelText: _t('settings.notifications.hideToasts'),
+        ariaLabel: _t('settings.notifications.toggleDndAria'),
+        checked: !!OS.dnd,
+        signal: lifecycle.signal,
+        onChange: (next) => {
+          OS.dnd = next;
+          systemSettings.set('doNotDisturb', next);
+        },
       });
-      dndToggle.addEventListener('click', () => {
-        const next = !OS.dnd;
-        OS.dnd = next;
-        systemSettings.set('doNotDisturb', next);
-        dndToggle.classList.toggle('active', next);
-        dndToggle.setAttribute('aria-checked', String(next));
-      }, { signal: lifecycle.signal });
-      dndRow.appendChild(dndToggle);
       dndGroup.appendChild(dndRow);
       mainContent.appendChild(dndGroup);
       mainContent.appendChild(createEl('p', {

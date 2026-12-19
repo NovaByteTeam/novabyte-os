@@ -21,6 +21,9 @@
   "categories": [
     "utilities"
   ],
+  "uses": [
+    { "id": "os.nova-ui", "api": 1 }
+  ],
   "system": true,
   "transparent": true
 }
