@@ -536,3 +536,34 @@ describe('forced-state classes', () => {
     }
   });
 });
+
+describe('layout primitives', () => {
+  // Same stylesheet-as-text approach as the forced-state test above.
+  const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const primitiveRules = [...stylesheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .map(match => ({ selectors: match[1].split(',').map(part => part.trim()), body: match[2] }))
+    .filter(rule => rule.selectors.some(selector => selector.startsWith('nova-stack') || selector.startsWith('nova-grid')));
+
+  it('takes every stack and grid gap from the spacing tokens', () => {
+    expect(primitiveRules.length).toBeGreaterThan(3);
+    for (const rule of primitiveRules) {
+      const gap = rule.body.match(/gap:\s*([^;]+);/);
+      if (gap) expect(gap[1].trim(), rule.selectors.join(', ')).toMatch(/^var\(--nova-space-\d\)$/);
+    }
+  });
+
+  it('exposes the grid column presets as fixed repeats', () => {
+    for (const columns of [2, 3, 4, 5, 6]) {
+      const preset = primitiveRules.find(rule => rule.selectors.includes(`nova-grid[columns="${columns}"]`));
+      expect(preset, `columns=${columns}`).toBeTruthy();
+      expect(preset.body).toContain(`repeat(${columns}, minmax(0, 1fr))`);
+    }
+  });
+
+  it('declares nova-grid-min on the root with the rest of the scale', () => {
+    const root = [...stylesheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .map(match => ({ selectors: match[1].split(',').map(part => part.trim()), body: match[2] }))
+      .find(rule => rule.selectors.includes(':root'));
+    expect(root.body).toContain('--nova-grid-min');
+  });
+});

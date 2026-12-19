@@ -54,6 +54,7 @@
   --nova-space-6: 12px;
   --nova-space-7: 14px;
   --nova-space-8: 16px;
+  --nova-grid-min: 140px;
 
   /* Type. Sizes ride on --nova-font-size so a guest font-size change scales
      the caption and title with it. */
@@ -403,3 +404,33 @@ nova-progress:not([value])::before {
   width: 100%;
   opacity: var(--nova-progress-idle-opacity);
 }
+
+/* Layout primitives. Gaps come from the spacing scale only. nova-grid is
+   the responsive card grid Files, the launcher and the store need; the
+   columns presets exist for keypad-style layouts (the calculator). The
+   elements are plain custom elements styled by tag — no JavaScript, no
+   states to manage. */
+nova-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nova-space-6);
+  min-width: 0;
+  min-height: 0;
+}
+nova-stack[gap="tight"] { gap: var(--nova-space-2); }
+nova-stack[gap="loose"] { gap: var(--nova-space-8); }
+
+nova-grid {
+  display: grid;
+  gap: var(--nova-space-6);
+  grid-template-columns: repeat(auto-fit, minmax(var(--nova-grid-min, 140px), 1fr));
+  min-width: 0;
+}
+nova-grid > * { min-width: 0; }
+nova-grid[gap="tight"] { gap: var(--nova-space-2); }
+nova-grid[gap="loose"] { gap: var(--nova-space-8); }
+nova-grid[columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+nova-grid[columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+nova-grid[columns="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+nova-grid[columns="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+nova-grid[columns="6"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }

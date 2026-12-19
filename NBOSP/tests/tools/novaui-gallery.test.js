@@ -110,7 +110,7 @@ describe('the built surface', () => {
     expect(content.className).toContain('nova-gallery');
     for (const name of ['nova-button', 'nova-toggle', 'nova-list', 'nova-list-item', 'nova-sidebar',
       'nova-segmented', 'nova-segment', 'nova-progress', 'nova-split', 'nova-pane', 'nova-toolbar',
-      'nova-spacer', 'nova-group', 'nova-row']) {
+      'nova-spacer', 'nova-group', 'nova-row', 'nova-stack', 'nova-grid']) {
       expect(content.querySelectorAll(name).length, name).toBeGreaterThan(0);
     }
     for (const className of ['nova-hover', 'nova-focus', 'nova-pressed']) {

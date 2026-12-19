@@ -155,9 +155,30 @@
           el('nova-button', { text: 'Back' }),
           el('nova-spacer', {}),
           el('nova-button', { variant: 'primary', text: 'Done' }))),
-      state(cell('nova-row + nova-spacer above')));
+      state(cell('nova-row + nova-spacer above')),
+      state(
+        cell('nova-stack', el('nova-stack', { style: 'width: 150px' },
+          el('nova-button', { text: 'One' }),
+          el('nova-button', { text: 'Two' }),
+          el('nova-button', { text: 'Three' }))),
+        cell('gap="tight"', el('nova-stack', { gap: 'tight', style: 'width: 150px' },
+          el('nova-button', { text: 'One' }),
+          el('nova-button', { text: 'Two' }),
+          el('nova-button', { text: 'Three' }))),
+        cell('gap="loose"', el('nova-stack', { gap: 'loose', style: 'width: 150px' },
+          el('nova-button', { text: 'One' }),
+          el('nova-button', { text: 'Two' }),
+          el('nova-button', { text: 'Three' })))),
+      state(
+        cell('nova-grid auto-fit', el('nova-grid', { style: 'width: 168px' },
+          el('nova-pane', { text: 'A1' }), el('nova-pane', { text: 'A2' }), el('nova-pane', { text: 'A3' }))),
+        cell('columns="3"', el('nova-grid', { columns: '3', style: 'width: 330px' },
+          el('nova-pane', { text: 'B1' }), el('nova-pane', { text: 'B2' }), el('nova-pane', { text: 'B3' }),
+          el('nova-pane', { text: 'B4' }), el('nova-pane', { text: 'B5' }), el('nova-pane', { text: 'B6' }))),
+        cell('columns="4" gap="tight"', el('nova-grid', { columns: '4', gap: 'tight', style: 'width: 330px' },
+          el('nova-button', { text: '7' }), el('nova-button', { text: '8' }),
+          el('nova-button', { text: '9' }), el('nova-button', { text: '÷' })))));
   }
-
   // The appearance controls write through the OS settings service, the same
   // path the shell's own preferences UI takes, so a gallery switch exercises
   // applyTheme and the appearance bridge for real. A failed write reverts the
