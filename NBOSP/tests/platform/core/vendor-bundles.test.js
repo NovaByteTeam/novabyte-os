@@ -2,6 +2,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { html, render, repeat, nothing } from '../../../js/libraries/os.lit-html/lit-html.js';
 import { signal, computed, effect, batch } from '../../../js/libraries/os.signals-core/signals-core.js';
+import { createElement, createIcons, icons } from '../../../js/libraries/os.lucide/lucide.js';
 
 describe('os.lit-html bundle', () => {
   let host;
@@ -77,5 +78,27 @@ describe('os.signals-core bundle', () => {
     });
     expect(runs).toBe(2);
     stop();
+  });
+});
+
+describe('os.lucide bundle', () => {
+  it('builds an svg element from an icon node', () => {
+    const svg = createElement(icons.Search);
+    expect(svg.tagName.toLowerCase()).toBe('svg');
+    expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
+    expect(svg.querySelectorAll('*').length).toBeGreaterThan(0);
+  });
+
+  it('passes attributes through to the svg', () => {
+    const svg = createElement(icons.Check, { width: 32, height: 32, 'aria-hidden': 'true' });
+    expect(svg.getAttribute('width')).toBe('32');
+    expect(svg.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('replaces data-lucide placeholders with svg icons', () => {
+    document.body.innerHTML = '<i data-lucide="search"></i>';
+    createIcons({ icons });
+    expect(document.querySelector('i[data-lucide]')).toBeNull();
+    expect(document.querySelector('svg')).not.toBeNull();
   });
 });

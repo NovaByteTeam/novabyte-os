@@ -1,4 +1,4 @@
-// Vendor lit-html and @preact/signals-core as one ES module bundle each,
+// Vendor lit-html, @preact/signals-core and lucide as one ES module bundle each,
 // packed as system libraries like the rest of js/libraries. The sources
 // stay devDependencies; the bundles are committed artifacts, rebuilt only
 // by this script:
@@ -30,6 +30,13 @@ const signalsEntry = `
 export { signal, computed, effect, batch, untracked, Signal } from '@preact/signals-core';
 `;
 
+// lucide ships ~2,500 icons as data. Apps only need the renderer and the
+// icon map: createElement(icons.Home) returns an <svg> built with DOM calls,
+// and createIcons({ icons }) swaps <i data-lucide="home"> placeholders.
+const lucideEntry = `
+export { createElement, createIcons, icons } from 'lucide';
+`;
+
 const litManifest = {
   id: 'os.lit-html',
   name: 'lit-html',
@@ -53,6 +60,17 @@ const signalsManifest = {
   systemOnly: false,
   entry: 'signals-core.js',
   exports: ['signal', 'computed', 'effect', 'batch', 'untracked', 'Signal'],
+};
+
+const lucideManifest = {
+  id: 'os.lucide',
+  name: 'lucide',
+  version: '1.94.0',
+  kind: 'library',
+  api: 1,
+  systemOnly: false,
+  entry: 'lucide.js',
+  exports: ['createElement', 'createIcons', 'icons'],
 };
 
 const common = {
@@ -86,6 +104,28 @@ await build({
 await writeFile(
   path.join(root, 'js', 'libraries', 'os.signals-core', 'manifest.json'),
   JSON.stringify(signalsManifest, null, 2) + '\n',
+);
+
+const iscBanner = names => `/*!
+ * @license ISC (with MIT-licensed Feather-derived icons) — this bundle ships
+ * third-party software.
+ * Bundled: ${names}
+ * Full license texts: js/libraries/THIRD-PARTY-NOTICES.md
+ */
+`;
+
+await mkdir(path.join(root, 'js', 'libraries', 'os.lucide'), { recursive: true });
+await build({
+  ...common,
+  stdin: { contents: lucideEntry, resolveDir: root, sourcefile: 'lucide-entry.js' },
+  outfile: path.join(root, 'js', 'libraries', 'os.lucide', 'lucide.js'),
+  // Every icon module repeats the same ISC line; the banner below carries it once.
+  legalComments: 'none',
+  banner: { js: iscBanner('lucide 1.94.0, Copyright (c) 2026 Lucide Icons and Contributors; a subset of the icons derives from Feather, MIT, Copyright (c) 2013-present Cole Bemis') },
+});
+await writeFile(
+  path.join(root, 'js', 'libraries', 'os.lucide', 'manifest.json'),
+  JSON.stringify(lucideManifest, null, 2) + '\n',
 );
 
 // ── NovaUI heavy companions ───────────────────────────────────────────────
@@ -357,6 +397,7 @@ await writeFile(
 // The full MIT texts for everything bundled by this script that does not
 // carry an esbuild-visible license comment of its own.
 const MIT_TEXT = 'Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.';
+const ISC_TEXT = 'Permission to use, copy, modify, and/or distribute this software for any\npurpose with or without fee is hereby granted, provided that the above\ncopyright notice and this permission notice appear in all copies.\n\nTHE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES\nWITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF\nMERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR\nANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES\nWHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN\nACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF\nOR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.';
 const thirdPartyNotices = `# Third-party notices for vendored bundles
 
 The bundles under \`js/libraries/\` ship third-party software. This file
@@ -384,10 +425,21 @@ ${MIT_TEXT}
 MIT License. Copyright (c) 2021-present, Tanner Linsley.
 
 ${MIT_TEXT}
+
+## lucide (bundled in os.lucide)
+
+ISC License. Copyright (c) 2026, Lucide Icons and Contributors.
+
+${ISC_TEXT}
+
+Some Lucide icons are derived from the Feather project, MIT License,
+Copyright (c) 2013-present, Cole Bemis.
+
+${MIT_TEXT}
 `;
 await writeFile(
   path.join(root, 'js', 'libraries', 'THIRD-PARTY-NOTICES.md'),
   thirdPartyNotices,
 );
 
-console.log('vendored os.lit-html, os.signals-core, os.nova-rich-text, os.nova-charts and os.nova-vlist');
+console.log('vendored os.lit-html, os.signals-core, os.lucide, os.nova-rich-text, os.nova-charts and os.nova-vlist');

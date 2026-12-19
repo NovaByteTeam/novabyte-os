@@ -19,6 +19,7 @@ ones you need to `uses`:
 | `os.nova-charts` | The `<nova-chart>` element for line, area, bar, pie, donut and sparkline charts. See [`nova-charts.md`](nova-charts.md). |
 | `os.nova-vlist` | A virtual list for rows of different heights (§8). |
 | `os.lit-html` | Templates for your own app's DOM: lit-html's `html`, `render` and directives such as `repeat` (§8). |
+| `os.lucide` | The Lucide icon set and the functions that turn icons into `<svg>` elements (§8). |
 | `os.signals-core` | Signals for your own app state (§8). |
 | `os.nova-store` | Binds signals to elements with one cleanup call (§8). |
 
@@ -367,17 +368,18 @@ resolved, usually in the app's console or on its error page.
 | `Invalid library references: ...` | The `uses` array failed validation, for example a system library that carries a hash or a third-party library that carries an `api`. | Fix the entry to match section 1. |
 | `Library "<id>" has an invalid or untrusted signature` | The library package itself failed signature verification. | For a third-party library, rebuild and re-sign it with a trusted key. |
 
-## 8. App state, templates and variable-height lists
+## 8. App state, templates, icons and variable-height lists
 
-Four libraries cover state that outlives a single element, templates for
-your own markup, and lists whose rows aren't one fixed height. Declare
-what you use:
+Five libraries cover state that outlives a single element, templates for
+your own markup, icons, and lists whose rows aren't one fixed height.
+Declare what you use:
 
 ```json
 {
   "uses": [
     { "id": "os.nova-ui", "api": 1 },
     { "id": "os.lit-html", "api": 1 },
+    { "id": "os.lucide", "api": 1 },
     { "id": "os.signals-core", "api": 1 },
     { "id": "os.nova-store", "api": 1 },
     { "id": "os.nova-vlist", "api": 1 }
@@ -507,6 +509,34 @@ a boolean attribute, `@event=${handler}` adds a listener, and a bare
   `unsafeSVG` and `unsafeMathML` are the exception: they parse a string as
   markup, which is the thing the kit's elements deliberately never do. Don't
   pass them anything a user or a remote server supplied.
+
+### Icons
+
+`os.lucide` is the Lucide icon set, around 2,500 icons. (`os.icons` is
+reserved for system apps.) It exports three things: `icons`, a map keyed by
+PascalCase name (`icons.Search`, `icons.ChevronDown`); `createElement(icon,
+attributes?)`, which returns an `<svg>` element for one icon; and
+`createIcons({ icons })`, which replaces every `<i data-lucide="name">`
+placeholder in the page with its icon. Placeholder names are the kebab-case
+form of the key, so `icons.ChevronDown` is `data-lucide="chevron-down"`.
+
+```html
+<button aria-label="Search"><i data-lucide="search"></i></button>
+```
+
+Call `createIcons({ icons })` once the placeholders are in the page. When
+you build elements in script, `createElement(icons.Search, { width: 16,
+height: 16 })` gives you the `<svg>` to append. Icons are 24 by 24 by
+default and stroked with `currentColor`, so they follow the text colour of
+the element they sit in and need no theming code.
+
+An icon has no accessible name. Give an icon-only button an `aria-label`, as
+above, and set `aria-hidden="true"` on an icon that sits beside visible text.
+
+The whole set is one library of roughly 790 KB, so declare `os.lucide` only
+in apps that show icons. It works in templates too: put a `createElement`
+result in a `${}` slot, or render the placeholder markup and call
+`createIcons` afterwards.
 
 ### Variable-height lists
 

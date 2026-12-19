@@ -282,6 +282,12 @@
     "systemOnly": false
   },
   {
+    "id": "os.lucide",
+    "api": 1,
+    "file": "js/libraries/os.lucide.novalib",
+    "systemOnly": false
+  },
+  {
     "id": "os.media",
     "api": 1,
     "file": "js/libraries/os.media.novalib",

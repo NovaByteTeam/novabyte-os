@@ -81,6 +81,7 @@
     "html-validate": "^11.29.0",
     "jsdom": "^31.3.0",
     "lit-html": "^3.3.3",
+    "lucide": "^1.94.0",
     "nw": "^0.122.0",
     "nw-builder": "^4.28.0",
     "playwright-core": "^1.66.1",

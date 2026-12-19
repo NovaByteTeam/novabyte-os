@@ -1,0 +1,14 @@
+{
+  "id": "os.lucide",
+  "name": "lucide",
+  "version": "1.94.0",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": false,
+  "entry": "lucide.js",
+  "exports": [
+    "createElement",
+    "createIcons",
+    "icons"
+  ]
+}
