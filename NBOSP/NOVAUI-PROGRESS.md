@@ -218,7 +218,7 @@ Each checked against the tree; none is a guess.
 
 - Font size reaching guests: closed for the kit by A1/A2. `--font-size` is on the token whitelist (now asserted by the appearance test), the kit maps it to `--nova-font-size`, and every kit component takes its size from that token, so a guest's kit text follows the host's font-size setting on the next appearance push. Not yet provable live: the guest render path does not run in plain Chromium, and text a guest styles outside the kit is that app's own CSS, not the kit's.
 - High contrast affecting the kit: real gap, total on the kit side. `data-nova-contrast` is set on the root (`nova-ui.js`) but no CSS anywhere styles it — the shell's high contrast works through the `no-glass` class on the host root (`applyAccessibility`), which changes host chrome only, and the glass variables stay host-only. A guest's kit rendering does not change under high contrast today. Closing it means adding `[data-nova-contrast="high"]` rules to the kit; deliberately left out so Part A stays documentation-only.
-- Reduce motion zeroing transitions: closed in the kit. All 16 transition consumers use `--nova-t`/`--nova-t-fast`, both zeroed under `[data-nova-motion="reduced"]`, and the kit's one animation (the indeterminate progress bar) is disabled under both the attribute and the `prefers-reduced-motion` media query. The host zeroes `--anim-speed` and the wallpaper animation. Motion in a guest's own CSS is that app's job.
+- Reduce motion zeroing transitions: closed in the kit. All 16 transition consumers use `--nova-t`/`--nova-t-fast`, both zeroed under `[data-nova-motion="reduced"]`, and the indeterminate progress bar is disabled under both the attribute and the `prefers-reduced-motion` media query. The kit's one deliberate exception since C1 batch 5 is the loading spinner, whose rotation is functional rather than decorative — a frozen spinner reads as broken, and the loading text beside it carries the meaning. The host zeroes `--anim-speed` and the wallpaper animation. Motion in a guest's own CSS is that app's job.
 - The one-tick deferral: kept. The guest appearance push reads tokens in a `setTimeout(0)` because the shell's own `settings:changed` listener applies the theme to the host root, and listener order across modules is not guaranteed; reading a tick late is the only ordering-independent correct read. Removing it needs a guaranteed order (the settings service applying host visual settings before emitting, or a documented registration order). The practical cost of keeping it is one macrotask of latency per appearance push. The shell's listener handles theme, accent, accessibility and wallpaper keys — `novaStyle` is not among them (the A4 open item, Phase 2).
 
 ## Components (C1)
@@ -233,15 +233,18 @@ Grounded in the built apps' code, not the brief's list order: packages and users
 - **nova-field** (users): wraps the slotted control in a real `<label>` — clicks on the label focus the control — with the text from the `label` attribute in a dedicated text node so relabelling never touches the control, and the control stretches to the row width, which is the users form's shape.
 - **nova-slider** (browser, music): wraps one native range input; the filled portion of the track is `--nova-slider-progress`, kept in sync with value, min and max (cleared when the numbers stop being meaningful), so the accent fill, token track and elevation-shadow thumb stay theme-driven. Single-event contract as the other wrappers; `:focus-within` plus the class-only `.nova-focus` rule. Tokens: `--nova-slider-track`, `--nova-slider-thumb`.
 
-Radio settled: no app builds radio inputs anywhere; nova-segmented's radiogroup is the kit's single-choice primitive and the brief's radio component is not needed.
+- **nova-spinner** (store, devconsole, email): CSS-only accent ring over an accent-muted track with a `size="large"` preset. It keeps turning under reduced motion — a loading indicator whose rotation stops reads as broken, and the text beside it carries the meaning — recorded as the kit's deliberate second animation alongside the progress bar. Tokens: `--nova-spinner-size`, `--nova-spinner-cycle`.
+- **nova-empty-state** (browser, packages): heading and hint as attribute-driven text nodes ahead of the slotted actions, in the kit's title and caption styles.
+- **nova-banner** (users, settings): four variant palettes derived from the token colours through color-mix; `dismissible` adds a close button dispatching `dismiss` (the app decides removal) and `dismiss-label` sets its aria-label.
+
+Radio settled: no app builds radio inputs anywhere; nova-segmented's radiogroup is the kit's single-choice primitive and the brief's radio component is not needed. The grounding sweep found no app building tables either — deferred until something needs it. Still with real sites and unbuilt: avatars (contacts, users), sheets/modals (system-dialogs), breadcrumbs (system-dialogs, events), tabs (browser), cards (store), toolbar button groups, disclosure rows; native `title=` tooltips are the apps' current pattern and are not a kit need on their own.
 
 ## Next action
 
-Part C1 batch 5: re-ground the remaining brief list before writing any of it.
+Part C1 batch 6: avatar, breadcrumb, card.
 
-1. Sweep the apps for the remaining needs and record what is actually used: loading spinners, empty states, banners, cards, breadcrumbs, tabs, sheets/modals (system-dialogs), tooltips, avatars, tables, toolbar button groups, disclosure rows.
-2. Implement the components with real sites first, in app-need order, one coherent batch at a time: element and CSS from tokens, gallery section, jsdom tests, render probe, commit and push.
-3. List anything with no current app use in this file as deferred-until-needed rather than building it speculatively.
+1. Read contacts'/users' avatar rendering, system-dialogs'/events' path bars and the store's card shapes to fix the contracts before writing code.
+2. Per component: element and CSS from tokens, a gallery section with every state, jsdom behaviour tests, a render probe, then commit and push.
 
 Note on A2: the brief's "existing ipc appearance test" is the integration R9 section of `tests/integration/real-use.suite.js`, which needs the built webview runtime and has not been run. The new `tests/platform/core/sandbox-ipc-appearance.test.js` unit-tests `getPublicAppearance` in jsdom instead (the whitelist region is sliced out of ipc.js, as iframe-heartbeat.test.js does for the bridge).
 
