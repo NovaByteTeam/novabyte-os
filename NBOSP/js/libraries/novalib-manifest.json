@@ -276,6 +276,12 @@
     "systemOnly": true
   },
   {
+    "id": "os.lit-html",
+    "api": 1,
+    "file": "js/libraries/os.lit-html.novalib",
+    "systemOnly": false
+  },
+  {
     "id": "os.media",
     "api": 1,
     "file": "js/libraries/os.media.novalib",
@@ -556,6 +562,12 @@
     "api": 1,
     "file": "js/libraries/os.shell-clock.novalib",
     "systemOnly": true
+  },
+  {
+    "id": "os.signals-core",
+    "api": 1,
+    "file": "js/libraries/os.signals-core.novalib",
+    "systemOnly": false
   },
   {
     "id": "os.storage-compat",

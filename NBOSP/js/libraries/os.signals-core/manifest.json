@@ -1,0 +1,17 @@
+{
+  "id": "os.signals-core",
+  "name": "signals-core",
+  "version": "1.15.0",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": false,
+  "entry": "signals-core.js",
+  "exports": [
+    "signal",
+    "computed",
+    "effect",
+    "batch",
+    "untracked",
+    "Signal"
+  ]
+}

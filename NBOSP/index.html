@@ -233,6 +233,11 @@
   <!-- Shared UI kit for host-DOM apps: --nova-* tokens and <nova-*> elements.
        Sandboxed apps opt in through manifest "uses" instead. -->
   <script type="application/json" data-novalib-id="os.nova-ui"></script>
+  <!-- Vendored declarative-UI primitives (tools/vendor-bundles.mjs rebuilds
+       both): lit-html templates and preact signals, one file each. Apps opt
+       in by importing; the OS itself depends on neither. -->
+  <script type="application/json" data-novalib-id="os.lit-html"></script>
+  <script type="application/json" data-novalib-id="os.signals-core"></script>
   <!-- App Registry and Permission Manager (must load before app sandbox) -->
 
   <script type="application/json" data-novalib-id="os.app-ownership"></script>

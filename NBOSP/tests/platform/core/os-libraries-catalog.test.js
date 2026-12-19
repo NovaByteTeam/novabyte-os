@@ -31,11 +31,11 @@ export const EXPECTED_LIBRARY_IDS = [
   'os.text-safety', 'os.arithmetic', 'os.browser-detection', 'os.byte-format',
   'os.date-time-format', 'os.async', 'os.storage-compat', 'os.dom-elements',
   'os.select-popup', 'os.icons', 'os.element-contrast', 'os.image-error-ui', 'os.ids',
-  'os.nova-ui',
+  'os.nova-ui', 'os.lit-html', 'os.signals-core', // vendored declarative-UI bundles
 ];
 
 /** Libraries sandboxed (third-party) apps may request through "uses". */
-const SHARED_WITH_THIRD_PARTY = ['os.nova-ui'];
+const SHARED_WITH_THIRD_PARTY = ['os.nova-ui', 'os.lit-html', 'os.signals-core'];
 
 function loadCatalog() {
   return JSON.parse(readFileSync(new URL('../../../js/libraries/novalib-manifest.json', import.meta.url), 'utf8'));
