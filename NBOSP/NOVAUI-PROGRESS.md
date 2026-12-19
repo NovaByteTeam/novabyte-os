@@ -1,0 +1,211 @@
+# NovaUI progress
+
+Status log for the NovaUI kit (`js/libraries/os.nova-ui/`) and the conversion of the built-in apps to it. Read it at the start of a session and continue at "Next action". Update it and commit it with every step.
+
+## Resuming a session
+
+1. In the repository root run `git status` and `git log --oneline -20`.
+2. Read this file.
+3. If `NBOSP/node_modules` is missing, run `npm ci --ignore-scripts` in `NBOSP/`.
+4. Push after every commit, pulling with a rebase first. The GitHub token lives only in the process environment as `GH_TOKEN`. It must never be written to the remote URL, `.git/config`, any file, any commit message or any printed output.
+
+       git -c credential.helper='!f() { echo username=x-access-token; echo password=$GH_TOKEN; }; f' pull --rebase origin main
+       git -c credential.helper='!f() { echo username=x-access-token; echo password=$GH_TOKEN; }; f' push origin main
+
+5. A rebase conflict means stop and report. Never force-push, rewrite history or amend a pushed commit.
+6. Two stop points remain and need the user's reply before work continues past them: the versioning check (A3) and the vendoring choice (C5).
+
+## Rules for every step
+
+- One logical step per commit, and a commit before any slow operation. The commit message says what changed and what was verified, nothing more.
+- `main` must stay healthy. After a library change run `node build-apps.mjs --libraries-only` in `NBOSP/` and commit the regenerated `js/libraries/novalib-manifest.json`. Run the tests that cover what was touched, never the whole suite.
+- A full build (without `--libraries-only`) rewrites the `cacheKey` values in the tracked `js/apps/novaapp-manifest.json`. Restore that file instead of committing the churn.
+- Screenshots are written outside the repository and are never committed.
+- Documentation lives in `docs/` at the repository root. `NBOSP/tests/docs.test.js` requires every file there to be listed in its `DOC_FILES` array, which is why this log is not in `docs/`.
+
+## Steps
+
+| Step | State | Commit |
+| --- | --- | --- |
+| 0a Read the loader path, fix the host loader rejecting `os.nova-ui` | done | 465b874 |
+| 0b Render the OS in plain Chromium, screenshot tool and its tests | done | 5cda67d |
+| 0c Kit behaviour tests in jsdom | done | 40c19e8 |
+| 0d Plan written into this file | done | this commit |
+| 1 Forced-state classes, gallery skeleton, `--gallery` in the screenshot tool | next | |
+| A1 Tokens a restyle needs | not started | |
+| A2 Appearance whitelist and its ipc test | not started | |
+| A3 Versioning check (stop after it) | not started | |
+| A4 `data-nova-style` switch with a flat example | not started | |
+| A5 Known gaps | not started | |
+| B `nova-stack` and `nova-grid` | not started | |
+| C1 to C4 Components, properties, lit-html bundle, signals-core bundle | not started | |
+| C5 Vendoring location (stop after it) | not started | |
+| C6 and C7 jsdom tests, calculator and third-party fixture proofs | not started | |
+| D Experimental extras | not started | |
+| 2 Shell surfaces, then Settings (short summary here, no pause) | not started | |
+| 2 Small apps, large apps, conformance script, superseded classes | not started | |
+| 3 Third-party fixture, docs, guide, skill notes | not started | |
+
+## Phase 0 findings
+
+### How the kit reaches apps
+
+- Sandboxed (third-party) apps declare `"uses": [{"id": "os.nova-ui", "api": 1}]`. `buildLibraryBootstrap()` in `js/libraries/os.sandbox-webview/webview.js` injects the library's styles as a `<style>` element and loads the entry as a blob module before the app's own code. The guest awaits `window.NovaLibraries.ready`.
+- Built-in apps are trusted system apps (`unrestrictedEntry`) started by `launchUnrestrictedHostApp()` in `js/libraries/os.sandbox-lifecycle/lifecycle.js`. It injects the app's `style.css` as a `<style data-novaapp-style>` element and its entry as a `<script>` element in the host document. When the app's manifest has `uses`, it also builds `window.__novaUnrestrictedLibraries` (`import`, `ready`, `dispose`) through `buildUnrestrictedLibraryApi()` in `webview.js`. The `libraryOptions` argument only supplies the trust store, revocation check, system library catalog, fetch implementation and module importer for that resolution. Five built-ins declare `uses`, none of them for `os.nova-ui`: appmanager, launcher and store use `os.app-management`, gallery and music use `os.media`, and store also uses `os.version`.
+- `os.nova-ui` reaches host-DOM apps through `js/novalib-loader.js` and the placeholder tag in `NBOSP/index.html`. Built-ins get its elements and tokens from the host document without declaring `uses`.
+- Fixed in 465b874. The host loader required `systemOnly: true` for every library listed in `index.html`. `os.nova-ui` is `systemOnly: false` so that sandboxed apps may request it, so the loader threw and, because it verifies every library before installing any, no system library loaded in the host. The loader now relies on the `index.html` list and the signature check it already performs. This loosens a check in the host loader and needs the user's confirmation.
+
+### Rendering without NW.js
+
+Run `node tools/novaui-screenshots.mjs` in `NBOSP/`. The tool starts the OS server on loopback port 3117 with scratch data outside the repository, boots the host page in plain Chromium, creates or signs in to a throwaway account, and captures the desktop, built-in apps (opened through `WM.createWindow` at their default size) or the gallery. The flags are listed at the top of the tool. Every run writes `report.json` next to the images with the browser version, the stand-ins, console and network errors, and the computed tokens behind each capture.
+
+| | Version |
+| --- | --- |
+| Rendering browser | Chrome for Testing 143.0.7499.4 (Playwright browser build 1200) |
+| playwright-core | 1.66.1 |
+| Target runtime | NW.js 0.122.0 with Chromium 159 (`docs/guide.md`) |
+| Node | 24.23.0 |
+| vitest, jsdom | 5.1.2, 31.3.0 |
+
+The rendering browser is 16 Chromium versions behind the target. Every native feature the kit wants must be confirmed in Chromium 159 before it is used, and it can only be rendered if Chromium 143 has it. A feature that Chromium 143 lacks is polyfilled by the tool, never by the OS. One gap is confirmed so far: `Map.prototype.getOrInsert` and `Map.prototype.getOrInsertComputed`, which OS code calls and which caniuse lists from Chrome 145, are polyfilled by the tool.
+
+What stands in for NW.js:
+
+- `window.nw` is an inert object with the members the shell reads at boot.
+- `window.require` is a stand-in. `fs` sees an empty filesystem, `os` returns fixed values and `path` offers only `isAbsolute`, `sep` and `delimiter`. Any other module or function throws `<module>.(<function>) is not available in the plain-Chromium renderer`. `process` is not defined.
+- `<webview>` does not exist in plain Chromium, so sandboxed apps do not open in it and the third-party guest path has not been rendered. The iframe runtime (`docs/internal/iframe-runtime.md`) has not been tried for that.
+
+Not reproduced: Node integration (real built-in modules, `process`, `child_process`), native window chrome, menus, tray, clipboard and file dialogs, and the NW.js keyboard shortcuts (F5, F12).
+
+Console errors in the last capture (calculator, 2026-12-19), all caused by the missing Node runtime: `[TrustStore] ... process is not defined`, `[VPNService] Initial status check failed: child_process.(module) is not available`, and `403 /api/events/stream`, because that route requires a request signature computed with Node crypto and an environment secret. Any other error in `report.json` is new and has to be explained before a capture is accepted.
+
+### Looking at screenshots
+
+The agent that made the screenshots so far could not view images. The pictures were checked two ways instead: the share of pixels that differ between two captures, and descriptions from the `z-ai vision` command (model `glm-5.3-flash`), which answers questions about an image. Asked about clipping and overlap, it answers reliably enough to catch a broken layout. Fine alignment, exact colours and subtle contrast are not confirmed by it. Computed styles and token values read from the page are the dependable check. An agent that can view images should look at them directly.
+
+### Baseline captures
+
+The calculator in `nova-dark` and `nova-light` (default flags, default style), stored outside the repository. The app uses no kit element and no kit class yet, so these are its "before" pictures. Root tokens followed the theme: `--nova-bg` changed from `#07090f` to `#ffffff`, `--nova-text` from `#e6edf3` to `#24292f` and `--nova-accent` from `#58a6ff` to `#0966d3`. Compared with the plain `nova-dark` capture, 99.4% of the pixels differ under `nova-light`, 0.3% with `highContrast`, 0% with `reduceMotion` (a still frame shows no motion) and 37% with `removeTransparency`.
+
+## Decisions
+
+| Decision | Reason |
+| --- | --- |
+| The screenshot tool is a repository file, `NBOSP/tools/novaui-screenshots.mjs`, with tests in `NBOSP/tests/tools/novaui-screenshots.test.js`. Images stay outside the repository. | The brief asks for the script to be committed and the images not. |
+| The stand-ins for NW.js are inert and loud: what is not reproduced throws or is recorded in `report.json`. | A stand-in that imitated NW.js would let a screenshot claim behaviour that was never rendered. |
+| The kit behaviour tests are `NBOSP/tests/platform/core/nova-ui.test.js` in jsdom. | jsdom applies no CSS, so appearance is checked by rendering. |
+| Commits carry the sandbox identity `Z User <z@container>`. | No other identity is configured in the sandbox. |
+
+## Versioning check (A3)
+
+Not finished. Stop after it. From reading the code so far, not yet confirmed by a test: a guest that declares `{"id": "os.nova-ui", "api": 1}` receives the OS's current package for that id when it launches. A system library cannot be pinned to a version: `validateUses` rejects `signer` and `sha256` for `os.*` ids, and the resolver identifies such a library as `system:<id>:<api>`. The gates are that the package's `api` equals the requested `api`, and that `systemOnly` libraries are refused to apps that are not system apps.
+
+## Vendoring choice (C5)
+
+Not decided. To settle with the user at that point: whether the bundled lit-html and @preact/signals-core files live inside `os.nova-ui` or in a sibling library such as `os.nova-render`. A library package may contain only `manifest.json`, `.js` and `.css` files.
+
+## Package status
+
+29 apps and 28 services, from `js/apps/novaapp-manifest.json`. A service is an entry in `js/apps/system-service-manifest.json`. Whether a service draws UI of its own has not been checked by reading its code. Sizes come from the built packages: script size excludes vendored files. Status values: `not started`, `in progress`, `converted` (rendered before and after in at least `nova-dark` and `nova-light` and checked), `no UI`.
+
+| Package | Name | Kind | Script size | CSS size | Status |
+| --- | --- | --- | --- | --- | --- |
+| appmanager | App Manager | app | 192 KB | 11 KB | not started |
+| browser | Browser | app | 267 KB | 15 KB | not started |
+| calculator | Calculator | app | 11 KB | 0 KB | not started (baseline screenshots taken) |
+| calendar | Calendar | app | 39 KB | 2 KB | not started |
+| clock | Clock | app | 35 KB | 6 KB | not started |
+| contacts | Contacts | app | 25 KB | 0 KB | not started |
+| devconsole | Console | app | 24 KB | 0 KB | not started |
+| downloads | Downloads | app | 12 KB | 0 KB | not started |
+| email | Email | app | 80 KB | 0 KB | not started |
+| events | Events | app | 42 KB | 0 KB | not started |
+| gallery | Gallery | app | 21 KB | 1 KB | not started |
+| inspector | Inspector | app | 21 KB | 0 KB | not started |
+| install | Install NovaByte | app | 17 KB | 0 KB | not started |
+| modules | Modules | app | 49 KB | 0 KB | not started |
+| music | Music | app | 38 KB | 1 KB | not started |
+| packages | Packages | app | 48 KB | 0 KB | not started |
+| perf | Perf Monitor | app | 38 KB | 0 KB | not started |
+| permissions | Permissions | app | 29 KB | 0 KB | not started |
+| textedit | TextEdit | app | 27 KB | 4 KB | not started |
+| search | Search | app | 27 KB | 0 KB | not started |
+| settings | Settings | app | 224 KB | 16 KB | not started |
+| terminal | Terminal | app | 67 KB | 3 KB | not started |
+| sysaccess | System Access | app | 29 KB | 0 KB | not started |
+| files | Files | app | 132 KB | 13 KB | not started |
+| store | Store | app | 50 KB | 19 KB | not started |
+| launcher | Launcher | app | 93 KB | 20 KB | not started |
+| novareg | NovaReg | app | 71 KB | 0 KB | not started |
+| users | Users | app | 49 KB | 0 KB | not started |
+| setup | NovaByte Setup | app | 37 KB | 1 KB | not started |
+| service.app-loader-optimiser | App Loader Optimiser | service | 6 KB | 0 KB | not started |
+| service.background-apps | Background Apps | service | 18 KB | 0 KB | not started |
+| service.calendar-notifier | Calendar Notifier Service | service | 6 KB | 0 KB | not started |
+| service.debug-overlay | Debug Overlay | service | 19 KB | 0 KB | not started |
+| service.default-apps | Default Apps | service | 23 KB | 0 KB | not started |
+| service.downloads-history | Download History | service | 6 KB | 0 KB | not started |
+| service.event-log | Event Log | service | 7 KB | 0 KB | not started |
+| service.lock-screen | Lock Screen | service | 54 KB | 0 KB | not started |
+| service.network-activity-log | Network Activity Log Service | service | 0 KB | 0 KB | not started |
+| service.notifications | Notifications | service | 43 KB | 0 KB | not started |
+| service.registry | Web App Registry Service | service | 12 KB | 0 KB | not started |
+| service.scanner | File Scanner Service | service | 21 KB | 0 KB | not started |
+| service.screenshots | Screenshots | service | 9 KB | 0 KB | not started |
+| service.search-index | Search Index Service | service | 4 KB | 0 KB | not started |
+| service.server-events-bridge | Server Events Bridge | service | 4 KB | 0 KB | not started |
+| shell-ui | NovaByte Shell UI | service | 174 KB | 0 KB | not started |
+| service.store-updates | Store Update Service | service | 9 KB | 0 KB | not started |
+| service.system-dialogs | System Dialogs Service | service | 55 KB | 0 KB | not started |
+| service.system-events | System Events Service | service | 6 KB | 0 KB | not started |
+| service.tray | System Tray | service | 29 KB | 0 KB | not started |
+| service.wallpaper | Wallpaper | service | 3 KB | 0 KB | not started |
+| service.system-webview | NovaByte System Webview | service | 59 KB | 0 KB | not started |
+| service.novabyte-system | NovaByte System | service | 17 KB | 0 KB | not started |
+| service.easteregg | NovaByte Easter Egg | service | 13 KB | 0 KB | not started |
+| service.media-store | NovaByte MediaStore | service | 4 KB | 0 KB | not started |
+| service.session | Session Manager | service | 36 KB | 0 KB | not started |
+| localisation | NovaByte Localisation | service | 5 KB | 0 KB | not started |
+| service.vpn | VPN Service | service | 11 KB | 0 KB | not started |
+
+Two services are marked `headless` in their manifest: `service.easteregg` and `service.vpn`. `service.network-activity-log` has no script in its package.
+
+## Components added during conversion
+
+None yet. For each component added, record its name, the app that needed it, and whether third-party apps receive it (this follows from the result of A3).
+
+## Not verified
+
+- Everything specific to NW.js, listed under "Not reproduced" above.
+- The order in which the shell applies a theme and the kit's appearance listener reads the tokens (the one-tick deferral). This is task A5.
+- That tokens reach a sandboxed guest live. No sandboxed guest has been rendered.
+- The OS running in its real target, NW.js 0.122.0 with Chromium 159. The sandbox has Xvfb. The `nw` package (0.122.0) is installed without its browser binary because dependencies were installed with `--ignore-scripts`. Installing the binary and running the OS under Xvfb was not attempted.
+- Whether each service in the package table draws UI.
+
+## Next action
+
+Step 1, the gallery skeleton:
+
+1. Add forced-state classes to the kit stylesheet (`.nova-hover`, `.nova-focus`, `.nova-pressed`) so that the gallery can show hover, focus and pressed states without a pointer. Run the libraries-only build, commit the regenerated manifest, commit and push.
+2. Create `NBOSP/tools/novaui-gallery/gallery.js`. It is a fixture, not a built-in, and uses only the public kit surface. It shows every component in each of its states (default, forced hover, focus, disabled, invalid, selected, loading) on a solid and on a glass-like surface, and it has controls for theme, accent colour, highContrast, reduceMotion, removeTransparency and `data-nova-style`. It registers itself as `dev.novaui.gallery` in `OS.apps` at run time and opens through `WM.createWindow`.
+3. Connect it to `--gallery` in the screenshot tool, capture it in all seven themes, extend the kit's jsdom tests, commit and push.
+
+## Plan after step 1
+
+Part A, restyle reach:
+
+- A1: add the tokens a restyle needs (radii, border width, elevation levels, a spacing scale, a type scale, control and row heights, focus ring, selection and hover strengths), each with a fallback to the host variable where one exists. Replace the literal values in `nova-ui.css` and list the starting values.
+- A2: add every themeable token to `PUBLIC_APPEARANCE_TOKEN_VARS` in `js/libraries/os.sandbox-ipc/ipc.js`, never the glass variables, and extend the existing ipc appearance test.
+- A3: versioning check. Confirm it with a test, document it, stop.
+- A4: `data-nova-style="default|flat"`, the plumbing for host apps and guests, and one flat example (no elevation, stronger borders, smaller radii), rendered and tuned.
+- A5: known gaps. Font-size changes reaching guests, highContrast affecting CSS, reduceMotion zeroing transitions, and the one-tick deferral.
+
+Part B, layout: `nova-stack` and `nova-grid`, CSS only, with gaps taken from the spacing tokens.
+
+Part C, components and declarative UI: C1 the components (text field, search field, select and menus, checkbox and radio, slider, stepper, tabs, disclosure, tooltip, badge, avatar, table, card, empty state, banner, spinner, breadcrumb, split view, sheet and modal, toolbar button groups, form helpers), each confirmed against a real app need first. C2 makes every component property- and attribute-driven. C3 and C4 vendor lit-html and @preact/signals-core as one bundled file each. C5 is the vendoring location (stop). C6 adds jsdom tests. C7 proves opt-in adoption with the calculator and the third-party fixture.
+
+Part D, experimental extras, each about 100 lines: a sheet and modal on `<dialog>`, popovers on the `popover` attribute with anchor positioning, `nova-nav`, a context helper, a drag-reorder helper and transition tokens.
+
+Phase 2, apps: the shell surfaces (system-dialogs, notifications, tray, launcher, lock-screen, shell-ui), then Settings through a `createNovaToggle` helper, then a short summary in this file without pausing, then the small apps (calculator, clock, textedit, downloads) and the large ones. One app per commit. After all apps: a conformance script with an allowlist, and removal of `.btn` and `.toggle` only where no usage remains.
+
+Phase 3, third party and docs: a sandboxed fixture app (templates and signals) checked in the webview and iframe runtimes, `docs/nova-ui.md` registered in `DOC_FILES`, the `uses` section of `docs/guide.md`, and a list of changes for the novaapp-builder skill, which lives outside this repository.
