@@ -59,7 +59,7 @@ const BOOT_TIMEOUT_MS = 120_000;
 // tool's contract, so they are pinned like the capture matrix is.
 export function parseArgs(argv) {
   const options = {
-    probe: false, app: [], gallery: false, themes: [...ALL_THEMES], flags: 'none',
+    probe: false, app: [], gallery: false, gallerySlices: 0, themes: [...ALL_THEMES], flags: 'none',
     styles: ['default'], accent: null, matrix: 'standard',
     out: path.join(REPO_DIR, '..', 'novaui-shots'),
     dataDir: path.join(REPO_DIR, '..', 'novaui-render-data'),
@@ -76,6 +76,7 @@ export function parseArgs(argv) {
       case '--probe': options.probe = true; break;
       case '--app': options.app.push(value()); break;
       case '--gallery': options.gallery = true; break;
+      case '--gallery-slices': options.gallerySlices = Number(value()); break;
       case '--themes': {
         const list = value();
         options.themes = list === 'all' ? [...ALL_THEMES] : list.split(',').map(s => s.trim()).filter(Boolean);
@@ -586,7 +587,21 @@ async function main() {
         await page.evaluate(() => window.NovaUIGallery.open());
         const appId = await page.evaluate(() => window.NovaUIGallery.id);
         await waitForWindow(page, appId);
-        targets.push({ name: 'gallery', label: appId, appId, uses: [] });
+        // Pin the pane to the top: the section scroll used to depend on
+        // whatever had focus when the capture ran.
+        await page.evaluate(id => {
+          const win = document.querySelector(`.app-window[data-app-id="${id}"]`);
+          win?.querySelector('.nova-gallery nova-pane')?.scrollTo(0, 0);
+        }, appId);
+        const galleryMetrics = await page.evaluate(id => {
+          const pane = document.querySelector(`.app-window[data-app-id="${id}"] .nova-gallery nova-pane`);
+          return pane ? { groups: pane.querySelectorAll('nova-group').length, scroll: pane.scrollHeight, view: pane.clientHeight } : null;
+        }, appId);
+        log(`gallery: ${galleryMetrics?.groups} groups, scrollHeight ${galleryMetrics?.scroll}, clientHeight ${galleryMetrics?.view}`);
+        targets.push({
+          name: 'gallery', label: appId, appId, uses: [],
+          slices: options.gallerySlices > 0 ? options.gallerySlices : 0,
+        });
       }
       if (!targets.length) throw new Error('Nothing to capture: pass --probe, --app <id> or --gallery');
 
@@ -594,12 +609,32 @@ async function main() {
         await setAppearance(page, { ...scenario, accent: options.accent });
         for (const target of targets) {
           await settle(page);
-          const fileName = `${target.name}__${scenario.theme}__${scenario.flags.join('+') || 'none'}__${scenario.style}.png`;
-          const file = path.join(options.out, fileName);
+          const base = `${target.name}__${scenario.theme}__${scenario.flags.join('+') || 'none'}__${scenario.style}`;
+          // Slice captures walk the pane; the single capture stays the
+          // default. Slices overlap by one row so no section is cut in two.
+          if (target.slices > 1) {
+            const height = await page.evaluate(id => {
+              const pane = document.querySelector(`.app-window[data-app-id="${id}"] .nova-gallery nova-pane`);
+              return pane ? { scroll: pane.scrollHeight, view: pane.clientHeight } : null;
+            }, target.appId);
+            const steps = Math.max(1, Math.ceil((height.scroll - height.view) / (height.view - 60)));
+            const maxTop = Math.max(0, height.scroll - height.view);
+            for (let i = 0; i <= steps; i++) {
+              await page.evaluate(([id, top]) => {
+                document.querySelector(`.app-window[data-app-id="${id}"] .nova-gallery nova-pane`).scrollTop = top;
+              }, [target.appId, Math.min(i * (height.view - 60), maxTop)]);
+              await settle(page);
+              const fileName = `${base}__s${i + 1}.png`;
+              await page.locator(`.app-window[data-app-id="${target.appId}"]`).last().screenshot({ path: path.join(options.out, fileName), animations: 'disabled' });
+              report.screenshots.push({ file: fileName, target: target.label, slice: i + 1, ...scenario, accent: options.accent });
+            }
+            continue;
+          }
+          const file = path.join(options.out, `${base}.png`);
           await page.locator(`.app-window[data-app-id="${target.appId}"]`).last().screenshot({ path: file, animations: 'disabled' });
           const evidence = await collectEvidence(page, target.appId);
           assertKitEvidence(target, evidence);
-          report.screenshots.push({ file: fileName, target: target.label, ...scenario, accent: options.accent, evidence });
+          report.screenshots.push({ file: base + '.png', target: target.label, ...scenario, accent: options.accent, evidence });
         }
         log(`captured ${scenario.theme} flags=${scenario.flags.join('+') || 'none'} style=${scenario.style}`);
       }

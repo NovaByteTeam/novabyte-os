@@ -534,6 +534,47 @@ Verified: docs suite 280/280 — every fence declared and validated, the
 executed examples clean against the mocked bridge, the element inventory
 complete in both reference docs, guide section numbering sequential.
 
+Visual review fixes (this commit) — a full pass over the gallery in
+nova-dark found real bugs, contrast failures and layout drift, all fixed
+and re-verified in fresh captures:
+
+- The checked checkbox drew a diamond: the ::after mark was a 4.5×8 box
+  wearing 5px borders. The mark is now proportional to the box
+  (border-box, max(2px, size/8) strokes, 43°), so it is a check at every
+  --nova-checkbox-size, disabled included.
+- Contrast on dark surfaces: slider unfilled tracks (was sunken-on-
+  sunken, invisible) now use the border colour; spinner rings moved to a
+  --nova-spinner-track token derived from the text colour; the neutral
+  badge gets a text-coloured fill, the dot is solid accent; banner
+  dismiss × and empty-state headings carry full text colour; selected
+  list items add accent text so the highlight actually reads.
+- Consistency: nova-select, nova-stepper and nova-slider containers have
+  the control radius, so their focus rings are rounded like buttons';
+  raw .nova-input/.nova-textarea use the elevated fill (matching
+  nova-text-field) and grow a danger border on aria-invalid; a field
+  with a disabled control inside dims whole.
+- Breadcrumb separators get an inner margin matching the flex gap, so
+  "/" sits evenly between segments.
+- Gallery: fields and empty states share top edges (.ng-fill rows) and
+  the role select stops touching its neighbour; modal, popover,
+  disclosure and breadcrumb demos moved into padded rows (no more
+  edge-to-edge card-in-card borders); the sheet demo box and its scoped
+  backdrop are rounded; grid demo cells are nova-cards (nova-pane cells
+  were invisible); .nova-pressed no longer orphans onto its own line.
+- Gallery sidebar: the section nav now tracks the active item
+  (selected moves on click, first item starts selected) — the kit had
+  the highlight, the fixture never used it.
+- Render tool: the gallery capture pins the pane to the top (it used to
+  screenshot wherever the scroll happened to be), grew --gallery-slices
+  (clamped, overlapping walk of the pane) and logs the pane's group
+  count and scroll metrics so a truncated capture is diagnosable.
+
+Verified: kit, tool, gallery and lock-screen suites 169/169; probe boot
+clean (no new console errors); the gallery re-captured in 12 slices and
+every fix confirmed in the renders — checkmark, tracks, spinner, badge
+dot, banner ×, headings, highlights, rings, fields row, sheet corners,
+padded demos, grid cells.
+
 ## Next action
 
 Phase 2, apps — one app per commit:

@@ -62,6 +62,9 @@
   --nova-slider-thumb: 14px;
   --nova-spinner-size: 18px;
   --nova-spinner-cycle: 800ms;
+  /* The ring behind the turning arc: accent-muted vanished on the dark
+     surface, so the track derives from the text colour instead. */
+  --nova-spinner-track: color-mix(in srgb, var(--nova-text) 22%, transparent);
   --nova-avatar-size: 34px;
   --nova-overlay: rgba(0, 0, 0, 0.55);
 
@@ -257,13 +260,17 @@ nova-checkbox[checked]::before {
 nova-checkbox[checked]::after {
   content: "";
   position: absolute;
-  left: calc(var(--nova-checkbox-size) / 3.5);
-  top: 50%;
-  width: calc(var(--nova-checkbox-size) / 3.5);
-  height: calc(var(--nova-checkbox-size) / 2);
-  border-right: calc(var(--nova-space-2) + 1px) solid var(--nova-on-accent);
-  border-bottom: calc(var(--nova-space-2) + 1px) solid var(--nova-on-accent);
-  transform: translateY(-62%) rotate(45deg);
+  box-sizing: border-box;
+  /* Proportional to the box so a restyled --nova-checkbox-size scales the
+     mark: border-box keeps the two strokes inside the given box, and the
+     rotation turns the right+bottom border pair into the check. */
+  left: calc(var(--nova-checkbox-size) * 0.27);
+  top: calc(var(--nova-checkbox-size) * 0.16);
+  width: calc(var(--nova-checkbox-size) * 0.32);
+  height: calc(var(--nova-checkbox-size) * 0.58);
+  border-right: max(2px, calc(var(--nova-checkbox-size) / 8)) solid var(--nova-on-accent);
+  border-bottom: max(2px, calc(var(--nova-checkbox-size) / 8)) solid var(--nova-on-accent);
+  transform: rotate(43deg);
 }
 nova-checkbox[disabled] {
   opacity: var(--nova-disabled-opacity);
@@ -297,14 +304,18 @@ nova-badge[variant="danger"] {
   color: var(--nova-danger);
 }
 nova-badge[variant="neutral"] {
-  background: var(--nova-bg-hover);
-  color: var(--nova-text-2);
+  background: color-mix(in srgb, var(--nova-text) 14%, transparent);
+  color: var(--nova-text);
 }
 nova-badge[dot] {
   min-width: var(--nova-badge-size);
   padding: 0;
   justify-content: center;
   font-size: 0;
+  /* A dot is a presence marker: solid accent, not the 15% selection tint,
+     which disappeared on the dark card. */
+  background: var(--nova-accent);
+  color: var(--nova-accent);
 }
 
 /* Text field. A native input inside does the editing; the host carries the
@@ -352,6 +363,9 @@ nova-text-field[disabled] {
 nova-select {
   position: relative;
   display: inline-flex;
+  /* The container carries the focus ring; rounding it matches the button
+     and input rings instead of drawing a sharp rectangle around them. */
+  border-radius: var(--nova-r-control);
   cursor: default;
 }
 nova-select select {
@@ -397,6 +411,7 @@ nova-stepper {
   display: inline-flex;
   align-items: stretch;
   gap: var(--nova-space-2);
+  border-radius: var(--nova-r-control);
 }
 nova-stepper button {
   display: inline-flex;
@@ -450,6 +465,10 @@ nova-stepper[disabled] button {
    and the control stretches to the row width, which is the users app's
    form shape. */
 nova-field { display: block; min-width: 0; }
+/* A disabled control dims its whole field, not just the input box, so the
+   label cannot look active next to a dead control. */
+nova-field:has([disabled]),
+nova-field:has(:disabled) { opacity: var(--nova-disabled-opacity); }
 nova-field label {
   display: flex;
   flex-direction: column;
@@ -469,6 +488,7 @@ nova-slider {
   display: inline-flex;
   align-items: center;
   height: var(--nova-control-height);
+  border-radius: var(--nova-r-control);
   cursor: default;
 }
 nova-slider input {
@@ -482,12 +502,15 @@ nova-slider input {
 nova-slider input::-webkit-slider-runnable-track {
   box-sizing: border-box;
   height: var(--nova-slider-track);
-  border: var(--nova-border-width) solid var(--nova-border-subtle);
+  /* The unfilled run is the border colour, not the sunken surface: on the
+     dark themes a translucent dark track on a translucent dark card was
+     nearly invisible. */
+  border: var(--nova-border-width) solid var(--nova-border);
   border-radius: calc(var(--nova-slider-track) / 2);
   background: linear-gradient(
     to right,
     var(--nova-accent) var(--nova-slider-progress, 0%),
-    var(--nova-bg-sunken) var(--nova-slider-progress, 0%)
+    var(--nova-border) var(--nova-slider-progress, 0%)
   );
 }
 nova-slider input::-webkit-slider-thumb {
@@ -515,7 +538,7 @@ nova-spinner {
   display: inline-block;
   width: var(--nova-spinner-size);
   height: var(--nova-spinner-size);
-  border: var(--nova-border-width) solid var(--nova-accent-muted);
+  border: var(--nova-border-width) solid var(--nova-spinner-track);
   border-top-color: var(--nova-accent);
   border-radius: 50%;
   animation: nova-spin var(--nova-spinner-cycle) linear infinite;
@@ -535,6 +558,8 @@ nova-empty-state {
   text-align: center;
   color: var(--nova-text-2);
 }
+/* The heading carries the message; only the hint stays secondary. */
+nova-empty-state .nova-title { color: var(--nova-text); }
 
 /* Banner. Variants derive from the token colours through color-mix, so no
    literal colour enters the kit. */
@@ -570,7 +595,9 @@ nova-banner > button[data-nova-dismiss] {
   padding: 0 var(--nova-space-2);
   border: 0;
   background: transparent;
-  color: var(--nova-text-2);
+  /* Full text colour: the × is a real button, and text-2 dropped it below
+     readable against the tinted banner fill. */
+  color: var(--nova-text);
   font: inherit;
   font-family: var(--nova-font);
   font-size: var(--nova-font-size);
@@ -578,7 +605,7 @@ nova-banner > button[data-nova-dismiss] {
   transition: color var(--nova-t-fast);
 }
 nova-banner > button[data-nova-dismiss]:hover,
-nova-banner > button[data-nova-dismiss].nova-hover { color: var(--nova-text); }
+nova-banner > button[data-nova-dismiss].nova-hover { color: var(--nova-accent); }
 
 /* Avatar. Initials in a circle; the apps compute the initials, the kit
    only sizes and colours them. */
@@ -631,6 +658,9 @@ nova-crumb[disabled] {
 }
 nova-crumb + nova-crumb::before {
   content: "/";
+  /* The flex gap covers the outer side; this margin matches it on the
+     inner side so the separator sits evenly between the segments. */
+  margin-right: var(--nova-space-2);
   color: var(--nova-text-2);
 }
 
@@ -883,7 +913,9 @@ nova-popover::backdrop { background: transparent; }
   padding: var(--nova-space-2) var(--nova-space-5);
   border: var(--nova-border-width) solid var(--nova-border);
   border-radius: var(--nova-r-control);
-  background: var(--nova-bg-sunken);
+  /* The elevated fill, matching nova-text-field: the raw controls and the
+     component must not disagree about what an input looks like. */
+  background: var(--nova-bg-elevated);
   color: var(--nova-text);
   font: inherit;
   font-family: var(--nova-font);
@@ -893,6 +925,8 @@ nova-popover::backdrop { background: transparent; }
 .nova-textarea { min-height: var(--nova-textarea-min-height); resize: vertical; }
 .nova-input::placeholder,
 .nova-textarea::placeholder { color: var(--nova-text-muted); }
+.nova-input[aria-invalid="true"],
+.nova-textarea[aria-invalid="true"] { border-color: var(--nova-danger); }
 .nova-input:focus-visible,
 .nova-input.nova-focus,
 .nova-textarea:focus-visible,
@@ -981,6 +1015,9 @@ nova-list-item:hover,
 nova-list-item.nova-hover { background: var(--nova-bg-hover); }
 nova-list-item[selected] {
   background: var(--nova-accent-muted);
+  /* The tint alone read as no highlight at all on the dark sidebar; the
+     accent text matches tabs' selected treatment. */
+  color: var(--nova-accent);
   font-weight: var(--nova-font-weight-selected);
 }
 nova-list-item[disabled] {

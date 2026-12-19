@@ -37,7 +37,15 @@
 .nova-gallery .ng-controls input[type="color"].nova-input { padding: 1px 2px; width: 32px; }
 /* The sheet demo box scopes the overlay to itself; an app gets the fixed,
    window-covering default. */
-.nova-gallery .ng-sheet-demo nova-sheet { position: absolute; }
+.nova-gallery .ng-sheet-demo { position: relative; min-height: 240px; overflow: hidden; border-radius: var(--nova-r-sm); }
+/* The scoped backdrop is inset inside a rounded card; rounding it keeps the
+   card's corner language instead of drawing square sheet corners. */
+.nova-gallery .ng-sheet-demo nova-sheet { position: absolute; border-radius: var(--nova-r-sm); }
+/* Form rows that must share a top edge: nova-row centres its children,
+   which staggers labels of different heights. */
+.nova-gallery .ng-fill { display: flex; align-items: flex-start; gap: var(--nova-space-7); flex-wrap: wrap; }
+.nova-gallery .ng-fill > nova-field { flex: 1 1 160px; }
+.nova-gallery .ng-fill nova-select select { min-width: 120px; }
 .nova-gallery .ng-state { display: flex; align-items: flex-start; gap: 20px; flex-wrap: wrap; }
 .nova-gallery .ng-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
 .nova-gallery .ng-cell nova-progress { width: 120px; }
@@ -85,10 +93,11 @@
         cell('variant=danger', el('nova-button', { variant: 'danger', text: 'Button' })),
         cell('disabled', el('nova-button', { disabled: '', text: 'Button' })),
         cell('.nova-hover', el('nova-button', { class: 'nova-hover', text: 'Button' })),
+      ),
+      state(
         cell('.nova-focus', el('nova-button', { class: 'nova-focus', text: 'Button' })),
         cell('.nova-pressed', el('nova-button', { class: 'nova-pressed', text: 'Button' })),
-      ),
-      state(cell('loading, invalid — not in the kit yet', el('nova-button', { disabled: '', text: 'Button' }))));
+        cell('loading, invalid — not in the kit yet', el('nova-button', { disabled: '', text: 'Button' }))));
   }
 
   function togglesSection() {
@@ -164,7 +173,7 @@
 
   function fieldsSection() {
     return group('fields', 'Fields', 'the label wraps the control, so clicks focus it',
-      el('nova-row', {},
+      el('div', { class: 'ng-fill' },
         el('nova-field', { label: 'Display name' },
           el('nova-text-field', { placeholder: 'Zoe', 'aria-label': 'Field display name' })),
         el('nova-field', { label: 'Default quota' },
@@ -201,7 +210,7 @@
 
   function emptyStatesSection() {
     return group('empty-states', 'Empty state', 'heading and hint are attributes; children are actions',
-      el('nova-row', {},
+      el('div', { class: 'ng-fill' },
         el('nova-empty-state', { heading: 'No results', hint: 'Try a different search term.' },
           el('nova-button', { text: 'Clear search' })),
         el('nova-empty-state', { heading: 'Nothing installed yet', hint: 'Packages you install appear here.' })));
@@ -227,14 +236,15 @@
 
   function breadcrumbsSection() {
     return group('breadcrumbs', 'Breadcrumb', 'separators are CSS; current is plain text',
-      el('nova-breadcrumb', { 'aria-label': 'Current folder' },
-        el('nova-crumb', { value: '/home', text: 'Home' }),
-        el('nova-crumb', { value: '/home/z', text: 'z' }),
-        el('nova-crumb', { value: '/home/z/Documents', text: 'Documents', current: '' })),
-      el('nova-breadcrumb', { 'aria-label': 'All segments muted' },
-        el('nova-crumb', { value: 'alpha', text: 'Alpha' }),
-        el('nova-crumb', { value: 'bravo', text: 'Bravo', disabled: '' }),
-        el('nova-crumb', { value: 'charlie', text: 'Charlie', current: '' })));
+      state(
+        cell('current path', el('nova-breadcrumb', { 'aria-label': 'Current folder' },
+          el('nova-crumb', { value: '/home', text: 'Home' }),
+          el('nova-crumb', { value: '/home/z', text: 'z' }),
+          el('nova-crumb', { value: '/home/z/Documents', text: 'Documents', current: '' }))),
+        cell('disabled mid-segment', el('nova-breadcrumb', { 'aria-label': 'All segments muted' },
+          el('nova-crumb', { value: 'alpha', text: 'Alpha' }),
+          el('nova-crumb', { value: 'bravo', text: 'Bravo', disabled: '' }),
+          el('nova-crumb', { value: 'charlie', text: 'Charlie', current: '' })))));
   }
 
   function cardsSection() {
@@ -253,7 +263,7 @@
 
   function sheetsSection() {
     return group('sheets', 'Sheet', 'Escape, backdrop and the close button all dispatch close',
-      el('div', { class: 'ng-sheet-demo', style: 'position:relative;min-height:240px;' },
+      el('div', { class: 'ng-sheet-demo' },
         el('nova-sheet', { open: '', heading: 'Open file' },
           el('div', { class: 'nova-caption', text: 'The grid, the type row and the actions go here.' }),
           el('div', { style: 'display:flex;gap:var(--nova-space-4);justify-content:flex-end;' },
@@ -261,7 +271,7 @@
             el('nova-button', { text: 'Open' }))),
         el('nova-sheet', { heading: 'Closed by default' },
           el('div', { class: 'nova-caption', text: 'Nothing renders until open is set.' }))),
-      el('div', { class: 'nova-caption', text: 'Shown scoped here; in an app it covers its window.' }));
+      state(cell('Shown scoped here; in an app it covers its window.')));
   }
 
   function navsSection() {
@@ -293,8 +303,8 @@
     trigger.addEventListener('click', () => modal.setAttribute('open', ''));
     modal.addEventListener('close', () => modal.removeAttribute('open'));
     return group('modals', 'Modal', 'experimental: native dialog under the sheet contract',
-      el('div', { style: 'display:flex;gap:var(--nova-space-4);align-items:center;' }, trigger, modal),
-      el('div', { class: 'nova-caption', text: 'Opening puts the panel in the top layer with a backdrop; Escape and the backdrop dispatch close.' }));
+      state(cell('interactive', trigger, modal)),
+      state(el('div', { class: 'nova-caption', text: 'Opening puts the panel in the top layer with a backdrop; Escape and the backdrop dispatch close.' })));
   }
 
   function popoversSection() {
@@ -308,8 +318,8 @@
     const popover = el('nova-popover', { for: 'ng-popover-anchor', placement: 'bottom' }, panel);
     anchor.addEventListener('click', () => popover.toggle());
     return group('popovers', 'Popover', 'experimental: native popover with anchor positioning',
-      el('div', { style: 'display:flex;gap:var(--nova-space-4);align-items:center;' }, anchor, popover),
-      el('div', { class: 'nova-caption', text: 'The panel opens in the top layer, anchored below the button.' }));
+      state(cell('anchor + panel', anchor, popover)),
+      state(el('div', { class: 'nova-caption', text: 'The panel opens in the top layer, anchored below the button.' })));
   }
 
   function tabsSection() {
@@ -330,11 +340,12 @@
 
   function disclosuresSection() {
     return group('disclosures', 'Disclosure', 'the header row toggles the body; aria-expanded follows',
-      el('nova-disclosure', { heading: 'App permissions', open: '' },
-        el('div', { class: 'nova-caption', text: 'Camera, microphone and storage rows go here.' }),
-        el('nova-toggle', { checked: '', 'aria-label': 'Camera' })),
-      el('nova-disclosure', { heading: 'Collapsed by default' },
-        el('div', { class: 'nova-caption', text: 'Hidden until the header is activated.' })));
+      state(
+        cell('open', el('nova-disclosure', { heading: 'App permissions', open: '' },
+          el('div', { class: 'nova-caption', text: 'Camera, microphone and storage rows go here.' }),
+          el('nova-toggle', { checked: '', 'aria-label': 'Camera' }))),
+        cell('collapsed', el('nova-disclosure', { heading: 'Collapsed by default' },
+          el('div', { class: 'nova-caption', text: 'Hidden until the header is activated.' })))));
   }
 
   function listsSection() {
@@ -410,10 +421,10 @@
           el('nova-button', { text: 'Three' })))),
       state(
         cell('nova-grid auto-fit', el('nova-grid', { style: 'width: 168px' },
-          el('nova-pane', { text: 'A1' }), el('nova-pane', { text: 'A2' }), el('nova-pane', { text: 'A3' }))),
+          el('nova-card', { text: 'A1' }), el('nova-card', { text: 'A2' }), el('nova-card', { text: 'A3' }))),
         cell('columns="3"', el('nova-grid', { columns: '3', style: 'width: 330px' },
-          el('nova-pane', { text: 'B1' }), el('nova-pane', { text: 'B2' }), el('nova-pane', { text: 'B3' }),
-          el('nova-pane', { text: 'B4' }), el('nova-pane', { text: 'B5' }), el('nova-pane', { text: 'B6' }))),
+          el('nova-card', { text: 'B1' }), el('nova-card', { text: 'B2' }), el('nova-card', { text: 'B3' }),
+          el('nova-card', { text: 'B4' }), el('nova-card', { text: 'B5' }), el('nova-card', { text: 'B6' }))),
         cell('columns="4" gap="tight"', el('nova-grid', { columns: '4', gap: 'tight', style: 'width: 330px' },
           el('nova-button', { text: '7' }), el('nova-button', { text: '8' }),
           el('nova-button', { text: '9' }), el('nova-button', { text: '÷' })))));
@@ -550,10 +561,16 @@
     const sidebar = el('nova-sidebar', {}, ...sections.map(section => {
       const item = el('nova-list-item', { text: section.querySelector('.nova-title').textContent });
       item.addEventListener('click', () => {
+        sidebar.querySelectorAll('nova-list-item[selected]').forEach(node => node.removeAttribute('selected'));
+        item.setAttribute('selected', '');
         section.scrollIntoView({ block: 'start' });
       });
       return item;
     }));
+    // The section nav is a real navigation list: it starts on the first
+    // section and follows the clicks, so the selected treatment is visible
+    // instead of only documented.
+    sidebar.querySelector('nova-list-item')?.setAttribute('selected', '');
 
     content.classList.add('nova-app', 'nova-gallery');
     content.append(toolbar.node, el('nova-split', {}, sidebar, pane));
