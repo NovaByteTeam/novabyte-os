@@ -1390,11 +1390,6 @@ describe('Modal service (js/apps/shell-ui/modals.js)', () => {
       scripts: ['modals.js'],
       withBaseUtils: true,
     });
-    // The modal is nova-sheet: eval the real kit (trailing export stripped)
-    // so the element upgrades in this window.
-    const kitSource = await (await import('node:fs/promises')).readFile(
-      new URL('../../js/libraries/os.nova-ui/nova-ui.js', import.meta.url), 'utf8');
-    window.eval(kitSource.replace(/\nexport \{[^}]*\};?\s*$/, ''));
     return window;
   }
 
@@ -1414,12 +1409,11 @@ describe('Modal service (js/apps/shell-ui/modals.js)', () => {
     const root = w.document.getElementById('system-modal-root');
     expect(root).toBeTruthy();
     expect(root.parentElement).toBe(w.document.body);
-    const overlay = root.querySelector('nova-sheet');
-    // The kit panel carries the dialog role; the heading rides the sheet.
-    expect(overlay.querySelector('.nova-sheet-panel').getAttribute('role')).toBe('dialog');
-    expect(overlay.querySelector('.nova-sheet-header .nova-title').textContent).toBe('Delete file?');
+    const overlay = root.querySelector('.modal-overlay');
+    expect(overlay.getAttribute('role')).toBe('dialog');
+    expect(overlay.querySelector('.modal-title').textContent).toBe('Delete file?');
     expect(overlay.querySelector('.modal-body').textContent).toBe('This cannot be undone.');
-    const buttons = [...overlay.querySelectorAll('.modal-actions button')];
+    const buttons = [...overlay.querySelectorAll('button')];
     expect(buttons.map((b) => b.textContent)).toEqual(['Cancel', 'Delete']);
     expect(buttons[1].className).toContain('btn-danger');
     expect(buttons[1].className).toContain('btn-primary');
@@ -1434,12 +1428,12 @@ describe('Modal service (js/apps/shell-ui/modals.js)', () => {
       { label: 'Save', value: 'saved' },
       { label: 'Cancel' },
     ]);
-    const overlay = w.document.querySelector('nova-sheet');
+    const overlay = w.document.querySelector('.modal-overlay');
     [...overlay.querySelectorAll('button')].find((b) => b.textContent === 'Save').click();
     await expect(p1).resolves.toBe('saved');
 
     const p2 = w.showModal('Pick 2', 'body', [{ label: 'Abort' }]);
-    const overlay2 = w.document.querySelector('nova-sheet');
+    const overlay2 = w.document.querySelector('.modal-overlay');
     [...overlay2.querySelectorAll('button')].find((b) => b.textContent === 'Abort').click();
     // no explicit value → the label is the resolution
     await expect(p2).resolves.toBe('Abort');
@@ -1448,7 +1442,7 @@ describe('Modal service (js/apps/shell-ui/modals.js)', () => {
   it('resolves null when the backdrop outside the dialog is clicked', async () => {
     const w = await bootModals();
     const promise = w.showModal('T', 'b', [{ label: 'OK', value: 'ok' }]);
-    const overlay = w.document.querySelector('nova-sheet');
+    const overlay = w.document.querySelector('.modal-overlay');
     overlay.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
     await expect(promise).resolves.toBeNull();
   });
@@ -1469,13 +1463,13 @@ describe('Modal service (js/apps/shell-ui/modals.js)', () => {
     await expect(p2).resolves.toBeNull();
 
     const p3 = w.showPrompt('Create file', 'untitled.txt');
-    const overlay = w.document.querySelector('nova-sheet');
+    const overlay = w.document.querySelector('.modal-overlay');
     w.document.getElementById('modal-input-field').value = 'cancelled.txt';
     [...overlay.querySelectorAll('button')].find((button) => button.textContent === 'Cancel').click();
     await expect(p3).resolves.toBeNull();
 
     const p4 = w.showPrompt('Create file', 'untitled.txt');
-    const overlay2 = w.document.querySelector('nova-sheet');
+    const overlay2 = w.document.querySelector('.modal-overlay');
     w.document.getElementById('modal-input-field').value = 'created.txt';
     [...overlay2.querySelectorAll('button')].find((button) => button.textContent === 'OK').click();
     await expect(p4).resolves.toBe('created.txt');
@@ -1509,7 +1503,7 @@ describe('Modal service (js/apps/shell-ui/modals.js)', () => {
     body.append(optA, optB);
 
     const promise = w.showModal('Choose', body, [{ label: 'OK', value: '__MODAL_SUBMIT_SELECTION__' }]);
-    const overlay = w.document.querySelector('nova-sheet');
+    const overlay = w.document.querySelector('.modal-overlay');
     const dialog = overlay.querySelector('.modal-dialog');
     expect(dialog.querySelector('[data-modal-value="alpha"]').getAttribute('data-modal-selected')).toBe('true');
 

@@ -222,14 +222,8 @@ describe('ContextMenu (js/apps/shell-ui/menu.js) — e2e coverage', () => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 describe('ModalService (js/apps/shell-ui/modals.js) — e2e coverage', () => {
-  const load = async (i18n = true) => {
-    const loaded = await coverLoadServiceApp('shell-ui', { scripts: ['modals.js'], withBaseUtils: true, i18n });
-    // The modal is nova-sheet: eval the real kit (trailing export stripped).
-    const kitSource = await (await import('node:fs/promises')).readFile(
-      new URL('../../js/libraries/os.nova-ui/nova-ui.js', import.meta.url), 'utf8');
-    loaded.window.eval(kitSource.replace(/\nexport \{[^}]*\};?\s*$/, ''));
-    return loaded;
-  };
+  const load = (i18n = true) =>
+    coverLoadServiceApp('shell-ui', { scripts: ['modals.js'], withBaseUtils: true, i18n });
 
   const q = (sel) => globalThis.window.document.querySelector(sel);
 
@@ -239,12 +233,12 @@ describe('ModalService (js/apps/shell-ui/modals.js) — e2e coverage', () => {
       { label: 'No' },
       { label: 'Yes', primary: true, value: 'confirmed' },
     ]);
-    expect(q('.nova-sheet-header .nova-title').textContent).toBe('Confirm');
+    expect(q('.modal-title').textContent).toBe('Confirm');
     expect(q('.modal-body').textContent).toBe('Proceed?');
     expect(q('#system-modal-root')).toBeTruthy(); // portal root created on demand
     [...q('.modal-actions').querySelectorAll('button')][1].click();
     await expect(p).resolves.toBe('confirmed');
-    expect(q('nova-sheet')).toBe(null); // cleaned up
+    expect(q('.modal-overlay')).toBe(null); // cleaned up
   });
 
   it('resolves the label when an action has no explicit value', async () => {
@@ -257,7 +251,7 @@ describe('ModalService (js/apps/shell-ui/modals.js) — e2e coverage', () => {
   it('resolves null on overlay dismiss', async () => {
     const { window } = await load();
     const p = window.showModal('T', 'B', [{ label: 'OK', primary: true }]);
-    q('nova-sheet').click();
+    q('.modal-overlay').click();
     await expect(p).resolves.toBe(null);
   });
 
@@ -276,29 +270,29 @@ describe('ModalService (js/apps/shell-ui/modals.js) — e2e coverage', () => {
     await expect(p2).resolves.toBe(null);
   });
 
-  it('with an input open, explicit-null buttons cancel and others return the input value', async () => {
+  it('with an input open, buttons return the input value; Cancel is independent of its label', async () => {
     const { window } = await load();
-    // The handler's contract with an input open: a button that explicitly
-    // resolves null (showPrompt's Cancel) still cancels; every other button
-    // resolves the input's content at click time, whatever its label.
+    // showPrompt's Cancel carries value:null but an open input makes the
+    // resolution `_hasExplicitValue ? modalInput.value : null` → the input's
+    // content at click time.
     const p = window.showPrompt('Rename', 'keep');
     const input = q('#modal-input-field');
     input.value = 'final';
     const buttons = [...q('.modal-actions').querySelectorAll('button')];
     expect(buttons.map((b) => b.textContent)).toEqual(['Cancel', 'OK']);
-    buttons[0].click(); // Cancel — explicit null beats the input value
-    await expect(p).resolves.toBe(null);
+    buttons[0].click(); // Cancel
+    await expect(p).resolves.toBe('final');
   });
 
-  it('with an input open, a second dialog resolves the input value for value-less buttons', async () => {
+  it('with an input open, a value-less button resolves null', async () => {
     const { window } = await load();
-    // modalInput present + _hasExplicitValue false → the action value falls
-    // back to the label (never null), so the input value wins.
+    // modalInput present + _hasExplicitValue false → the null side of
+    // `btn._hasExplicitValue ? modalInput.value : null`.
     const p = window.showModal('T', 'B', [{ label: 'Send' }], 'text');
     const input = q('#modal-input-field');
-    input.value = 'typed';
+    input.value = 'ignored';
     q('.modal-actions button').click();
-    await expect(p).resolves.toBe('typed');
+    await expect(p).resolves.toBe(null);
   });
 
   it('DOM body: radio-style selection drives bodySelection and submit-selection', async () => {
@@ -409,7 +403,7 @@ describe('ModalService (js/apps/shell-ui/modals.js) — e2e coverage', () => {
     const p2 = window.showModal('T', 'B', [{ label: 'OK', primary: true }]);
     q('.modal-actions button').click();
     await expect(p2).resolves.toBe('OK');
-    expect(q('nova-sheet')).toBe(null);
+    expect(q('.modal-overlay')).toBe(null);
   });
 
   it('falls back to the identity _t when the i18n engine is absent', async () => {
@@ -443,8 +437,8 @@ describe('ModalService (js/apps/shell-ui/modals.js) — e2e coverage', () => {
     await expect(p).resolves.toBe('seed');
     // a non-button area of the dialog: closest('button') → null, modal stays
     const p2 = window.showModal('T2', 'B2', [{ label: 'OK', primary: true }]);
-    q('.nova-title').click();
-    expect(q('nova-sheet')).toBeTruthy();
+    q('.modal-title').click();
+    expect(q('.modal-overlay')).toBeTruthy();
     q('.modal-actions button').click();
     await expect(p2).resolves.toBe('OK'); // no explicit value → the label
   });

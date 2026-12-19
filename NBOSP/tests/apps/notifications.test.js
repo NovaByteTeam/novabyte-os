@@ -37,12 +37,6 @@ async function load({ OS: osOverrides, ...extra } = {}, opts = {}) {
     },
   };
   const loaded = await loadServiceApp('notifications', { withBaseUtils: true, stubs, ...opts });
-  // The toasts and panel rows render kit elements (nova-banner,
-  // nova-button, nova-progress, nova-empty-state): eval the real kit into
-  // the window, trailing export stripped — the calculator nova treatment.
-  const kitSource = (await import('node:fs/promises')).readFile(
-    new URL('../../js/libraries/os.nova-ui/nova-ui.js', import.meta.url), 'utf8');
-  loaded.window.eval((await kitSource).replace(/\nexport \{[^}]*\};?\s*$/, ''));
   return { ...loaded, os: loaded.window.OS, wmCalls, eventLogCalls };
 }
 
@@ -260,7 +254,7 @@ describe('Notify service (js/apps/notifications)', () => {
     expect(os.notifUnread).toBe(0); // the only unread row was just marked read
   });
 
-  it('progress bars render through nova-progress: value/max determinate, no value indeterminate', async () => {
+  it('progress bars render determinately (40% sliver when indeterminate)', async () => {
     const { window, document } = await load();
     document.body.innerHTML = '<div id="notif-list"></div>';
     const svc = window.Notify;
@@ -268,16 +262,14 @@ describe('Notify service (js/apps/notifications)', () => {
     svc.show({ title: 'p2', progress: { indeterminate: true } });
     svc.renderPanel();
     const rows = [...document.querySelectorAll('#notif-list .notif-item')]; // newest first
-    const bars = rows.map((row) => row.querySelector('nova-progress'));
-    expect(bars.filter(Boolean)).toHaveLength(2);
-    const [indeterminate, determinate] = bars;
-    // The kit's indeterminate state: no value attribute, so the CSS sliver
-    // shows instead of a fill width.
-    expect(indeterminate.hasAttribute('value')).toBe(false);
-    expect(indeterminate.getAttribute('role')).toBe('progressbar');
-    expect(determinate.getAttribute('aria-valuenow')).toBe('25');
-    expect(determinate.getAttribute('aria-valuemax')).toBe('200');
-    expect(determinate.style.getPropertyValue('--nova-progress')).toBe('12.5%');
+    const pcts = rows.map((row) => {
+      for (const div of row.querySelectorAll('div')) {
+        const m = /width:\s*(\d+(?:\.\d+)?)%/.exec(div.style.cssText);
+        if (m) return m[1] + '%';
+      }
+      return null;
+    });
+    expect(pcts.filter(Boolean)).toEqual(['40%', '13%']); // round(25/200*100)=13
   });
 
   it('toasts render into #toast-container, route action clicks (WM + action queue), and respect DND', async () => {
@@ -315,7 +307,7 @@ describe('Notify service (js/apps/notifications)', () => {
     window.Notify.show({ title: 'toast me', body: 'b' });
     const toast = document.querySelector('#toast-container .toast');
     expect(toast.querySelector('.toast-title').textContent).toBe('toast me');
-    toast.querySelector('button[data-nova-dismiss]').click(); // the banner's dismiss contract
+    toast.querySelector('.toast-close').click();
     expect(toast.className).toContain('removing');
     await settle(320);
     expect(document.querySelector('#toast-container .toast')).toBe(null);

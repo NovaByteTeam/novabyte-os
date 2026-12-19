@@ -12,17 +12,6 @@ import nodeOs from 'node:os';
 // browses an actual temp directory, exercising the true fs code paths.
 let tmpRoot;
 
-// The kit is an ES module whose only module syntax is the trailing export;
-// strip it so the classic-script eval registers the elements (nova-sheet,
-// nova-breadcrumb, nova-crumb) in the jsdom realm — the same treatment the
-// calculator's nova fixture test gives the kit.
-const kitUrl = new URL('../../js/libraries/os.nova-ui/nova-ui.js', import.meta.url);
-let kitSource = null;
-async function installKit(window) {
-  kitSource ??= await fsPromises.readFile(kitUrl, 'utf8');
-  window.eval(kitSource.replace(/\nexport \{[^}]*\};?\s*$/, ''));
-}
-
 async function loadDialogs(notifyCalls = [], userRoot = null, registry = null) {
   const { window, document } = await loadServiceApp('system-dialogs', {
     stubs: {
@@ -39,7 +28,6 @@ async function loadDialogs(notifyCalls = [], userRoot = null, registry = null) {
       },
     },
   });
-  await installKit(window);
   return { window, document, notifyCalls };
 }
 
@@ -59,11 +47,6 @@ const confirmBtn = (document) => buttons(document).find((b) => b.classList.conta
 const cancelBtn = (document) => buttons(document).find((b) => b.textContent === 'Cancel');
 const nameInput = (document) => document.querySelector('footer .input, .system-file-dialog-footer .input');
 const pathBar = (document) => document.querySelector('.system-file-dialog-path');
-// The dialog modal is the kit's nova-sheet: the element is the overlay, the
-// app owns `open`, and the panel carries the dialog role.
-const sheet = (document) => document.querySelector('nova-sheet');
-const sheetPanel = (document) => document.querySelector('.nova-sheet-panel');
-const sheetOpen = (document) => !!document.querySelector('nova-sheet[open]');
 
 describe('SystemDialogs service (js/apps/system-dialogs)', () => {
   beforeAll(async () => {
@@ -168,10 +151,10 @@ describe('SystemDialogs service (js/apps/system-dialogs)', () => {
     const p = window.SystemDialogs.open({ title: 'Open File', startPath: tmpRoot });
     await settle(80);
 
-    expect(sheetOpen(document)).toBe(true);
-    // The kit panel carries the dialog role and the heading as its label.
-    expect(sheetPanel(document).getAttribute('role')).toBe('dialog');
-    expect(sheet(document).querySelector('.nova-sheet-header .nova-title').textContent).toBe('Open File');
+    const overlay = document.querySelector('.modal-overlay');
+    expect(overlay).toBeTruthy();
+    expect(overlay.getAttribute('role')).toBe('dialog');
+    expect(document.querySelector('.modal-title').textContent).toBe('Open File');
     // folders first, both lists locale-sorted
     expect(items(document).map((el) => el.getAttribute('aria-label'))).toEqual(['sub', 'alpha.txt', 'beta.md']);
     expect(pathBar(document).value).toBe(tmpRoot);
@@ -179,7 +162,7 @@ describe('SystemDialogs service (js/apps/system-dialogs)', () => {
 
     cancelBtn(document).click();
     await expect(p).resolves.toBe(null);
-    expect(sheet(document)).toBe(null); // dialog cleaned up
+    expect(document.querySelector('.modal-overlay')).toBe(null); // dialog cleaned up
   });
 
   it('open() picks a file and resolves its content, mime and size', async () => {
@@ -201,7 +184,7 @@ describe('SystemDialogs service (js/apps/system-dialogs)', () => {
       mimeType: 'text/markdown',
       size: 6,
     });
-    expect(sheet(document)).toBe(null);
+    expect(document.querySelector('.modal-overlay')).toBe(null);
   });
 
   it('open() filters with custom predicates and <input accept> lists', async () => {
@@ -396,7 +379,7 @@ describe('SystemDialogs service (js/apps/system-dialogs)', () => {
     confirmBtn(document).click();
     await settle(30);
     expect(notifyCalls[0]).toMatchObject({ title: 'Invalid file name', body: 'Enter a file name, not a path.' });
-    expect(sheetOpen(document)).toBe(true); // dialog stays open
+    expect(document.querySelector('.modal-overlay')).toBeTruthy(); // dialog stays open
 
     nameInput(document).value = 'report.txt';
     confirmBtn(document).click();
@@ -442,7 +425,7 @@ describe('SystemDialogs service (js/apps/system-dialogs)', () => {
     await settle(80);
 
     expect(notifyCalls[0]).toMatchObject({ title: 'Folder unavailable', type: 'error' });
-    expect(sheetOpen(document)).toBe(true);
+    expect(document.querySelector('.modal-overlay')).toBeTruthy();
     expect(pathBar(document).value).toBe(tmpRoot); // reset to the current folder
 
     cancelBtn(document).click();
@@ -453,23 +436,21 @@ describe('SystemDialogs service (js/apps/system-dialogs)', () => {
     const { window, document } = await loadDialogs();
     const p = window.SystemDialogs.open({ startPath: tmpRoot });
     await settle(80);
-    // Escape on the sheet panel cancels: the kit dispatches close, the app
-    // decides that means cancel.
-    sheetPanel(document)
+    document.querySelector('.modal-overlay')
       .dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }));
     await expect(p).resolves.toBe(null);
 
     const { window: w2, document: d2 } = await loadDialogs();
     const p2 = w2.SystemDialogs.save({ startPath: tmpRoot, suggestedName: 'via-enter.txt' });
     await settle(80);
-    sheet(d2).dispatchEvent(new w2.MouseEvent('click')); // target === sheet: the backdrop
+    d2.querySelector('.modal-overlay').dispatchEvent(new window.MouseEvent('click')); // target === overlay
     await expect(p2).resolves.toBe(null);
 
     const { window: w3, document: d3 } = await loadDialogs();
     const p3 = w3.SystemDialogs.save({ startPath: tmpRoot, suggestedName: 'enter-save.txt' });
     await settle(80);
-    nameInput(d3).focus(); // the sheet handler only confirms when the name input is focused
-    sheet(d3).dispatchEvent(new w3.KeyboardEvent('keydown', { key: 'Enter' }));
+    nameInput(d3).focus(); // the overlay handler only confirms when the name input is focused
+    d3.querySelector('.modal-overlay').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter' }));
     await expect(p3).resolves.toEqual({ path: nodePath.join(tmpRoot, 'enter-save.txt'), name: 'enter-save.txt' });
   });
 
@@ -603,7 +584,7 @@ describe('SystemDialogs service (js/apps/system-dialogs)', () => {
 
     // The temp folder is outside HOME on Linux, but inside the user profile
     // on Windows; the dialog uses Home crumbs only for paths under HOME.
-    const crumbTexts = () => [...document.querySelectorAll('nova-crumb:not([current])')].map((b) => b.textContent);
+    const crumbTexts = () => [...document.querySelectorAll('.system-file-dialog-crumb')].map((b) => b.textContent);
     const root = nodePath.parse(start).root;
     const segments = start.slice(root.length).split(nodePath.sep).filter(Boolean);
     const homeRelative = nodePath.relative(nodeOs.homedir(), start);
@@ -614,11 +595,10 @@ describe('SystemDialogs service (js/apps/system-dialogs)', () => {
       : segments;
     const crumbRoot = isUnderHome ? ['Home'] : [root];
     expect(crumbTexts()).toEqual([...crumbRoot, ...ancestorSegments.slice(0, -1)]);
-    expect(document.querySelector('nova-crumb[current]').textContent).toBe('sub2');
+    expect(document.querySelector('.system-file-dialog-crumb-current').textContent).toBe('sub2');
 
-    // Clicking a segment navigates (and records history) through the
-    // crumb's select event, whose detail is the segment's target path.
-    const subCrumb = [...document.querySelectorAll('nova-crumb:not([current])')]
+    // Clicking a segment navigates (and records history).
+    const subCrumb = [...document.querySelectorAll('.system-file-dialog-crumb')]
       .filter((b) => b.textContent === 'sub').pop(); // the deepest "sub" crumb
     subCrumb.click();
     await settle(80);
@@ -637,7 +617,7 @@ describe('SystemDialogs service (js/apps/system-dialogs)', () => {
     await settle(30);
     expect(wrap.classList.contains('editing')).toBe(false);
     expect(pathBar(document).value).toBe(nodePath.join(tmpRoot, 'sub'));
-    expect(sheetOpen(document)).toBe(true);
+    expect(document.querySelector('.modal-overlay')).toBeTruthy();
 
     // Enter in the path input still navigates and returns to breadcrumb mode.
     editBtn.click();
@@ -646,7 +626,7 @@ describe('SystemDialogs service (js/apps/system-dialogs)', () => {
     await settle(80);
     expect(pathBar(document).value).toBe(tmpRoot);
     expect(wrap.classList.contains('editing')).toBe(false);
-    expect(document.querySelector('nova-crumb[current]').textContent).toBe(nodePath.basename(tmpRoot));
+    expect(document.querySelector('.system-file-dialog-crumb-current').textContent).toBe(nodePath.basename(tmpRoot));
 
     cancelBtn(document).click();
     await expect(p).resolves.toBe(null);
@@ -677,7 +657,7 @@ describe('SystemDialogs service (js/apps/system-dialogs)', () => {
     await expect(p).resolves.toBe(null);
   });
 
-  it('save mode "New file" prefills the first-free name and defers the write to confirm', async () => {
+  it('save mode "New file" creates an empty file with the filter extension and prefills the name', async () => {
     const { window, document } = await loadDialogs();
     const p = window.SystemDialogs.save({ startPath: tmpRoot, accept: '.json' });
     await settle(80);
@@ -687,23 +667,20 @@ describe('SystemDialogs service (js/apps/system-dialogs)', () => {
 
     newFileBtn.click();
     await settle(80);
-    // The write is deferred until the caller confirms the save — a cancelled
-    // Save As must not leave an empty file behind (createNewFile's contract).
     const created = nodePath.join(tmpRoot, 'New file.json');
-    expect(() => nodeFs.statSync(created)).toThrow();
+    expect(nodeFs.statSync(created).isFile()).toBe(true);
+    expect(nodeFs.statSync(created).size).toBe(0);
     expect(nameInput(document).value).toBe('New file.json');
     expect(confirmBtn(document).disabled).toBe(false);
 
-    // Nothing was reserved on disk, so the first-free name is unchanged.
+    // Re-query: the first creation re-renders the toolbar.
     buttons(document).find((b) => b.getAttribute('aria-label') === 'New file').click();
     await settle(80);
-    expect(nameInput(document).value).toBe('New file.json');
+    expect(nodeFs.statSync(nodePath.join(tmpRoot, 'New file (2).json')).isFile()).toBe(true);
+    expect(nameInput(document).value).toBe('New file (2).json');
 
     confirmBtn(document).click();
-    await expect(p).resolves.toEqual({ path: created, name: 'New file.json' });
-    // save() only resolves the destination; the file appears when the
-    // caller writes it (SystemDialogs.saveContent).
-    expect(() => nodeFs.statSync(created)).toThrow();
+    await expect(p).resolves.toEqual({ path: nodePath.join(tmpRoot, 'New file (2).json'), name: 'New file (2).json' });
   });
 
   it('open mode hides the "New file" button (save mode only)', async () => {

@@ -78,35 +78,34 @@ if (trayWifi) {
     const nm = window.NovaByteSystem?.hardware?.network;
     let liveStatus = null;
 
-    const makeToggle = (labelKey, readState, apply) => {
+    const makeToggle = (labelKey, onKey, offKey, readState, apply) => {
       const toggleRow = document.createElement('div');
       toggleRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:10px;font-size:13px;';
       const labelEl = document.createElement('span');
       labelEl.textContent = _t(labelKey);
-      // The kit's switch carries the state visually; the label stays text.
-      // Unavailable reads as a disabled switch — the status line above says
-      // what the backend could not answer.
-      const toggle = document.createElement('nova-toggle');
-      toggle.setAttribute('aria-label', _t(labelKey));
+      const btnEl = document.createElement('button');
+      btnEl.type = 'button';
+      btnEl.style.cssText = 'background:var(--bg-inset,rgba(255,255,255,0.06));border:1px solid var(--border,#444);border-radius:7px;color:var(--text-primary,#eee);padding:5px 12px;font-size:12px;cursor:pointer;';
       const render = () => {
         const state = readState();
         if (state === null || state === undefined) {
-          toggle.setAttribute('disabled', '');
+          btnEl.textContent = _t('shell.tray.toggleUnavailable');
+          btnEl.disabled = true;
         } else {
-          toggle.removeAttribute('disabled');
-          toggle.checked = Boolean(state);
+          btnEl.textContent = _t(state ? offKey : onKey);
+          btnEl.disabled = false;
         }
       };
-      toggle.addEventListener('change', async () => {
-        if (toggle.hasAttribute('disabled') || typeof apply !== 'function') return;
-        toggle.setAttribute('disabled', '');
+      btnEl.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        if (btnEl.disabled || typeof apply !== 'function') return;
+        btnEl.disabled = true;
         try {
-          await apply(toggle.checked);
+          await apply(!readState());
         } catch (_) { /* the status re-read below surfaces the outcome */ }
-        toggle.removeAttribute('disabled');
         await refreshStatus();
       });
-      toggleRow.append(labelEl, toggle);
+      toggleRow.append(labelEl, btnEl);
       popup.appendChild(toggleRow);
       render();
       return { render };
@@ -114,11 +113,13 @@ if (trayWifi) {
 
     const wifiToggle = makeToggle(
       'shell.tray.wifi',
+      'shell.tray.wifiToggleOn', 'shell.tray.wifiToggleOff',
       () => (liveStatus && liveStatus.supported ? liveStatus.wifiEnabled : null),
       nm && typeof nm.setWifiEnabled === 'function' ? nm.setWifiEnabled.bind(nm) : null,
     );
     const bluetoothToggle = makeToggle(
       'shell.tray.bluetooth',
+      'shell.tray.bluetoothToggleOn', 'shell.tray.bluetoothToggleOff',
       () => (liveStatus && liveStatus.supported === false ? null : (liveStatus ? liveStatus.bluetoothEnabled : null)),
       nm && typeof nm.setBluetoothEnabled === 'function' ? nm.setBluetoothEnabled.bind(nm) : null,
     );
@@ -180,14 +181,17 @@ if (volumeBtn && volumePopup && volumeSlider && volumeValue) {
   // when the session manager calls TrayService.applySavedVolume() after
   // mounting a user, and via the settings:changed mirror below.
   const persistedVolume = Number(OS.settings?.get?.('volume'));
-  // The slider is the kit's nova-slider: the filled track is
-  // --nova-slider-progress, synced by the element itself — no host
-  // appearance variable to maintain here.
+  const syncVolumeSliderAppearance = () => {
+    const level = Number(volumeSlider.value);
+    if (!Number.isFinite(level)) return;
+    volumeSlider.style.setProperty('--volume-level', `${Math.min(100, Math.max(0, level))}%`);
+  };
   if (Number.isFinite(persistedVolume)) {
     OS.volume = persistedVolume;
     volumeSlider.value = String(persistedVolume);
     volumeValue.textContent = persistedVolume + '%';
   }
+  syncVolumeSliderAppearance();
 
   // Closes the volume popup through its regular close path and drops it
   // from the shell popup coordinator. A pinned popup (tray right-click)
@@ -272,6 +276,7 @@ if (volumeBtn && volumePopup && volumeSlider && volumeValue) {
     if (!Number.isFinite(newVolume)) return;
 
     OS.volume = newVolume;
+    syncVolumeSliderAppearance();
     volumeValue.textContent = newVolume + '%';
     OS.events?.emit?.('os:volumeChanged', { volume: newVolume });
     OS.events?.emit?.('system:volumeChanged', { volume: newVolume });
@@ -301,6 +306,7 @@ if (volumeBtn && volumePopup && volumeSlider && volumeValue) {
     const applied = Math.min(100, Math.max(0, incoming));
     OS.volume = applied;
     volumeSlider.value = String(applied);
+    syncVolumeSliderAppearance();
     volumeValue.textContent = applied + '%';
     OS.applyVolumeToWebviews(applied);
     OS.events?.emit?.('os:volumeChanged', { volume: applied });
@@ -315,6 +321,7 @@ if (volumeBtn && volumePopup && volumeSlider && volumeValue) {
     const applied = Math.min(100, Math.max(0, saved));
     OS.volume = applied;
     volumeSlider.value = String(applied);
+    syncVolumeSliderAppearance();
     volumeValue.textContent = applied + '%';
     OS.applyVolumeToWebviews(applied);
     OS.events?.emit?.('os:volumeChanged', { volume: applied });
