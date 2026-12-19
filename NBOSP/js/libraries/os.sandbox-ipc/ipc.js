@@ -6284,7 +6284,8 @@ const { activeSandboxes } = g.SandboxStateKit;
     '--text-danger', '--text-success', '--text-warning', '--text-on-accent',
     '--accent', '--accent-hover', '--accent-muted',
     '--border-subtle', '--border-default', '--border-strong',
-    '--r-sm', '--r-md', '--r-lg',
+    '--r-sm', '--r-md', '--r-lg', '--r-xs',
+    '--shadow-sm', '--shadow-md', '--shadow-lg',
     '--font-ui', '--font-size', '--t-fast', '--t-normal',
   ]);
 
