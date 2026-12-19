@@ -1,0 +1,496 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NovaUI } from '../../../js/libraries/os.nova-ui/nova-ui.js';
+
+// ── os.nova-ui — behaviour of the <nova-*> elements and the token bridge ──
+//
+// jsdom applies no CSS, so these tests cover what the elements do (roles,
+// keyboard, selection, events, token sync). How they look is checked by
+// tools/novaui-screenshots.mjs in a real browser.
+
+const KIT = '../../../js/libraries/os.nova-ui/nova-ui.js';
+
+function mount(html) {
+  const host = document.createElement('div');
+  host.innerHTML = html;
+  document.body.append(host);
+  return host;
+}
+
+function key(element, value) {
+  element.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true }));
+}
+
+// Roving tabindex is refreshed by a MutationObserver, which delivers on a
+// microtask; settle before reading tabindex after changing the DOM.
+const settle = () => new Promise(resolve => queueMicrotask(resolve));
+
+beforeEach(() => {
+  document.body.innerHTML = '';
+  delete globalThis.nova;
+  document.documentElement.removeAttribute('style');
+  delete document.documentElement.dataset.novaMotion;
+  delete document.documentElement.dataset.novaContrast;
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('public surface', () => {
+  it('declares api 1 and the token names it consumes', () => {
+    expect(NovaUI.api).toBe(1);
+    expect(NovaUI.tokens.length).toBeGreaterThan(20);
+    for (const name of NovaUI.tokens) expect(name).toMatch(/^--nova-[a-z0-9-]+$/);
+    expect(new Set(NovaUI.tokens).size).toBe(NovaUI.tokens.length);
+  });
+
+  it('registers every element exactly once', () => {
+    for (const name of ['nova-button', 'nova-toggle', 'nova-list', 'nova-sidebar',
+      'nova-list-item', 'nova-segmented', 'nova-segment', 'nova-progress']) {
+      expect(customElements.get(name), name).toBeInstanceOf(Function);
+    }
+  });
+});
+
+describe('appearance bridge', () => {
+  it('maps host variables to --nova-* names on the root', () => {
+    const root = document.createElement('div');
+    NovaUI.applyAppearance({
+      tokens: { '--bg-base': '#07090f', '--accent': '#58a6ff', '--not-a-token': '#000000', 'color-scheme': 'dark' },
+    }, root);
+
+    expect(root.style.getPropertyValue('--nova-bg')).toBe('#07090f');
+    expect(root.style.getPropertyValue('--nova-accent')).toBe('#58a6ff');
+    expect(root.style.getPropertyValue('--nova-bg-elevated')).toBe('');
+    expect(root.style.colorScheme).toBe('dark');
+  });
+
+  it('leaves a token unchanged when the host does not send it', () => {
+    const root = document.createElement('div');
+    root.style.setProperty('--nova-text', '#keep');
+    NovaUI.applyAppearance({ tokens: { '--bg-base': '#ffffff' } }, root);
+    expect(root.style.getPropertyValue('--nova-text')).toBe('#keep');
+  });
+
+  it('ignores payloads that are not appearance objects and tokens it cannot read', () => {
+    const root = document.createElement('div');
+    NovaUI.applyAppearance(null, root);
+    NovaUI.applyAppearance('dark', root);
+    expect(root.style.getPropertyValue('--nova-bg')).toBe('');
+    expect(root.dataset.novaMotion).toBeUndefined();
+
+    // An object with unusable tokens still carries the flags, which are off.
+    NovaUI.applyAppearance({ tokens: 'nope' }, root);
+    expect(root.style.getPropertyValue('--nova-bg')).toBe('');
+    expect(root.dataset.novaMotion).toBe('full');
+    expect(root.dataset.novaContrast).toBe('normal');
+  });
+
+  it('turns the appearance flags into root attributes', () => {
+    const root = document.createElement('div');
+    NovaUI.applyAppearance({ reduceMotion: true, highContrast: true }, root);
+    expect(root.dataset.novaMotion).toBe('reduced');
+    expect(root.dataset.novaContrast).toBe('high');
+
+    NovaUI.applyAppearance({}, root);
+    expect(root.dataset.novaMotion).toBe('full');
+    expect(root.dataset.novaContrast).toBe('normal');
+  });
+
+  it('is idle when the page has no appearance bridge', async () => {
+    expect(await NovaUI.ready).toBe(false);
+  });
+
+  it('subscribes to the bridge, applies the first appearance and follows changes', async () => {
+    let publish;
+    const subscribe = vi.fn(async listener => {
+      publish = listener;
+      listener({ tokens: { '--bg-base': '#07090f' } });
+      return () => {};
+    });
+    globalThis.nova = { appearance: { subscribe } };
+    vi.resetModules();
+    const fresh = await import(KIT);
+
+    expect(await fresh.NovaUI.ready).toBe(true);
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.style.getPropertyValue('--nova-bg')).toBe('#07090f');
+
+    publish({ tokens: { '--bg-base': '#ffffff' }, highContrast: true });
+    expect(document.documentElement.style.getPropertyValue('--nova-bg')).toBe('#ffffff');
+    expect(document.documentElement.dataset.novaContrast).toBe('high');
+  });
+
+  it('falls back to default tokens when the bridge throws', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    globalThis.nova = { appearance: { subscribe: async () => { throw new Error('no bridge'); } } };
+    vi.resetModules();
+    const fresh = await import(KIT);
+
+    expect(await fresh.NovaUI.ready).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('nova-button', () => {
+  it('is a focusable button that reports whether it is disabled', () => {
+    const [button] = mount('<nova-button>Save</nova-button>').children;
+    expect(button.getAttribute('role')).toBe('button');
+    expect(button.getAttribute('aria-disabled')).toBe('false');
+    expect(button.tabIndex).toBe(0);
+
+    button.setAttribute('disabled', '');
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.hasAttribute('tabindex')).toBe(false);
+
+    button.removeAttribute('disabled');
+    expect(button.getAttribute('aria-disabled')).toBe('false');
+    expect(button.tabIndex).toBe(0);
+  });
+
+  it('blocks clicks and Enter/Space while disabled, including for listeners above it', () => {
+    const host = mount('<section><nova-button disabled>Save</nova-button></section>');
+    const button = host.querySelector('nova-button');
+    const clicks = vi.fn();
+    host.addEventListener('click', clicks);
+
+    button.click();
+    key(button, 'Enter');
+    key(button, ' ');
+    expect(clicks).not.toHaveBeenCalled();
+
+    button.removeAttribute('disabled');
+    button.click();
+    key(button, 'Enter');
+    key(button, ' ');
+    key(button, 'a');
+    expect(clicks).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps a role the app set itself', () => {
+    const [button] = mount('<nova-button role="menuitem">Open</nova-button>').children;
+    expect(button.getAttribute('role')).toBe('menuitem');
+  });
+});
+
+describe('nova-toggle', () => {
+  it('is a switch that flips on click and announces the change', () => {
+    const [toggle] = mount('<nova-toggle>Wi-Fi</nova-toggle>').children;
+    const changes = vi.fn();
+    toggle.addEventListener('change', changes);
+
+    expect(toggle.getAttribute('role')).toBe('switch');
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(toggle.checked).toBe(false);
+
+    toggle.click();
+    expect(toggle.checked).toBe(true);
+    expect(toggle.hasAttribute('checked')).toBe(true);
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+
+    toggle.click();
+    expect(toggle.checked).toBe(false);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(changes).toHaveBeenCalledTimes(2);
+  });
+
+  it('accepts a checked attribute or property without firing change', () => {
+    const [toggle] = mount('<nova-toggle checked>Wi-Fi</nova-toggle>').children;
+    const changes = vi.fn();
+    toggle.addEventListener('change', changes);
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+
+    toggle.checked = false;
+    expect(toggle.hasAttribute('checked')).toBe(false);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    toggle.checked = true;
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(changes).not.toHaveBeenCalled();
+  });
+
+  it('does not flip while disabled', () => {
+    const [toggle] = mount('<nova-toggle disabled>Wi-Fi</nova-toggle>').children;
+    const changes = vi.fn();
+    toggle.addEventListener('change', changes);
+
+    toggle.click();
+    key(toggle, 'Enter');
+    expect(toggle.checked).toBe(false);
+    expect(changes).not.toHaveBeenCalled();
+  });
+
+  it('can be activated from the keyboard', () => {
+    const [toggle] = mount('<nova-toggle>Wi-Fi</nova-toggle>').children;
+    key(toggle, ' ');
+    expect(toggle.checked).toBe(true);
+  });
+});
+
+describe('nova-list and nova-sidebar', () => {
+  const markup = `
+    <nova-list aria-label="Views">
+      <nova-list-item value="a" selected>Alpha</nova-list-item>
+      <nova-list-item value="b">Bravo</nova-list-item>
+      <nova-list-item value="c">Charlie</nova-list-item>
+    </nova-list>`;
+
+  it('is a listbox whose selected item is the tab stop', () => {
+    const list = mount(markup).querySelector('nova-list');
+    const items = [...list.querySelectorAll('nova-list-item')];
+    expect(list.getAttribute('role')).toBe('listbox');
+    for (const item of items) expect(item.getAttribute('role')).toBe('option');
+    expect(items.map(item => item.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false']);
+    expect(items.map(item => item.tabIndex)).toEqual([0, -1, -1]);
+  });
+
+  it('selects one item on click and tells the app which one', async () => {
+    const list = mount(markup).querySelector('nova-list');
+    const items = [...list.querySelectorAll('nova-list-item')];
+    const selected = vi.fn();
+    list.addEventListener('select', selected);
+
+    items[1].click();
+    await settle();
+
+    expect(items.map(item => item.hasAttribute('selected'))).toEqual([false, true, false]);
+    expect(items.map(item => item.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false']);
+    expect(items.map(item => item.tabIndex)).toEqual([-1, 0, -1]);
+    expect(selected).toHaveBeenCalledTimes(1);
+    expect(selected.mock.calls[0][0].detail).toEqual({ value: 'b' });
+
+    // Choosing the current item again is not a change.
+    items[1].click();
+    expect(selected).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves focus with the arrow keys, wrapping at both ends', async () => {
+    const list = mount(markup).querySelector('nova-list');
+    const items = [...list.querySelectorAll('nova-list-item')];
+
+    items[0].focus();
+    key(items[0], 'ArrowDown');
+    expect(document.activeElement).toBe(items[1]);
+    key(items[1], 'ArrowDown');
+    expect(document.activeElement).toBe(items[2]);
+    key(items[2], 'ArrowDown');
+    expect(document.activeElement).toBe(items[0]);
+    key(items[0], 'ArrowUp');
+    expect(document.activeElement).toBe(items[2]);
+    key(items[2], 'Home');
+    expect(document.activeElement).toBe(items[0]);
+    key(items[0], 'End');
+    expect(document.activeElement).toBe(items[2]);
+    // Horizontal keys do nothing in a vertical list.
+    key(items[2], 'ArrowRight');
+    expect(document.activeElement).toBe(items[2]);
+    // Moving focus does not select.
+    expect(items.map(item => item.hasAttribute('selected'))).toEqual([true, false, false]);
+  });
+
+  it('selects from the keyboard with Enter or Space', () => {
+    const list = mount(markup).querySelector('nova-list');
+    const items = [...list.querySelectorAll('nova-list-item')];
+    items[2].focus();
+    key(items[2], 'Enter');
+    expect(items[2].hasAttribute('selected')).toBe(true);
+    expect(items[0].hasAttribute('selected')).toBe(false);
+  });
+
+  it('skips disabled items for focus and selection', async () => {
+    const list = mount(markup).querySelector('nova-list');
+    const items = [...list.querySelectorAll('nova-list-item')];
+    items[1].setAttribute('disabled', '');
+    await settle();
+    const selected = vi.fn();
+    list.addEventListener('select', selected);
+
+    expect(items.map(item => item.tabIndex)).toEqual([0, -1, -1]);
+    items[1].click();
+    expect(selected).not.toHaveBeenCalled();
+    items[0].focus();
+    key(items[0], 'ArrowDown');
+    expect(document.activeElement).toBe(items[2]);
+    key(items[2], 'ArrowDown');
+    expect(document.activeElement).toBe(items[0]);
+  });
+
+  it('follows items added and removed after connecting', async () => {
+    const list = mount(markup).querySelector('nova-list');
+    const added = document.createElement('nova-list-item');
+    added.setAttribute('value', 'd');
+    added.textContent = 'Delta';
+    list.append(added);
+    await settle();
+
+    expect(added.getAttribute('role')).toBe('option');
+    expect(added.tabIndex).toBe(-1);
+    added.click();
+    await settle();
+    expect(added.hasAttribute('selected')).toBe(true);
+    expect(added.tabIndex).toBe(0);
+
+    const first = list.querySelector('nova-list-item');
+    first.remove();
+    await settle();
+    key(added, 'ArrowDown');
+    expect(document.activeElement).toBe(list.querySelectorAll('nova-list-item')[0]);
+  });
+
+  it('does not select or navigate outside a list', () => {
+    const [loose] = mount('<nova-list-item value="x">Loose</nova-list-item>').children;
+    const selected = vi.fn();
+    loose.addEventListener('select', selected);
+    loose.click();
+    key(loose, 'ArrowDown');
+    expect(loose.hasAttribute('selected')).toBe(false);
+    expect(selected).not.toHaveBeenCalled();
+  });
+
+  it('keeps selection separate per list, including sidebars', async () => {
+    const host = mount(`${markup}<nova-sidebar><nova-list-item value="s" selected>Side</nova-list-item></nova-sidebar>`);
+    const [listItem, sideItem] = [host.querySelector('nova-list nova-list-item:nth-child(2)'), host.querySelector('nova-sidebar nova-list-item')];
+    listItem.click();
+    await settle();
+    expect(listItem.hasAttribute('selected')).toBe(true);
+    expect(sideItem.hasAttribute('selected')).toBe(true);
+    expect(host.querySelector('nova-sidebar').getAttribute('role')).toBe('listbox');
+  });
+});
+
+describe('nova-segmented', () => {
+  const markup = `
+    <nova-segmented aria-label="Size">
+      <nova-segment value="s">Small</nova-segment>
+      <nova-segment value="m" selected>Medium</nova-segment>
+      <nova-segment value="l">Large</nova-segment>
+    </nova-segmented>`;
+
+  it('is a radio group that exposes the chosen value', () => {
+    const group = mount(markup).querySelector('nova-segmented');
+    const segments = [...group.querySelectorAll('nova-segment')];
+    expect(group.getAttribute('role')).toBe('radiogroup');
+    for (const segment of segments) expect(segment.getAttribute('role')).toBe('radio');
+    expect(segments.map(segment => segment.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false']);
+    expect(segments.map(segment => segment.tabIndex)).toEqual([-1, 0, -1]);
+    expect(group.value).toBe('m');
+  });
+
+  it('chooses a segment on click and reports the change', async () => {
+    const group = mount(markup).querySelector('nova-segmented');
+    const segments = [...group.querySelectorAll('nova-segment')];
+    const changes = vi.fn();
+    group.addEventListener('change', changes);
+
+    segments[2].click();
+    await settle();
+    expect(group.value).toBe('l');
+    expect(segments.map(segment => segment.hasAttribute('selected'))).toEqual([false, false, true]);
+    expect(segments.map(segment => segment.tabIndex)).toEqual([-1, -1, 0]);
+    expect(changes).toHaveBeenCalledTimes(1);
+
+    segments[2].click();
+    expect(changes).toHaveBeenCalledTimes(1);
+  });
+
+  it('sets the value from a property without reporting a change', () => {
+    const group = mount(markup).querySelector('nova-segmented');
+    const segments = [...group.querySelectorAll('nova-segment')];
+    const changes = vi.fn();
+    group.addEventListener('change', changes);
+
+    group.value = 's';
+    expect(segments.map(segment => segment.hasAttribute('selected'))).toEqual([true, false, false]);
+    group.value = 'zzz';
+    expect(group.value).toBeNull();
+    expect(changes).not.toHaveBeenCalled();
+  });
+
+  it('selects while moving with the left and right arrows', () => {
+    const group = mount(markup).querySelector('nova-segmented');
+    const segments = [...group.querySelectorAll('nova-segment')];
+    const changes = vi.fn();
+    group.addEventListener('change', changes);
+
+    segments[1].focus();
+    key(segments[1], 'ArrowRight');
+    expect(document.activeElement).toBe(segments[2]);
+    expect(group.value).toBe('l');
+    key(segments[2], 'ArrowRight');
+    expect(group.value).toBe('s');
+    key(segments[0], 'ArrowLeft');
+    expect(group.value).toBe('l');
+    key(segments[2], 'Home');
+    expect(group.value).toBe('s');
+    key(segments[0], 'End');
+    expect(group.value).toBe('l');
+    // Vertical keys do nothing in a horizontal group.
+    key(segments[2], 'ArrowDown');
+    expect(document.activeElement).toBe(segments[2]);
+    expect(changes).toHaveBeenCalledTimes(5);
+  });
+
+  it('skips a disabled segment', async () => {
+    const group = mount(markup).querySelector('nova-segmented');
+    const segments = [...group.querySelectorAll('nova-segment')];
+    segments[2].setAttribute('disabled', '');
+    await settle();
+    const changes = vi.fn();
+    group.addEventListener('change', changes);
+
+    segments[2].click();
+    expect(group.value).toBe('m');
+    key(segments[1], 'ArrowRight');
+    expect(document.activeElement).toBe(segments[0]);
+    expect(group.value).toBe('s');
+    expect(changes).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('nova-progress', () => {
+  it('is indeterminate without a value', () => {
+    const [bar] = mount('<nova-progress></nova-progress>').children;
+    expect(bar.getAttribute('role')).toBe('progressbar');
+    expect(bar.hasAttribute('aria-valuenow')).toBe(false);
+    expect(bar.style.getPropertyValue('--nova-progress')).toBe('');
+  });
+
+  it('reports the value, the range and the filled share', () => {
+    const [bar] = mount('<nova-progress value="30"></nova-progress>').children;
+    expect(bar.getAttribute('aria-valuemin')).toBe('0');
+    expect(bar.getAttribute('aria-valuemax')).toBe('100');
+    expect(bar.getAttribute('aria-valuenow')).toBe('30');
+    expect(bar.style.getPropertyValue('--nova-progress')).toBe('30%');
+  });
+
+  it('honours max, clamps to the range and follows attribute changes', () => {
+    const [bar] = mount('<nova-progress value="25" max="50"></nova-progress>').children;
+    expect(bar.getAttribute('aria-valuemax')).toBe('50');
+    expect(bar.style.getPropertyValue('--nova-progress')).toBe('50%');
+
+    bar.setAttribute('value', '80');
+    expect(bar.getAttribute('aria-valuenow')).toBe('50');
+    expect(bar.style.getPropertyValue('--nova-progress')).toBe('100%');
+
+    bar.setAttribute('value', '-5');
+    expect(bar.getAttribute('aria-valuenow')).toBe('0');
+    expect(bar.style.getPropertyValue('--nova-progress')).toBe('0%');
+
+    bar.setAttribute('value', 'not-a-number');
+    expect(bar.getAttribute('aria-valuenow')).toBe('0');
+
+    bar.removeAttribute('value');
+    expect(bar.hasAttribute('aria-valuenow')).toBe(false);
+    expect(bar.style.getPropertyValue('--nova-progress')).toBe('');
+  });
+
+  it('exposes value as a property', () => {
+    const [bar] = mount('<nova-progress></nova-progress>').children;
+    expect(bar.value).toBeNull();
+    bar.value = 40;
+    expect(bar.value).toBe(40);
+    expect(bar.getAttribute('aria-valuenow')).toBe('40');
+    bar.value = null;
+    expect(bar.hasAttribute('value')).toBe(false);
+  });
+});
