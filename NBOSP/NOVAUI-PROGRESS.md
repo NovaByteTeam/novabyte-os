@@ -259,7 +259,9 @@ C7's second half is done (`3e43770`): `tests/fixtures/packages/com.example.nova-
 
 ## Next action
 
-Part D, experimental extras (about 100 lines each, each one a commit-ready slice):
+Part D so far: `c61ed83` adds the motion scale's slow tier (`--nova-t-slow`, zeroed by both reduced-motion blocks) and the experimental `nova-nav`/`nova-nav-item` — the tab contract with link styling, renamed to the kit-wide `selected` attribute after `exclusiveSelect` turned out to hardcode it. `9552bfc` adds `nova-modal`, the native `<dialog>` under the sheet contract: showModal/top-layer/backdrop, Escape prevented and translated to `close`, the app owning `open`; the gallery demo is the honest interactive one after a live diagnosis showed the "fallback view" cell getting upgraded to a top-layer modal in Chromium.
+
+Remaining Part D slices: popover support (the `popover` attribute styled by the kit plus an anchor-positioning wiring helper), the context-menu helper and the drag-reorder helper. Then Phase 2's app migration, one app per commit.
 
 1. `<dialog>`-based sheet variant, popovers on the `popover` attribute with anchor positioning, `nova-nav`, a context helper, a drag-reorder helper, transition tokens.
 2. Then Phase 2's app migration, one app per commit, starting with the shell surfaces.
