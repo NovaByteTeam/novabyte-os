@@ -41,8 +41,11 @@ async function verifySystemPackage(pkg, id, catalogApi, publicKey, subtle) {
   if (pkg?.novabyte_app !== true || pkg?.manifest?.kind !== 'library' || pkg.manifest.id !== id) {
     throw new Error(`Package identity is invalid for "${id}"`);
   }
-  if (pkg.manifest.systemOnly !== true || pkg.manifest.api !== catalogApi) {
-    throw new Error(`Package API or system-only flag is invalid for "${id}"`);
+  // systemOnly is not checked here: it only restricts which sandboxed apps may
+  // request a library through "uses" (AppPackage.resolveLibraries). The host
+  // loads what index.html lists, and trust comes from the signature below.
+  if (pkg.manifest.api !== catalogApi) {
+    throw new Error(`Package API is invalid for "${id}"`);
   }
   if (pkg.signing?.method !== 'ed25519'
     || pkg.signing?.signer !== 'NovaByte System'
@@ -105,7 +108,6 @@ export async function loadSystemLibraries(options = {}) {
     if (entries.length !== 1) throw new Error(`System library "${id}" must appear exactly once in the catalog`);
     const entry = entries[0];
     if (entry.file !== `js/libraries/${id}.novalib`
-      || entry.systemOnly !== true
       || !Number.isSafeInteger(entry.api)) {
       throw new Error(`System library catalog entry "${id}" is invalid`);
     }

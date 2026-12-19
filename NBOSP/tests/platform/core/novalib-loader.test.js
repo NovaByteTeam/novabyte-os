@@ -12,14 +12,14 @@ const signing = {
   tier: 'test',
 };
 
-function signedLibrary(id, source) {
+function signedLibrary(id, source, { systemOnly = true, api = 1 } = {}) {
   const pkg = {
     novabyte_app: true,
     manifest: {
       id,
       kind: 'library',
-      api: 1,
-      systemOnly: true,
+      api,
+      systemOnly,
       entry: 'entry.js',
       exports: ['api'],
       styles: [],
@@ -114,6 +114,61 @@ describe('system NovaLib bootstrap', () => {
         : { ok: true, json: async () => pkg },
       moduleImporter: async (...args) => imported.push(args),
     })).rejects.toThrow('Package signature verification failed for "os.tampered"');
+    expect(imported).toEqual([]);
+  });
+
+  it('loads a library that sandboxed apps may also use when index.html lists it', async () => {
+    // systemOnly restricts which apps may request a library through "uses";
+    // it must not stop the host document from loading it.
+    const pkg = signedLibrary('os.shared', 'export const api = "shared";', { systemOnly: false });
+    const imported = [];
+
+    const loaded = await loadSystemLibraries({
+      document: createDocument(['os.shared']),
+      subtle: webcrypto.subtle,
+      globalObject: {},
+      fetchImpl: async path => path === 'js/libraries/novalib-manifest.json'
+        ? {
+          ok: true,
+          json: async () => [{
+            id: 'os.shared',
+            api: 1,
+            systemOnly: false,
+            file: 'js/libraries/os.shared.novalib',
+          }],
+        }
+        : { ok: true, json: async () => pkg },
+      moduleImporter: async (...args) => {
+        imported.push(args);
+        return { api: true };
+      },
+    });
+
+    expect(loaded).toEqual(['os.shared']);
+    expect(imported).toEqual([['export const api = "shared";', 'os.shared']]);
+  });
+
+  it('rejects a package whose API differs from the catalog entry', async () => {
+    const pkg = signedLibrary('os.apiskew', 'export const api = true;', { api: 2 });
+    const imported = [];
+
+    await expect(loadSystemLibraries({
+      document: createDocument(['os.apiskew']),
+      subtle: webcrypto.subtle,
+      globalObject: {},
+      fetchImpl: async path => path === 'js/libraries/novalib-manifest.json'
+        ? {
+          ok: true,
+          json: async () => [{
+            id: 'os.apiskew',
+            api: 1,
+            systemOnly: true,
+            file: 'js/libraries/os.apiskew.novalib',
+          }],
+        }
+        : { ok: true, json: async () => pkg },
+      moduleImporter: async (...args) => imported.push(args),
+    })).rejects.toThrow('Package API is invalid for "os.apiskew"');
     expect(imported).toEqual([]);
   });
 

@@ -34,6 +34,9 @@ export const EXPECTED_LIBRARY_IDS = [
   'os.nova-ui',
 ];
 
+/** Libraries sandboxed (third-party) apps may request through "uses". */
+const SHARED_WITH_THIRD_PARTY = ['os.nova-ui'];
+
 function loadCatalog() {
   return JSON.parse(readFileSync(new URL('../../../js/libraries/novalib-manifest.json', import.meta.url), 'utf8'));
 }
@@ -51,10 +54,17 @@ describe('signed .novalib catalog (build-apps.mjs --libraries-only output)', () 
     for (const id of EXPECTED_LIBRARY_IDS) {
       expect(ids, `catalog missing ${id}`).toContain(id);
     }
+    for (const id of SHARED_WITH_THIRD_PARTY) {
+      const shared = catalog.find(entry => entry.id === id);
+      expect(shared?.systemOnly, `${id} must be usable by sandboxed apps`).toBe(false);
+    }
     for (const entry of catalog) {
       expect(entry.id.startsWith('os.')).toBe(true);
       expect(entry.api).toBe(1);
-      expect(entry.systemOnly).toBe(true);
+      expect(typeof entry.systemOnly).toBe('boolean');
+      if (!SHARED_WITH_THIRD_PARTY.includes(entry.id)) {
+        expect(entry.systemOnly, entry.id).toBe(true);
+      }
       expect(entry.file).toMatch(/^js\/libraries\/[A-Za-z0-9._-]+\.novalib$/);
     }
   });
