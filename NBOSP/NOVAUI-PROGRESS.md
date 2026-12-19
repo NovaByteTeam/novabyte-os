@@ -253,13 +253,16 @@ C3 and C4 are done, with C5's location decision recorded: both primitives are ve
 
 C7's calculator half is done (`ab6c332`). The manifest declares `uses`: os.nova-ui, os.lit-html and os.signals-core, and the app consumes the vendored bundles through the platform's own surface — the frozen `window.NovaLibraries` the runtime defines for apps with `uses`, identical for the trusted host and the guest bootstrap, so no loader changes were needed. One engine, two mounts: the parser and key-action switch are shared; `mountNova` is the fixture (a `nova-text-field` display — the kit gained `readonly` as a passthrough attribute for it — expression and evaluation state on signals with the display and result line as an effect of them, and the twenty-one-button grid rendered by lit-html from one template with per-button `@click` bindings); `mountClassic` is the previous plain-DOM implementation kept verbatim, running synchronously wherever `NovaLibraries` is absent so the guest HTML path and test harnesses work unchanged. The nova mount is proven end to end in jsdom (`tests/apps/calculator.nova.test.js`): the harness evals the real kit with its trailing export stripped — the contract `novalib-entries.js` already relies on — stands in for the platform with the real vendored bundles, and asserts the element tree, signal-driven display and result lines, the keyboard mapping and evaluation through the buttons. Harness note: `import.meta.url` is not dependable as a file URL once the bundles are in a test's import chain, so the fixture test anchors on the process cwd. All three calculator suites plus kit and gallery pass: 108 tests.
 
+C7's second half is done (`3e43770`): `tests/fixtures/packages/com.example.nova-fixture` is the guest-side consumer, following the com.example.* fixture conventions. Its classic app.js reads `window.NovaLibraries` from the manifest `uses`, imports the vendored bundles and renders one lit template whose effect re-renders from signal state; without the libraries it degrades to a danger banner naming the `uses` mechanism. The suite ties it to the real system — the three uses must exist in the catalog with api 1 and `systemOnly: false`, the degraded boot shows the banner, and the libraries boot proves signals drive lit (two clicks: count 0→2, list 2→4 items).
+
+**Part C is complete end to end**: components (C1), property/attribute driving (C2), the vendored bundles (C3/C4), the vendoring decision (C5), jsdom tests (C6), and both adoption fixtures (C7). The fixture's webview and iframe runtime checks stay with Phase 3, where the built runtime is exercised.
+
 ## Next action
 
-Part C7, second half: the third-party sandboxed fixture app.
+Part D, experimental extras (about 100 lines each, each one a commit-ready slice):
 
-1. Build a small sandboxed app whose manifest uses os.nova-ui, os.lit-html and os.signals-core, exercising templates and signals the way a third party would.
-2. Run its suite now; check the webview and iframe runtimes when the built runtime is available.
-3. Then Part D extras (about 100 lines each: a dialog sheet, popovers with anchor positioning, nova-nav, a context helper, a drag-reorder helper, transition tokens) and Phase 2's app migration, one app per commit.
+1. `<dialog>`-based sheet variant, popovers on the `popover` attribute with anchor positioning, `nova-nav`, a context helper, a drag-reorder helper, transition tokens.
+2. Then Phase 2's app migration, one app per commit, starting with the shell surfaces.
 
 Note on A2: the brief's "existing ipc appearance test" is the integration R9 section of `tests/integration/real-use.suite.js`, which needs the built webview runtime and has not been run. The new `tests/platform/core/sandbox-ipc-appearance.test.js` unit-tests `getPublicAppearance` in jsdom instead (the whitelist region is sliced out of ipc.js, as iframe-heartbeat.test.js does for the bridge).
 
