@@ -66,15 +66,22 @@ nova-button {
   transition: background var(--nova-t-fast), border-color var(--nova-t-fast), opacity var(--nova-t-fast);
 }
 
-nova-button:hover { background: var(--nova-bg-hover); }
-nova-button:active { opacity: 0.8; }
+/* .nova-hover, .nova-focus and .nova-pressed repeat the pointer and keyboard
+   states as classes, so that a gallery can show them side by side and an app
+   can hold a state while a menu it opened is still on screen. Keep each class
+   in the same rule as its pseudo-class, so the two cannot drift apart. */
+nova-button:hover,
+nova-button.nova-hover { background: var(--nova-bg-hover); }
+nova-button:active,
+nova-button.nova-pressed { opacity: 0.8; }
 
 nova-button[variant="primary"] {
   background: var(--nova-accent);
   border-color: transparent;
   color: var(--nova-on-accent);
 }
-nova-button[variant="primary"]:hover { background: var(--nova-accent-hover); }
+nova-button[variant="primary"]:hover,
+nova-button[variant="primary"].nova-hover { background: var(--nova-accent-hover); }
 
 nova-button[variant="danger"] { color: var(--nova-danger); }
 
@@ -84,7 +91,9 @@ nova-button[disabled] {
 }
 
 nova-button:focus-visible,
-nova-toggle:focus-visible {
+nova-button.nova-focus,
+nova-toggle:focus-visible,
+nova-toggle.nova-focus {
   outline: 2px solid var(--nova-accent);
   outline-offset: 2px;
 }
@@ -157,7 +166,9 @@ nova-toggle[disabled] {
 .nova-input::placeholder,
 .nova-textarea::placeholder { color: var(--nova-text-muted); }
 .nova-input:focus-visible,
-.nova-textarea:focus-visible {
+.nova-input.nova-focus,
+.nova-textarea:focus-visible,
+.nova-textarea.nova-focus {
   outline: 2px solid var(--nova-accent);
   outline-offset: 1px;
   border-color: transparent;
@@ -237,7 +248,8 @@ nova-list-item {
   -webkit-user-select: none;
   transition: background var(--nova-t-fast);
 }
-nova-list-item:hover { background: var(--nova-bg-hover); }
+nova-list-item:hover,
+nova-list-item.nova-hover { background: var(--nova-bg-hover); }
 nova-list-item[selected] {
   background: var(--nova-accent-muted);
   font-weight: 500;
@@ -247,7 +259,9 @@ nova-list-item[disabled] {
   pointer-events: none;
 }
 nova-list-item:focus-visible,
-nova-segment:focus-visible {
+nova-list-item.nova-focus,
+nova-segment:focus-visible,
+nova-segment.nova-focus {
   outline: 2px solid var(--nova-accent);
   outline-offset: -2px;
 }
@@ -270,7 +284,8 @@ nova-segment {
   -webkit-user-select: none;
   transition: background var(--nova-t-fast);
 }
-nova-segment:hover { background: var(--nova-bg-hover); }
+nova-segment:hover,
+nova-segment.nova-hover { background: var(--nova-bg-hover); }
 nova-segment[selected] {
   background: var(--nova-accent);
   color: var(--nova-on-accent);

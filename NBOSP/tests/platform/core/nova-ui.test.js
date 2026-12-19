@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NovaUI } from '../../../js/libraries/os.nova-ui/nova-ui.js';
 
@@ -492,5 +494,30 @@ describe('nova-progress', () => {
     expect(bar.getAttribute('aria-valuenow')).toBe('40');
     bar.value = null;
     expect(bar.hasAttribute('value')).toBe(false);
+  });
+});
+
+describe('forced-state classes', () => {
+  // jsdom applies no CSS, so the stylesheet is read as text instead. A rule
+  // that styles a pointer or keyboard state must style the class that forces
+  // the same state on the same element, or a gallery cannot show that state
+  // next to the others.
+  // Vitest runs from NBOSP/, the directory holding vitest.config.js. In the
+  // jsdom environment import.meta.url is not a file URL, so the stylesheet is
+  // located from the working directory. Comments are removed first, because
+  // they name the classes without being selectors.
+  const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const forced = { ':hover': '.nova-hover', ':focus-visible': '.nova-focus', ':active': '.nova-pressed' };
+  const rules = [...stylesheet.matchAll(/([^{}]+)\{[^{}]*\}/g)].map(match => match[1].split(',').map(part => part.trim()));
+
+  it('pairs each state pseudo-class with its forcing class in the same rule', () => {
+    for (const [state, className] of Object.entries(forced)) {
+      const rulesUsingState = rules.filter(parts => parts.some(part => part.includes(state)));
+      expect(rulesUsingState.length, state).toBeGreaterThan(0);
+      for (const parts of rulesUsingState) {
+        const forcedParts = parts.filter(part => part.includes(state)).map(part => part.replace(state, className));
+        expect(parts.filter(part => part.includes(className)), parts.join(', ')).toEqual(forcedParts);
+      }
+    }
   });
 });
