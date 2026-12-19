@@ -1102,6 +1102,185 @@ if (hasDom) {
     }
   }
 
+  // ── Layout elements ─────────────────────────────────────────────────────
+  // App developers write no layout CSS: these elements map a few attributes
+  // onto inline custom properties that nova-ui.css consumes. A value may be
+  // a preset name (tight, normal, loose), a bare number (px) or any CSS
+  // length. The SwiftUI negotiation knobs are attributes too: expand is
+  // frame(maxWidth: .infinity) -> grow to fill, fixed is fixedSize() ->
+  // ideal size that never shrinks, layout-priority lowers the flex shrink
+  // ratio (priority 2 shrinks half as fast as its siblings).
+  const LAYOUT_SPACE_PRESETS = Object.freeze({
+    tight: 'var(--nova-space-2)',
+    normal: 'var(--nova-space-6)',
+    loose: 'var(--nova-space-8)',
+  });
+
+  function layoutLength(value) {
+    if (value === null || value === undefined || value === '') return null;
+    if (Object.hasOwn(LAYOUT_SPACE_PRESETS, value)) return LAYOUT_SPACE_PRESETS[value];
+    if (/^\d+(\.\d+)?$/.test(String(value))) return `${value}px`;
+    return String(value);
+  }
+
+  function layoutWrap(value) {
+    if (value === null) return null;
+    if (value === 'nowrap' || value === 'reverse') return value === 'reverse' ? 'wrap-reverse' : 'nowrap';
+    return 'wrap';
+  }
+
+  // The real path of this library's entry while it is being imported, as the
+  // host loader records it. Pages served from the OS root reach the packaged
+  // worklet by its plain path; both land on the same-origin file that a
+  // script-src 'self' page is allowed to load.
+  const NOVA_LIBRARY_ENTRY_URL = typeof globalThis.__NOVALIB_ACTIVE_ENTRY_URL === 'string'
+    && globalThis.__NOVALIB_ACTIVE_ENTRY_URL
+    ? globalThis.__NOVALIB_ACTIVE_ENTRY_URL
+    : null;
+
+  function novaLayoutWorkletUrl() {
+    // The worklet ships outside the library package: .novalib packages carry
+    // exactly one JS file (the entry), so js/nova-layout-worklet.js is
+    // served beside novalib-loader.js instead.
+    if (NOVA_LIBRARY_ENTRY_URL) {
+      try {
+        return new URL('../../nova-layout-worklet.js', NOVA_LIBRARY_ENTRY_URL).href;
+      } catch {
+        // Fall through to the packaged path.
+      }
+    }
+    return new URL('js/nova-layout-worklet.js', document.baseURI).href;
+  }
+
+  class NovaLayoutBase extends HTMLElement {
+    // layout-priority is observed by every layout element: it lowers the
+    // flex shrink ratio of the element inside its own parent.
+    static get observedAttributes() { return [...(this.ATTRIBUTES ?? []), 'layout-priority']; }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      for (const name of this.constructor.observedAttributes) this.__applyAttribute(name);
+    }
+
+    attributeChangedCallback(name) {
+      if (this.__novaReady) this.__applyAttribute(name);
+    }
+
+    __applyAttribute(name) {
+      if (name === 'layout-priority') {
+        const priority = Number(this.getAttribute('layout-priority'));
+        if (Number.isFinite(priority) && priority > 0) this.style.setProperty('--nova-layout-priority', String(priority));
+        else this.style.removeProperty('--nova-layout-priority');
+        return;
+      }
+      const property = this.constructor.PROPERTY_MAP?.[name];
+      if (!property) return;
+      const raw = this.getAttribute(name);
+      const value = name === 'wrap' ? layoutWrap(raw) : layoutLength(raw);
+      if (value === null) this.style.removeProperty(property);
+      else this.style.setProperty(property, value);
+    }
+  }
+
+  // Property mirrors for every configured attribute, so apps can set
+  // properties or attributes interchangeably.
+  function defineLayoutProperties(klass, names) {
+    for (const name of names) {
+      const attribute = name.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`);
+      Object.defineProperty(klass.prototype, name, {
+        get() { return this.getAttribute(attribute); },
+        set(value) {
+          if (value === null || value === undefined || value === false) this.removeAttribute(attribute);
+          else this.setAttribute(attribute, value === true ? '' : String(value));
+        },
+        configurable: true,
+        enumerable: true,
+      });
+    }
+  }
+
+  class NovaVStack extends NovaLayoutBase {}
+  NovaVStack.ATTRIBUTES = ['gap', 'align', 'justify', 'min-item-size'];
+  NovaVStack.PROPERTY_MAP = {
+    gap: '--nova-stack-gap',
+    align: '--nova-stack-align',
+    justify: '--nova-stack-justify',
+    'min-item-size': '--nova-vstack-min-item',
+  };
+  defineLayoutProperties(NovaVStack, ['gap', 'align', 'justify', 'minItemSize']);
+
+  class NovaHStack extends NovaLayoutBase {}
+  NovaHStack.ATTRIBUTES = ['gap', 'align', 'justify', 'wrap', 'min-item-size'];
+  NovaHStack.PROPERTY_MAP = {
+    gap: '--nova-stack-gap',
+    align: '--nova-stack-align',
+    justify: '--nova-stack-justify',
+    wrap: '--nova-stack-wrap',
+    'min-item-size': '--nova-hstack-min-item',
+  };
+  defineLayoutProperties(NovaHStack, ['gap', 'align', 'justify', 'wrap', 'minItemSize']);
+
+  class NovaZStack extends NovaLayoutBase {}
+  NovaZStack.ATTRIBUTES = ['align', 'justify'];
+  NovaZStack.PROPERTY_MAP = {
+    align: '--nova-zstack-align',
+    justify: '--nova-zstack-justify',
+  };
+  defineLayoutProperties(NovaZStack, ['align', 'justify']);
+
+  class NovaSpacer extends NovaLayoutBase {}
+  NovaSpacer.ATTRIBUTES = [];
+
+  class NovaGrid extends NovaLayoutBase {}
+  NovaGrid.ATTRIBUTES = ['gap', 'align', 'justify', 'min-item-size'];
+  NovaGrid.PROPERTY_MAP = {
+    gap: '--nova-grid-gap',
+    align: '--nova-grid-align',
+    justify: '--nova-grid-justify',
+    'min-item-size': '--nova-grid-min',
+  };
+  defineLayoutProperties(NovaGrid, ['gap', 'align', 'justify', 'minItemSize']);
+
+  class NovaCenter extends NovaLayoutBase {}
+  NovaCenter.ATTRIBUTES = ['align', 'justify'];
+  NovaCenter.PROPERTY_MAP = {
+    align: '--nova-center-align',
+    justify: '--nova-center-justify',
+  };
+  defineLayoutProperties(NovaCenter, ['align', 'justify']);
+
+  // Optional upgrade: a CSS Layout API worklet for container shapes plain
+  // CSS cannot express (flow with measuring, circular, equal-width). Every
+  // step is guarded: without CSS.layoutWorklet, without @supports accepting
+  // the display value, or when the packaged worklet file is not reachable
+  // from the page, the element keeps its plain-CSS fallback.
+  let novaLayoutModuleTask = null;
+
+  class NovaLayout extends NovaLayoutBase {
+    static ATTRIBUTES = ['type', 'gap'];
+    static PROPERTY_MAP = {
+      type: '--nova-layout-type',
+      gap: '--nova-layout-gap',
+    };
+
+    connectedCallback() {
+      super.connectedCallback();
+      if (this.__novaLayoutUpgrading) return;
+      this.__novaLayoutUpgrading = true;
+      Promise.resolve().then(async () => {
+        if (!('layoutWorklet' in CSS) || !CSS.supports('display', 'layout(nova-layout)')) return;
+        try {
+          novaLayoutModuleTask ??= CSS.layoutWorklet.addModule(novaLayoutWorkletUrl());
+          await novaLayoutModuleTask;
+        } catch {
+          return;
+        }
+        this.classList.add('nova-layout-upgraded');
+      });
+    }
+  }
+
   const ELEMENTS = {
     'nova-button': NovaButton,
     'nova-toggle': NovaToggle,
@@ -1129,6 +1308,13 @@ if (hasDom) {
     'nova-nav': NovaNav,
     'nova-nav-item': NovaNavItem,
     'nova-modal': NovaModal,
+    'nova-vstack': NovaVStack,
+    'nova-hstack': NovaHStack,
+    'nova-zstack': NovaZStack,
+    'nova-spacer': NovaSpacer,
+    'nova-grid': NovaGrid,
+    'nova-center': NovaCenter,
+    'nova-layout': NovaLayout,
   };
   for (const [name, constructor] of Object.entries(ELEMENTS)) {
     if (!customElements.get(name)) customElements.define(name, constructor);

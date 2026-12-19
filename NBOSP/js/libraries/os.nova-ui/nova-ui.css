@@ -985,7 +985,12 @@ nova-toolbar {
   background: var(--nova-bg-elevated);
   border-bottom: var(--nova-border-width) solid var(--nova-border-subtle);
 }
-nova-spacer { flex: 1; }
+nova-spacer {
+  flex: 1 1 0;
+  align-self: stretch;
+  min-width: 0;
+  min-height: 0;
+}
 
 nova-group {
   display: block;
@@ -1137,7 +1142,7 @@ nova-stack[gap="loose"] { gap: var(--nova-space-8); }
 
 nova-grid {
   display: grid;
-  gap: var(--nova-space-6);
+  gap: var(--nova-grid-gap, var(--nova-space-6));
   grid-template-columns: repeat(auto-fit, minmax(var(--nova-grid-min, 140px), 1fr));
   min-width: 0;
 }
@@ -1149,3 +1154,115 @@ nova-grid[columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 nova-grid[columns="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 nova-grid[columns="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 nova-grid[columns="6"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+
+/* Layout elements. The attributes are mapped onto the custom properties by
+   nova-ui.js — apps configure with attributes and never write layout CSS.
+   Values accept a preset name (tight, normal, loose), a bare number (px) or
+   any CSS length. The SwiftUI negotiation knobs are attribute-driven: expand
+   is frame(maxWidth: .infinity) -> grow and full width, fixed is
+   fixedSize() -> ideal size that never shrinks, layout-priority lowers the
+   shrink ratio (priority 2 shrinks half as fast as its siblings). */
+nova-vstack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nova-stack-gap, var(--nova-space-6));
+  align-items: var(--nova-stack-align, stretch);
+  justify-content: var(--nova-stack-justify, flex-start);
+  min-width: 0;
+  min-height: 0;
+}
+nova-hstack {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: var(--nova-stack-wrap, nowrap);
+  gap: var(--nova-stack-gap, var(--nova-space-6));
+  align-items: var(--nova-stack-align, center);
+  justify-content: var(--nova-stack-justify, flex-start);
+  min-width: 0;
+  min-height: 0;
+}
+/* min-item-size gives every child an intrinsic basis: a row or column wraps
+   once the space left for it drops under the given size. */
+nova-hstack[min-item-size] > *,
+nova-vstack[min-item-size] > * {
+  flex: 1 1 var(--nova-stack-min-item, 160px);
+  min-width: 0;
+  min-height: 0;
+}
+nova-zstack {
+  display: grid;
+  place-items: var(--nova-zstack-align, center) var(--nova-zstack-justify, center);
+  min-width: 0;
+  min-height: 0;
+}
+nova-zstack > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+}
+nova-center {
+  display: grid;
+  align-items: var(--nova-center-align, center);
+  justify-items: var(--nova-center-justify, center);
+  min-width: 0;
+}
+nova-center[fill] { height: 100%; }
+
+nova-vstack[expand],
+nova-hstack[expand],
+nova-zstack[expand],
+nova-center[expand],
+nova-grid[expand],
+nova-spacer[expand] {
+  flex-grow: 1;
+  width: 100%;
+}
+nova-vstack[fixed],
+nova-hstack[fixed] {
+  flex: none;
+  width: max-content;
+}
+nova-vstack[layout-priority],
+nova-hstack[layout-priority],
+nova-zstack[layout-priority],
+nova-grid[layout-priority],
+nova-center[layout-priority] {
+  flex-shrink: calc(1 / max(var(--nova-layout-priority), 1));
+}
+
+/* Opt-in query container: inline-size containment fixes the inline size, so
+   it is never applied by default. Inside a container, an hstack marked with
+   collapse falls back to a column while the container stays narrow. */
+nova-vstack[container],
+nova-hstack[container],
+nova-zstack[container],
+nova-grid[container],
+nova-center[container] { container-type: inline-size; }
+@container (max-width: 480px) {
+  nova-hstack[collapse] {
+    flex-direction: column;
+    align-items: var(--nova-stack-align, stretch);
+  }
+}
+
+/* nova-layout. The fallback is plain CSS: a flow column (or an equal-width
+   grid row), so jsdom and pages without the CSS Layout API flag render
+   normally. Only when the worklet module loaded — and the engine accepts
+   the display value — does the element switch to layout(nova-layout). */
+nova-layout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nova-layout-gap, var(--nova-space-6));
+  min-width: 0;
+  min-height: 0;
+}
+nova-layout[type="equal-width"] {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: var(--nova-layout-gap, var(--nova-space-6));
+  align-items: stretch;
+}
+@supports (display: layout(nova-layout)) {
+  nova-layout.nova-layout-upgraded { display: layout(nova-layout); }
+}

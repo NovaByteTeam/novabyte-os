@@ -1473,7 +1473,13 @@ describe('layout primitives', () => {
     expect(primitiveRules.length).toBeGreaterThan(3);
     for (const rule of primitiveRules) {
       const gap = rule.body.match(/gap:\s*([^;]+);/);
-      if (gap) expect(gap[1].trim(), rule.selectors.join(', ')).toMatch(/^var\(--nova-space-\d\)$/);
+      // A gap is either the bare spacing token or an attribute-mapped custom
+      // property (layout elements) whose fallback is the spacing token, so
+      // the scale still governs every default.
+      if (gap) {
+        expect(gap[1].trim(), rule.selectors.join(', '))
+          .toMatch(/^var\(--nova-space-\d\)$|^var\(--nova-[a-z-]+, ?var\(--nova-space-\d\)\)$/);
+      }
     }
   });
 
@@ -1490,5 +1496,99 @@ describe('layout primitives', () => {
       .map(match => ({ selectors: match[1].split(',').map(part => part.trim()), body: match[2] }))
       .find(rule => rule.selectors.includes(':root'));
     expect(root.body).toContain('--nova-grid-min');
+  });
+});
+
+describe('layout elements', () => {
+  const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+
+  it('registers the layout elements and their property mirrors', () => {
+    for (const name of ['nova-vstack', 'nova-hstack', 'nova-zstack', 'nova-spacer', 'nova-grid',
+      'nova-center', 'nova-layout']) {
+      expect(customElements.get(name), name).toBeInstanceOf(Function);
+    }
+    const [stack] = mount('<nova-hstack>Row</nova-hstack>').children;
+    expect('gap' in stack).toBe(true);
+    expect('align' in stack).toBe(true);
+    expect('justify' in stack).toBe(true);
+    expect('wrap' in stack).toBe(true);
+    expect('minItemSize' in stack).toBe(true);
+    expect(stack.gap).toBe(null);
+  });
+
+  it('maps attributes onto the internal custom properties', () => {
+    const [stack] = mount(
+      '<nova-hstack gap="12" align="end" justify="center" wrap min-item-size="120px">Row</nova-hstack>',
+    ).children;
+    expect(stack.style.getPropertyValue('--nova-stack-gap')).toBe('12px');
+    expect(stack.style.getPropertyValue('--nova-stack-align')).toBe('end');
+    expect(stack.style.getPropertyValue('--nova-stack-justify')).toBe('center');
+    expect(stack.style.getPropertyValue('--nova-stack-wrap')).toBe('wrap');
+    expect(stack.style.getPropertyValue('--nova-hstack-min-item')).toBe('120px');
+
+    // Property writes mirror to the attribute, which re-applies the mapping.
+    stack.gap = '8px';
+    expect(stack.getAttribute('gap')).toBe('8px');
+    expect(stack.style.getPropertyValue('--nova-stack-gap')).toBe('8px');
+    stack.removeAttribute('gap');
+    expect(stack.style.getPropertyValue('--nova-stack-gap')).toBe('');
+  });
+
+  it('accepts preset names, bare numbers and wrap keywords', () => {
+    const [stack] = mount('<nova-vstack gap="tight">Col</nova-vstack>').children;
+    expect(stack.style.getPropertyValue('--nova-stack-gap')).toBe('var(--nova-space-2)');
+    stack.gap = '2';
+    expect(stack.style.getPropertyValue('--nova-stack-gap')).toBe('2px');
+    stack.gap = '0.5rem';
+    expect(stack.style.getPropertyValue('--nova-stack-gap')).toBe('0.5rem');
+
+    const [row] = mount('<nova-hstack wrap="reverse">Row</nova-hstack>').children;
+    expect(row.style.getPropertyValue('--nova-stack-wrap')).toBe('wrap-reverse');
+  });
+
+  it('maps the grid knobs: gap, min-item-size and the fixed column presets stay CSS', () => {
+    const [grid] = mount('<nova-grid gap="loose" min-item-size="220px">Cards</nova-grid>').children;
+    expect(grid.style.getPropertyValue('--nova-grid-gap')).toBe('var(--nova-space-8)');
+    expect(grid.style.getPropertyValue('--nova-grid-min')).toBe('220px');
+
+    const [zstack] = mount('<nova-zstack align="start">Layers</nova-zstack>').children;
+    expect(zstack.style.getPropertyValue('--nova-zstack-align')).toBe('start');
+    const [center] = mount('<nova-center justify="end">Hi</nova-center>').children;
+    expect(center.style.getPropertyValue('--nova-center-justify')).toBe('end');
+  });
+
+  it('lowers the shrink ratio through layout-priority and drops invalid values', () => {
+    const [stack] = mount('<nova-hstack layout-priority="2">Row</nova-hstack>').children;
+    expect(stack.style.getPropertyValue('--nova-layout-priority')).toBe('2');
+    stack.setAttribute('layout-priority', 'nope');
+    expect(stack.style.getPropertyValue('--nova-layout-priority')).toBe('');
+  });
+
+  it('styles the SwiftUI negotiation knobs as attribute selectors', () => {
+    expect(stylesheet).toMatch(/nova-hstack\[expand\][^{]*\{[^}]*flex-grow: 1/);
+    expect(stylesheet).toMatch(/nova-vstack\[fixed\][^{]*\{[^}]*width: max-content/);
+    expect(stylesheet).toMatch(/flex-shrink: calc\(1 \/ max\(var\(--nova-layout-priority\), 1\)\)/);
+    // The kit stylesheet stays unlayered like the rest of the file.
+    expect(stylesheet).not.toContain('@layer');
+  });
+
+  it('stays on the plain-CSS fallback when the layout worklet is missing', async () => {
+    // jsdom has no CSS Layout API: the element must never claim the upgrade.
+    expect('layoutWorklet' in CSS).toBe(false);
+    const [layout] = mount('<nova-layout type="circular" gap="4">Ring</nova-layout>').children;
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(layout.classList.contains('nova-layout-upgraded')).toBe(false);
+    expect(layout.style.getPropertyValue('--nova-layout-type')).toBe('circular');
+    expect(layout.style.getPropertyValue('--nova-layout-gap')).toBe('4px');
+
+    const fallback = stylesheet.match(/nova-layout\s*\{[^}]*\}/)?.[0];
+    expect(fallback).toContain('display: flex');
+    expect(stylesheet).toMatch(/@supports \(display: layout\(nova-layout\)\)/);
+    // The worklet ships as a plain module beside the loader, not inside the
+    // single-entry library package.
+    const worklet = readFileSync(path.join(process.cwd(), 'js/nova-layout-worklet.js'), 'utf8');
+    expect(worklet).toContain("registerLayout('nova-layout'");
+    expect(worklet).not.toMatch(/eval\(|new Function/);
   });
 });
