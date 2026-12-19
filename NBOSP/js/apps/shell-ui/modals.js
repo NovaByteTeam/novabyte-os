@@ -30,38 +30,26 @@ const ModalService = {
         document.body.appendChild(modalRoot);
       }
 
-      const overlay = createEl('div', { className: 'modal-overlay', role: 'dialog', 'aria-modal': 'true' });
+      // The modal is the kit's nova-sheet: the element is the overlay, the
+      // panel carries role=dialog, aria-modal and the heading, and Escape,
+      // the backdrop and the header close button all dispatch close. The
+      // panel picks up the host's .modal-dialog chrome class and the variant
+      // dataset after connection (see below). Content goes straight into
+      // the sheet — the connection step adopts it into the panel.
+      const overlay = createEl('nova-sheet', { heading: title || '' });
       overlay.style.pointerEvents = 'auto';
-      const dialog = createEl('div', { className: 'modal-dialog' });
-      if (options && options.variant) {
-        dialog.dataset.modalVariant = String(options.variant);
-        if (options.variant === 'developer-warning') {
-          Object.assign(dialog.style, {
-            background: 'var(--bg-elevated,#1b1f23)',
-            border: '1px solid var(--text-danger,#f85149)',
-            borderRadius: '12px',
-            boxShadow: '0 20px 60px rgba(0,0,0,0.5), 0 0 0 1px rgba(248,81,73,0.25)',
-            padding: '28px',
-            maxWidth: '520px',
-            width: '92%',
-          });
-        }
-      }
-
-      if (title) {
-        dialog.appendChild(createEl('div', { className: 'modal-title', textContent: title }));
-      }
+      const variant = options && options.variant ? String(options.variant) : null;
 
       // Append textual information or an existing detached DOM branch
       let bodyDiv = null;
       if (typeof body === 'string') {
         bodyDiv = createEl('div', { className: 'modal-body', textContent: body });
-        dialog.appendChild(bodyDiv);
+        overlay.appendChild(bodyDiv);
       } else if (body instanceof HTMLElement) {
         bodyDiv = createEl('div', { className: 'modal-body' });
-        if (options?.variant === 'developer-warning') bodyDiv.style.padding = '0 0 18px 0';
+        if (variant === 'developer-warning') bodyDiv.style.padding = '0 0 18px 0';
         bodyDiv.appendChild(body);
-        dialog.appendChild(bodyDiv);
+        overlay.appendChild(bodyDiv);
       }
 
       // Optional selection value owned by a custom body (used by native
@@ -111,7 +99,7 @@ const ModalService = {
           'aria-label': title || _t('shell.modal.inputAria')
         });
         inputWrap.appendChild(modalInput);
-        dialog.appendChild(inputWrap);
+        overlay.appendChild(inputWrap);
       }
 
       // Render the actions layout block
@@ -133,14 +121,18 @@ const ModalService = {
         
         actionsDiv.appendChild(btn);
       }
-      dialog.appendChild(actionsDiv);
-      overlay.appendChild(dialog);
+      overlay.appendChild(actionsDiv);
 
       // Central Clean Closure Resolution
       const terminateModal = (outputValue) => {
         overlay.remove();
         resolve(outputValue);
       };
+
+      // The sheet contract: Escape on the panel, a backdrop click and the
+      // header close button all dispatch close — the modal resolves null,
+      // exactly what the old Escape/backdrop handlers did.
+      overlay.addEventListener('close', () => terminateModal(null));
 
       // Event Delegation: Intercept clicks on the overlay to reduce functional allocations
       overlay.addEventListener('click', (e) => {
@@ -188,13 +180,37 @@ const ModalService = {
 
       // Portal the overlay into the host-level modal root in one paint.
       modalRoot.appendChild(overlay);
+      // Connection built the sheet panel: give it the host's dialog chrome
+      // class and the variant tagging, then open it — which focuses the
+      // panel so Tab lands inside (the sheet's own contract).
+      const panel = overlay.querySelector('.nova-sheet-panel');
+      if (panel) {
+        panel.classList.add('modal-dialog');
+        if (variant) {
+          panel.dataset.modalVariant = variant;
+          if (variant === 'developer-warning') {
+            Object.assign(panel.style, {
+              background: 'var(--bg-elevated,#1b1f23)',
+              border: '1px solid var(--text-danger,#f85149)',
+              borderRadius: '12px',
+              boxShadow: '0 20px 60px rgba(0,0,0,0.5), 0 0 0 1px rgba(248,81,73,0.25)',
+              padding: '28px',
+              maxWidth: '520px',
+              width: '92%',
+            });
+          }
+        }
+      }
+      overlay.open = true;
 
-      // Manage view element focus thresholds safely
+      // Manage view element focus thresholds safely — the sheet header's
+      // close button exists now, so the first ACTION button is queried
+      // explicitly instead of "whatever button is first".
       if (modalInput) {
         modalInput.focus();
         if (defaultInputValue) modalInput.select();
       } else {
-        dialog.querySelector('button')?.focus();
+        overlay.querySelector('.modal-actions button')?.focus();
       }
     });
   }

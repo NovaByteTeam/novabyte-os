@@ -406,13 +406,43 @@ Superseded but kept until the conformance pass: `#lock-screen .lp-avatar`
 dimension rules that restate the kit's circle (the class keeps the 64px
 size the picker needs).
 
+shell-ui sixth (this commit) — the last surface of Phase 2's first list.
+ModalService.show is nova-sheet now: the element is the overlay, the
+panel picks up the host's `.modal-dialog` class and the `modal-variant`
+dataset (developer-warning inline styling included) after connection,
+the title moved into the sheet header, and Escape, backdrop clicks and
+the header close button all resolve null through the sheet's `close`
+event — the delegated click handler keeps handling the action buttons
+and the explicit backdrop branch (a double terminate is guarded by the
+promise semantics and removes twice harmlessly). The focus rule changed
+from "first button anywhere" to the first `.modal-actions` button,
+because the sheet header's close button would otherwise win, and opening
+the sheet focuses the panel so Tab lands inside. The prompt input,
+`[data-modal-value]` selection tracking, submit-selection and
+submit-custom flows are untouched.
+
+Repaired two cover tests found failing on pristine main: they pinned a
+never-implemented input-open contract ("any button returns the input
+value, even explicit-null Cancel"). The handler's real contract —
+explicit-null buttons still cancel, everything else resolves the input
+value — is what the code and showPrompt's own comment always said; the
+tests now pin that.
+
+Verified: shell-ui suite and cover suite green (139 tests, kit eval'd
+into both harnesses), boot probe clean. No capture: the modal opens only
+through app flows; the jsdom suites are the render check.
+
+Superseded but kept until the conformance pass: `.modal-overlay` and
+`.modal-title` remain for the plain-overlay modals that still use them
+(appmanager, easter-egg); shell-ui's sheet modals no longer do.
+
 ## Next action
 
 Phase 2, apps — one app per commit:
 
-1. system-dialogs, notifications, tray, launcher and lock-screen — done
-   (see Phase 2 above). Next: shell-ui on the kit primitives; the
-   conformance script with an allowlist after each.
+1. Phase 2's first list is complete: system-dialogs, notifications, tray,
+   launcher, lock-screen and shell-ui — done (see Phase 2 above). Next: the
+   conformance script with an allowlist, then superseded classes.
 2. Settings through a `createNovaToggle` helper, then the small apps
    (calculator done in C7), then the large ones.
 
