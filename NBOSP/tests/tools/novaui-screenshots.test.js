@@ -5,6 +5,7 @@ import {
   ALL_FLAGS,
   ALL_STYLES,
   ALL_THEMES,
+  assertKitEvidence,
   captureScenarios,
   jsPolyfillSource,
   nodeStubSource,
@@ -254,5 +255,23 @@ describe('style whitelist', () => {
     // used to produce a default render wearing the wrong file name.
     expect(() => parseArgs(['--styles', 'glass'])).toThrow('Unknown style: glass');
     expect(() => parseArgs(['--styles', 'default,glass'])).toThrow('Unknown style: glass');
+  });
+});
+
+describe('kit evidence guard', () => {
+  const evidence = kitElements => ({ kitElements });
+
+  it('fails a capture whose app declares uses but rendered no kit elements', () => {
+    expect(() => assertKitEvidence(
+      { label: 'com.nbosp.calculator', uses: ['os.nova-ui', 'os.lit-html', 'os.signals-core'] },
+      evidence(0),
+    )).toThrow(/com.nbosp.calculator declares uses .* 0 kit elements/);
+    expect(() => assertKitEvidence({ label: 'app', uses: ['os.nova-ui'] }, undefined)).toThrow();
+  });
+
+  it('passes apps without uses and captures with kit elements on the page', () => {
+    expect(() => assertKitEvidence({ label: 'app', uses: [] }, evidence(0))).not.toThrow();
+    expect(() => assertKitEvidence({ label: 'app', uses: undefined }, evidence(0))).not.toThrow();
+    expect(() => assertKitEvidence({ label: 'app', uses: ['os.nova-ui'] }, evidence(21))).not.toThrow();
   });
 });

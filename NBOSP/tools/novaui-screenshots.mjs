@@ -472,6 +472,16 @@ async function closeApp(page, appId) {
   }, appId);
 }
 
+// A capture of an app whose manifest declares "uses" must show kit
+// elements: zero means the libraries never reached the app and it silently
+// fell back to its classic mount, so the picture would lie about the very
+// thing the capture is supposed to prove. Exported for the argument tests.
+export function assertKitEvidence(target, evidence) {
+  if (!Array.isArray(target.uses) || target.uses.length === 0) return;
+  if ((evidence?.kitElements ?? 0) > 0) return;
+  throw new Error(`${target.label} declares uses (${target.uses.join(', ')}) but the capture found 0 kit elements — the libraries never reached the app`);
+}
+
 // What the browser computed for a capture. Screenshots are the primary
 // record; these values say whether a theme, flag or style actually changed
 // the window and whether the app is on the kit.
@@ -560,14 +570,18 @@ async function main() {
       const targets = [];
       for (const appId of options.app) {
         await openApp(page, appId);
-        targets.push({ name: appId.replace(/^com\.nbosp\./, ''), label: appId, appId });
+        const uses = await page.evaluate(id => {
+          const uses = window.OS?.apps?.[id]?.manifest?.uses;
+          return Array.isArray(uses) ? uses.map(use => use?.id).filter(Boolean) : [];
+        }, appId);
+        targets.push({ name: appId.replace(/^com\.nbosp\./, ''), label: appId, appId, uses });
       }
       if (options.gallery) {
         await page.addScriptTag({ path: path.join(NBOSP_DIR, 'tools', 'novaui-gallery', 'gallery.js') });
         await page.evaluate(() => window.NovaUIGallery.open());
         const appId = await page.evaluate(() => window.NovaUIGallery.id);
         await waitForWindow(page, appId);
-        targets.push({ name: 'gallery', label: appId, appId });
+        targets.push({ name: 'gallery', label: appId, appId, uses: [] });
       }
       if (!targets.length) throw new Error('Nothing to capture: pass --probe, --app <id> or --gallery');
 
@@ -579,6 +593,7 @@ async function main() {
           const file = path.join(options.out, fileName);
           await page.locator(`.app-window[data-app-id="${target.appId}"]`).last().screenshot({ path: file, animations: 'disabled' });
           const evidence = await collectEvidence(page, target.appId);
+          assertKitEvidence(target, evidence);
           report.screenshots.push({ file: fileName, target: target.label, ...scenario, accent: options.accent, evidence });
         }
         log(`captured ${scenario.theme} flags=${scenario.flags.join('+') || 'none'} style=${scenario.style}`);
