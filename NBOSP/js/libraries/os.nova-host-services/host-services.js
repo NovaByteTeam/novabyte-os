@@ -1418,6 +1418,25 @@ const AUTH_VERIFY_RATE_MAX = 5;
 const AUTH_REASON_MAX = 200;
 const authVerifyRateLogs = new Map(); // appId -> array of timestamps
 
+const AUTH_VERIFY_CSS = `
+#nova-auth-verify { position:fixed; inset:0; z-index:99999; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.55); font-family:var(--font-ui,system-ui,sans-serif); }
+#nova-auth-verify .nav-card { box-sizing:border-box; width:min(92vw,380px); padding:22px 24px 20px; border:1px solid var(--border-default,rgba(255,255,255,.12)); border-radius:var(--r-md,14px); background:color-mix(in srgb,var(--bg-base,#07090f) 82%,transparent); backdrop-filter:blur(18px) saturate(1.15); box-shadow:0 24px 80px rgba(0,0,0,.6); color:var(--text-primary,#e6edf3); font-size:14px; }
+#nova-auth-verify .nav-title { margin:0 0 6px; font-size:16px; font-weight:650; letter-spacing:-.01em; }
+#nova-auth-verify .nav-sub { margin:0; line-height:1.5; color:var(--text-secondary,#adbac7); }
+#nova-auth-verify .nav-reason { margin:6px 0 0; font-size:12.5px; line-height:1.45; color:var(--text-muted,#8b949e); }
+#nova-auth-verify .nav-input { box-sizing:border-box; width:100%; margin:16px 0 18px; padding:9px 12px; border:1px solid var(--border-default,rgba(255,255,255,.12)); border-radius:var(--r-xs,6px); background:rgba(0,0,0,.28); color:inherit; font:inherit; outline:0; }
+#nova-auth-verify .nav-input::placeholder { color:var(--text-muted,#8b949e); }
+#nova-auth-verify .nav-input:focus { border-color:var(--accent,#58a6ff); box-shadow:0 0 0 3px var(--accent-muted,rgba(88,166,255,.15)); }
+#nova-auth-verify .nav-actions { display:flex; justify-content:flex-end; gap:8px; }
+#nova-auth-verify .nav-btn { padding:7px 16px; border:1px solid var(--border-default,rgba(255,255,255,.12)); border-radius:var(--r-xs,6px); background:rgba(255,255,255,.05); color:inherit; font:inherit; cursor:pointer; transition:background .12s,border-color .12s; }
+#nova-auth-verify .nav-btn:hover { background:rgba(255,255,255,.1); }
+#nova-auth-verify .nav-btn:focus-visible { outline:2px solid var(--accent,#58a6ff); outline-offset:2px; }
+#nova-auth-verify .nav-primary { border-color:transparent; background:var(--accent,#58a6ff); color:#07090f; font-weight:600; }
+#nova-auth-verify .nav-primary:hover { background:var(--accent-hover,#79b8ff); }
+@media (prefers-reduced-motion:no-preference) { #nova-auth-verify .nav-card { animation:nav-in .18s cubic-bezier(.16,1,.3,1); } }
+@keyframes nav-in { from { opacity:0; transform:translateY(8px) scale(.98); } }
+`;
+
 async function showAuthVerifyDialog(app, reason) {
   const dialogHost = typeof document !== 'undefined' ? document.body : null;
   if (!dialogHost) {
@@ -1427,34 +1446,57 @@ async function showAuthVerifyDialog(app, reason) {
     try {
       const overlay = document.createElement('div');
       overlay.id = 'nova-auth-verify';
-      overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;';
+      const style = document.createElement('style');
+      style.textContent = AUTH_VERIFY_CSS;
       const card = document.createElement('form');
-      card.style.cssText = 'background:#111;color:#eee;padding:24px;border-radius:8px;min-width:320px;font:14px system-ui;';
+      card.className = 'nav-card';
+      card.setAttribute('role', 'dialog');
+      card.setAttribute('aria-modal', 'true');
+      card.setAttribute('aria-labelledby', 'nova-auth-verify-title');
       const title = document.createElement('h3');
+      title.id = 'nova-auth-verify-title';
+      title.className = 'nav-title';
       title.textContent = 'Verify it is you';
       const sub = document.createElement('p');
-      sub.textContent = `${app?.name || 'This app'} asks you to re-enter your PIN or passphrase.` + (reason ? ` Reason: ${reason}` : '');
+      sub.className = 'nav-sub';
+      sub.textContent = `${app?.name || 'This app'} asks you to re-enter your PIN or passphrase.`;
       const input = document.createElement('input');
+      input.className = 'nav-input';
       input.type = 'password';
       input.placeholder = 'PIN or passphrase';
       input.autocomplete = 'off';
+      input.setAttribute('aria-label', 'PIN or passphrase');
       const buttons = document.createElement('div');
+      buttons.className = 'nav-actions';
       const cancel = document.createElement('button');
       cancel.type = 'button';
+      cancel.className = 'nav-btn';
       cancel.textContent = 'Cancel';
       const submit = document.createElement('button');
       submit.type = 'submit';
+      submit.className = 'nav-btn nav-primary';
       submit.textContent = 'Verify';
       buttons.append(cancel, submit);
-      card.append(title, sub, input, buttons);
-      overlay.appendChild(card);
+      card.append(title, sub);
+      if (reason) {
+        const why = document.createElement('p');
+        why.className = 'nav-reason';
+        why.textContent = `Reason: ${reason}`;
+        card.append(why);
+      }
+      card.append(input, buttons);
+      overlay.append(style, card);
       dialogHost.appendChild(overlay);
+      input.focus();
       const done = (secret) => {
         overlay.remove();
         if (secret === null) resolve({ ok: false, cancelled: true });
         else resolve({ ok: true, secret });
       };
       cancel.addEventListener('click', () => done(null));
+      overlay.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') { event.preventDefault(); done(null); }
+      });
       card.addEventListener('submit', (event) => {
         event.preventDefault();
         done(input.value);
