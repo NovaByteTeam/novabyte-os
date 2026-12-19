@@ -880,6 +880,7 @@ nova-popover[popover] {
   border: var(--nova-border-width) solid var(--nova-border);
   border-radius: var(--nova-r-md);
   background: var(--nova-bg-elevated);
+  backdrop-filter: var(--nova-blur);
   box-shadow: var(--nova-elevation-2);
   color: var(--nova-text);
   font-family: var(--nova-font);

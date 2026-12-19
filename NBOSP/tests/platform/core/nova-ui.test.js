@@ -708,12 +708,13 @@ describe('nova-sheet', () => {
     expect(panel.textContent).toContain('Body');
   });
 
-  it('blurs what is behind the panel but leaves the page behind the overlay sharp', () => {
+  it('blurs what is behind sheet and popover panels but leaves the page behind the overlay sharp', () => {
     const css = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const body = selector => css.match(new RegExp(`(?:^|\\})\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^{]*\\{([^}]*)\\}`))?.[1] ?? '';
     expect(css).toMatch(/--nova-blur:\s*blur\(/);
     expect(body('.nova-sheet-panel,\n.nova-modal-panel')).toMatch(/backdrop-filter:\s*var\(--nova-blur\)/);
     expect(body('nova-sheet')).not.toMatch(/backdrop-filter/);
+    expect(body('nova-popover[popover]')).toMatch(/backdrop-filter:\s*var\(--nova-blur\)/);
   });
 
   it('dispatches close from Escape, the backdrop and the close button', () => {
