@@ -37,8 +37,8 @@ Status log for the NovaUI kit (`js/libraries/os.nova-ui/`) and the conversion of
 | A1 Tokens a restyle needs | done | a50f708 |
 | A2 Appearance whitelist and its ipc test | done | cd189cf |
 | A3 Versioning check (stop after it) | done | cbbf143 |
-| A4 `data-nova-style` switch with a flat example | next | |
-| A5 Known gaps | not started | |
+| A4 `data-nova-style` switch with a flat example | done | 92d94a1 |
+| A5 Known gaps | next | |
 | B `nova-stack` and `nova-grid` | not started | |
 | C1 to C4 Components, properties, lit-html bundle, signals-core bundle | not started | |
 | C5 Vendoring location (stop after it) | not started | |
@@ -208,13 +208,19 @@ None yet. For each component added, record its name, the app that needed it, and
 - The OS running in its real target, NW.js 0.122.0 with Chromium 159. The sandbox has Xvfb. The `nw` package (0.122.0) is installed without its browser binary because dependencies were installed with `--ignore-scripts`. Installing the binary and running the OS under Xvfb was not attempted.
 - Whether each service in the package table draws UI.
 
+## Style switch and flat example (A4)
+
+Done. `novaStyle` (default|flat) is a setting and an appearance field: it rides `nova:appearance:get/set/changed` with its own validation, and `applyAppearance` mirrors it onto the root as `data-nova-style` (flat sets the attribute, anything else clears it), so guests get the style the way they get motion. The gallery writes the setting through the settings service and follows `settings:changed`, so its selects show live values; the screenshot tool writes both the setting and the attribute, because apps have no style consumer of their own yet. The flat block restyles through kit tokens only: elevation zeroed, radii 6/8/10px with 4px controls, and `--nova-border` mapped onto `--nova-border-strong`. Rendered with `--styles flat` in `nova-dark` and `nova-light` (`novaui-shots/report.json` records `novaStyle: 'flat'`; pixel diffs confirm the border and radius changes land on the component rows in both themes). Docs and the docs contract now say six appearance fields. Open: the shell does not consume `novaStyle` itself (Phase 2), so on the host only a fixture like the gallery applies it.
+
 ## Next action
 
-Part A4, the `data-nova-style` switch and a flat example.
+Part A5, the known gaps, each verified before it is written down.
 
-1. Read how `nova-ui.js`'s `applyAppearance` sets `data-nova-motion` on the root and what the ipc appearance payload carries. Extend both to carry a style (`novaStyle` setting key, values `default` and `flat`) so host apps and guests get `data-nova-style` the way they get motion. Extend the appearance test for it.
-2. Add a `[data-nova-style="flat"]` block to `nova-ui.css` built only from tokens: elevation 0, stronger borders, smaller radii. Render the gallery in `nova-dark` and `nova-light` with the style set, check it, tune it.
-3. Run the kit, appearance and gallery tests, commit and push.
+1. Font-size changes reaching guests: `--font-size` has been on the token whitelist since A1, so guests should follow host font-size changes through the token map; confirm what actually happens to a guest's text and record that, not the plan's guess.
+2. High contrast affecting the kit's CSS: the kit sets `data-nova-contrast="high"` but `nova-ui.css` may have no `[data-nova-contrast]` rules yet; check what the flag actually changes and what is missing.
+3. Reduce motion zeroing transitions: confirm `[data-nova-motion="reduced"]` covers every transition token consumer in the kit CSS.
+4. The one-tick deferral: the guest's appearance:changed handler reads tokens a tick after the event; record why it exists and whether it can be removed.
+End Part A with the gaps stated as they are.
 
 Note on A2: the brief's "existing ipc appearance test" is the integration R9 section of `tests/integration/real-use.suite.js`, which needs the built webview runtime and has not been run. The new `tests/platform/core/sandbox-ipc-appearance.test.js` unit-tests `getPublicAppearance` in jsdom instead (the whitelist region is sliced out of ipc.js, as iframe-heartbeat.test.js does for the bridge).
 
