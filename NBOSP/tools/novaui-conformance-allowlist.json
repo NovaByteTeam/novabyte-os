@@ -1,0 +1,25 @@
+{
+  "js/apps/appmanager/app.js": {
+    "modal-overlay": 1,
+    "empty-state": 2
+  },
+  "js/apps/appmanager/style.css": {
+    "modal-title": 1
+  },
+  "js/apps/settings/app.js": {
+    "empty-state": 2
+  },
+  "js/apps/system-dialogs/service.js": {
+    "modal-overlay": 1
+  },
+  "style.css": {
+    "modal-overlay": 4,
+    "modal-title": 1,
+    "system-file-dialog-title": 1,
+    "system-file-dialog-crumb": 3,
+    "system-file-dialog-crumb-sep": 1,
+    "system-file-dialog-crumb-current": 1,
+    "toast-close": 1,
+    "empty-state": 1
+  }
+}

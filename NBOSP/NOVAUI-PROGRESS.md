@@ -436,13 +436,33 @@ Superseded but kept until the conformance pass: `.modal-overlay` and
 `.modal-title` remain for the plain-overlay modals that still use them
 (appmanager, easter-egg); shell-ui's sheet modals no longer do.
 
+Conformance script (this commit): `tools/novaui-conformance.mjs` is the
+ratchet for superseded usage. It counts the eight superseded host
+patterns (modal-overlay, modal-title, the file-dialog title and crumb
+trio, toast-close, empty-state) in every shipped js/html/css file under
+js/apps plus the host index.html and style.css, and compares the counts
+against `tools/novaui-conformance-allowlist.json` per file: a count above
+its allowance, or a superseded class appearing in a file with no entry,
+fails with a nonzero exit. Matching is boundary-aware so the kit's own
+elements never count (nova-empty-state is not "empty-state") and longer
+host names never false-match (modal-titlebar is not modal-title).
+`--update` rewrites the allowlist from the tree — the deliberate move
+that accompanies every conversion, shrinking entries as surfaces
+convert; the baseline records the current leftovers (appmanager's
+plain-overlay modal and empty states, settings' empty states, and the
+superseded CSS rules still in style.css). The vitest suite pins the
+matcher boundaries, the violation logic, and keeps the allowlist in
+lockstep with the tree: no regressions, no slack, no stale entries.
+
 ## Next action
 
 Phase 2, apps — one app per commit:
 
 1. Phase 2's first list is complete: system-dialogs, notifications, tray,
-   launcher, lock-screen and shell-ui — done (see Phase 2 above). Next: the
-   conformance script with an allowlist, then superseded classes.
+   launcher, lock-screen and shell-ui — done (see Phase 2 above), and the
+   conformance script with its baseline allowlist is in. Next: superseded
+   classes shrink as the remaining surfaces (appmanager, settings, small
+   and large apps) convert; then the allowlist empties.
 2. Settings through a `createNovaToggle` helper, then the small apps
    (calculator done in C7), then the large ones.
 
