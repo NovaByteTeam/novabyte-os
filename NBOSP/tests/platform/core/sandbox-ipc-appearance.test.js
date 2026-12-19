@@ -48,12 +48,16 @@ describe('getPublicAppearance token whitelist', () => {
     setRootVars({
       '--r-xs': '6px', '--shadow-sm': '0 1px 3px rgba(0, 0, 0, 0.4)',
       '--shadow-md': 's-m', '--shadow-lg': 's-l', '--r-sm': '10px', '--accent': '#58a6ff',
+      '--font-size': '15px',
     });
     const { tokens } = loadAppearance()();
     expect(tokens['--r-xs']).toBe('6px');
     expect(tokens['--shadow-sm']).toBe('0 1px 3px rgba(0, 0, 0, 0.4)');
     expect(tokens['--shadow-md']).toBe('s-m');
     expect(tokens['--shadow-lg']).toBe('s-l');
+    // The font size rides the payload too, so guest kit text follows the
+    // host's font-size setting.
+    expect(tokens['--font-size']).toBe('15px');
     // The pre-existing entries keep flowing.
     expect(tokens['--r-sm']).toBeTruthy();
     expect(tokens['--accent']).toBeTruthy();
