@@ -34,9 +34,8 @@ Status log for the NovaUI kit (`js/libraries/os.nova-ui/`) and the conversion of
 | 0d Plan written into this file | done | this commit |
 | 1a Forced-state classes in the kit stylesheet | done | a5efe37 |
 | 1b Gallery skeleton and `--gallery` in the screenshot tool | done | 9f6455c |
-| A1 Tokens a restyle needs | next | |
-| A1 Tokens a restyle needs | not started | |
-| A2 Appearance whitelist and its ipc test | not started | |
+| A1 Tokens a restyle needs | done | a50f708 |
+| A2 Appearance whitelist and its ipc test | next | |
 | A3 Versioning check (stop after it) | not started | |
 | A4 `data-nova-style` switch with a flat example | not started | |
 | A5 Known gaps | not started | |
@@ -95,6 +94,24 @@ The calculator in `nova-dark` and `nova-light` (default flags, default style), s
 `tools/novaui-gallery/gallery.js` registers `dev.novaui.gallery` in `OS.apps` at run time and opens through `WM.createWindow`; nothing in the shell knows about it. Its controls write through the OS settings service (`theme`, `accentColor` and the three flags), the same path the shell's own preferences take, and it sets `data-nova-style` on the root directly, like the screenshot tool does. The solid/glass switch recolours the pane backdrop from tokens; the elevated groups stay translucent either way, which is what `removeTransparency` has to keep readable.
 
 The tool captures the gallery window's top; sections below the fold are reached by scrolling the pane (`nova-pane` is `overflow: auto`). The seven-theme capture has 87 kit elements per window and the root tokens follow every theme (`report.json`). `nova-dark` and `nova-light` were described by the vision tool (no clipping, no overlap); the other five themes are covered by the token evidence only. Tests: `tests/tools/novaui-gallery.test.js`.
+
+## Starting token values (A1)
+
+Every literal in `nova-ui.css` is now one of these; component rules carry no literals. Host-backed tokens fall back to the host variable, the rest are literals that a restyle edits directly. Hover strength is `--nova-bg-hover`, selection strength is `--nova-accent-muted`.
+
+- Surfaces: `--nova-bg #07090f`, `--nova-bg-elevated rgba(14,18,28,0.22)`, `--nova-bg-sunken rgba(3,5,8,0.35)`, `--nova-bg-hover rgba(230,237,243,0.08)`
+- Text: `--nova-text #e6edf3`, `--nova-text-2 #8b949e`, `--nova-text-muted #484f58`, `--nova-danger #f85149`, `--nova-success #3fb950`, `--nova-warning #d29922`
+- Accent: `--nova-accent #58a6ff`, `--nova-accent-hover #79b8ff`, `--nova-accent-muted rgba(88,166,255,0.15)`, `--nova-on-accent #07090f`
+- Borders: `--nova-border-subtle rgba(255,255,255,0.06)`, `--nova-border rgba(255,255,255,0.12)`, `--nova-border-strong rgba(255,255,255,0.25)`, `--nova-border-width 1px`
+- Radii: `--nova-r-sm 10px`, `--nova-r-md 14px`, `--nova-r-lg 20px`, `--nova-r-control 6px` (host `--r-xs`)
+- Elevation: `--nova-elevation-0 none`, `-1 var(--shadow-sm) 0 1px 3px rgba(0,0,0,0.4)`, `-2 var(--shadow-md) 0 4px 12px rgba(0,0,0,0.5)`, `-3 var(--shadow-lg) 0 8px 32px rgba(0,0,0,0.6)`
+- Spacing: `--nova-space-1..8` = 2, 4, 6, 8, 10, 12, 14, 16 px
+- Type: `--nova-font-size 14px`, `--nova-font-size-caption 0.86em`, `--nova-font-size-title 1.15em`, `--nova-font-weight-selected 500`, `--nova-font-weight-title 600`, `--nova-line-height 1.4`
+- Geometry: `--nova-control-height 28px`, `--nova-toolbar-height 44px`, `--nova-sidebar-width 200px`, `--nova-switch-width 38px`, `--nova-switch-height 22px`, `--nova-switch-inset 1px`, `--nova-switch-thumb #fff`, `--nova-progress-height 6px`, `--nova-progress-indeterminate 35%`, `--nova-progress-cycle 1.2s`, `--nova-progress-idle-opacity 0.5`, `--nova-textarea-min-height 64px`
+- States: `--nova-disabled-opacity 0.45`, `--nova-focus-ring-width 2px`, `--nova-focus-ring-offset 2px`, `--nova-focus-ring-offset-field 1px`, `--nova-focus-ring-inset -2px`, `--nova-focus-ring-color` (host accent)
+- Motion: `--nova-t-fast 120ms ease-out`, `--nova-t 240ms ease-out`
+
+Deliberate visual changes from the tokenisation, checked in captures: controls use the 6px control radius (was 10px, `--nova-r-sm`), `.nova-app` sets line-height 1.4 (was unset), list items get a 28px min-height. Against the pre-A1 gallery captures, 21.4% of pixels differ in `nova-dark` and 18.7% in `nova-light` (text moved with the line height); the vision check reports the layout intact, with only content below the fold out of view. `nova-ui.js` maps the new host-backed tokens (`--r-xs`, `--shadow-sm/md/lg`) so guests can receive them; the host whitelist side is A2.
 
 ## Decisions
 
@@ -193,11 +210,11 @@ None yet. For each component added, record its name, the app that needed it, and
 
 ## Next action
 
-Part A1, the tokens a restyle needs. The gallery from step 1b is the surface to render against.
+Part A2, the appearance whitelist.
 
-1. Read `PUBLIC_APPEARANCE_TOKEN_VARS` in `js/libraries/os.sandbox-ipc/ipc.js` and the token block at the top of `nova-ui.css`. List the tokens that exist against the set a restyle needs: radii (sm, md, lg and a control radius), border width, elevation levels 0 to 3, a spacing scale, a type scale (sizes, weights, line heights), control and row heights, a focus ring (width, offset, colour), and selection and hover strengths.
-2. Add the missing tokens with a fallback to the host variable where one exists and a sensible default otherwise, and only what the current components actually use. Tokenise the literal values still in `nova-ui.css`. Keep every starting value in the one tokens block and list them in this file.
-3. Run the libraries-only build and the kit and catalog tests, capture the gallery before and after, commit and push.
+1. Find the ipc appearance test (`grep -rn "appearance" tests/platform/core | grep -i ipc`) and read it plus `getPublicAppearance` in `js/libraries/os.sandbox-ipc/ipc.js`.
+2. Add the host variables the new tokens fall back to (`--r-xs`, `--shadow-sm`, `--shadow-md`, `--shadow-lg`) to `PUBLIC_APPEARANCE_TOKEN_VARS`. Never add the glass variables (`--glass-*`, `--lg-*`, `--window-blur`).
+3. Extend the test: the new tokens are returned, the glass variables are not. Run only that test file, capture the gallery once, commit and push.
 
 ## Plan after step 1
 
