@@ -1,0 +1,295 @@
+'use strict';
+
+// The NovaUI gallery: a fixture, not a built-in app. It renders only the
+// public kit surface (the <nova-*> elements, the .nova-* classes, the
+// --nova-* tokens), so what it shows is exactly what any app can get, and it
+// is the surface theme, flag and style changes are tuned on —
+// tools/novaui-screenshots.mjs loads it with --gallery. It registers itself
+// in OS.apps at run time and opens through WM.createWindow like any app;
+// nothing in the shell knows about it.
+//
+// States the kit does not have yet are still shown, with a caption saying
+// so, so that the gap is visible instead of silently missing.
+(function () {
+  const GALLERY_ID = 'dev.novaui.gallery';
+
+  const THEMES = ['nova-dark', 'nova-light', 'nord', 'dracula', 'catppuccin', 'tokyo-night', 'gruvbox'];
+  const STYLE_IDS = ['default', 'flat'];
+  const FLAGS = [
+    ['highContrast', 'High contrast'],
+    ['reduceMotion', 'Reduce motion'],
+    ['removeTransparency', 'Remove transparency'],
+  ];
+
+  // The gallery's own CSS is structural: every value that could vary with a
+  // restyle comes from a --nova-* token. The glass surface is a token-coloured
+  // backdrop behind the translucent elevated groups, which is what
+  // removeTransparency has to make readable.
+  const STYLESHEET = `
+.nova-gallery { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.nova-gallery > nova-toolbar { flex: none; flex-wrap: wrap; }
+.nova-gallery > nova-split { flex: 1; min-height: 0; }
+.nova-gallery nova-pane { padding: 14px 16px 28px; }
+.nova-gallery nova-sidebar { width: 176px; }
+.nova-gallery .ng-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.nova-gallery .ng-controls > label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.86em; color: var(--nova-text-2); }
+.nova-gallery .ng-controls .nova-input { width: auto; min-height: 26px; padding: 3px 8px; }
+.nova-gallery .ng-controls input[type="color"].nova-input { padding: 1px 2px; width: 32px; }
+.nova-gallery .ng-state { display: flex; align-items: flex-start; gap: 20px; flex-wrap: wrap; }
+.nova-gallery .ng-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+.nova-gallery .ng-cell nova-progress { width: 120px; }
+.nova-gallery .ng-cell .nova-textarea { width: 160px; }
+.nova-gallery .ng-fill { flex: 1; }
+.nova-gallery[data-nova-surface="glass"] nova-pane {
+  background:
+    radial-gradient(120% 90% at 15% 10%, var(--nova-accent-muted), transparent 55%),
+    radial-gradient(110% 90% at 85% 85%, var(--nova-accent-muted), transparent 55%),
+    var(--nova-bg);
+}
+`;
+
+  function el(tag, attributes = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [name, value] of Object.entries(attributes)) {
+      if (value === undefined || value === null) continue;
+      if (name === 'text') node.textContent = value;
+      else if (name === 'class') node.className = value;
+      else node.setAttribute(name, value);
+    }
+    node.append(...children);
+    return node;
+  }
+
+  // Captions name the state and the API that produces it, so the picture and
+  // the documentation cannot drift apart.
+  const cell = (label, ...nodes) =>
+    el('div', { class: 'ng-cell' }, ...nodes, el('span', { class: 'nova-caption', text: label }));
+
+  const state = (...cells) => el('nova-row', {}, el('div', { class: 'ng-state' }, ...cells));
+
+  function group(id, title, note, ...rows) {
+    const head = el('nova-row', {},
+      el('span', { class: 'nova-title', text: title }),
+      note ? el('span', { class: 'nova-caption', text: note }) : el('nova-spacer', {}));
+    return el('div', { id: `ng-${id}` }, el('nova-group', {}, head, ...rows));
+  }
+
+  function buttonsSection() {
+    return group('buttons', 'Buttons', 'variant, disabled and forced states',
+      state(
+        cell('default', el('nova-button', { text: 'Button' })),
+        cell('variant=primary', el('nova-button', { variant: 'primary', text: 'Button' })),
+        cell('variant=danger', el('nova-button', { variant: 'danger', text: 'Button' })),
+        cell('disabled', el('nova-button', { disabled: '', text: 'Button' })),
+        cell('.nova-hover', el('nova-button', { class: 'nova-hover', text: 'Button' })),
+        cell('.nova-focus', el('nova-button', { class: 'nova-focus', text: 'Button' })),
+        cell('.nova-pressed', el('nova-button', { class: 'nova-pressed', text: 'Button' })),
+      ),
+      state(cell('loading, invalid — not in the kit yet', el('nova-button', { disabled: '', text: 'Button' }))));
+  }
+
+  function togglesSection() {
+    return group('toggles', 'Toggles', 'click or Space flips; the change event bubbles',
+      state(
+        cell('off', el('nova-toggle', { 'aria-label': 'Gallery toggle off' })),
+        cell('on', el('nova-toggle', { checked: '', 'aria-label': 'Gallery toggle on' })),
+        cell('disabled', el('nova-toggle', { disabled: '', 'aria-label': 'Gallery toggle disabled' })),
+        cell('on and disabled', el('nova-toggle', { checked: '', disabled: '', 'aria-label': 'Gallery toggle on and disabled' })),
+        cell('.nova-focus', el('nova-toggle', { class: 'nova-focus', 'aria-label': 'Gallery toggle forced focus' }))));
+  }
+
+  function listsSection() {
+    return group('lists', 'Lists and sidebar', 'single select, roving tabindex, arrow keys',
+      state(
+        cell('nova-list', el('nova-list', {},
+          el('nova-list-item', { text: 'Inbox' }),
+          el('nova-list-item', { selected: '', text: 'Today' }),
+          el('nova-list-item', { text: 'Snoozed' }),
+          el('nova-list-item', { disabled: '', text: 'Archive' }),
+          el('nova-list-item', { class: 'nova-hover', text: 'Forced hover' }),
+          el('nova-list-item', { class: 'nova-focus', text: 'Forced focus' }))),
+        cell('nova-sidebar', el('nova-sidebar', {},
+          el('nova-list-item', { text: 'Library' }),
+          el('nova-list-item', { selected: '', text: 'Media' }),
+          el('nova-list-item', { text: 'Devices' })))));
+  }
+
+  function segmentedSection() {
+    return group('segmented', 'Segmented control', 'radiogroup; value follows the selected segment',
+      state(
+        cell('selected and disabled', el('nova-segmented', {},
+          el('nova-segment', { value: 'day', text: 'Day' }),
+          el('nova-segment', { value: 'week', selected: '', text: 'Week' }),
+          el('nova-segment', { value: 'month', text: 'Month' }),
+          el('nova-segment', { value: 'year', disabled: '', text: 'Year' }))),
+        cell('forced states', el('nova-segmented', {},
+          el('nova-segment', { value: 'hover', class: 'nova-hover', text: 'Hover' }),
+          el('nova-segment', { value: 'focus', class: 'nova-focus', text: 'Focus' }),
+          el('nova-segment', { value: 'pressed', class: 'nova-pressed', text: 'Pressed' })))));
+  }
+
+  function progressSection() {
+    return group('progress', 'Progress', 'indeterminate doubles as loading; values clamp to 0-100%',
+      state(
+        cell('value=40', el('nova-progress', { value: '40' })),
+        cell('value=80', el('nova-progress', { value: '80' })),
+        cell('no value (loading)', el('nova-progress', {})),
+        cell('value=120 clamps', el('nova-progress', { value: '120' }))));
+  }
+
+  function inputsSection() {
+    return group('inputs', 'Text inputs', 'invalid styling comes with the text-field component',
+      state(
+        cell('empty', el('input', { class: 'nova-input', type: 'text', placeholder: 'Text field', 'aria-label': 'Gallery empty input' })),
+        cell('disabled', el('input', { class: 'nova-input', type: 'text', value: 'Disabled', disabled: '', 'aria-label': 'Gallery disabled input' })),
+        cell('.nova-focus', el('input', { class: 'nova-input nova-focus', type: 'text', placeholder: 'Forced focus', 'aria-label': 'Gallery forced focus input' })),
+        cell('aria-invalid', el('input', { class: 'nova-input', type: 'text', value: 'not an email', 'aria-invalid': 'true', 'aria-label': 'Gallery invalid input' }))),
+      state(
+        cell('nova-textarea', el('textarea', { class: 'nova-textarea', placeholder: 'Longer text', 'aria-label': 'Gallery textarea' }))));
+  }
+
+  function layoutSection() {
+    return group('layout', 'Layout pieces', 'the gallery window itself is nova-split + nova-toolbar',
+      el('nova-row', {},
+        el('nova-toolbar', { style: 'flex:1' },
+          el('nova-button', { text: 'Back' }),
+          el('nova-spacer', {}),
+          el('nova-button', { variant: 'primary', text: 'Done' }))),
+      state(cell('nova-row + nova-spacer above')));
+  }
+
+  // The appearance controls write through the OS settings service, the same
+  // path the shell's own preferences UI takes, so a gallery switch exercises
+  // applyTheme and the appearance bridge for real. A failed write reverts the
+  // control instead of leaving it claiming a state the shell did not take.
+  function wireSetting(control, apply, previous) {
+    control.addEventListener('change', () => {
+      try {
+        apply(control);
+        previous.value = control.value;
+      } catch {
+        if (control.type === 'checkbox' || control.tagName === 'NOVA-TOGGLE') control.checked = previous.value;
+        else control.value = previous.value;
+      }
+    });
+  }
+
+  function controlState(value) { return { value }; }
+
+  function buildToolbar() {
+    const settings = window.OS?.settings;
+    const read = key => (settings && typeof settings.get === 'function' ? settings.get(key) : undefined);
+
+    const themeSelect = el('select', { class: 'nova-input', 'aria-label': 'Theme' },
+      ...THEMES.map(theme => el('option', { value: theme, text: theme })));
+    themeSelect.value = THEMES.includes(read('theme')) ? read('theme') : 'nova-dark';
+    wireSetting(themeSelect, control => settings.set('theme', control.value), controlState(themeSelect.value));
+
+    const styleSelect = el('select', { class: 'nova-input', 'aria-label': 'data-nova-style' },
+      ...STYLE_IDS.map(style => el('option', { value: style, text: style })));
+    styleSelect.value = document.documentElement.dataset.novaStyle || 'default';
+    wireSetting(styleSelect, control => {
+      if (control.value === 'default') delete document.documentElement.dataset.novaStyle;
+      else document.documentElement.dataset.novaStyle = control.value;
+    }, controlState(styleSelect.value));
+
+    const accentInput = el('input', { class: 'nova-input', type: 'color', 'aria-label': 'Accent colour' });
+    accentInput.value = typeof read('accentColor') === 'string' && read('accentColor').startsWith('#') ? read('accentColor') : '#58a6ff';
+    wireSetting(accentInput, control => settings.set('accentColor', control.value), controlState(accentInput.value));
+
+    const surface = el('nova-segmented', { 'aria-label': 'Surface' },
+      el('nova-segment', { value: 'solid', selected: '', text: 'Solid' }),
+      el('nova-segment', { value: 'glass', text: 'Glass' }));
+    surface.dataset.role = 'surface';
+
+    return el('nova-toolbar', {},
+      el('span', { class: 'nova-title', text: 'NovaUI gallery' }),
+      el('nova-spacer', {}),
+      el('div', { class: 'ng-controls' },
+        el('label', {}, 'Theme', themeSelect),
+        el('label', {}, 'Style', styleSelect),
+        el('label', {}, 'Accent', accentInput),
+        surface));
+  }
+
+  function init(content, windowState) {
+    let styleNode = document.head.querySelector('style[data-novaui-gallery]');
+    if (!styleNode) {
+      styleNode = el('style', {});
+      styleNode.dataset.novauiGallery = '';
+      styleNode.textContent = STYLESHEET;
+      document.head.append(styleNode);
+    }
+    // The parameter is windowState, not state: the sections builder above is
+    // also called state, and the shadow broke every init call.
+    windowState?.cleanups?.push(() => styleNode.remove());
+
+    const pane = el('nova-pane', {});
+    const sections = [];
+    const flagGroup = group('flags', 'Appearance flags', 'written to the OS settings service');
+    const flagState = el('div', { class: 'ng-state' });
+    for (const [key, label] of FLAGS) {
+      const toggle = el('nova-toggle', { 'aria-label': label });
+      const settings = window.OS?.settings;
+      toggle.checked = Boolean(settings?.get?.(key));
+      const before = controlState(toggle.checked);
+      toggle.addEventListener('change', () => {
+        try {
+          settings?.set?.(key, toggle.checked);
+          before.value = toggle.checked;
+        } catch {
+          toggle.checked = before.value;
+        }
+      });
+      flagState.append(cell(label, toggle));
+    }
+    flagGroup.querySelector('nova-group').append(state(flagState));
+
+    const toolbar = buildToolbar();
+    const surface = toolbar.querySelector('[data-role="surface"]');
+    surface.addEventListener('change', () => {
+      pane.dataset.novaSurface = surface.value === 'glass' ? 'glass' : 'solid';
+    });
+
+    for (const section of [flagGroup, buttonsSection(), togglesSection(), listsSection(),
+      segmentedSection(), progressSection(), inputsSection(), layoutSection()]) {
+      pane.append(section);
+      sections.push(section);
+    }
+
+    const sidebar = el('nova-sidebar', {}, ...sections.map(section => {
+      const item = el('nova-list-item', { text: section.querySelector('.nova-title').textContent });
+      item.addEventListener('click', () => {
+        section.scrollIntoView({ block: 'start' });
+      });
+      return item;
+    }));
+
+    content.classList.add('nova-app', 'nova-gallery');
+    content.append(toolbar, el('nova-split', {}, sidebar, pane));
+  }
+
+  function entry() {
+    return {
+      id: GALLERY_ID,
+      name: 'NovaUI Gallery',
+      // 'sliders' resolves to assets/adjust.svg, which does not exist in the
+      // tree; 'layers' maps to an asset that does.
+      icon: 'layers',
+      description: 'Fixture showing every NovaUI component and state on the public kit surface.',
+      defaultSize: [880, 620],
+      minSize: [540, 400],
+      __novauiGallery: true,
+      init,
+    };
+  }
+
+  function open() {
+    if (!window.OS?.apps) throw new Error('OS.apps is unavailable; the gallery needs the shell');
+    const registered = window.OS.apps[GALLERY_ID];
+    if (!registered || registered.__novauiGallery !== true) window.OS.apps[GALLERY_ID] = entry();
+    return window.WM.createWindow(GALLERY_ID);
+  }
+
+  window.NovaUIGallery = { id: GALLERY_ID, open, entry };
+})();
