@@ -39,7 +39,7 @@ Status log for the NovaUI kit (`js/libraries/os.nova-ui/`) and the conversion of
 | A3 Versioning check (stop after it) | done | cbbf143 |
 | A4 `data-nova-style` switch with a flat example | done | 92d94a1 |
 | A5 Known gaps | done | 0cca733 |
-| B `nova-stack` and `nova-grid` | not started | |
+| B `nova-stack` and `nova-grid` | done | 909b1fb |
 | C1 to C4 Components, properties, lit-html bundle, signals-core bundle | not started | |
 | C5 Vendoring location (stop after it) | not started | |
 | C6 and C7 jsdom tests, calculator and third-party fixture proofs | not started | |
@@ -223,11 +223,11 @@ Each checked against the tree; none is a guess.
 
 ## Next action
 
-Part B, layout: `nova-stack` and `nova-grid`, CSS only, gaps from the spacing tokens.
+Part C1, the components, each confirmed against a real app need before it is written, and property- and attribute-driven from the start (C2 folds into C1 rather than following it).
 
-1. Design the two elements against a real app need (the Files sidebar and grid area, the calculator keypad) before writing CSS: what a stack and a grid must do in this OS's apps.
-2. Add the CSS to `nova-ui.css` from the spacing tokens — no JavaScript; the elements are plain custom elements styled by tag. Extend the gallery with a layout section showing both, rendered and checked in `nova-dark` and `nova-light`.
-3. Extend the stylesheet-as-text tests for the token-only rule; run the kit and gallery tests, render, commit and push.
+1. Derive the order from the built apps' code — which needs a text field, a search field, a select, a checkbox, tabs, a banner, an empty state first — instead of the brief's list order, and note the app need next to each component in this file.
+2. Per component: element and CSS from tokens, a gallery section with every state, jsdom behaviour tests, a render check, then commit and push.
+3. After the components: C3/C4 vendor lit-html and @preact/signals-core as one bundled file each, then the C5 decision (bundle inside os.nova-ui — a sibling library would cost guests a second `uses` declaration for no isolation gain; record it and move on).
 
 Note on A2: the brief's "existing ipc appearance test" is the integration R9 section of `tests/integration/real-use.suite.js`, which needs the built webview runtime and has not been run. The new `tests/platform/core/sandbox-ipc-appearance.test.js` unit-tests `getPublicAppearance` in jsdom instead (the whitelist region is sliced out of ipc.js, as iframe-heartbeat.test.js does for the bridge).
 
