@@ -38,7 +38,7 @@ Status log for the NovaUI kit (`js/libraries/os.nova-ui/`) and the conversion of
 | A2 Appearance whitelist and its ipc test | done | cd189cf |
 | A3 Versioning check (stop after it) | done | cbbf143 |
 | A4 `data-nova-style` switch with a flat example | done | 92d94a1 |
-| A5 Known gaps | next | |
+| A5 Known gaps | done | 0cca733 |
 | B `nova-stack` and `nova-grid` | not started | |
 | C1 to C4 Components, properties, lit-html bundle, signals-core bundle | not started | |
 | C5 Vendoring location (stop after it) | not started | |
@@ -212,15 +212,22 @@ None yet. For each component added, record its name, the app that needed it, and
 
 Done. `novaStyle` (default|flat) is a setting and an appearance field: it rides `nova:appearance:get/set/changed` with its own validation, and `applyAppearance` mirrors it onto the root as `data-nova-style` (flat sets the attribute, anything else clears it), so guests get the style the way they get motion. The gallery writes the setting through the settings service and follows `settings:changed`, so its selects show live values; the screenshot tool writes both the setting and the attribute, because apps have no style consumer of their own yet. The flat block restyles through kit tokens only: elevation zeroed, radii 6/8/10px with 4px controls, and `--nova-border` mapped onto `--nova-border-strong`. Rendered with `--styles flat` in `nova-dark` and `nova-light` (`novaui-shots/report.json` records `novaStyle: 'flat'`; pixel diffs confirm the border and radius changes land on the component rows in both themes). Docs and the docs contract now say six appearance fields. Open: the shell does not consume `novaStyle` itself (Phase 2), so on the host only a fixture like the gallery applies it.
 
+## Known gaps (A5)
+
+Each checked against the tree; none is a guess.
+
+- Font size reaching guests: closed for the kit by A1/A2. `--font-size` is on the token whitelist (now asserted by the appearance test), the kit maps it to `--nova-font-size`, and every kit component takes its size from that token, so a guest's kit text follows the host's font-size setting on the next appearance push. Not yet provable live: the guest render path does not run in plain Chromium, and text a guest styles outside the kit is that app's own CSS, not the kit's.
+- High contrast affecting the kit: real gap, total on the kit side. `data-nova-contrast` is set on the root (`nova-ui.js`) but no CSS anywhere styles it — the shell's high contrast works through the `no-glass` class on the host root (`applyAccessibility`), which changes host chrome only, and the glass variables stay host-only. A guest's kit rendering does not change under high contrast today. Closing it means adding `[data-nova-contrast="high"]` rules to the kit; deliberately left out so Part A stays documentation-only.
+- Reduce motion zeroing transitions: closed in the kit. All 16 transition consumers use `--nova-t`/`--nova-t-fast`, both zeroed under `[data-nova-motion="reduced"]`, and the kit's one animation (the indeterminate progress bar) is disabled under both the attribute and the `prefers-reduced-motion` media query. The host zeroes `--anim-speed` and the wallpaper animation. Motion in a guest's own CSS is that app's job.
+- The one-tick deferral: kept. The guest appearance push reads tokens in a `setTimeout(0)` because the shell's own `settings:changed` listener applies the theme to the host root, and listener order across modules is not guaranteed; reading a tick late is the only ordering-independent correct read. Removing it needs a guaranteed order (the settings service applying host visual settings before emitting, or a documented registration order). The practical cost of keeping it is one macrotask of latency per appearance push. The shell's listener handles theme, accent, accessibility and wallpaper keys — `novaStyle` is not among them (the A4 open item, Phase 2).
+
 ## Next action
 
-Part A5, the known gaps, each verified before it is written down.
+Part B, layout: `nova-stack` and `nova-grid`, CSS only, gaps from the spacing tokens.
 
-1. Font-size changes reaching guests: `--font-size` has been on the token whitelist since A1, so guests should follow host font-size changes through the token map; confirm what actually happens to a guest's text and record that, not the plan's guess.
-2. High contrast affecting the kit's CSS: the kit sets `data-nova-contrast="high"` but `nova-ui.css` may have no `[data-nova-contrast]` rules yet; check what the flag actually changes and what is missing.
-3. Reduce motion zeroing transitions: confirm `[data-nova-motion="reduced"]` covers every transition token consumer in the kit CSS.
-4. The one-tick deferral: the guest's appearance:changed handler reads tokens a tick after the event; record why it exists and whether it can be removed.
-End Part A with the gaps stated as they are.
+1. Design the two elements against a real app need (the Files sidebar and grid area, the calculator keypad) before writing CSS: what a stack and a grid must do in this OS's apps.
+2. Add the CSS to `nova-ui.css` from the spacing tokens — no JavaScript; the elements are plain custom elements styled by tag. Extend the gallery with a layout section showing both, rendered and checked in `nova-dark` and `nova-light`.
+3. Extend the stylesheet-as-text tests for the token-only rule; run the kit and gallery tests, render, commit and push.
 
 Note on A2: the brief's "existing ipc appearance test" is the integration R9 section of `tests/integration/real-use.suite.js`, which needs the built webview runtime and has not been run. The new `tests/platform/core/sandbox-ipc-appearance.test.js` unit-tests `getPublicAppearance` in jsdom instead (the whitelist region is sliced out of ipc.js, as iframe-heartbeat.test.js does for the bridge).
 
