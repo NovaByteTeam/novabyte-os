@@ -497,24 +497,39 @@ re-sign, and re-test the exact package. If a legitimate third-party
 dependency keeps getting flagged, ship a rebuilt and inspected variant of
 it — no file can be exempted from scanning.
 
-### 6.4 Browser globals versus NovaByte APIs
+### 6.4 Web APIs: what is blocked
 
-Browser globals are not substitutes for OS APIs. They affect the app page or
-invoke Chromium behavior; use the NovaByte facade when the contract requires
-an OS-level effect.
+App pages run in Chromium. The web-native APIs in this table are blocked or do
+not work in the sandbox. Every other web-native API is not blocked.
 
-| Browser API | What it does in an app | Use instead |
+| Web API | In the sandbox | Use instead |
+|---|---|---|
+| `eval()`, `new Function()` | Blocked by the page's Content Security Policy (§6.3). WebAssembly compilation and instantiation are not affected. | Bundle code into package files. |
+| Remote scripts, stylesheets and fonts | Blocked by the Content Security Policy (§6.3). HTTPS images are allowed. | Bundle them into the package. |
+| Synchronous `XMLHttpRequest` | Rejected. | Asynchronous `fetch` or XHR. |
+| Frames that load `http(s)` pages, such as `<iframe src="https://...">` | Blocked unless the nested-webview opt-in permits external frames (§6.3). | `allowNestedWebview` with the `sandbox:nested-webview` grant (§4). |
+| `localStorage`, `sessionStorage`, IndexedDB, cookies | Without both the `sandbox.allowSameOrigin` manifest opt-in and the `sandbox:same-origin` grant, the page has an opaque origin, so DOM storage may be unavailable; the iframe runtime throws `SecurityError`. With the opt-in and grant, browser storage may persist in that app/account partition; it is not the host's session cookie jar or a cross-app store. The host also schedules its app partition for cleanup when the final sandbox closes. Guest sessions use a volatile partition. | `novaOS.storage` for durable structured values; `novaOS.fs.appdata` for app-owned files. |
+| `navigator.geolocation` | Direct requests from an ordinary sandboxed app page are denied. The built-in Browser and Web App Manager use host site prompts; App Manager-launched `.novaapp` webapp guests and permitted nested views also require the app's `device:geolocation` grant before an HTTPS site prompt. | `novaOS.geolocation.getCurrentPosition()` with `device:geolocation` for ordinary app features; see [`permissions.md`](permissions.md#browser-and-webview-site-origin-prompts) for the webview behavior. |
+| `navigator.mediaDevices.getUserMedia()` | Denied unless the app holds the matching `device:camera` or `device:microphone` grant. Not available in the iframe runtime. | `novaOS.media.getUserMedia()` |
+| `new Notification()` | Native browser notification permission is not a supported app contract; browser permission requests without an OS mapping are denied. | `novaOS.notifications.show()` or `post()` with `device:notifications`. |
+| Any other browser permission prompt | Denied. Only camera and microphone (with the grants above) and pointer lock are allowed through. | The matching NovaByte API; see §8. |
+| `requestFullscreen()` | Denied. The OS-level edge-to-edge replacement owns window bounds. | `novaOS.window.setFullscreen()` for true edge-to-edge fullscreen (prior bounds restored on exit). |
+| `RTCPeerConnection` | Removed while an app VPN boundary is active (§6.3). Not blocked otherwise. | None. |
+| `window.open()` in the iframe runtime | Blocked. Apps that set `runtime: "iframe"` have no popups. | Remove `runtime: "iframe"`, or open a URL with `novaOS.app.openUrl(url)`. |
+| `@media (prefers-color-scheme)` | Does not work in the sandbox. | `nova.appearance.get()` and `nova.appearance.onChange(cb)` (no permission), or the NovaUI `--nova-*` tokens ([`nova-ui.md`](nova-ui.md) §2). |
+
+The APIs below are not blocked either, but they only affect the app page or
+invoke Chromium behavior. Use the NovaByte API when you need the OS-level effect.
+
+| Web API | What it does in an app | Use instead |
 |---|---|---|
 | `document.title` | Changes the page title only; it does not set the OS title bar. | `novaOS.window.setTitle(title)` |
 | `window.close()`, `resizeTo()`, `moveTo()` | Do not manage the NovaByte window. | `novaOS.window.close/minimize/maximize/resize()`; moving and raising are app-facing: `setPosition(x, y, windowId?)` and `focus(windowId?)`. |
-| `localStorage`, `sessionStorage`, IndexedDB, cookies | Governed by the webview origin and Chromium partition, not by `novaOS.storage`. Without both the `sandbox.allowSameOrigin` manifest opt-in and `sandbox:same-origin` grant, the page has an opaque origin, so DOM storage may be unavailable; the host also schedules its app partition for cleanup when the final sandbox closes. Guest sessions use a volatile partition. With the opt-in and grant, browser storage may persist in that app/account partition; it is not the host's session cookie jar or a cross-app store. | `novaOS.storage` for durable structured values; `novaOS.fs.appdata` for app-owned files. |
-| `window.open()` and `<a target="_blank">` | When popups are permitted (they are in the default token set), the OS displays them in its popup overlay and they remain sandboxed by default. Escaping that sandbox requires the top-level `allowPopupsToEscapeSandbox` manifest opt-in and a live `sandbox:escape-popups` grant, checked for each popup. | `novaOS.app.openUrl(url)` for a credential-free HTTP(S) URL in the user's default browser. |
-| `navigator.clipboard` | Chromium clipboard access can be unavailable or denied; it is not the NovaByte permission contract. | `novaOS.clipboard.readText/writeText()` with the matching clipboard permission. |
-| `navigator.geolocation` | Direct requests from an ordinary sandboxed app page are denied. The built-in Browser and Web App Manager use host site prompts; App Manager-launched `.novaapp` webapp guests and permitted nested views also require the app's `device:geolocation` grant before an HTTPS site prompt. | `novaOS.geolocation.getCurrentPosition()` with `device:geolocation` for ordinary app features; see [`permissions.md`](permissions.md#browser-and-webview-site-origin-prompts) for the webview behavior. |
-| `new Notification()` | Native browser notification permission is not a supported app contract; browser permission requests without an OS mapping are denied. | `novaOS.notifications.show()` or `post()` with `device:notifications`. |
-| `requestFullscreen()` / `requestPointerLock()` | Browser fullscreen requests from sandboxed app pages are denied — the OS-level edge-to-edge replacement owns window bounds. Pointer lock is NOT denied: the app's own content may call `requestPointerLock()` directly. | `novaOS.window.setFullscreen()` for true edge-to-edge fullscreen (prior bounds restored on exit) and `novaOS.window.setPointerLock()` for the OS-level pointer lock — it drives the browser's real Pointer Lock API (cursor hidden and trapped, relative `movementX`/`movementY` on `mousemove`), released automatically on Escape, focus moving to another window, or window close. |
-| `requestFullscreen()` / `requestPointerLock()` | Browser fullscreen requests from sandboxed app pages are denied — the OS-level edge-to-edge replacement owns window bounds. Pointer lock is NOT denied: the app's own content may call `requestPointerLock()` directly. | `novaOS.window.setFullscreen()` for true edge-to-edge fullscreen (prior bounds restored on exit) and `novaOS.window.setPointerLock()` for the OS-level pointer lock — it drives the browser's real Pointer Lock API (cursor hidden and trapped, relative `movementX`/`movementY` on `mousemove`), released automatically on Escape, focus moving to another window, or window close. |
+| `window.open()` and `<a target="_blank">` | In the default webview runtime, popups are permitted (they are in the default token set); the OS displays them in its popup overlay and they remain sandboxed by default. Escaping that sandbox requires the top-level `allowPopupsToEscapeSandbox` manifest opt-in and a live `sandbox:escape-popups` grant, checked for each popup. | `novaOS.app.openUrl(url)` for a credential-free HTTP(S) URL in the user's default browser. |
+| `navigator.clipboard` | Chromium decides the request on its own terms; it is not the NovaByte permission contract. | `novaOS.clipboard.readText/writeText()` with the matching clipboard permission. |
+| `requestPointerLock()` | Allowed: the app's own content may call it directly. | `novaOS.window.setPointerLock()` for the OS-level pointer lock. It drives the browser's real Pointer Lock API (cursor hidden and trapped, relative `movementX`/`movementY` on `mousemove`) and is released automatically on Escape, focus moving to another window, or window close. |
 | `alert()`, `confirm()`, `prompt()` | Chromium modal dialogs (the default sandbox includes `allow-modals`), not NovaByte-styled OS dialogs. | Use app UI for messages and confirmations; `novaOS.dialog` is for OS file pickers. |
+| `fetch`, `XMLHttpRequest`, `WebSocket`, `navigator.sendBeacon` | Replaced with versions that go through the OS bridge and are checked against the network permissions. A direct connection to another origin never leaves the page (`connect-src 'self' blob:`). | The same APIs; see the Networking section of [`api-reference.md`](api-reference.md). |
 
 Browser storage is separate from the host's `novaOS.storage`, app files, and
 secrets. For user data that must survive a relaunch, use those NovaByte stores
