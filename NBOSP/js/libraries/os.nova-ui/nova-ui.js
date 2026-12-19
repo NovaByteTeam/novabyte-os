@@ -440,6 +440,64 @@ if (hasDom) {
     }
   }
 
+  // A native range input keeps the dragging behaviour; the host paints the
+  // filled portion of the track through --nova-slider-progress, which this
+  // element keeps in sync with value, min and max. browser's preference
+  // sliders and music's volume control are the use sites.
+  class NovaSlider extends HTMLElement {
+    static get observedAttributes() { return ['value', 'min', 'max', 'step', 'disabled']; }
+
+    get value() { return this.__input ? this.__input.value : (this.getAttribute('value') ?? ''); }
+    set value(next) {
+      if (this.__input) this.__input.value = next ?? '';
+      else this.setAttribute('value', next ?? '');
+    }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      const input = document.createElement('input');
+      input.type = 'range';
+      this.__input = input;
+      for (const name of ['value', 'min', 'max', 'step']) {
+        if (this.hasAttribute(name)) input.setAttribute(name, this.getAttribute(name));
+      }
+      if (this.hasAttribute('disabled')) input.disabled = true;
+      this.append(input);
+      input.addEventListener('input', () => {
+        if (input.value !== (this.getAttribute('value') ?? '')) this.setAttribute('value', input.value);
+        this.__syncProgress();
+        this.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      input.addEventListener('change', () => this.dispatchEvent(new Event('change', { bubbles: true })));
+      this.addEventListener('input', event => { if (event.target === input) event.stopPropagation(); });
+      this.addEventListener('change', event => { if (event.target === input) event.stopPropagation(); });
+      this.__syncProgress();
+    }
+
+    __syncProgress() {
+      const input = this.__input;
+      const min = parseFloat(input.min);
+      const max = parseFloat(input.max);
+      const value = parseFloat(input.value);
+      if (Number.isFinite(min) && Number.isFinite(max) && max > min && Number.isFinite(value)) {
+        const percent = ((value - min) / (max - min)) * 100;
+        this.style.setProperty('--nova-slider-progress', `${percent}%`);
+      } else {
+        this.style.removeProperty('--nova-slider-progress');
+      }
+    }
+
+    attributeChangedCallback(name) {
+      if (!this.__novaReady || !this.__input) return;
+      const input = this.__input;
+      if (name === 'disabled') input.disabled = this.hasAttribute('disabled');
+      else if (this.hasAttribute(name)) input.setAttribute(name, this.getAttribute(name));
+      else input.removeAttribute(name);
+      if (name === 'value' || name === 'min' || name === 'max') this.__syncProgress();
+    }
+  }
+
   // nova-list and nova-sidebar share behaviour; they only differ in styling.
   class NovaListBase extends HTMLElement {
     connectedCallback() {
@@ -580,6 +638,7 @@ if (hasDom) {
     'nova-select': NovaSelect,
     'nova-stepper': NovaStepper,
     'nova-field': NovaField,
+    'nova-slider': NovaSlider,
   };
   for (const [name, constructor] of Object.entries(ELEMENTS)) {
     if (!customElements.get(name)) customElements.define(name, constructor);

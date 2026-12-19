@@ -50,8 +50,8 @@ describe('public surface', () => {
 
   it('registers every element exactly once', () => {
     for (const name of ['nova-button', 'nova-toggle', 'nova-checkbox', 'nova-text-field', 'nova-select',
-      'nova-stepper', 'nova-field', 'nova-list', 'nova-sidebar', 'nova-list-item', 'nova-segmented',
-      'nova-segment', 'nova-progress']) {
+      'nova-stepper', 'nova-slider', 'nova-field', 'nova-list', 'nova-sidebar', 'nova-list-item',
+      'nova-segmented', 'nova-segment', 'nova-progress']) {
       expect(customElements.get(name), name).toBeInstanceOf(Function);
     }
   });
@@ -457,6 +457,44 @@ describe('nova-field', () => {
     const label = field.querySelector('label');
     expect(label.textContent).toContain('After');
     expect(label.querySelector('input')).toBeTruthy();
+  });
+});
+
+describe('nova-slider', () => {
+  it('wraps a native range input with the app attributes', () => {
+    const [slider] = mount('<nova-slider value="0.5" min="0" max="1" step="0.02">').children;
+    const input = slider.querySelector('input');
+    expect(input.type).toBe('range');
+    expect(input.getAttribute('min')).toBe('0');
+    expect(input.getAttribute('max')).toBe('1');
+    expect(input.getAttribute('step')).toBe('0.02');
+    expect(input.value).toBe('0.5');
+  });
+
+  it('re-dispatches input from the host and keeps the track in sync', () => {
+    const [slider] = mount('<nova-slider value="0" min="0" max="100">').children;
+    const seen = [];
+    document.body.addEventListener('input', event => seen.push(['input', event.target]));
+    const input = slider.querySelector('input');
+    input.value = '40';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(seen).toEqual([['input', slider]]);
+    expect(slider.getAttribute('value')).toBe('40');
+    expect(slider.style.getPropertyValue('--nova-slider-progress')).toBe('40%');
+    expect(slider.querySelector('input').style.getPropertyValue('--nova-slider-progress')).toBe('');
+  });
+
+  it('clears the progress when min and max leave the value meaningless', () => {
+    const [slider] = mount('<nova-slider value="40" min="0" max="100">').children;
+    slider.removeAttribute('max');
+    expect(slider.style.getPropertyValue('--nova-slider-progress')).toBe('');
+  });
+
+  it('mirrors disabled onto the inner input', () => {
+    const [slider] = mount('<nova-slider disabled value="40">').children;
+    expect(slider.querySelector('input').disabled).toBe(true);
+    slider.removeAttribute('disabled');
+    expect(slider.querySelector('input').disabled).toBe(false);
   });
 });
 

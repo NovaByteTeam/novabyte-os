@@ -174,6 +174,18 @@
           el('nova-text-field', { disabled: '', 'aria-label': 'Field disabled' }))));
   }
 
+  function slidersSection() {
+    return group('sliders', 'Slider', 'native range inside; input fires while dragging',
+      state(
+        cell('default', el('nova-slider', { value: '60', min: '0', max: '100', 'aria-label': 'Zoom level' })),
+        cell('stepped', el('nova-slider', { value: '0.5', min: '0', max: '1', step: '0.02', 'aria-label': 'Volume' })),
+        cell('at minimum', el('nova-slider', { value: '0', min: '0', max: '100', 'aria-label': 'Minimum zoom' })),
+        cell('at maximum', el('nova-slider', { value: '100', min: '0', max: '100', 'aria-label': 'Maximum zoom' }))),
+      state(
+        cell('disabled', el('nova-slider', { disabled: '', value: '40', min: '0', max: '100', 'aria-label': 'Disabled zoom' })),
+        cell('.nova-focus', el('nova-slider', { class: 'nova-focus', value: '60', min: '0', max: '100', 'aria-label': 'Focused zoom' }))));
+  }
+
   function listsSection() {
     return group('lists', 'Lists and sidebar', 'single select, roving tabindex, arrow keys',
       state(
@@ -375,8 +387,9 @@
     });
 
     for (const section of [flagGroup, buttonsSection(), togglesSection(), checkboxesSection(),
-      textFieldsSection(), selectsSection(), steppersSection(), fieldsSection(), listsSection(),
-      segmentedSection(), progressSection(), badgesSection(), inputsSection(), layoutSection()]) {
+      textFieldsSection(), selectsSection(), steppersSection(), slidersSection(), fieldsSection(),
+      listsSection(), segmentedSection(), progressSection(), badgesSection(), inputsSection(),
+      layoutSection()]) {
       pane.append(section);
       sections.push(section);
     }

@@ -58,6 +58,8 @@
   --nova-checkbox-size: 16px;
   --nova-badge-size: 18px;
   --nova-stepper-width: 64px;
+  --nova-slider-track: 4px;
+  --nova-slider-thumb: 14px;
 
   /* Type. Sizes ride on --nova-font-size so a guest font-size change scales
      the caption and title with it. */
@@ -452,6 +454,53 @@ nova-field label {
   cursor: default;
 }
 nova-field label > * { width: 100%; min-width: 0; }
+
+/* Slider. A native range input keeps the dragging; the filled portion of
+   the track is --nova-slider-progress, which the element syncs with
+   value, min and max. */
+nova-slider {
+  display: inline-flex;
+  align-items: center;
+  height: var(--nova-control-height);
+  cursor: default;
+}
+nova-slider input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  cursor: pointer;
+}
+nova-slider input::-webkit-slider-runnable-track {
+  box-sizing: border-box;
+  height: var(--nova-slider-track);
+  border: var(--nova-border-width) solid var(--nova-border-subtle);
+  border-radius: calc(var(--nova-slider-track) / 2);
+  background: linear-gradient(
+    to right,
+    var(--nova-accent) var(--nova-slider-progress, 0%),
+    var(--nova-bg-sunken) var(--nova-slider-progress, 0%)
+  );
+}
+nova-slider input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: var(--nova-slider-thumb);
+  height: var(--nova-slider-thumb);
+  border-radius: 50%;
+  background: var(--nova-accent);
+  box-shadow: var(--nova-elevation-1);
+  margin-top: calc((var(--nova-slider-track) - var(--nova-slider-thumb)) / 2 - var(--nova-border-width));
+}
+nova-slider:focus-within,
+nova-slider.nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
+}
+nova-slider[disabled] input {
+  opacity: var(--nova-disabled-opacity);
+  pointer-events: none;
+}
 
 /* Page and typography. Opt in with class="nova-app" on <body>. */
 .nova-app {
