@@ -297,6 +297,90 @@ nova-badge[dot] {
   font-size: 0;
 }
 
+/* Text field. A native input inside does the editing; the host carries the
+   border, the invalid state and the events, so apps style one element. The
+   focus ring follows the inner input with :focus-within; the .nova-focus
+   class holds the state without owning focus. */
+nova-text-field {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--nova-control-height);
+  padding: 0 var(--nova-space-6);
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-control);
+  background: var(--nova-bg-elevated);
+  color: var(--nova-text);
+  cursor: default;
+}
+nova-text-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  padding: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+}
+nova-text-field:focus-within,
+nova-text-field.nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
+}
+nova-text-field[invalid] { border-color: var(--nova-danger); }
+nova-text-field[disabled] {
+  opacity: var(--nova-disabled-opacity);
+  pointer-events: none;
+}
+
+/* Select. A native select inside keeps the native dropdown; the chevron is
+   the host's ::after so it can take token colours. */
+nova-select {
+  position: relative;
+  display: inline-flex;
+  cursor: default;
+}
+nova-select select {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  min-height: var(--nova-control-height);
+  padding: 0 calc(var(--nova-space-8) + var(--nova-space-2)) 0 var(--nova-space-6);
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-control);
+  background: var(--nova-bg-elevated);
+  color: var(--nova-text);
+  font: inherit;
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+nova-select:focus-within,
+nova-select.nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
+}
+nova-select[disabled] select { opacity: var(--nova-disabled-opacity); }
+nova-select::after {
+  content: "";
+  position: absolute;
+  right: var(--nova-space-6);
+  top: 50%;
+  width: var(--nova-space-2);
+  height: var(--nova-space-2);
+  border-right: var(--nova-border-width) solid var(--nova-text-2);
+  border-bottom: var(--nova-border-width) solid var(--nova-text-2);
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
+nova-select[disabled]::after { opacity: var(--nova-disabled-opacity); }
+
 /* Page and typography. Opt in with class="nova-app" on <body>. */
 .nova-app {
   margin: 0;

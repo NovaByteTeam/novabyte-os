@@ -49,8 +49,8 @@ describe('public surface', () => {
   });
 
   it('registers every element exactly once', () => {
-    for (const name of ['nova-button', 'nova-toggle', 'nova-checkbox', 'nova-list', 'nova-sidebar',
-      'nova-list-item', 'nova-segmented', 'nova-segment', 'nova-progress']) {
+    for (const name of ['nova-button', 'nova-toggle', 'nova-checkbox', 'nova-text-field', 'nova-select',
+      'nova-list', 'nova-sidebar', 'nova-list-item', 'nova-segmented', 'nova-segment', 'nova-progress']) {
       expect(customElements.get(name), name).toBeInstanceOf(Function);
     }
   });
@@ -290,6 +290,98 @@ describe('nova-checkbox', () => {
     const [box] = mount('<nova-checkbox>Skip verify</nova-checkbox>').children;
     key(box, ' ');
     expect(box.checked).toBe(true);
+  });
+});
+
+describe('nova-text-field', () => {
+  it('is a text input wrapper that mirrors value both ways', () => {
+    const [field] = mount('<nova-text-field placeholder="Display name">').children;
+    const input = field.querySelector('input');
+    expect(input).toBeTruthy();
+    expect(input.getAttribute('type')).toBe('text');
+    expect(input.getAttribute('placeholder')).toBe('Display name');
+
+    field.value = 'Zoe';
+    expect(input.value).toBe('Zoe');
+    field.setAttribute('value', 'Ana');
+    expect(input.value).toBe('Ana');
+  });
+
+  it('re-dispatches input and change from the host, with the host as target', () => {
+    const [field] = mount('<nova-text-field>').children;
+    const seen = [];
+    document.body.addEventListener('input', event => seen.push(['input', event.target]));
+    document.body.addEventListener('change', event => seen.push(['change', event.target]));
+    const input = field.querySelector('input');
+    input.value = 'x';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(seen).toEqual([['input', field], ['change', field]]);
+  });
+
+  it('mirrors type, disabled and invalid onto the inner input', () => {
+    const [field] = mount('<nova-text-field type="password" value="1234" invalid disabled>').children;
+    const input = field.querySelector('input');
+    expect(input.getAttribute('type')).toBe('password');
+    expect(input.disabled).toBe(true);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+
+    field.removeAttribute('disabled');
+    expect(input.disabled).toBe(false);
+    field.invalid = false;
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+  });
+
+  it('passes the numeric attributes through and keeps them mirrored', () => {
+    const [field] = mount('<nova-text-field type="number" min="1" max="32" step="0.5" maxlength="6">').children;
+    const input = field.querySelector('input');
+    expect(input.getAttribute('min')).toBe('1');
+    expect(input.getAttribute('max')).toBe('32');
+    expect(input.getAttribute('step')).toBe('0.5');
+    expect(input.getAttribute('maxlength')).toBe('6');
+    field.setAttribute('min', '2');
+    expect(input.getAttribute('min')).toBe('2');
+  });
+});
+
+describe('nova-select', () => {
+  it('adopts option children into a native select', () => {
+    const [select] = mount(
+      '<nova-select><option value="15">15 minutes</option><option value="60">1 hour</option></nova-select>').children;
+    const inner = select.querySelector('select');
+    expect(inner).toBeTruthy();
+    expect(inner.options.length).toBe(2);
+    expect(inner.options[0].value).toBe('15');
+    expect(inner.options[1].textContent).toBe('1 hour');
+  });
+
+  it('mirrors value and change, including options added later', async () => {
+    const [select] = mount('<nova-select value="60"><option value="15">15</option></nova-select>').children;
+    const inner = select.querySelector('select');
+    const changes = vi.fn();
+    document.body.addEventListener('change', changes);
+
+    const option = document.createElement('option');
+    option.value = '1440';
+    option.textContent = '24 hours';
+    select.append(option);
+    // Adoption runs through a MutationObserver, which delivers on a
+    // microtask; settle before reading.
+    await settle();
+    expect(inner.options.length).toBe(2);
+
+    select.value = '1440';
+    expect(inner.value).toBe('1440');
+    inner.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(changes).toHaveBeenCalledTimes(1);
+    expect(changes.mock.calls[0][0].target).toBe(select);
+  });
+
+  it('mirrors disabled onto the inner select', () => {
+    const [select] = mount('<nova-select disabled><option value="60">1 hour</option></nova-select>').children;
+    expect(select.querySelector('select').disabled).toBe(true);
+    select.removeAttribute('disabled');
+    expect(select.querySelector('select').disabled).toBe(false);
   });
 });
 

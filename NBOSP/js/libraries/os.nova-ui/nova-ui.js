@@ -226,6 +226,113 @@ if (hasDom) {
     }
   }
 
+  // The host element carries the attributes and the events; a native input
+  // inside does the real editing. users, settings and browser build raw
+  // <input>s with type, placeholder, maxlength and min/max/step today; the
+  // known set passes through. input and change are re-dispatched from the
+  // host, so apps hear exactly one event per edit with the host as target.
+  class NovaTextField extends HTMLElement {
+    static get observedAttributes() { return ['type', 'value', 'placeholder', 'disabled', 'invalid', 'maxlength', 'min', 'max', 'step']; }
+
+    get value() { return this.__input ? this.__input.value : (this.getAttribute('value') ?? ''); }
+    set value(next) {
+      if (this.__input) this.__input.value = next ?? '';
+      else this.setAttribute('value', next ?? '');
+    }
+
+    get invalid() { return this.hasAttribute('invalid'); }
+    set invalid(value) { this.toggleAttribute('invalid', Boolean(value)); }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      const input = document.createElement('input');
+      this.__input = input;
+      if (!this.hasAttribute('type')) input.setAttribute('type', 'text');
+      for (const name of ['type', 'value', 'placeholder', 'maxlength', 'min', 'max', 'step']) {
+        if (this.hasAttribute(name)) input.setAttribute(name, this.getAttribute(name));
+      }
+      if (this.hasAttribute('disabled')) input.disabled = true;
+      if (this.hasAttribute('invalid')) input.setAttribute('aria-invalid', 'true');
+      this.append(input);
+      input.addEventListener('input', () => {
+        if (input.value !== (this.getAttribute('value') ?? '')) this.setAttribute('value', input.value);
+        this.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      input.addEventListener('change', () => {
+        this.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      // Swallow the inner events' journey past the host: ancestors hear the
+      // re-dispatched copy only, never both.
+      this.addEventListener('input', event => { if (event.target === input) event.stopPropagation(); });
+      this.addEventListener('change', event => { if (event.target === input) event.stopPropagation(); });
+      this.addEventListener('click', () => {
+        if (!this.hasAttribute('disabled')) input.focus();
+      });
+    }
+
+    attributeChangedCallback(name) {
+      if (!this.__novaReady || !this.__input) return;
+      const input = this.__input;
+      if (name === 'disabled') input.disabled = this.hasAttribute('disabled');
+      else if (name === 'invalid') {
+        if (this.hasAttribute('invalid')) input.setAttribute('aria-invalid', 'true');
+        else input.removeAttribute('aria-invalid');
+      } else if (name === 'value') {
+        if (input.value !== (this.getAttribute('value') ?? '')) input.value = this.getAttribute('value') ?? '';
+      } else if (this.hasAttribute(name)) input.setAttribute(name, this.getAttribute(name));
+      else input.removeAttribute(name);
+    }
+  }
+
+  // Options live inside a native select so the dropdown stays native; any
+  // <option> appended to the host, before or after connection, is moved in.
+  // store and system-dialogs build raw selects with option children today.
+  class NovaSelect extends HTMLElement {
+    static get observedAttributes() { return ['value', 'disabled']; }
+
+    get value() { return this.__select ? this.__select.value : (this.getAttribute('value') ?? ''); }
+    set value(next) {
+      if (this.__select) this.__select.value = next ?? '';
+      else this.setAttribute('value', next ?? '');
+    }
+
+    get disabled() { return this.hasAttribute('disabled'); }
+    set disabled(value) { this.toggleAttribute('disabled', Boolean(value)); }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      const select = document.createElement('select');
+      this.__select = select;
+      this.append(select);
+      this.__moveOptions();
+      if (this.hasAttribute('value')) select.value = this.getAttribute('value');
+      if (this.hasAttribute('disabled')) select.disabled = true;
+      select.addEventListener('change', () => this.dispatchEvent(new Event('change', { bubbles: true })));
+      this.addEventListener('change', event => { if (event.target === select) event.stopPropagation(); });
+      this.__optionsObserver = new MutationObserver(() => this.__moveOptions());
+      this.__optionsObserver.observe(this, { childList: true });
+    }
+
+    __moveOptions() {
+      for (const child of [...this.childNodes]) {
+        if (child.nodeType === Node.ELEMENT_NODE && child !== this.__select) this.__select.append(child);
+      }
+    }
+
+    disconnectedCallback() {
+      this.__optionsObserver?.disconnect();
+      this.__optionsObserver = null;
+    }
+
+    attributeChangedCallback(name) {
+      if (!this.__novaReady || !this.__select) return;
+      if (name === 'disabled') this.__select.disabled = this.hasAttribute('disabled');
+      else this.__select.value = this.getAttribute('value') ?? '';
+    }
+  }
+
   // nova-list and nova-sidebar share behaviour; they only differ in styling.
   class NovaListBase extends HTMLElement {
     connectedCallback() {
@@ -362,6 +469,8 @@ if (hasDom) {
     'nova-segment': NovaSegment,
     'nova-progress': NovaProgress,
     'nova-checkbox': NovaCheckbox,
+    'nova-text-field': NovaTextField,
+    'nova-select': NovaSelect,
   };
   for (const [name, constructor] of Object.entries(ELEMENTS)) {
     if (!customElements.get(name)) customElements.define(name, constructor);

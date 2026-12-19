@@ -118,6 +118,37 @@
         cell('dot', el('nova-badge', { dot: '', text: 'x' }))));
   }
 
+  function textFieldsSection() {
+    return group('text-fields', 'Text fields', 'input events bubble from the host, never twice',
+      state(
+        cell('empty', el('nova-text-field', { placeholder: 'Display name', 'aria-label': 'Display name' })),
+        cell('with value', el('nova-text-field', { value: 'Zoe', 'aria-label': 'Named field' })),
+        cell('type=search', el('nova-text-field', { type: 'search', placeholder: 'Search shortcuts...', 'aria-label': 'Search shortcuts' })),
+        cell('type=password', el('nova-text-field', { type: 'password', value: '1234', 'aria-label': 'PIN field' }))),
+      state(
+        cell('disabled', el('nova-text-field', { disabled: '', placeholder: 'Disabled', 'aria-label': 'Disabled name' })),
+        cell('invalid', el('nova-text-field', { invalid: '', value: 'not an email', 'aria-label': 'Invalid name' })),
+        cell('.nova-focus', el('nova-text-field', { class: 'nova-focus', 'aria-label': 'Focused name' })),
+        cell('forced hover', el('nova-text-field', { class: 'nova-hover', 'aria-label': 'Hovered name' }))));
+  }
+
+  function selectsSection() {
+    return group('selects', 'Select', 'options are adopted into a native select; change bubbles',
+      state(
+        cell('default', el('nova-select', { 'aria-label': 'Store check interval' },
+          el('option', { value: '15', text: '15 minutes' }),
+          el('option', { value: '60', text: '1 hour' }),
+          el('option', { value: '1440', text: '24 hours' }))),
+        cell('value preselected', el('nova-select', { value: '60', 'aria-label': 'Preselected interval' },
+          el('option', { value: '15', text: '15 minutes' }),
+          el('option', { value: '60', text: '1 hour' }),
+          el('option', { value: '1440', text: '24 hours' }))),
+        cell('disabled', el('nova-select', { disabled: '', 'aria-label': 'Disabled interval' },
+          el('option', { value: '60', text: '1 hour' }))),
+        cell('.nova-focus', el('nova-select', { class: 'nova-focus', 'aria-label': 'Focused interval' },
+          el('option', { value: '60', text: '1 hour' })))));
+  }
+
   function listsSection() {
     return group('lists', 'Lists and sidebar', 'single select, roving tabindex, arrow keys',
       state(
@@ -318,7 +349,8 @@
       pane.dataset.novaSurface = surface.value === 'glass' ? 'glass' : 'solid';
     });
 
-    for (const section of [flagGroup, buttonsSection(), togglesSection(), checkboxesSection(), listsSection(),
+    for (const section of [flagGroup, buttonsSection(), togglesSection(), checkboxesSection(),
+      textFieldsSection(), selectsSection(), listsSection(),
       segmentedSection(), progressSection(), badgesSection(), inputsSection(), layoutSection()]) {
       pane.append(section);
       sections.push(section);
