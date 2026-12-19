@@ -2,9 +2,13 @@
    side tracks the host's own variables, so trusted host-DOM apps follow theme
    changes live; sandboxed guests don't have those variables, so nova-ui.js
    writes the same names inline from the appearance payload instead. The
-   literals are nova-dark and only matter when neither source is available. */
+   literals are nova-dark and only matter when neither source is available.
+   Every value a restyle might change is a token here; component rules below
+   must not contain literals of their own. */
 
 :root {
+  /* Surfaces. --nova-bg-hover is the hover strength; a restyle raises or
+     lowers its alpha rather than editing component rules. */
   --nova-bg: var(--bg-base, #07090f);
   --nova-bg-elevated: var(--bg-elevated, rgba(14, 18, 28, 0.22));
   --nova-bg-sunken: var(--bg-sunken, rgba(3, 5, 8, 0.35));
@@ -17,6 +21,7 @@
   --nova-success: var(--text-success, #3fb950);
   --nova-warning: var(--text-warning, #d29922);
 
+  /* --nova-accent-muted is the selection strength. */
   --nova-accent: var(--accent, #58a6ff);
   --nova-accent-hover: var(--accent-hover, #79b8ff);
   --nova-accent-muted: var(--accent-muted, rgba(88, 166, 255, 0.15));
@@ -25,13 +30,65 @@
   --nova-border-subtle: var(--border-subtle, rgba(255, 255, 255, 0.06));
   --nova-border: var(--border-default, rgba(255, 255, 255, 0.12));
   --nova-border-strong: var(--border-strong, rgba(255, 255, 255, 0.25));
+  --nova-border-width: 1px;
 
+  /* Radii. --nova-r-control is for controls (buttons, inputs, segments,
+     rows); the sm/md/lg set is for surfaces and groups. */
   --nova-r-sm: var(--r-sm, 10px);
   --nova-r-md: var(--r-md, 14px);
   --nova-r-lg: var(--r-lg, 20px);
+  --nova-r-control: var(--r-xs, 6px);
 
+  /* Elevation 0-3, tracking the host's shadow tokens where they exist. */
+  --nova-elevation-0: none;
+  --nova-elevation-1: var(--shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.4));
+  --nova-elevation-2: var(--shadow-md, 0 4px 12px rgba(0, 0, 0, 0.5));
+  --nova-elevation-3: var(--shadow-lg, 0 8px 32px rgba(0, 0, 0, 0.6));
+
+  /* Spacing scale, 2px based; components never use raw pixel gaps. */
+  --nova-space-1: 2px;
+  --nova-space-2: 4px;
+  --nova-space-3: 6px;
+  --nova-space-4: 8px;
+  --nova-space-5: 10px;
+  --nova-space-6: 12px;
+  --nova-space-7: 14px;
+  --nova-space-8: 16px;
+
+  /* Type. Sizes ride on --nova-font-size so a guest font-size change scales
+     the caption and title with it. */
   --nova-font: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   --nova-font-size: var(--font-size, 14px);
+  --nova-font-size-caption: 0.86em;
+  --nova-font-size-title: 1.15em;
+  --nova-font-weight-selected: 500;
+  --nova-font-weight-title: 600;
+  --nova-line-height: 1.4;
+
+  /* Control geometry. */
+  --nova-control-height: 28px;
+  --nova-toolbar-height: 44px;
+  --nova-sidebar-width: 200px;
+  --nova-switch-width: 38px;
+  --nova-switch-height: 22px;
+  --nova-switch-inset: 1px;
+  --nova-switch-thumb: #fff;
+  --nova-progress-height: 6px;
+  --nova-progress-indeterminate: 35%;
+  --nova-progress-cycle: 1.2s;
+  --nova-progress-idle-opacity: 0.5;
+  --nova-textarea-min-height: 64px;
+
+  /* States. The ring colour defaults to the accent but can be restyled
+     apart from it; the three offsets are outer, field and inset rings. */
+  --nova-disabled-opacity: 0.45;
+  --nova-focus-ring-width: 2px;
+  --nova-focus-ring-offset: 2px;
+  --nova-focus-ring-offset-field: 1px;
+  --nova-focus-ring-inset: -2px;
+  --nova-focus-ring-color: var(--accent, #58a6ff);
+
+  /* Motion. */
   --nova-t-fast: var(--t-fast, 120ms ease-out);
   --nova-t: var(--t-normal, 240ms ease-out);
 }
@@ -45,16 +102,20 @@
   --nova-t: 0ms linear;
 }
 
+/* .nova-hover, .nova-focus and .nova-pressed repeat the pointer and keyboard
+   states as classes, so that a gallery can show them side by side and an app
+   can hold a state while a menu it opened is still on screen. Keep each class
+   in the same rule as its pseudo-class, so the two cannot drift apart. */
 nova-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--nova-space-3);
   box-sizing: border-box;
-  min-height: 28px;
-  padding: 0 14px;
-  border: 1px solid var(--nova-border);
-  border-radius: var(--nova-r-sm);
+  min-height: var(--nova-control-height);
+  padding: 0 var(--nova-space-7);
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-control);
   background: var(--nova-bg-elevated);
   color: var(--nova-text);
   font: inherit;
@@ -66,10 +127,6 @@ nova-button {
   transition: background var(--nova-t-fast), border-color var(--nova-t-fast), opacity var(--nova-t-fast);
 }
 
-/* .nova-hover, .nova-focus and .nova-pressed repeat the pointer and keyboard
-   states as classes, so that a gallery can show them side by side and an app
-   can hold a state while a menu it opened is still on screen. Keep each class
-   in the same rule as its pseudo-class, so the two cannot drift apart. */
 nova-button:hover,
 nova-button.nova-hover { background: var(--nova-bg-hover); }
 nova-button:active,
@@ -86,7 +143,7 @@ nova-button[variant="primary"].nova-hover { background: var(--nova-accent-hover)
 nova-button[variant="danger"] { color: var(--nova-danger); }
 
 nova-button[disabled] {
-  opacity: 0.45;
+  opacity: var(--nova-disabled-opacity);
   pointer-events: none;
 }
 
@@ -94,19 +151,19 @@ nova-button:focus-visible,
 nova-button.nova-focus,
 nova-toggle:focus-visible,
 nova-toggle.nova-focus {
-  outline: 2px solid var(--nova-accent);
-  outline-offset: 2px;
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
 }
 
 nova-toggle {
   position: relative;
   display: inline-block;
   box-sizing: border-box;
-  width: 38px;
-  height: 22px;
+  width: var(--nova-switch-width);
+  height: var(--nova-switch-height);
   vertical-align: middle;
-  border: 1px solid var(--nova-border);
-  border-radius: 11px;
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: calc(var(--nova-switch-height) / 2);
   background: var(--nova-bg-sunken);
   cursor: default;
   transition: background var(--nova-t-fast), border-color var(--nova-t-fast);
@@ -115,13 +172,13 @@ nova-toggle {
 nova-toggle::before {
   content: "";
   position: absolute;
-  top: 1px;
-  left: 1px;
-  width: 18px;
-  height: 18px;
+  top: var(--nova-switch-inset);
+  left: var(--nova-switch-inset);
+  width: calc(var(--nova-switch-height) - 2 * var(--nova-switch-inset) - 2 * var(--nova-border-width));
+  height: calc(var(--nova-switch-height) - 2 * var(--nova-switch-inset) - 2 * var(--nova-border-width));
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  background: var(--nova-switch-thumb);
+  box-shadow: var(--nova-elevation-1);
   transition: transform var(--nova-t);
 }
 
@@ -129,10 +186,10 @@ nova-toggle[checked] {
   background: var(--nova-accent);
   border-color: transparent;
 }
-nova-toggle[checked]::before { transform: translateX(16px); }
+nova-toggle[checked]::before { transform: translateX(calc(var(--nova-switch-width) - var(--nova-switch-height))); }
 
 nova-toggle[disabled] {
-  opacity: 0.45;
+  opacity: var(--nova-disabled-opacity);
   pointer-events: none;
 }
 
@@ -143,18 +200,19 @@ nova-toggle[disabled] {
   color: var(--nova-text);
   font-family: var(--nova-font);
   font-size: var(--nova-font-size);
+  line-height: var(--nova-line-height);
 }
-.nova-title { font-size: 1.15em; font-weight: 600; }
-.nova-caption { color: var(--nova-text-2); font-size: 0.86em; }
+.nova-title { font-size: var(--nova-font-size-title); font-weight: var(--nova-font-weight-title); }
+.nova-caption { color: var(--nova-text-2); font-size: var(--nova-font-size-caption); }
 
 /* Native text controls. */
 .nova-input,
 .nova-textarea {
   box-sizing: border-box;
-  min-height: 28px;
-  padding: 4px 10px;
-  border: 1px solid var(--nova-border);
-  border-radius: var(--nova-r-sm);
+  min-height: var(--nova-control-height);
+  padding: var(--nova-space-2) var(--nova-space-5);
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-control);
   background: var(--nova-bg-sunken);
   color: var(--nova-text);
   font: inherit;
@@ -162,19 +220,19 @@ nova-toggle[disabled] {
   font-size: var(--nova-font-size);
   transition: border-color var(--nova-t-fast);
 }
-.nova-textarea { min-height: 64px; resize: vertical; }
+.nova-textarea { min-height: var(--nova-textarea-min-height); resize: vertical; }
 .nova-input::placeholder,
 .nova-textarea::placeholder { color: var(--nova-text-muted); }
 .nova-input:focus-visible,
 .nova-input.nova-focus,
 .nova-textarea:focus-visible,
 .nova-textarea.nova-focus {
-  outline: 2px solid var(--nova-accent);
-  outline-offset: 1px;
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset-field);
   border-color: transparent;
 }
 .nova-input:disabled,
-.nova-textarea:disabled { opacity: 0.45; }
+.nova-textarea:disabled { opacity: var(--nova-disabled-opacity); }
 
 /* Layout: a sidebar/content split, a toolbar, and inset grouped rows. */
 nova-split {
@@ -191,20 +249,20 @@ nova-pane {
 nova-toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--nova-space-4);
   box-sizing: border-box;
-  min-height: 44px;
-  padding: 6px 12px;
+  min-height: var(--nova-toolbar-height);
+  padding: var(--nova-space-3) var(--nova-space-6);
   background: var(--nova-bg-elevated);
-  border-bottom: 1px solid var(--nova-border-subtle);
+  border-bottom: var(--nova-border-width) solid var(--nova-border-subtle);
 }
 nova-spacer { flex: 1; }
 
 nova-group {
   display: block;
-  margin: 0 0 16px;
+  margin: 0 0 var(--nova-space-8);
   overflow: hidden;
-  border: 1px solid var(--nova-border-subtle);
+  border: var(--nova-border-width) solid var(--nova-border-subtle);
   border-radius: var(--nova-r-md);
   background: var(--nova-bg-elevated);
 }
@@ -212,36 +270,37 @@ nova-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
+  gap: var(--nova-space-6);
+  padding: var(--nova-space-5) var(--nova-space-7);
 }
-nova-row + nova-row { border-top: 1px solid var(--nova-border-subtle); }
+nova-row + nova-row { border-top: var(--nova-border-width) solid var(--nova-border-subtle); }
 
 /* Lists and sidebar. */
 nova-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--nova-space-1);
 }
 nova-sidebar {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--nova-space-1);
   box-sizing: border-box;
-  width: 200px;
-  padding: 8px;
+  width: var(--nova-sidebar-width);
+  padding: var(--nova-space-4);
   overflow-y: auto;
   background: var(--nova-bg-sunken);
-  border-right: 1px solid var(--nova-border-subtle);
+  border-right: var(--nova-border-width) solid var(--nova-border-subtle);
 }
 nova-list-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--nova-space-4);
   box-sizing: border-box;
-  padding: 6px 10px;
-  border-radius: var(--nova-r-sm);
+  min-height: var(--nova-control-height);
+  padding: var(--nova-space-2) var(--nova-space-5);
+  border-radius: var(--nova-r-control);
   color: var(--nova-text);
   cursor: default;
   user-select: none;
@@ -252,32 +311,32 @@ nova-list-item:hover,
 nova-list-item.nova-hover { background: var(--nova-bg-hover); }
 nova-list-item[selected] {
   background: var(--nova-accent-muted);
-  font-weight: 500;
+  font-weight: var(--nova-font-weight-selected);
 }
 nova-list-item[disabled] {
-  opacity: 0.45;
+  opacity: var(--nova-disabled-opacity);
   pointer-events: none;
 }
 nova-list-item:focus-visible,
 nova-list-item.nova-focus,
 nova-segment:focus-visible,
 nova-segment.nova-focus {
-  outline: 2px solid var(--nova-accent);
-  outline-offset: -2px;
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-inset);
 }
 
 /* Segmented control. */
 nova-segmented {
   display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--nova-border);
-  border-radius: var(--nova-r-sm);
+  gap: var(--nova-space-1);
+  padding: var(--nova-space-1);
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-control);
   background: var(--nova-bg-sunken);
 }
 nova-segment {
-  padding: 3px 12px;
-  border-radius: calc(var(--nova-r-sm) - 2px);
+  padding: calc(var(--nova-space-2) - 1px) var(--nova-space-6);
+  border-radius: calc(var(--nova-r-control) - var(--nova-space-2));
   color: var(--nova-text);
   cursor: default;
   user-select: none;
@@ -291,7 +350,7 @@ nova-segment[selected] {
   color: var(--nova-on-accent);
 }
 nova-segment[disabled] {
-  opacity: 0.45;
+  opacity: var(--nova-disabled-opacity);
   pointer-events: none;
 }
 
@@ -299,9 +358,9 @@ nova-segment[disabled] {
 nova-progress {
   position: relative;
   display: block;
-  height: 6px;
+  height: var(--nova-progress-height);
   overflow: hidden;
-  border-radius: 3px;
+  border-radius: calc(var(--nova-progress-height) / 2);
   background: var(--nova-bg-sunken);
 }
 nova-progress::before {
@@ -313,18 +372,18 @@ nova-progress::before {
   transition: width var(--nova-t);
 }
 nova-progress:not([value])::before {
-  width: 35%;
-  animation: nova-indeterminate 1.2s linear infinite;
+  width: var(--nova-progress-indeterminate);
+  animation: nova-indeterminate var(--nova-progress-cycle) linear infinite;
 }
 @keyframes nova-indeterminate {
   from { transform: translateX(-100%); }
   to { transform: translateX(300%); }
 }
 @media (prefers-reduced-motion: reduce) {
-  nova-progress:not([value])::before { animation: none; width: 100%; opacity: 0.5; }
+  nova-progress:not([value])::before { animation: none; width: 100%; opacity: var(--nova-progress-idle-opacity); }
 }
 :root[data-nova-motion="reduced"] nova-progress:not([value])::before {
   animation: none;
   width: 100%;
-  opacity: 0.5;
+  opacity: var(--nova-progress-idle-opacity);
 }
