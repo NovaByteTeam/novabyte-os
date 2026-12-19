@@ -2546,9 +2546,9 @@ violations before touching the DOM.
 
 Setting a property or an attribute re-renders a kit element by itself
 (writes are batched into one render per microtask); apps only set
-properties or attributes and listen to events. For app state and
-variable-height lists, see `os.signals-core`, `os.nova-store` and
-`os.nova-vlist` in [`nova-ui.md`](nova-ui.md) §8.
+properties or attributes and listen to events. For app state, templates and
+variable-height lists, see `os.signals-core`, `os.nova-store`,
+`os.lit-html` and `os.nova-vlist` in [`nova-ui.md`](nova-ui.md) §8.
 
 Two system libraries extend the kit with the heavy widgets while keeping
 `os.nova-ui` itself dependency-free, exposing element-only surfaces like

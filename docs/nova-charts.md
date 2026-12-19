@@ -1,8 +1,8 @@
 # NovaUI charts (`os.nova-charts`)
 
 `os.nova-charts` is the OS's charting library. It ships one element,
-`<nova-chart>`, which renders line, area and bar time-series through
-uPlot on canvas, and pie, donut and sparkline charts as hand-written SVG.
+`<nova-chart>`, which renders line, area and bar time-series on canvas,
+and pie, donut and sparkline charts as SVG.
 Everything is styled from the kit's `--nova-*` token set at render time,
 so charts follow the user's theme without any code on your side.
 
@@ -10,17 +10,10 @@ so charts follow the user's theme without any code on your side.
 |---|---|
 | Library id | `os.nova-charts` |
 | API version | `1` |
-| Files | `nova-charts.js` (bundled element + uPlot), `nova-charts.css` (chart body and uPlot chrome) |
+| Files | `nova-charts.js` (the element), `nova-charts.css` (chart styling) |
 | Export | `NovaChart` (the element class) |
 | Dependencies | none |
 | Runs in | webview and iframe app pages |
-
-The bundle is a committed build artifact produced by
-`node tools/vendor-bundles.mjs`; uPlot is MIT-licensed and the license
-notice rides inside the bundle (`js/libraries/THIRD-PARTY-NOTICES.md`
-carries the full text). The bundle is a plain ES module with no eval and
-no dynamic code, so a strict app CSP (`script-src 'self' blob:`) loads it
-unchanged.
 
 ## 1. Declaring and importing
 
@@ -36,8 +29,7 @@ the element:
 ```
 
 ```js
-// The element is registered by the import; NovaChart exists for custom
-// builds and tests.
+// The import registers the element.
 await NovaLibraries.import('os.nova-charts');
 document.querySelector('#status').textContent = 'charts ready';
 ```
@@ -82,10 +74,8 @@ number the app announces.
 
 ## 3. Styling rules
 
-Style with the kit tokens, not hardcoded colours. The chart body and the
-uPlot chrome are restyled in `nova-charts.css` with the token set
-(uPlot's own stylesheet is deliberately not shipped). Sizing follows the
-element's width; the canvas resizes with its container when the platform
+Style with the kit tokens, not hardcoded colours; `nova-charts.css` applies
+the token set to the chart. Sizing follows the element's width; the canvas resizes with its container when the platform
 ResizeObserver is available.
 
 ## 4. Things that trip people up

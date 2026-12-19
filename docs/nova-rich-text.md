@@ -1,27 +1,20 @@
 # NovaUI rich text (`os.nova-rich-text`)
 
 `os.nova-rich-text` is the OS's rich text editor library. It ships one
-element, `<nova-rich-text>`, built on Tiptap (ProseMirror core), with a
-toolbar made from the kit's `nova-button`. Like the rest of the kit it is
-element-only: apps set attributes and properties and listen to events.
-There is no public reactivity or template API, and nothing to learn beyond
-the attribute table below.
+element, `<nova-rich-text>`, with a toolbar made from the kit's
+`nova-button`. The element is driven entirely by attributes, properties and
+events, so there is nothing to learn beyond the attribute table below. For
+the markup and state around it, use `os.lit-html` and `os.signals-core`
+(see [`nova-ui.md`](nova-ui.md) §8).
 
 | | |
 |---|---|
 | Library id | `os.nova-rich-text` |
 | API version | `1` |
-| Files | `nova-rich-text.js` (bundled element + Tiptap), `nova-rich-text.css` (toolbar and editor chrome) |
+| Files | `nova-rich-text.js` (the element), `nova-rich-text.css` (toolbar and editor chrome) |
 | Export | `NovaRichText` (the element class) |
 | Dependencies | none (soft preference for `os.nova-ui` for the toolbar buttons) |
 | Runs in | webview and iframe app pages |
-
-The bundle is a committed build artifact produced by
-`node tools/vendor-bundles.mjs`; Tiptap 3.x and the ProseMirror packages
-it embeds are MIT-licensed, and the license notices ride inside the bundle
-(`js/libraries/THIRD-PARTY-NOTICES.md` carries the full texts). The bundle
-is a plain ES module with no eval and no dynamic code, so a strict app CSP
-(`script-src 'self' blob:`) loads it unchanged.
 
 ## 1. Declaring and importing
 
@@ -63,7 +56,7 @@ Write `<nova-rich-text>` with authored content as its children, or set the
 
 | Attribute / property | Contract |
 |---|---|
-| `value` | The serialized HTML document. Reading returns `editor.getHTML()`; writing replaces the content and fires no `input` event, exactly like a programmatic write on a native input. |
+| `value` | The serialized HTML document. Reading returns the document as an HTML string; writing replaces the content and fires no `input` event, exactly like a programmatic write on a native input. |
 | `disabled` | Blocks editing (`contenteditable="false"`), disables the toolbar buttons. |
 | `input` event | Fires after every user edit, with the element as `target`. |
 | `focus()` | Moves the selection into the editor. |

@@ -18,6 +18,7 @@ ones you need to `uses`:
 | `os.nova-rich-text` | The `<nova-rich-text>` editor. See [`nova-rich-text.md`](nova-rich-text.md). |
 | `os.nova-charts` | The `<nova-chart>` element for line, area, bar, pie, donut and sparkline charts. See [`nova-charts.md`](nova-charts.md). |
 | `os.nova-vlist` | A virtual list for rows of different heights (§8). |
+| `os.lit-html` | Templates for your own app's DOM: lit-html's `html`, `render` and directives such as `repeat` (§8). |
 | `os.signals-core` | Signals for your own app state (§8). |
 | `os.nova-store` | Binds signals to elements with one cleanup call (§8). |
 
@@ -366,15 +367,17 @@ resolved, usually in the app's console or on its error page.
 | `Invalid library references: ...` | The `uses` array failed validation, for example a system library that carries a hash or a third-party library that carries an `api`. | Fix the entry to match section 1. |
 | `Library "<id>" has an invalid or untrusted signature` | The library package itself failed signature verification. | For a third-party library, rebuild and re-sign it with a trusted key. |
 
-## 8. App state and variable-height lists
+## 8. App state, templates and variable-height lists
 
-Three libraries cover state that outlives a single element and lists whose
-rows aren't one fixed height. Declare what you use:
+Four libraries cover state that outlives a single element, templates for
+your own markup, and lists whose rows aren't one fixed height. Declare
+what you use:
 
 ```json
 {
   "uses": [
     { "id": "os.nova-ui", "api": 1 },
+    { "id": "os.lit-html", "api": 1 },
     { "id": "os.signals-core", "api": 1 },
     { "id": "os.nova-store", "api": 1 },
     { "id": "os.nova-vlist", "api": 1 }
@@ -428,6 +431,82 @@ scope.dispose();
 Pass a signal or a function as `source`. `bindModel` suits kit form
 elements, which only fire `change` and `input` for user edits, so a write
 from the signal never bounces back.
+
+### Templates
+
+Templates for your own markup come from `os.lit-html`, which is lit-html
+3.3.3. Reach for it when `bindText` and its siblings stop being enough, which usually means a
+list, a conditional, or a whole screen you'd rather describe as one
+template than assemble with `createElement`.
+
+It exports `html`, `svg`, `mathml`, `render` and `nothing`, the standard
+directives (`repeat`, `map`, `keyed`, `when`, `choose`, `guard`, `cache`,
+`ifDefined`, `join`, `live`, `range`, `ref`, `until`, `asyncAppend`,
+`asyncReplace`), and `directive` and `AsyncDirective` for writing your own.
+It also exports `unsafeHTML`, `unsafeSVG` and `unsafeMathML`; see the last
+point below before you use them.
+
+`render(template, container)` draws a template into a container. Call it
+again with new values and it patches only the parts that changed, so the
+existing DOM stays put. Wrap the call in `scope.effect` and any signal read
+while the template is built re-renders it when that signal changes.
+
+```js
+const { html, render, repeat } = await NovaLibraries.import('os.lit-html');
+const signals = await NovaLibraries.import('os.signals-core');
+const { createScope } = await NovaLibraries.import('os.nova-store');
+const { signal, computed } = signals;
+
+const scope = createScope(signals);
+const todos = signal([
+  { id: 1, text: 'Buy milk', done: false },
+  { id: 2, text: 'Write docs', done: true },
+]);
+const remaining = computed(() => todos.value.filter(todo => !todo.done).length);
+
+const host = document.createElement('div');
+document.body.append(host);
+
+const toggle = id => {
+  todos.value = todos.value.map(todo =>
+    todo.id === id ? { ...todo, done: !todo.done } : todo);
+};
+
+scope.effect(() => render(html`
+  <p>${remaining.value} left</p>
+  <ul>
+    ${repeat(todos.value, todo => todo.id, todo => html`
+      <li>
+        <label>
+          <input type="checkbox" .checked=${todo.done} @change=${() => toggle(todo.id)}>
+          ${todo.text}
+        </label>
+      </li>`)}
+  </ul>`, host));
+
+host.querySelector('input').click();
+document.querySelector('#status').textContent = host.querySelector('p').textContent;
+scope.dispose();
+```
+
+Inside a template, `.name=${value}` sets a property, `?name=${value}` toggles
+a boolean attribute, `@event=${handler}` adds a listener, and a bare
+`name=${value}` sets an attribute.
+
+- **Keyed rows keep their DOM.** `repeat(items, getKey, render)` reuses the
+  node for each key and moves it when the list is reordered, so focus and
+  half-typed input in a row survive. `map(items, render)` is lighter and
+  reuses nodes by position. Pick `map` when rows hold no state of their own.
+- **Cleanup.** `scope.dispose()` stops the effect, so the template stops
+  updating. It doesn't clear the container; remove the host yourself.
+- **Kit elements work in templates.** `nova-button` and the rest go in a
+  template like any other tag. The calculator app builds its keypad that
+  way, with `@click` on each button.
+- **Interpolated strings are text.** `${value}` never becomes markup, so a
+  string containing `<b>` shows up as the characters. `unsafeHTML`,
+  `unsafeSVG` and `unsafeMathML` are the exception: they parse a string as
+  markup, which is the thing the kit's elements deliberately never do. Don't
+  pass them anything a user or a remote server supplied.
 
 ### Variable-height lists
 
@@ -483,3 +562,17 @@ Two rules for rows: don't give them margins (use padding inside the row,
 because the measured height can't see a margin), and treat items as
 immutable. A row is reused while its item object is the same, so replace
 the item in a new array and call `setItems` to change what it shows.
+
+Rows can use `os.lit-html` as well. Make the row element yourself and
+`render` into it. Because items are immutable, a row only needs rendering
+once.
+
+```js
+const { html, render } = await NovaLibraries.import('os.lit-html');
+
+const renderRow = item => {
+  const row = document.createElement('div');
+  render(html`<strong>${item.author}</strong> ${item.text}`, row);
+  return row;
+};
+```
