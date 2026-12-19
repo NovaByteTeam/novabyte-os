@@ -231,15 +231,17 @@ Grounded in the built apps' code, not the brief's list order: packages and users
 - **nova-select** (store, system-dialogs): adopts `<option>` children into a native select before or after connection, so the dropdown stays native; value and disabled mirror, change re-dispatches like the text field. Focus rings on both wrappers use `:focus-within` plus a class-only `.nova-focus` rule — the forced-class convention (class sits where the pseudo sits) applies to pseudo classes, and `:focus-within` is not one. Rendered in both themes; 63 kit/gallery tests green.
 - **nova-stepper** (users): flanks a native number input with −/+ buttons; the input's arrow keys step natively so the buttons carry `tabindex="-1"` and `aria-hidden`. Bumps start an empty field at min, clamp to min/max, and round to the step's decimals, so fractional steps never produce float garbage. Single-event contract as the text field. Token: `--nova-stepper-width`.
 - **nova-field** (users): wraps the slotted control in a real `<label>` — clicks on the label focus the control — with the text from the `label` attribute in a dedicated text node so relabelling never touches the control, and the control stretches to the row width, which is the users form's shape.
+- **nova-slider** (browser, music): wraps one native range input; the filled portion of the track is `--nova-slider-progress`, kept in sync with value, min and max (cleared when the numbers stop being meaningful), so the accent fill, token track and elevation-shadow thumb stay theme-driven. Single-event contract as the other wrappers; `:focus-within` plus the class-only `.nova-focus` rule. Tokens: `--nova-slider-track`, `--nova-slider-thumb`.
 
-Radio settled: no app builds radio inputs anywhere; nova-segmented's radiogroup is the kit's single-choice primitive and the brief's radio component is not needed. Remaining need found while re-grounding: browser and music build raw `input[type=range]` — nova-slider's sites for batch 4.
+Radio settled: no app builds radio inputs anywhere; nova-segmented's radiogroup is the kit's single-choice primitive and the brief's radio component is not needed.
 
 ## Next action
 
-Part C1 batch 4: nova-slider.
+Part C1 batch 5: re-ground the remaining brief list before writing any of it.
 
-1. Read browser's and music's range inputs (attributes they set, events they listen for) and fix the contract before writing code.
-2. Element and CSS from tokens, a gallery section with every state, jsdom behaviour tests, a render probe, then commit and push.
+1. Sweep the apps for the remaining needs and record what is actually used: loading spinners, empty states, banners, cards, breadcrumbs, tabs, sheets/modals (system-dialogs), tooltips, avatars, tables, toolbar button groups, disclosure rows.
+2. Implement the components with real sites first, in app-need order, one coherent batch at a time: element and CSS from tokens, gallery section, jsdom tests, render probe, commit and push.
+3. List anything with no current app use in this file as deferred-until-needed rather than building it speculatively.
 
 Note on A2: the brief's "existing ipc appearance test" is the integration R9 section of `tests/integration/real-use.suite.js`, which needs the built webview runtime and has not been run. The new `tests/platform/core/sandbox-ipc-appearance.test.js` unit-tests `getPublicAppearance` in jsdom instead (the whitelist region is sliced out of ipc.js, as iframe-heartbeat.test.js does for the bridge).
 
