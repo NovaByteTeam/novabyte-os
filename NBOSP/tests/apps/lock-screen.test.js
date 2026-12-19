@@ -43,6 +43,11 @@ async function loadLockScreen({ osOverrides = {}, markup = LOCK_SCREEN_MARKUP, h
       },
     },
   });
+  // The account tiles render kit avatars: eval the real kit (trailing
+  // export stripped) so nova-avatar upgrades in this window.
+  const lockKitSource = await (await import('node:fs/promises')).readFile(
+    new URL('../../js/libraries/os.nova-ui/nova-ui.js', import.meta.url), 'utf8');
+  loaded.window.eval(lockKitSource.replace(/\nexport \{[^}]*\};?\s*$/, ''));
   dom = loaded.dom;
   if (markup) loaded.document.body.innerHTML = markup;
   return { ...loaded, os, wmCalls, eventLogCalls, workerCalls };

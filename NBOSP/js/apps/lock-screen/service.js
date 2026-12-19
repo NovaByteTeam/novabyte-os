@@ -742,14 +742,12 @@ async function showLoginPicker() {
 }
 
 function tileAvatar(user) {
-  const avatar = createEl('div', { className: 'lp-avatar', 'aria-hidden': 'true' });
-  if (typeof user.avatar === 'string' && user.avatar && user.avatar.length <= 8) {
-    avatar.textContent = user.avatar;
-  } else {
-    const source = user.displayName || user.username || '?';
-    avatar.textContent = String(source).trim().charAt(0).toUpperCase() || '?';
-  }
-  return avatar;
+  // The kit's avatar: the app computes the initials, the kit sizes and
+  // colours the circle (the .lp-avatar class keeps the picker's 64px size).
+  const initials = (typeof user.avatar === 'string' && user.avatar && user.avatar.length <= 8)
+    ? user.avatar
+    : (String(user.displayName || user.username || '?').trim().charAt(0).toUpperCase() || '?');
+  return createEl('nova-avatar', { className: 'lp-avatar', 'aria-hidden': 'true', textContent: initials });
 }
 
 function buildAccountTile(user, { resumable = false, showUsername = false } = {}) {
@@ -787,7 +785,7 @@ function buildAccountTile(user, { resumable = false, showUsername = false } = {}
 
 function buildGuestTile() {
   const tile = createEl('button', { className: 'lp-tile lp-tile-guest', 'aria-label': _t('shell.lock.continueAsGuestAria') });
-  const avatar = createEl('div', { className: 'lp-avatar', 'aria-hidden': 'true', textContent: 'G' });
+  const avatar = createEl('nova-avatar', { className: 'lp-avatar', 'aria-hidden': 'true', textContent: 'G' });
   tile.appendChild(avatar);
   tile.appendChild(createEl('div', { className: 'lp-name', textContent: _t('shell.lock.guest') }));
   tile.appendChild(createEl('div', { className: 'lp-uname', textContent: _t('shell.lock.ephemeralSession') }));

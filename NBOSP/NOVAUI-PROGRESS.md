@@ -388,12 +388,30 @@ Superseded but kept until the conformance pass: `.launchpad-search`
 padding/background/border rules that restate what the kit now owns (the
 class also carries the pill shape and the width, which stay).
 
+lock-screen fifth (this commit). The account tiles' and the guest tile's
+initials circles are nova-avatar — the app computes the initials (custom
+short avatars pass through, otherwise first letter of the display name),
+the kit owns the circle's token colours, and the kept `.lp-avatar` class
+holds the picker's 64px size over the kit's default. The numpad,
+biometric and account-tile buttons stay native `<button>`s on purpose:
+the kit's nova-button keyboard activation is a no-op `activate()`, so the
+wrapper would be a strict downgrade for a security keypad that must keep
+native Space/Enter semantics; the document-level keydown path does the
+typing either way.
+
+Verified: lock-screen suite 25 tests (kit eval'd into the harness for
+the avatar upgrade), boot probe clean.
+
+Superseded but kept until the conformance pass: `#lock-screen .lp-avatar`
+dimension rules that restate the kit's circle (the class keeps the 64px
+size the picker needs).
+
 ## Next action
 
 Phase 2, apps — one app per commit:
 
-1. system-dialogs, notifications, tray and launcher — done (see Phase 2
-   above). Next: lock-screen and shell-ui on the kit primitives; the
+1. system-dialogs, notifications, tray, launcher and lock-screen — done
+   (see Phase 2 above). Next: shell-ui on the kit primitives; the
    conformance script with an allowlist after each.
 2. Settings through a `createNovaToggle` helper, then the small apps
    (calculator done in C7), then the large ones.
