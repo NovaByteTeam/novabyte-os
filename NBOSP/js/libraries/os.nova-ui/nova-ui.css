@@ -55,6 +55,8 @@
   --nova-space-7: 14px;
   --nova-space-8: 16px;
   --nova-grid-min: 140px;
+  --nova-checkbox-size: 16px;
+  --nova-badge-size: 18px;
 
   /* Type. Sizes ride on --nova-font-size so a guest font-size change scales
      the caption and title with it. */
@@ -208,6 +210,91 @@ nova-toggle[checked]::before { transform: translateX(calc(var(--nova-switch-widt
 nova-toggle[disabled] {
   opacity: var(--nova-disabled-opacity);
   pointer-events: none;
+}
+
+/* Checkbox. The label text is the element's content; the box is a ::before
+   and the check mark a rotated ::after, so no child DOM is managed. */
+nova-checkbox {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nova-space-4);
+  min-height: var(--nova-checkbox-size);
+  color: var(--nova-text);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+nova-checkbox::before {
+  content: "";
+  box-sizing: border-box;
+  flex: none;
+  width: var(--nova-checkbox-size);
+  height: var(--nova-checkbox-size);
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: calc(var(--nova-r-control) - var(--nova-space-2));
+  background: var(--nova-bg-sunken);
+  transition: background var(--nova-t-fast), border-color var(--nova-t-fast);
+}
+nova-checkbox:hover::before,
+nova-checkbox.nova-hover::before { background: var(--nova-bg-hover); }
+nova-checkbox[checked]::before {
+  background: var(--nova-accent);
+  border-color: transparent;
+}
+nova-checkbox[checked]::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--nova-checkbox-size) / 3.5);
+  top: 50%;
+  width: calc(var(--nova-checkbox-size) / 3.5);
+  height: calc(var(--nova-checkbox-size) / 2);
+  border-right: calc(var(--nova-space-2) + 1px) solid var(--nova-on-accent);
+  border-bottom: calc(var(--nova-space-2) + 1px) solid var(--nova-on-accent);
+  transform: translateY(-62%) rotate(45deg);
+}
+nova-checkbox[disabled] {
+  opacity: var(--nova-disabled-opacity);
+  pointer-events: none;
+}
+nova-checkbox:focus-visible,
+nova-checkbox.nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
+}
+
+/* Badge. Counters and states next to list rows and toolbar items; email's
+   unread counts and the store's category chips are the use sites. */
+nova-badge {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--nova-badge-size);
+  padding: 0 var(--nova-space-4);
+  border-radius: calc(var(--nova-badge-size) / 2);
+  background: var(--nova-accent-muted);
+  color: var(--nova-accent);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size-caption);
+  font-weight: var(--nova-font-weight-selected);
+  line-height: 1;
+  white-space: nowrap;
+}
+nova-badge[variant="danger"] {
+  background: color-mix(in srgb, var(--nova-danger) 18%, transparent);
+  color: var(--nova-danger);
+}
+nova-badge[variant="neutral"] {
+  background: var(--nova-bg-hover);
+  color: var(--nova-text-2);
+}
+nova-badge[dot] {
+  min-width: var(--nova-badge-size);
+  padding: 0;
+  justify-content: center;
+  font-size: 0;
 }
 
 /* Page and typography. Opt in with class="nova-app" on <body>. */

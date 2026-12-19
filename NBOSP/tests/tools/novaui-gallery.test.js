@@ -108,9 +108,9 @@ describe('the built surface', () => {
     const { content, windowState } = mountedGallery();
     expect(content.className).toContain('nova-app');
     expect(content.className).toContain('nova-gallery');
-    for (const name of ['nova-button', 'nova-toggle', 'nova-list', 'nova-list-item', 'nova-sidebar',
-      'nova-segmented', 'nova-segment', 'nova-progress', 'nova-split', 'nova-pane', 'nova-toolbar',
-      'nova-spacer', 'nova-group', 'nova-row', 'nova-stack', 'nova-grid']) {
+    for (const name of ['nova-button', 'nova-toggle', 'nova-checkbox', 'nova-badge', 'nova-list',
+      'nova-list-item', 'nova-sidebar', 'nova-segmented', 'nova-segment', 'nova-progress', 'nova-split',
+      'nova-pane', 'nova-toolbar', 'nova-spacer', 'nova-group', 'nova-row', 'nova-stack', 'nova-grid']) {
       expect(content.querySelectorAll(name).length, name).toBeGreaterThan(0);
     }
     for (const className of ['nova-hover', 'nova-focus', 'nova-pressed']) {
@@ -228,16 +228,16 @@ describe('appearance controls', () => {
   it('navigates sections from the sidebar', () => {
     const { content } = mountedGallery();
     const items = [...content.querySelectorAll('nova-split > nova-sidebar > nova-list-item')];
-    expect(items.length).toBe(8);
+    expect(items.length).toBe(10);
     const scrolled = [];
     // jsdom does not implement scrollIntoView; stand in for the browser API
     // and record what the gallery scrolled to.
     const original = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = function () { scrolled.push(this.id); };
-    // Nav order is flags, buttons, toggles, lists, segmented, progress,
-    // inputs, layout; the flags section is first so its toggles are visible
-    // in every capture.
-    items[4].click();
+    // Nav order is flags, buttons, toggles, checkboxes, lists, segmented,
+    // progress, badges, inputs, layout; the flags section is first so its
+    // toggles are visible in every capture.
+    items[5].click();
     expect(scrolled).toEqual(['ng-segmented']);
     if (original === undefined) delete Element.prototype.scrollIntoView;
     else Element.prototype.scrollIntoView = original;

@@ -197,6 +197,35 @@ if (hasDom) {
     }
   }
 
+  // The label text is the element's own content; the box is a ::before.
+  // packages and users build label > input[type=checkbox] + span rows by
+  // hand today; this is the drop-in for them.
+  class NovaCheckbox extends HTMLElement {
+    static get observedAttributes() { return ['checked', 'disabled']; }
+
+    get checked() { return this.hasAttribute('checked'); }
+    set checked(value) { this.toggleAttribute('checked', Boolean(value)); }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      this.setAttribute('aria-checked', String(this.checked));
+      makeActivatable(this, {
+        role: 'checkbox',
+        activate: () => {
+          this.checked = !this.checked;
+          this.dispatchEvent(new Event('change', { bubbles: true }));
+        },
+      });
+    }
+
+    attributeChangedCallback(name) {
+      if (!this.__novaReady) return;
+      if (name === 'checked') this.setAttribute('aria-checked', String(this.checked));
+      else syncDisabled(this);
+    }
+  }
+
   // nova-list and nova-sidebar share behaviour; they only differ in styling.
   class NovaListBase extends HTMLElement {
     connectedCallback() {
@@ -332,6 +361,7 @@ if (hasDom) {
     'nova-segmented': NovaSegmented,
     'nova-segment': NovaSegment,
     'nova-progress': NovaProgress,
+    'nova-checkbox': NovaCheckbox,
   };
   for (const [name, constructor] of Object.entries(ELEMENTS)) {
     if (!customElements.get(name)) customElements.define(name, constructor);

@@ -49,7 +49,7 @@ describe('public surface', () => {
   });
 
   it('registers every element exactly once', () => {
-    for (const name of ['nova-button', 'nova-toggle', 'nova-list', 'nova-sidebar',
+    for (const name of ['nova-button', 'nova-toggle', 'nova-checkbox', 'nova-list', 'nova-sidebar',
       'nova-list-item', 'nova-segmented', 'nova-segment', 'nova-progress']) {
       expect(customElements.get(name), name).toBeInstanceOf(Function);
     }
@@ -241,6 +241,55 @@ describe('nova-toggle', () => {
     const [toggle] = mount('<nova-toggle>Wi-Fi</nova-toggle>').children;
     key(toggle, ' ');
     expect(toggle.checked).toBe(true);
+  });
+});
+
+describe('nova-checkbox', () => {
+  it('is a checkbox that flips on click and announces the change', () => {
+    const [box] = mount('<nova-checkbox>Skip verify</nova-checkbox>').children;
+    const changes = vi.fn();
+    box.addEventListener('change', changes);
+
+    expect(box.getAttribute('role')).toBe('checkbox');
+    expect(box.getAttribute('aria-checked')).toBe('false');
+    expect(box.checked).toBe(false);
+    expect(box.textContent).toBe('Skip verify');
+
+    box.click();
+    expect(box.checked).toBe(true);
+    expect(box.hasAttribute('checked')).toBe(true);
+    expect(box.getAttribute('aria-checked')).toBe('true');
+    box.click();
+    expect(box.checked).toBe(false);
+    expect(box.getAttribute('aria-checked')).toBe('false');
+    expect(changes).toHaveBeenCalledTimes(2);
+  });
+
+  it('accepts a checked attribute or property without firing change', () => {
+    const [box] = mount('<nova-checkbox checked>Skip verify</nova-checkbox>').children;
+    const changes = vi.fn();
+    box.addEventListener('change', changes);
+    expect(box.getAttribute('aria-checked')).toBe('true');
+
+    box.checked = false;
+    expect(box.hasAttribute('checked')).toBe(false);
+    expect(box.getAttribute('aria-checked')).toBe('false');
+    box.checked = true;
+    expect(box.getAttribute('aria-checked')).toBe('true');
+    expect(changes).not.toHaveBeenCalled();
+  });
+
+  it('does not flip while disabled', () => {
+    const [box] = mount('<nova-checkbox disabled>Skip verify</nova-checkbox>').children;
+    box.click();
+    key(box, 'Enter');
+    expect(box.checked).toBe(false);
+  });
+
+  it('can be activated from the keyboard', () => {
+    const [box] = mount('<nova-checkbox>Skip verify</nova-checkbox>').children;
+    key(box, ' ');
+    expect(box.checked).toBe(true);
   });
 });
 

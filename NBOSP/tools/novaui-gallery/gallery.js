@@ -98,6 +98,26 @@
         cell('.nova-focus', el('nova-toggle', { class: 'nova-focus', 'aria-label': 'Gallery toggle forced focus' }))));
   }
 
+  function checkboxesSection() {
+    return group('checkboxes', 'Checkboxes', 'click or Space flips; the change event bubbles',
+      state(
+        cell('unchecked', el('nova-checkbox', { text: 'Skip verify' })),
+        cell('checked', el('nova-checkbox', { checked: '', text: 'Skip verify' })),
+        cell('disabled', el('nova-checkbox', { disabled: '', text: 'Skip verify' })),
+        cell('checked and disabled', el('nova-checkbox', { checked: '', disabled: '', text: 'Skip verify' })),
+        cell('.nova-focus', el('nova-checkbox', { class: 'nova-focus', text: 'Skip verify' }))),
+      state(cell('forced hover', el('nova-checkbox', { class: 'nova-hover', text: 'Skip verify' }))));
+  }
+
+  function badgesSection() {
+    return group('badges', 'Badges', 'counts and states next to list rows',
+      state(
+        cell('accent', el('nova-badge', { text: '3' })),
+        cell('variant=danger', el('nova-badge', { variant: 'danger', text: '12' })),
+        cell('variant=neutral', el('nova-badge', { variant: 'neutral', text: 'new' })),
+        cell('dot', el('nova-badge', { dot: '', text: 'x' }))));
+  }
+
   function listsSection() {
     return group('lists', 'Lists and sidebar', 'single select, roving tabindex, arrow keys',
       state(
@@ -298,8 +318,8 @@
       pane.dataset.novaSurface = surface.value === 'glass' ? 'glass' : 'solid';
     });
 
-    for (const section of [flagGroup, buttonsSection(), togglesSection(), listsSection(),
-      segmentedSection(), progressSection(), inputsSection(), layoutSection()]) {
+    for (const section of [flagGroup, buttonsSection(), togglesSection(), checkboxesSection(), listsSection(),
+      segmentedSection(), progressSection(), badgesSection(), inputsSection(), layoutSection()]) {
       pane.append(section);
       sections.push(section);
     }
