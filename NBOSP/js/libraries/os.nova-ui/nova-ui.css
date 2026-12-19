@@ -290,6 +290,21 @@ nova-checkbox.nova-focus {
   outline-offset: var(--nova-focus-ring-offset);
 }
 
+/* busy. Activation is blocked in JS; the switch thumb or the checkbox box
+   itself turns into the spinner, so no extra child DOM is managed and the
+   control keeps its geometry. Like nova-spinner it stays decorative — the
+   app announces what the work is — and keeps turning under reduced motion. */
+nova-toggle[busy]::before,
+nova-checkbox[busy]::before {
+  background: transparent;
+  border: var(--nova-border-width) solid var(--nova-spinner-track);
+  border-top-color: var(--nova-accent);
+  box-shadow: none;
+  animation: nova-spin var(--nova-spinner-cycle) linear infinite;
+}
+nova-checkbox[busy]::before { border-radius: 50%; }
+nova-checkbox[busy][checked]::after { content: none; }
+
 /* Badge. Counters and states next to list rows and toolbar items; email's
    unread counts and the store's category chips are the use sites. */
 nova-badge {

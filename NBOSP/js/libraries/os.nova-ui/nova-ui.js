@@ -75,14 +75,34 @@ function syncDisabled(element) {
   else if (!element.hasAttribute('tabindex')) element.setAttribute('tabindex', '0');
 }
 
+// A user-initiated flip of a checked control. `beforechange` fires first
+// with the proposed state and is cancelable — an app can veto the flip with
+// event.preventDefault(), or a factory-provided onBeforeChange returning
+// false. Only interactive flips come through here, so a programmatic
+// `checked` write still never fires `change`.
+function requestFlip(element, { onBeforeChange } = {}) {
+  const proposed = !element.checked;
+  const request = new CustomEvent('beforechange', {
+    bubbles: true,
+    cancelable: true,
+    detail: { checked: proposed },
+  });
+  element.dispatchEvent(request);
+  if (request.defaultPrevented) return;
+  if (typeof onBeforeChange === 'function' && onBeforeChange(proposed) === false) return;
+  element.checked = proposed;
+  element.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
 function makeActivatable(element, { role, activate }) {
   if (!element.hasAttribute('role')) element.setAttribute('role', role);
   syncDisabled(element);
+  if (element.hasAttribute('busy')) element.setAttribute('aria-busy', 'true');
 
-  // Capture phase on the element itself, so a disabled control swallows
-  // programmatic .click() calls too, not just pointer events.
+  // Capture phase on the element itself, so a disabled or busy control
+  // swallows programmatic .click() calls too, not just pointer events.
   element.addEventListener('click', event => {
-    if (element.hasAttribute('disabled')) {
+    if (element.hasAttribute('disabled') || element.hasAttribute('busy')) {
       event.stopImmediatePropagation();
       event.preventDefault();
     }
@@ -92,7 +112,7 @@ function makeActivatable(element, { role, activate }) {
   element.addEventListener('keydown', event => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
-    if (!element.hasAttribute('disabled')) element.click();
+    if (!element.hasAttribute('disabled') && !element.hasAttribute('busy')) element.click();
   });
 }
 
@@ -172,7 +192,7 @@ if (hasDom) {
   }
 
   class NovaToggle extends HTMLElement {
-    static get observedAttributes() { return ['checked', 'disabled']; }
+    static get observedAttributes() { return ['checked', 'disabled', 'busy']; }
 
     get checked() { return this.hasAttribute('checked'); }
     set checked(value) { this.toggleAttribute('checked', Boolean(value)); }
@@ -181,18 +201,17 @@ if (hasDom) {
       if (this.__novaReady) return;
       this.__novaReady = true;
       this.setAttribute('aria-checked', String(this.checked));
+      this.setAttribute('aria-busy', String(this.hasAttribute('busy')));
       makeActivatable(this, {
         role: 'switch',
-        activate: () => {
-          this.checked = !this.checked;
-          this.dispatchEvent(new Event('change', { bubbles: true }));
-        },
+        activate: () => requestFlip(this, { onBeforeChange: this.__novaOnBeforeChange }),
       });
     }
 
     attributeChangedCallback(name) {
       if (!this.__novaReady) return;
       if (name === 'checked') this.setAttribute('aria-checked', String(this.checked));
+      else if (name === 'busy') this.setAttribute('aria-busy', String(this.hasAttribute('busy')));
       else syncDisabled(this);
     }
   }
@@ -201,7 +220,7 @@ if (hasDom) {
   // packages and users build label > input[type=checkbox] + span rows by
   // hand today; this is the drop-in for them.
   class NovaCheckbox extends HTMLElement {
-    static get observedAttributes() { return ['checked', 'disabled']; }
+    static get observedAttributes() { return ['checked', 'disabled', 'busy']; }
 
     get checked() { return this.hasAttribute('checked'); }
     set checked(value) { this.toggleAttribute('checked', Boolean(value)); }
@@ -210,18 +229,17 @@ if (hasDom) {
       if (this.__novaReady) return;
       this.__novaReady = true;
       this.setAttribute('aria-checked', String(this.checked));
+      this.setAttribute('aria-busy', String(this.hasAttribute('busy')));
       makeActivatable(this, {
         role: 'checkbox',
-        activate: () => {
-          this.checked = !this.checked;
-          this.dispatchEvent(new Event('change', { bubbles: true }));
-        },
+        activate: () => requestFlip(this, { onBeforeChange: this.__novaOnBeforeChange }),
       });
     }
 
     attributeChangedCallback(name) {
       if (!this.__novaReady) return;
       if (name === 'checked') this.setAttribute('aria-checked', String(this.checked));
+      else if (name === 'busy') this.setAttribute('aria-busy', String(this.hasAttribute('busy')));
       else syncDisabled(this);
     }
   }
@@ -1391,9 +1409,12 @@ const ready = (async () => {
   // onChange receives the new state — the kit never writes settings, the
   // app decides what a flip means. `signal` removes the listener with the
   // page lifecycle, matching the settings rows' AbortSignal cleanup.
-  function createNovaToggle({ label, ariaLabel, checked = false, disabled = false, rowClass = '', labelClass = '', signal, onChange }) {
+  function createNovaToggle({ label, ariaLabel, checked = false, disabled = false, busy = false, rowClass = '', labelClass = '', signal, onChange, onBeforeChange }) {
     if (typeof label !== 'string' || !label) throw new TypeError('createNovaToggle: label must be a non-empty string');
     if (typeof onChange !== 'function') throw new TypeError('createNovaToggle: onChange must be a function');
+    if (onBeforeChange !== undefined && typeof onBeforeChange !== 'function') {
+      throw new TypeError('createNovaToggle: onBeforeChange must be a function');
+    }
     const row = document.createElement('div');
     if (rowClass) row.className = rowClass;
     const labelEl = document.createElement('span');
@@ -1403,6 +1424,9 @@ const ready = (async () => {
     toggle.setAttribute('aria-label', ariaLabel || label);
     toggle.checked = checked === true;
     if (disabled) toggle.setAttribute('disabled', '');
+    if (busy) toggle.setAttribute('busy', '');
+    // Read by requestFlip inside the element; returning false vetoes the flip.
+    if (onBeforeChange) toggle.__novaOnBeforeChange = onBeforeChange;
     toggle.addEventListener('change', () => {
       if (toggle.hasAttribute('disabled')) return;
       onChange(toggle.checked);

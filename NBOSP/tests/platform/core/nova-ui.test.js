@@ -380,6 +380,109 @@ describe('nova-checkbox', () => {
   });
 });
 
+describe('beforechange and busy (nova-toggle / nova-checkbox)', () => {
+  // The busy spinner is CSS-only; the stylesheet is read as text here the
+  // same way the forced-state test does it.
+  const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+
+  it('fires a cancelable beforechange with the proposed state before flipping', () => {
+    const [toggle] = mount('<nova-toggle>Wi-Fi</nova-toggle>').children;
+    const requests = [];
+    toggle.addEventListener('beforechange', event => requests.push({ checked: event.detail.checked, cancelable: event.cancelable }));
+
+    toggle.click();
+    expect(requests).toEqual([{ checked: true, cancelable: true }]);
+    expect(toggle.checked).toBe(true);
+  });
+
+  it('does not flip and does not fire change when beforechange is canceled', () => {
+    const [toggle] = mount('<nova-toggle checked>Wi-Fi</nova-toggle>').children;
+    const changes = vi.fn();
+    toggle.addEventListener('change', changes);
+    toggle.addEventListener('beforechange', event => event.preventDefault());
+
+    toggle.click();
+    key(toggle, 'Enter');
+    expect(toggle.checked).toBe(true);
+    expect(changes).not.toHaveBeenCalled();
+  });
+
+  it('passes the proposed state to beforechange on the checkbox too', () => {
+    const [box] = mount('<nova-checkbox checked>Skip verify</nova-checkbox>').children;
+    const proposed = [];
+    box.addEventListener('beforechange', event => proposed.push(event.detail.checked));
+    box.click();
+    expect(proposed).toEqual([false]);
+    expect(box.checked).toBe(false);
+  });
+
+  it('lets createNovaToggle veto the flip through onBeforeChange returning false', () => {
+    let allow = true;
+    const guard = vi.fn(() => allow);
+    const seen = [];
+    const row = NovaUI.createNovaToggle({
+      label: 'Sync', onChange: next => seen.push(next), onBeforeChange: guard,
+    });
+    document.body.append(row);
+    const toggle = row.querySelector('nova-toggle');
+    toggle.click();
+    toggle.click();
+    expect(seen).toEqual([true, false]);
+    allow = false;
+    toggle.click();
+    expect(guard).toHaveBeenCalledTimes(3);
+    expect(seen).toEqual([true, false]);
+    expect(toggle.checked).toBe(false);
+  });
+
+  it('rejects a non-function onBeforeChange before touching the DOM', () => {
+    expect(() => NovaUI.createNovaToggle({ label: 'x', onChange: () => {}, onBeforeChange: 'no' }))
+      .toThrow(TypeError);
+  });
+
+  it('blocks click and keyboard activation while busy and reflects aria-busy', () => {
+    const host = mount('<section><nova-toggle busy>Wi-Fi</nova-toggle></section>');
+    const toggle = host.querySelector('nova-toggle');
+    const changes = vi.fn();
+    toggle.addEventListener('change', changes);
+
+    expect(toggle.getAttribute('aria-busy')).toBe('true');
+    toggle.click();
+    key(toggle, 'Enter');
+    key(toggle, ' ');
+    expect(toggle.checked).toBe(false);
+    expect(changes).not.toHaveBeenCalled();
+
+    const [box] = mount('<nova-checkbox busy>Skip verify</nova-checkbox>').children;
+    box.click();
+    key(box, ' ');
+    expect(box.checked).toBe(false);
+    expect(box.getAttribute('aria-busy')).toBe('true');
+
+    // Clearing busy re-enables activation and keeps aria-busy in sync.
+    box.removeAttribute('busy');
+    expect(box.getAttribute('aria-busy')).toBe('false');
+    box.click();
+    expect(box.checked).toBe(true);
+  });
+
+  it('keeps the busy state silent for programmatic checked writes', () => {
+    const [toggle] = mount('<nova-toggle busy>Wi-Fi</nova-toggle>').children;
+    const changes = vi.fn();
+    toggle.addEventListener('change', changes);
+    toggle.checked = true;
+    expect(toggle.checked).toBe(true);
+    expect(changes).not.toHaveBeenCalled();
+  });
+
+  it('styles busy controls with the shared spinner animation', () => {
+    expect(stylesheet).toMatch(/nova-toggle\[busy\]::before,\s*nova-checkbox\[busy\]::before\s*\{/);
+    expect(stylesheet).toContain('animation: nova-spin');
+    expect(stylesheet).toMatch(/nova-checkbox\[busy\]\[checked\]::after\s*\{\s*content:\s*none;/);
+  });
+});
+
 describe('nova-text-field', () => {
   it('is a text input wrapper that mirrors value both ways', () => {
     const [field] = mount('<nova-text-field placeholder="Display name">').children;
