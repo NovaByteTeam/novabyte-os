@@ -21,5 +21,10 @@
   "categories": [
     "utilities"
   ],
+  "uses": [
+    { "id": "os.nova-ui", "api": 1 },
+    { "id": "os.lit-html", "api": 1 },
+    { "id": "os.signals-core", "api": 1 }
+  ],
   "system": true
 }

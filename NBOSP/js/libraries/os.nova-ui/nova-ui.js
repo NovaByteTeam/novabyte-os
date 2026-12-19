@@ -232,7 +232,7 @@ if (hasDom) {
   // known set passes through. input and change are re-dispatched from the
   // host, so apps hear exactly one event per edit with the host as target.
   class NovaTextField extends HTMLElement {
-    static get observedAttributes() { return ['type', 'value', 'placeholder', 'disabled', 'invalid', 'maxlength', 'min', 'max', 'step']; }
+    static get observedAttributes() { return ['type', 'value', 'placeholder', 'disabled', 'invalid', 'readonly', 'maxlength', 'min', 'max', 'step']; }
 
     get value() { return this.__input ? this.__input.value : (this.getAttribute('value') ?? ''); }
     set value(next) {
@@ -249,7 +249,7 @@ if (hasDom) {
       const input = document.createElement('input');
       this.__input = input;
       if (!this.hasAttribute('type')) input.setAttribute('type', 'text');
-      for (const name of ['type', 'value', 'placeholder', 'maxlength', 'min', 'max', 'step']) {
+      for (const name of ['type', 'value', 'placeholder', 'readonly', 'maxlength', 'min', 'max', 'step']) {
         if (this.hasAttribute(name)) input.setAttribute(name, this.getAttribute(name));
       }
       if (this.hasAttribute('disabled')) input.disabled = true;
