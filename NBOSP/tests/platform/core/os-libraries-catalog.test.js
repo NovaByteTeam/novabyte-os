@@ -35,7 +35,10 @@ export const EXPECTED_LIBRARY_IDS = [
 ];
 
 /** Libraries sandboxed (third-party) apps may request through "uses". */
-const SHARED_WITH_THIRD_PARTY = ['os.nova-ui', 'os.lit-html', 'os.signals-core'];
+const SHARED_WITH_THIRD_PARTY = [
+  'os.nova-ui', 'os.lit-html', 'os.signals-core',
+  'os.nova-rich-text', 'os.nova-charts', // NovaUI heavy companions
+];
 
 function loadCatalog() {
   return JSON.parse(readFileSync(new URL('../../../js/libraries/novalib-manifest.json', import.meta.url), 'utf8'));

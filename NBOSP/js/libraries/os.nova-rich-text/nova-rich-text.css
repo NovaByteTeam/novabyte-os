@@ -1,0 +1,68 @@
+/* os.nova-rich-text — toolbar and editor chrome. All colours come from
+   the os.nova-ui token set; the library expects the app to also load
+   os.nova-ui (declare both in the manifest "uses"). */
+nova-rich-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nova-space-4);
+  min-width: 0;
+  color: var(--nova-text);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+}
+.nova-rich-text-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--nova-space-2);
+  padding: var(--nova-space-2);
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-control);
+  background: var(--nova-bg-elevated);
+}
+.nova-rich-text-toolbar .nova-menu-separator {
+  width: var(--nova-border-width);
+  height: var(--nova-control-height);
+  margin: 0 var(--nova-space-2);
+  background: var(--nova-border);
+}
+.nova-rich-text-toolbar [data-nova-rt-active] {
+  background: var(--nova-accent-muted);
+  color: var(--nova-accent);
+}
+.nova-rich-text-toolbar [aria-pressed="false"] { font-weight: normal; }
+.nova-rich-text-editor {
+  min-height: var(--nova-textarea-min-height);
+  padding: var(--nova-space-6);
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-control);
+  background: var(--nova-bg-elevated);
+  color: var(--nova-text);
+  outline: 0;
+  overflow-y: auto;
+  line-height: var(--nova-line-height);
+}
+.nova-rich-text-editor .ProseMirror {
+  outline: 0;
+  min-height: inherit;
+}
+.nova-rich-text-editor p:first-child { margin-top: 0; }
+.nova-rich-text-editor p:last-child { margin-bottom: 0; }
+.nova-rich-text-editor pre,
+.nova-rich-text-editor code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: var(--nova-bg-sunken);
+  border-radius: var(--nova-r-control);
+}
+.nova-rich-text-editor pre { padding: var(--nova-space-4) var(--nova-space-5); overflow-x: auto; }
+.nova-rich-text-editor code { padding: 0 var(--nova-space-2); }
+.nova-rich-text-editor blockquote {
+  margin: 0 0 0 var(--nova-space-5);
+  padding-left: var(--nova-space-5);
+  border-left: 2px solid var(--nova-border-strong);
+  color: var(--nova-text-2);
+}
+.nova-rich-text[disabled] .nova-rich-text-editor {
+  opacity: var(--nova-disabled-opacity);
+  pointer-events: none;
+}

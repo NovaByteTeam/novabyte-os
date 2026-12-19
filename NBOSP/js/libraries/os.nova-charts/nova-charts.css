@@ -1,0 +1,48 @@
+/* os.nova-charts — the chart body plus the uPlot chrome, restyled with the
+   --nova-* token set (uPlot's own stylesheet is intentionally not shipped;
+   these rules replace it). */
+nova-chart {
+  display: block;
+  min-width: 0;
+  color: var(--nova-text);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+}
+.nova-chart-body {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--nova-space-4);
+}
+.nova-chart-svg { max-width: 100%; height: auto; }
+.nova-chart-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--nova-space-5);
+  color: var(--nova-text-2);
+  font-size: var(--nova-font-size-caption);
+}
+.nova-chart-legend-item { display: inline-flex; align-items: center; gap: var(--nova-space-2); }
+.nova-chart-legend-dot {
+  width: var(--nova-space-4);
+  height: var(--nova-space-4);
+  border-radius: 50%;
+}
+/* uPlot chrome (its built-in stylesheet is replaced by token-driven rules). */
+.nova-chart-body .uplot { font-family: var(--nova-font); }
+.nova-chart-body .u-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nova-space-5);
+  font-size: var(--nova-font-size-caption);
+  color: var(--nova-text-2);
+}
+.nova-chart-body .u-legend .u-series { display: inline-flex; align-items: center; gap: var(--nova-space-2); padding: 0; }
+.nova-chart-body .u-legend .u-marker { width: var(--nova-space-4); height: var(--nova-space-4); border-radius: 50%; }
+.nova-chart-body .u-axis { color: var(--nova-text-2); }
+.nova-chart-body .u-cursor-x,
+.nova-chart-body .u-cursor-pt { pointer-events: none; }
+.nova-chart-body .u-select { background: var(--nova-accent-muted); }

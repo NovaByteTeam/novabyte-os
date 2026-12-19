@@ -312,6 +312,12 @@
     "systemOnly": true
   },
   {
+    "id": "os.nova-charts",
+    "api": 1,
+    "file": "js/libraries/os.nova-charts.novalib",
+    "systemOnly": false
+  },
+  {
     "id": "os.nova-host-services",
     "api": 1,
     "file": "js/libraries/os.nova-host-services.novalib",
@@ -334,6 +340,12 @@
     "api": 1,
     "file": "js/libraries/os.nova-reg-file.novalib",
     "systemOnly": true
+  },
+  {
+    "id": "os.nova-rich-text",
+    "api": 1,
+    "file": "js/libraries/os.nova-rich-text.novalib",
+    "systemOnly": false
   },
   {
     "id": "os.nova-ui",

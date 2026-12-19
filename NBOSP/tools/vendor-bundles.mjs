@@ -88,4 +88,231 @@ await writeFile(
   JSON.stringify(signalsManifest, null, 2) + '\n',
 );
 
-console.log('vendored os.lit-html and os.signals-core');
+// ── NovaUI heavy companions ───────────────────────────────────────────────
+// <nova-rich-text> (Tiptap / ProseMirror) and <nova-chart> (uPlot + SVG).
+// Unlike the two vendored bundles above, these carry our own element code:
+// the entry files live in tools/vendored-src/ and are bundled verbatim, so
+// the app-facing surface stays element-only (attributes and properties —
+// no public signals/template/reactivity API). Library packages may only
+// contain the entry .js, .css files and manifest.json, so the license
+// notices ride inside the bundles (legalComments: 'inline') and in
+// js/libraries/THIRD-PARTY-NOTICES.md.
+
+const richTextManifest = {
+  id: 'os.nova-rich-text',
+  name: 'nova-rich-text',
+  version: '3.35.3',
+  kind: 'library',
+  api: 1,
+  systemOnly: false,
+  entry: 'nova-rich-text.js',
+  styles: ['nova-rich-text.css'],
+  exports: ['NovaRichText'],
+};
+
+const chartsManifest = {
+  id: 'os.nova-charts',
+  name: 'nova-charts',
+  version: '1.6.32',
+  kind: 'library',
+  api: 1,
+  systemOnly: false,
+  entry: 'nova-charts.js',
+  styles: ['nova-charts.css'],
+  exports: ['NovaChart'],
+};
+
+// Upstream dists carry no esbuild-recognizable legal comments, so the MIT
+// notices are prepended explicitly. Full license texts live in
+// js/libraries/THIRD-PARTY-NOTICES.md (committed next to the catalog; the
+// packer only accepts .js/.css inside library directories).
+const licenseBanner = names => `/*!
+ * @license MIT — this bundle ships third-party software under the MIT license.
+ * Bundled: ${names}
+ * Full license texts: js/libraries/THIRD-PARTY-NOTICES.md
+ */
+`;
+
+const richTextCss = `/* os.nova-rich-text — toolbar and editor chrome. All colours come from
+   the os.nova-ui token set; the library expects the app to also load
+   os.nova-ui (declare both in the manifest "uses"). */
+nova-rich-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nova-space-4);
+  min-width: 0;
+  color: var(--nova-text);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+}
+.nova-rich-text-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--nova-space-2);
+  padding: var(--nova-space-2);
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-control);
+  background: var(--nova-bg-elevated);
+}
+.nova-rich-text-toolbar .nova-menu-separator {
+  width: var(--nova-border-width);
+  height: var(--nova-control-height);
+  margin: 0 var(--nova-space-2);
+  background: var(--nova-border);
+}
+.nova-rich-text-toolbar [data-nova-rt-active] {
+  background: var(--nova-accent-muted);
+  color: var(--nova-accent);
+}
+.nova-rich-text-toolbar [aria-pressed="false"] { font-weight: normal; }
+.nova-rich-text-editor {
+  min-height: var(--nova-textarea-min-height);
+  padding: var(--nova-space-6);
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-control);
+  background: var(--nova-bg-elevated);
+  color: var(--nova-text);
+  outline: 0;
+  overflow-y: auto;
+  line-height: var(--nova-line-height);
+}
+.nova-rich-text-editor .ProseMirror {
+  outline: 0;
+  min-height: inherit;
+}
+.nova-rich-text-editor p:first-child { margin-top: 0; }
+.nova-rich-text-editor p:last-child { margin-bottom: 0; }
+.nova-rich-text-editor pre,
+.nova-rich-text-editor code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: var(--nova-bg-sunken);
+  border-radius: var(--nova-r-control);
+}
+.nova-rich-text-editor pre { padding: var(--nova-space-4) var(--nova-space-5); overflow-x: auto; }
+.nova-rich-text-editor code { padding: 0 var(--nova-space-2); }
+.nova-rich-text-editor blockquote {
+  margin: 0 0 0 var(--nova-space-5);
+  padding-left: var(--nova-space-5);
+  border-left: 2px solid var(--nova-border-strong);
+  color: var(--nova-text-2);
+}
+.nova-rich-text[disabled] .nova-rich-text-editor {
+  opacity: var(--nova-disabled-opacity);
+  pointer-events: none;
+}
+`;
+
+const chartsCss = `/* os.nova-charts — the chart body plus the uPlot chrome, restyled with the
+   --nova-* token set (uPlot's own stylesheet is intentionally not shipped;
+   these rules replace it). */
+nova-chart {
+  display: block;
+  min-width: 0;
+  color: var(--nova-text);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+}
+.nova-chart-body {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--nova-space-4);
+}
+.nova-chart-svg { max-width: 100%; height: auto; }
+.nova-chart-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--nova-space-5);
+  color: var(--nova-text-2);
+  font-size: var(--nova-font-size-caption);
+}
+.nova-chart-legend-item { display: inline-flex; align-items: center; gap: var(--nova-space-2); }
+.nova-chart-legend-dot {
+  width: var(--nova-space-4);
+  height: var(--nova-space-4);
+  border-radius: 50%;
+}
+/* uPlot chrome (its built-in stylesheet is replaced by token-driven rules). */
+.nova-chart-body .uplot { font-family: var(--nova-font); }
+.nova-chart-body .u-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nova-space-5);
+  font-size: var(--nova-font-size-caption);
+  color: var(--nova-text-2);
+}
+.nova-chart-body .u-legend .u-series { display: inline-flex; align-items: center; gap: var(--nova-space-2); padding: 0; }
+.nova-chart-body .u-legend .u-marker { width: var(--nova-space-4); height: var(--nova-space-4); border-radius: 50%; }
+.nova-chart-body .u-axis { color: var(--nova-text-2); }
+.nova-chart-body .u-cursor-x,
+.nova-chart-body .u-cursor-pt { pointer-events: none; }
+.nova-chart-body .u-select { background: var(--nova-accent-muted); }
+`;
+
+await mkdir(path.join(root, 'js', 'libraries', 'os.nova-rich-text'), { recursive: true });
+await build({
+  ...common,
+  entryPoints: [path.join(root, 'tools', 'vendored-src', 'nova-rich-text.js')],
+  outfile: path.join(root, 'js', 'libraries', 'os.nova-rich-text', 'nova-rich-text.js'),
+  banner: { js: licenseBanner('@tiptap/core 3.35.3, @tiptap/starter-kit 3.35.3, @tiptap/pm 3.35.3 (ProseMirror 1.44.x), Copyright (c) 2025 Tiptap GmbH / Marijn Haverbeke and others') },
+});
+await writeFile(
+  path.join(root, 'js', 'libraries', 'os.nova-rich-text', 'manifest.json'),
+  JSON.stringify(richTextManifest, null, 2) + '\n',
+);
+await writeFile(
+  path.join(root, 'js', 'libraries', 'os.nova-rich-text', 'nova-rich-text.css'),
+  `${richTextCss}`,
+);
+
+await mkdir(path.join(root, 'js', 'libraries', 'os.nova-charts'), { recursive: true });
+await build({
+  ...common,
+  entryPoints: [path.join(root, 'tools', 'vendored-src', 'nova-charts.js')],
+  outfile: path.join(root, 'js', 'libraries', 'os.nova-charts', 'nova-charts.js'),
+  banner: { js: licenseBanner('uPlot 1.6.32, Copyright (c) 2025 Leon Sorokin') },
+});
+await writeFile(
+  path.join(root, 'js', 'libraries', 'os.nova-charts', 'manifest.json'),
+  JSON.stringify(chartsManifest, null, 2) + '\n',
+);
+await writeFile(
+  path.join(root, 'js', 'libraries', 'os.nova-charts', 'nova-charts.css'),
+  `${chartsCss}`,
+);
+
+// The full MIT texts for everything bundled by this script that does not
+// carry an esbuild-visible license comment of its own.
+const MIT_TEXT = 'Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.';
+const thirdPartyNotices = `# Third-party notices for vendored bundles
+
+The bundles under \`js/libraries/\` ship third-party software. This file
+holds the license texts the bundles carry only as header comments (the
+library packer accepts nothing but JavaScript, CSS and manifest.json inside
+a library directory, so the full texts live here instead).
+
+## @tiptap/core, @tiptap/starter-kit, @tiptap/pm (bundled in os.nova-rich-text)
+
+MIT License. Copyright (c) 2025, Tiptap GmbH. The bundle also contains the
+ProseMirror packages (@tiptap/pm re-exports prosemirror-view 1.44.4 and
+friends), MIT License, Copyright (C) 2015-2017 by Marijn Haverbeke
+<marijn@haverbeke.berlin> and others.
+
+${MIT_TEXT}
+
+## uPlot (bundled in os.nova-charts)
+
+MIT License. Copyright (c) 2025, Leon Sorokin.
+
+${MIT_TEXT}
+`;
+await writeFile(
+  path.join(root, 'js', 'libraries', 'THIRD-PARTY-NOTICES.md'),
+  thirdPartyNotices,
+);
+
+console.log('vendored os.lit-html, os.signals-core, os.nova-rich-text and os.nova-charts');

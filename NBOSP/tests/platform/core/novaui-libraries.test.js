@@ -1,0 +1,135 @@
+// @vitest-environment jsdom
+import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { NovaRichText } from '../../../js/libraries/os.nova-rich-text/nova-rich-text.js';
+import { NovaChart } from '../../../js/libraries/os.nova-charts/nova-charts.js';
+
+// ── os.nova-rich-text and os.nova-charts — element-only smoke tests ──────
+//
+// The bundles register <nova-*> elements and expose nothing else: apps set
+// attributes and properties exactly like the os.nova-ui kit. jsdom has no
+// canvas, so the uPlot-backed chart modes take their documented inert path
+// here; the SVG modes and the editor run for real.
+
+const settle = () => new Promise(resolve => queueMicrotask(resolve));
+
+beforeEach(() => {
+  document.body.innerHTML = '';
+});
+
+describe('os.nova-rich-text bundle', () => {
+  it('registers <nova-rich-text> and boots the editor with a toolbar', () => {
+    expect(customElements.get('nova-rich-text')).toBe(NovaRichText);
+    const element = document.createElement('nova-rich-text');
+    element.innerHTML = '<p>Hello <strong>Nova</strong></p>';
+    document.body.append(element);
+
+    expect(element.querySelector('.ProseMirror')?.getAttribute('contenteditable')).toBe('true');
+    expect(element.value).toContain('<strong>Nova</strong>');
+    // os.nova-ui is not loaded here, so the toolbar falls back to native
+    // buttons with the same activation contract.
+    const buttons = [...element.querySelectorAll('.nova-rich-text-toolbar button')];
+    expect(buttons.length).toBe(12);
+    expect(buttons[0].getAttribute('aria-label')).toBe('Bold');
+  });
+
+  it('replaces content through the value property without firing input', () => {
+    const element = document.createElement('nova-rich-text');
+    document.body.append(element);
+    const inputs = vi.fn();
+    element.addEventListener('input', inputs);
+
+    element.value = '<p>Replaced</p>';
+    expect(element.value).toContain('Replaced');
+    expect(inputs).not.toHaveBeenCalled();
+  });
+
+  it('runs toolbar commands, flips aria-pressed and reports edits through input', () => {
+    const element = document.createElement('nova-rich-text');
+    element.value = '<p>plain</p>';
+    document.body.append(element);
+    const inputs = vi.fn();
+    element.addEventListener('input', inputs);
+
+    // The selection starts collapsed, so a mark toggle would only set a
+    // stored mark; the heading command converts the current node, which is
+    // visible in the serialized value.
+    const h1 = element.querySelector('[aria-label="Heading 1"]');
+    expect(h1.getAttribute('aria-pressed')).toBe('false');
+    h1.click();
+    expect(element.value).toContain('<h1>');
+    expect(h1.getAttribute('aria-pressed')).toBe('true');
+    expect(inputs).toHaveBeenCalled();
+  });
+
+  it('blocks editing while disabled and reflects the attribute to a property', () => {
+    const element = document.createElement('nova-rich-text');
+    document.body.append(element);
+    element.disabled = true;
+    expect(element.querySelector('.ProseMirror')?.getAttribute('contenteditable')).toBe('false');
+    element.disabled = false;
+    expect(element.querySelector('.ProseMirror')?.getAttribute('contenteditable')).toBe('true');
+  });
+});
+
+describe('os.nova-charts bundle', () => {
+  it('registers <nova-chart> with type and height as attributes, data as properties', () => {
+    expect(customElements.get('nova-chart')).toBe(NovaChart);
+    const element = document.createElement('nova-chart');
+    document.body.append(element);
+    expect(element.type).toBe('line');
+    element.type = 'pie';
+    expect(element.getAttribute('type')).toBe('pie');
+    element.slices = [{ label: 'A', value: 1 }];
+    expect(element.hasAttribute('slices')).toBe(false);
+    expect(element.height).toBe(200);
+  });
+
+  it('renders pie and donut slices as SVG arcs with a legend', async () => {
+    const element = document.createElement('nova-chart');
+    element.type = 'pie';
+    document.body.append(element);
+    element.slices = [
+      { label: 'Image', value: 60 },
+      { label: 'Text', value: 40 },
+    ];
+    await settle();
+
+    expect(element.querySelectorAll('path').length).toBe(2);
+    const legend = [...element.querySelectorAll('.nova-chart-legend-item')];
+    expect(legend).toHaveLength(2);
+    expect(legend[0].textContent).toContain('Image');
+    expect(legend[0].textContent).toContain('60%');
+
+    element.type = 'donut';
+    await settle();
+    expect(element.querySelectorAll('path').length).toBe(2);
+  });
+
+  it('renders a sparkline as SVG without axes or legend', async () => {
+    const element = document.createElement('nova-chart');
+    element.type = 'sparkline';
+    document.body.append(element);
+    element.series = [{ label: 'cpu', values: [1, 3, 2, 5, 4] }];
+    await settle();
+
+    const polyline = element.querySelector('polyline');
+    expect(polyline?.getAttribute('points')).toBeTruthy();
+    expect(element.querySelector('.nova-chart-legend')).toBe(null);
+    expect(element.querySelector('.uplot')).toBe(null);
+  });
+
+  it('stays inert for canvas modes where canvas is unavailable', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const element = document.createElement('nova-chart');
+    document.body.append(element);
+    element.labels = [1, 2, 3, 4];
+    element.series = [{ label: 'latency', values: [10, 20, 15, 30] }];
+    await settle();
+
+    // jsdom has no 2D canvas context or ResizeObserver: the bundle warns and
+    // leaves the body empty instead of crashing the page.
+    expect(warn).toHaveBeenCalled();
+    expect(element.querySelector('.uplot')).toBe(null);
+    warn.mockRestore();
+  });
+});

@@ -1,0 +1,15 @@
+{
+  "id": "os.nova-charts",
+  "name": "nova-charts",
+  "version": "1.6.32",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": false,
+  "entry": "nova-charts.js",
+  "styles": [
+    "nova-charts.css"
+  ],
+  "exports": [
+    "NovaChart"
+  ]
+}

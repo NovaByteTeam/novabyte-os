@@ -1,0 +1,15 @@
+{
+  "id": "os.nova-rich-text",
+  "name": "nova-rich-text",
+  "version": "3.35.3",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": false,
+  "entry": "nova-rich-text.js",
+  "styles": [
+    "nova-rich-text.css"
+  ],
+  "exports": [
+    "NovaRichText"
+  ]
+}
