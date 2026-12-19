@@ -280,6 +280,23 @@
           el('nova-nav-item', { value: 'two', text: 'Two', class: 'nova-hover' })))));
   }
 
+  function modalsSection() {
+    // The demo: the trigger opens a real modal — showModal puts the panel
+    // in the top layer, traps focus and restores it on close; the app-side
+    // contract (clear `open` on `close`) is wired exactly as documented.
+    const trigger = el('nova-button', { text: 'Open modal' });
+    const modal = el('nova-modal', { heading: 'Confirm' },
+      el('div', { class: 'nova-caption', text: 'A native dialog under the hood: focus is trapped and restored.' }),
+      el('div', { style: 'display:flex;gap:var(--nova-space-4);justify-content:flex-end;' },
+        el('nova-button', { text: 'Cancel' }),
+        el('nova-button', { text: 'Confirm' })));
+    trigger.addEventListener('click', () => modal.setAttribute('open', ''));
+    modal.addEventListener('close', () => modal.removeAttribute('open'));
+    return group('modals', 'Modal', 'experimental: native dialog under the sheet contract',
+      el('div', { style: 'display:flex;gap:var(--nova-space-4);align-items:center;' }, trigger, modal),
+      el('div', { class: 'nova-caption', text: 'Opening puts the panel in the top layer with a backdrop; Escape and the backdrop dispatch close.' }));
+  }
+
   function tabsSection() {
     return group('tabs', 'Tabs', 'roving tabindex, arrow keys; the app renders the panels',
       state(
@@ -509,8 +526,8 @@
       textFieldsSection(), selectsSection(), steppersSection(), slidersSection(), fieldsSection(),
       listsSection(), segmentedSection(), progressSection(), spinnersSection(), badgesSection(),
       avatarsSection(), bannersSection(), emptyStatesSection(), sheetsSection(), tabsSection(),
-      disclosuresSection(), navsSection(), breadcrumbsSection(), cardsSection(), inputsSection(),
-      layoutSection()]) {
+      disclosuresSection(), navsSection(), modalsSection(), breadcrumbsSection(), cardsSection(),
+      inputsSection(), layoutSection()]) {
       pane.append(section);
       sections.push(section);
     }

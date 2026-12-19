@@ -826,6 +826,101 @@ if (hasDom) {
     }
   }
 
+  // The native <dialog> underneath gives focus trapping, Escape and focus
+  // restoration for free; the contract stays nova-sheet's: Escape, the
+  // backdrop and the close button all dispatch `close`, and the app owns
+  // the `open` attribute. In engines without showModal (jsdom), the modal
+  // falls back to the plain open attribute so the panel still shows.
+  class NovaModal extends HTMLElement {
+    static get observedAttributes() { return ['open', 'heading']; }
+
+    get open() { return this.hasAttribute('open'); }
+    set open(value) { this.toggleAttribute('open', Boolean(value)); }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      const dialog = document.createElement('dialog');
+      dialog.className = 'nova-modal-panel';
+      this.__dialog = dialog;
+      const header = document.createElement('div');
+      header.className = 'nova-sheet-header';
+      const title = document.createElement('div');
+      title.className = 'nova-title';
+      this.__heading = document.createTextNode(this.getAttribute('heading') ?? '');
+      title.append(this.__heading);
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.dataset.novaDismiss = '';
+      close.setAttribute('aria-label', 'Close');
+      close.textContent = '×';
+      close.addEventListener('click', () => this.dispatchEvent(new CustomEvent('close', { bubbles: true })));
+      header.append(title, close);
+      dialog.append(header);
+      for (const child of [...this.childNodes]) dialog.append(child);
+      this.append(dialog);
+      this.__dialogObserver = new MutationObserver(() => {
+        for (const child of [...this.childNodes]) {
+          if (child.nodeType === Node.ELEMENT_NODE && child !== this.__dialog) this.__dialog.append(child);
+        }
+      });
+      this.__dialogObserver.observe(this, { childList: true });
+      dialog.addEventListener('cancel', event => {
+        // The UA's Escape path: keep the dialog open (the app owns `open`)
+        // and translate the request into the kit's `close` contract.
+        event.preventDefault();
+        this.dispatchEvent(new CustomEvent('close', { bubbles: true }));
+      });
+      dialog.addEventListener('click', event => {
+        // Clicks on ::backdrop land on the dialog element itself.
+        if (event.target === dialog) this.dispatchEvent(new CustomEvent('close', { bubbles: true }));
+      });
+      dialog.addEventListener('close', () => {
+        // A close the kit did not cause (a UA-internal close, another
+        // script closing the dialog) still means "close me"; the kit's own
+        // programmatic close passes through with __suppressClose set.
+        if (this.__suppressClose) return;
+        if (this.open) this.dispatchEvent(new CustomEvent('close', { bubbles: true }));
+      });
+      if (this.open) this.__syncShow();
+    }
+
+    disconnectedCallback() {
+      this.__dialogObserver?.disconnect();
+      this.__dialogObserver = null;
+    }
+
+    attributeChangedCallback(name) {
+      if (!this.__novaReady || !this.__dialog) return;
+      if (name === 'heading') {
+        this.__heading.textContent = this.getAttribute('heading') ?? '';
+        this.__dialog.setAttribute('aria-label', this.getAttribute('heading') ?? '');
+      } else this.__syncShow();
+    }
+
+    __syncShow() {
+      if (this.open) {
+        if (!this.__dialog.open) {
+          try {
+            if (typeof this.__dialog.showModal === 'function') this.__dialog.showModal();
+            else this.__dialog.setAttribute('open', '');
+          } catch {
+            this.__dialog.setAttribute('open', '');
+          }
+        }
+        this.__dialog.setAttribute('aria-label', this.getAttribute('heading') ?? '');
+      } else if (this.__dialog.open) {
+        this.__suppressClose = true;
+        try {
+          if (typeof this.__dialog.close === 'function') this.__dialog.close();
+          else this.__dialog.removeAttribute('open');
+        } finally {
+          this.__suppressClose = false;
+        }
+      }
+    }
+  }
+
   // nova-list and nova-sidebar share behaviour; they only differ in styling.
   class NovaListBase extends HTMLElement {
     connectedCallback() {
@@ -977,6 +1072,7 @@ if (hasDom) {
     'nova-disclosure': NovaDisclosure,
     'nova-nav': NovaNav,
     'nova-nav-item': NovaNavItem,
+    'nova-modal': NovaModal,
   };
   for (const [name, constructor] of Object.entries(ELEMENTS)) {
     if (!customElements.get(name)) customElements.define(name, constructor);

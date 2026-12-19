@@ -52,7 +52,8 @@ describe('public surface', () => {
     for (const name of ['nova-button', 'nova-toggle', 'nova-checkbox', 'nova-text-field', 'nova-select',
       'nova-stepper', 'nova-slider', 'nova-field', 'nova-empty-state', 'nova-banner', 'nova-breadcrumb',
       'nova-crumb', 'nova-sheet', 'nova-tabs', 'nova-tab', 'nova-disclosure', 'nova-nav', 'nova-nav-item',
-      'nova-list', 'nova-sidebar', 'nova-list-item', 'nova-segmented', 'nova-segment', 'nova-progress']) {
+      'nova-modal', 'nova-list', 'nova-sidebar', 'nova-list-item', 'nova-segmented', 'nova-segment',
+      'nova-progress']) {
       expect(customElements.get(name), name).toBeInstanceOf(Function);
     }
   });
@@ -717,6 +718,53 @@ describe('nova-nav and nova-nav-item (experimental)', () => {
     expect(items[1].getAttribute('aria-current')).toBeNull();
     expect(picked).toHaveBeenCalledTimes(1);
     expect(picked.mock.calls[0][0].detail.value).toBe('home');
+  });
+});
+
+describe('nova-modal (experimental)', () => {
+  function modalMarkup(open) {
+    return `<nova-modal heading="Confirm"${open ? ' open' : ''}><div class="nova-caption">Body</div></nova-modal>`;
+  }
+
+  it('is a dialog panel inside the element with the heading announced', () => {
+    const [modal] = mount(modalMarkup(true)).children;
+    const dialog = modal.querySelector('dialog');
+    expect(modal.getAttribute('open')).toBe('');
+    expect(dialog.className).toBe('nova-modal-panel');
+    expect(dialog.getAttribute('aria-label')).toBe('Confirm');
+    expect(dialog.textContent).toContain('Body');
+    expect(dialog.querySelector('button[data-nova-dismiss]').getAttribute('aria-label')).toBe('Close');
+  });
+
+  it('dispatches close from Escape, the backdrop and the close button', () => {
+    const [modal] = mount(modalMarkup(true)).children;
+    const closed = vi.fn();
+    modal.addEventListener('close', closed);
+    const dialog = modal.querySelector('dialog');
+
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(closed).toHaveBeenCalledTimes(1);
+    dialog.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(closed).toHaveBeenCalledTimes(2);
+    modal.querySelector('.nova-sheet-header button').click();
+    expect(closed).toHaveBeenCalledTimes(3);
+    // A click inside the panel is not a backdrop click.
+    dialog.querySelector('.nova-caption').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(closed).toHaveBeenCalledTimes(3);
+  });
+
+  it('closes the dialog once when the app honours close by clearing open', () => {
+    const [modal] = mount(modalMarkup(true)).children;
+    const dialog = modal.querySelector('dialog');
+    const closed = vi.fn();
+    modal.addEventListener('close', () => {
+      closed();
+      modal.removeAttribute('open');
+    });
+    modal.querySelector('.nova-sheet-header button').click();
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(modal.hasAttribute('open')).toBe(false);
+    expect(dialog.open).toBe(false);
   });
 });
 

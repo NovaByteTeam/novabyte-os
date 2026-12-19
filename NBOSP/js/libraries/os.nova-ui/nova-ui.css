@@ -660,7 +660,8 @@ nova-sheet {
   background: var(--nova-overlay);
 }
 nova-sheet:not([open]) { display: none; }
-.nova-sheet-panel {
+.nova-sheet-panel,
+.nova-modal-panel {
   display: flex;
   flex-direction: column;
   gap: var(--nova-space-6);
@@ -680,6 +681,8 @@ nova-sheet:not([open]) { display: none; }
      itself is noise. */
   outline: 0;
 }
+nova-modal { display: contents; }
+.nova-modal-panel::backdrop { background: var(--nova-overlay); }
 .nova-sheet-header {
   display: flex;
   align-items: center;
