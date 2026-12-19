@@ -31,7 +31,8 @@ Status log for the NovaUI kit (`js/libraries/os.nova-ui/`) and the conversion of
 | 0b Render the OS in plain Chromium, screenshot tool and its tests | done | 5cda67d |
 | 0c Kit behaviour tests in jsdom | done | 40c19e8 |
 | 0d Plan written into this file | done | this commit |
-| 1 Forced-state classes, gallery skeleton, `--gallery` in the screenshot tool | next | |
+| 1a Forced-state classes in the kit stylesheet | done | a5efe37 |
+| 1b Gallery skeleton and `--gallery` in the screenshot tool | next | |
 | A1 Tokens a restyle needs | not started | |
 | A2 Appearance whitelist and its ipc test | not started | |
 | A3 Versioning check (stop after it) | not started | |
@@ -184,11 +185,10 @@ None yet. For each component added, record its name, the app that needed it, and
 
 ## Next action
 
-Step 1, the gallery skeleton:
+Step 1b, the gallery skeleton. The forced-state classes (`.nova-hover`, `.nova-focus`, `.nova-pressed`) are in the kit stylesheet but have not been rendered yet; the gallery is where that happens.
 
-1. Add forced-state classes to the kit stylesheet (`.nova-hover`, `.nova-focus`, `.nova-pressed`) so that the gallery can show hover, focus and pressed states without a pointer. Run the libraries-only build, commit the regenerated manifest, commit and push.
-2. Create `NBOSP/tools/novaui-gallery/gallery.js`. It is a fixture, not a built-in, and uses only the public kit surface. It shows every component in each of its states (default, forced hover, focus, disabled, invalid, selected, loading) on a solid and on a glass-like surface, and it has controls for theme, accent colour, highContrast, reduceMotion, removeTransparency and `data-nova-style`. It registers itself as `dev.novaui.gallery` in `OS.apps` at run time and opens through `WM.createWindow`.
-3. Connect it to `--gallery` in the screenshot tool, capture it in all seven themes, extend the kit's jsdom tests, commit and push.
+1. Create `NBOSP/tools/novaui-gallery/gallery.js`. It is a fixture, not a built-in, and uses only the public kit surface. It shows every component in each of its states (default, forced hover, focus, disabled, invalid, selected, loading) on a solid and on a glass-like surface, and it has controls for theme, accent colour, highContrast, reduceMotion, removeTransparency and `data-nova-style`. It registers itself as `dev.novaui.gallery` in `OS.apps` at run time and opens through `WM.createWindow`.
+2. Connect it to `--gallery` in the screenshot tool, capture it in all seven themes, extend the kit's jsdom tests, commit and push.
 
 ## Plan after step 1
 
