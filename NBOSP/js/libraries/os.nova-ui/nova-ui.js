@@ -333,6 +333,113 @@ if (hasDom) {
     }
   }
 
+  // users' quota field is a raw input[type=number] with min/max/step; the
+  // stepper adds the flanking buttons. The input's own arrow keys step
+  // natively, so the buttons carry tabindex="-1" and stay out of the tab
+  // order. Bumps clamp to min/max and round to the step's decimals, so
+  // fractional steps never produce float garbage.
+  class NovaStepper extends HTMLElement {
+    static get observedAttributes() { return ['value', 'min', 'max', 'step', 'disabled', 'invalid', 'placeholder']; }
+
+    get value() { return this.__input ? this.__input.value : (this.getAttribute('value') ?? ''); }
+    set value(next) {
+      if (this.__input) this.__input.value = next ?? '';
+      else this.setAttribute('value', next ?? '');
+    }
+
+    get invalid() { return this.hasAttribute('invalid'); }
+    set invalid(value) { this.toggleAttribute('invalid', Boolean(value)); }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      const minus = document.createElement('button');
+      minus.type = 'button';
+      minus.textContent = '−';
+      minus.tabIndex = -1;
+      minus.setAttribute('aria-hidden', 'true');
+      const input = document.createElement('input');
+      input.type = 'number';
+      const plus = document.createElement('button');
+      plus.type = 'button';
+      plus.textContent = '+';
+      plus.tabIndex = -1;
+      plus.setAttribute('aria-hidden', 'true');
+      this.__input = input;
+      for (const name of ['value', 'placeholder', 'min', 'max', 'step']) {
+        if (this.hasAttribute(name)) input.setAttribute(name, this.getAttribute(name));
+      }
+      if (this.hasAttribute('disabled')) input.disabled = true;
+      if (this.hasAttribute('invalid')) input.setAttribute('aria-invalid', 'true');
+      this.append(minus, input, plus);
+      minus.addEventListener('click', () => this.__bump(-1));
+      plus.addEventListener('click', () => this.__bump(1));
+      input.addEventListener('input', () => {
+        if (input.value !== (this.getAttribute('value') ?? '')) this.setAttribute('value', input.value);
+        this.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      input.addEventListener('change', () => this.dispatchEvent(new Event('change', { bubbles: true })));
+      this.addEventListener('input', event => { if (event.target === input) event.stopPropagation(); });
+      this.addEventListener('change', event => { if (event.target === input) event.stopPropagation(); });
+    }
+
+    __bump(direction) {
+      if (this.hasAttribute('disabled')) return;
+      const input = this.__input;
+      const step = Math.abs(parseFloat(this.getAttribute('step'))) || 1;
+      const current = parseFloat(input.value);
+      const floor = parseFloat(this.getAttribute('min'));
+      const base = Number.isFinite(current) ? current : (Number.isFinite(floor) ? floor : 0);
+      let next = base + direction * step;
+      const ceil = parseFloat(this.getAttribute('max'));
+      if (Number.isFinite(floor)) next = Math.max(next, floor);
+      if (Number.isFinite(ceil)) next = Math.min(next, ceil);
+      const decimals = (String(this.getAttribute('step') ?? '').split('.')[1] ?? '').length;
+      next = Number(next.toFixed(Math.min(decimals, 6)));
+      input.value = String(next);
+      this.setAttribute('value', String(next));
+      this.dispatchEvent(new Event('input', { bubbles: true }));
+      this.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    attributeChangedCallback(name) {
+      if (!this.__novaReady || !this.__input) return;
+      const input = this.__input;
+      if (name === 'disabled') input.disabled = this.hasAttribute('disabled');
+      else if (name === 'invalid') {
+        if (this.hasAttribute('invalid')) input.setAttribute('aria-invalid', 'true');
+        else input.removeAttribute('aria-invalid');
+      } else if (name === 'value') {
+        if (input.value !== (this.getAttribute('value') ?? '')) input.value = this.getAttribute('value') ?? '';
+      } else if (this.hasAttribute(name)) input.setAttribute(name, this.getAttribute(name));
+      else input.removeAttribute(name);
+    }
+  }
+
+  // The label wraps the control, so a click on the label text focuses it;
+  // the label text comes from the attribute, the control from the light DOM.
+  class NovaField extends HTMLElement {
+    static get observedAttributes() { return ['label']; }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      const label = document.createElement('label');
+      this.__label = label;
+      this.__text = document.createTextNode(this.getAttribute('label') ?? '');
+      label.append(this.__text);
+      this.append(label);
+      for (const child of [...this.childNodes]) {
+        if (child !== label) label.append(child);
+      }
+    }
+
+    attributeChangedCallback(name) {
+      if (!this.__novaReady || !this.__text) return;
+      if (name === 'label') this.__text.textContent = this.getAttribute('label') ?? '';
+    }
+  }
+
   // nova-list and nova-sidebar share behaviour; they only differ in styling.
   class NovaListBase extends HTMLElement {
     connectedCallback() {
@@ -471,6 +578,8 @@ if (hasDom) {
     'nova-checkbox': NovaCheckbox,
     'nova-text-field': NovaTextField,
     'nova-select': NovaSelect,
+    'nova-stepper': NovaStepper,
+    'nova-field': NovaField,
   };
   for (const [name, constructor] of Object.entries(ELEMENTS)) {
     if (!customElements.get(name)) customElements.define(name, constructor);

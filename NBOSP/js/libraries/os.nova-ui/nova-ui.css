@@ -57,6 +57,7 @@
   --nova-grid-min: 140px;
   --nova-checkbox-size: 16px;
   --nova-badge-size: 18px;
+  --nova-stepper-width: 64px;
 
   /* Type. Sizes ride on --nova-font-size so a guest font-size change scales
      the caption and title with it. */
@@ -380,6 +381,77 @@ nova-select::after {
   pointer-events: none;
 }
 nova-select[disabled]::after { opacity: var(--nova-disabled-opacity); }
+
+/* Stepper. The buttons are pointer conveniences — the input's own arrow
+   keys step natively — so they carry tabindex="-1" and aria-hidden. */
+nova-stepper {
+  display: inline-flex;
+  align-items: stretch;
+  gap: var(--nova-space-2);
+}
+nova-stepper button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--nova-control-height);
+  padding: 0;
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-control);
+  background: var(--nova-bg-elevated);
+  color: var(--nova-text);
+  font: inherit;
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background var(--nova-t-fast);
+}
+nova-stepper button:hover,
+nova-stepper button.nova-hover { background: var(--nova-bg-hover); }
+nova-stepper button:active,
+nova-stepper button.nova-pressed { opacity: 0.8; }
+nova-stepper input {
+  box-sizing: border-box;
+  width: var(--nova-stepper-width);
+  padding: 0 var(--nova-space-3);
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-control);
+  background: var(--nova-bg-elevated);
+  color: var(--nova-text);
+  font: inherit;
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+  text-align: center;
+}
+nova-stepper:focus-within,
+nova-stepper.nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
+}
+nova-stepper[invalid] input { border-color: var(--nova-danger); }
+nova-stepper[disabled] input,
+nova-stepper[disabled] button {
+  opacity: var(--nova-disabled-opacity);
+  pointer-events: none;
+}
+
+/* Field. The label wraps the control — a click on the label focuses it —
+   and the control stretches to the row width, which is the users app's
+   form shape. */
+nova-field { display: block; min-width: 0; }
+nova-field label {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--nova-space-2);
+  color: var(--nova-text);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+  cursor: default;
+}
+nova-field label > * { width: 100%; min-width: 0; }
 
 /* Page and typography. Opt in with class="nova-app" on <body>. */
 .nova-app {

@@ -50,7 +50,8 @@ describe('public surface', () => {
 
   it('registers every element exactly once', () => {
     for (const name of ['nova-button', 'nova-toggle', 'nova-checkbox', 'nova-text-field', 'nova-select',
-      'nova-list', 'nova-sidebar', 'nova-list-item', 'nova-segmented', 'nova-segment', 'nova-progress']) {
+      'nova-stepper', 'nova-field', 'nova-list', 'nova-sidebar', 'nova-list-item', 'nova-segmented',
+      'nova-segment', 'nova-progress']) {
       expect(customElements.get(name), name).toBeInstanceOf(Function);
     }
   });
@@ -382,6 +383,80 @@ describe('nova-select', () => {
     expect(select.querySelector('select').disabled).toBe(true);
     select.removeAttribute('disabled');
     expect(select.querySelector('select').disabled).toBe(false);
+  });
+});
+
+describe('nova-stepper', () => {
+  it('steps from the buttons, clamped to min and max', () => {
+    const [stepper] = mount('<nova-stepper value="1" min="1" max="2" step="1">').children;
+    const [, input] = stepper.querySelectorAll('button, input');
+    expect(input.type).toBe('number');
+    expect(input.getAttribute('min')).toBe('1');
+    expect(input.getAttribute('max')).toBe('2');
+
+    const plus = stepper.querySelectorAll('button')[1];
+    plus.click();
+    expect(stepper.value).toBe('2');
+    plus.click();
+    expect(stepper.value).toBe('2');
+    stepper.querySelectorAll('button')[0].click();
+    expect(stepper.value).toBe('1');
+    stepper.querySelectorAll('button')[0].click();
+    expect(stepper.value).toBe('1');
+  });
+
+  it('starts an empty field at min and never produces float garbage', () => {
+    const [stepper] = mount('<nova-stepper min="1" max="32" step="0.5">').children;
+    const plus = stepper.querySelectorAll('button')[1];
+    plus.click();
+    expect(stepper.value).toBe('1.5');
+    expect(stepper.querySelector('input').value).toBe('1.5');
+
+    const [decimal] = mount('<nova-stepper step="0.1">').children;
+    const plusSmall = decimal.querySelectorAll('button')[1];
+    plusSmall.click();
+    plusSmall.click();
+    plusSmall.click();
+    expect(decimal.value).toBe('0.3');
+  });
+
+  it('announces one input and one change per bump, from the host', () => {
+    const [stepper] = mount('<nova-stepper value="2" step="1">').children;
+    const seen = [];
+    document.body.addEventListener('input', event => seen.push(['input', event.target]));
+    document.body.addEventListener('change', event => seen.push(['change', event.target]));
+    stepper.querySelectorAll('button')[1].click();
+    expect(seen).toEqual([['input', stepper], ['change', stepper]]);
+    expect(stepper.getAttribute('value')).toBe('3');
+  });
+
+  it('does not step while disabled and mirrors invalid', () => {
+    const [stepper] = mount('<nova-stepper disabled invalid value="2" step="1">').children;
+    stepper.querySelectorAll('button')[1].click();
+    expect(stepper.value).toBe('2');
+    expect(stepper.querySelector('input').disabled).toBe(true);
+    expect(stepper.querySelector('input').getAttribute('aria-invalid')).toBe('true');
+  });
+});
+
+describe('nova-field', () => {
+  it('wraps the control in a label carrying the label attribute', () => {
+    const [field] = mount('<nova-field label="Display name"><nova-text-field></nova-text-field></nova-field>').children;
+    const label = field.querySelector('label');
+    expect(label).toBeTruthy();
+    expect(label.textContent).toContain('Display name');
+    expect(label.querySelector('nova-text-field')).toBeTruthy();
+    // Clicking the label text still leaves the control in place.
+    label.click();
+    expect(label.querySelector('nova-text-field')).toBeTruthy();
+  });
+
+  it('updates the label text without touching the control', () => {
+    const [field] = mount('<nova-field label="Before"><input></nova-field>').children;
+    field.setAttribute('label', 'After');
+    const label = field.querySelector('label');
+    expect(label.textContent).toContain('After');
+    expect(label.querySelector('input')).toBeTruthy();
   });
 });
 

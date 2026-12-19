@@ -149,6 +149,31 @@
           el('option', { value: '60', text: '1 hour' })))));
   }
 
+  function steppersSection() {
+    return group('steppers', 'Stepper', 'the field’s own arrow keys step too; change bubbles',
+      state(
+        cell('default', el('nova-stepper', { value: '2', min: '1', max: '32', step: '0.5', 'aria-label': 'Quota' })),
+        cell('empty, min=1', el('nova-stepper', { min: '1', max: '32', step: '0.5', 'aria-label': 'Empty quota' })),
+        cell('invalid', el('nova-stepper', { invalid: '', value: '40', min: '1', max: '32', 'aria-label': 'Over quota' })),
+        cell('disabled', el('nova-stepper', { disabled: '', value: '2', 'aria-label': 'Disabled quota' })),
+        cell('.nova-focus', el('nova-stepper', { class: 'nova-focus', value: '2', 'aria-label': 'Focused quota' }))));
+  }
+
+  function fieldsSection() {
+    return group('fields', 'Fields', 'the label wraps the control, so clicks focus it',
+      el('nova-row', {},
+        el('nova-field', { label: 'Display name' },
+          el('nova-text-field', { placeholder: 'Zoe', 'aria-label': 'Field display name' })),
+        el('nova-field', { label: 'Default quota' },
+          el('nova-stepper', { min: '1', max: '32', step: '0.5', 'aria-label': 'Field quota' })),
+        el('nova-field', { label: 'Role' },
+          el('nova-select', { 'aria-label': 'Field role' },
+            el('option', { value: 'standard', text: 'Standard' }),
+            el('option', { value: 'admin', text: 'Admin' }))),
+        el('nova-field', { label: 'Disabled field' },
+          el('nova-text-field', { disabled: '', 'aria-label': 'Field disabled' }))));
+  }
+
   function listsSection() {
     return group('lists', 'Lists and sidebar', 'single select, roving tabindex, arrow keys',
       state(
@@ -350,7 +375,7 @@
     });
 
     for (const section of [flagGroup, buttonsSection(), togglesSection(), checkboxesSection(),
-      textFieldsSection(), selectsSection(), listsSection(),
+      textFieldsSection(), selectsSection(), steppersSection(), fieldsSection(), listsSection(),
       segmentedSection(), progressSection(), badgesSection(), inputsSection(), layoutSection()]) {
       pane.append(section);
       sections.push(section);
