@@ -9,6 +9,18 @@ work fine, and the kit only pays off when you want your app to look and
 behave like the rest of the OS without rebuilding focus handling, keyboard
 support and ARIA roles yourself.
 
+`os.nova-ui` is the core of the framework. The heavier or more specialised
+pieces are companion libraries that belong to NovaUI too. You add only the
+ones you need to `uses`:
+
+| Library | What it adds |
+|---|---|
+| `os.nova-rich-text` | The `<nova-rich-text>` editor. See [`nova-rich-text.md`](nova-rich-text.md). |
+| `os.nova-charts` | The `<nova-chart>` element for line, area, bar, pie, donut and sparkline charts. See [`nova-charts.md`](nova-charts.md). |
+| `os.nova-vlist` | A virtual list for rows of different heights (§8). |
+| `os.signals-core` | Signals for your own app state (§8). |
+| `os.nova-store` | Binds signals to elements with one cleanup call (§8). |
+
 | | |
 |---|---|
 | Library id | `os.nova-ui` |
