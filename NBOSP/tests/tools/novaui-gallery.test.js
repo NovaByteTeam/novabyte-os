@@ -111,9 +111,9 @@ describe('the built surface', () => {
     for (const name of ['nova-button', 'nova-toggle', 'nova-checkbox', 'nova-badge', 'nova-text-field',
       'nova-select', 'nova-stepper', 'nova-slider', 'nova-field', 'nova-spinner', 'nova-empty-state',
       'nova-banner', 'nova-avatar', 'nova-breadcrumb', 'nova-crumb', 'nova-sheet', 'nova-tabs',
-      'nova-tab', 'nova-disclosure', 'nova-card', 'nova-list', 'nova-list-item', 'nova-sidebar',
-      'nova-segmented', 'nova-segment', 'nova-progress', 'nova-split', 'nova-pane', 'nova-toolbar',
-      'nova-spacer', 'nova-group', 'nova-row', 'nova-stack', 'nova-grid']) {
+      'nova-tab', 'nova-disclosure', 'nova-nav', 'nova-nav-item', 'nova-card', 'nova-list',
+      'nova-list-item', 'nova-sidebar', 'nova-segmented', 'nova-segment', 'nova-progress', 'nova-split',
+      'nova-pane', 'nova-toolbar', 'nova-spacer', 'nova-group', 'nova-row', 'nova-stack', 'nova-grid']) {
       expect(content.querySelectorAll(name).length, name).toBeGreaterThan(0);
     }
     for (const className of ['nova-hover', 'nova-focus', 'nova-pressed']) {
@@ -231,7 +231,7 @@ describe('appearance controls', () => {
   it('navigates sections from the sidebar', () => {
     const { content } = mountedGallery();
     const items = [...content.querySelectorAll('nova-split > nova-sidebar > nova-list-item')];
-    expect(items.length).toBe(24);
+    expect(items.length).toBe(25);
     const scrolled = [];
     // jsdom does not implement scrollIntoView; stand in for the browser API
     // and record what the gallery scrolled to.
@@ -240,8 +240,8 @@ describe('appearance controls', () => {
     // Nav order is flags, buttons, toggles, checkboxes, text fields, selects,
     // steppers, sliders, fields, lists, segmented, progress, spinners,
     // badges, avatars, banners, empty states, sheets, tabs, disclosures,
-    // breadcrumbs, cards, inputs, layout; the flags section is first so its
-    // toggles are visible in every capture.
+    // navs, breadcrumbs, cards, inputs, layout; the flags section is first
+    // so its toggles are visible in every capture.
     items[10].click();
     expect(scrolled).toEqual(['ng-segmented']);
     if (original === undefined) delete Element.prototype.scrollIntoView;

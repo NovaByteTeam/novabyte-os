@@ -264,6 +264,22 @@
       el('div', { class: 'nova-caption', text: 'Shown scoped here; in an app it covers its window.' }));
   }
 
+  function navsSection() {
+    return group('navs', 'Nav', 'experimental: a horizontal navigation landmark',
+      state(
+        cell('default', el('nova-nav', { 'aria-label': 'Primary' },
+          el('nova-nav-item', { value: 'home', text: 'Home' }),
+          el('nova-nav-item', { value: 'library', text: 'Library', selected: '' }),
+          el('nova-nav-item', { value: 'store', text: 'Store' }),
+          el('nova-nav-item', { value: 'admin', text: 'Admin', disabled: '' }))),
+        cell('.nova-focus', el('nova-nav', { 'aria-label': 'Focused' },
+          el('nova-nav-item', { value: 'one', text: 'One', selected: '' }),
+          el('nova-nav-item', { value: 'two', text: 'Two', class: 'nova-focus' }))),
+        cell('.nova-hover', el('nova-nav', { 'aria-label': 'Hovered' },
+          el('nova-nav-item', { value: 'one', text: 'One', selected: '' }),
+          el('nova-nav-item', { value: 'two', text: 'Two', class: 'nova-hover' })))));
+  }
+
   function tabsSection() {
     return group('tabs', 'Tabs', 'roving tabindex, arrow keys; the app renders the panels',
       state(
@@ -493,7 +509,8 @@
       textFieldsSection(), selectsSection(), steppersSection(), slidersSection(), fieldsSection(),
       listsSection(), segmentedSection(), progressSection(), spinnersSection(), badgesSection(),
       avatarsSection(), bannersSection(), emptyStatesSection(), sheetsSection(), tabsSection(),
-      disclosuresSection(), breadcrumbsSection(), cardsSection(), inputsSection(), layoutSection()]) {
+      disclosuresSection(), navsSection(), breadcrumbsSection(), cardsSection(), inputsSection(),
+      layoutSection()]) {
       pane.append(section);
       sections.push(section);
     }

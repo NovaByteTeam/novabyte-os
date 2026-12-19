@@ -777,6 +777,55 @@ if (hasDom) {
     }
   }
 
+  // ── Experimental surface (Part D) ──────────────────────────────────────
+  // These ship behind the same contracts as the rest of the kit but are
+  // newer and may still move; they get gallery sections and tests like
+  // everything else.
+
+  // A horizontal navigation landmark. Items are plain children styled by
+  // the kit; `selected` marks the current page the way tabs mark selection
+  // — the same attribute name as the lists, segments and tabs, because
+  // exclusiveSelect drives it.
+  class NovaNav extends HTMLElement {
+    connectedCallback() {
+      if (!this.hasAttribute('role')) this.setAttribute('role', 'navigation');
+    }
+  }
+
+  class NovaNavItem extends HTMLElement {
+    static get observedAttributes() { return ['selected', 'disabled']; }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      this.__syncSelected();
+      if (!this.hasAttribute('selected') && !this.hasAttribute('disabled')) {
+        makeActivatable(this, { role: 'link', activate: () => this.choose() });
+      }
+    }
+
+    choose() {
+      if (this.hasAttribute('selected')) return;
+      const group = this.closest('nova-nav');
+      if (group) exclusiveSelect(group, 'nova-nav-item', this);
+      this.dispatchEvent(new CustomEvent('select', {
+        bubbles: true,
+        detail: { value: this.getAttribute('value') },
+      }));
+    }
+
+    attributeChangedCallback(name) {
+      if (!this.__novaReady) return;
+      if (name === 'selected') this.__syncSelected();
+      else syncDisabled(this);
+    }
+
+    __syncSelected() {
+      if (this.hasAttribute('selected')) this.setAttribute('aria-current', 'page');
+      else this.removeAttribute('aria-current');
+    }
+  }
+
   // nova-list and nova-sidebar share behaviour; they only differ in styling.
   class NovaListBase extends HTMLElement {
     connectedCallback() {
@@ -926,6 +975,8 @@ if (hasDom) {
     'nova-tabs': NovaTabs,
     'nova-tab': NovaTab,
     'nova-disclosure': NovaDisclosure,
+    'nova-nav': NovaNav,
+    'nova-nav-item': NovaNavItem,
   };
   for (const [name, constructor] of Object.entries(ELEMENTS)) {
     if (!customElements.get(name)) customElements.define(name, constructor);

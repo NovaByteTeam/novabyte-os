@@ -51,8 +51,8 @@ describe('public surface', () => {
   it('registers every element exactly once', () => {
     for (const name of ['nova-button', 'nova-toggle', 'nova-checkbox', 'nova-text-field', 'nova-select',
       'nova-stepper', 'nova-slider', 'nova-field', 'nova-empty-state', 'nova-banner', 'nova-breadcrumb',
-      'nova-crumb', 'nova-sheet', 'nova-tabs', 'nova-tab', 'nova-disclosure', 'nova-list', 'nova-sidebar',
-      'nova-list-item', 'nova-segmented', 'nova-segment', 'nova-progress']) {
+      'nova-crumb', 'nova-sheet', 'nova-tabs', 'nova-tab', 'nova-disclosure', 'nova-nav', 'nova-nav-item',
+      'nova-list', 'nova-sidebar', 'nova-list-item', 'nova-segmented', 'nova-segment', 'nova-progress']) {
       expect(customElements.get(name), name).toBeInstanceOf(Function);
     }
   });
@@ -683,6 +683,40 @@ describe('nova-disclosure', () => {
     header.click();
     expect(toggled.mock.calls[1][0].detail.open).toBe(true);
     expect(disclosure.querySelector('.nova-caption')).toBeTruthy();
+  });
+});
+
+describe('nova-nav and nova-nav-item (experimental)', () => {
+  const navMarkup = `
+    <nova-nav aria-label="Primary">
+      <nova-nav-item value="home">Home</nova-nav-item>
+      <nova-nav-item value="library" selected>Library</nova-nav-item>
+      <nova-nav-item value="admin" disabled>Admin</nova-nav-item>
+    </nova-nav>`;
+
+  it('is a navigation whose active item is announced but inert', () => {
+    const items = mount(navMarkup).querySelectorAll('nova-nav-item');
+    expect(items[0].closest('nova-nav').getAttribute('role')).toBe('navigation');
+    expect(items[1].getAttribute('aria-current')).toBe('page');
+
+    const picked = vi.fn();
+    document.body.addEventListener('select', picked);
+    items[1].click();
+    items[2].click();
+    expect(picked).not.toHaveBeenCalled();
+  });
+
+  it('moves the active item exclusively and announces the value', () => {
+    const items = mount(navMarkup).querySelectorAll('nova-nav-item');
+    const picked = vi.fn();
+    document.body.addEventListener('select', picked);
+    items[0].click();
+    expect(items[0].hasAttribute('selected')).toBe(true);
+    expect(items[0].getAttribute('aria-current')).toBe('page');
+    expect(items[1].hasAttribute('selected')).toBe(false);
+    expect(items[1].getAttribute('aria-current')).toBeNull();
+    expect(picked).toHaveBeenCalledTimes(1);
+    expect(picked.mock.calls[0][0].detail.value).toBe('home');
   });
 });
 
