@@ -36,8 +36,8 @@ Status log for the NovaUI kit (`js/libraries/os.nova-ui/`) and the conversion of
 | 1b Gallery skeleton and `--gallery` in the screenshot tool | done | 9f6455c |
 | A1 Tokens a restyle needs | done | a50f708 |
 | A2 Appearance whitelist and its ipc test | done | cd189cf |
-| A3 Versioning check (stop after it) | next | |
-| A4 `data-nova-style` switch with a flat example | not started | |
+| A3 Versioning check (stop after it) | done | cbbf143 |
+| A4 `data-nova-style` switch with a flat example | next | |
 | A5 Known gaps | not started | |
 | B `nova-stack` and `nova-grid` | not started | |
 | C1 to C4 Components, properties, lit-html bundle, signals-core bundle | not started | |
@@ -124,7 +124,7 @@ Deliberate visual changes from the tokenisation, checked in captures: controls u
 
 ## Versioning check (A3)
 
-Not finished. Stop after it. From reading the code so far, not yet confirmed by a test: a guest that declares `{"id": "os.nova-ui", "api": 1}` receives the OS's current package for that id when it launches. A system library cannot be pinned to a version: `validateUses` rejects `signer` and `sha256` for `os.*` ids, and the resolver identifies such a library as `system:<id>:<api>`. The gates are that the package's `api` equals the requested `api`, and that `systemOnly` libraries are refused to apps that are not system apps.
+Confirmed by tests (`tests/platform/core/app-package.libraries.test.js`, the "system library versioning" describe). A guest that declares `{"id": "os.nova-ui", "api": 1}` receives the OS's current package for that id at resolve time, both from the inline-package catalog and over the file path the real `novalib-manifest.json` uses. A system-library use carries no version: `validateUses` rejects `signer` and `sha256` for `os.*` ids, and the resolver identifies such a library as `system:<id>:<api>`, so nothing can hold a guest on a stale kit — a restyle reaches every api-matching guest at its next launch with no change on the app's side. The gates: the package's `api` must equal the requested `api` ("API mismatch"), the catalog entry's `api` must agree with the package it serves ("API does not match the OS catalog"), `systemOnly` libraries are refused to apps that are not system apps, and system libraries must be signed by NovaByte System. The only deliberate hold is the api number itself: bumping the kit's api to 2 refuses api-1 guests until they declare it, which makes a breaking kit change opt-in.
 
 ## Vendoring choice (C5)
 
@@ -210,11 +210,11 @@ None yet. For each component added, record its name, the app that needed it, and
 
 ## Next action
 
-Part A3, the versioning check. Stop after it.
+Part A4, the `data-nova-style` switch and a flat example.
 
-1. Re-read how `AppPackage.resolveLibraries` and `validateUses` resolve a `uses` entry for a system library (identity `system:<id>:<api>`) and how `buildLibraryBootstrap` picks the package a guest receives.
-2. Write the test that pins the behaviour: a guest declaring `{"id": "os.nova-ui", "api": 1}` receives the OS's current package; an api mismatch is refused; `signer`/`sha256` pins are rejected for `os.*` ids; `systemOnly` gates non-system apps.
-3. Update the A3 section in this file with the confirmed result and what it means for restyles reaching api-1 guests. STOP and report to the user: the A3 answer, the loader fix in 465b874, the partial token exposure in a tool output, the vision-tool caveat for screenshots, and the sandbox commit identity.
+1. Read how `nova-ui.js`'s `applyAppearance` sets `data-nova-motion` on the root and what the ipc appearance payload carries. Extend both to carry a style (`novaStyle` setting key, values `default` and `flat`) so host apps and guests get `data-nova-style` the way they get motion. Extend the appearance test for it.
+2. Add a `[data-nova-style="flat"]` block to `nova-ui.css` built only from tokens: elevation 0, stronger borders, smaller radii. Render the gallery in `nova-dark` and `nova-light` with the style set, check it, tune it.
+3. Run the kit, appearance and gallery tests, commit and push.
 
 Note on A2: the brief's "existing ipc appearance test" is the integration R9 section of `tests/integration/real-use.suite.js`, which needs the built webview runtime and has not been run. The new `tests/platform/core/sandbox-ipc-appearance.test.js` unit-tests `getPublicAppearance` in jsdom instead (the whitelist region is sliced out of ipc.js, as iframe-heartbeat.test.js does for the bridge).
 
