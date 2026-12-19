@@ -7,6 +7,7 @@ Status log for the NovaUI kit (`js/libraries/os.nova-ui/`) and the conversion of
 1. In the repository root run `git status` and `git log --oneline -20`.
 2. Read this file.
 3. If `NBOSP/node_modules` is missing, run `npm ci --ignore-scripts` in `NBOSP/`.
+3a. A sandbox recycle can rewrite every file's permission bits. If `git status` shows hundreds of files with no content diff, run `git config core.filemode false`.
 4. Push after every commit, pulling with a rebase first. The GitHub token lives only in the process environment as `GH_TOKEN`. It must never be written to the remote URL, `.git/config`, any file, any commit message or any printed output.
 
        git -c credential.helper='!f() { echo username=x-access-token; echo password=$GH_TOKEN; }; f' pull --rebase origin main
@@ -32,7 +33,8 @@ Status log for the NovaUI kit (`js/libraries/os.nova-ui/`) and the conversion of
 | 0c Kit behaviour tests in jsdom | done | 40c19e8 |
 | 0d Plan written into this file | done | this commit |
 | 1a Forced-state classes in the kit stylesheet | done | a5efe37 |
-| 1b Gallery skeleton and `--gallery` in the screenshot tool | next | |
+| 1b Gallery skeleton and `--gallery` in the screenshot tool | done | 9f6455c |
+| A1 Tokens a restyle needs | next | |
 | A1 Tokens a restyle needs | not started | |
 | A2 Appearance whitelist and its ipc test | not started | |
 | A3 Versioning check (stop after it) | not started | |
@@ -87,6 +89,12 @@ The agent that made the screenshots so far could not view images. The pictures w
 ### Baseline captures
 
 The calculator in `nova-dark` and `nova-light` (default flags, default style), stored outside the repository. The app uses no kit element and no kit class yet, so these are its "before" pictures. Root tokens followed the theme: `--nova-bg` changed from `#07090f` to `#ffffff`, `--nova-text` from `#e6edf3` to `#24292f` and `--nova-accent` from `#58a6ff` to `#0966d3`. Compared with the plain `nova-dark` capture, 99.4% of the pixels differ under `nova-light`, 0.3% with `highContrast`, 0% with `reduceMotion` (a still frame shows no motion) and 37% with `removeTransparency`.
+
+## The gallery fixture (step 1b)
+
+`tools/novaui-gallery/gallery.js` registers `dev.novaui.gallery` in `OS.apps` at run time and opens through `WM.createWindow`; nothing in the shell knows about it. Its controls write through the OS settings service (`theme`, `accentColor` and the three flags), the same path the shell's own preferences take, and it sets `data-nova-style` on the root directly, like the screenshot tool does. The solid/glass switch recolours the pane backdrop from tokens; the elevated groups stay translucent either way, which is what `removeTransparency` has to keep readable.
+
+The tool captures the gallery window's top; sections below the fold are reached by scrolling the pane (`nova-pane` is `overflow: auto`). The seven-theme capture has 87 kit elements per window and the root tokens follow every theme (`report.json`). `nova-dark` and `nova-light` were described by the vision tool (no clipping, no overlap); the other five themes are covered by the token evidence only. Tests: `tests/tools/novaui-gallery.test.js`.
 
 ## Decisions
 
@@ -185,10 +193,11 @@ None yet. For each component added, record its name, the app that needed it, and
 
 ## Next action
 
-Step 1b, the gallery skeleton. The forced-state classes (`.nova-hover`, `.nova-focus`, `.nova-pressed`) are in the kit stylesheet but have not been rendered yet; the gallery is where that happens.
+Part A1, the tokens a restyle needs. The gallery from step 1b is the surface to render against.
 
-1. Create `NBOSP/tools/novaui-gallery/gallery.js`. It is a fixture, not a built-in, and uses only the public kit surface. It shows every component in each of its states (default, forced hover, focus, disabled, invalid, selected, loading) on a solid and on a glass-like surface, and it has controls for theme, accent colour, highContrast, reduceMotion, removeTransparency and `data-nova-style`. It registers itself as `dev.novaui.gallery` in `OS.apps` at run time and opens through `WM.createWindow`.
-2. Connect it to `--gallery` in the screenshot tool, capture it in all seven themes, extend the kit's jsdom tests, commit and push.
+1. Read `PUBLIC_APPEARANCE_TOKEN_VARS` in `js/libraries/os.sandbox-ipc/ipc.js` and the token block at the top of `nova-ui.css`. List the tokens that exist against the set a restyle needs: radii (sm, md, lg and a control radius), border width, elevation levels 0 to 3, a spacing scale, a type scale (sizes, weights, line heights), control and row heights, a focus ring (width, offset, colour), and selection and hover strengths.
+2. Add the missing tokens with a fallback to the host variable where one exists and a sensible default otherwise, and only what the current components actually use. Tokenise the literal values still in `nova-ui.css`. Keep every starting value in the one tokens block and list them in this file.
+3. Run the libraries-only build and the kit and catalog tests, capture the gallery before and after, commit and push.
 
 ## Plan after step 1
 
