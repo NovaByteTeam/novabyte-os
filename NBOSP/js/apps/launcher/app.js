@@ -623,11 +623,13 @@ _debouncedLaunchpadSearch = debounce((e) => {
   let noResultsMsg = document.getElementById('launchpad-no-results');
   if (q && visibleCount === 0 && items.length > 0) {
     if (!noResultsMsg) {
-      noResultsMsg = createEl('div', {
+      // The kit's empty state carries the heading; the host style keeps the
+      // grid-column span and padding.
+      noResultsMsg = createEl('nova-empty-state', {
         id: 'launchpad-no-results',
         className: 'launchpad-no-results',
-        textContent: _t('shell.launchpad.noAppsFound'),
-        style: 'grid-column:1/-1;text-align:center;color:var(--text-muted);padding:40px;'
+        heading: _t('shell.launchpad.noAppsFound'),
+        style: 'grid-column:1/-1;text-align:center;padding:40px;'
       });
       document.getElementById('launchpad-grid')?.appendChild(noResultsMsg);
     }

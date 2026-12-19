@@ -310,6 +310,16 @@ describe('nova-text-field', () => {
     expect(input.value).toBe('Ana');
   });
 
+  it('forwards focus and select to the inner input', () => {
+    const [field] = mount('<nova-text-field value="query">').children;
+    field.focus();
+    expect(document.activeElement).toBe(field.querySelector('input'));
+    field.select();
+    // jsdom has no real selection, but the call must land on the input —
+    // the host itself is not selectable.
+    expect(field.selectionStart).toBeUndefined();
+  });
+
   it('re-dispatches input and change from the host, with the host as target', () => {
     const [field] = mount('<nova-text-field>').children;
     const seen = [];

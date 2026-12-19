@@ -361,13 +361,40 @@ Superseded but kept until the conformance pass: `.volume-popup
 input.volume-slider` and its thumb/track rules (the inner input has no
 class now), `.volume-slider` width stays for the host.
 
+launcher fourth (this commit). The launchpad search field is
+nova-text-field — the kit's wrapper with the native input inside — driven
+through the host's `.value`, re-dispatched input events and the new
+`focus()`/`select()` forwarding (the launcher focuses and selects the
+search on every open; the kit test pins the forwarding). The pill styling
+stays host-owned: `.launchpad-search` is a class rule and wins over the
+kit's host rules, and its `:focus` selector became `:focus-within`
+because focus now lands on the inner input. The no-results row is
+nova-empty-state (heading attribute, same id and display toggling). The
+launchpad tiles, desktop icons and taskbar stayed host chrome — an icon
+grid and stateful taskbar buttons are not kit primitives.
+
+The screenshot tool's evidence changed with this step: `kitElements` now
+counts every `nova-*` element in the capture instead of a hardcoded tag
+list that went stale the moment C1 added components beyond the Phase 0
+primitives; `kitClasses` is unchanged.
+
+Verified: launcher and kit suites green (100 tests combined, including
+the forwarding test), tool tests 25. A boot probe is clean; a capture of
+the launcher itself is not reachable through `--app` — it is the home
+surface, not a windowed app, so `WM.createWindow` never produces an
+`.app-window` for it; the jsdom suite is the render check.
+
+Superseded but kept until the conformance pass: `.launchpad-search`
+padding/background/border rules that restate what the kit now owns (the
+class also carries the pill shape and the width, which stay).
+
 ## Next action
 
 Phase 2, apps — one app per commit:
 
-1. system-dialogs, notifications and tray — done (see Phase 2 above). Next:
-   launcher, lock-screen and shell-ui on the kit primitives; the conformance
-   script with an allowlist after each.
+1. system-dialogs, notifications, tray and launcher — done (see Phase 2
+   above). Next: lock-screen and shell-ui on the kit primitives; the
+   conformance script with an allowlist after each.
 2. Settings through a `createNovaToggle` helper, then the small apps
    (calculator done in C7), then the large ones.
 

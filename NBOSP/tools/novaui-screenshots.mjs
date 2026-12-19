@@ -493,9 +493,6 @@ async function collectEvidence(page, appId) {
     const rootStyle = getComputedStyle(document.documentElement);
     const read = name => rootStyle.getPropertyValue(name).trim();
     const style = getComputedStyle(content);
-    const kitElements = ['nova-button', 'nova-toggle', 'nova-list', 'nova-list-item', 'nova-sidebar',
-      'nova-segmented', 'nova-segment', 'nova-progress', 'nova-split', 'nova-pane', 'nova-toolbar',
-      'nova-spacer', 'nova-group', 'nova-row', 'nova-stack', 'nova-grid'];
     return {
       tokens: Object.fromEntries(['--bg-base', '--bg-elevated', '--text-primary', '--accent', '--text-on-accent',
         '--nova-bg', '--nova-bg-elevated', '--nova-text', '--nova-accent'].map(name => [name, read(name)])),
@@ -504,7 +501,10 @@ async function collectEvidence(page, appId) {
         color: style.color,
         fontSize: style.fontSize,
       },
-      kitElements: content.querySelectorAll(kitElements.join(',')).length,
+      // Every kit element on the page, whatever the kit's current component
+      // list is — a hardcoded tag list went stale the moment C1 added the
+      // first component beyond the Phase 0 primitives.
+      kitElements: [...content.querySelectorAll('*')].filter(el => el.tagName.toLowerCase().startsWith('nova-')).length,
       kitClasses: content.querySelectorAll('[class*="nova-"]').length,
       rootAttributes: { ...document.documentElement.dataset },
     };

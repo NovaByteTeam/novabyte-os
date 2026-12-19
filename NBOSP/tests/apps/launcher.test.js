@@ -63,6 +63,12 @@ async function loadLauncher({ osValues = {}, devMode = false, libraries = null }
     },
   });
   const { window, document } = loaded;
+  // The launchpad search is nova-text-field and the no-results row is
+  // nova-empty-state: eval the real kit (trailing export stripped) so the
+  // elements upgrade in this window.
+  const kitSource = await (await import('node:fs/promises')).readFile(
+    new URL('../../js/libraries/os.nova-ui/nova-ui.js', import.meta.url), 'utf8');
+  window.eval(kitSource.replace(/\nexport \{[^}]*\};?\s*$/, ''));
   // updateTaskbar() uses the ES2026 Map upsert method; current Node lacks it.
   window.Map.prototype.getOrInsertComputed = window.Map.prototype.getOrInsertComputed
     ?? function (key, makeValue) {

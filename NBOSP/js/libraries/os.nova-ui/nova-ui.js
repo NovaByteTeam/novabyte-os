@@ -243,6 +243,12 @@ if (hasDom) {
     get invalid() { return this.hasAttribute('invalid'); }
     set invalid(value) { this.toggleAttribute('invalid', Boolean(value)); }
 
+    // The editing surface is the inner input; the host forwards the focus
+    // calls apps make on the field (the launcher focuses and selects its
+    // search on every open, Settings does the same for its fields).
+    focus(options) { this.__input?.focus(options); }
+    select() { this.__input?.select(); }
+
     connectedCallback() {
       if (this.__novaReady) return;
       this.__novaReady = true;
