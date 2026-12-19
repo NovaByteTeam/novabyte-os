@@ -2662,6 +2662,21 @@ registerApp({
               if (!proceeded) return;
             }
 
+            // Resolve and persist the app's shared libraries with the install.
+            // Without the records the launch-time bootstrap sees an empty
+            // library catalog and rejects every `uses` entry. Resolving
+            // before the replace step means a failure leaves the old install alone.
+            const resolvedLibraries = typeof AppPackage !== 'undefined' && typeof AppPackage.resolveLibraries === 'function'
+              ? await AppPackage.resolveLibraries(pkg, {
+                trustStore: typeof TrustStore !== 'undefined' && typeof TrustStore.list === 'function'
+                  ? TrustStore.list()
+                  : [],
+                revocationCheck: typeof TrustStore !== 'undefined' && typeof TrustStore.isRevoked === 'function'
+                  ? TrustStore.isRevoked
+                  : undefined,
+              })
+              : { packages: [], hashes: [] };
+
             // ── Handle replacement of existing install ──
             const idx = installedApps.findIndex(a => a.id === pkg.manifest.id);
             const previousInstall = idx > -1 ? installedApps[idx] : null;
@@ -2765,7 +2780,11 @@ registerApp({
               tampered: integrityFailed
             };
             if (PackageStore?.installApp) {
-              Object.assign(appData, await PackageStore.installApp(appData));
+              Object.assign(appData, await PackageStore.installApp({
+                ...appData,
+                libraryPackages: resolvedLibraries.packages,
+                libraryHashes: resolvedLibraries.hashes,
+              }));
             }
             installedApps.push(appData);
             saveStoredApps(installedApps);

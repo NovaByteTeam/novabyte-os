@@ -503,6 +503,13 @@
         signer === 'NovaByte System' &&
         pkg.manifest?.system === true;
 
+      const resolvedLibraries = typeof AppPackage.resolveLibraries === 'function'
+        ? await AppPackage.resolveLibraries(pkg, {
+          trustStore: TrustStore.list(),
+          revocationCheck: typeof TrustStore.isRevoked === 'function' ? TrustStore.isRevoked : undefined,
+        })
+        : { packages: [], hashes: [] };
+
       const appData = {
         novabyte_app: pkg.novabyte_app,
         compiled_at: pkg.compiled_at,
@@ -524,7 +531,11 @@
 
       const PackageStore = window.NovaAppPackageStore || null;
       if (PackageStore?.installApp) {
-        Object.assign(appData, await PackageStore.installApp(appData));
+        Object.assign(appData, await PackageStore.installApp({
+          ...appData,
+          libraryPackages: resolvedLibraries.packages,
+          libraryHashes: resolvedLibraries.hashes,
+        }));
       }
 
       const installed = getInstalledApps();

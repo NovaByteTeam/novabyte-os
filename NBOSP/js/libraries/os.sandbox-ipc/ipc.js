@@ -3935,6 +3935,12 @@ const { activeSandboxes } = g.SandboxStateKit;
     // Register it the same way the App Manager package's manual path ultimately
     // does — via AppRegistry, not by hand-rolling a second code path.
     try {
+      const resolvedLibraries = typeof AppPackage.resolveLibraries === 'function'
+        ? await AppPackage.resolveLibraries(pkg, {
+          trustStore: TrustStore.list(),
+          revocationCheck: typeof TrustStore.isRevoked === 'function' ? TrustStore.isRevoked : undefined,
+        })
+        : { packages: [], hashes: [] };
       const appData = {
         ...pkg.manifest,
         manifest: pkg.manifest,
@@ -3991,6 +3997,8 @@ const { activeSandboxes } = g.SandboxStateKit;
           manifest: pkg.manifest,
           signing: pkg.signing,
           integrity: pkg.integrity,
+          libraryPackages: resolvedLibraries.packages,
+          libraryHashes: resolvedLibraries.hashes,
         });
       }
       return respond(webview, 'nova:app:install', requestId, {
