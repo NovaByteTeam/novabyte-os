@@ -40,7 +40,7 @@ Status log for the NovaUI kit (`js/libraries/os.nova-ui/`) and the conversion of
 | A4 `data-nova-style` switch with a flat example | done | 92d94a1 |
 | A5 Known gaps | done | 0cca733 |
 | B `nova-stack` and `nova-grid` | done | 909b1fb |
-| C1 to C4 Components, properties, lit-html bundle, signals-core bundle | not started | |
+| C1 to C4 Components, properties, lit-html bundle, signals-core bundle | in progress | f2c2aab |
 | C5 Vendoring location (stop after it) | not started | |
 | C6 and C7 jsdom tests, calculator and third-party fixture proofs | not started | |
 | D Experimental extras | not started | |
@@ -221,13 +221,21 @@ Each checked against the tree; none is a guess.
 - Reduce motion zeroing transitions: closed in the kit. All 16 transition consumers use `--nova-t`/`--nova-t-fast`, both zeroed under `[data-nova-motion="reduced"]`, and the kit's one animation (the indeterminate progress bar) is disabled under both the attribute and the `prefers-reduced-motion` media query. The host zeroes `--anim-speed` and the wallpaper animation. Motion in a guest's own CSS is that app's job.
 - The one-tick deferral: kept. The guest appearance push reads tokens in a `setTimeout(0)` because the shell's own `settings:changed` listener applies the theme to the host root, and listener order across modules is not guaranteed; reading a tick late is the only ordering-independent correct read. Removing it needs a guaranteed order (the settings service applying host visual settings before emitting, or a documented registration order). The practical cost of keeping it is one macrotask of latency per appearance push. The shell's listener handles theme, accent, accessibility and wallpaper keys — `novaStyle` is not among them (the A4 open item, Phase 2).
 
+## Components (C1)
+
+Grounded in the built apps' code, not the brief's list order: packages and users build `label > input[type=checkbox] + span` rows by hand (three checkboxes in packages' install options), email renders `span.em-sb-badge` unread counts, store and system-dialogs build raw `<select>`s, and no app consumes the `.nova-input` classes yet. C2 folds into C1: every component is property- and attribute-driven from birth.
+
+- **nova-checkbox** (packages, users): mirrors nova-toggle's contract — role=checkbox, click and Space/Enter flip, `checked` property mirrors the attribute, `change` bubbles, disabled blocks activation — with the label as the element's own content; the box is a ::before and the check a rotated ::after, so no child DOM is managed. Gallery shows all five states plus forced hover; rendered in `nova-dark` and `nova-light`.
+- **nova-badge** (email, store): CSS-only, `variant` accent (default) | danger | neutral and a `dot` mode; the danger background derives from `--nova-danger` through color-mix, keeping literal colours out of the kit. Tokens: `--nova-checkbox-size`, `--nova-badge-size`.
+
+Next: nova-select and nova-text-field (store and system-dialogs' raw selects; the invalid styling the gallery's input section already promises), then the rest of the list in app-need order.
+
 ## Next action
 
-Part C1, the components, each confirmed against a real app need before it is written, and property- and attribute-driven from the start (C2 folds into C1 rather than following it).
+Part C1 batch 2: nova-select and nova-text-field.
 
-1. Derive the order from the built apps' code — which needs a text field, a search field, a select, a checkbox, tabs, a banner, an empty state first — instead of the brief's list order, and note the app need next to each component in this file.
-2. Per component: element and CSS from tokens, a gallery section with every state, jsdom behaviour tests, a render check, then commit and push.
-3. After the components: C3/C4 vendor lit-html and @preact/signals-core as one bundled file each, then the C5 decision (bundle inside os.nova-ui — a sibling library would cost guests a second `uses` declaration for no isolation gain; record it and move on).
+1. Read the store's and system-dialogs' select usage and the Settings forms' text inputs to fix the contracts before writing code.
+2. Per component: element and CSS from tokens, a gallery section with every state, jsdom behaviour tests, a render probe, then commit and push.
 
 Note on A2: the brief's "existing ipc appearance test" is the integration R9 section of `tests/integration/real-use.suite.js`, which needs the built webview runtime and has not been run. The new `tests/platform/core/sandbox-ipc-appearance.test.js` unit-tests `getPublicAppearance` in jsdom instead (the whitelist region is sliced out of ipc.js, as iframe-heartbeat.test.js does for the bridge).
 
