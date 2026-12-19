@@ -229,15 +229,17 @@ Grounded in the built apps' code, not the brief's list order: packages and users
 - **nova-badge** (email, store): CSS-only, `variant` accent (default) | danger | neutral and a `dot` mode; the danger background derives from `--nova-danger` through color-mix, keeping literal colours out of the kit. Tokens: `--nova-checkbox-size`, `--nova-badge-size`.
 - **nova-text-field** (users, settings, browser): a native input inside does the editing; the host carries border, invalid state and events. The apps' attribute set (type, value, placeholder, maxlength, min, max, step) passes through and stays mirrored; `invalid` becomes aria-invalid plus a danger border; input and change are re-dispatched from the host with the inner journey swallowed, so apps hear one event per edit with the host as target.
 - **nova-select** (store, system-dialogs): adopts `<option>` children into a native select before or after connection, so the dropdown stays native; value and disabled mirror, change re-dispatches like the text field. Focus rings on both wrappers use `:focus-within` plus a class-only `.nova-focus` rule — the forced-class convention (class sits where the pseudo sits) applies to pseudo classes, and `:focus-within` is not one. Rendered in both themes; 63 kit/gallery tests green.
+- **nova-stepper** (users): flanks a native number input with −/+ buttons; the input's arrow keys step natively so the buttons carry `tabindex="-1"` and `aria-hidden`. Bumps start an empty field at min, clamp to min/max, and round to the step's decimals, so fractional steps never produce float garbage. Single-event contract as the text field. Token: `--nova-stepper-width`.
+- **nova-field** (users): wraps the slotted control in a real `<label>` — clicks on the label focus the control — with the text from the `label` attribute in a dedicated text node so relabelling never touches the control, and the control stretches to the row width, which is the users form's shape.
 
-Next: nova-stepper and form helpers — the users app's quota field is a raw `input[type=number]` with min/max/step, and its field rows are hand-built label + control pairs — then re-ground the remaining brief list (radio is already served by nova-segment's radiogroup; verify that claim against the apps before recording it).
+Radio settled: no app builds radio inputs anywhere; nova-segmented's radiogroup is the kit's single-choice primitive and the brief's radio component is not needed. Remaining need found while re-grounding: browser and music build raw `input[type=range]` — nova-slider's sites for batch 4.
 
 ## Next action
 
-Part C1 batch 3: nova-stepper and the form helper.
+Part C1 batch 4: nova-slider.
 
-1. Read the users app's field rows and the quota number input to fix both contracts; check whether any app needs a radio group beyond nova-segmented's radiogroup and record the finding.
-2. Per component: element and CSS from tokens, a gallery section with every state, jsdom behaviour tests, a render probe, then commit and push.
+1. Read browser's and music's range inputs (attributes they set, events they listen for) and fix the contract before writing code.
+2. Element and CSS from tokens, a gallery section with every state, jsdom behaviour tests, a render probe, then commit and push.
 
 Note on A2: the brief's "existing ipc appearance test" is the integration R9 section of `tests/integration/real-use.suite.js`, which needs the built webview runtime and has not been run. The new `tests/platform/core/sandbox-ipc-appearance.test.js` unit-tests `getPublicAppearance` in jsdom instead (the whitelist region is sliced out of ipc.js, as iframe-heartbeat.test.js does for the bridge).
 
