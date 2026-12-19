@@ -299,11 +299,39 @@ Superseded but kept until the conformance pass: `.modal-overlay` (other
 host modals still use it), `.system-file-dialog-crumb`, `-sep`, `-current`
 and `.system-file-dialog-title`.
 
+notifications second (this commit). The toast is nova-banner on the host's
+glass card: the banner owns the variant palette (toast type -> variant:
+info->default, success/warning/error->success/warning/danger) and the
+dismiss contract — its built-in close button dispatches `dismiss`, with the
+aria-label riding `dismiss-label` — while the kept `.toast` class overrides
+the surface to the glass card and keeps the geometry and the in/out
+animations; the kit's variant border tint and the host's inline-start
+accent edge compose (the class wins the surface, the kit wins the border
+colour). Action buttons in the toast and the panel rows are nova-button
+primary now — the hand-styled `ACTION_BUTTON_STYLE` and its hover-wiring
+helper are gone — and the row dismiss is a nova-button carrying the old
+class so its quiet styling survives. The panel's hand-built progress bar is
+nova-progress (determinate via value/max; the indeterminate sliver is its
+no-value state), and the empty state is nova-empty-state. The rows stayed
+structural divs: nova-list-item is a listbox option (single-choice
+selection), the wrong semantics for a feed with per-row controls.
+
+Verified: 19 jsdom tests (kit eval'd into the harness; the toast close test
+clicks the banner's `button[data-nova-dismiss]`; the progress test asserts
+aria-valuenow/aria-valuemax and the `--nova-progress` percentage instead of
+inline fill widths). Boot probe with the rebuilt service: only the five
+documented console errors. No capture: the toast and panel have no `--app`
+path through the tool; the jsdom suite is the render check until the
+conformance script reaches services.
+
+Superseded but kept until the conformance pass: `.toast-close`,
+`.empty-state`, `.text-muted` (still used elsewhere).
+
 ## Next action
 
 Phase 2, apps — one app per commit:
 
-1. system-dialogs — done (see Phase 2 above). Next: notifications, tray,
+1. system-dialogs and notifications — done (see Phase 2 above). Next: tray,
    launcher, lock-screen and shell-ui on the kit primitives; the conformance
    script with an allowlist after each.
 2. Settings through a `createNovaToggle` helper, then the small apps

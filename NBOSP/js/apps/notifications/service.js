@@ -279,14 +279,9 @@ function handleNotificationActionClick(notif, actionDef) {
   queueActionForApp(notif, actionDef);
 }
 
-// Shared inline styles for the two "action" buttons (toast + panel row).
-// Was duplicated as two near-identical cssText strings before.
-const ACTION_BUTTON_STYLE = 'padding:6px 14px;font-size:12px;font-weight:600;border-radius:6px;background:var(--accent-muted);color:var(--text-link);border:1px solid var(--border-default);cursor:pointer;transition:all 0.15s;';
-
-function wireActionButtonHover(btn) {
-  btn.addEventListener('pointerenter', () => { btn.style.background = 'var(--bg-hover)'; });
-  btn.addEventListener('pointerleave', () => { btn.style.background = 'var(--accent-muted)'; });
-}
+// Toast types map onto the banner's variant palettes; anything unknown is
+// the accent default.
+const TOAST_VARIANTS = { info: 'default', success: 'success', warning: 'warning', error: 'danger' };
 
 // Epoch-ms timestamp -> short "time ago" / "running for" string. Kept as a
 // standalone function (rather than inline in renderPanel) so the date math
@@ -761,7 +756,17 @@ const Notify = {
       return;
     }
 
-    const toast = createEl('div', { className: `toast ${notif.type}`, role: 'alert' });
+    // The toast is the kit's nova-banner on the host's glass card: the
+    // banner owns the variant palette (type -> variant) and the dismiss
+    // contract — its built-in close button dispatches `dismiss` — while the
+    // .toast class keeps the glass surface, geometry and entrance animation.
+    const toast = createEl('nova-banner', {
+      className: `toast ${notif.type}`,
+      role: 'alert',
+      variant: TOAST_VARIANTS[notif.type] || 'default',
+      dismissible: '',
+      'dismiss-label': _t('shell.notifications.dismissAria'),
+    });
     const ac = new AbortController();
 
     const content = createEl('div', { className: 'toast-content' });
@@ -785,10 +790,9 @@ const Notify = {
       ? notif.actions
       : (notif.action && notif.actionLabel ? [{ id: notif.action, label: notif.actionLabel, legacy: true }] : []);
     for (const a of actionDefs.slice(0, MAX_ACTIONS_PER_NOTIF)) {
-      const actionBtn = createEl('button', { className: 'toast-action' });
+      const actionBtn = createEl('nova-button', { className: 'toast-action', variant: 'primary' });
       actionBtn.textContent = a.label;
-      actionBtn.style.cssText = `margin-left:auto;${ACTION_BUTTON_STYLE}`;
-      wireActionButtonHover(actionBtn);
+      actionBtn.style.cssText = 'margin-left:auto;';
       actionBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         clearTimeout(timer);
@@ -798,11 +802,7 @@ const Notify = {
       content.appendChild(actionBtn);
     }
 
-    const closeBtn = createEl('button', { className: 'toast-close', 'aria-label': _t('shell.notifications.dismissAria') });
-    closeBtn.innerHTML = svgIcon('x', 14);
-
     toast.appendChild(content);
-    toast.appendChild(closeBtn);
     container.appendChild(toast);
 
     // Toasts with an action get longer both on the initial timer and the
@@ -819,7 +819,8 @@ const Notify = {
     toast.addEventListener('pointerenter', () => clearTimeout(timer), { signal: ac.signal });
     toast.addEventListener('pointerleave', () => { timer = setTimeout(() => removeToast(), hoverGraceDelay); }, { signal: ac.signal });
 
-    closeBtn.addEventListener('click', () => { clearTimeout(timer); removeToast(); }, { signal: ac.signal });
+    // The banner's built-in close button asks the app to dismiss.
+    toast.addEventListener('dismiss', () => { clearTimeout(timer); removeToast(); }, { signal: ac.signal });
 
     function removeToast() {
       clearTimeout(timer);
@@ -845,9 +846,9 @@ const Notify = {
     const list = document.getElementById('notif-list');
     if (!list) return;
     if (OS.notifications.length === 0) {
-      const empty = createEl('div', { className: 'empty-state' });
-      empty.appendChild(createEl('div', { className: 'text-muted', textContent: _t('shell.notifications.noNotifications') }));
-      list.replaceChildren(empty);
+      list.replaceChildren(createEl('nova-empty-state', {
+        heading: _t('shell.notifications.noNotifications'),
+      }));
       return;
     }
     // Building nodes in a fragment and appending once avoids a reflow per
@@ -868,19 +869,15 @@ const Notify = {
       content.appendChild(createEl('div', { className: 'notif-item-title', textContent: n.title }));
       content.appendChild(createEl('div', { className: 'notif-item-body', textContent: n.body }));
 
-      // v2 deterministic progress bar (determinate only; an indeterminate
-      // progress renders a fixed 40% sliver since this panel has no CSS
-      // animation contract to lean on).
+      // v2 progress through the kit's nova-progress: determinate via
+      // value/max, and the indeterminate sliver is its no-value state.
       if (n.progress && typeof n.progress === 'object') {
-        const bar = createEl('div');
-        bar.style.cssText = 'height:4px;border-radius:2px;background:rgba(139,148,158,0.3);margin-top:6px;overflow:hidden;';
-        const fill = createEl('div');
-        const max = Math.max(1, Number(n.progress.max) || 100);
-        const pct = n.progress.indeterminate
-          ? 40
-          : Math.max(0, Math.min(100, Math.round((Number(n.progress.value) / max) * 100)));
-        fill.style.cssText = `height:100%;width:${pct}%;background:var(--accent);border-radius:2px;`;
-        bar.appendChild(fill);
+        const bar = createEl('nova-progress', { style: 'margin-top:6px;' });
+        if (!n.progress.indeterminate) {
+          const max = Math.max(1, Number(n.progress.max) || 100);
+          bar.setAttribute('value', String(Math.max(0, Number(n.progress.value) || 0)));
+          bar.setAttribute('max', String(max));
+        }
         content.appendChild(bar);
       }
 
@@ -901,10 +898,9 @@ const Notify = {
       });
       for (let ai = 0; ai < actionDefs.length && ai < MAX_ACTIONS_PER_NOTIF; ai++) {
         const a = actionDefs[ai];
-        const actionBtn = createEl('button', { className: 'notif-item-action' });
+        const actionBtn = createEl('nova-button', { className: 'notif-item-action', variant: 'primary' });
         actionBtn.textContent = a.label;
-        actionBtn.style.cssText = `flex:0 1 auto;min-width:0;${ACTION_BUTTON_STYLE}`;
-        wireActionButtonHover(actionBtn);
+        actionBtn.style.cssText = 'flex:0 1 auto;min-width:0;';
         actionBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           handleNotificationActionClick(n, a);
@@ -913,9 +909,9 @@ const Notify = {
       }
 
       if (!n.read) {
-        const markReadBtn = createEl('button', { className: 'notif-item-action', textContent: _t('shell.notifications.markRead') });
-        markReadBtn.style.cssText = `flex:0 1 auto;min-width:0;${ACTION_BUTTON_STYLE}`;
-        wireActionButtonHover(markReadBtn);
+        const markReadBtn = createEl('nova-button', { className: 'notif-item-action', variant: 'primary' });
+        markReadBtn.textContent = _t('shell.notifications.markRead');
+        markReadBtn.style.cssText = 'flex:0 1 auto;min-width:0;';
         markReadBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           const changed = markReadInPlace(n.id);
@@ -930,7 +926,7 @@ const Notify = {
       }
 
       if (!n.pinned) {
-        const dismissBtn = createEl('button', { className: 'notif-item-dismiss', 'aria-label': _t('shell.notifications.dismissAria') });
+        const dismissBtn = createEl('nova-button', { className: 'notif-item-dismiss', 'aria-label': _t('shell.notifications.dismissAria') });
         dismissBtn.innerHTML = svgIcon('x', 14);
         dismissBtn.addEventListener('click', (e) => {
           e.stopPropagation();
