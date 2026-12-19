@@ -179,8 +179,124 @@ function exclusiveSelect(group, selector, chosen) {
 }
 
 if (hasDom) {
+  // ── Internal reactive core ─────────────────────────────────────────────
+  // Private to the kit: apps set properties or attributes and the element
+  // re-renders itself. None of this is exported on the NovaUI namespace and
+  // there is deliberately no public signals/template API — the kit owns the
+  // reactivity so app code only ever writes properties or attributes.
+  //
+  // A reactive property is a typed property with attribute reflection. The
+  // write path stores the parsed value, reflects the attribute and queues a
+  // render; an attribute edit from outside flows back through
+  // novaSyncAttribute. The loop guard is value comparison: a reflection
+  // serializes losslessly, so the attribute change it causes always parses
+  // back to the value already stored and cannot loop.
+  const novaRenderQueue = new Set();
+  let novaRenderScheduled = false;
+
+  function scheduleNovaRender(element) {
+    novaRenderQueue.add(element);
+    if (novaRenderScheduled) return;
+    novaRenderScheduled = true;
+    queueMicrotask(() => {
+      novaRenderScheduled = false;
+      for (const queued of [...novaRenderQueue]) {
+        novaRenderQueue.delete(queued);
+        if (!queued.isConnected || typeof queued.__render !== 'function') continue;
+        try {
+          queued.__render();
+        } catch (error) {
+          console.error('[NovaUI] re-render failed:', error);
+        }
+      }
+    });
+  }
+
+  function novaParseAttribute(type, raw) {
+    if (type === 'boolean') return raw !== null;
+    if (type === 'number') {
+      if (raw === null) return null;
+      const number = Number(raw);
+      return Number.isFinite(number) ? number : null;
+    }
+    return raw ?? '';
+  }
+
+  function novaSerializeValue(type, value) {
+    if (type === 'boolean') return value ? '' : null;
+    if (type === 'number') return value === null || value === undefined ? null : String(value);
+    return value === null || value === undefined ? null : String(value);
+  }
+
+  function novaCoerce(type, value) {
+    if (type === 'boolean') return Boolean(value);
+    if (type === 'number') {
+      if (value === null || value === undefined || value === '') return null;
+      const number = Number(value);
+      return Number.isFinite(number) ? number : null;
+    }
+    return value === null || value === undefined ? '' : String(value);
+  }
+
+  function novaState(element) {
+    return element.__novaState ?? (element.__novaState = Object.create(null));
+  }
+
+  // Defines one reactive property on a class prototype and records the spec
+  // for novaSyncAttribute. attribute defaults to the kebab-case name.
+  function defineNovaReactiveProperty(klass, name, spec = {}) {
+    const attribute = spec.attribute ?? name.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`);
+    const type = spec.type ?? 'string';
+    const reflect = spec.reflect !== false;
+
+    Object.defineProperty(klass.prototype, name, {
+      get() {
+        const state = novaState(this);
+        if (!(name in state)) state[name] = novaParseAttribute(type, this.getAttribute(attribute));
+        return state[name];
+      },
+      set(value) {
+        const state = novaState(this);
+        if (!(name in state)) state[name] = novaParseAttribute(type, this.getAttribute(attribute));
+        const next = novaCoerce(type, value);
+        if (state[name] === next) return;
+        state[name] = next;
+        if (reflect) {
+          const serialized = novaSerializeValue(type, next);
+          if (serialized === null) this.removeAttribute(attribute);
+          else if (this.getAttribute(attribute) !== serialized) this.setAttribute(attribute, serialized);
+        }
+        scheduleNovaRender(this);
+      },
+      configurable: true,
+      enumerable: true,
+    });
+
+    (klass.__novaReactive ??= []).push({ name, attribute, type });
+  }
+
+  // Elements call this first from attributeChangedCallback: a change caused
+  // by the property's own reflection parses back to the stored value and is
+  // skipped, an external attribute edit updates the state and queues a
+  // render. Returns whether the state changed.
+  function novaSyncAttribute(element, name) {
+    for (const spec of element.constructor.__novaReactive ?? []) {
+      if (spec.attribute !== name) continue;
+      const state = novaState(element);
+      if (!(spec.name in state)) state[spec.name] = novaParseAttribute(spec.type, element.getAttribute(name));
+      const parsed = novaParseAttribute(spec.type, element.getAttribute(name));
+      if (state[spec.name] === parsed) return false;
+      state[spec.name] = parsed;
+      scheduleNovaRender(element);
+      return true;
+    }
+    return false;
+  }
   class NovaButton extends HTMLElement {
     static get observedAttributes() { return ['disabled']; }
+
+    get disabled() { return this.hasAttribute('disabled'); }
+    set disabled(value) { this.toggleAttribute('disabled', Boolean(value)); }
 
     connectedCallback() {
       if (this.__novaReady) return;
@@ -193,9 +309,6 @@ if (hasDom) {
 
   class NovaToggle extends HTMLElement {
     static get observedAttributes() { return ['checked', 'disabled', 'busy']; }
-
-    get checked() { return this.hasAttribute('checked'); }
-    set checked(value) { this.toggleAttribute('checked', Boolean(value)); }
 
     connectedCallback() {
       if (this.__novaReady) return;
@@ -210,20 +323,30 @@ if (hasDom) {
 
     attributeChangedCallback(name) {
       if (!this.__novaReady) return;
+      novaSyncAttribute(this, name);
       if (name === 'checked') this.setAttribute('aria-checked', String(this.checked));
       else if (name === 'busy') this.setAttribute('aria-busy', String(this.hasAttribute('busy')));
       else syncDisabled(this);
     }
+
+    // The batched re-render: converges the announced state with the stored
+    // properties after one or more reactive writes in the same turn.
+    __render() {
+      this.setAttribute('aria-checked', String(this.checked));
+      this.setAttribute('aria-busy', String(this.hasAttribute('busy')));
+      syncDisabled(this);
+    }
   }
+
+  defineNovaReactiveProperty(NovaToggle, 'checked', { type: 'boolean' });
+  defineNovaReactiveProperty(NovaToggle, 'disabled', { type: 'boolean' });
+  defineNovaReactiveProperty(NovaToggle, 'busy', { type: 'boolean' });
 
   // The label text is the element's own content; the box is a ::before.
   // packages and users build label > input[type=checkbox] + span rows by
   // hand today; this is the drop-in for them.
   class NovaCheckbox extends HTMLElement {
     static get observedAttributes() { return ['checked', 'disabled', 'busy']; }
-
-    get checked() { return this.hasAttribute('checked'); }
-    set checked(value) { this.toggleAttribute('checked', Boolean(value)); }
 
     connectedCallback() {
       if (this.__novaReady) return;
@@ -238,11 +361,22 @@ if (hasDom) {
 
     attributeChangedCallback(name) {
       if (!this.__novaReady) return;
+      novaSyncAttribute(this, name);
       if (name === 'checked') this.setAttribute('aria-checked', String(this.checked));
       else if (name === 'busy') this.setAttribute('aria-busy', String(this.hasAttribute('busy')));
       else syncDisabled(this);
     }
+
+    __render() {
+      this.setAttribute('aria-checked', String(this.checked));
+      this.setAttribute('aria-busy', String(this.hasAttribute('busy')));
+      syncDisabled(this);
+    }
   }
+
+  defineNovaReactiveProperty(NovaCheckbox, 'checked', { type: 'boolean' });
+  defineNovaReactiveProperty(NovaCheckbox, 'disabled', { type: 'boolean' });
+  defineNovaReactiveProperty(NovaCheckbox, 'busy', { type: 'boolean' });
 
   // The host element carries the attributes and the events; a native input
   // inside does the real editing. users, settings and browser build raw
@@ -260,6 +394,12 @@ if (hasDom) {
 
     get invalid() { return this.hasAttribute('invalid'); }
     set invalid(value) { this.toggleAttribute('invalid', Boolean(value)); }
+
+    get disabled() { return this.hasAttribute('disabled'); }
+    set disabled(value) { this.toggleAttribute('disabled', Boolean(value)); }
+
+    get readonly() { return this.hasAttribute('readonly'); }
+    set readonly(value) { this.toggleAttribute('readonly', Boolean(value)); }
 
     // The editing surface is the inner input; the host forwards the focus
     // calls apps make on the field (the launcher focuses and selects its
@@ -374,6 +514,9 @@ if (hasDom) {
     get invalid() { return this.hasAttribute('invalid'); }
     set invalid(value) { this.toggleAttribute('invalid', Boolean(value)); }
 
+    get disabled() { return this.hasAttribute('disabled'); }
+    set disabled(value) { this.toggleAttribute('disabled', Boolean(value)); }
+
     connectedCallback() {
       if (this.__novaReady) return;
       this.__novaReady = true;
@@ -470,6 +613,9 @@ if (hasDom) {
   // sliders and music's volume control are the use sites.
   class NovaSlider extends HTMLElement {
     static get observedAttributes() { return ['value', 'min', 'max', 'step', 'disabled']; }
+
+    get disabled() { return this.hasAttribute('disabled'); }
+    set disabled(value) { this.toggleAttribute('disabled', Boolean(value)); }
 
     get value() { return this.__input ? this.__input.value : (this.getAttribute('value') ?? ''); }
     set value(next) {
@@ -644,9 +790,6 @@ if (hasDom) {
   class NovaSheet extends HTMLElement {
     static get observedAttributes() { return ['open', 'heading']; }
 
-    get open() { return this.hasAttribute('open'); }
-    set open(value) { this.toggleAttribute('open', Boolean(value)); }
-
     connectedCallback() {
       if (this.__novaReady) return;
       this.__novaReady = true;
@@ -695,12 +838,22 @@ if (hasDom) {
 
     attributeChangedCallback(name) {
       if (!this.__novaReady || !this.__panel) return;
+      novaSyncAttribute(this, name);
       if (name === 'heading') {
         this.__heading.textContent = this.getAttribute('heading') ?? '';
         this.__panel.setAttribute('aria-label', this.getAttribute('heading') ?? '');
       } else if (this.open) this.__panel.focus();
     }
+
+    __render() {
+      if (!this.__panel) return;
+      this.__heading.textContent = this.getAttribute('heading') ?? '';
+      this.__panel.setAttribute('aria-label', this.getAttribute('heading') ?? '');
+    }
   }
+
+  defineNovaReactiveProperty(NovaSheet, 'open', { type: 'boolean' });
+  defineNovaReactiveProperty(NovaSheet, 'heading', { type: 'string' });
 
   // browser's tab strip is the pattern: a tablist of tabs, one selected;
   // the app renders and switches the panels — the kit only owns the strip.
@@ -747,9 +900,6 @@ if (hasDom) {
   // a body, with a chevron that turns when open and aria-expanded following.
   class NovaDisclosure extends HTMLElement {
     static get observedAttributes() { return ['open', 'heading']; }
-
-    get open() { return this.hasAttribute('open'); }
-    set open(value) { this.toggleAttribute('open', Boolean(value)); }
 
     connectedCallback() {
       if (this.__novaReady) return;
@@ -803,10 +953,20 @@ if (hasDom) {
 
     attributeChangedCallback(name) {
       if (!this.__novaReady || !this.__body) return;
+      novaSyncAttribute(this, name);
       if (name === 'heading') this.__heading.textContent = this.getAttribute('heading') ?? '';
       else this.__syncOpen();
     }
+
+    __render() {
+      if (!this.__body) return;
+      this.__heading.textContent = this.getAttribute('heading') ?? '';
+      this.__syncOpen();
+    }
   }
+
+  defineNovaReactiveProperty(NovaDisclosure, 'open', { type: 'boolean' });
+  defineNovaReactiveProperty(NovaDisclosure, 'heading', { type: 'string' });
 
   // ── Experimental surface (Part D) ──────────────────────────────────────
   // These ship behind the same contracts as the rest of the kit but are
@@ -1048,19 +1208,17 @@ if (hasDom) {
   class NovaProgress extends HTMLElement {
     static get observedAttributes() { return ['value', 'max']; }
 
-    get value() { return this.hasAttribute('value') ? Number(this.getAttribute('value')) : null; }
-    set value(next) {
-      if (next === null || next === undefined) this.removeAttribute('value');
-      else this.setAttribute('value', String(next));
-    }
-
     connectedCallback() {
       if (!this.hasAttribute('role')) this.setAttribute('role', 'progressbar');
       this.__novaReady = true;
       this.render();
     }
 
-    attributeChangedCallback() { if (this.__novaReady) this.render(); }
+    attributeChangedCallback(name) {
+      if (!this.__novaReady) return;
+      novaSyncAttribute(this, name);
+      this.render();
+    }
 
     render() {
       if (!this.hasAttribute('value')) {
@@ -1075,7 +1233,12 @@ if (hasDom) {
       this.setAttribute('aria-valuenow', String(value));
       this.style.setProperty('--nova-progress', `${(value / max) * 100}%`);
     }
+
+    __render() { this.render(); }
   }
+
+  defineNovaReactiveProperty(NovaProgress, 'value', { type: 'number' });
+  defineNovaReactiveProperty(NovaProgress, 'max', { type: 'number' });
 
   // Initials in a circle. The apps compute the initials into the text
   // content and the CSS sizes and colours the circle; this class only adds
@@ -1091,8 +1254,14 @@ if (hasDom) {
       this.#syncLabel();
     }
 
-    attributeChangedCallback() {
+    attributeChangedCallback(name) {
+      novaSyncAttribute(this, name);
       if (this.isConnected) this.#syncLabel();
+    }
+
+    __render() {
+      if (!this.isConnected) return;
+      this.#syncLabel();
     }
 
     #syncLabel() {
@@ -1101,6 +1270,8 @@ if (hasDom) {
       else this.removeAttribute('aria-label');
     }
   }
+
+  defineNovaReactiveProperty(NovaAvatar, 'label', { type: 'string' });
 
   // ── Layout elements ─────────────────────────────────────────────────────
   // App developers write no layout CSS: these elements map a few attributes

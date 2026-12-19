@@ -1592,3 +1592,85 @@ describe('layout elements', () => {
     expect(worklet).not.toMatch(/eval\(|new Function/);
   });
 });
+
+describe('internal reactivity (properties, attributes, batched renders)', () => {
+  const settle = () => new Promise(resolve => queueMicrotask(resolve));
+
+  it('reflects property writes to attributes and follows external attribute edits', () => {
+    const [toggle] = mount('<nova-toggle>Wi-Fi</nova-toggle>').children;
+    toggle.checked = true;
+    expect(toggle.hasAttribute('checked')).toBe(true);
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+
+    // An attribute edit from outside is picked up as the new state.
+    toggle.removeAttribute('checked');
+    expect(toggle.checked).toBe(false);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+
+    const [progress] = mount('<nova-progress max="100">').children;
+    progress.value = 50;
+    expect(progress.getAttribute('value')).toBe('50');
+    expect(progress.getAttribute('aria-valuenow')).toBe('50');
+    progress.value = null;
+    expect(progress.hasAttribute('value')).toBe(false);
+    expect(progress.hasAttribute('aria-valuenow')).toBe(false);
+    progress.max = 20;
+    expect(progress.getAttribute('max')).toBe('20');
+  });
+
+  it('gives wrapper inputs a property for every key attribute', () => {
+    const [button] = mount('<nova-button>Save</nova-button>').children;
+    button.disabled = true;
+    expect(button.hasAttribute('disabled')).toBe(true);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    button.disabled = false;
+    expect(button.getAttribute('aria-disabled')).toBe('false');
+
+    const [field] = mount('<nova-text-field>Type</nova-text-field>').children;
+    field.disabled = true;
+    field.readonly = true;
+    expect(field.querySelector('input').disabled).toBe(true);
+    expect(field.querySelector('input').hasAttribute('readonly')).toBe(true);
+
+    const [slider] = mount('<nova-slider min="0" max="10">').children;
+    slider.disabled = true;
+    expect(slider.querySelector('input').disabled).toBe(true);
+  });
+
+  it('skips reflection and renders when a property is set to its current value', async () => {
+    const [toggle] = mount('<nova-toggle checked>Wi-Fi</nova-toggle>').children;
+    const mutations = [];
+    const observer = new MutationObserver(records => mutations.push(...records));
+    observer.observe(toggle, { attributes: true });
+
+    toggle.checked = true;
+    toggle.checked = true;
+    await settle();
+    expect(mutations).toEqual([]);
+
+    // A genuine change reflects exactly once.
+    toggle.checked = false;
+    await settle();
+    const changed = mutations.filter(record => record.attributeName === 'checked');
+    expect(changed).toHaveLength(1);
+    observer.disconnect();
+  });
+
+  it('coalesces several property writes in one turn into a single re-render', async () => {
+    const [progress] = mount('<nova-progress value="10" max="100">').children;
+    await settle();
+    const renders = vi.fn();
+    const base = progress.__render.bind(progress);
+    progress.__render = () => {
+      renders();
+      base();
+    };
+
+    progress.value = 20;
+    progress.value = 30;
+    progress.value = 40;
+    await settle();
+    expect(renders).toHaveBeenCalledTimes(1);
+    expect(progress.getAttribute('aria-valuenow')).toBe('40');
+  });
+});
