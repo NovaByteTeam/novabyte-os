@@ -6270,8 +6270,8 @@ const { activeSandboxes } = g.SandboxStateKit;
     if (pushBootTimer && typeof pushBootTimer.unref === 'function') pushBootTimer.unref();
   }
 
-  const PUBLIC_APPEARANCE_SETTING_KEYS = new Set(['theme', 'accentColor', 'highContrast', 'reduceMotion', 'removeTransparency']);
-  const PUBLIC_APPEARANCE_FIELDS = new Set(['theme', 'accentColor', 'highContrast', 'reduceMotion', 'transparentSurfaces']);
+  const PUBLIC_APPEARANCE_SETTING_KEYS = new Set(['theme', 'accentColor', 'highContrast', 'reduceMotion', 'removeTransparency', 'novaStyle']);
+  const PUBLIC_APPEARANCE_FIELDS = new Set(['theme', 'accentColor', 'highContrast', 'reduceMotion', 'transparentSurfaces', 'novaStyle']);
   const PUBLIC_THEMES = new Set(['nova-dark', 'nova-light', 'nord', 'dracula', 'catppuccin', 'tokyo-night', 'gruvbox']);
   const appearanceSetRateLimits = new Map();
 
@@ -6309,6 +6309,7 @@ const { activeSandboxes } = g.SandboxStateKit;
       highContrast: settings?.get?.('highContrast') === true,
       reduceMotion: settings?.get?.('reduceMotion') === true,
       transparentSurfaces: settings?.get?.('removeTransparency') !== true,
+      novaStyle: settings?.get?.('novaStyle') === 'flat' ? 'flat' : 'default',
       tokens: readAppearanceTokens(),
     };
   }
@@ -6330,7 +6331,7 @@ const { activeSandboxes } = g.SandboxStateKit;
     }
     const entries = Object.entries(patch);
     if (!entries.length || entries.some(([key]) => !PUBLIC_APPEARANCE_FIELDS.has(key))) {
-      return respondError(webview, 'nova:appearance:set', requestId, 'INVALID_ARGS', 'Only theme, accentColor, highContrast, reduceMotion, and transparentSurfaces can be changed');
+      return respondError(webview, 'nova:appearance:set', requestId, 'INVALID_ARGS', 'Only theme, accentColor, highContrast, reduceMotion, transparentSurfaces, and novaStyle can be changed');
     }
     const now = Date.now();
     const recentUpdates = (appearanceSetRateLimits.get(app.id) || []).filter(time => time > now - 60_000);
@@ -6343,7 +6344,9 @@ const { activeSandboxes } = g.SandboxStateKit;
         ? PUBLIC_THEMES.has(value)
         : key === 'accentColor'
           ? value === null || (typeof value === 'string' && /^#[\da-f]{6}$/i.test(value))
-          : typeof value === 'boolean';
+          : key === 'novaStyle'
+            ? value === 'default' || value === 'flat'
+            : typeof value === 'boolean';
       if (!valid) {
         return respondError(webview, 'nova:appearance:set', requestId, 'INVALID_ARGS', `Invalid value for appearance setting '${key}'`);
       }

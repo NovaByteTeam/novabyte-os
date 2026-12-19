@@ -33,6 +33,7 @@ beforeEach(() => {
   document.documentElement.removeAttribute('style');
   delete document.documentElement.dataset.novaMotion;
   delete document.documentElement.dataset.novaContrast;
+  delete document.documentElement.dataset.novaStyle;
 });
 
 afterEach(() => {
@@ -98,6 +99,20 @@ describe('appearance bridge', () => {
     NovaUI.applyAppearance({}, root);
     expect(root.dataset.novaMotion).toBe('full');
     expect(root.dataset.novaContrast).toBe('normal');
+  });
+
+  it('applies the style flag: flat sets the attribute, default and absence clear it', () => {
+    const root = document.createElement('div');
+    NovaUI.applyAppearance({ novaStyle: 'flat' }, root);
+    expect(root.dataset.novaStyle).toBe('flat');
+
+    NovaUI.applyAppearance({ novaStyle: 'default' }, root);
+    expect(root.dataset.novaStyle).toBeUndefined();
+
+    // An absent style is the default style.
+    NovaUI.applyAppearance({ novaStyle: 'flat' }, root);
+    NovaUI.applyAppearance({}, root);
+    expect(root.dataset.novaStyle).toBeUndefined();
   });
 
   it('is idle when the page has no appearance bridge', async () => {

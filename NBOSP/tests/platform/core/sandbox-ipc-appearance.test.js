@@ -20,11 +20,11 @@ const start = source.indexOf('const PUBLIC_APPEARANCE_TOKEN_VARS');
 const end = source.indexOf('async function handleAppearanceGet');
 if (!(start > -1 && end > start)) throw new Error('appearance region not found in ipc.js');
 
-function loadAppearance() {
+function loadAppearance(settingsGet) {
   const context = {
     document: globalThis.document,
     getComputedStyle: globalThis.window.getComputedStyle,
-    OS: { settings: { get: () => undefined } },
+    OS: { settings: { get: settingsGet || (() => undefined) } },
   };
   vm.createContext(context);
   vm.runInContext(`${source.slice(start, end)}\nthis.getPublicAppearance = getPublicAppearance;`, context);
@@ -81,8 +81,13 @@ describe('getPublicAppearance token whitelist', () => {
   it('keeps the appearance payload shape the bridge promises', () => {
     const appearance = loadAppearance()();
     expect(Object.keys(appearance).sort()).toEqual(
-      ['accentColor', 'highContrast', 'reduceMotion', 'theme', 'tokens', 'transparentSurfaces']);
+      ['accentColor', 'highContrast', 'novaStyle', 'reduceMotion', 'theme', 'tokens', 'transparentSurfaces']);
     expect(appearance.theme).toBe('nova-dark');
     expect(appearance.transparentSurfaces).toBe(true);
+  });
+
+  it('carries the style flag from the novaStyle setting', () => {
+    expect(loadAppearance()().novaStyle).toBe('default');
+    expect(loadAppearance(key => (key === 'novaStyle' ? 'flat' : undefined))().novaStyle).toBe('flat');
   });
 });

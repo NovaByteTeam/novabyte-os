@@ -2296,13 +2296,13 @@ describe('audit regressions: exact contracts and cross-document parity', () => {
     expect(api).toContain('| `system:notification` | none (sensitive: `system:events`) |');
   });
 
-  it('documents five appearance fields and the root-broker error codes', () => {
+  it('documents the appearance fields and the root-broker error codes', () => {
     const ipc = readFileSync(
       path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.sandbox-ipc', 'ipc.js'),
       'utf8',
     );
-    expect(ipc).toContain("const PUBLIC_APPEARANCE_FIELDS = new Set(['theme', 'accentColor', 'highContrast', 'reduceMotion', 'transparentSurfaces']);");
-    expect(api).toContain('5 writable fields (`theme`, `accentColor`, `highContrast`, `reduceMotion`, `transparentSurfaces`)');
+    expect(ipc).toContain("const PUBLIC_APPEARANCE_FIELDS = new Set(['theme', 'accentColor', 'highContrast', 'reduceMotion', 'transparentSurfaces', 'novaStyle']);");
+    expect(api).toContain('6 writable fields (`theme`, `accentColor`, `highContrast`, `reduceMotion`, `transparentSurfaces`, `novaStyle`)');
     for (const code of ['NOVA_ROOT_DENIED', 'NOVA_SUDO_SETUP', 'NOVA_SUDO_UNAVAILABLE']) {
       expect(api).toContain(`\`${code}\``);
     }
@@ -2371,7 +2371,7 @@ describe('audit regressions: exact contracts and cross-document parity', () => {
       'Event bus not available',
       'Appearance settings are not available',
       'Appearance change events are not available',
-      'Only theme, accentColor, highContrast, reduceMotion, and transparentSurfaces can be changed',
+      'Only theme, accentColor, highContrast, reduceMotion, transparentSurfaces, and novaStyle can be changed',
       'Invalid value for appearance setting \'<key>\'',
       'Settings key \'<key>\' is not readable by apps',
       'Settings key \'<key>\' is not writable by apps',
@@ -2547,7 +2547,7 @@ describe('audit regressions: exact contracts and cross-document parity', () => {
     expect(api).toContain('**12/min total, shared**');
     expect(api).toContain('`endpoint` is an absolute URL ending in `/api/push/publish`');
     expect(api).toContain('`NOVA_SUDO_UNAVAILABLE`');
-    expect(api).toContain('5 writable fields');
+    expect(api).toContain('6 writable fields');
     expect(permissions).toContain('`NOVA_SUDO_UNAVAILABLE`');
     expect(permissions).toContain('`endpoint` is an absolute URL ending in `/api/push/publish`');
     expect(guide).toContain('Two documented variants exist');

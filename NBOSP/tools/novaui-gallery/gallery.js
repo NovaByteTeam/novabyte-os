@@ -187,10 +187,15 @@
 
     const styleSelect = el('select', { class: 'nova-input', 'aria-label': 'data-nova-style' },
       ...STYLE_IDS.map(style => el('option', { value: style, text: style })));
-    styleSelect.value = document.documentElement.dataset.novaStyle || 'default';
+    styleSelect.value = read('novaStyle') === 'flat' ? 'flat' : 'default';
+    if (styleSelect.value === 'flat') document.documentElement.dataset.novaStyle = 'flat';
     wireSetting(styleSelect, control => {
-      if (control.value === 'default') delete document.documentElement.dataset.novaStyle;
-      else document.documentElement.dataset.novaStyle = control.value;
+      // The setting is the real path — the shell and guests see it through
+      // the appearance bridge — and the fixture mirrors it on the host root
+      // until the shell consumes the style itself.
+      settings.set('novaStyle', control.value);
+      if (control.value === 'flat') document.documentElement.dataset.novaStyle = 'flat';
+      else delete document.documentElement.dataset.novaStyle;
     }, controlState(styleSelect.value));
 
     const accentInput = el('input', { class: 'nova-input', type: 'color', 'aria-label': 'Accent colour' });
@@ -202,7 +207,24 @@
       el('nova-segment', { value: 'glass', text: 'Glass' }));
     surface.dataset.role = 'surface';
 
-    return el('nova-toolbar', {},
+    // Follow changes made outside the gallery (the render tool, the shell):
+    // the selects show the live setting instead of the build-time value.
+    const followExternal = change => {
+      if (!change?.key || typeof settings?.get !== 'function') return;
+      if (change.key === 'theme') {
+        const theme = settings.get('theme');
+        if (THEMES.includes(theme)) themeSelect.value = theme;
+      }
+      if (change.key === 'novaStyle') {
+        const style = settings.get('novaStyle') === 'flat' ? 'flat' : 'default';
+        styleSelect.value = style;
+        if (style === 'flat') document.documentElement.dataset.novaStyle = 'flat';
+        else delete document.documentElement.dataset.novaStyle;
+      }
+    };
+    if (typeof window.OS?.events?.on === 'function') window.OS.events.on('settings:changed', followExternal);
+
+    const node = el('nova-toolbar', {},
       el('span', { class: 'nova-title', text: 'NovaUI gallery' }),
       el('nova-spacer', {}),
       el('div', { class: 'ng-controls' },
@@ -210,6 +232,10 @@
         el('label', {}, 'Style', styleSelect),
         el('label', {}, 'Accent', accentInput),
         surface));
+    return {
+      node,
+      dispose: () => window.OS?.events?.off?.('settings:changed', followExternal),
+    };
   }
 
   function init(content, windowState) {
@@ -246,7 +272,7 @@
     flagGroup.querySelector('nova-group').append(state(flagState));
 
     const toolbar = buildToolbar();
-    const surface = toolbar.querySelector('[data-role="surface"]');
+    const surface = toolbar.node.querySelector('[data-role="surface"]');
     surface.addEventListener('change', () => {
       pane.dataset.novaSurface = surface.value === 'glass' ? 'glass' : 'solid';
     });
@@ -266,7 +292,8 @@
     }));
 
     content.classList.add('nova-app', 'nova-gallery');
-    content.append(toolbar, el('nova-split', {}, sidebar, pane));
+    content.append(toolbar.node, el('nova-split', {}, sidebar, pane));
+    windowState?.cleanups?.push(toolbar.dispose);
   }
 
   function entry() {

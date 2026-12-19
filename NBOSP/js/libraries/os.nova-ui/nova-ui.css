@@ -102,6 +102,22 @@
   --nova-t: 0ms linear;
 }
 
+/* The flat style trades depth for structure: no elevation, stronger
+   borders, smaller radii. It overrides the kit tokens on whichever root
+   carries the attribute, so one block restyles every component on the
+   host and on a guest alike. The radii are the flat scale itself; the
+   border maps onto the strong token, which stays theme-aware. */
+:root[data-nova-style="flat"] {
+  --nova-elevation-1: none;
+  --nova-elevation-2: none;
+  --nova-elevation-3: none;
+  --nova-r-sm: 6px;
+  --nova-r-md: 8px;
+  --nova-r-lg: 10px;
+  --nova-r-control: 4px;
+  --nova-border: var(--nova-border-strong);
+}
+
 /* .nova-hover, .nova-focus and .nova-pressed repeat the pointer and keyboard
    states as classes, so that a gallery can show them side by side and an app
    can hold a state while a menu it opened is still on screen. Keep each class

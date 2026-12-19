@@ -63,6 +63,9 @@ function applyAppearance(appearance, root = document.documentElement) {
   // Flags drive CSS through attributes so components never branch on them.
   root.dataset.novaMotion = appearance.reduceMotion === true ? 'reduced' : 'full';
   root.dataset.novaContrast = appearance.highContrast === true ? 'high' : 'normal';
+  // The style is default when absent: no attribute, no override.
+  if (appearance.novaStyle === 'flat') root.dataset.novaStyle = 'flat';
+  else delete root.dataset.novaStyle;
 }
 
 function syncDisabled(element) {

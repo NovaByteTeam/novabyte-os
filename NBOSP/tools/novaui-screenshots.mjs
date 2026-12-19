@@ -403,6 +403,10 @@ async function setAppearance(page, { theme, flags, style, accent }) {
     for (const key of ['reduceMotion', 'highContrast', 'removeTransparency']) {
       set(key, flags.includes(key));
     }
+    // Write the setting so the appearance payload and any fixture following
+    // settings:changed agree, and mirror it on the root: apps other than the
+    // gallery have no style consumer yet, so the attribute is the render path.
+    set('novaStyle', style && style !== 'default' ? style : 'default');
     if (style && style !== 'default') document.documentElement.dataset.novaStyle = style;
     // "default" means the switch is absent, so the unmodified rendering is captured.
     else delete document.documentElement.dataset.novaStyle;

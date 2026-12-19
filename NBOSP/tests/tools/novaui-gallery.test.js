@@ -22,7 +22,7 @@ function bootGallery(settingsData = {}) {
     apps: {},
     windows: new Map(),
     settings,
-    events: { emit: vi.fn() },
+    events: { emit: vi.fn(), on: vi.fn(), off: vi.fn() },
   };
   globalThis.OS = shell;
   globalThis.WM = { createWindow: vi.fn(() => ({ id: 'window-1' })) };
@@ -117,7 +117,8 @@ describe('the built surface', () => {
       expect(content.querySelectorAll(`.${className}`).length, className).toBeGreaterThan(0);
     }
     expect(document.head.querySelectorAll('style[data-novaui-gallery]').length).toBe(1);
-    expect(windowState.cleanups.length).toBe(1);
+    // The stylesheet removal and the settings:changed listener disposal.
+    expect(windowState.cleanups.length).toBe(2);
   });
 
   it('injects the stylesheet once across two windows', () => {
@@ -150,10 +151,39 @@ describe('appearance controls', () => {
     const style = control(content, 'data-nova-style');
     style.value = 'flat';
     style.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(settings.set).toHaveBeenCalledWith('novaStyle', 'flat');
     expect(document.documentElement.dataset.novaStyle).toBe('flat');
     style.value = 'default';
     style.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(settings.set).toHaveBeenCalledWith('novaStyle', 'default');
     expect(document.documentElement.dataset.novaStyle).toBeUndefined();
+  });
+
+  it('mirrors a flat setting onto the root when the gallery is built', () => {
+    mountedGallery({ novaStyle: 'flat' });
+    expect(document.documentElement.dataset.novaStyle).toBe('flat');
+    expect(control(document.body, 'data-nova-style').value).toBe('flat');
+  });
+
+  it('follows theme and style changes made outside the gallery', () => {
+    const { settings, content } = mountedGallery();
+    const handler = globalThis.OS.events.on.mock.calls
+      .find(([event]) => event === 'settings:changed')?.[1];
+    expect(handler).toBeInstanceOf(Function);
+
+    // Someone else wrote the setting; the changed event carries only the key.
+    settings.set('theme', 'nord');
+    handler({ key: 'theme' });
+    expect(control(content, 'Theme').value).toBe('nord');
+
+    handler({ key: 'novaStyle' });
+    expect(control(content, 'data-nova-style').value).toBe('default');
+    expect(document.documentElement.dataset.novaStyle).toBeUndefined();
+
+    settings.set('novaStyle', 'flat');
+    handler({ key: 'novaStyle' });
+    expect(control(content, 'data-nova-style').value).toBe('flat');
+    expect(document.documentElement.dataset.novaStyle).toBe('flat');
   });
 
   it('reverts a control whose settings write failed', () => {
