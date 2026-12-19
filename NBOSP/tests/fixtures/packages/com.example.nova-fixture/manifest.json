@@ -1,0 +1,13 @@
+{
+  "id": "com.example.nova-fixture",
+  "name": "NovaUI Third-Party Fixture",
+  "version": "1.0.0",
+  "description": "Exercises the vendored declarative-UI libraries the way a third party would: kit elements plus os.lit-html templates driven by os.signals-core state.",
+  "entry": "index.html",
+  "permissions": [],
+  "uses": [
+    { "id": "os.nova-ui", "api": 1 },
+    { "id": "os.lit-html", "api": 1 },
+    { "id": "os.signals-core", "api": 1 }
+  ]
+}
