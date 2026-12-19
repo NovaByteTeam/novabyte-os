@@ -2499,10 +2499,10 @@ layout classes, and state is readable as attributes or properties.
 
 | Element | Kind | Attributes | Events | Purpose |
 |---|---|---|---|---|
-| `nova-button` | action | `disabled` | click | Push button; Enter and Space activate it. |
-| `nova-toggle` | input | `checked`, `disabled` | `change` | Switch with `role="switch"` and synced `aria-checked`. |
-| `nova-checkbox` | input | `checked`, `disabled` | `change` | Checkbox with `role="checkbox"`; the label is its text. |
-| `nova-text-field` | input | `type`, `value`, `placeholder`, `maxlength`, `min`, `max`, `step`, `readonly`, `invalid`, `disabled` | `input`, `change` | Text input wrapper; `focus()` and `select()` forward to the inner input. |
+| `nova-button` | action | `disabled`, `busy` | click | Push button; Enter and Space activate it. |
+| `nova-toggle` | input | `checked`, `disabled`, `busy` | `beforechange`, `change` | Switch with `role="switch"` and synced `aria-checked`. Cancelable `beforechange` (detail `checked` = proposed state) fires before every interactive flip; `busy` blocks activation, sets `aria-busy` and shows a spinner. |
+| `nova-checkbox` | input | `checked`, `disabled`, `busy` | `beforechange`, `change` | Checkbox with `role="checkbox"`; the label is its text. Same `beforechange`/`busy` contract as `nova-toggle`. |
+| `nova-text-field` | input | `type`, `value`, `placeholder`, `maxlength`, `min`, `max`, `step`, `readonly`, `invalid`, `disabled` | `input`, `change` | Text input wrapper; `focus()` and `select()` forward to the inner input. `type="date"`, `"time"`, `"datetime-local"` and `"month"` pass through to the inner input. |
 | `nova-select` | input | `value`, `disabled` | `change` | Select wrapper. |
 | `nova-stepper` | input | `value`, `min`, `max`, `step`, `disabled`, `invalid`, `placeholder` | `input`, `change` | Number field with increment and decrement buttons. |
 | `nova-field` | input | `label` | — | Labelled field shell for a slotted control. |
@@ -2526,6 +2526,16 @@ layout classes, and state is readable as attributes or properties.
 | `nova-popover` | overlay | `for`, `placement` | — | Anchored popover; usually created via `createNovaPopover`. |
 | `nova-segmented` | input | — | `change` | Radio-style group of `nova-segment` children. |
 | `nova-segment` | input | `selected`, `disabled` | — | One mutually exclusive button inside `nova-segmented`. |
+| `nova-vstack` | layout | `gap`, `align`, `justify`, `min-item-size`, `expand`, `fixed`, `layout-priority`, `container` | — | Vertical flex stack; attributes map onto internal `--nova-*` custom properties. Every attribute has a matching JS property. |
+| `nova-hstack` | layout | `gap`, `align`, `justify`, `wrap`, `min-item-size`, `expand`, `fixed`, `layout-priority`, `container` | — | Horizontal flex stack; `min-item-size` wraps children once the space drops under it. |
+| `nova-zstack` | layout | `align`, `justify`, `expand`, `layout-priority`, `container` | — | Children layered in one grid cell. |
+| `nova-spacer` | layout | `expand` | — | Flexible gap (`flex: 1`) that pushes siblings apart. |
+| `nova-grid` | layout | `gap`, `align`, `justify`, `min-item-size`, `columns`, `expand`, `layout-priority`, `container` | — | Responsive grid: fixed column presets (`columns="2"`…"6") or intrinsic `repeat(auto-fit, minmax(min-item-size, 1fr))` columns. |
+| `nova-center` | layout | `align`, `justify`, `fill`, `expand`, `layout-priority`, `container` | — | Centers its content on both axes; `fill` stretches to full height. |
+| `nova-layout` | layout | `type`, `gap`, `expand`, `layout-priority` | — | Optional CSS-Layout-API upgrade (`flow`, `circular`, `equal-width`); renders as a plain flex column wherever the worklet module cannot load. |
+| `nova-virtual-list` | data | `row-height`, `overscan` | — | Fixed-row-height windowing over the `items` property with a `renderItem` callback; only the visible window plus overscan exists in the DOM. |
+| `nova-data-table` | data | `row-height` | `sortchange`, `cellactivate` | Sortable `role="grid"` on top of the virtual list: `columns`/`items` properties, sticky header, `aria-sort` announcements, keyboard cursor via `aria-activedescendant`. |
+| `nova-tree` | data | — | `select`, `expand` | `role="tree"` from nested `items` objects; arrows move, expand and collapse, Enter/Space select; `selectedId` property plus `expand(id)`/`collapse(id)`/`toggle(id)`. |
 
 The `NovaUI` namespace additionally exposes the composition helpers —
 `applyAppearance`, `createNovaPopover`, `createNovaContextMenu`,
@@ -2533,6 +2543,20 @@ The `NovaUI` namespace additionally exposes the composition helpers —
 map — whose signatures are documented in §4 of
 [`nova-ui.md`](nova-ui.md). Helpers throw `TypeError` on contract
 violations before touching the DOM.
+
+Setting a property or an attribute re-renders a kit element by itself
+(writes are batched into one render per microtask); there is no public
+reactivity, signals or template API — apps only set properties or
+attributes and listen to events.
+
+Two system libraries extend the kit with the heavy widgets while keeping
+`os.nova-ui` itself dependency-free, exposing element-only surfaces like
+the rest of the kit:
+
+| Library | Element | Built on | Purpose |
+|---|---|---|---|
+| `os.nova-rich-text` (API 1, shared) | `<nova-rich-text>` | Tiptap (ProseMirror core) | Rich text editor with a `nova-button` toolbar; `value` (HTML string), `disabled`, `input` events. See [`nova-rich-text.md`](nova-rich-text.md). |
+| `os.nova-charts` (API 1, shared) | `<nova-chart>` | uPlot + hand-written SVG | `line`, `area` and `bar` time-series on canvas, `pie`, `donut` and `sparkline` as SVG, all styled from the `--nova-*` tokens. See [`nova-charts.md`](nova-charts.md). |
 
 ---
 

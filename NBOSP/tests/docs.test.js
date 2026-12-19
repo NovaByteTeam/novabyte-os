@@ -21,6 +21,8 @@ const DOC_FILES = [
   'build.md',
   'guide.md',
   'nova-ui.md',
+  'nova-rich-text.md',
+  'nova-charts.md',
   'README.md',
   'index.md',
   'nxf.md',

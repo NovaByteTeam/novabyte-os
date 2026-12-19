@@ -3154,6 +3154,135 @@ wired for you:
 
 ---
 
+## 42. NovaUI layout, data widgets, and the heavy companions
+
+The kit now composes layout too: you configure elements with attributes
+instead of writing flex or grid CSS. The full attribute maps live in
+[`nova-ui.md`](nova-ui.md); the companion libraries are documented in
+[`nova-rich-text.md`](nova-rich-text.md) and
+[`nova-charts.md`](nova-charts.md).
+
+Stacks, grids and the negotiation knobs — every attribute has a matching
+JS property, and values accept preset names, bare numbers or CSS lengths:
+
+```html
+<nova-vstack gap="loose">
+  <nova-hstack gap="tight" align="center" min-item-size="120px" wrap>
+    <nova-button>Back</nova-button>
+    <nova-spacer></nova-spacer>
+    <nova-button variant="primary" expand>Save</nova-button>
+  </nova-hstack>
+  <nova-zstack align="center">
+    <nova-progress value="70" max="100"></nova-progress>
+    <nova-badge dot></nova-badge>
+  </nova-zstack>
+  <nova-grid min-item-size="180px">
+    <nova-card>Card one</nova-card>
+    <nova-card>Card two</nova-card>
+    <nova-card>Card three</nova-card>
+  </nova-grid>
+  <nova-center fill>
+    <nova-empty-state heading="Nothing here yet" hint="Import a file to begin."></nova-empty-state>
+  </nova-center>
+</nova-vstack>
+```
+
+`nova-layout` upgrades itself to the CSS Layout API when the engine flag
+and the packaged worklet are available, and stays a plain flex column
+everywhere else — `type` picks the shape:
+
+```html
+<nova-layout type="equal-width" gap="8">
+  <nova-card>Equal</nova-card>
+  <nova-card>slices</nova-card>
+  <nova-card>of one row</nova-card>
+</nova-layout>
+```
+
+The data widgets take their rows from properties — markup stays empty and
+re-renders happen by themselves:
+
+```html
+<nova-virtual-list id="messages" row-height="36" overscan="4"></nova-virtual-list>
+<nova-data-table id="files"></nova-data-table>
+<nova-tree id="folders"></nova-tree>
+```
+
+```js
+const list = document.querySelector('#messages');
+list.items = Array.from({ length: 5000 }, (_, i) => `Message ${i + 1}`);
+list.renderItem = item => item;
+
+const table = document.querySelector('#files');
+table.columns = [
+  { key: 'name', label: 'Name', sortable: true },
+  { key: 'size', label: 'Size', sortable: true, align: 'right', width: '90px' },
+];
+table.items = [
+  { name: 'report.pdf', size: 48213 },
+  { name: 'notes.md', size: 1042 },
+];
+table.sortKey = 'size';
+table.sortDir = 'asc';
+
+const tree = document.querySelector('#folders');
+tree.items = [
+  { id: 'docs', label: 'Documents', children: [{ id: 'tax', label: 'Tax 2026' }] },
+  { id: 'media', label: 'Media' },
+];
+tree.selectedId = 'docs';
+document.querySelector('#status').textContent = `loaded ${list.items.length} rows and ${table.columns.length} columns`;
+```
+
+Setting any property re-renders the widget on the next microtask. The
+widgets report back with events — `sortchange` with `{ key, dir }` after a
+header click, `cellactivate` with `{ row, col, item }` on Enter in the
+table, and `select` with `{ id, item }` plus `expand` with
+`{ id, expanded }` in the tree — and the app decides what those mean.
+
+The heavy companions stay element-only like the kit. Declare both
+libraries, then use the elements with attributes and properties:
+
+```json
+{
+  "uses": [
+    { "id": "os.nova-ui", "api": 1 },
+    { "id": "os.nova-rich-text", "api": 1 },
+    { "id": "os.nova-charts", "api": 1 }
+  ]
+}
+```
+
+```html
+<nova-rich-text id="notes" aria-label="Release notes">
+  <p>Shipped today:</p>
+  <ul><li>Fixed the tray icon</li></ul>
+</nova-rich-text>
+<nova-chart type="bar" height="180"></nova-chart>
+<nova-chart type="donut" height="160"></nova-chart>
+```
+
+```js
+const notes = document.querySelector('#notes');
+document.querySelector('#status').textContent = `draft saved (${notes.value.length} chars)`;
+
+const timeline = document.querySelector('nova-chart[type="bar"]');
+timeline.labels = ['Mon', 'Tue', 'Wed'];
+timeline.series = [{ label: 'Uploads', values: [12, 9, 24] }];
+
+const share = document.querySelector('nova-chart[type="donut"]');
+share.slices = [
+  { label: 'Images', value: 60 },
+  { label: 'Text', value: 40 },
+];
+```
+
+The editor reports user edits through `input` (read `value` for the
+serialized HTML); charts re-render whenever `labels`, `series` or `slices`
+change.
+
+---
+
 ## Cross-reference
 
 Manifest fields: [`guide.md`](guide.md) · Building, package trust, and third-party libraries: [`build.md`](build.md) · every channel, facade method, and consolidated rate-limit table: [`api-reference.md`](api-reference.md) §§5–7 · permission catalog and prompt behavior: [`permissions.md`](permissions.md).

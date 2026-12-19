@@ -135,13 +135,20 @@ event tables are in
   activation. Click, Enter and Space all activate it.
 - `nova-toggle`: a switch with `role="switch"`. `checked` works as an
   attribute and a property, `aria-checked` stays in sync, and `change`
-  fires after every flip. `disabled` blocks flips.
-- `nova-checkbox`: `role="checkbox"` with the same `checked`, `disabled`
-  and `change` contract as `nova-toggle`. The label is the element's text.
+  fires after every flip. `disabled` blocks flips. A cancelable
+  `beforechange` event fires first with `detail.checked` set to the
+  proposed state — call `event.preventDefault()` to veto the flip — and
+  the `busy` attribute blocks click and keyboard activation, sets
+  `aria-busy` and shows a spinner in place of the thumb.
+- `nova-checkbox`: `role="checkbox"` with the same `checked`, `disabled`,
+  `change`, `beforechange` and `busy` contract as `nova-toggle` (the
+  spinner replaces the box). The label is the element's text.
 - `nova-text-field`: a text input wrapper. Attributes map onto the inner
   input (`type`, `value`, `placeholder`, `maxlength`, `min`, `max`, `step`,
   `readonly`, `invalid`, `disabled`), `input` and `change` events pass
-  through, and `focus()` and `select()` forward to the inner input.
+  through, and `focus()` and `select()` forward to the inner input. The
+  date and time types (`date`, `time`, `datetime-local`, `month`) pass
+  through untouched, so the inner input keeps its native picker.
 - `nova-select`: a select wrapper with `value`, `disabled` and `change`.
 - `nova-stepper`: a number field with increment and decrement buttons.
   Takes `value`, `min`, `max`, `step`, `disabled`, `invalid` and
@@ -201,6 +208,74 @@ event tables are in
   mutually exclusive buttons. The group fires `change` after the selection
   moves.
 
+### Layout elements
+
+You never write layout CSS for kit-composed screens. The layout elements
+are real custom elements configured with attributes, which they map onto
+internal `--nova-*` custom properties; every attribute also has a matching
+JS property.
+
+- `nova-vstack` and `nova-hstack`: vertical and horizontal flex rows.
+  `gap`, `align`, `justify` and (on hstack) `wrap` configure them. A value
+  is a preset name (`tight`, `normal`, `loose`), a bare number (px) or any
+  CSS length. `min-item-size` gives every child an intrinsic basis, so the
+  row or column wraps once the space drops under it.
+- `nova-zstack`: children layered in one grid cell (place them all on top
+  of each other); `align` and `justify` position the layers.
+- `nova-spacer`: the flexible gap that pushes siblings apart (`flex: 1`).
+- `nova-grid`: a responsive card grid. The columns presets (`columns="2"`
+  through `columns="6"`) keep their fixed repeats, and `min-item-size`
+  drives `repeat(auto-fit, minmax(min, 1fr))` so the column count follows
+  the available width.
+- `nova-center`: centers its content on both axes; `align` and `justify`
+  override the defaults, and `fill` stretches it to the full height.
+- The SwiftUI negotiation knobs work on all of them as attributes:
+  `expand` is frame with an infinite max width (grow and fill),
+  `fixed` is a fixed size that never shrinks, and `layout-priority`
+  lowers the shrink ratio (priority 2 shrinks half as fast as its
+  siblings).
+- Every layout element carries the `container` attribute as an opt-in
+  query container (inline-size containment fixes the element's width, so
+  it is never applied by default). Inside one, an `nova-hstack` marked
+  `collapse` falls back to a column while the container stays narrow.
+
+`nova-layout` is the optional upgrade for shapes plain CSS cannot express.
+On pages without the CSS Layout API (the engine flag is off) or where the
+packaged worklet module is not reachable, it renders as a plain flex
+column — the `@supports (display: layout(nova-layout))` rule only applies
+the worklet display after the module actually loaded, so the fallback and
+the upgrade never fight. When the worklet loads, `type="flow"`,
+`type="circular"` and `type="equal-width"` select the worklet layout.
+
+### Data widgets
+
+The data widgets render large lists without writing layout or
+virtualization code. All are light DOM, styled by the kit tokens, and all
+render content as text or prepared nodes — they never build HTML from
+strings.
+
+- `nova-virtual-list`: fixed-row-height windowing. Set the `items`
+  property (an array) and a `renderItem` callback (return a string or a
+  node; strings become text nodes), tune `row-height` and `overscan`, and
+  only the visible window plus the overscan exists in the DOM. Rows are
+  `role="listitem"` with `aria-setsize` and `aria-posinset`, and the list
+  scrolls with the keyboard.
+- `nova-data-table`: a sortable grid built on the virtual list. Set
+  `columns` (`{ key, label, sortable, align, width }` rows) and `items`;
+  the sticky header sits outside the scrolling body, sortable headers
+  toggle `ascending`/`descending` and announce `aria-sort`, the grid fires
+  `sortchange`, and the keyboard moves a cursor (arrows, Home/End,
+  PageUp/PageDown) that is announced through `aria-activedescendant` —
+  Enter or Space fires `cellactivate` with the row's item.
+- `nova-tree`: a `role="tree"` from the `items` property (plain
+  `{ id, label, children, expanded }` objects). Arrow keys move the
+  cursor, Right expands or enters the first child, Left collapses or jumps
+  to the parent, Home/End jump, and Enter or Space selects — the element
+  fires `select` (and `expand` on expansion changes). Selection is exposed
+  as the `selectedId` property, and `expand(id)`, `collapse(id)` and
+  `toggle(id)` drive expansion programmatically; nothing is ever written
+  back into your item objects.
+
 ## 4. Helpers
 
 The frozen `NovaUI` object exposes the elements plus the patterns that need
@@ -211,7 +286,7 @@ more than markup:
 | `applyAppearance(overrides, root?)` | Write appearance overrides as inline custom properties on a root element. |
 | `createNovaPopover(target, options)` | Build an anchored popover with outside-click dismissal. Returns a handle with `destroy()`. |
 | `createNovaContextMenu(target, items)` | Attach a right-click and keyboard context menu of actions. Returns a handle with `destroy()`. |
-| `createNovaToggle(options)` | Build a label and switch row. `label` is the text and also the switch's `aria-label` unless `ariaLabel` overrides it. Also takes `checked`, `disabled`, `rowClass` and `labelClass` for your own row styling, an optional `signal` for lifecycle cleanup, and `onChange(next)`, which receives the new state. The kit never stores anything; what a flip means is up to your app. |
+| `createNovaToggle(options)` | Build a label and switch row. `label` is the text and also the switch's `aria-label` unless `ariaLabel` overrides it. Also takes `checked`, `disabled`, `busy`, `rowClass` and `labelClass` for your own row styling, an optional `signal` for lifecycle cleanup, `onChange(next)`, which receives the new state, and an optional `onBeforeChange(next)` — return `false` there (or cancel the element's `beforechange` event) to veto the flip. The kit never stores anything; what a flip means is up to your app. |
 | `createNovaDragReorder(container, options)` | Keyboard and pointer list reordering. Returns a handle with `destroy()`. |
 | `ready` | A promise that resolves once the stylesheet and elements are in place. |
 
@@ -227,8 +302,21 @@ documented attributes and the custom properties the kit sets
 (`--nova-progress`, `--nova-slider-progress`, `--nova-avatar-size`). There
 is no shadow DOM, so there are no internals to pierce with selectors.
 
-Layout is yours. The kit doesn't ship a grid or utility classes, so keep
-those as app-local CSS.
+Layout is the kit's job now. Compose screens from the layout elements in
+§3 — `nova-vstack`, `nova-hstack`, `nova-zstack`, `nova-spacer`,
+`nova-grid`, `nova-center` — and configure them with attributes instead of
+writing flex or grid CSS. For the rare case the attributes cannot express,
+the elements are opt-in query containers (`container` attribute), so your
+own `@container` rules can respond to their size. The older CSS-only
+primitives (`nova-stack`, `nova-split`, `nova-toolbar`, `nova-row`,
+`nova-group`) still style by tag with no JavaScript and remain fine to
+use.
+
+Reactivity is also the kit's job: setting a property or an attribute
+re-renders the element itself (writes are batched into one render per
+microtask). There is no public reactivity, signals or template API to
+import — apps only ever set properties or attributes and listen to
+events.
 
 ## 6. Things that trip people up
 
@@ -236,14 +324,20 @@ those as app-local CSS.
   but its roles, tab management and activation are set up when it's
   connected to the document. Add it to the page before you assert on its
   role or dispatch a click in a test.
-- **Self-flipping switches.** `nova-toggle` flips itself and then fires
-  `change`, so it can't express "confirm before applying". If the new state
-  needs a confirmation step, use a hand-built control for that one setting.
+- **Confirm before applying.** A `nova-toggle` or `nova-checkbox` fires a
+  cancelable `beforechange` with the proposed state before it flips, so
+  "confirm before applying" no longer needs a hand-built control — veto
+  the event (or return `false` from `createNovaToggle`'s
+  `onBeforeChange`) and the switch stays put.
 - **Destructure the export.** `NovaLibraries.import('os.nova-ui')` returns
   the module namespace. `const { NovaUI } = await ...` works; calling
   `createNovaToggle` on the namespace throws in the middle of rendering.
 - **Dynamic elements are fine.** Elements you build in script work the
   same as ones in your markup.
+- **Data widgets take properties, not markup.** `nova-virtual-list`,
+  `nova-data-table` and `nova-tree` read their rows from the `items`
+  property — set it after creating the element (or re-set it when the data
+  changes) and the element re-renders itself.
 
 ## 7. Troubleshooting
 
