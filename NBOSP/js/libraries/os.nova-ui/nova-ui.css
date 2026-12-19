@@ -268,8 +268,12 @@ nova-checkbox[checked]::after {
   /* Proportional to the box so a restyled --nova-checkbox-size scales the
      mark: border-box keeps the two strokes inside the given box, and the
      rotation turns the right+bottom border pair into the check. */
-  left: calc(var(--nova-checkbox-size) * 0.27);
-  top: calc(var(--nova-checkbox-size) * 0.16);
+  /* The rotated mark's bounding box is centred on the box: 0.34 across, and
+     down from the host's centre rather than its top edge, because the host
+     is taller than the box whenever the label's line is (14px x 1.4) and
+     the box sits centred in it. */
+  left: calc(var(--nova-checkbox-size) * 0.34);
+  top: calc(50% - var(--nova-checkbox-size) * 0.357);
   width: calc(var(--nova-checkbox-size) * 0.32);
   height: calc(var(--nova-checkbox-size) * 0.58);
   border-right: max(2px, calc(var(--nova-checkbox-size) / 8)) solid var(--nova-on-accent);

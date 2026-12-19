@@ -322,6 +322,15 @@ describe('nova-avatar', () => {
   });
 });
 
+describe('nova-checkbox tick placement', () => {
+  it('centres the tick on the box, not on the top edge of a taller host', () => {
+    const css = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = css.match(/nova-checkbox\[checked\]::after\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(rule).toMatch(/top:\s*calc\(50% - var\(--nova-checkbox-size\) \* 0\.357\)/);
+    expect(rule).toMatch(/left:\s*calc\(var\(--nova-checkbox-size\) \* 0\.34\)/);
+  });
+});
+
 describe('nova-checkbox', () => {
   it('is a checkbox that flips on click and announces the change', () => {
     const [box] = mount('<nova-checkbox>Skip verify</nova-checkbox>').children;
