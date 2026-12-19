@@ -251,6 +251,48 @@ describe('shared library package resolution', () => {
     )).rejects.toThrow(/API mismatch/);
   });
 
+  describe('apps without a trusted signature', () => {
+    const unsigned = uses => {
+      const app = appPackage({ uses });
+      delete app.signature;
+      delete app.signing;
+      return app;
+    };
+    const strangerSigned = uses => appPackage({ uses, key: generateKeyPairSync('ed25519').privateKey });
+
+    it('can use a non-systemOnly system library', async () => {
+      const library = systemLibrary('os.fixture');
+      for (const app of [unsigned([{ id: 'os.fixture', api: 1 }]), strangerSigned([{ id: 'os.fixture', api: 1 }])]) {
+        const result = await resolve(app, systemCatalog(library));
+        expect(result.packages[0]).toMatchObject({ id: 'os.fixture', system: true });
+      }
+    });
+
+    it('still cannot use a systemOnly library', async () => {
+      await expect(resolve(
+        unsigned([{ id: 'os.sealed', api: 1 }]),
+        systemCatalog(systemLibrary('os.sealed', { systemOnly: true })),
+      )).rejects.toThrow(/restricted to system apps/);
+    });
+
+    it('still cannot use a third-party library', async () => {
+      const library = thirdPartyLibrary();
+      const embedded = embedLibrary(library);
+      const app = unsigned([{ id: library.manifest.id, signer: 'Example Publisher', sha256: embedded.sha256 }]);
+      app.files = { ...app.files, ...embedded.files };
+      await expect(resolve(app)).rejects.toThrow(/third-party libraries must have a valid trusted package signature/);
+    });
+
+    it('is blocked outright when its signature is revoked', async () => {
+      const app = appPackage({ uses: [{ id: 'os.fixture', api: 1 }] });
+      await expect(AppPackage.resolveLibraries(app, {
+        trustStore,
+        revocationCheck: signature => signature === app.signature,
+        systemLibraryCatalog: systemCatalog(systemLibrary('os.fixture')),
+      })).rejects.toThrow(/revoked package signature/);
+    });
+  });
+
   it('refuses third-party claims to reserved OS ids and system-only libraries', async () => {
     const notSystemSigned = packageWithSignature({
       ...systemLibrary('os.forged').manifest,

@@ -4,7 +4,8 @@
 //
 // Extracted verbatim from js/platform/core/app-package.js.
 // resolveLibraries —
-// validate the uses list, verify the app's own trusted signature, decode
+// validate the uses list, check the app's signature (revoked always fails;
+// trusted only required for third-party libraries), decode
 // embedded third-party candidates, walk the system catalog with depth/size
 // limits, trust/revocation/API checks per library, and produce the
 // dependency-ordered package records. verifyAgainstTrustStore
@@ -25,7 +26,16 @@ const verifyAgainstTrustStore = AppPackage.verifyAgainstTrustStore;
     const revocationCheck = options.revocationCheck
       || (typeof TrustStore !== 'undefined' && typeof TrustStore.isRevoked === 'function' ? TrustStore.isRevoked : undefined);
     const appTrust = await verifyAgainstTrustStore(pkg, trustStore, revocationCheck);
-    if (!appTrust.trusted) throw new Error('Apps using libraries must have a valid trusted package signature');
+    // A revoked signature is a hard stop for every library. Beyond that, the
+    // app's own signature only gates third-party libraries: os.* libraries are
+    // verified on their own (NovaByte System signer, catalog API pin) and
+    // systemOnly ones are still withheld below because appSystem needs a
+    // trusted NovaByte System signature. Requiring a signed app just to use
+    // os.nova-ui locked out every unsigned/sideloaded app.
+    if (appTrust.revoked) throw new Error('Apps using libraries must not have a revoked package signature');
+    if (!appTrust.trusted && uses.some(use => typeof use?.id === 'string' && !use.id.startsWith('os.'))) {
+      throw new Error('Apps using third-party libraries must have a valid trusted package signature');
+    }
     const appSystem = appTrust.signer === 'NovaByte System' && pkg.manifest?.system === true;
 
     const hash = async bytes => {
