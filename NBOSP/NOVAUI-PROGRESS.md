@@ -227,14 +227,16 @@ Grounded in the built apps' code, not the brief's list order: packages and users
 
 - **nova-checkbox** (packages, users): mirrors nova-toggle's contract — role=checkbox, click and Space/Enter flip, `checked` property mirrors the attribute, `change` bubbles, disabled blocks activation — with the label as the element's own content; the box is a ::before and the check a rotated ::after, so no child DOM is managed. Gallery shows all five states plus forced hover; rendered in `nova-dark` and `nova-light`.
 - **nova-badge** (email, store): CSS-only, `variant` accent (default) | danger | neutral and a `dot` mode; the danger background derives from `--nova-danger` through color-mix, keeping literal colours out of the kit. Tokens: `--nova-checkbox-size`, `--nova-badge-size`.
+- **nova-text-field** (users, settings, browser): a native input inside does the editing; the host carries border, invalid state and events. The apps' attribute set (type, value, placeholder, maxlength, min, max, step) passes through and stays mirrored; `invalid` becomes aria-invalid plus a danger border; input and change are re-dispatched from the host with the inner journey swallowed, so apps hear one event per edit with the host as target.
+- **nova-select** (store, system-dialogs): adopts `<option>` children into a native select before or after connection, so the dropdown stays native; value and disabled mirror, change re-dispatches like the text field. Focus rings on both wrappers use `:focus-within` plus a class-only `.nova-focus` rule — the forced-class convention (class sits where the pseudo sits) applies to pseudo classes, and `:focus-within` is not one. Rendered in both themes; 63 kit/gallery tests green.
 
-Next: nova-select and nova-text-field (store and system-dialogs' raw selects; the invalid styling the gallery's input section already promises), then the rest of the list in app-need order.
+Next: nova-stepper and form helpers — the users app's quota field is a raw `input[type=number]` with min/max/step, and its field rows are hand-built label + control pairs — then re-ground the remaining brief list (radio is already served by nova-segment's radiogroup; verify that claim against the apps before recording it).
 
 ## Next action
 
-Part C1 batch 2: nova-select and nova-text-field.
+Part C1 batch 3: nova-stepper and the form helper.
 
-1. Read the store's and system-dialogs' select usage and the Settings forms' text inputs to fix the contracts before writing code.
+1. Read the users app's field rows and the quota number input to fix both contracts; check whether any app needs a radio group beyond nova-segmented's radiogroup and record the finding.
 2. Per component: element and CSS from tokens, a gallery section with every state, jsdom behaviour tests, a render probe, then commit and push.
 
 Note on A2: the brief's "existing ipc appearance test" is the integration R9 section of `tests/integration/real-use.suite.js`, which needs the built webview runtime and has not been run. The new `tests/platform/core/sandbox-ipc-appearance.test.js` unit-tests `getPublicAppearance` in jsdom instead (the whitelist region is sliced out of ipc.js, as iframe-heartbeat.test.js does for the bridge).
