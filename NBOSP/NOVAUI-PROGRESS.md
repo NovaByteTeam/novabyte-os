@@ -237,13 +237,17 @@ Grounded in the built apps' code, not the brief's list order: packages and users
 - **nova-empty-state** (browser, packages): heading and hint as attribute-driven text nodes ahead of the slotted actions, in the kit's title and caption styles.
 - **nova-banner** (users, settings): four variant palettes derived from the token colours through color-mix; `dismissible` adds a close button dispatching `dismiss` (the app decides removal) and `dismiss-label` sets its aria-label.
 
-Radio settled: no app builds radio inputs anywhere; nova-segmented's radiogroup is the kit's single-choice primitive and the brief's radio component is not needed. The grounding sweep found no app building tables either — deferred until something needs it. Still with real sites and unbuilt: avatars (contacts, users), sheets/modals (system-dialogs), breadcrumbs (system-dialogs, events), tabs (browser), cards (store), toolbar button groups, disclosure rows; native `title=` tooltips are the apps' current pattern and are not a kit need on their own.
+- **nova-avatar** (contacts, users): CSS-only initials circle, accent-muted on accent; the apps compute the initials, the kit sizes and colours them (24/34/44px presets, font scales with the circle). Token: `--nova-avatar-size`.
+- **nova-breadcrumb / nova-crumb** (system-dialogs): role=navigation container; crumbs mirror nova-list-item's contract — makeActivatable with role=link, click and Enter dispatch a `select` CustomEvent with `detail.value` (text-content fallback) — while a `current` crumb is inert with `aria-current="page"` and plain-text styling. Separators are CSS-generated between adjacent crumbs; `current`/`disabled` read at connection, matching the dialogs' rebuild-on-navigate pattern.
+- **nova-card** (store): the static elevated panel the store composes its detail views from; buttons stay nova-buttons.
+
+Radio settled: no app builds radio inputs anywhere; nova-segmented's radiogroup is the kit's single-choice primitive and the brief's radio component is not needed. The grounding sweep found no app building tables either — deferred until something needs it. Still with real sites and unbuilt: sheets/modals (system-dialogs), tabs (browser), toolbar button groups, disclosure rows; native `title=` tooltips are the apps' current pattern and are not a kit need on their own.
 
 ## Next action
 
-Part C1 batch 6: avatar, breadcrumb, card.
+Part C1 batch 7: sheet/modal, tabs, toolbar groups, disclosure — the last components with real sites.
 
-1. Read contacts'/users' avatar rendering, system-dialogs'/events' path bars and the store's card shapes to fix the contracts before writing code.
+1. Read system-dialogs' dialog shell, browser's tab strip, the toolbar group shapes and browser's/settings' disclosure rows to fix the contracts before writing code.
 2. Per component: element and CSS from tokens, a gallery section with every state, jsdom behaviour tests, a render probe, then commit and push.
 
 Note on A2: the brief's "existing ipc appearance test" is the integration R9 section of `tests/integration/real-use.suite.js`, which needs the built webview runtime and has not been run. The new `tests/platform/core/sandbox-ipc-appearance.test.js` unit-tests `getPublicAppearance` in jsdom instead (the whitelist region is sliced out of ipc.js, as iframe-heartbeat.test.js does for the bridge).
