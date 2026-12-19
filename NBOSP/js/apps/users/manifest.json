@@ -16,5 +16,8 @@
   "frame": true,
   "permissions": [],
   "system": true,
-  "transparent": true
+  "transparent": true,
+  "uses": [
+    { "id": "os.nova-ui", "api": 1 }
+  ]
 }

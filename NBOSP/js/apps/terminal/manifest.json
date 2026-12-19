@@ -13,5 +13,8 @@
   "resizable": true,
   "frame": true,
   "categories": ["utilities", "development"],
-  "system": true
+  "system": true,
+  "uses": [
+    { "id": "os.nova-ui", "api": 1 }
+  ]
 }

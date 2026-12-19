@@ -126,6 +126,14 @@ through the appearance bridge, which exposes a whitelisted subset of these
 tokens (never the glass or blur variables) and applies them to your page's
 root.
 
+`NovaUI.applyNativeControls(root)` opts an app root into NovaUI styling for
+its existing native buttons, text fields, selects, textareas and choice
+controls. It returns a cleanup function that restores the root's previous
+opt-in attribute. NovaByte's trusted built-in apps that declare `os.nova-ui`
+in `uses` receive this automatically at launch; the native nodes are kept in
+place so existing event handlers and app-specific layout styles continue to
+work.
+
 Three root-level data attributes change how the kit renders, and you can
 set them on any subtree:
 
@@ -300,6 +308,7 @@ more than markup:
 | Helper | Purpose |
 |---|---|
 | `applyAppearance(overrides, root?)` | Write appearance overrides as inline custom properties on a root element. |
+| `applyNativeControls(root)` | Apply NovaUI tokens and control states to native form controls below an app root. Returns a cleanup function. |
 | `createNovaPopover(target, options)` | Build an anchored popover with outside-click dismissal. Returns a handle with `destroy()`. |
 | `createNovaContextMenu(target, items)` | Attach a right-click and keyboard context menu of actions. Returns a handle with `destroy()`. |
 | `createNovaToggle(options)` | Build a label and switch row. `label` is the text and also the switch's `aria-label` unless `ariaLabel` overrides it. Also takes `checked`, `disabled`, `busy`, `rowClass` and `labelClass` for your own row styling, an optional `signal` for lifecycle cleanup, `onChange(next)`, which receives the new state, and an optional `onBeforeChange(next)` — return `false` there (or cancel the element's `beforechange` event) to veto the flip. The kit never stores anything; what a flip means is up to your app. |

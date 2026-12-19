@@ -57,10 +57,10 @@
     "express-session": "^1.19.0",
     "helmet": "^9.0.0",
     "i18next": "^27.2.15",
-    "imapflow": "^2.15.0",
+    "imapflow": "^2.15.1",
     "multer": "^2.5.0",
     "node-pop3": "^0.15.5",
-    "nodemailer": "^10.6.7",
+    "nodemailer": "^10.6.8",
     "postal-mime": "^4.2.1",
     "reflect-metadata": "^0.2.2",
     "tar": "^8.1.10",
@@ -70,7 +70,7 @@
   },
   "devDependencies": {
     "@preact/signals-core": "^1.15.0",
-    "@tanstack/virtual-core": "3.19.17",
+    "@tanstack/virtual-core": "3.22.2",
     "@tiptap/core": "^3.35.3",
     "@tiptap/pm": "^3.35.3",
     "@tiptap/starter-kit": "^3.35.3",
@@ -92,7 +92,8 @@
   "allowScripts": {
     "nw-builder@4.28.0": true,
     "better-sqlite3@13.2.0": true,
-    "nw@0.122.0": true
+    "nw@0.122.0": true,
+    "esbuild@0.28.2": true
   },
   "overrides": {
     "@nwutils/getter": "0.2.8",

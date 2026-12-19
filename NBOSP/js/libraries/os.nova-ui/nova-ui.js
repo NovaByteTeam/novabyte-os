@@ -68,6 +68,19 @@ function applyAppearance(appearance, root = document.documentElement) {
   else delete root.dataset.novaStyle;
 }
 
+function applyNativeControls(root) {
+  if (!root || root.nodeType !== Node.ELEMENT_NODE) {
+    throw new TypeError('applyNativeControls: root must be an element');
+  }
+
+  const previous = root.getAttribute('data-nova-ui-controls');
+  root.setAttribute('data-nova-ui-controls', '');
+  return () => {
+    if (previous === null) root.removeAttribute('data-nova-ui-controls');
+    else root.setAttribute('data-nova-ui-controls', previous);
+  };
+}
+
 function syncDisabled(element) {
   const disabled = element.hasAttribute('disabled');
   element.setAttribute('aria-disabled', String(disabled));
@@ -2285,6 +2298,7 @@ const ready = (async () => {
     api: API_VERSION,
     tokens: Object.freeze(Object.values(TOKEN_MAP)),
     applyAppearance,
+    applyNativeControls,
     createNovaPopover,
     createNovaContextMenu,
     createNovaToggle,

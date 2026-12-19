@@ -24,6 +24,7 @@
   ],
   "system": true,
   "uses": [
+    { "id": "os.nova-ui", "api": 1 },
     { "id": "os.media", "api": 1 }
   ],
   "handles": {

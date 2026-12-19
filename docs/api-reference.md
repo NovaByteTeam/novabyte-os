@@ -2538,7 +2538,7 @@ layout classes, and state is readable as attributes or properties.
 | `nova-tree` | data | — | `select`, `expand` | `role="tree"` from nested `items` objects; arrows move, expand and collapse, Enter/Space select; `selectedId` property plus `expand(id)`/`collapse(id)`/`toggle(id)`. |
 
 The `NovaUI` namespace additionally exposes the composition helpers —
-`applyAppearance`, `createNovaPopover`, `createNovaContextMenu`,
+`applyAppearance`, `applyNativeControls`, `createNovaPopover`, `createNovaContextMenu`,
 `createNovaToggle`, `createNovaDragReorder`, `ready`, and the `tokens`
 map — whose signatures are documented in §4 of
 [`nova-ui.md`](nova-ui.md). Helpers throw `TypeError` on contract

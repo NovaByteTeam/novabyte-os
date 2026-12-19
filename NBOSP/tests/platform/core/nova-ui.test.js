@@ -60,6 +60,25 @@ describe('public surface', () => {
 });
 
 describe('appearance bridge', () => {
+  it('opts native controls into NovaUI styling and restores the previous opt-in state', () => {
+    const root = document.createElement('div');
+    const restore = NovaUI.applyNativeControls(root);
+
+    expect(root.hasAttribute('data-nova-ui-controls')).toBe(true);
+    restore();
+    expect(root.hasAttribute('data-nova-ui-controls')).toBe(false);
+
+    root.setAttribute('data-nova-ui-controls', 'existing');
+    const restoreExisting = NovaUI.applyNativeControls(root);
+    restoreExisting();
+    expect(root.getAttribute('data-nova-ui-controls')).toBe('existing');
+  });
+
+  it('rejects a non-element root for native control styling', () => {
+    expect(() => NovaUI.applyNativeControls(document.createTextNode('not a root')))
+      .toThrow(TypeError);
+  });
+
   it('maps host variables to --nova-* names on the root', () => {
     const root = document.createElement('div');
     NovaUI.applyAppearance({

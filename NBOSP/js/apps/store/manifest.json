@@ -16,6 +16,7 @@
   "frame": true,
   "categories": ["utilities"],
   "uses": [
+    { "id": "os.nova-ui", "api": 1 },
     { "id": "os.app-management", "api": 1 },
     { "id": "os.version", "api": 1 }
   ],

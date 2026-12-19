@@ -138,6 +138,54 @@
   --nova-border: var(--nova-border-strong);
 }
 
+/* Built-in apps can opt their existing controls into NovaUI without
+   replacing the nodes their event handlers already reference. The zero-
+   specificity defaults let app-specific rules keep control of layout. */
+:where([data-nova-ui-controls]) :where(
+  button:not(.nova-disclosure-header):not([data-nova-dismiss]),
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  select,
+  textarea
+) {
+  box-sizing: border-box;
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-control);
+  background-color: var(--nova-bg-elevated);
+  color: var(--nova-text);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+  transition: background-color var(--nova-t-fast), border-color var(--nova-t-fast), opacity var(--nova-t-fast);
+}
+
+:where([data-nova-ui-controls]) :where(
+  button:not(.nova-disclosure-header):not([data-nova-dismiss]),
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  select,
+  textarea
+):focus-visible,
+:where([data-nova-ui-controls]) :where(
+  button:not(.nova-disclosure-header):not([data-nova-dismiss]),
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  select,
+  textarea
+).nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
+}
+
+:where([data-nova-ui-controls]) :where(
+  button:not(.nova-disclosure-header):not([data-nova-dismiss]),
+  input,
+  select,
+  textarea
+):disabled {
+  opacity: var(--nova-disabled-opacity);
+}
+
+:where([data-nova-ui-controls]) :where(input[type="checkbox"], input[type="radio"], input[type="range"]) {
+  accent-color: var(--nova-accent);
+}
+
 /* .nova-hover, .nova-focus and .nova-pressed repeat the pointer and keyboard
    states as classes, so that a gallery can show them side by side and an app
    can hold a state while a menu it opened is still on screen. Keep each class

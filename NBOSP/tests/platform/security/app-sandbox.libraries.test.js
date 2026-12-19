@@ -15,23 +15,26 @@ const trustStore = [{
   publicKey: { kty: systemKey.kty, crv: systemKey.crv, x: systemKey.x },
 }];
 
-function signedSystemLibrary() {
+function signedSystemLibrary(id = 'os.fixture') {
   const manifest = {
-    id: 'os.fixture',
+    id,
     name: 'Sandbox Fixture Library',
     version: '1.0.0',
     kind: 'library',
     api: 1,
     entry: 'index.js',
     styles: ['fixture.css'],
-    exports: ['value'],
+    exports: ['value', 'NovaUI'],
     uses: [],
   };
   const pkg = {
     novabyte_app: true,
     manifest,
     files: {
-      'index.js': Buffer.from("export const value = 'loaded';").toString('base64'),
+      'index.js': Buffer.from(
+        "export const value = 'loaded';\n" +
+        "export const NovaUI = Object.freeze({ applyNativeControls(root) { root.setAttribute('data-nova-ui-controls', ''); return () => root.removeAttribute('data-nova-ui-controls'); } });"
+      ).toString('base64'),
       'fixture.css': Buffer.from('.fixture { color: red; }').toString('base64'),
     },
     compiled_at: 1700000000000,
@@ -87,6 +90,7 @@ window.AppRegistry.registerApp({
   async init(_container, _state, options) {
     window.__hostInitNovaLibraries = typeof window.NovaLibraries?.import === 'function'
       && window.NovaLibraries === options.novaLibraries;
+    window.__hostNativeControls = _container.hasAttribute('data-nova-ui-controls');
     const library = await options.novaLibraries.import('${libraryId}');
     window.__hostLibraryValue = library.value;
   }
@@ -496,6 +500,78 @@ describe('AppSandbox shared libraries', () => {
       globalThis.crypto = previousCrypto;
       vi.unstubAllGlobals();
       delete window.AppRegistry;
+      delete window.__hostLibraryValue;
+      delete window.__hostEntryNovaLibraries;
+      delete window.__hostInitNovaLibraries;
+    }
+  });
+
+  it('applies declared NovaUI native-control styling and restores the app root on cleanup', async () => {
+    const previousCrypto = globalThis.crypto;
+    globalThis.crypto = webcrypto;
+    const libraryPackage = signedSystemLibrary('os.nova-ui');
+    const raw = JSON.stringify(libraryPackage);
+    const app = signedUnrestrictedApp('os.nova-ui');
+    const registry = new Map();
+    const appRegistry = {
+      getApp: id => registry.get(id) || null,
+      registerApp: config => {
+        registry.set(config.id, config);
+        return config;
+      },
+    };
+    const originalAppend = document.body.appendChild.bind(document.body);
+    const appendSpy = vi.spyOn(document.body, 'appendChild').mockImplementation(node => {
+      if (node.dataset?.novaUnrestrictedApp) {
+        new Function('window', node.textContent)(window);
+        return node;
+      }
+      return originalAppend(node);
+    });
+    vi.stubGlobal('AppPackage', require('../../../js/platform/core/app-package.js'));
+    vi.stubGlobal('AppRegistry', appRegistry);
+    vi.stubGlobal('TrustStore', { list: () => trustStore, isRevoked: () => false });
+    window.AppRegistry = appRegistry;
+    const container = document.createElement('div');
+
+    try {
+      const result = await AppSandbox._internal.launchUnrestrictedHostApp(
+        app,
+        container,
+        { id: 'host-native-controls-window', cleanups: [] },
+        {},
+        false,
+        {
+          trustStore,
+          revocationCheck: () => false,
+          systemLibraryCatalog: [{
+            id: libraryPackage.manifest.id,
+            api: libraryPackage.manifest.api,
+            file: `js/libraries/${libraryPackage.manifest.id}.novalib`,
+            package: libraryPackage,
+            raw,
+          }],
+          moduleImporter: async source => {
+            const exports = {};
+            new Function('exports', source.replace(
+              /^export const ([A-Za-z_$][\w$]*)\s*=/gm,
+              'exports.$1 =',
+            ))(exports);
+            return exports;
+          },
+        },
+      );
+
+      expect(window.__hostNativeControls).toBe(true);
+      expect(container.hasAttribute('data-nova-ui-controls')).toBe(true);
+      result.cleanup();
+      expect(container.hasAttribute('data-nova-ui-controls')).toBe(false);
+    } finally {
+      appendSpy.mockRestore();
+      globalThis.crypto = previousCrypto;
+      vi.unstubAllGlobals();
+      delete window.AppRegistry;
+      delete window.__hostNativeControls;
       delete window.__hostLibraryValue;
       delete window.__hostEntryNovaLibraries;
       delete window.__hostInitNovaLibraries;

@@ -20,5 +20,8 @@
     "allowScripts": true,
     "allowForms": true,
     "allowPopups": true
-  }
+  },
+  "uses": [
+    { "id": "os.nova-ui", "api": 1 }
+  ]
 }

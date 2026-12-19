@@ -12,5 +12,8 @@
   "type": "blank",
   "defaultSize": [920, 640],
   "permissions": [],
-  "system": true
+  "system": true,
+  "uses": [
+    { "id": "os.nova-ui", "api": 1 }
+  ]
 }

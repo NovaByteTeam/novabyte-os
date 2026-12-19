@@ -753,6 +753,8 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       if (previousNovaLibraries) Object.defineProperty(window, 'NovaLibraries', previousNovaLibraries);
       else delete window.NovaLibraries;
     };
+    const usesNovaUI = manifestForApp(app)?.uses?.some(dependency => dependency?.id === 'os.nova-ui') === true;
+    let restoreNativeControls = null;
     if (libraryApi) {
       Object.defineProperty(window, 'NovaLibraries', {
         value: libraryApi,
@@ -761,6 +763,21 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       });
     } else {
       delete window.NovaLibraries;
+    }
+
+    if (usesNovaUI) {
+      try {
+        if (!libraryApi) throw new Error('os.nova-ui was declared but no library API was created');
+        const { NovaUI } = await libraryApi.import('os.nova-ui');
+        if (typeof NovaUI?.applyNativeControls !== 'function') {
+          throw new Error('os.nova-ui does not provide applyNativeControls');
+        }
+        restoreNativeControls = NovaUI.applyNativeControls(container);
+      } catch (error) {
+        libraryApi?.dispose();
+        restoreNovaLibraries();
+        throw error;
+      }
     }
 
     if (!reuseEntry) {
@@ -800,6 +817,7 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       try {
         (document.body || document.documentElement).appendChild(script);
       } catch (error) {
+        restoreNativeControls?.();
         libraryApi?.dispose();
         restoreNovaLibraries();
         throw error;
@@ -820,6 +838,7 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
     const registered = (typeof OS !== 'undefined' && OS?.apps?.[app.id]) ||
       (typeof AppRegistry !== 'undefined' && AppRegistry?.getApp?.(app.id)) || null;
     if (!registered || typeof registered.init !== 'function') {
+      restoreNativeControls?.();
       libraryApi?.dispose();
       restoreNovaLibraries();
       throw new Error(`Unrestricted app ${app.id} did not register an init() function`);
@@ -855,6 +874,7 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
     try {
       await registered.init.call(registered, container, state, appOptions);
     } catch (error) {
+      restoreNativeControls?.();
       libraryApi?.dispose();
       throw error;
     } finally {
@@ -872,7 +892,10 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       hostRendered: true,
       iframe: null,
       webview: null,
-      cleanup: () => libraryApi?.dispose(),
+      cleanup: () => {
+        restoreNativeControls?.();
+        libraryApi?.dispose();
+      },
     };
   }
 
