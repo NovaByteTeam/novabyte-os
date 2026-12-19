@@ -59,7 +59,7 @@ Status log for the NovaUI kit (`js/libraries/os.nova-ui/`) and the conversion of
 
 ### Rendering without NW.js
 
-Run `node tools/novaui-screenshots.mjs` in `NBOSP/`. The tool starts the OS server on loopback port 3117 with scratch data outside the repository, boots the host page in plain Chromium, creates or signs in to a throwaway account, and captures the desktop, built-in apps (opened through `WM.createWindow` at their default size) or the gallery. The flags are listed at the top of the tool. Every run writes `report.json` next to the images with the browser version, the stand-ins, console and network errors, and the computed tokens behind each capture.
+Run `node tools/novaui-screenshots.mjs` in `NBOSP/`. The tool starts the OS server on loopback port 3117 with scratch data outside the repository, boots the host page in plain Chromium, creates or signs in to a throwaway account, and captures the desktop, built-in apps (opened through `WM.createWindow` at their default size) or the gallery. The flags are listed at the top of the tool. Every run writes `report.json` next to the images with the browser version, the stand-ins, console and network errors, and the computed tokens behind each capture. `--styles` is validated against the kit's real values (`default`, `flat`) and rejects anything else before the browser starts: the kit deletes unknown `data-nova-style` values on appearance sync, so a bogus value used to be captured as a default render wearing the wrong file name.
 
 | | Version |
 | --- | --- |

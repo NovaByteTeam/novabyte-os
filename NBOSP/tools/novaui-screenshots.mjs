@@ -20,7 +20,7 @@
 //   --gallery          open the component gallery fixture
 //   --themes <list>    comma-separated theme ids (default: all seven)
 //   --flags <list>     none (default) | all | comma list of reduceMotion,highContrast,removeTransparency
-//   --styles <list>    data-nova-style values (default: default)
+//   --styles <list>    data-nova-style values (default: default; valid: default, flat)
 //   --accent <hex>     accent colour to apply (default: none)
 //   --matrix <kind>    standard (default) or full, see captureScenarios
 //   --out <dir>        screenshot directory (default: ../novaui-shots next to the repo)
@@ -48,9 +48,16 @@ const NBOSP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const REPO_DIR = path.resolve(NBOSP_DIR, '..');
 export const ALL_THEMES = Object.freeze(['nova-dark', 'nova-light', 'nord', 'dracula', 'catppuccin', 'tokyo-night', 'gruvbox']);
 export const ALL_FLAGS = Object.freeze(['reduceMotion', 'highContrast', 'removeTransparency']);
+// The kit's real style values (nova-ui.js applies only "flat"; ipc.js
+// validates novaStyle against default|flat). Anything else is deleted by the
+// kit's appearance sync, so capturing it would record a render that never
+// differed from the default — the whitelist lives here, not in the kit.
+export const ALL_STYLES = Object.freeze(['default', 'flat']);
 const BOOT_TIMEOUT_MS = 120_000;
 
-function parseArgs(argv) {
+// Exported for the argument tests: the whitelist rejections here are the
+// tool's contract, so they are pinned like the capture matrix is.
+export function parseArgs(argv) {
   const options = {
     probe: false, app: [], gallery: false, themes: [...ALL_THEMES], flags: 'none',
     styles: ['default'], accent: null, matrix: 'standard',
@@ -94,6 +101,9 @@ function parseArgs(argv) {
   else options.flags = options.flags.split(',').map(s => s.trim()).filter(Boolean);
   for (const flag of options.flags) {
     if (!ALL_FLAGS.includes(flag)) throw new Error(`Unknown flag: ${flag}`);
+  }
+  for (const style of options.styles) {
+    if (!ALL_STYLES.includes(style)) throw new Error(`Unknown style: ${style} (the kit knows: ${[...ALL_STYLES].join(', ')})`);
   }
   if (!['standard', 'full'].includes(options.matrix)) throw new Error('--matrix must be standard or full');
   if (!Number.isInteger(options.port) || options.port < 1024 || options.port > 65535) {

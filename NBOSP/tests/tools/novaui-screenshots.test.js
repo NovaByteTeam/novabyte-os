@@ -3,11 +3,13 @@ import vm from 'node:vm';
 import path from 'node:path';
 import {
   ALL_FLAGS,
+  ALL_STYLES,
   ALL_THEMES,
   captureScenarios,
   jsPolyfillSource,
   nodeStubSource,
   nwStubSource,
+  parseArgs,
 } from '../../tools/novaui-screenshots.mjs';
 
 // ── tools/novaui-screenshots.mjs — what stands in for NW.js in plain Chromium
@@ -233,5 +235,24 @@ describe('capture matrix', () => {
   it('lists one plain capture for a single theme', () => {
     const scenarios = captureScenarios({ themes: ['nova-dark'], flags: [], styles: ['default'] });
     expect(scenarios).toEqual([{ theme: 'nova-dark', flags: [], style: 'default' }]);
+  });
+});
+
+describe('style whitelist', () => {
+  it('knows only the values the kit applies: default and flat', () => {
+    expect([...ALL_STYLES]).toEqual(['default', 'flat']);
+  });
+
+  it('accepts the kit values on the command line', () => {
+    expect(parseArgs(['--styles', 'default']).styles).toEqual(['default']);
+    expect(parseArgs(['--styles', 'flat']).styles).toEqual(['flat']);
+    expect(parseArgs([]).styles).toEqual(['default']);
+  });
+
+  it('rejects a style the kit would silently delete, before any browser starts', () => {
+    // The kit deletes any data-nova-style it does not know, so a bogus value
+    // used to produce a default render wearing the wrong file name.
+    expect(() => parseArgs(['--styles', 'glass'])).toThrow('Unknown style: glass');
+    expect(() => parseArgs(['--styles', 'default,glass'])).toThrow('Unknown style: glass');
   });
 });
