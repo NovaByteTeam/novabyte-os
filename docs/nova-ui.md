@@ -1,36 +1,35 @@
 # NovaUI kit (`os.nova-ui`)
 
-NovaUI is NovaByte OS's shared UI kit: one system library that ships the
-design tokens, a set of custom elements, and a small helper API for the
-patterns that elements alone cannot express. Every surface that renders
-inside the OS window — the trusted host shell, host-window system apps,
-and sandboxed webview/iframe guests — draws its buttons, toggles, lists,
-dialogs, and feedback from this kit, so a theme or appearance change
-restyles all of them at once.
+NovaUI is the UI kit that ships with NovaByte OS. It gives your app design
+tokens that follow the user's theme, a set of custom elements for the
+controls most apps need (buttons, switches, lists, dialogs, banners), and a
+few helpers for patterns that markup alone can't express. You use it for
+your own app's interface. Nothing requires it: plain HTML and your own CSS
+work fine, and the kit only pays off when you want your app to look and
+behave like the rest of the OS without rebuilding focus handling, keyboard
+support and ARIA roles yourself.
 
 | | |
 |---|---|
 | Library id | `os.nova-ui` |
 | API version | `1` |
-| Entry | `nova-ui.js` (elements + helpers), `nova-ui.css` (tokens + element styles) |
-| Exports | `NovaUI` (frozen namespace object) |
-| Dependencies | none (`uses: []` — everything is vendored or vanilla) |
-| Runs in | trusted host DOM, webview guests, sandboxed iframe guests |
+| Files | `nova-ui.js` (elements and helpers), `nova-ui.css` (tokens and element styles) |
+| Export | `NovaUI` (frozen namespace object) |
+| Dependencies | none |
+| Runs in | webview and iframe app pages |
 
-The library is versioned: an app that declares `api: 1` keeps working
-while the 1.x line exists, and a breaking kit change ships as a new API
-version that apps must opt into by raising the number. The `api` check is
-part of `uses` validation, so a manifest requesting a shape the runtime
-cannot honour fails package resolution instead of breaking at render
-time.
+The library is versioned. An app that declares `api: 1` keeps working for
+as long as the 1.x line exists, and a breaking change ships as a new API
+version that you opt into by raising the number. The `api` value is checked
+when the package is installed, so a manifest asking for a version the OS
+can't provide fails at install instead of breaking at render time.
 
 ## 1. Declaring and importing
 
-Both dependency shapes live in the manifest's `uses` array. System
-libraries — every id starting with `os.` — are pinned by API version and
-must not carry a signer or hash; third-party libraries are pinned by
-signer and the SHA-256 of the exact `.novalib` bytes and must not declare
-an `api`:
+Dependencies go in the manifest's `uses` array. System libraries (every id
+that starts with `os.`) are pinned by API version and must not carry a
+signer or hash. Third-party libraries are the opposite: pinned by signer
+and the SHA-256 of the exact `.novalib` bytes, with no `api`.
 
 ```json
 {
@@ -40,13 +39,10 @@ an `api`:
 }
 ```
 
-The runtime defines `window.NovaLibraries` for a qualifying app — the
-trusted host page for system apps with an `unrestrictedEntry`, the
-sandboxed webview or iframe page for guests — and the import resolves to
-the library's module namespace. The export you want is a named export:
-destructure it, and keep a hand-built fallback for the environments where
-the library never arrives (bare guest HTML without a loader, test
-harnesses):
+Once your manifest declares `uses`, the runtime defines
+`window.NovaLibraries` in your app's page. The import resolves to the
+library's module namespace, so destructure the named export. Calling
+helpers on the namespace itself throws.
 
 ```js
 // The manifest declared: uses: [{ id: 'os.nova-ui', api: 1 }]
@@ -57,24 +53,28 @@ if (typeof NovaUI?.createNovaToggle === 'function') {
     NovaUI.createNovaToggle({ label: 'Wi-Fi', checked: true, onChange() {} }),
   );
 } else {
-  // Bare guest HTML or a test harness: render the hand-built control.
+  // Bare HTML without the loader, or a test harness: render a plain control.
   document.querySelector('#status').textContent = 'NovaUI unavailable; using fallback controls';
 }
 ```
 
-This is the two-mount pattern the built-in apps use: the synchronous
-mount renders with plain markup, and a kit-capable mount renders with the
-primitives. Both mounts must behave the same; the kit changes how a
-control looks and announces itself, not what it means.
+Keep a plain fallback for contexts where the loader never arrives, such as
+a test harness that loads your HTML on its own. The kit changes how a
+control looks and announces itself, not what it means, so both paths should
+behave the same.
+
+An app that declares `uses` has to be signed by a signer the OS trusts.
+Libraries are resolved when the package is installed, and an unsigned or
+untrusted package is rejected there. See [`build.md`](build.md) for signing
+and [section 7](#7-troubleshooting) below for the error messages.
 
 ## 2. Design tokens
 
-The kit speaks its own custom properties and bridges them from the host's
-theme variables, so an app can be restyled by setting host variables alone.
-Every host token maps to a `--nova-*` token with a kit fallback, in both
-directions:
+The kit styles itself with `--nova-*` custom properties, bridged from the
+OS theme variables. Style your own UI with the kit tokens and it follows
+the user's theme and appearance settings without any code on your side.
 
-| Host variable | Kit token |
+| OS theme variable | Kit token |
 |---|---|
 | `--bg-base` | `--nova-bg` |
 | `--bg-elevated` | `--nova-bg-elevated` |
@@ -107,199 +107,153 @@ directions:
 
 `NovaUI.tokens` lists the kit side of that map, and
 `NovaUI.applyAppearance(overrides, root?)` writes appearance overrides as
-inline custom properties on a root element. Sandboxed guests receive the
-theme through the appearance bridge: `getPublicAppearance` exposes a
-whitelisted subset of these tokens (never the glass/blur variables) and
-the runtime applies them to the guest root. The kit also honours three
-root-level data attributes: `data-nova-motion="off"` zeroes transitions,
-`data-nova-contrast="high"` switches to the high-contrast token set, and
-`data-nova-style="flat"` selects the flat style — no elevation, stronger
-borders, tighter radii — which hosts and guests can set per subtree.
+inline custom properties on a root element. Sandboxed apps get the theme
+through the appearance bridge, which exposes a whitelisted subset of these
+tokens (never the glass or blur variables) and applies them to your page's
+root.
+
+Three root-level data attributes change how the kit renders, and you can
+set them on any subtree:
+
+- `data-nova-motion="off"` zeroes transitions.
+- `data-nova-contrast="high"` switches to the high-contrast token set.
+- `data-nova-style="flat"` selects the flat style: no elevation, stronger
+  borders, tighter radii.
 
 ## 3. Components
 
-Twenty-six elements register from `nova-ui.js`. They are plain custom
-elements: no shadow DOM, so the token variables cascade and apps can add
-their own classes for layout. Attributes drive behaviour, and state is
-readable both as attributes and as properties where noted.
+The elements register from `nova-ui.js`. They are plain custom elements
+with no shadow DOM, so the token variables cascade into them and you can
+add your own classes for layout. Attributes drive behavior, and state is
+readable as attributes or as properties where noted. The attribute and
+event tables are in
+[`api-reference.md`](api-reference.md#10-novaui-kit--components-and-helpers).
 
 ### Actions and input
 
-- `nova-button` — a push button. `disabled` greys it out and blocks
-  activation; click, Enter and Space all work via the shared activation
-  helper.
-- `nova-toggle` — a switch: `role="switch"`, `checked` as attribute and
-  property, `aria-checked` kept in sync, fires `change` after every flip.
-  `disabled` blocks flips.
-- `nova-checkbox` — `role="checkbox"` with the same `checked`/`disabled`/
-  `change` contract as `nova-toggle`; the label is the element's text.
-- `nova-text-field` — a text input wrapper; attributes map onto the inner
-  input (`type`, `value`, `placeholder`, `maxlength`, `min`, `max`,
-  `step`, `readonly`, `invalid`, `disabled`) and `input`/`change` events
-  pass through. `focus()` and `select()` forward to the inner input.
-- `nova-select` — a select wrapper: `value`, `disabled`, `change`.
-- `nova-stepper` — a number field with increment/decrement buttons:
-  `value`, `min`, `max`, `step`, `disabled`, `invalid`, `placeholder`,
-  and `input`/`change` events.
-- `nova-field` — a labelled field shell: the `label` attribute renders
-  the caption above whatever control is slotted inside.
-- `nova-slider` — `role="slider"` with `value`, `min`, `max`, `step`,
-  `disabled`; fires `input` while dragging and `change` on commit, and
-  keeps its visual fill in sync through `--nova-slider-progress`.
+- `nova-button`: a push button. `disabled` greys it out and blocks
+  activation. Click, Enter and Space all activate it.
+- `nova-toggle`: a switch with `role="switch"`. `checked` works as an
+  attribute and a property, `aria-checked` stays in sync, and `change`
+  fires after every flip. `disabled` blocks flips.
+- `nova-checkbox`: `role="checkbox"` with the same `checked`, `disabled`
+  and `change` contract as `nova-toggle`. The label is the element's text.
+- `nova-text-field`: a text input wrapper. Attributes map onto the inner
+  input (`type`, `value`, `placeholder`, `maxlength`, `min`, `max`, `step`,
+  `readonly`, `invalid`, `disabled`), `input` and `change` events pass
+  through, and `focus()` and `select()` forward to the inner input.
+- `nova-select`: a select wrapper with `value`, `disabled` and `change`.
+- `nova-stepper`: a number field with increment and decrement buttons.
+  Takes `value`, `min`, `max`, `step`, `disabled`, `invalid` and
+  `placeholder`, and fires `input` and `change`.
+- `nova-field`: a labelled field shell. The `label` attribute renders the
+  caption above whatever control you put inside.
+- `nova-slider`: `role="slider"` with `value`, `min`, `max`, `step` and
+  `disabled`. It fires `input` while dragging and `change` on commit, and
+  keeps its fill in sync through `--nova-slider-progress`.
 
 ### Feedback and status
 
-- `nova-progress` — a determinate bar: `value` and `max` (clamped),
-  announced as `aria-valuenow`/`aria-valuemin`/`aria-valuemax`, visual
-  fill driven by `--nova-progress`.
-- `nova-empty-state` — an empty panel: `heading` and `hint` attributes,
-  with room for actions in the content.
-- `nova-banner` — an inline notice; `variant` styles it (`info`,
-  `success`, `warning`, `danger`), and `dismissible` renders a dismiss
-  button (labelled by `dismiss-label`) that removes the banner and fires
-  `dismiss`.
-- `nova-avatar` — initials in a circle. The app computes the initials
-  into the text content; the element adds `role="img"` and an accessible
-  name from the `label` attribute or the initials. `size` picks the CSS
-  size variant (`small`, default, `large`); a decorative avatar with no
-  name stays unnamed and honours an explicit `aria-hidden`.
+- `nova-progress`: a determinate bar. `value` and `max` are clamped and
+  announced through `aria-valuenow`, `aria-valuemin` and `aria-valuemax`.
+  The fill follows `--nova-progress`.
+- `nova-empty-state`: an empty panel with `heading` and `hint`
+  attributes and room for actions in its content.
+- `nova-banner`: an inline notice. `variant` picks the style (`info`,
+  `success`, `warning`, `danger`). `dismissible` renders a dismiss button,
+  labelled by `dismiss-label`, that removes the banner and fires `dismiss`.
+- `nova-avatar`: initials in a circle. You compute the initials and put
+  them in the text content. The element adds `role="img"` and an accessible
+  name from `label` or the initials. `size` picks a variant (`small`, the
+  default, or `large`). An avatar with no name stays unnamed and respects
+  an explicit `aria-hidden`.
 
 ### Navigation
 
-- `nova-list` with `nova-list-item` children — a selectable list; items
-  manage `selected`/`disabled` and exclusive selection within their list,
+- `nova-list` with `nova-list-item` children: a selectable list. Items
+  manage `selected` and `disabled`, selection is exclusive within the list,
   and a selected item fires `select`.
-- `nova-sidebar` — a vertical navigation shell (an extension of the list
-  contract) for windowed apps.
-- `nova-tabs` with `nova-tab` children — a tab row with roving tabindex;
-  tabs are activated with click or arrow keys and fire `select`.
-- `nova-breadcrumb` with `nova-crumb` children — the address-bar
-  pattern: crumbs render CSS-generated separators, `current` marks the
-  present segment (plain text, not a button), and the others fire
-  `select` on click.
-- `nova-nav` with `nova-nav-item` children — app-level navigation; same
-  selection contract as lists.
+- `nova-sidebar`: a vertical navigation shell for windowed apps, built on
+  the list contract.
+- `nova-tabs` with `nova-tab` children: a tab row with roving tabindex.
+  Tabs activate on click or arrow keys and fire `select`.
+- `nova-breadcrumb` with `nova-crumb` children: a path bar. Separators are
+  generated by CSS, `current` marks the present segment (plain text, not a
+  button), and the other crumbs fire `select` on click.
+- `nova-nav` with `nova-nav-item` children: app-level navigation with the
+  same selection contract as lists.
 
 ### Containers and overlays
 
-- `nova-sheet` — the modal surface: the element is the backdrop, the
-  built-in panel carries `role="dialog"`, `aria-modal="true"` and focus,
-  and the `heading` attribute renders the header row with a close button.
-  Open it by setting `open` (attribute or property). Escape, a backdrop
-  click, and the header close button all dispatch `close`; apps decide
-  what closing means.
-- `nova-modal` — the focus-trapping dialog variant of the same contract:
-  `open`, `heading`, `close`.
-- `nova-disclosure` — a collapsible section: `heading` renders the
-  summary control, `open` reflects the state, and flipping it dispatches
-  `toggle`.
-- `nova-popover` — an anchored popover (`for` names the anchor element
-  id, `placement` picks the side); usually created through
-  `NovaUI.createNovaPopover` so positioning and dismissal are wired.
-- `nova-segmented` with `nova-segment` children — a radio-style group of
-  mutually exclusive buttons; the group fires `change` after selection
+- `nova-sheet`: a modal surface. The element is the backdrop, and the
+  built-in panel carries `role="dialog"`, `aria-modal="true"` and focus.
+  The `heading` attribute renders a header row with a close button. Open
+  it by setting `open`. Escape, a backdrop click and the close button all
+  dispatch `close`, and your app decides what closing means.
+- `nova-modal`: the focus-trapping dialog variant of the same contract,
+  with `open`, `heading` and `close`.
+- `nova-disclosure`: a collapsible section. `heading` renders the summary
+  control, `open` reflects the state, and flipping it dispatches `toggle`.
+- `nova-popover`: an anchored popover. `for` names the anchor element's id
+  and `placement` picks the side. Create it through
+  `NovaUI.createNovaPopover` so positioning and dismissal are wired up.
+- `nova-segmented` with `nova-segment` children: a radio-style group of
+  mutually exclusive buttons. The group fires `change` after the selection
   moves.
 
-## 4. Composition helpers
+## 4. Helpers
 
-`NovaUI` (frozen) exposes the elements plus the patterns that need more
-than markup:
+The frozen `NovaUI` object exposes the elements plus the patterns that need
+more than markup:
 
 | Helper | Purpose |
 |---|---|
 | `applyAppearance(overrides, root?)` | Write appearance overrides as inline custom properties on a root element. |
-| `createNovaPopover(target, options)` | Build an anchored popover with outside-click dismissal; returns a handle with `destroy()`. |
-| `createNovaContextMenu(target, items)` | Attach a right-click/keyboard context menu of actions; returns a handle with `destroy()`. |
-| `createNovaToggle(options)` | Build a label + switch row: `label` (text, also the switch's `aria-label` unless `ariaLabel` overrides it), `checked`, `disabled`, `rowClass`/`labelClass` for the host's row styling, an optional `signal` for lifecycle cleanup, and `onChange(next)` which receives the new state — the kit never writes settings, the app decides what a flip means. |
-| `createNovaDragReorder(container, options)` | Keyboard- and pointer-driven list reordering; returns a handle with `destroy()`. |
+| `createNovaPopover(target, options)` | Build an anchored popover with outside-click dismissal. Returns a handle with `destroy()`. |
+| `createNovaContextMenu(target, items)` | Attach a right-click and keyboard context menu of actions. Returns a handle with `destroy()`. |
+| `createNovaToggle(options)` | Build a label and switch row. `label` is the text and also the switch's `aria-label` unless `ariaLabel` overrides it. Also takes `checked`, `disabled`, `rowClass` and `labelClass` for your own row styling, an optional `signal` for lifecycle cleanup, and `onChange(next)`, which receives the new state. The kit never stores anything; what a flip means is up to your app. |
+| `createNovaDragReorder(container, options)` | Keyboard and pointer list reordering. Returns a handle with `destroy()`. |
 | `ready` | A promise that resolves once the stylesheet and elements are in place. |
 
-Helpers throw `TypeError` on contract violations (missing elements, empty
-labels, non-function callbacks) before touching the DOM.
+Helpers throw `TypeError` on contract violations (a missing element, an
+empty label, a callback that isn't a function) before they touch the DOM.
 
 ## 5. Styling rules
 
-Apps style with kit tokens, never with hardcoded colours or host theme
-variables: a guest that hardcodes `--bg-base` breaks the moment the theme
-changes, while `--nova-bg` follows it. Element internals are addressed
-through the documented attributes and the CSS custom properties the kit
-sets (`--nova-progress`, `--nova-slider-progress`, `--nova-avatar-size`),
-not through shadow-DOM selectors — there is no shadow DOM to pierce.
-Layout classes stay app-local; the kit deliberately does not ship a grid
-or utility system.
+Style with the kit tokens, not hardcoded colors and not the OS theme
+variables. An app that hardcodes `--bg-base` breaks the moment the theme
+changes, while `--nova-bg` follows it. To adjust an element, use its
+documented attributes and the custom properties the kit sets
+(`--nova-progress`, `--nova-slider-progress`, `--nova-avatar-size`). There
+is no shadow DOM, so there are no internals to pierce with selectors.
 
-## 6. Testing and tooling
+Layout is yours. The kit doesn't ship a grid or utility classes, so keep
+those as app-local CSS.
 
-- `NBOSP/tests/platform/core/nova-ui.test.js` — behaviour of every
-  element and helper in jsdom: roles, keyboard handling, event contracts,
-  and token bridging. Appearance and layout are checked in a real browser
-  by the screenshot tool instead.
-- `NBOSP/tools/novaui-screenshots.mjs` — captures the boot shell, themes,
-  style variants, and `--app <id>` windows. An app whose manifest declares
-  `uses` must show kit elements in its capture (`assertKitEvidence`), and
-  the failure message includes what the window actually held so a silent
-  fallback, an error page, and a timing race are distinguishable.
-- `NBOSP/tools/novaui-conformance.mjs` — the superseded-usage ratchet.
-  Each host pattern the kit replaces is listed in `SUPERSEDED`; the
-  allowlist records how many uses remain per file, counts may only
-  shrink, and `--update` rewrites the baseline in the same commit as the
-  conversion that shrinks it.
-- Conformance suite: `tests/tools/novaui-conformance.test.js` pins the
-  matcher boundaries and keeps the allowlist in lockstep with the tree.
+## 6. Things that trip people up
 
-## 7. Migrating a host surface to the kit
+- **Timing.** An element made with `createElement` upgrades immediately,
+  but its roles, tab management and activation are set up when it's
+  connected to the document. Add it to the page before you assert on its
+  role or dispatch a click in a test.
+- **Self-flipping switches.** `nova-toggle` flips itself and then fires
+  `change`, so it can't express "confirm before applying". If the new state
+  needs a confirmation step, use a hand-built control for that one setting.
+- **Destructure the export.** `NovaLibraries.import('os.nova-ui')` returns
+  the module namespace. `const { NovaUI } = await ...` works; calling
+  `createNovaToggle` on the namespace throws in the middle of rendering.
+- **Dynamic elements are fine.** Elements you build in script work the
+  same as ones in your markup.
 
-The conversions follow one playbook. Replace the hand-built control with
-the primitive, keep the data flow (who reads state, who writes it, what
-the events mean) identical, keep or repair the tests, and shrink the
-ratchet allowlist in the same commit. The superseded patterns so far:
+## 7. Troubleshooting
 
-| Superseded pattern | Kit replacement |
-|---|---|
-| `.modal-overlay` / `.modal-dialog` chrome | `nova-sheet` (panel keeps the host class for styling) |
-| `.modal-title` | `nova-sheet` header (`.nova-title`) |
-| `.system-file-dialog-title` | `nova-sheet` header |
-| `.system-file-dialog-crumb(-sep, -current)` | `nova-breadcrumb` + `nova-crumb` |
-| `.toast-close` | `nova-banner` dismissible |
-| `.empty-state` | `nova-empty-state` |
-| hand-built toggle rows | `NovaUI.createNovaToggle` |
+These are the messages the runtime reports when a library can't be
+resolved, usually in the app's console or on its error page.
 
-Conventions that keep conversions honest:
-
-- The import resolves to the module namespace — destructure the named
-  export (`({ NovaUI } = await NovaLibraries.import('os.nova-ui'))`);
-  calling helpers on the namespace throws mid-render.
-- `connectedCallback` timing: a kit element created with
-  `createElement` upgrades immediately, but roles, tab management and
-  activation land on connection — assert and click after the element is
-  in the document.
-- A self-flipping kit switch cannot express "confirm before applying";
-  controls whose new state must be cancellable stay hand-built
-  (settings' developer-mode toggle) until the kit has a guarded pattern.
-- Elements the app builds dynamically still work: the tray's sliders and
-  the notifications' banners are created with `createElement`, not
-  markup.
-
-## 8. Notes for the novaapp-builder skill
-
-The skill lives outside this repository; when it is next revised, pick up
-these changes:
-
-1. Scaffolding: for apps that use the kit, add
-   `uses: [{ id: 'os.nova-ui', api: 1 }]` to the generated manifest — the
-   system-library shape, no signer or hash.
-2. Entry code: resolve the kit through `NovaLibraries.import('os.nova-ui')`
-   and destructure `NovaUI`; generate the fallback branch so the app
-   renders in bare-HTML contexts.
-3. Element vocabulary: the 26 components above replace hand-built
-   buttons, switches, selects, dialogs, breadcrumbs, banners, progress
-   bars, and empty states; scaffolds should emit primitives, not styled
-   divs.
-4. Styling: emit token-based styles (`--nova-*`) only; never glass
-   variables, never hardcoded colours.
-5. Validation: `novaapp-builder` should run
-   `node tools/novaui-conformance.mjs` as part of packaging an in-tree
-   app, and treat a failing conformance exit as a build error.
-6. Screenshots: for kit apps, run `tools/novaui-screenshots.mjs --app
-   <id>` and expect the kit-evidence guard to pass; a capture with zero
-   kit elements is a bug, not a flavour choice.
+| Message | Cause | Fix |
+|---|---|---|
+| `Apps using libraries must have a valid trusted package signature` | The app declares `uses` but isn't signed by a signer in the OS trust store, or its signature is revoked. | Sign the package with a trusted key and reinstall. See [`build.md`](build.md). |
+| `System library "os.nova-ui" is missing from the OS catalog` | The OS has no record of the library for this app. This also happens when an app was installed before its libraries were stored. | Reinstall the app so its libraries are resolved and stored. Check the id is spelled `os.nova-ui`. |
+| `System library "os.nova-ui" API does not match the OS catalog` | The `api` in your manifest differs from the version the OS ships. | Declare `api: 1`. |
+| `Invalid library references: ...` | The `uses` array failed validation, for example a system library that carries a hash or a third-party library that carries an `api`. | Fix the entry to match section 1. |
+| `Library "<id>" has an invalid or untrusted signature` | The library package itself failed signature verification. | For a third-party library, rebuild and re-sign it with a trusted key. |

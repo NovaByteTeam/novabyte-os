@@ -12,7 +12,7 @@ to implementing or auditing NovaByte OS itself.
 | [`build.md`](build.md) | Build and package `.novaapp`/`.novalib`, configure targets, sign and distribute |
 | [`examples.md`](examples.md) | Working recipes for app services and common workflows |
 | [`api-reference.md`](api-reference.md) | `window.nova` and `window.novaOS` methods, events, channel payloads, limits and errors |
-| [`nova-ui.md`](nova-ui.md) | The NovaUI kit: design tokens, the 26 custom elements, composition helpers, migration playbook |
+| [`nova-ui.md`](nova-ui.md) | The NovaUI kit: design tokens, custom elements, helpers, styling rules and troubleshooting |
 | [`permissions.md`](permissions.md) | Permission requests, user consent, grant lifetime and the full permission catalog |
 | [`legacy-and-removed.md`](legacy-and-removed.md) | Removed APIs and retained compatibility APIs deprecated for new apps |
 | [`nxf.md`](nxf.md) | NXF window, background and push units with per-unit permission limits |

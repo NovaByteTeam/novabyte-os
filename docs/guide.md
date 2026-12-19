@@ -185,10 +185,9 @@ manifest/package errors before distributing it.
 ### 4.1 Shared libraries: NovaLibraries and the NovaUI kit
 
 A declared `uses` entry is what makes the runtime define
-`window.NovaLibraries` for the app — on the trusted host page for system
-apps with an `unrestrictedEntry`, and on the sandboxed webview or iframe
-page for guests. Import through it and destructure the named export; the
-import resolves to the library's module namespace:
+`window.NovaLibraries` in your app's page. Import through it and
+destructure the named export; the import resolves to the library's module
+namespace:
 
 ```js
 const { NovaUI } = await NovaLibraries.import('os.nova-ui');
@@ -196,10 +195,10 @@ const { NovaUI } = await NovaLibraries.import('os.nova-ui');
 
 Keep a hand-built fallback for contexts where the loader never arrives
 (bare guest HTML without a loader, test harnesses) — the kit should
-change how a control looks and announces itself, not what it means. The
-UI kit itself, its design tokens, the 26 custom elements, the `NovaUI`
-helpers and the migration playbook are documented in
-[`nova-ui.md`](nova-ui.md).
+change how a control looks and announces itself, not what it means. An
+app that declares `uses` must be signed by a trusted signer. The UI kit
+itself, its design tokens, the custom elements, the `NovaUI` helpers and
+the library error messages are documented in [`nova-ui.md`](nova-ui.md).
 
 ### 4.2 Default-app handlers
 

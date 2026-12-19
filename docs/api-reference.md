@@ -2489,8 +2489,8 @@ exports `NovaUI`, no dependencies). An app declares
 `window.NovaLibraries`, and the import resolves to the module namespace —
 destructure the export (`const { NovaUI } = await
 NovaLibraries.import('os.nova-ui')`). Full tokens, helper signatures,
-styling rules, the migration playbook and the testing conventions live in
-[`nova-ui.md`](nova-ui.md); this section is the component inventory.
+styling rules and troubleshooting live in [`nova-ui.md`](nova-ui.md);
+this section is the component inventory.
 
 Every element below registers from `nova-ui.js` and styles itself with
 the `--nova-*` token set, which is bridged from the host theme

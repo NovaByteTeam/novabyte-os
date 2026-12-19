@@ -230,9 +230,6 @@
        rate limiter instead of competing for the untrusted per-IP budget.
        Must load before any module that fetches. -->
   <script type="application/json" data-novalib-id="os.system-fetch"></script>
-  <!-- Shared UI kit for host-DOM apps: --nova-* tokens and <nova-*> elements.
-       Sandboxed apps opt in through manifest "uses" instead. -->
-  <script type="application/json" data-novalib-id="os.nova-ui"></script>
   <!-- Vendored declarative-UI primitives (tools/vendor-bundles.mjs rebuilds
        both): lit-html templates and preact signals, one file each. Apps opt
        in by importing; the OS itself depends on neither. -->

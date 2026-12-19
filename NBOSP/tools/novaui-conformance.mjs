@@ -2,12 +2,11 @@
 // NovaUI conformance ratchet.
 //
 // Each Phase 2 conversion supersedes host-built patterns with kit
-// primitives (the list lives in NOVAUI-PROGRESS.md and in SUPERSEDED
-// below). This script ratchets those leftovers: a superseded class may
-// appear at most as often as the allowlist in
-// tools/novaui-conformance-allowlist.json permits, per file. Conversions
-// shrink their entry; new uses — or a converted surface regressing — fail
-// the run with a nonzero exit.
+// primitives (the list lives in SUPERSEDED below). This script ratchets
+// those leftovers: a superseded class may appear at most as often as the
+// allowlist in tools/novaui-conformance-allowlist.json permits, per file.
+// Conversions shrink their entry; new uses — or a converted surface
+// regressing — fail the run with a nonzero exit.
 //
 // Usage (from NBOSP/):
 //   node tools/novaui-conformance.mjs            # check against the allowlist

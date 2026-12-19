@@ -3027,10 +3027,10 @@ Only the trusted host broker starts queries; credentials flow provider → broke
 
 ## 41. NovaUI kit — components in practice
 
-The kit (`os.nova-ui`) renders every OS surface's controls from one set
-of custom elements and design tokens. Declare the dependency, import the
+The kit (`os.nova-ui`) gives your app one set of custom elements and design
+tokens that follow the user's theme. Declare the dependency, import the
 named export, and build from primitives; the full component inventory,
-token table and migration playbook live in [`nova-ui.md`](nova-ui.md),
+token table and troubleshooting live in [`nova-ui.md`](nova-ui.md),
 and §10 of [`api-reference.md`](api-reference.md) is the quick
 attribute/event reference.
 
