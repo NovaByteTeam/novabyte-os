@@ -257,14 +257,16 @@ C7's second half is done (`3e43770`): `tests/fixtures/packages/com.example.nova-
 
 **Part C is complete end to end**: components (C1), property/attribute driving (C2), the vendored bundles (C3/C4), the vendoring decision (C5), jsdom tests (C6), and both adoption fixtures (C7). The fixture's webview and iframe runtime checks stay with Phase 3, where the built runtime is exercised.
 
+Part D so far: `c61ed83` adds the motion scale's slow tier (`--nova-t-slow`, zeroed by both reduced-motion blocks) and the experimental `nova-nav`/`nova-nav-item` — the tab contract with link styling, renamed to the kit-wide `selected` attribute after `exclusiveSelect` turned out to hardcode it. `9552bfc` adds `nova-modal`, the native `<dialog>` under the sheet contract: showModal/top-layer/backdrop, Escape prevented and translated to `close`, the app owning `open`; the gallery demo is the honest interactive one after a live diagnosis showed the "fallback view" cell getting upgraded to a top-layer modal in Chromium. `44277fb` adds the self-wiring `nova-popover` element — `for` and `placement` attributes drive the CSS anchor-positioning pair, show/hide/toggle fall back to the open attribute in jsdom, disconnect releases the anchor — with `NovaUI.createNovaPopover` delegating to it; the helper-only first cut broke eleven gallery tests because the gallery source runs without a NovaUI global, and the element-as-API rewrite is the better contract. `7f2f213` completes the brief's list: `NovaUI.createNovaContextMenu` (right-click menu of list primitives at the pointer, action-then-close, destroy-safe) and `NovaUI.createNovaDragReorder` (pointer plus Alt+Arrow reordering of live DOM nodes, `reorder` events with from/to/order, destroy-safe).
+
+**Part D is complete**: dialog sheet, popovers with anchor positioning, nova-nav, context helper, drag-reorder helper, transition tokens. Gallery now has 27 sections; kit and gallery suites stand at 99 tests.
+
 ## Next action
 
-Part D so far: `c61ed83` adds the motion scale's slow tier (`--nova-t-slow`, zeroed by both reduced-motion blocks) and the experimental `nova-nav`/`nova-nav-item` — the tab contract with link styling, renamed to the kit-wide `selected` attribute after `exclusiveSelect` turned out to hardcode it. `9552bfc` adds `nova-modal`, the native `<dialog>` under the sheet contract: showModal/top-layer/backdrop, Escape prevented and translated to `close`, the app owning `open`; the gallery demo is the honest interactive one after a live diagnosis showed the "fallback view" cell getting upgraded to a top-layer modal in Chromium.
+Phase 2, apps — one app per commit, starting with the shell surfaces:
 
-Remaining Part D slices: popover support (the `popover` attribute styled by the kit plus an anchor-positioning wiring helper), the context-menu helper and the drag-reorder helper. Then Phase 2's app migration, one app per commit.
-
-1. `<dialog>`-based sheet variant, popovers on the `popover` attribute with anchor positioning, `nova-nav`, a context helper, a drag-reorder helper, transition tokens.
-2. Then Phase 2's app migration, one app per commit, starting with the shell surfaces.
+1. system-dialogs' modal and address bar on nova-sheet and nova-breadcrumb; notifications, tray, launcher, lock-screen and shell-ui on the kit primitives; the conformance script with an allowlist after each.
+2. Settings through a `createNovaToggle` helper, then the small apps (calculator done in C7), then the large ones.
 
 Note on A2: the brief's "existing ipc appearance test" is the integration R9 section of `tests/integration/real-use.suite.js`, which needs the built webview runtime and has not been run. The new `tests/platform/core/sandbox-ipc-appearance.test.js` unit-tests `getPublicAppearance` in jsdom instead (the whitelist region is sliced out of ipc.js, as iframe-heartbeat.test.js does for the bridge).
 
