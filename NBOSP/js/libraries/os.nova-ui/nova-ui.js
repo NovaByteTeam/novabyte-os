@@ -794,7 +794,6 @@ if (hasDom) {
 
   class NovaNavItem extends HTMLElement {
     static get observedAttributes() { return ['selected', 'disabled']; }
-
     connectedCallback() {
       if (this.__novaReady) return;
       this.__novaReady = true;
@@ -1096,11 +1095,120 @@ const ready = (async () => {
   }
 })();
 
-const NovaUI = Object.freeze({
-  api: API_VERSION,
-  tokens: Object.freeze(Object.values(TOKEN_MAP)),
-  applyAppearance,
-  ready,
-});
+  // The native popover attribute gives light dismiss, top layer and Escape;
+  // this element self-wires CSS anchor positioning: `for` names the anchor
+  // element, `placement` is the position-area. show/hide/toggle fall back to
+  // the open attribute where the platform API is missing (jsdom).
+  class NovaPopover extends HTMLElement {
+    static get observedAttributes() { return ['for', 'placement']; }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      if (!this.hasAttribute('popover')) this.setAttribute('popover', '');
+      if (!this.id) this.id = `nova-popover-${++popoverSequence}`;
+      this.__syncWiring();
+    }
+
+    disconnectedCallback() {
+      this.__releaseAnchor();
+    }
+
+    attributeChangedCallback() {
+      if (!this.__novaReady) return;
+      this.__syncWiring();
+    }
+
+    __syncWiring() {
+      this.__releaseAnchor();
+      const forId = this.getAttribute('for');
+      if (!forId) return;
+      const scope = this.getRootNode() ?? document;
+      const anchor = scope.getElementById?.(forId);
+      if (!anchor) return;
+      const ident = `--nova-popover-anchor-${++popoverSequence}`;
+      anchor.style.setProperty('anchor-name', ident);
+      this.__anchor = anchor;
+      this.__ident = ident;
+      this.style.setProperty('position-anchor', ident);
+      this.style.setProperty('position-area', this.getAttribute('placement') ?? 'bottom');
+    }
+
+    __releaseAnchor() {
+      if (!this.__anchor) return;
+      if (this.__anchor.style.getPropertyValue('anchor-name') === this.__ident) {
+        this.__anchor.style.setProperty('anchor-name', '');
+      }
+      this.__anchor = null;
+      this.__ident = null;
+    }
+
+    show() {
+      try {
+        if (typeof this.showPopover === 'function') {
+          this.showPopover();
+          return;
+        }
+      } catch {
+        // Not implemented here: fall through to the attribute fallback.
+      }
+      this.setAttribute('open', '');
+    }
+
+    hide() {
+      try {
+        if (typeof this.hidePopover === 'function') {
+          this.hidePopover();
+          return;
+        }
+      } catch {
+        // Fall through.
+      }
+      this.removeAttribute('open');
+    }
+
+    toggle() {
+      if (this.matches(':popover-open') || this.hasAttribute('open')) this.hide();
+      else this.show();
+    }
+  }
+
+  let popoverSequence = 0;
+
+  // Programmatic form of the element: assigns the anchor an id when it has
+  // none, builds the panel and returns controls. The element stays the
+  // attribute-driven path apps can also write by hand.
+  function createNovaPopover(anchor, { content, placement = 'bottom' } = {}) {    if (!anchor || anchor.nodeType !== Node.ELEMENT_NODE) {
+      throw new TypeError('createNovaPopover: anchor must be an element');
+    }
+    if (!anchor.id) anchor.id = `nova-popover-anchor-${++popoverSequence}`;
+    const popover = document.createElement('nova-popover');
+    popover.setAttribute('for', anchor.id);
+    popover.setAttribute('placement', placement);
+    if (content) popover.append(content);
+    function destroy() {
+      popover.hide();
+      popover.remove();
+    }
+    return Object.freeze({
+      element: popover,
+      show: () => popover.show(),
+      hide: () => popover.hide(),
+      toggle: () => popover.toggle(),
+      destroy,
+    });
+  }
+
+  const NovaUI = Object.freeze({
+    api: API_VERSION,
+    tokens: Object.freeze(Object.values(TOKEN_MAP)),
+    applyAppearance,
+    createNovaPopover,
+    ready,
+  });
+
+// The popover element lands after the ELEMENTS table above, so it registers
+// here instead.
+if (hasDom && !customElements.get('nova-popover')) customElements.define('nova-popover', NovaPopover);
 
 export { NovaUI };

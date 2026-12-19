@@ -836,6 +836,24 @@ nova-nav-item[disabled] {
   pointer-events: none;
 }
 
+/* Popover (experimental). Styles the native popover attribute; light
+   dismiss and top-layer placement come from the platform, the anchoring
+   from the createNovaPopover helper's anchor-positioning pair. */
+nova-popover[popover] {
+  box-sizing: border-box;
+  padding: var(--nova-space-6);
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-md);
+  background: var(--nova-bg-elevated);
+  box-shadow: var(--nova-elevation-2);
+  color: var(--nova-text);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+  /* The gap between the panel and its anchor. */
+  margin: var(--nova-space-2);
+}
+nova-popover::backdrop { background: transparent; }
+
 /* Page and typography. Opt in with class="nova-app" on <body>. */
 .nova-app {
   margin: 0;

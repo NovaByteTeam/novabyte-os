@@ -297,6 +297,21 @@
       el('div', { class: 'nova-caption', text: 'Opening puts the panel in the top layer with a backdrop; Escape and the backdrop dispatch close.' }));
   }
 
+  function popoversSection() {
+    // Pure markup: the element self-wires — `for` names the anchor, which
+    // gets the anchor-name; the panel gets the matching position-anchor and
+    // placement. The trigger toggles through the element's API.
+    const anchor = el('nova-button', { id: 'ng-popover-anchor', text: 'Anchor button' });
+    const panel = el('div', {},
+      el('div', { class: 'nova-title', text: 'Anchored popover' }),
+      el('div', { class: 'nova-caption', text: 'Light dismiss: Escape or an outside click closes it.' }));
+    const popover = el('nova-popover', { for: 'ng-popover-anchor', placement: 'bottom' }, panel);
+    anchor.addEventListener('click', () => popover.toggle());
+    return group('popovers', 'Popover', 'experimental: native popover with anchor positioning',
+      el('div', { style: 'display:flex;gap:var(--nova-space-4);align-items:center;' }, anchor, popover),
+      el('div', { class: 'nova-caption', text: 'The panel opens in the top layer, anchored below the button.' }));
+  }
+
   function tabsSection() {
     return group('tabs', 'Tabs', 'roving tabindex, arrow keys; the app renders the panels',
       state(
@@ -526,8 +541,8 @@
       textFieldsSection(), selectsSection(), steppersSection(), slidersSection(), fieldsSection(),
       listsSection(), segmentedSection(), progressSection(), spinnersSection(), badgesSection(),
       avatarsSection(), bannersSection(), emptyStatesSection(), sheetsSection(), tabsSection(),
-      disclosuresSection(), navsSection(), modalsSection(), breadcrumbsSection(), cardsSection(),
-      inputsSection(), layoutSection()]) {
+      disclosuresSection(), navsSection(), modalsSection(), popoversSection(), breadcrumbsSection(),
+      cardsSection(), inputsSection(), layoutSection()]) {
       pane.append(section);
       sections.push(section);
     }

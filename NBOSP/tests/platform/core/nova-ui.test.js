@@ -768,6 +768,52 @@ describe('nova-modal (experimental)', () => {
   });
 });
 
+describe('NovaUI.createNovaPopover (experimental)', () => {
+  function anchoredPopover(placement) {
+    const anchor = document.createElement('nova-button');
+    document.body.append(anchor);
+    const controls = NovaUI.createNovaPopover(anchor, { content: 'Body', placement });
+    return { anchor, controls };
+  }
+
+  it('wires an anchor-positioning pair and the native popover attribute', () => {
+    const { anchor, controls } = anchoredPopover('top');
+    const popover = controls.element;
+    document.body.append(popover);
+    expect(popover.tagName).toBe('NOVA-POPOVER');
+    expect(popover.getAttribute('popover')).toBe('');
+    const ident = anchor.style.getPropertyValue('anchor-name');
+    expect(ident).toMatch(/^--nova-popover-anchor-\d+$/);
+    expect(popover.style.getPropertyValue('position-anchor')).toBe(ident);
+    expect(popover.style.getPropertyValue('position-area')).toBe('top');
+    expect(popover.textContent).toBe('Body');
+    popover.remove();
+    anchor.remove();
+  });
+
+  it('shows, hides and toggles through the API or the attribute fallback', () => {
+    const { anchor, controls } = anchoredPopover('bottom');
+    const popover = controls.element;
+    const isOpen = () => popover.matches(':popover-open') || popover.hasAttribute('open');
+
+    controls.show();
+    expect(isOpen()).toBe(true);
+    controls.hide();
+    expect(isOpen()).toBe(false);
+    controls.toggle();
+    expect(isOpen()).toBe(true);
+
+    controls.destroy();
+    expect(popover.isConnected).toBe(false);
+    expect(anchor.style.getPropertyValue('anchor-name')).toBe('');
+    anchor.remove();
+  });
+
+  it('rejects a missing anchor', () => {
+    expect(() => NovaUI.createNovaPopover(null)).toThrow(TypeError);
+  });
+});
+
 describe('nova-list and nova-sidebar', () => {
   const markup = `
     <nova-list aria-label="Views">
