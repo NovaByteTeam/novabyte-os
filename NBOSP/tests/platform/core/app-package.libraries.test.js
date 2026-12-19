@@ -339,4 +339,52 @@ describe('shared library package resolution', () => {
       'worker.wasm': 'YQ==',
     })).toContain('Libraries only support JavaScript and CSS files: "worker.wasm"');
   });
+
+  // A3 pins: a system-library use carries only the id and the api — no
+  // version, signer or hash — so what the guest receives is whatever the
+  // OS catalog serves at resolve time, and a restyle reaches every
+  // api-matching guest without any change on the app's side.
+  describe('system library versioning', () => {
+    it('delivers the package the catalog serves at resolve time', async () => {
+      const app = appPackage({ uses: [{ id: 'os.novaui-fix', api: 1 }] });
+      const first = await resolve(app, systemCatalog(systemLibrary('os.novaui-fix')));
+      expect(first.packages[0]).toMatchObject({ id: 'os.novaui-fix', system: true });
+
+      const restyled = systemLibrary('os.novaui-fix', { version: '1.0.1' });
+      const second = await resolve(app, systemCatalog(restyled));
+      expect(second.packages[0].package.manifest.version).toBe('1.0.1');
+      expect(second.packages[0].hash).not.toBe(first.packages[0].hash);
+    });
+
+    it('serves the current package over the file path the real catalog uses', async () => {
+      const restyled = systemLibrary('os.novaui-fix', { version: '1.0.2' });
+      const raw = JSON.stringify(restyled);
+      const result = await AppPackage.resolveLibraries(
+        appPackage({ uses: [{ id: 'os.novaui-fix', api: 1 }] }),
+        {
+          trustStore,
+          revocationCheck: () => false,
+          systemLibraryCatalog: [{ id: 'os.novaui-fix', api: 1, file: 'js/libraries/os.novaui-fix.novalib' }],
+          fetchImpl: async () => ({ ok: true, status: 200, text: async () => raw }),
+        },
+      );
+      expect(result.packages[0].package.manifest.version).toBe('1.0.2');
+    });
+
+    it('refuses to pin a signer or hash onto a system-library use', () => {
+      const support = require('../../../js/platform/core/library-package.js').LibraryPackage;
+      expect(support.validateUses([{ id: 'os.nova-ui', api: 1, signer: 'NovaByte System' }]))
+        .toContain('uses[0] cannot pin a signer or hash for a system library');
+      expect(support.validateUses([{ id: 'os.nova-ui', api: 1, sha256: 'a'.repeat(64) }]))
+        .toContain('uses[0] cannot pin a signer or hash for a system library');
+      expect(support.validateUses([{ id: 'os.nova-ui', api: 1 }])).toEqual([]);
+    });
+
+    it('refuses a catalog entry whose api disagrees with the package it serves', async () => {
+      const library = systemLibrary('os.catalog-api');
+      const catalog = [{ id: 'os.catalog-api', api: 2, file: 'js/libraries/os.catalog-api.novalib', package: library }];
+      await expect(resolve(appPackage({ uses: [{ id: 'os.catalog-api', api: 1 }] }), catalog))
+        .rejects.toThrow(/API does not match the OS catalog/);
+    });
+  });
 });
