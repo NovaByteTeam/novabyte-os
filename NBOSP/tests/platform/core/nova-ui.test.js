@@ -298,6 +298,30 @@ describe('createNovaToggle', () => {
   });
 });
 
+describe('nova-avatar', () => {
+  it('is an image labelled by its initials', () => {
+    const [avatar] = mount('<nova-avatar>NB</nova-avatar>').children;
+    expect(avatar.getAttribute('role')).toBe('img');
+    expect(avatar.getAttribute('aria-label')).toBe('NB');
+  });
+
+  it('prefers the label attribute and follows label changes', () => {
+    const [avatar] = mount('<nova-avatar label="Nova Byte">NB</nova-avatar>').children;
+    expect(avatar.getAttribute('aria-label')).toBe('Nova Byte');
+    avatar.setAttribute('label', 'Guest');
+    expect(avatar.getAttribute('aria-label')).toBe('Guest');
+    avatar.removeAttribute('label');
+    expect(avatar.getAttribute('aria-label')).toBe('NB');
+  });
+
+  it('stays unnamed when decorative and keeps an explicit aria-hidden', () => {
+    const [avatar] = mount('<nova-avatar aria-hidden="true"></nova-avatar>').children;
+    expect(avatar.getAttribute('role')).toBe('img');
+    expect(avatar.hasAttribute('aria-label')).toBe(false);
+    expect(avatar.getAttribute('aria-hidden')).toBe('true');
+  });
+});
+
 describe('nova-checkbox', () => {
   it('is a checkbox that flips on click and announces the change', () => {
     const [box] = mount('<nova-checkbox>Skip verify</nova-checkbox>').children;

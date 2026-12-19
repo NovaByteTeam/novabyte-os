@@ -1059,9 +1059,35 @@ if (hasDom) {
     }
   }
 
+  // Initials in a circle. The apps compute the initials into the text
+  // content and the CSS sizes and colours the circle; this class only adds
+  // the image semantics: role=img plus an accessible name from the `label`
+  // attribute or, failing that, the initials themselves. With neither — a
+  // purely decorative avatar — the element stays unnamed and an explicit
+  // aria-hidden keeps working.
+  class NovaAvatar extends HTMLElement {
+    static get observedAttributes() { return ['label']; }
+
+    connectedCallback() {
+      if (!this.hasAttribute('role')) this.setAttribute('role', 'img');
+      this.#syncLabel();
+    }
+
+    attributeChangedCallback() {
+      if (this.isConnected) this.#syncLabel();
+    }
+
+    #syncLabel() {
+      const label = this.getAttribute('label') || this.textContent.trim();
+      if (label) this.setAttribute('aria-label', label);
+      else this.removeAttribute('aria-label');
+    }
+  }
+
   const ELEMENTS = {
     'nova-button': NovaButton,
     'nova-toggle': NovaToggle,
+    'nova-avatar': NovaAvatar,
     'nova-list': NovaList,
     'nova-sidebar': NovaSidebar,
     'nova-list-item': NovaListItem,
