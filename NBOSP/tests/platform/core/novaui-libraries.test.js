@@ -28,10 +28,13 @@ describe('os.nova-rich-text bundle', () => {
     expect(element.querySelector('.ProseMirror')?.getAttribute('contenteditable')).toBe('true');
     expect(element.value).toContain('<strong>Nova</strong>');
     // os.nova-ui is not loaded here, so the toolbar falls back to native
-    // buttons with the same activation contract.
+    // buttons with the same activation contract. The default toolbar is
+    // the fourteen built-ins, link and image before undo/redo.
     const buttons = [...element.querySelectorAll('.nova-rich-text-toolbar button')];
-    expect(buttons.length).toBe(12);
+    expect(buttons.length).toBe(14);
     expect(buttons[0].getAttribute('aria-label')).toBe('Bold');
+    expect(buttons[10].getAttribute('aria-label')).toBe('Insert link');
+    expect(buttons[11].getAttribute('aria-label')).toBe('Insert image');
   });
 
   it('replaces content through the value property without firing input', () => {
@@ -118,6 +121,37 @@ describe('os.nova-charts bundle', () => {
     element.type = 'donut';
     await settle();
     expect(element.querySelectorAll('path').length).toBe(2);
+  });
+
+  it('fires chartclick with the slice data when a pie slice is clicked', async () => {
+    const element = document.createElement('nova-chart');
+    element.type = 'pie';
+    document.body.append(element);
+    element.slices = [
+      { label: 'Image', value: 60 },
+      { label: 'Text', value: 40 },
+    ];
+    await settle();
+
+    const clicks = vi.fn();
+    element.addEventListener('chartclick', clicks);
+    const slice = element.querySelector('path[data-nova-slice-index="0"]');
+    expect(slice).not.toBeNull();
+    expect(slice.getAttribute('tabindex')).toBe('0');
+    // SVG elements have no .click() in jsdom; a bubbled event drives the
+    // same delegated listener.
+    slice.dispatchEvent(new Event('click', { bubbles: true }));
+    expect(clicks).toHaveBeenCalledTimes(1);
+    expect(clicks.mock.calls[0][0].detail).toMatchObject({ kind: 'slice', index: 0, label: 'Image', value: 60 });
+  });
+
+  it('exposes bar-grouping as an attribute with overlap as the default', () => {
+    const element = document.createElement('nova-chart');
+    document.body.append(element);
+    expect(element.barGrouping).toBe('overlap');
+    element.barGrouping = 'side';
+    expect(element.getAttribute('bar-grouping')).toBe('side');
+    expect(element.observedAttributes === undefined).toBe(true);
   });
 
   it('renders a sparkline as SVG without axes or legend', async () => {

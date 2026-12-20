@@ -354,7 +354,7 @@ if (hasDom) {
   }
 
   class NovaToggle extends HTMLElement {
-    static get observedAttributes() { return ['checked', 'disabled', 'busy']; }
+    static get observedAttributes() { return ['checked', 'disabled', 'busy', 'name', 'value', 'required']; }
 
     connectedCallback() {
       if (this.__novaReady) return;
@@ -363,8 +363,13 @@ if (hasDom) {
       this.setAttribute('aria-busy', String(this.hasAttribute('busy')));
       makeActivatable(this, {
         role: 'switch',
-        activate: () => requestFlip(this, { onBeforeChange: this.__novaOnBeforeChange }),
+        activate: () => {
+          const result = requestFlip(this, { onBeforeChange: this.__novaOnBeforeChange });
+          novaSyncFormCheckbox(this);
+          return result;
+        },
       });
+      attachNovaCheckboxBridge(this);
     }
 
     attributeChangedCallback(name) {
@@ -373,6 +378,7 @@ if (hasDom) {
       if (name === 'checked') this.setAttribute('aria-checked', String(this.checked));
       else if (name === 'busy') this.setAttribute('aria-busy', String(this.hasAttribute('busy')));
       else syncDisabled(this);
+      novaSyncFormCheckbox(this);
     }
 
     // The batched re-render: converges the announced state with the stored
@@ -381,18 +387,20 @@ if (hasDom) {
       this.setAttribute('aria-checked', String(this.checked));
       this.setAttribute('aria-busy', String(this.hasAttribute('busy')));
       syncDisabled(this);
+      novaSyncFormCheckbox(this);
     }
   }
 
   defineNovaReactiveProperty(NovaToggle, 'checked', { type: 'boolean' });
   defineNovaReactiveProperty(NovaToggle, 'disabled', { type: 'boolean' });
   defineNovaReactiveProperty(NovaToggle, 'busy', { type: 'boolean' });
+  defineNovaReactiveProperty(NovaToggle, 'value', { type: 'string' });
 
   // The label text is the element's own content; the box is a ::before.
   // packages and users build label > input[type=checkbox] + span rows by
   // hand today; this is the drop-in for them.
   class NovaCheckbox extends HTMLElement {
-    static get observedAttributes() { return ['checked', 'disabled', 'busy']; }
+    static get observedAttributes() { return ['checked', 'disabled', 'busy', 'name', 'value', 'required']; }
 
     connectedCallback() {
       if (this.__novaReady) return;
@@ -401,8 +409,13 @@ if (hasDom) {
       this.setAttribute('aria-busy', String(this.hasAttribute('busy')));
       makeActivatable(this, {
         role: 'checkbox',
-        activate: () => requestFlip(this, { onBeforeChange: this.__novaOnBeforeChange }),
+        activate: () => {
+          const result = requestFlip(this, { onBeforeChange: this.__novaOnBeforeChange });
+          novaSyncFormCheckbox(this);
+          return result;
+        },
       });
+      attachNovaCheckboxBridge(this);
     }
 
     attributeChangedCallback(name) {
@@ -411,18 +424,21 @@ if (hasDom) {
       if (name === 'checked') this.setAttribute('aria-checked', String(this.checked));
       else if (name === 'busy') this.setAttribute('aria-busy', String(this.hasAttribute('busy')));
       else syncDisabled(this);
+      novaSyncFormCheckbox(this);
     }
 
     __render() {
       this.setAttribute('aria-checked', String(this.checked));
       this.setAttribute('aria-busy', String(this.hasAttribute('busy')));
       syncDisabled(this);
+      novaSyncFormCheckbox(this);
     }
   }
 
   defineNovaReactiveProperty(NovaCheckbox, 'checked', { type: 'boolean' });
   defineNovaReactiveProperty(NovaCheckbox, 'disabled', { type: 'boolean' });
   defineNovaReactiveProperty(NovaCheckbox, 'busy', { type: 'boolean' });
+  defineNovaReactiveProperty(NovaCheckbox, 'value', { type: 'string' });
 
   // The host element carries the attributes and the events; a native input
   // inside does the real editing. users, settings and browser build raw
@@ -430,7 +446,10 @@ if (hasDom) {
   // known set passes through. input and change are re-dispatched from the
   // host, so apps hear exactly one event per edit with the host as target.
   class NovaTextField extends HTMLElement {
-    static get observedAttributes() { return ['type', 'value', 'placeholder', 'disabled', 'invalid', 'readonly', 'maxlength', 'min', 'max', 'step']; }
+    static get observedAttributes() {
+      return ['type', 'value', 'placeholder', 'disabled', 'invalid', 'readonly', 'maxlength',
+        'name', 'required', 'pattern', 'min', 'max', 'step'];
+    }
 
     get value() { return this.__input ? this.__input.value : (this.getAttribute('value') ?? ''); }
     set value(next) {
@@ -447,6 +466,18 @@ if (hasDom) {
     get readonly() { return this.hasAttribute('readonly'); }
     set readonly(value) { this.toggleAttribute('readonly', Boolean(value)); }
 
+    // Form participation: attributes forward to the inner input, whose
+    // value a surrounding <form> collects natively.
+    get name() { return this.__input ? this.__input.name : (this.getAttribute('name') ?? ''); }
+    set name(next) { this.setAttribute('name', next ?? ''); }
+    get required() { return this.hasAttribute('required'); }
+    set required(value) { this.toggleAttribute('required', Boolean(value)); }
+    get pattern() { return this.getAttribute('pattern'); }
+    set pattern(value) {
+      if (value === null || value === undefined || value === false) this.removeAttribute('pattern');
+      else this.setAttribute('pattern', String(value));
+    }
+
     // The editing surface is the inner input; the host forwards the focus
     // calls apps make on the field (the launcher focuses and selects its
     // search on every open, Settings does the same for its fields).
@@ -459,7 +490,8 @@ if (hasDom) {
       const input = document.createElement('input');
       this.__input = input;
       if (!this.hasAttribute('type')) input.setAttribute('type', 'text');
-      for (const name of ['type', 'value', 'placeholder', 'readonly', 'maxlength', 'min', 'max', 'step']) {
+      for (const name of ['type', 'value', 'placeholder', 'readonly', 'maxlength', 'min', 'max', 'step',
+        'name', 'required', 'pattern']) {
         if (this.hasAttribute(name)) input.setAttribute(name, this.getAttribute(name));
       }
       if (this.hasAttribute('disabled')) input.disabled = true;
@@ -494,12 +526,13 @@ if (hasDom) {
       else input.removeAttribute(name);
     }
   }
+  novaProxyValidation(NovaTextField, element => element.__input);
 
   // Options live inside a native select so the dropdown stays native; any
   // <option> appended to the host, before or after connection, is moved in.
   // store and system-dialogs build raw selects with option children today.
   class NovaSelect extends HTMLElement {
-    static get observedAttributes() { return ['value', 'disabled']; }
+    static get observedAttributes() { return ['value', 'disabled', 'name', 'required']; }
 
     get value() { return this.__select ? this.__select.value : (this.getAttribute('value') ?? ''); }
     set value(next) {
@@ -510,11 +543,19 @@ if (hasDom) {
     get disabled() { return this.hasAttribute('disabled'); }
     set disabled(value) { this.toggleAttribute('disabled', Boolean(value)); }
 
+    get name() { return this.__select ? this.__select.name : (this.getAttribute('name') ?? ''); }
+    set name(next) { this.setAttribute('name', next ?? ''); }
+    get required() { return this.hasAttribute('required'); }
+    set required(value) { this.toggleAttribute('required', Boolean(value)); }
+
     connectedCallback() {
       if (this.__novaReady) return;
       this.__novaReady = true;
       const select = document.createElement('select');
       this.__select = select;
+      for (const name of ['name', 'required']) {
+        if (this.hasAttribute(name)) select.setAttribute(name, this.getAttribute(name));
+      }
       this.append(select);
       this.__moveOptions();
       if (this.hasAttribute('value')) select.value = this.getAttribute('value');
@@ -527,7 +568,8 @@ if (hasDom) {
 
     __moveOptions() {
       for (const child of [...this.childNodes]) {
-        if (child.nodeType === Node.ELEMENT_NODE && child !== this.__select) this.__select.append(child);
+        if (child.nodeType === Node.ELEMENT_NODE && child !== this.__select
+          && child.getAttribute?.('aria-hidden') !== 'true') this.__select.append(child);
       }
     }
 
@@ -539,9 +581,15 @@ if (hasDom) {
     attributeChangedCallback(name) {
       if (!this.__novaReady || !this.__select) return;
       if (name === 'disabled') this.__select.disabled = this.hasAttribute('disabled');
-      else this.__select.value = this.getAttribute('value') ?? '';
+      else if (this.__select.name !== (this.getAttribute('name') ?? '')) this.__select.value = this.getAttribute('value') ?? '';
+      if (name === 'name') this.__select.setAttribute('name', this.getAttribute('name') ?? '');
+      else if (name === 'required') {
+        if (this.hasAttribute('required')) this.__select.setAttribute('required', '');
+        else this.__select.removeAttribute('required');
+      } else this.__select.value = this.getAttribute('value') ?? '';
     }
   }
+  novaProxyValidation(NovaSelect, element => element.__select);
 
   // users' quota field is a raw input[type=number] with min/max/step; the
   // stepper adds the flanking buttons. The input's own arrow keys step
@@ -549,7 +597,9 @@ if (hasDom) {
   // order. Bumps clamp to min/max and round to the step's decimals, so
   // fractional steps never produce float garbage.
   class NovaStepper extends HTMLElement {
-    static get observedAttributes() { return ['value', 'min', 'max', 'step', 'disabled', 'invalid', 'placeholder']; }
+    static get observedAttributes() {
+      return ['value', 'min', 'max', 'step', 'disabled', 'invalid', 'placeholder', 'name', 'required'];
+    }
 
     get value() { return this.__input ? this.__input.value : (this.getAttribute('value') ?? ''); }
     set value(next) {
@@ -562,6 +612,11 @@ if (hasDom) {
 
     get disabled() { return this.hasAttribute('disabled'); }
     set disabled(value) { this.toggleAttribute('disabled', Boolean(value)); }
+
+    get name() { return this.__input ? this.__input.name : (this.getAttribute('name') ?? ''); }
+    set name(next) { this.setAttribute('name', next ?? ''); }
+    get required() { return this.hasAttribute('required'); }
+    set required(value) { this.toggleAttribute('required', Boolean(value)); }
 
     connectedCallback() {
       if (this.__novaReady) return;
@@ -579,7 +634,7 @@ if (hasDom) {
       plus.tabIndex = -1;
       plus.setAttribute('aria-hidden', 'true');
       this.__input = input;
-      for (const name of ['value', 'placeholder', 'min', 'max', 'step']) {
+      for (const name of ['value', 'placeholder', 'min', 'max', 'step', 'name', 'required']) {
         if (this.hasAttribute(name)) input.setAttribute(name, this.getAttribute(name));
       }
       if (this.hasAttribute('disabled')) input.disabled = true;
@@ -628,6 +683,7 @@ if (hasDom) {
       else input.removeAttribute(name);
     }
   }
+  novaProxyValidation(NovaStepper, element => element.__input);
 
   // The label wraps the control, so a click on the label text focuses it;
   // the label text comes from the attribute, the control from the light DOM.
@@ -653,15 +709,101 @@ if (hasDom) {
     }
   }
 
+  // ── Form participation ───────────────────────────────────────────────────
+  // The kit's controls wrap real form controls, so they join a surrounding
+  // <form> natively: name/required/pattern (and pattern's friends) forward
+  // to the inner input or select, whose value the form already collects.
+  // Enter submits, FormData sees the field and checkValidity runs the
+  // browser's own constraint validation. Controls without an inner form
+  // control (checkbox, toggle) carry a hidden checkbox kept in sync.
+  const NOVA_FORM_ATTRIBUTES = ['name', 'required', 'pattern', 'min', 'max', 'step', 'maxlength'];
+
+  function novaForwardFormAttributes(element, target) {
+    if (!target) return;
+    for (const attribute of NOVA_FORM_ATTRIBUTES) {
+      if (!element.hasAttribute(attribute)) {
+        if (attribute === 'required') target.removeAttribute('required');
+        else target.removeAttribute(attribute);
+        continue;
+      }
+      const value = element.getAttribute(attribute);
+      // required is boolean on the native control too.
+      if (attribute === 'required') target.setAttribute('required', '');
+      else target.setAttribute(attribute, value);
+    }
+  }
+
+  // Proxy the validation surface apps expect on a form field onto the inner
+  // control, so host.checkValidity() answers with the browser's verdict.
+  // `klass` is the element class itself: the members land on its prototype.
+  function novaProxyValidation(klass, getTarget) {
+    for (const member of ['checkValidity', 'reportValidity']) {
+      Object.defineProperty(klass.prototype, member, {
+        value(...args) {
+          const target = getTarget(this);
+          return typeof target?.[member] === 'function' ? target[member](...args) : true;
+        },
+        configurable: true,
+        enumerable: false,
+      });
+    }
+    for (const member of ['validity', 'validationMessage', 'form']) {
+      Object.defineProperty(klass.prototype, member, {
+        get() {
+          const target = getTarget(this);
+          return target?.[member] ?? null;
+        },
+        configurable: true,
+        enumerable: false,
+      });
+    }
+  }
+
+  // The checkbox/toggle form bridge: a hidden native checkbox whose name,
+  // value and checkedness track the host, so a flipped switch submits like
+  // any native checkbox (unchecked boxes submit nothing).
+  function attachNovaCheckboxBridge(element) {
+    if (element.__novaCheckboxBridged) return;
+    element.__novaCheckboxBridged = true;
+    const hidden = document.createElement('input');
+    hidden.type = 'checkbox';
+    hidden.className = 'nova-form-participant';
+    hidden.setAttribute('aria-hidden', 'true');
+    hidden.tabIndex = -1;
+    element.__formHidden = hidden;
+    element.append(hidden);
+    const sync = () => {
+      const name = element.getAttribute('name');
+      if (name === null || name === '') hidden.name = '';
+      else hidden.name = name;
+      const value = element.getAttribute('value') ?? 'on';
+      hidden.value = value;
+      hidden.checked = element.checked === true;
+      hidden.required = element.hasAttribute('required');
+      hidden.disabled = element.hasAttribute('disabled');
+    };
+    element.__novaSyncFormCheckbox = sync;
+    element.addEventListener('change', sync);
+    sync();
+  }
+
+  function novaSyncFormCheckbox(element) {
+    element.__novaSyncFormCheckbox?.();
+  }
+
+
   // A native range input keeps the dragging behaviour; the host paints the
   // filled portion of the track through --nova-slider-progress, which this
   // element keeps in sync with value, min and max. browser's preference
   // sliders and music's volume control are the use sites.
   class NovaSlider extends HTMLElement {
-    static get observedAttributes() { return ['value', 'min', 'max', 'step', 'disabled']; }
+    static get observedAttributes() { return ['value', 'min', 'max', 'step', 'disabled', 'name']; }
 
     get disabled() { return this.hasAttribute('disabled'); }
     set disabled(value) { this.toggleAttribute('disabled', Boolean(value)); }
+
+    get name() { return this.__input ? this.__input.name : (this.getAttribute('name') ?? ''); }
+    set name(next) { this.setAttribute('name', next ?? ''); }
 
     get value() { return this.__input ? this.__input.value : (this.getAttribute('value') ?? ''); }
     set value(next) {
@@ -682,7 +824,7 @@ if (hasDom) {
       const input = document.createElement('input');
       input.type = 'range';
       this.__input = input;
-      for (const name of ['value', 'min', 'max', 'step']) {
+      for (const name of ['value', 'min', 'max', 'step', 'name']) {
         if (this.hasAttribute(name)) input.setAttribute(name, this.getAttribute(name));
       }
       if (this.hasAttribute('disabled')) input.disabled = true;
@@ -1449,7 +1591,7 @@ if (hasDom) {
   // announced with aria-activedescendant — DOM focus stays on the grid, so
   // a re-render can never drop it.
   class NovaDataTable extends HTMLElement {
-    static get observedAttributes() { return ['row-height']; }
+    static get observedAttributes() { return ['row-height', 'selectable', 'editable', 'resizable-columns', 'reorderable-columns']; }
 
     get columns() { return this.__novaColumns ?? []; }
     set columns(value) {
@@ -1460,6 +1602,7 @@ if (hasDom) {
     get items() { return this.__novaItems ?? []; }
     set items(value) {
       this.__novaItems = Array.isArray(value) ? value : [];
+      this.__novaSelectedRows = new Set();
       scheduleNovaRender(this);
     }
 
@@ -1476,12 +1619,26 @@ if (hasDom) {
       scheduleNovaRender(this);
     }
 
+    get selectedRows() { return [...(this.__novaSelectedRows ?? [])]; }
+    set selectedRows(values) {
+      this.__novaSelectedRows = new Set(Array.isArray(values) ? values : []);
+      scheduleNovaRender(this);
+    }
+
+    get selectable() { return this.hasAttribute('selectable'); }
+    set selectable(value) { this.toggleAttribute('selectable', Boolean(value)); }
+    get editable() { return this.hasAttribute('editable'); }
+    set editable(value) { this.toggleAttribute('editable', Boolean(value)); }
+
     connectedCallback() {
       if (this.__novaReady) return;
       this.__novaReady = true;
       if (!this.hasAttribute('role')) this.setAttribute('role', 'grid');
       if (!this.hasAttribute('tabindex')) this.setAttribute('tabindex', '0');
       this.__cursor = { row: 0, col: 0 };
+      this.__novaSelectedRows ??= new Set();
+      this.__novaColumnOrder = null;
+      this.__novaColumnWidths = {};
 
       const header = document.createElement('div');
       header.className = 'nova-table-header';
@@ -1503,7 +1660,148 @@ if (hasDom) {
 
       this.append(header, body);
       this.addEventListener('keydown', event => this.__navigate(event));
+      this.addEventListener('click', event => this.__onClick(event));
+      // Double-click on an editable cell opens the inline editor directly.
+      this.addEventListener('dblclick', event => {
+        if (!this.editable) return;
+        const row = event.target.closest('.nova-vlist-row');
+        if (!row || !this.__list.contains(row)) return;
+        const index = [...this.__list.querySelectorAll('.nova-vlist-row')].indexOf(row);
+        const cells = row.querySelectorAll('.nova-table-cell');
+        const cellIndex = [...cells].indexOf(event.target.closest('.nova-table-cell'));
+        if (cellIndex < 0) return;
+        const ordered = this.__orderedColumns();
+        const column = ordered[cellIndex - (this.selectable ? 1 : 0)];
+        if (column?.editable) this.__beginEdit(index, column);
+      });
+      this.__initColumnResize();
       scheduleNovaRender(this);
+    }
+
+    __orderedColumns() {
+      const columns = this.__novaColumns ?? [];
+      if (!this.__novaColumnOrder) return columns;
+      const order = [...this.__novaColumnOrder];
+      return columns.slice().sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+    }
+
+    __columnByKey(key) {
+      return (this.__novaColumns ?? []).find(column => column.key === key) ?? null;
+    }
+
+    __onClick(event) {
+      // Row selection checkbox column.
+      const checkCell = event.target.closest('[data-nova-select-row]');
+      if (checkCell) {
+        event.preventDefault();
+        const index = Number(checkCell.dataset.novaSelectRow);
+        const item = this.__sortedItems()[index];
+        if (this.__novaSelectedRows.has(index)) this.__novaSelectedRows.delete(index);
+        else this.__novaSelectedRows.add(index);
+        this.__announceSelection(item);
+        scheduleNovaRender(this);
+        return;
+      }
+      // Header select-all checkbox.
+      if (event.target.closest('[data-nova-select-all]')) {
+        const rows = this.__sortedItems().length;
+        if (this.__novaSelectedRows.size >= rows) this.__novaSelectedRows.clear();
+        else this.__novaSelectedRows = new Set(this.__sortedItems().map((_, index) => index));
+        this.__announceSelection(null);
+        scheduleNovaRender(this);
+        return;
+      }
+      // Column reorder: header drag with a data key.
+      const dragHeader = event.target.closest('[data-nova-column-key]');
+      if (dragHeader && this.hasAttribute('reorderable-columns')) {
+        // Reordering happens through dragstart (below); this is the drop.
+      }
+    }
+
+    __announceSelection(item) {
+      this.dispatchEvent(new CustomEvent('selectionchange', {
+        bubbles: true,
+        detail: {
+          selectedRows: [...this.__novaSelectedRows],
+          selectedItems: this.__sortedItems().filter((_, index) => this.__novaSelectedRows.has(index)),
+          item,
+        },
+      }));
+    }
+
+    // Inline cell editing: double-click (or Enter twice) on an editable
+    // column swaps the cell's text for an input; commit on Enter/blur,
+    // cancel on Escape. The item object is never mutated — `cellchange`
+    // carries the proposed value and the app decides.
+    __beginEdit(index, column) {
+      if (!this.editable || !column?.editable) return;
+      const item = this.__sortedItems()[index];
+      if (!item) return;
+      const row = this.__list.querySelector(`.nova-vlist-row[style*="top: ${index * this.__rowHeight()}px"]`)
+        ?? this.__list.querySelectorAll('.nova-vlist-row')[index];
+      const cell = row?.querySelectorAll('.nova-table-cell')[this.__orderedColumns().indexOf(column)
+        + (this.selectable ? 1 : 0)];
+      if (!cell || cell.querySelector('input')) return;
+      const input = document.createElement('input');
+      input.className = 'nova-input nova-table-cell-editor';
+      input.value = String(item?.[column.key] ?? '');
+      input.setAttribute('aria-label', `Edit ${column.label ?? column.key}`);
+      cell.textContent = '';
+      cell.append(input);
+      input.focus();
+      input.select();
+      const commit = () => {
+        this.dispatchEvent(new CustomEvent('cellchange', {
+          bubbles: true,
+          detail: { index, key: column.key, value: input.value, item, previous: item?.[column.key] },
+        }));
+        scheduleNovaRender(this);
+      };
+      input.addEventListener('keydown', editEvent => {
+        if (editEvent.key === 'Enter') {
+          editEvent.preventDefault();
+          commit();
+        } else if (editEvent.key === 'Escape') {
+          editEvent.preventDefault();
+          scheduleNovaRender(this);
+        }
+      });
+      input.addEventListener('blur', commit, { once: true });
+    }
+
+    // Pointer-based column resizing: a drag edge on each column header.
+    __initColumnResize() {
+      this.__header.addEventListener('pointerdown', event => {
+        if (!this.hasAttribute('resizable-columns')) return;
+        const handle = event.target.closest('.nova-table-resize-handle');
+        if (!handle) return;
+        const key = handle.dataset.novaColumnKey;
+        event.preventDefault();
+        const column = this.__columnByKey(key);
+        const start = event.clientX;
+        const startWidth = this.__novaColumnWidths[key]
+          ?? handle.parentElement.getBoundingClientRect().width ?? 120;
+        const move = moveEvent => {
+          const next = Math.max(startWidth + moveEvent.clientX - start, 40);
+          this.__novaColumnWidths[key] = next;
+          handle.parentElement.style.setProperty('width', `${next}px`);
+        };
+        const up = () => {
+          document.removeEventListener('pointermove', move);
+          document.removeEventListener('pointerup', up);
+          this.dispatchEvent(new CustomEvent('columnresize', {
+            bubbles: true,
+            detail: { key, width: this.__novaColumnWidths[key], column },
+          }));
+        };
+        document.addEventListener('pointermove', move);
+        document.addEventListener('pointerup', up);
+      });
+    }
+
+    __rowHeight() {
+      return Math.max(Number(this.getAttribute('row-height')) > 0
+        ? Number(this.getAttribute('row-height')) : NOVA_VLIST_ROW_HEIGHT, 1);
     }
 
     attributeChangedCallback(name) {
@@ -1554,10 +1852,25 @@ if (hasDom) {
       else if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
         const item = this.__sortedItems()[this.__cursor.row];
+        const ordered = this.__orderedColumns();
+        const column = ordered[this.__cursor.col - (this.selectable ? 1 : 0)] ?? ordered[0];
         this.dispatchEvent(new CustomEvent('cellactivate', {
           bubbles: true,
           detail: { row: this.__cursor.row, col: this.__cursor.col, item },
         }));
+        // A second Enter (or the F2 key) on an editable cell begins the
+        // inline editor; the first Enter just activates.
+        if (event.key === 'Enter' && (event.detail === 1 || this.__novaEditArmed)
+          && this.editable && column?.editable) {
+          this.__beginEdit(this.__cursor.row, column);
+        }
+        this.__novaEditArmed = event.key === 'Enter' && !this.__novaEditArmed;
+        return;
+      } else if (event.key === 'F2') {
+        event.preventDefault();
+        const ordered = this.__orderedColumns();
+        const column = ordered[this.__cursor.col - (this.selectable ? 1 : 0)] ?? ordered[0];
+        this.__beginEdit(this.__cursor.row, column);
         return;
       } else return;
       event.preventDefault();
@@ -1567,25 +1880,66 @@ if (hasDom) {
     }
 
     __columnWidth(column) {
+      if (column?.key && this.__novaColumnWidths?.[column.key]) {
+        return `width: ${this.__novaColumnWidths[column.key]}px;`;
+      }
       return column?.width ? `width: ${column.width};` : '';
     }
 
     __render() {
       if (!this.__list) return;
-      const columns = this.__novaColumns ?? [];
+      const columns = this.__orderedColumns();
       const items = this.__sortedItems();
-      const rowHeight = Math.max(Number(this.getAttribute('row-height')) > 0
-        ? Number(this.getAttribute('row-height')) : NOVA_VLIST_ROW_HEIGHT, 1);
-      this.setAttribute('aria-colcount', String(columns.length));
+      const rowHeight = this.__rowHeight();
+      this.setAttribute('aria-colcount', String(columns.length + (this.selectable ? 1 : 0)));
       this.setAttribute('aria-rowcount', String(items.length + 1));
 
       this.__headerRow.textContent = '';
+      if (this.selectable) {
+        const cell = document.createElement('div');
+        cell.className = 'nova-table-columnheader nova-table-select-all';
+        cell.setAttribute('role', 'columnheader');
+        const all = document.createElement('input');
+        all.type = 'checkbox';
+        all.setAttribute('aria-label', 'Select all rows');
+        all.checked = items.length > 0 && this.__novaSelectedRows.size >= items.length;
+        all.dataset.novaSelectAll = '';
+        cell.append(all);
+        this.__headerRow.append(cell);
+      }
       for (const column of columns) {
         const cell = document.createElement('div');
         cell.className = 'nova-table-columnheader';
         cell.setAttribute('role', 'columnheader');
         cell.setAttribute('scope', 'col');
         cell.style.cssText = this.__columnWidth(column);
+        if (this.hasAttribute('reorderable-columns')) {
+          cell.draggable = true;
+          cell.dataset.novaColumnKey = column.key;
+          cell.addEventListener('dragstart', event => {
+            this.__novaDragColumnKey = column.key;
+            event.dataTransfer?.setData('text/plain', column.key);
+          });
+          cell.addEventListener('dragover', event => {
+            if (this.__novaDragColumnKey && this.__novaDragColumnKey !== column.key) event.preventDefault();
+          });
+          cell.addEventListener('drop', event => {
+            event.preventDefault();
+            const from = this.__novaDragColumnKey;
+            this.__novaDragColumnKey = null;
+            if (!from || from === column.key) return;
+            const order = (this.__novaColumnOrder ?? (this.__novaColumnOrder = columns.map(entry => entry.key)));
+            const fromIndex = order.indexOf(from);
+            const toIndex = order.indexOf(column.key);
+            if (fromIndex === -1 || toIndex === -1) return;
+            order.splice(toIndex, 0, ...order.splice(fromIndex, 1));
+            this.dispatchEvent(new CustomEvent('columnreorder', {
+              bubbles: true,
+              detail: { order: [...order], from, to: column.key },
+            }));
+            scheduleNovaRender(this);
+          });
+        }
         const button = document.createElement('button');
         button.type = 'button';
         button.textContent = column.label ?? String(column.key ?? '');
@@ -1599,6 +1953,37 @@ if (hasDom) {
           button.disabled = true;
         }
         cell.append(button);
+        if (this.hasAttribute('resizable-columns')) {
+          const handle = document.createElement('div');
+          handle.className = 'nova-table-resize-handle';
+          handle.dataset.novaColumnKey = column.key;
+          handle.setAttribute('role', 'separator');
+          handle.setAttribute('aria-orientation', 'vertical');
+          handle.setAttribute('aria-label', `Resize ${column.label ?? column.key} column`);
+          handle.tabIndex = 0;
+          handle.addEventListener('keydown', event => {
+            const width = this.__novaColumnWidths[column.key]
+              ?? cell.getBoundingClientRect().width ?? 120;
+            if (event.key === 'ArrowLeft') {
+              event.preventDefault();
+              this.__novaColumnWidths[column.key] = Math.max(width - 16, 40);
+              scheduleNovaRender(this);
+              this.dispatchEvent(new CustomEvent('columnresize', {
+                bubbles: true,
+                detail: { key: column.key, width: this.__novaColumnWidths[column.key], column },
+              }));
+            } else if (event.key === 'ArrowRight') {
+              event.preventDefault();
+              this.__novaColumnWidths[column.key] = width + 16;
+              scheduleNovaRender(this);
+              this.dispatchEvent(new CustomEvent('columnresize', {
+                bubbles: true,
+                detail: { key: column.key, width: this.__novaColumnWidths[column.key], column },
+              }));
+            }
+          });
+          cell.append(handle);
+        }
         this.__headerRow.append(cell);
       }
 
@@ -1607,6 +1992,17 @@ if (hasDom) {
       this.__list.items = items;
       this.__list.renderItem = (item, index) => {
         const fragment = document.createDocumentFragment();
+        if (this.selectable) {
+          const checkCell = document.createElement('div');
+          checkCell.className = 'nova-table-cell nova-table-select-cell';
+          const check = document.createElement('input');
+          check.type = 'checkbox';
+          check.setAttribute('aria-label', `Select row ${index + 1}`);
+          check.checked = this.__novaSelectedRows.has(index);
+          check.dataset.novaSelectRow = String(index);
+          checkCell.append(check);
+          fragment.append(checkCell);
+        }
         columns.forEach((column, col) => {
           const cell = document.createElement('div');
           cell.className = 'nova-table-cell';
@@ -1614,6 +2010,7 @@ if (hasDom) {
           cell.style.cssText = this.__columnWidth(column);
           if (column.align) cell.style.setProperty('justify-content', column.align === 'right' ? 'flex-end' : column.align === 'center' ? 'center' : 'flex-start');
           if (index === cursor.row && col === cursor.col) cell.classList.add('nova-table-active');
+          if (this.editable && column.editable) cell.classList.add('nova-table-cell-editable');
           const value = item?.[column.key];
           cell.append(typeof value === 'string' || typeof value === 'number' ? String(value) : '');
           fragment.append(cell);
@@ -1627,14 +2024,20 @@ if (hasDom) {
     }
   }
 
+
   defineNovaReactiveProperty(NovaDataTable, 'rowHeight', { type: 'number', attribute: 'row-height' });
 
   // Collapsible tree with full arrow-key movement: Right expands or enters
   // the first child, Left collapses or jumps to the parent. Nodes come from
   // the items property as { id, label, children, expanded } plain objects;
   // expansion toggles live in the element, never written back into app
-  // objects.
+  // objects. The `draggable` attribute adds drag-and-drop reparenting: a
+  // row dropped on another row fires `nodemove` (detail: id, from, to) and
+  // the app re-parents its own data — dropping into a descendant is
+  // canceled so a subtree can never become its own child.
   class NovaTree extends HTMLElement {
+    static get observedAttributes() { return ['draggable-tree']; }
+
     get items() { return this.__novaItems ?? []; }
     set items(value) {
       this.__novaItems = Array.isArray(value) ? value : [];
@@ -1655,7 +2058,15 @@ if (hasDom) {
       this.__active = 0;
       this.addEventListener('keydown', event => this.__navigate(event));
       this.addEventListener('click', event => this.__onClick(event));
+      this.__initDrag();
       scheduleNovaRender(this);
+    }
+
+    attributeChangedCallback(name) {
+      if (name === 'draggable-tree' && this.__novaReady) {
+        this.__initDrag();
+        scheduleNovaRender(this);
+      }
     }
 
     expand(id) { this.__collapsed.delete(String(id)); this.__rerender(); }
@@ -1711,6 +2122,106 @@ if (hasDom) {
       }
       this.__active = Math.max(index, 0);
       this.__select(row.dataset.id);
+    }
+
+    // ── Drag-and-drop reparenting ────────────────────────────────────────
+    // Rows become draggable sources and drop targets only when the tree
+    // carries `draggable-tree`. The DOM visual (a .nova-tree-drop-target
+    // class) is a hint; the data never changes here — `nodemove` tells the
+    // app what the user asked for.
+    __initDrag() {
+      if (this.__novaTreeDragWired) return;
+      this.__novaTreeDragWired = true;
+      this.addEventListener('dragstart', event => {
+        if (!this.hasAttribute('draggable-tree')) return;
+        const row = event.target.closest?.('.nova-tree-row');
+        if (!row || !this.contains(row)) return;
+        this.__novaDragId = row.dataset.id;
+        event.dataTransfer?.setData('text/plain', row.dataset.id);
+        event.dataTransfer && (event.dataTransfer.effectAllowed = 'move');
+      });
+      this.addEventListener('dragover', event => {
+        if (!this.hasAttribute('draggable-tree') || !this.__novaDragId) return;
+        const row = event.target.closest?.('.nova-tree-row');
+        if (!row || !this.contains(row)) return;
+        if (row.dataset.id === this.__novaDragId
+          || this.__isDescendant(this.__novaDragId, row.dataset.id)) return;
+        event.preventDefault();
+        this.querySelectorAll('.nova-tree-drop-target').forEach(node => node.classList.remove('nova-tree-drop-target'));
+        row.classList.add('nova-tree-drop-target');
+      });
+      this.addEventListener('dragleave', event => {
+        const row = event.target.closest?.('.nova-tree-row');
+        if (row) row.classList.remove('nova-tree-drop-target');
+      });
+      this.addEventListener('drop', event => {
+        if (!this.hasAttribute('draggable-tree')) return;
+        event.preventDefault();
+        const row = event.target.closest?.('.nova-tree-row');
+        this.querySelectorAll('.nova-tree-drop-target').forEach(node => node.classList.remove('nova-tree-drop-target'));
+        const from = this.__novaDragId;
+        this.__novaDragId = null;
+        if (!row || !this.contains(row) || !from) return;
+        if (row.dataset.id === from || this.__isDescendant(from, row.dataset.id)) return;
+        const detail = { id: from, from: this.__parentOf(from), to: row.dataset.id };
+        const request = new CustomEvent('nodemove', { bubbles: true, cancelable: true, detail });
+        this.dispatchEvent(request);
+        if (!request.defaultPrevented) {
+          // Default behavior: re-parent inside the element's own copy of
+          // the items, so a plain tree works without any app wiring.
+          const moved = this.__findNode(from);
+          if (moved) {
+            this.__removeNode(from);
+            const target = this.__findNode(row.dataset.id);
+            if (target) {
+              (target.children ??= []).push(moved);
+              this.__collapsed.delete(String(target.id));
+              scheduleNovaRender(this);
+            }
+          }
+        }
+      });
+      this.addEventListener('dragend', () => {
+        this.__novaDragId = null;
+        this.querySelectorAll('.nova-tree-drop-target').forEach(node => node.classList.remove('nova-tree-drop-target'));
+      });
+    }
+
+    __findNode(id, list = this.__novaItems ?? []) {
+      for (const item of list) {
+        if (String(item?.id) === String(id)) return item;
+        const found = this.__findNode(id, Array.isArray(item?.children) ? item.children : []);
+        if (found) return found;
+      }
+      return null;
+    }
+
+    __parentOf(id, list = this.__novaItems ?? [], parent = null) {
+      for (const item of list) {
+        if (String(item?.id) === String(id)) return parent;
+        const children = Array.isArray(item?.children) ? item.children : [];
+        const found = this.__parentOf(id, children, item);
+        if (found !== null) return found;
+      }
+      return null;
+    }
+
+    __removeNode(id, list = this.__novaItems ?? []) {
+      const index = list.findIndex(item => String(item?.id) === String(id));
+      if (index !== -1) return list.splice(index, 1)[0];
+      for (const item of list) {
+        if (Array.isArray(item?.children)) {
+          const removed = this.__removeNode(id, item.children);
+          if (removed) return removed;
+        }
+      }
+      return null;
+    }
+
+    __isDescendant(ancestorId, maybeDescendantId) {
+      const ancestor = this.__findNode(ancestorId);
+      if (!ancestor || !Array.isArray(ancestor.children)) return false;
+      return Boolean(this.__findNode(maybeDescendantId, ancestor.children));
     }
 
     __select(id) {
@@ -1783,6 +2294,7 @@ if (hasDom) {
           row.setAttribute('aria-selected', 'true');
         }
         row.tabIndex = index === this.__active ? 0 : -1;
+        if (this.hasAttribute('draggable-tree')) row.draggable = true;
         row.style.setProperty('padding-left', `calc(((${level} - 1) * var(--nova-space-6)) + var(--nova-space-4))`);
         const chevron = document.createElement('span');
         if (hasChildren) {
@@ -1799,6 +2311,511 @@ if (hasDom) {
         row.append(label);
         this.append(row);
       });
+    }
+  }
+
+  // ── Searchable combobox and tag input ────────────────────────────────────
+  // nova-select wraps a static dropdown; apps with long lists need a
+  // filterable one, and recipient pickers need multi-select pills. The
+  // combobox owns the filter, the listbox popup and the keyboard contract;
+  // options come as children (like nova-select) or the items property.
+  class NovaCombobox extends HTMLElement {
+    static get observedAttributes() { return ['value', 'placeholder', 'disabled', 'multiple', 'name']; }
+
+    get items() { return this.__novaItems ?? null; }
+    set items(value) {
+      this.__novaItems = Array.isArray(value) ? value : null;
+      this.__syncOptions();
+    }
+
+    get value() {
+      if (this.multiple) return JSON.stringify(this.__novaSelectedValues ?? []);
+      return this.__novaSelectedValues?.[0] ?? '';
+    }
+    set value(next) {
+      if (this.multiple) {
+        try {
+          const parsed = JSON.parse(next ?? '[]');
+          this.__novaSelectedValues = Array.isArray(parsed) ? parsed.map(String) : [];
+        } catch {
+          this.__novaSelectedValues = [];
+        }
+      } else {
+        this.__novaSelectedValues = next === null || next === undefined ? [] : [String(next)];
+      }
+      this.__syncSelection();
+    }
+
+    get selectedValues() { return [...(this.__novaSelectedValues ?? [])]; }
+    set selectedValues(values) {
+      this.__novaSelectedValues = Array.isArray(values) ? values.map(v => String(v ?? '')) : [];
+      this.__syncSelection();
+    }
+
+    get multiple() { return this.hasAttribute('multiple'); }
+    set multiple(value) { this.toggleAttribute('multiple', Boolean(value)); }
+
+    get disabled() { return this.hasAttribute('disabled'); }
+    set disabled(value) { this.toggleAttribute('disabled', Boolean(value)); }
+
+    get open() { return this.__popup?.hasAttribute('open') === true; }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      if (!this.hasAttribute('role')) this.setAttribute('role', 'combobox');
+      this.setAttribute('aria-expanded', 'false');
+      this.setAttribute('aria-haspopup', 'listbox');
+      this.setAttribute('aria-controls', (this.id || 'nova-combobox') + '-listbox');
+
+      this.__novaSelectedValues ??= [];
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'nova-input nova-combobox-input';
+      input.setAttribute('role', 'searchbox');
+      input.setAttribute('aria-label', this.getAttribute('aria-label') || 'Search options');
+      if (this.hasAttribute('placeholder')) input.placeholder = this.getAttribute('placeholder');
+      if (this.hasAttribute('disabled')) input.disabled = true;
+      this.__input = input;
+
+      const pills = document.createElement('div');
+      pills.className = 'nova-combobox-pills';
+      pills.setAttribute('role', 'list');
+      pills.setAttribute('aria-label', 'Selected options');
+      this.__pills = pills;
+
+      const popup = document.createElement('div');
+      popup.className = 'nova-combobox-popup';
+      popup.setAttribute('role', 'listbox');
+      popup.id = (this.id || 'nova-combobox') + '-listbox';
+      popup.setAttribute('aria-label', this.getAttribute('aria-label') || 'Options');
+      this.__popup = popup;
+
+      const chevron = document.createElement('span');
+      chevron.className = 'nova-combobox-chevron';
+      chevron.setAttribute('aria-hidden', 'true');
+      chevron.textContent = '▾';
+
+      this.append(input, pills, chevron, popup);
+      this.__syncOptions();
+
+      input.addEventListener('input', () => this.__filter(input.value));
+      input.addEventListener('focus', () => this.__showPopup());
+      input.addEventListener('keydown', event => this.__onKeydown(event));
+      this.addEventListener('keydown', event => this.__onKeydown(event));
+      popup.addEventListener('mousedown', event => event.preventDefault());
+      popup.addEventListener('click', event => {
+        const option = event.target.closest('[role="option"]');
+        if (!option || !popup.contains(option)) return;
+        this.__choose(option.dataset.value);
+      });
+      document.addEventListener('click', event => {
+        if (this.isConnected && !this.contains(event.target)) this.__hidePopup();
+      });
+      this.__hidePopup();
+    }
+
+    // Options from children <option> or the items property ({ value, label }).
+    __options() {
+      if (Array.isArray(this.__novaItems)) {
+        return this.__novaItems.map((item, index) => ({
+          value: String(item?.value ?? item ?? index),
+          label: String(item?.label ?? item?.value ?? item ?? ''),
+        }));
+      }
+      return [...this.querySelectorAll('option')].map(option => ({
+        value: option.getAttribute('value') ?? option.textContent,
+        label: option.textContent,
+      }));
+    }
+
+    __syncOptions() {
+      if (!this.__popup) return;
+      const query = (this.__input?.value ?? '').trim().toLowerCase();
+      this.__popup.textContent = '';
+      let firstEnabled = null;
+      for (const option of this.__options()) {
+        if (query && !option.label.toLowerCase().includes(query)
+          && !option.value.toLowerCase().includes(query)) continue;
+        const row = document.createElement('div');
+        row.className = 'nova-combobox-option';
+        row.setAttribute('role', 'option');
+        row.dataset.value = option.value;
+        row.textContent = option.label;
+        if (this.__novaSelectedValues?.includes(option.value)) {
+          row.setAttribute('aria-selected', 'true');
+          row.setAttribute('selected', '');
+        }
+        if (!firstEnabled) firstEnabled = row;
+        this.__popup.append(row);
+      }
+      this.__activeOption = firstEnabled;
+      this.__markActive();
+      if (this.__popup.hasAttribute('open')) {
+        this.__popup.setAttribute('aria-expanded', String(this.__popup.childElementCount > 0));
+      }
+    }
+
+    __filter() { this.__syncOptions(); this.__showPopup(); }
+
+    __markActive() {
+      for (const option of this.__popup?.querySelectorAll('[role="option"]') ?? []) {
+        option.toggleAttribute('active', option === this.__activeOption);
+        if (option === this.__activeOption) {
+          this.setAttribute('aria-activedescendant', option.id
+            || (option.id = `nova-combobox-option-${Math.random().toString(36).slice(2, 8)}`));
+        }
+      }
+      if (!this.__activeOption) this.removeAttribute('aria-activedescendant');
+    }
+
+    __showPopup() {
+      if (this.disabled) return;
+      this.__popup.setAttribute('open', '');
+      this.setAttribute('aria-expanded', 'true');
+    }
+
+    __hidePopup() {
+      this.__popup?.removeAttribute('open');
+      this.setAttribute('aria-expanded', 'false');
+      if (this.__input && !this.multiple) {
+        const current = this.__options().find(option => option.value === this.__novaSelectedValues?.[0]);
+        this.__input.value = current?.label ?? '';
+      } else if (this.__input) {
+        this.__input.value = '';
+      }
+    }
+
+    __onKeydown(event) {
+      if (this.disabled) return;
+      const options = [...this.__popup.querySelectorAll('[role="option"]')];
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        this.__showPopup();
+        if (!options.length) return;
+        const index = options.indexOf(this.__activeOption);
+        const next = event.key === 'ArrowDown'
+          ? options[(index + 1) % options.length]
+          : options[(index - 1 + options.length) % options.length];
+        this.__activeOption = next;
+        this.__markActive();
+      } else if (event.key === 'Enter') {
+        if (this.open && this.__activeOption) {
+          event.preventDefault();
+          this.__choose(this.__activeOption.dataset.value);
+        }
+      } else if (event.key === 'Escape') {
+        if (this.open) {
+          event.preventDefault();
+          this.__hidePopup();
+        }
+      } else if (event.key === 'Backspace' && this.multiple
+        && !this.__input.value && this.__novaSelectedValues.length) {
+        this.__unselect(this.__novaSelectedValues[this.__novaSelectedValues.length - 1]);
+      }
+    }
+
+    __choose(value) {
+      if (this.multiple) {
+        if (this.__novaSelectedValues.includes(value)) this.__unselect(value);
+        else {
+          this.__novaSelectedValues.push(value);
+          this.__syncSelection();
+          this.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        this.__input.value = '';
+        this.__syncOptions();
+        this.__showPopup();
+        this.__input.focus();
+      } else {
+        this.__novaSelectedValues = [String(value)];
+        this.__syncSelection();
+        this.__hidePopup();
+        this.__input.focus();
+        this.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+
+    __unselect(value) {
+      this.__novaSelectedValues = this.__novaSelectedValues.filter(entry => entry !== value);
+      this.__syncSelection();
+      this.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    __syncSelection() {
+      if (!this.__pills) return;
+      this.__pills.textContent = '';
+      if (this.multiple) {
+        for (const value of this.__novaSelectedValues ?? []) {
+          const option = this.__options().find(entry => entry.value === value);
+          const pill = document.createElement('span');
+          pill.className = 'nova-combobox-pill';
+          pill.setAttribute('role', 'listitem');
+          const text = document.createElement('span');
+          text.textContent = option?.label ?? value;
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.className = 'nova-combobox-pill-remove';
+          remove.setAttribute('aria-label', `Remove ${option?.label ?? value}`);
+          remove.textContent = '×';
+          remove.addEventListener('click', () => this.__unselect(value));
+          pill.append(text, remove);
+          this.__pills.append(pill);
+        }
+      }
+      this.__syncOptions();
+    }
+
+    disconnectedCallback() {
+      this.__hidePopup();
+    }
+  }
+
+  // ── Floating feedback ────────────────────────────────────────────────────
+  // nova-banner is inline by design; transient confirmations ("Copied",
+  // "Archived") need a floating stack that times itself out and never
+  // steals focus. One element per message, stacked in a fixed container,
+  // Escape dismisses. The queue lives in the DOM, not in JS state, so two
+  // windows never share a stack.
+  class NovaToast extends HTMLElement {
+    static get observedAttributes() { return ['variant', 'duration', 'dismiss-label']; }
+
+    static region() {
+      if (typeof document === 'undefined') return null;
+      let region = document.querySelector('.nova-toast-region');
+      if (!region) {
+        region = document.createElement('div');
+        region.className = 'nova-toast-region';
+        region.setAttribute('role', 'region');
+        region.setAttribute('aria-label', 'Notifications');
+        document.body.append(region);
+      }
+      return region;
+    }
+
+    // Creates, shows and returns a toast. The default duration of 5000ms
+    // auto-dismisses; duration="0" keeps it until dismissed.
+    static show({ message, variant = 'info', duration = 5000, dismissLabel = 'Dismiss' } = {}) {
+      const toast = document.createElement('nova-toast');
+      toast.setAttribute('variant', variant);
+      toast.setAttribute('duration', String(duration));
+      toast.setAttribute('dismiss-label', dismissLabel);
+      toast.textContent = message ?? '';
+      NovaToast.region()?.append(toast);
+      toast.show();
+      return toast;
+    }
+
+    show() {
+      if (!this.isConnected) NovaToast.region()?.append(this);
+      this.setAttribute('open', '');
+      const duration = Number(this.getAttribute('duration'));
+      clearTimeout(this.__novaToastTimer);
+      if (Number.isFinite(duration) && duration > 0) {
+        this.__novaToastTimer = setTimeout(() => this.dismiss(), duration);
+      }
+    }
+
+    dismiss() {
+      clearTimeout(this.__novaToastTimer);
+      this.removeAttribute('open');
+      this.dispatchEvent(new CustomEvent('dismiss', { bubbles: true }));
+      this.remove();
+    }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      this.setAttribute('role', 'status');
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'nova-toast-close';
+      close.dataset.novaDismiss = '';
+      close.setAttribute('aria-label', this.getAttribute('dismiss-label') || 'Dismiss');
+      close.textContent = '×';
+      close.addEventListener('click', () => this.dismiss());
+      this.__close = close;
+      this.append(close);
+      this.addEventListener('keydown', event => {
+        if (event.key === 'Escape') this.dismiss();
+      });
+    }
+
+    attributeChangedCallback(name) {
+      if (name === 'dismiss-label' && this.__close) {
+        this.__close.setAttribute('aria-label', this.getAttribute('dismiss-label') || 'Dismiss');
+      }
+    }
+  }
+
+  // Hover/focus tooltips: `for` names the anchor element (the popover
+  // element's anchor pattern), `delay` delays the show in milliseconds
+  // (default 400), `placement` picks the side. Focus-visible and hover both
+  // open it; Escape and leaving the anchor close it. The text is the
+  // element's own content.
+  class NovaTooltip extends HTMLElement {
+    static get observedAttributes() { return ['for', 'placement', 'delay']; }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      this.setAttribute('role', 'tooltip');
+      this.__wire();
+      document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') this.hide();
+      });
+    }
+
+    disconnectedCallback() {
+      clearTimeout(this.__novaTooltipTimer);
+      this.__teardown();
+    }
+
+    attributeChangedCallback() {
+      if (this.__novaReady) this.__wire();
+    }
+
+    __wire() {
+      this.__teardown();
+      const forId = this.getAttribute('for');
+      const scope = this.getRootNode() ?? document;
+      const anchor = forId ? scope.getElementById?.(forId) : this.previousElementSibling;
+      if (!anchor) return;
+      this.__anchor = anchor;
+      if (!anchor.id) anchor.id = `nova-tooltip-anchor-${++popoverSequence}`;
+      this.setAttribute('data-nova-tooltip-for', anchor.id);
+
+      const delay = Math.max(Number(this.getAttribute('delay')) || 0, 0);
+      const show = () => {
+        clearTimeout(this.__novaTooltipTimer);
+        this.__novaTooltipTimer = setTimeout(() => this.setAttribute('open', ''), delay);
+      };
+      const hide = () => {
+        clearTimeout(this.__novaTooltipTimer);
+        this.removeAttribute('open');
+      };
+      anchor.addEventListener('mouseenter', show);
+      anchor.addEventListener('mouseleave', hide);
+      anchor.addEventListener('focus', show);
+      anchor.addEventListener('blur', hide);
+      this.__tooltipTeardown = () => {
+        anchor.removeEventListener('mouseenter', show);
+        anchor.removeEventListener('mouseleave', hide);
+        anchor.removeEventListener('focus', show);
+        anchor.removeEventListener('blur', hide);
+      };
+    }
+
+    __teardown() {
+      this.__tooltipTeardown?.();
+      this.__tooltipTeardown = null;
+    }
+
+    show() { this.setAttribute('open', ''); }
+    hide() { this.removeAttribute('open', ''); }
+    toggle() { this.hasAttribute('open') ? this.hide() : this.show(); }
+  }
+
+  // ── Resizable split panes ────────────────────────────────────────────────
+  // nova-split is a CSS flex row by default; the `resizable` attribute adds
+  // a draggable handle between the panes. Dragging sets flex-basis on the
+  // first pane (the CSS keeps pane min-width honest); the keyboard contract
+  // mirrors a native separator: ArrowLeft/Right (or Up/Down when vertical)
+  // step by `step` pixels, Home/End snap to the minimum/maximum, and every
+  // change dispatches `resize` with detail.pixels.
+  class NovaSplit extends HTMLElement {
+    static get observedAttributes() { return ['resizable', 'vertical', 'step', 'min', 'max']; }
+
+    get resizable() { return this.hasAttribute('resizable'); }
+    set resizable(value) { this.toggleAttribute('resizable', Boolean(value)); }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      this.__syncHandle();
+    }
+
+    attributeChangedCallback(name) {
+      if (name === 'resizable') this.__syncHandle();
+    }
+
+    __syncHandle() {
+      const existing = this.querySelector(':scope > .nova-split-handle');
+      if (!this.resizable) {
+        existing?.remove();
+        return;
+      }
+      if (existing) return;
+      const handle = document.createElement('div');
+      handle.className = 'nova-split-handle';
+      handle.setAttribute('role', 'separator');
+      handle.setAttribute('aria-orientation', this.hasAttribute('vertical') ? 'vertical' : 'horizontal');
+      handle.tabIndex = 0;
+      handle.setAttribute('aria-label', 'Resize panes');
+      handle.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight Home End');
+      handle.addEventListener('pointerdown', event => this.__onPointerDown(event, handle));
+      handle.addEventListener('keydown', event => this.__onKeyDown(event, handle));
+      // The handle sits between the panes in DOM order.
+      const panes = [...this.children].filter(child => child !== handle);
+      if (panes.length >= 2) panes[0].after(handle);
+      else this.append(handle);
+    }
+
+    __step() { return Math.max(Number(this.getAttribute('step')) || 10, 1); }
+
+    __onPointerDown(event, handle) {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      const first = [...this.children].find(child => child.classList?.contains('nova-split-handle') === false
+        && child !== handle);
+      if (!first) return;
+      const vertical = this.hasAttribute('vertical');
+      const start = vertical ? event.clientY : event.clientX;
+      const startSize = vertical ? first.offsetHeight : first.offsetWidth;
+      const minimum = Math.max(Number(this.getAttribute('min')) || 80, 0);
+      const maximum = Math.max(Number(this.getAttribute('max')) || 0, 0);
+      const move = moveEvent => {
+        const delta = (vertical ? moveEvent.clientY : moveEvent.clientX) - start;
+        let next = Math.max(startSize + delta, minimum);
+        if (maximum > 0) next = Math.min(next, maximum);
+        first.style.setProperty('flex', `0 0 ${next}px`);
+        this.__announce(handle, next);
+      };
+      const up = () => {
+        document.removeEventListener('pointermove', move);
+        document.removeEventListener('pointerup', up);
+      };
+      document.addEventListener('pointermove', move);
+      document.addEventListener('pointerup', up);
+    }
+
+    __onKeyDown(event, handle) {
+      const vertical = this.hasAttribute('vertical');
+      const decrease = vertical ? 'ArrowUp' : 'ArrowLeft';
+      const increase = vertical ? 'ArrowDown' : 'ArrowRight';
+      if (![decrease, increase, 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const first = [...this.children].find(child => child !== handle && child.classList?.contains('nova-split-handle') === false);
+      if (!first) return;
+      const minimum = Math.max(Number(this.getAttribute('min')) || 80, 0);
+      const maximum = Math.max(Number(this.getAttribute('max')) || 0, 0);
+      const current = parseFloat(first.style.getPropertyValue('flex').split(' ').pop())
+        || (vertical ? first.offsetHeight : first.offsetWidth);
+      let next = current;
+      const step = this.__step();
+      if (event.key === decrease) next = Math.max(current - step, minimum);
+      else if (event.key === increase) next = current + step;
+      else if (event.key === 'Home') next = minimum;
+      else next = maximum > 0 ? maximum : current;
+      if (maximum > 0) next = Math.min(next, maximum);
+      first.style.setProperty('flex', `0 0 ${next}px`);
+      this.__announce(handle, next);
+    }
+
+    __announce(handle, pixels) {
+      handle.setAttribute('aria-valuenow', String(Math.round(pixels)));
+      this.dispatchEvent(new CustomEvent('resize', { bubbles: true, detail: { pixels } }));
     }
   }
 
@@ -2025,6 +3042,10 @@ if (hasDom) {
     'nova-virtual-list': NovaVirtualList,
     'nova-data-table': NovaDataTable,
     'nova-tree': NovaTree,
+    'nova-combobox': NovaCombobox,
+    'nova-toast': NovaToast,
+    'nova-tooltip': NovaTooltip,
+    'nova-split': NovaSplit,
   };
   for (const [name, constructor] of Object.entries(ELEMENTS)) {
     if (!customElements.get(name)) customElements.define(name, constructor);
@@ -2392,6 +3413,143 @@ const ready = (async () => {
     return row;
   }
 
+  // Transient floating feedback without touching the OS notification
+  // centre. One call, one toast; the element's own static region manager
+  // handles stacking. NovaToast.show is reached through the registry, so
+  // this helper stays usable wherever the kit loads.
+  function createNovaToast({ message, variant = 'info', duration = 5000, dismissLabel = 'Dismiss', onDismiss }) {
+    if (typeof message !== 'string' || !message) {
+      throw new TypeError('createNovaToast: message must be a non-empty string');
+    }
+    const constructor = typeof customElements !== 'undefined' ? customElements.get('nova-toast') : null;
+    if (!constructor || typeof constructor.show !== 'function') {
+      throw new Error('createNovaToast: the nova-toast element is not registered');
+    }
+    const toast = constructor.show({ message, variant, duration, dismissLabel });
+    if (typeof onDismiss === 'function') toast.addEventListener('dismiss', onDismiss);
+    return toast;
+  }
+
+  // A Ctrl+K / Cmd+K quick switcher: one modal, one searchable list. This
+  // composes the kit's own pieces (nova-modal + the combobox's filter
+  // pattern) rather than adding another primitive. `commands` entries are
+  // { label, hint?, keywords?, action } — the filter matches label,
+  // keywords and hint with a simple subsequence score, Enter runs the
+  // highlighted command, arrows move, Escape closes. The palette never
+  // binds itself; `open()` shows it and returns focus on close.
+  function createNovaCommandPalette({ commands = [], placeholder = 'Type a command…', heading = 'Commands', shortcut = true, signal } = {}) {
+    if (!Array.isArray(commands)) throw new TypeError('createNovaCommandPalette: commands must be an array');
+
+    const overlay = document.createElement('nova-modal');
+    overlay.setAttribute('heading', heading);
+    overlay.className = 'nova-command-palette';
+
+    const search = document.createElement('nova-text-field');
+    search.setAttribute('type', 'search');
+    search.setAttribute('placeholder', placeholder);
+    search.setAttribute('aria-label', 'Search commands');
+    search.className = 'nova-command-palette-input';
+
+    const list = document.createElement('nova-list');
+    list.className = 'nova-command-palette-list';
+    list.setAttribute('aria-label', 'Matching commands');
+
+    const empty = document.createElement('nova-empty-state');
+    empty.setAttribute('heading', 'No matching command');
+    empty.setAttribute('hint', 'Try another search term.');
+    empty.style.display = 'none';
+
+    overlay.append(search, list, empty);
+    document.body.append(overlay);
+
+    let activeIndex = 0;
+    let visible = [...commands];
+
+    const score = (command, query) => {
+      const haystack = [command.label, command.hint, ...(command.keywords ?? [])]
+        .filter(Boolean).join(' ').toLowerCase();
+      const needle = query.trim().toLowerCase();
+      if (!needle) return 1;
+      if (haystack.includes(needle)) return 2;
+      // Subsequence match: every character appears in order.
+      let cursor = 0;
+      for (const character of needle) {
+        cursor = haystack.indexOf(character, cursor);
+        if (cursor === -1) return 0;
+        cursor += 1;
+      }
+      return 1;
+    };
+
+    const renderList = () => {
+      const query = search.value ?? '';
+      visible = commands.filter(command => score(command, query) > 0);
+      list.textContent = '';
+      activeIndex = Math.min(activeIndex, Math.max(visible.length - 1, 0));
+      visible.forEach((command, index) => {
+        const item = document.createElement('nova-list-item');
+        item.textContent = command.label;
+        if (command.hint) item.setAttribute('title', command.hint);
+        if (index === activeIndex) item.setAttribute('selected', '');
+        item.addEventListener('click', () => run(index));
+        list.append(item);
+      });
+      empty.style.display = visible.length === 0 ? '' : 'none';
+    };
+
+    const run = index => {
+      const command = visible[index];
+      if (!command) return;
+      close();
+      command.action?.();
+    };
+
+    const open = () => {
+      search.value = '';
+      activeIndex = 0;
+      renderList();
+      overlay.setAttribute('open', '');
+      // Focus lands in the search field once the dialog is up.
+      Promise.resolve().then(() => search.focus());
+    };
+    const close = () => overlay.removeAttribute('open');
+    const toggle = () => (overlay.hasAttribute('open') ? close() : open());
+
+    search.addEventListener('input', () => { activeIndex = 0; renderList(); });
+    search.addEventListener('keydown', event => {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        activeIndex = Math.min(activeIndex + 1, visible.length - 1);
+        renderList();
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        activeIndex = Math.max(activeIndex - 1, 0);
+        renderList();
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        run(activeIndex);
+      }
+    });
+    overlay.addEventListener('close', close);
+
+    const onShortcut = event => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        toggle();
+      }
+    };
+    if (shortcut) document.addEventListener('keydown', onShortcut, { signal });
+
+    function destroy() {
+      document.removeEventListener('keydown', onShortcut);
+      overlay.remove();
+    }
+    if (signal) signal.addEventListener('abort', destroy, { once: true });
+
+    renderList();
+    return Object.freeze({ element: overlay, open, close, toggle, destroy });
+  }
+
   const NovaUI = Object.freeze({
     api: API_VERSION,
     tokens: Object.freeze(Object.values(TOKEN_MAP)),
@@ -2401,6 +3559,8 @@ const ready = (async () => {
     createNovaContextMenu,
     createNovaToggle,
     createNovaDragReorder,
+    createNovaToast,
+    createNovaCommandPalette,
     ready,
   });
 

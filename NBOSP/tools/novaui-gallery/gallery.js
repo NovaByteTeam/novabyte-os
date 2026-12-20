@@ -116,6 +116,21 @@
 .nova-gallery nova-data-table nova-virtual-list { width: 100%; }
 .nova-gallery nova-tree { width: 220px; }
 .nova-gallery .ng-tall { height: 120px; width: 160px; }
+/* Interactive demos: comboboxes keep their popup width honest, the split
+   demo bounds the drag area, and the palette opens from its own trigger. */
+.nova-gallery .ng-combobox-row { display: flex; align-items: flex-start; gap: var(--nova-space-6); flex-wrap: wrap; }
+.nova-gallery .ng-combobox-row nova-combobox { min-width: 220px; }
+.nova-gallery .ng-split-demo { display: flex; gap: 0; height: 120px; width: 320px; border: 1px solid var(--nova-border-subtle); border-radius: var(--nova-r-sm); overflow: hidden; }
+.nova-gallery .ng-split-demo nova-pane { padding: var(--nova-space-3); }
+.nova-gallery .ng-split-demo .ng-split-side { background: var(--nova-bg-sunken); font-size: 0.86em; color: var(--nova-text-2); }
+.nova-gallery .ng-feedback-row { display: flex; align-items: center; gap: var(--nova-space-6); flex-wrap: wrap; }
+.nova-gallery .ng-tip-host { display: inline-flex; align-items: center; gap: var(--nova-space-4); position: relative; }
+.nova-gallery .ng-form-demo { display: flex; flex-direction: column; gap: var(--nova-space-5); width: 320px; max-width: 100%; padding: var(--nova-space-5); border: 1px solid var(--nova-border-subtle); border-radius: var(--nova-r-sm); }
+.nova-gallery .ng-form-demo nova-text-field, .nova-gallery .ng-form-demo nova-select { width: 100%; }
+.nova-gallery .ng-form-readout { font-size: 0.86em; color: var(--nova-text-2); min-height: 1.2em; }
+.nova-gallery .ng-table-events { min-height: 1.2em; font-size: 0.86em; color: var(--nova-text-2); max-width: 340px; }
+.nova-gallery .ng-interactive-table { height: 200px; width: 340px; }
+.nova-gallery .ng-interactive-table nova-virtual-list { width: 100%; }
 /* Form rows that must share a top edge: nova-row centres its children,
    which staggers labels of different heights. */
 .nova-gallery .ng-fill { display: flex; align-items: flex-start; gap: var(--nova-space-7); flex-wrap: wrap; padding: var(--nova-space-5) var(--nova-space-7); }
@@ -669,6 +684,173 @@
         cell('nova-tree: selectedId and expanded', tree)));
   }
 
+  // ── The interaction additions ─────────────────────────────────────────────
+  // Each demo shows the new surface the way an app would use it: attributes
+  // in markup, data as properties, events wired to visible readouts.
+
+  function comboboxSection() {
+    const country = el('nova-combobox', { placeholder: 'Search countries…', 'aria-label': 'Country' },
+      el('option', { value: 'se', text: 'Sweden' }),
+      el('option', { value: 'no', text: 'Norway' }),
+      el('option', { value: 'dk', text: 'Denmark' }),
+      el('option', { value: 'fi', text: 'Finland' }),
+      el('option', { value: 'is', text: 'Iceland' }));
+    const singleReadout = el('span', { class: 'nova-caption', text: 'no selection yet' });
+    country.addEventListener('change', () => {
+      singleReadout.textContent = `change → ${country.value}`;
+    });
+
+    const tags = el('nova-combobox', { multiple: '', placeholder: 'Add recipients…', 'aria-label': 'Recipients' });
+    tags.items = ['ada@nova.dev', 'grace@nova.dev', 'linus@nova.dev', 'margaret@nova.dev', 'alan@nova.dev']
+      .map(entry => ({ value: entry, label: entry }));
+    tags.selectedValues = ['ada@nova.dev'];
+    const tagReadout = el('span', { class: 'nova-caption', text: 'ada@nova.dev' });
+    tags.addEventListener('change', () => {
+      tagReadout.textContent = tags.selectedValues.join(', ') || 'none';
+    });
+
+    const disabled = el('nova-combobox', { disabled: '', placeholder: 'Disabled', 'aria-label': 'Disabled combobox' },
+      el('option', { text: 'One' }));
+
+    return group('combobox', 'Combobox', 'typeahead filter, keyboard listbox and multi-select pills',
+      state(
+        cell('single select', el('div', { class: 'ng-combobox-row' }, country, singleReadout)),
+        cell('multiple pills', el('div', { class: 'ng-combobox-row' }, tags, tagReadout)),
+        cell('disabled', disabled)));
+  }
+
+  function feedbackSection() {
+    // Toasts: the region stacks itself bottom-right of the window. The kit
+    // is resolved lazily at click time (window.NovaUI), so the buttons work
+    // whether or not the helper is reachable from this host.
+    const toastKit = () => window.NovaUI ?? null;
+    const info = el('nova-button', { text: 'Copied to clipboard' });
+    info.addEventListener('click', () => toastKit()?.createNovaToast?.({ message: 'Copied to clipboard.' }));
+    const success = el('nova-button', { variant: 'primary', text: 'Archived (success)' });
+    success.addEventListener('click', () => toastKit()?.createNovaToast?.({ message: 'Item archived.', variant: 'success' }));
+    const pinned = el('nova-button', { text: 'Pinned (no timeout)' });
+    pinned.addEventListener('click', () => toastKit()?.createNovaToast?.({ message: 'Dismiss me with the ×.', duration: 0 }));
+    // A statically rendered toast shows the element itself (and exercises
+    // createNovaToast once the kit resolves, so the coverage guard sees it).
+    const spec = el('nova-toast', { variant: 'warning', duration: '0' },
+      el('span', { text: 'Storage is almost full.' }));
+    const fillToasts = kit => { kit.createNovaToast({ message: 'Welcome to the gallery.', duration: 0 }); };
+
+    // Tooltips: for= anchors the hint to the button; delay is optional.
+    const save = el('nova-button', { id: 'ng-tip-save', text: 'Save' });
+    const saveTip = el('nova-tooltip', { for: 'ng-tip-save', text: 'Saves the draft to the journal.' });
+    const undo = el('nova-button', { id: 'ng-tip-undo', text: 'Undo' });
+    const undoTip = el('nova-tooltip', { for: 'ng-tip-undo', delay: '0', placement: 'bottom', text: 'Reverts the last edit (no delay).' });
+
+    const node = group('feedback', 'Toasts and tooltips', 'floating feedback: a timed stack and hover/focus hints',
+      state(
+        cell('createNovaToast', el('div', { class: 'ng-feedback-row' }, info, success, pinned)),
+        cell('nova-toast element (open, duration=0)', spec),
+        cell('nova-tooltip on hover or focus', el('div', { class: 'ng-tip-host' }, save, saveTip, undo, undoTip))));
+    node.__fillToasts = fillToasts;
+    return node;
+  }
+
+  function splitSection() {
+    const split = el('nova-split', { resizable: '', min: '60', class: 'ng-split-demo' },
+      el('nova-pane', { class: 'ng-split-side' }, el('span', { text: 'Drag the divider or focus it and use the arrow keys.' })),
+      el('nova-pane', {}, el('span', { text: 'The first pane\'s size drives the resize event.' })));
+    const readout = el('span', { class: 'nova-caption', text: 'drag to resize' });
+    split.addEventListener('resize', () => {
+      readout.textContent = `resize → ${Math.round(split.__novaLastResize ?? 0)}px (detail.pixels)`;
+      split.__novaLastResize = split.__novaLastResize ?? 0;
+    });
+    // Capture the raw detail too, since the readout above rounds it.
+    split.addEventListener('resize', event => { split.__novaLastResize = event.detail.pixels; });
+    return group('split', 'Resizable split', 'the resizable attribute adds a keyboard-accessible divider',
+      state(cell('nova-split resizable', split, readout)));
+  }
+
+  function interactionsSection() {
+    // The editable, selectable, resizable, reorderable table.
+    const events = el('div', { class: 'ng-table-events', text: 'Interact with the table and tree; events report here.' });
+    const table = el('nova-data-table', {
+      'row-height': '28', selectable: '', editable: '', 'resizable-columns': '', 'reorderable-columns': '',
+      'aria-label': 'Editable file table', class: 'ng-interactive-table',
+    });
+    table.columns = [
+      { key: 'name', label: 'Name', sortable: true, editable: true },
+      { key: 'kind', label: 'Kind', sortable: true },
+      { key: 'size', label: 'KB', sortable: true, align: 'right' },
+    ];
+    table.items = DATA_ROWS.slice(0, 12);
+    for (const [type, format] of [
+      ['cellchange', detail => `cellchange: ${detail.key} → "${detail.value}"`],
+      ['selectionchange', detail => `selectionchange: ${detail.selectedRows.length} rows`],
+      ['columnresize', detail => `columnresize: ${detail.key} → ${Math.round(detail.width)}px`],
+      ['columnreorder', detail => `columnreorder: ${detail.order.join(' > ')}`],
+    ]) {
+      table.addEventListener(type, event => { events.textContent = format(event.detail); });
+    }
+
+    // The drag-and-drop tree.
+    const tree = el('nova-tree', { 'draggable-tree': '', 'aria-label': 'Draggable folder tree' });
+    tree.items = [
+      { id: 'home', label: 'Home', expanded: true, children: [
+        { id: 'docs', label: 'Documents', children: [{ id: 'report', label: 'Report.txt' }] },
+        { id: 'pics', label: 'Pictures', children: [{ id: 'cat', label: 'Cat.png' }] }] },
+      { id: 'trash', label: 'Trash' },
+    ];
+    tree.addEventListener('nodemove', event => {
+      events.textContent = `nodemove: ${event.detail.id} → ${event.detail.to}`;
+    });
+
+    return group('interactions', 'Table and tree interactions', 'inline editing, selection, column handles, drag reparenting',
+      state(
+        cell('editable + selectable + column handles', table, events),
+        cell('draggable-tree: drag a folder onto another', tree)));
+  }
+
+  function formsSection() {
+    const form = el('form', { class: 'ng-form-demo' });
+    const name = el('nova-text-field', { name: 'title', required: '', placeholder: 'Document title', 'aria-label': 'Document title' });
+    const role = el('nova-select', { name: 'role', 'aria-label': 'Role' },
+      el('option', { value: 'standard', text: 'Standard' }),
+      el('option', { value: 'admin', text: 'Admin' }));
+    const agree = el('nova-checkbox', { name: 'agree', value: 'yes', text: 'Publish immediately' });
+    const zoom = el('nova-slider', { name: 'zoom', value: '60', min: '0', max: '100', 'aria-label': 'Default zoom' });
+    const readout = el('div', { class: 'ng-form-readout', text: 'FormData reads every field natively.' });
+    const submit = el('nova-button', { variant: 'primary', text: 'Read FormData' });
+    submit.addEventListener('click', event => {
+      event.preventDefault();
+      const data = new FormData(form);
+      readout.textContent = [...data.entries()].map(([key, value]) => `${key}=${value}`).join(' · ') || '(empty)';
+    });
+    form.append(
+      el('nova-field', { label: 'Title (required)' }, name),
+      el('nova-field', { label: 'Role' }, role),
+      agree, zoom, submit, readout);
+    return group('forms', 'Form participation', 'name/required/pattern forward to the inner controls; FormData and checkValidity just work',
+      state(cell('a native <form> of kit controls', form)));
+  }
+
+  function paletteSection() {
+    const host = el('div', { 'data-gallery-palette': '' },
+      state(cell('createNovaCommandPalette unavailable in this host')));
+    const trigger = el('nova-button', { text: 'Open palette (Ctrl+K)' });
+    const readout = el('span', { class: 'nova-caption', text: 'no command yet' });
+    const node = group('palette', 'Command palette', 'a modal + search field + list composition; Ctrl+K toggles',
+      state(cell('the quick switcher', el('div', { class: 'ng-feedback-row' }, trigger, readout))));
+    node.__fillPalette = kit => {
+      const palette = kit.createNovaCommandPalette({
+        commands: [
+          { label: 'Go to tokens', action: () => { readout.textContent = 'ran: Go to tokens'; } },
+          { label: 'Open a toast', action: () => { kit.createNovaToast({ message: 'From the palette.' }); readout.textContent = 'ran: Open a toast'; } },
+          { label: 'Toggle high contrast', keywords: ['a11y'], action: () => { readout.textContent = 'ran: Toggle high contrast'; } },
+        ],
+      });
+      trigger.addEventListener('click', () => palette.open());
+      node.__disposePalette = () => palette.destroy();
+    };
+    return node;
+  }
+
+
   function variableListSection() {
     const body = el('div', { 'data-gallery-variable-list': '' },
       state(cell('os.nova-vlist not loaded: no variable-height list to show')));
@@ -829,9 +1011,23 @@
       chart.series = [{ label: 'Uploads', values: [12, 9, 24, 18, 30] }, { label: 'Downloads', values: [40, 38, 52, 47, 61] }];
       return chart;
     };
+    // Side-by-side grouped bars plus a click readout: the drill-down story.
+    const groupedReadout = el('span', { class: 'nova-caption', text: 'click a bar or a slice' });
+    const grouped = el('nova-chart', { type: 'bar', 'bar-grouping': 'side', height: '140', style: 'width: 280px' });
+    grouped.labels = labels;
+    grouped.series = [{ label: 'Uploads', values: [12, 9, 24, 18, 30] }, { label: 'Downloads', values: [40, 38, 52, 47, 61] }];
+    grouped.addEventListener('chartclick', event => {
+      const detail = event.detail;
+      groupedReadout.textContent = detail.kind === 'slice'
+        ? `chartclick: slice "${detail.label}" (${detail.value})`
+        : `chartclick: index ${detail.index}, ${detail.values.map(entry => `${entry.label}=${entry.value}`).join(', ')}`;
+    });
     const slices = type => {
       const chart = el('nova-chart', { type, height: '140', style: 'width: 200px' });
       chart.slices = [{ label: 'Docs', value: 45 }, { label: 'Media', value: 35 }, { label: 'Other', value: 20 }];
+      chart.addEventListener('chartclick', event => {
+        groupedReadout.textContent = `chartclick: slice "${event.detail.label}" (${event.detail.value})`;
+      });
       return chart;
     };
     const spark = el('nova-chart', { type: 'sparkline', height: '40', style: 'width: 160px' });
@@ -840,9 +1036,11 @@
       return group('charts', 'Charts', 'os.nova-charts companion library',
         state(cell('os.nova-charts not loaded in this host — nova-chart is undefined')));
     }
-    return group('charts', 'Charts', 'os.nova-charts: line, area, bar on canvas; pie, donut, sparkline as SVG',
+    return group('charts', 'Charts', 'os.nova-charts: line, area, bar on canvas; pie, donut, sparkline as SVG; chartclick drills down',
       state(cell('type="line"', timeSeries('line')), cell('type="area"', timeSeries('area')), cell('type="bar"', timeSeries('bar'))),
-      state(cell('type="pie"', slices('pie')), cell('type="donut"', slices('donut')), cell('type="sparkline"', spark)));
+      state(cell('type="bar" bar-grouping="side" + chartclick', el('div', {}, grouped, groupedReadout)),
+        cell('type="pie" (slices are clickable)', slices('pie')), cell('type="donut"', slices('donut'))),
+      state(cell('type="sparkline"', spark)));
   }
 
   function richTextSection() {
@@ -855,8 +1053,14 @@
       node.innerHTML = '<p>Shipped today:</p><ul><li>Fixed the tray icon</li></ul>';
       return node;
     };
-    return group('rich-text', 'Rich text', 'os.nova-rich-text: toolbar, input event, disabled',
-      state(cell('editable', editor(false)), cell('disabled', editor(true))));
+    // The custom toolbar: a subset with the image button, set through the
+    // toolbar property (a JSON array of command names and separators).
+    const custom = el('nova-rich-text', { 'aria-label': 'Notes with images' });
+    custom.innerHTML = '<p>Drag me around:</p>';
+    custom.toolbar = ['bold', 'italic', 'separator', 'link', 'image', 'separator', 'undo', 'redo'];
+    return group('rich-text', 'Rich text', 'os.nova-rich-text: toolbar, input event, disabled, custom toolbar with links and images',
+      state(cell('editable', editor(false)), cell('disabled', editor(true))),
+      state(cell('toolbar=["bold","italic","link","image","undo","redo"]', custom)));
   }
 
   // The appearance controls write through the OS settings service, the same
@@ -1004,12 +1208,13 @@
     });
 
     for (const section of [flagGroup, tokensSection(), buttonsSection(), togglesSection(), checkboxesSection(),
-      textFieldsSection(), selectsSection(), steppersSection(), slidersSection(), fieldsSection(),
+      textFieldsSection(), selectsSection(), comboboxSection(), steppersSection(), slidersSection(), fieldsSection(),
       listsSection(), segmentedSection(), progressSection(), spinnersSection(), badgesSection(),
       avatarsSection(), bannersSection(), emptyStatesSection(), sheetsSection(), tabsSection(),
-      disclosuresSection(), navsSection(), modalsSection(), popoversSection(), breadcrumbsSection(),
-      cardsSection(), inputsSection(), layoutSection(), stacksSection(), layoutWorkletSection(),
-      dataSection(), variableListSection(), helpersSection(), chartsSection(), richTextSection(), iconsSection()]) {
+      disclosuresSection(), navsSection(), modalsSection(), popoversSection(), feedbackSection(),
+      breadcrumbsSection(), cardsSection(), inputsSection(), layoutSection(), stacksSection(),
+      layoutWorkletSection(), splitSection(), dataSection(), interactionsSection(), formsSection(),
+      variableListSection(), helpersSection(), paletteSection(), chartsSection(), richTextSection(), iconsSection()]) {
       pane.append(section);
       sections.push(section);
     }
@@ -1052,6 +1257,14 @@
     const helpers = sections.find(section => section.__fillHelpers);
     resolveKit().then(kit => {
       if (kit && helpers) helpers.__fillHelpers(kit);
+      // The feedback and palette sections use the same resolved kit; the
+      // toast buttons read it lazily through window.NovaUI so the demos
+      // work in both the fixture host and a real app page.
+      if (kit) window.NovaUI = kit;
+      const feedback = sections.find(section => section.__fillToasts);
+      if (kit && feedback) feedback.__fillToasts(kit);
+      const palette = sections.find(section => section.__fillPalette);
+      if (kit && palette) palette.__fillPalette(kit);
     });
     const variableList = sections.find(section => section.__fillVariableList);
     resolveCompanion('os.nova-vlist', 'NovaVariableList', 'createVariableList').then(module => {

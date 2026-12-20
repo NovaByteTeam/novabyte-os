@@ -4310,7 +4310,7 @@ uPlot.sync = _sync;
   paths.spline = monotoneCubic;
 }
 
-// NBOSP/tools/vendored-src/nova-charts.js
+// tools/vendored-src/nova-charts.js
 var SVG_NS = "http://www.w3.org/2000/svg";
 function novaTokens() {
   const styles = getComputedStyle(document.documentElement);
@@ -4384,9 +4384,12 @@ function renderPie(body, slices, { donut, tokens, size, palette }) {
         d: arcPath(size / 2, size / 2, radius, innerRadius, angle, angle + Math.min(sweep, Math.PI * 2 - 1e-4)),
         fill: slice.color ?? palette[index % palette.length],
         stroke: tokens.border,
-        "stroke-width": 1
+        "stroke-width": 1,
+        "data-nova-slice-index": index
       });
       path.setAttribute("role", "img");
+      path.setAttribute("tabindex", "0");
+      path.style.setProperty("cursor", "pointer");
       path.setAttribute("aria-label", `${slice.label ?? ""} ${Math.round(share * 100)}%`.trim());
       svg.append(path);
       angle += sweep;
@@ -4452,9 +4455,13 @@ function toXValues(labels) {
   return { values: labels.map((_2, index) => index), time: false };
 }
 function renderUPlot(body, config) {
-  const { type, labels, series, width, height, palette, tokens } = config;
+  const { type, labels, series, width, height, palette, tokens, barGrouping, onHover, onClick } = config;
   const x = toXValues(labels);
   const tokens_ = tokens;
+  const seriesCount = series.length;
+  const grouped = type === "bar" && barGrouping === "side" && seriesCount > 1;
+  const groupWidth = grouped ? 0.9 / seriesCount : 0.7;
+  const bandOffset = (index) => grouped ? (index / Math.max(seriesCount, 1) - 0.5) * (0.9 - groupWidth) : 0;
   const uPlotSeries = [
     {},
     ...series.map((entry, index) => {
@@ -4465,7 +4472,11 @@ function renderUPlot(body, config) {
         width: 2,
         spanGaps: true,
         fill: type === "area" ? withAlpha(stroke, 0.18) : void 0,
-        paths: type === "bar" ? uPlot.paths.bars({ size: [0.7], gap: 2 }) : void 0
+        paths: type === "bar" ? uPlot.paths.bars({
+          size: [groupWidth],
+          gap: 2,
+          align: grouped ? bandOffset(index) : 0
+        }) : void 0
       };
     })
   ];
@@ -4479,6 +4490,7 @@ function renderUPlot(body, config) {
         if (left < 0) return [left, top];
         const index = plot2.posToIdx(left);
         const value = plot2.data[0][index];
+        if (onHover && index >= 0) onHover({ index, label: value, values: null });
         return value == null ? [left, top] : [plot2.valToPos(value, "x"), top];
       }
     },
@@ -4511,6 +4523,31 @@ function renderUPlot(body, config) {
     console.warn("[nova-charts] canvas rendering failed:", error?.message ?? error);
     return null;
   }
+  const report = (left, handler) => {
+    if (typeof handler !== "function") return;
+    const index = plot.posToIdx(left);
+    if (index == null || index < 0) return;
+    const label = plot.data[0][index];
+    const values = series.map((entry, seriesIndex) => ({
+      label: entry.label ?? `Series ${seriesIndex + 1}`,
+      value: plot.data[seriesIndex + 1]?.[index] ?? null
+    }));
+    handler({ index, label, values });
+  };
+  if (onHover) {
+    body.addEventListener("mousemove", (event) => {
+      const rect2 = plot.over.getBoundingClientRect();
+      const left = event.clientX - rect2.left;
+      if (left >= 0 && left <= rect2.width) report(left, onHover);
+    });
+  }
+  if (onClick) {
+    body.addEventListener("click", (event) => {
+      const rect2 = plot.over.getBoundingClientRect();
+      const left = event.clientX - rect2.left;
+      if (left >= 0 && left <= rect2.width) report(left, onClick);
+    });
+  }
   if (typeof ResizeObserver === "function") {
     const observer = new ResizeObserver(() => {
       const nextWidth = body.clientWidth || width;
@@ -4526,13 +4563,21 @@ var hasDom = typeof document !== "undefined" && typeof HTMLElement !== "undefine
 var NovaChart = class extends (hasDom ? HTMLElement : class {
 }) {
   static get observedAttributes() {
-    return ["type", "height"];
+    return ["type", "height", "bar-grouping"];
   }
   get type() {
     return this.getAttribute("type") ?? "line";
   }
   set type(value) {
     this.setAttribute("type", value ?? "line");
+  }
+  // bar-grouping: 'overlap' (default, all series share the x slot) or
+  // 'side' (each series takes its own slice of the slot).
+  get barGrouping() {
+    return this.getAttribute("bar-grouping") ?? "overlap";
+  }
+  set barGrouping(value) {
+    this.setAttribute("bar-grouping", value ?? "overlap");
   }
   // x-axis labels: numbers, date strings or categories.
   get labels() {
@@ -4571,6 +4616,16 @@ var NovaChart = class extends (hasDom ? HTMLElement : class {
     if (!this.hasAttribute("role")) this.setAttribute("role", "img");
     this.__body = document.createElement("div");
     this.__body.className = "nova-chart-body";
+    this.__body.addEventListener("click", (event) => {
+      const path = event.target.closest?.("path[data-nova-slice-index]");
+      if (!path || !this.__body.contains(path)) return;
+      const index = Number(path.dataset.novaSliceIndex);
+      const slice = (this.__novaSlices ?? [])[index];
+      if (slice) this.dispatchEvent(new CustomEvent("chartclick", {
+        bubbles: true,
+        detail: { kind: "slice", index, label: slice.label ?? "", value: slice.value ?? null }
+      }));
+    });
     this.append(this.__body);
     this.__schedule();
   }
@@ -4613,7 +4668,13 @@ var NovaChart = class extends (hasDom ? HTMLElement : class {
         width,
         height,
         palette,
-        tokens
+        tokens,
+        barGrouping: this.barGrouping,
+        // Element events: apps listen on the element, the renderer reports
+        // translated data points. chartclick drives drill-downs (filter a
+        // table by the clicked bar); charthover feeds readouts.
+        onHover: (detail) => this.dispatchEvent(new CustomEvent("charthover", { bubbles: true, detail })),
+        onClick: (detail) => this.dispatchEvent(new CustomEvent("chartclick", { bubbles: true, detail }))
       }) ?? null;
     }
   }

@@ -67,17 +67,19 @@ they are not parsed from markup attributes.
 |---|---|
 | `type` | `line` by default; also supports `area`, `bar`, `pie`, `donut` and `sparkline`. |
 | `height` | Height in CSS pixels. Defaults to `200`. The pie and donut graphic is no larger than either the chart width or this height; its legend is placed below it. |
+| `bar-grouping` | How multiple bar series share an x slot: `overlap` (the default) draws every series on the slot center, so the bars stack on the same x; `side` gives each series its own slice of the slot and draws them side by side. Bar charts only. |
 | `labels` | X values for line, area and bar charts. Numeric labels use a numeric scale; when all labels are date-parseable they use a time scale. Other labels are plotted by index, rather than shown as category tick labels. |
 | `series` | Array of `{ label, values, stroke? }` objects for line, area and bar charts. Each `values` entry corresponds by index to a label. `stroke` optionally sets the series color. |
 | `slices` | Array of `{ label, value, color? }` objects for pie and donut charts. `color` optionally sets a slice color. |
 
-Area charts fill below each series line. Bar charts are outlined and plot
-each series using the same x values, so multiple bar series overlap rather
-than appearing side by side. The first and last bars may also meet the plot
-edges. Use one series when you need clearly separated bars. Pie and donut
-charts calculate shares from positive slice values; zero and negative
-values contribute no area. If all values are zero or negative, the graphic
-is an empty outline.
+Area charts fill below each series line. By default bar charts are
+outlined and plot each series using the same x values, so multiple bar
+series overlap rather than appearing side by side; set
+`bar-grouping="side"` when the series should stand next to each other. The
+first and last bars may also meet the plot edges. Pie and donut charts
+calculate shares from positive slice values; zero and negative values
+contribute no area. If all values are zero or negative, the graphic is an
+empty outline.
 
 A sparkline reads the `values` array from the first `series` entry. It uses
 the accent color and has no axes or legend. It is intended as a compact
@@ -92,8 +94,31 @@ separate draw method.
 Line, area and bar charts show a hover crosshair. The crosshair snaps to the
 nearest x value, and the legend reports the series values at that position.
 Click a series name in the legend to show or hide that series. Pie and donut
-charts show a read-only legend with each slice's label and percentage. The
-component does not expose chart-specific custom events.
+charts show a read-only legend with each slice's label and percentage.
+
+Charts report where the user points and clicks so apps can build
+drill-downs and live readouts:
+
+- `charthover` fires while the pointer moves over a line, area or bar
+  chart. Its detail is `{ index, label, values }` — the data index under
+  the pointer, its x label, and an array of
+  `{ label, value }` entries, one per series.
+- `chartclick` fires on a click in the same `{ index, label, values }`
+  shape for line, area and bar charts. Pie and donut slices are click
+  targets themselves: each arc carries `tabindex="0"`, and clicking (or
+  Enter on a focused slice) fires `chartclick` with
+  `{ kind: 'slice', index, label, value }`.
+- Use a click to drill down (filter a table by the clicked category) and a
+  hover to feed a status line. Both events bubble from the chart element.
+
+```js
+const chart = document.querySelector('#downloads');
+chart.addEventListener('chartclick', event => {
+  const { index, label, values } = event.detail;
+  filterTableByDay(label);          // drill into the clicked day
+  console.log(values);              // [{ label: 'Uploads', value: 12 }, …]
+});
+```
 
 The chart host has the `img` accessibility role by default. Give informative
 charts an `aria-label` that describes their data and purpose, as in the

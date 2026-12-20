@@ -93,10 +93,14 @@ function renderPie(body, slices, { donut, tokens, size, palette }) {
         fill: slice.color ?? palette[index % palette.length],
         stroke: tokens.border,
         'stroke-width': 1,
+        'data-nova-slice-index': index,
       });
       // The name and share are announced by the group legend below; each
-      // arc also carries its own accessible label.
+      // arc also carries its own accessible label and is a click target
+      // for drill-down (the element translates clicks into chartclick).
       path.setAttribute('role', 'img');
+      path.setAttribute('tabindex', '0');
+      path.style.setProperty('cursor', 'pointer');
       path.setAttribute('aria-label', `${slice.label ?? ''} ${Math.round(share * 100)}%`.trim());
       svg.append(path);
       angle += sweep;
@@ -168,9 +172,18 @@ function toXValues(labels) {
 }
 
 function renderUPlot(body, config) {
-  const { type, labels, series, width, height, palette, tokens } = config;
+  const { type, labels, series, width, height, palette, tokens, barGrouping, onHover, onClick } = config;
   const x = toXValues(labels);
   const tokens_ = tokens;
+  const seriesCount = series.length;
+  // Side-by-side grouped bars: each series takes its own slice of the x
+  // slot through uPlot's bar align offset, instead of all of them
+  // overlapping on the slot center.
+  const grouped = type === 'bar' && barGrouping === 'side' && seriesCount > 1;
+  const groupWidth = grouped ? 0.9 / seriesCount : 0.7;
+  const bandOffset = index => (grouped
+    ? ((index / Math.max(seriesCount, 1)) - 0.5) * (0.9 - groupWidth)
+    : 0);
 
   const uPlotSeries = [
     {},
@@ -182,7 +195,13 @@ function renderUPlot(body, config) {
         width: 2,
         spanGaps: true,
         fill: type === 'area' ? withAlpha(stroke, 0.18) : undefined,
-        paths: type === 'bar' ? uPlot.paths.bars({ size: [0.7], gap: 2 }) : undefined,
+        paths: type === 'bar'
+          ? uPlot.paths.bars({
+              size: [groupWidth],
+              gap: 2,
+              align: grouped ? bandOffset(index) : 0,
+            })
+          : undefined,
       };
     }),
   ];
@@ -197,6 +216,8 @@ function renderUPlot(body, config) {
         if (left < 0) return [left, top];
         const index = plot.posToIdx(left);
         const value = plot.data[0][index];
+        // Hover reports the snapped index and label to the element.
+        if (onHover && index >= 0) onHover({ index, label: value, values: null });
         return value == null ? [left, top] : [plot.valToPos(value, 'x'), top];
       },
     },
@@ -236,6 +257,34 @@ function renderUPlot(body, config) {
     return null;
   }
 
+  // Interactive callbacks: translate a pointer x position into a data
+  // index, then report the label and every series value at that index.
+  const report = (left, handler) => {
+    if (typeof handler !== 'function') return;
+    const index = plot.posToIdx(left);
+    if (index == null || index < 0) return;
+    const label = plot.data[0][index];
+    const values = series.map((entry, seriesIndex) => ({
+      label: entry.label ?? `Series ${seriesIndex + 1}`,
+      value: plot.data[seriesIndex + 1]?.[index] ?? null,
+    }));
+    handler({ index, label, values });
+  };
+  if (onHover) {
+    body.addEventListener('mousemove', event => {
+      const rect = plot.over.getBoundingClientRect();
+      const left = event.clientX - rect.left;
+      if (left >= 0 && left <= rect.width) report(left, onHover);
+    });
+  }
+  if (onClick) {
+    body.addEventListener('click', event => {
+      const rect = plot.over.getBoundingClientRect();
+      const left = event.clientX - rect.left;
+      if (left >= 0 && left <= rect.width) report(left, onClick);
+    });
+  }
+
   if (typeof ResizeObserver === 'function') {
     const observer = new ResizeObserver(() => {
       const nextWidth = body.clientWidth || width;
@@ -251,10 +300,15 @@ function renderUPlot(body, config) {
 const hasDom = typeof document !== 'undefined' && typeof HTMLElement !== 'undefined';
 
 class NovaChart extends (hasDom ? HTMLElement : class {}) {
-  static get observedAttributes() { return ['type', 'height']; }
+  static get observedAttributes() { return ['type', 'height', 'bar-grouping']; }
 
   get type() { return this.getAttribute('type') ?? 'line'; }
   set type(value) { this.setAttribute('type', value ?? 'line'); }
+
+  // bar-grouping: 'overlap' (default, all series share the x slot) or
+  // 'side' (each series takes its own slice of the slot).
+  get barGrouping() { return this.getAttribute('bar-grouping') ?? 'overlap'; }
+  set barGrouping(value) { this.setAttribute('bar-grouping', value ?? 'overlap'); }
 
   // x-axis labels: numbers, date strings or categories.
   get labels() { return this.__novaLabels ?? []; }
@@ -289,6 +343,18 @@ class NovaChart extends (hasDom ? HTMLElement : class {}) {
     if (!this.hasAttribute('role')) this.setAttribute('role', 'img');
     this.__body = document.createElement('div');
     this.__body.className = 'nova-chart-body';
+    // Slice paths are clickable drill-down targets: clicking a pie or
+    // donut slice fires chartclick with the slice's data.
+    this.__body.addEventListener('click', event => {
+      const path = event.target.closest?.('path[data-nova-slice-index]');
+      if (!path || !this.__body.contains(path)) return;
+      const index = Number(path.dataset.novaSliceIndex);
+      const slice = (this.__novaSlices ?? [])[index];
+      if (slice) this.dispatchEvent(new CustomEvent('chartclick', {
+        bubbles: true,
+        detail: { kind: 'slice', index, label: slice.label ?? '', value: slice.value ?? null },
+      }));
+    });
     this.append(this.__body);
     this.__schedule();
   }
@@ -335,6 +401,12 @@ class NovaChart extends (hasDom ? HTMLElement : class {}) {
         height,
         palette,
         tokens,
+        barGrouping: this.barGrouping,
+        // Element events: apps listen on the element, the renderer reports
+        // translated data points. chartclick drives drill-downs (filter a
+        // table by the clicked bar); charthover feeds readouts.
+        onHover: detail => this.dispatchEvent(new CustomEvent('charthover', { bubbles: true, detail })),
+        onClick: detail => this.dispatchEvent(new CustomEvent('chartclick', { bubbles: true, detail })),
       }) ?? null;
     }
   }

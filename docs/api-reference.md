@@ -2505,12 +2505,15 @@ documented properties are supported property APIs.
 | `nova-checkbox` | input | `checked`, `disabled`, `busy` | `beforechange`, `change` | Checkbox with `role="checkbox"`; the label is its text. Same `beforechange`/`busy` contract as `nova-toggle`. |
 | `nova-text-field` | input | `type`, `value`, `placeholder`, `maxlength`, `min`, `max`, `step`, `readonly`, `invalid`, `disabled` | `input`, `change` | Text input wrapper; `focus()` and `select()` forward to the inner input. `type="date"`, `"time"`, `"datetime-local"` and `"month"` retain native values with NovaUI pickers by default; `data-nova-native-picker` opts out. |
 | `nova-select` | input | `value`, `disabled` | `change` | Select wrapper. Native `<select>` elements in apps using `os.nova-ui` use NovaByte's popup by default; `data-nova-native-select` opts out for a select or subtree. |
+| `nova-combobox` | input | `value`, `placeholder`, `disabled`, `multiple` | `change` | Searchable listbox: `<option>` children or an `items` array of `{ value, label }`; typing filters, arrows navigate, `multiple` renders removable pills. |
 | `nova-stepper` | input | `value`, `min`, `max`, `step`, `disabled`, `invalid`, `placeholder` | `input`, `change` | Number field with increment and decrement buttons. |
 | `nova-field` | input | `label` | — | Labelled field shell for a slotted control. |
 | `nova-slider` | input | `value`, `min`, `max`, `step`, `disabled` | `input`, `change` | Slider built on an inner native range input that provides the slider role; `input` while dragging, `change` on commit; fill follows `--nova-slider-progress`. |
 | `nova-progress` | status | `value`, `max` | — | Determinate bar with `aria-value*` reflection and a `--nova-progress` fill. |
 | `nova-empty-state` | status | `heading`, `hint` | — | Empty panel with room for actions. |
 | `nova-banner` | status | `variant`, `dismissible`, `dismiss-label` | `dismiss` | Inline notice; `dismissible` renders a button that fires `dismiss`; the app decides whether to remove the banner. |
+| `nova-toast` | feedback | `variant`, `duration`, `dismiss-label`, `open` | `dismiss` | Floating transient notice stacked bottom-right; `duration` auto-dismisses (`0` pins). Usually shown through `NovaUI.createNovaToast`. |
+| `nova-tooltip` | feedback | `for`, `placement`, `delay` | — | Hover/focus hint anchored to the `for` element; `placement` picks the side, `delay` delays the show. |
 | `nova-avatar` | status | `size`, `label` | — | Initials in a circle (`role="img"`, named from `label` or the initials). |
 | `nova-list` | navigation | — | — | Selectable list shell for `nova-list-item` children. |
 | `nova-list-item` | navigation | `selected`, `disabled` | `select` | Selectable row with exclusive selection inside its list. |
@@ -2535,12 +2538,14 @@ documented properties are supported property APIs.
 | `nova-center` | layout | `align`, `justify`, `fill`, `expand`, `layout-priority`, `container` | — | Centers its content on both axes; `fill` stretches to full height. |
 | `nova-layout` | layout | `type`, `gap` | — | Optional CSS Layout API upgrade (`flow`, `circular`, `equal-width`); `flow`/`circular` fall back to a vertical stack and `equal-width` to an equal-column grid if the worklet cannot load. |
 | `nova-virtual-list` | data | `row-height`, `overscan` | — | Fixed-row-height windowing over the `items` property with a `renderItem` callback; only the visible window plus overscan exists in the DOM. |
-| `nova-data-table` | data | `row-height` | `sortchange`, `cellactivate` | Sortable `role="grid"` on top of the virtual list: `columns`/`items` properties, sticky header, `aria-sort` announcements, keyboard cursor via `aria-activedescendant`. |
-| `nova-tree` | data | — | `select`, `expand` | `role="tree"` from nested `items` objects; arrows move, expand and collapse, Enter/Space select; `selectedId` property plus `expand(id)`/`collapse(id)`/`toggle(id)`. |
+| `nova-data-table` | data | `row-height`, `selectable`, `editable`, `resizable-columns`, `reorderable-columns` | `sortchange`, `cellactivate`, `selectionchange`, `cellchange`, `columnresize`, `columnreorder` | Sortable `role="grid"` on top of the virtual list: `columns`/`items` properties, sticky header, `aria-sort` announcements, keyboard cursor via `aria-activedescendant`. `selectable` adds a checkbox column, `editable` (per column) inline cell editing, and the column attributes add resize handles and header drag reordering. |
+| `nova-tree` | data | `draggable-tree` | `select`, `expand`, `nodemove` | `role="tree"` from nested `items` objects; arrows move, expand and collapse, Enter/Space select; `selectedId` property plus `expand(id)`/`collapse(id)`/`toggle(id)`. `draggable-tree` adds drag-and-drop reparenting with a cancelable `nodemove`. |
+| `nova-split` | layout | `resizable`, `vertical`, `step`, `min`, `max` | `resize` | Fill-height split with `nova-pane` children; `resizable` grows a keyboard-accessible drag divider that fires `resize` with `detail.pixels`. |
 
 The `NovaUI` namespace additionally exposes the composition helpers —
 `applyAppearance`, `applyNativeControls`, `createNovaPopover`, `createNovaContextMenu`,
-`createNovaToggle`, `createNovaDragReorder`, `ready`, and the `tokens`
+`createNovaToggle`, `createNovaDragReorder`, `createNovaToast`,
+`createNovaCommandPalette`, `ready`, and the `tokens`
 map — whose signatures are documented in §4 of
 [`nova-ui.md`](nova-ui.md). UI-building helpers validate required targets
 and throw `TypeError` for invalid arguments. `applyAppearance` ignores a

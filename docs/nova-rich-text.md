@@ -78,12 +78,15 @@ if (typeof editor.addEventListener === 'function') {
 | `value` attribute | Optional initial HTML, read when the element is first connected. If omitted, authored child content is used. |
 | `value` property | Gets or replaces the serialized HTML document. Set this property to update an editor that is already connected. Programmatic writes do not fire `input`. |
 | `disabled` | Prevents editing and disables the toolbar. It is available as an attribute and a boolean property. |
+| `toolbar` property / attribute | The command list the toolbar shows: an array (property) or JSON array (attribute) of command names and `'separator'` entries. Defaults to every built-in in the order shown above. |
 | `input` | Bubbles after a user edit, including edits made with the toolbar. Read the updated document from `event.target.value`; there is no separate `change` event. |
 | `focus()` | Moves focus into the editing area. |
+| `setLink({ href })` | Links the current selection (`href: ''` unlinks) without the prompt. Returns whether it ran. |
+| `insertImage({ src, alt?, title? })` | Inserts an inline image at the cursor without the prompt. Returns whether it ran. |
 
 ## 3. Toolbar and accessibility
 
-The toolbar provides:
+The default toolbar provides:
 
 | Action | Result |
 |---|---|
@@ -91,21 +94,61 @@ The toolbar provides:
 | Heading 1, heading 2 | Changes the current block to a heading |
 | Bulleted list, numbered list | Starts or changes a list |
 | Blockquote, code block | Changes the current block style |
+| Link | Prompts for a URL and links the selection; an empty answer removes the link |
+| Image | Prompts for an image URL and inserts it inline at the cursor |
 | Undo, redo | Reverses or reapplies an edit |
 
 The toolbar has the accessible name `Formatting`. Each button has an
 accessible label, and formatting buttons expose their current state through
-`aria-pressed` (undo and redo carry no state, so they always report
-`aria-pressed="false"`). Give every editor an `aria-label` that describes
-its purpose, such as `Release notes` or `Message`.
+`aria-pressed` (undo, redo, image and an unlinked selection carry no
+state, so they always report `aria-pressed="false"`; the link button
+reports `true` while the selection is a link). Give every editor an
+`aria-label` that describes its purpose, such as `Release notes` or
+`Message`.
 
-The toolbar is fixed; the element does not expose a public option for adding
-or removing commands, and there is no image support. Links work at the
-content level but have no toolbar button or API: a URL typed or pasted into
-the editor becomes a link automatically, and `<a href>` in the initial
-document or `value` is preserved and serialized back out. Formatting the
-toolbar does not offer — underline, horizontal rules, headings 3 to 6 and
-hard breaks — is likewise kept when it is already in the document.
+### Custom toolbars
+
+The `toolbar` property chooses which commands the toolbar shows. It is an
+array of command names and `'separator'` entries; command names are the
+built-ins above (`bold`, `italic`, `strike`, `code`, `h1`, `h2`,
+`bulletList`, `orderedList`, `blockquote`, `codeBlock`, `link`, `image`,
+`undo`, `redo`). Unknown names are ignored, so a future rename never
+breaks a page. Set it as a property or as a JSON `toolbar` attribute,
+before or after connection:
+
+```js
+const editor = document.querySelector('#notes');
+// A minimal notes toolbar: text formatting, links, undo.
+editor.toolbar = ['bold', 'italic', 'separator', 'link', 'separator', 'undo', 'redo'];
+```
+
+The link and image buttons prompt for a URL. For a custom UI (a paste
+field, a file picker), call the methods instead and keep the buttons out
+of your toolbar list:
+
+```js
+const editor = document.querySelector('#notes');
+if (typeof editor.setLink === 'function' && typeof editor.insertImage === 'function') {
+  editor.setLink({ href: 'https://example.test/release-notes' });
+  editor.insertImage({ src: 'logo.png', alt: 'The NovaByte logo', title: 'NovaByte' });
+  editor.setLink({ href: '' }); // removes the link from the selection
+} else {
+  // Not a connected editor (or a test harness): nothing to drive.
+  document.querySelector('#status').textContent = 'editor unavailable';
+}
+```
+
+`setLink({ href })` applies a link to the current selection (an empty or
+missing `href` removes it) and returns whether it ran; `insertImage` puts
+an inline image at the cursor and returns whether it ran. Images are part
+of the document: `<img src alt title>` in the initial `value` round-trips
+through `value`, and inserted images serialize back out with their
+attributes. Links are also autolinked: a URL typed or pasted into the
+editor becomes a link automatically.
+
+Formatting the toolbar does not offer — underline, horizontal rules,
+headings 3 to 6 and hard breaks — is kept when it is already in the
+document.
 
 ## 4. Styling
 

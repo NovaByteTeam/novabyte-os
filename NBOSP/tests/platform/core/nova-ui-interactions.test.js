@@ -1,0 +1,429 @@
+// @vitest-environment jsdom
+// ── The 2026-12 kit additions: combobox, toast, tooltip, resizable split,
+// data-table editing/selection/reordering, tree drag-and-drop, form
+// participation and the command palette. One behaviour test per feature,
+// mirroring the contracts nova-ui.md documents. ──────────────────────────
+import { describe, expect, it, vi } from 'vitest';
+import { NovaUI } from '../../../js/libraries/os.nova-ui/nova-ui.js';
+
+const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+
+function key(element, value, extra = {}) {
+  element.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true, ...extra }));
+}
+
+// jsdom has no DragEvent: a plain Event with a overridden target drives the
+// same listeners (dragstart/dragover/drop read only target and dataTransfer).
+function dropOn(target) {
+  const event = new Event('drop', { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'target', { value: target });
+  target.dispatchEvent(event);
+}
+
+describe('nova-combobox', () => {
+  it('registers with the combobox role and adopts option children', () => {
+    expect(customElements.get('nova-combobox')).toBeTruthy();
+    const combo = document.createElement('nova-combobox');
+    combo.setAttribute('aria-label', 'Country');
+    combo.innerHTML = '<option value="se">Sweden</option><option value="no">Norway</option><option value="dk">Denmark</option>';
+    document.body.append(combo);
+    expect(combo.getAttribute('role')).toBe('combobox');
+    expect(combo.getAttribute('aria-expanded')).toBe('false');
+    expect(combo.__popup.querySelectorAll('[role="option"]')).toHaveLength(3);
+  });
+
+  it('filters options by the typed query', () => {
+    const combo = document.createElement('nova-combobox');
+    combo.innerHTML = '<option value="se">Sweden</option><option value="no">Norway</option>';
+    document.body.append(combo);
+    combo.__input.value = 'swed';
+    combo.__filter('swed');
+    expect(combo.__popup.querySelectorAll('[role="option"]')).toHaveLength(1);
+    expect(combo.__popup.querySelector('[role="option"]').dataset.value).toBe('se');
+  });
+
+  it('selects a single value from the popup and reports change', () => {
+    const combo = document.createElement('nova-combobox');
+    combo.innerHTML = '<option value="se">Sweden</option><option value="no">Norway</option>';
+    document.body.append(combo);
+    const changes = vi.fn();
+    combo.addEventListener('change', changes);
+    combo.__choose('no');
+    expect(combo.value).toBe('no');
+    expect(changes).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders and removes multi-select pills', () => {
+    const combo = document.createElement('nova-combobox');
+    combo.setAttribute('multiple', '');
+    combo.innerHTML = '<option value="se">Sweden</option><option value="dk">Denmark</option>';
+    document.body.append(combo);
+    combo.selectedValues = ['se', 'dk'];
+    expect(combo.__pills.querySelectorAll('.nova-combobox-pill')).toHaveLength(2);
+    expect(JSON.parse(combo.value)).toEqual(['se', 'dk']);
+    combo.__pills.querySelector('.nova-combobox-pill-remove').click();
+    expect(combo.selectedValues).toEqual(['dk']);
+  });
+
+  it('navigates the popup with the keyboard', () => {
+    const combo = document.createElement('nova-combobox');
+    combo.innerHTML = '<option value="se">Sweden</option><option value="no">Norway</option>';
+    document.body.append(combo);
+    combo.__input.focus();
+    key(combo.__input, 'ArrowDown');
+    expect(combo.getAttribute('aria-expanded')).toBe('true');
+    expect(combo.__activeOption).toBeTruthy();
+    expect(combo.getAttribute('aria-activedescendant')).toBe(combo.__activeOption.id);
+  });
+});
+
+describe('nova-toast', () => {
+  it('shows through the shared region and dismisses', () => {
+    const toast = NovaUI.createNovaToast({ message: 'Copied to clipboard' });
+    expect(toast.tagName).toBe('NOVA-TOAST');
+    expect(toast.hasAttribute('open')).toBe(true);
+    expect(toast.getAttribute('role')).toBe('status');
+    expect(document.querySelector('.nova-toast-region')).not.toBeNull();
+    toast.dismiss();
+    expect(toast.isConnected).toBe(false);
+  });
+
+  it('keeps a zero-duration toast until dismissed', () => {
+    vi.useFakeTimers();
+    const toast = NovaUI.createNovaToast({ message: 'Pinned', duration: 0 });
+    vi.advanceTimersByTime(10_000);
+    expect(toast.hasAttribute('open')).toBe(true);
+    toast.dismiss();
+    vi.useRealTimers();
+  });
+
+  it('auto-dismisses after the duration', () => {
+    vi.useFakeTimers();
+    const dismissed = vi.fn();
+    const toast = NovaUI.createNovaToast({ message: 'Timed', duration: 100, onDismiss: dismissed });
+    vi.advanceTimersByTime(150);
+    expect(dismissed).toHaveBeenCalledTimes(1);
+    expect(toast.isConnected).toBe(false);
+    vi.useRealTimers();
+  });
+});
+
+describe('nova-tooltip', () => {
+  it('opens on anchor hover and closes on leave', async () => {
+    const anchor = document.createElement('button');
+    anchor.id = 'tip-anchor';
+    const tip = document.createElement('nova-tooltip');
+    tip.setAttribute('for', 'tip-anchor');
+    tip.setAttribute('delay', '0');
+    tip.textContent = 'Saves the draft';
+    document.body.append(anchor, tip);
+    anchor.dispatchEvent(new MouseEvent('mouseenter'));
+    await settle();
+    expect(tip.hasAttribute('open')).toBe(true);
+    anchor.dispatchEvent(new MouseEvent('mouseleave'));
+    expect(tip.hasAttribute('open')).toBe(false);
+  });
+
+  it('opens on anchor focus for keyboard users', async () => {
+    const anchor = document.createElement('button');
+    anchor.id = 'tip-focus-anchor';
+    const tip = document.createElement('nova-tooltip');
+    tip.setAttribute('for', 'tip-focus-anchor');
+    tip.setAttribute('delay', '0');
+    tip.textContent = 'Hint';
+    document.body.append(anchor, tip);
+    anchor.dispatchEvent(new FocusEvent('focus'));
+    await settle();
+    expect(tip.hasAttribute('open')).toBe(true);
+    anchor.dispatchEvent(new FocusEvent('blur'));
+    expect(tip.hasAttribute('open')).toBe(false);
+  });
+});
+
+describe('nova-split resizable', () => {
+  it('adds a keyboard-accessible separator handle', () => {
+    const split = document.createElement('nova-split');
+    split.setAttribute('resizable', '');
+    const left = document.createElement('nova-pane');
+    const right = document.createElement('nova-pane');
+    split.append(left, right);
+    document.body.append(split);
+    const handle = split.querySelector('.nova-split-handle');
+    expect(handle).not.toBeNull();
+    expect(handle.getAttribute('role')).toBe('separator');
+    expect(handle.getAttribute('tabindex')).toBe('0');
+
+    const resizes = vi.fn();
+    split.addEventListener('resize', resizes);
+    key(handle, 'ArrowRight');
+    expect(resizes).toHaveBeenCalledTimes(1);
+    expect(typeof resizes.mock.calls[0][0].detail.pixels).toBe('number');
+  });
+
+  it('removes the handle when resizable is cleared', () => {
+    const split = document.createElement('nova-split');
+    split.setAttribute('resizable', '');
+    split.append(document.createElement('nova-pane'), document.createElement('nova-pane'));
+    document.body.append(split);
+    split.removeAttribute('resizable');
+    expect(split.querySelector('.nova-split-handle')).toBeNull();
+  });
+});
+
+describe('nova-data-table interactions', () => {
+  function buildTable() {
+    const table = document.createElement('nova-data-table');
+    table.setAttribute('selectable', '');
+    table.setAttribute('editable', '');
+    table.setAttribute('resizable-columns', '');
+    table.setAttribute('reorderable-columns', '');
+    table.columns = [
+      { key: 'name', label: 'Name', sortable: true, editable: true },
+      { key: 'size', label: 'Size', sortable: true },
+    ];
+    table.items = [{ name: 'Alpha', size: 12 }, { name: 'Beta', size: 24 }];
+    document.body.append(table);
+    return table;
+  }
+
+  it('renders the selection column and fires selectionchange', async () => {
+    const table = buildTable();
+    await settle();
+    expect(table.querySelector('[data-nova-select-all]')).not.toBeNull();
+    expect(table.querySelectorAll('[data-nova-select-row]')).toHaveLength(2);
+
+    const changes = vi.fn();
+    table.addEventListener('selectionchange', changes);
+    table.querySelector('[data-nova-select-row]').click();
+    await settle();
+    expect(changes).toHaveBeenCalledTimes(1);
+    expect(changes.mock.calls[0][0].detail.selectedRows).toEqual([0]);
+    expect(table.selectedRows).toEqual([0]);
+  });
+
+  it('opens the inline editor on dblclick and reports cellchange', async () => {
+    const table = buildTable();
+    await settle();
+    const changes = vi.fn();
+    table.addEventListener('cellchange', changes);
+    const cell = table.__list.querySelectorAll('.nova-table-cell')[1];
+    cell.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    const editor = table.querySelector('.nova-table-cell-editor');
+    expect(editor).not.toBeNull();
+    editor.value = 'Renamed';
+    key(editor, 'Enter');
+    await settle();
+    expect(changes).toHaveBeenCalledTimes(1);
+    expect(changes.mock.calls[0][0].detail).toMatchObject({ key: 'name', value: 'Renamed' });
+  });
+
+  it('exposes keyboard and pointer column resize handles', async () => {
+    const table = buildTable();
+    await settle();
+    expect(table.querySelectorAll('.nova-table-resize-handle')).toHaveLength(2);
+    const handle = table.querySelector('.nova-table-resize-handle');
+    const resizes = vi.fn();
+    table.addEventListener('columnresize', resizes);
+    key(handle, 'ArrowRight');
+    await settle();
+    expect(resizes).toHaveBeenCalledTimes(1);
+    expect(resizes.mock.calls[0][0].detail.key).toBe('name');
+  });
+
+  it('reorders columns through header drop and reports columnreorder', async () => {
+    const table = buildTable();
+    await settle();
+    const headers = table.querySelectorAll('.nova-table-columnheader[data-nova-column-key]');
+    expect(headers).toHaveLength(2);
+    const events = vi.fn();
+    table.addEventListener('columnreorder', events);
+    // Simulate the drag sequence the header wires up (dragstart sets the
+    // source key; dragover previews; drop commits the reorder).
+    const [first, second] = headers;
+    const startEvent = new Event('dragstart', { bubbles: true });
+    Object.defineProperty(startEvent, 'target', { value: first });
+    first.dispatchEvent(startEvent);
+    expect(table.__novaDragColumnKey).toBe('name');
+    const dropEvent = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(dropEvent, 'target', { value: second });
+    second.dispatchEvent(dropEvent);
+    await settle();
+    expect(events).toHaveBeenCalledTimes(1);
+    expect(events.mock.calls[0][0].detail.order).toEqual(['size', 'name']);
+  });
+});
+
+describe('nova-tree drag-and-drop', () => {
+  function buildTree() {
+    const tree = document.createElement('nova-tree');
+    tree.setAttribute('draggable-tree', '');
+    tree.items = [
+      { id: 'home', label: 'Home', expanded: true, children: [{ id: 'docs', label: 'Documents', children: [] }] },
+      { id: 'trash', label: 'Trash', children: [] },
+    ];
+    document.body.append(tree);
+    return tree;
+  }
+
+  it('marks rows draggable and fires nodemove on a drop', async () => {
+    const tree = buildTree();
+    await settle();
+    expect([...tree.querySelectorAll('.nova-tree-row')].every(row => row.draggable)).toBe(true);
+    const moves = vi.fn();
+    tree.addEventListener('nodemove', moves);
+    tree.__novaDragId = 'docs';
+    const trashRow = [...tree.querySelectorAll('.nova-tree-row')].find(row => row.dataset.id === 'trash');
+    dropOn(trashRow);
+    await settle();
+    expect(moves).toHaveBeenCalledTimes(1);
+    expect(moves.mock.calls[0][0].detail).toMatchObject({ id: 'docs', to: 'trash' });
+  });
+
+  it('reparents by default into the target node', async () => {
+    const tree = buildTree();
+    await settle();
+    tree.__novaDragId = 'docs';
+    const trashRow = [...tree.querySelectorAll('.nova-tree-row')].find(row => row.dataset.id === 'trash');
+    dropOn(trashRow);
+    await settle();
+    expect(tree.items[1].children.some(child => child.id === 'docs')).toBe(true);
+    // The moved node expands its new parent by default.
+    expect(tree.__collapsed.has('trash')).toBe(false);
+  });
+
+  it('refuses a drop into the dragged node\'s own subtree', async () => {
+    const tree = buildTree();
+    await settle();
+    const moves = vi.fn();
+    tree.addEventListener('nodemove', moves);
+    // 'docs' lives inside 'home': dropping home onto docs is a cycle.
+    tree.__novaDragId = 'home';
+    const docsRow = [...tree.querySelectorAll('.nova-tree-row')].find(row => row.dataset.id === 'docs');
+    dropOn(docsRow);
+    await settle();
+    expect(moves).not.toHaveBeenCalled();
+    expect(tree.__isDescendant('home', 'docs')).toBe(true);
+    // home is still a root node.
+    expect(tree.items[0].id).toBe('home');
+  });
+
+  it('lets the app veto the default reparent with preventDefault', async () => {
+    const tree = buildTree();
+    await settle();
+    tree.addEventListener('nodemove', event => event.preventDefault());
+    tree.__novaDragId = 'docs';
+    const trashRow = [...tree.querySelectorAll('.nova-tree-row')].find(row => row.dataset.id === 'trash');
+    dropOn(trashRow);
+    await settle();
+    expect(tree.items[1].children.some(child => child.id === 'docs')).toBe(false);
+  });
+});
+
+describe('form participation', () => {
+  it('submits kit controls through FormData', async () => {
+    const form = document.createElement('form');
+    const field = document.createElement('nova-text-field');
+    field.setAttribute('name', 'title');
+    field.setAttribute('required', '');
+    field.value = 'Hello';
+    const select = document.createElement('nova-select');
+    select.setAttribute('name', 'role');
+    select.innerHTML = '<option value="admin">Admin</option>';
+    const box = document.createElement('nova-checkbox');
+    box.setAttribute('name', 'agree');
+    box.setAttribute('value', 'yes');
+    box.checked = true;
+    const slider = document.createElement('nova-slider');
+    slider.setAttribute('name', 'zoom');
+    slider.setAttribute('value', '60');
+    const stepper = document.createElement('nova-stepper');
+    stepper.setAttribute('name', 'quota');
+    stepper.setAttribute('value', '5');
+    form.append(field, select, box, slider, stepper);
+    document.body.append(form);
+    await settle();
+
+    expect(field.__input.name).toBe('title');
+    expect(field.__input.required).toBe(true);
+    expect(select.__select.name).toBe('role');
+    expect(box.__formHidden.type).toBe('checkbox');
+    expect(box.__formHidden.checked).toBe(true);
+    expect(box.__formHidden.value).toBe('yes');
+    expect(slider.__input.name).toBe('zoom');
+    expect(stepper.__input.name).toBe('quota');
+
+    const data = new FormData(form);
+    expect(data.get('title')).toBe('Hello');
+    expect(data.get('role')).toBe('admin');
+    expect(data.get('agree')).toBe('yes');
+    expect(data.get('zoom')).toBe('60');
+    expect(data.get('quota')).toBe('5');
+  });
+
+  it('answers checkValidity through the native control', async () => {
+    const field = document.createElement('nova-text-field');
+    field.setAttribute('name', 'title');
+    field.setAttribute('required', '');
+    document.body.append(field);
+    await settle();
+    expect(field.checkValidity()).toBe(false);
+    field.value = 'Filled';
+    expect(field.checkValidity()).toBe(true);
+  });
+
+  it('keeps the checkbox bridge in sync with interactive flips', async () => {
+    const box = document.createElement('nova-checkbox');
+    box.setAttribute('name', 'agree');
+    box.setAttribute('value', 'yes');
+    document.body.append(box);
+    await settle();
+    expect(box.__formHidden.checked).toBe(false);
+    box.click();
+    expect(box.__formHidden.checked).toBe(true);
+    const form = document.createElement('form');
+    form.append(box);
+    expect(new FormData(form).get('agree')).toBe('yes');
+    box.click();
+    expect(new FormData(form).get('agree')).toBe(null);
+  });
+});
+
+describe('createNovaCommandPalette', () => {
+  it('builds, opens, runs and destroys', () => {
+    let ran = null;
+    const palette = NovaUI.createNovaCommandPalette({
+      commands: [
+        { label: 'Go home', keywords: ['navigate'], action: () => { ran = 'home'; } },
+        { label: 'New file', hint: 'Create a document', action: () => { ran = 'file'; } },
+      ],
+    });
+    expect(palette.element.classList.contains('nova-command-palette')).toBe(true);
+    expect(palette.element.querySelectorAll('nova-list-item')).toHaveLength(2);
+    expect(palette.element.hasAttribute('open')).toBe(false);
+
+    palette.open();
+    expect(palette.element.hasAttribute('open')).toBe(true);
+    palette.element.querySelector('nova-list-item').click();
+    expect(ran).toBe('home');
+    expect(palette.element.hasAttribute('open')).toBe(false);
+
+    palette.destroy();
+    expect(palette.element.isConnected).toBe(false);
+  });
+
+  it('filters commands by query and keyboard-navigates', () => {
+    const palette = NovaUI.createNovaCommandPalette({
+      commands: [
+        { label: 'Go home', action() {} },
+        { label: 'New file', action() {} },
+      ],
+    });
+    palette.open();
+    palette.element.querySelector('nova-text-field').value = 'file';
+    palette.element.querySelector('nova-text-field').dispatchEvent(new Event('input', { bubbles: true }));
+    expect(palette.element.querySelectorAll('nova-list-item')).toHaveLength(1);
+    expect(palette.element.querySelector('nova-list-item').textContent).toBe('New file');
+    palette.destroy();
+  });
+});

@@ -26,8 +26,10 @@ ones you need to `uses`:
 ## Visual gallery
 
 The in-repo NovaUI Gallery is the visual catalog for the kit: it includes live
-token specimens, core element states, layout and data widgets, and the chart,
-rich-text, icon and variable-height-list companions. Run
+token specimens, core element states, layout and data widgets, the
+interactive additions (combobox, toasts, tooltips, resizable splits,
+editable tables, draggable trees, forms and the command palette), and the
+chart, rich-text, icon and variable-height-list companions. Run
 `node tools/novaui-gallery/serve-live.mjs` from `NBOSP`, then open
 `http://127.0.0.1:5173/tools/novaui-gallery/live.html`. Utility companions
 such as lit-html and signals are intentionally not represented as UI.
@@ -255,6 +257,16 @@ attribute and event inventory is in
 - `nova-select`: a select wrapper with `value`, `disabled` and `change`.
   Put native `<option>` elements inside it. The `value` property and
   attribute reflect the selected option; user selection emits `change`.
+- `nova-combobox`: a searchable listbox for lists too long to scroll. Set
+  `placeholder` for the hint text and put `<option>` children in it, or
+  assign an `items` array of `{ value, label }` objects. Typing filters the
+  options (label and value both match, case-insensitively); ArrowDown and
+  ArrowUp move through the filtered list, Enter chooses, Escape closes and
+  Backspace removes the last pill in multiple mode. With the `multiple`
+  attribute, chosen values render as removable pills: clicking a pill's ×,
+  or Backspace on an empty input, removes it. The selection is
+  `selectedValues` (an array property); `value` is the single value, or a
+  JSON array string in multiple mode. Both fire `change` on user edits.
 - `nova-stepper`: a number field with increment and decrement buttons.
   Takes `value`, `min`, `max`, `step`, `disabled`, `invalid` and
   `placeholder`, and fires `input` while editing and `change` on commit.
@@ -269,6 +281,40 @@ attribute and event inventory is in
   role and the keyboard behavior; give the slider an accessible name with a
   surrounding `nova-field` or `aria-label`.
 
+### Form participation
+
+The input controls wrap real form controls, so they participate in a
+surrounding `<form>` natively. `name`, `required` and `pattern` (and
+`min`, `max`, `step`, `maxlength` where they apply) forward to the inner
+input or select, which means `new FormData(form)` collects every kit
+control, Enter submits the form, and `checkValidity()` / `reportValidity()`
+on the element answer through the browser's own constraint validation.
+`nova-checkbox` and `nova-toggle` carry no inner form control, so they
+keep a hidden checkbox in sync instead: a checked control submits its
+`value` attribute (default `on`), an unchecked one submits nothing, exactly
+like a native checkbox. An app can therefore write a plain `<form>` of kit
+controls and read it with the platform's FormData:
+
+```html
+<form id="setup">
+  <nova-field label="Document title">
+    <nova-text-field name="title" required></nova-text-field>
+  </nova-field>
+  <nova-checkbox name="publish" value="yes">Publish immediately</nova-checkbox>
+  <nova-slider name="zoom" value="60"></nova-slider>
+  <nova-button variant="primary">Save</nova-button>
+</form>
+```
+
+```js
+document.querySelector('#setup').addEventListener('submit', event => {
+  event.preventDefault();
+  const data = new FormData(event.target);
+  if (!event.target.checkValidity()) return;
+  console.log(data.get('title'), data.get('publish'), data.get('zoom'));
+});
+```
+
 ### Feedback and status
 
 - `nova-progress`: a determinate bar. `value` and `max` are clamped and
@@ -282,7 +328,22 @@ attribute and event inventory is in
   `success`, `warning`, `danger`). `dismissible` renders a dismiss button,
   with its accessible name from `dismiss-label` (default: "Dismiss"). The
   button fires `dismiss`; your app handles whether and when to remove the
-  banner.
+  banner. For transient messages that float over the app, use `nova-toast`.
+- `nova-toast`: a floating transient notice for in-app feedback ("Copied
+  to clipboard", "Item archived") that should not clutter the OS
+  notification centre. Toasts stack bottom-right in a shared region the
+  element manages itself. `variant` picks the accent stripe (`info`,
+  `success`, `warning`, `danger`), `duration` sets the auto-dismiss
+  timeout in milliseconds (default `5000`; `0` keeps it until dismissed),
+  and the × button or Escape fires `dismiss` and removes the toast. The
+  usual way to show one is the helper:
+- `nova-tooltip`: a hover/focus hint anchored to another element. `for`
+  names the anchor's id (the same pattern as `nova-popover`), `placement`
+  picks the side (`top`, the default, `bottom`, `left`, `right`) and
+  `delay` delays the show in milliseconds (default `400`; `0` shows
+  immediately). Hover and focus both open it; leaving the anchor or Escape
+  closes it. The text is the element's content. Unlike a `title` attribute
+  it is keyboard reachable and styled by the theme.
 - `nova-avatar`: initials in a circle. You compute the initials and put
   them in the text content. The element adds `role="img"` and an accessible
   name from `label` or the initials. `size` picks a variant (`small`, the
@@ -414,15 +475,33 @@ strings.
 - Rows of different heights (chat messages, mail, cards) need
   `createVariableList` from `os.nova-vlist` instead; see §8.
 - `nova-data-table`: a sortable grid built on the virtual list. Set
-  `columns` (`{ key, label, sortable, align, width }` objects) and `items`
-  as properties. Each column's `key` selects a field from each item;
-  `label` is the header, `width` is a CSS width, and `align` is `left`,
-  `center` or `right`. A sortable header changes the table's `sortKey` and
-  `sortDir` (`"asc"` or `"desc"`) and sorts a copy of the input array.
-  `sortchange` has `{ key, dir }` in its detail. The keyboard cursor moves
-  with arrows, Home/End, and Page Up/Down; Enter or Space emits
-  `cellactivate` with zero-based `{ row, col, item }`. The active cell is
-  announced through `aria-activedescendant`.
+  `columns` (`{ key, label, sortable, align, width, editable }` objects)
+  and `items` as properties. Each column's `key` selects a field from each
+  item; `label` is the header, `width` is a CSS width, `align` is `left`,
+  `center` or `right`, and `editable` opts the column into inline editing.
+  A sortable header changes the table's `sortKey` and `sortDir` (`"asc"`
+  or `"desc"`) and sorts a copy of the input array. `sortchange` has
+  `{ key, dir }` in its detail. The keyboard cursor moves with arrows,
+  Home/End, and Page Up/Down; Enter or Space emits `cellactivate` with
+  zero-based `{ row, col, item }`. The active cell is announced through
+  `aria-activedescendant`.
+  Interaction attributes extend the same grid without new elements:
+  - `selectable` prepends a checkbox column. Each row's checkbox toggles
+    that row and the header's checkbox toggles every row; either way a
+    `selectionchange` event reports `{ selectedRows, selectedItems }`
+    (zero-based indexes into the sorted view and the corresponding item
+    objects). The selection is also the `selectedRows` property.
+  - `editable` (with per-column `editable: true`) turns on inline cell
+    editing. Double-click a cell, or press Enter twice / F2 on it, to swap
+    the text for an input. Enter or blur commits and fires `cellchange`
+    with `{ index, key, value, previous, item }`; Escape cancels. The item
+    objects are never mutated — your app applies the change it accepts.
+  - `resizable-columns` adds a drag edge to each header. Dragging or
+    focusing the edge and pressing the arrow keys resizes the column and
+    fires `columnresize` with `{ key, width }`.
+  - `reorderable-columns` makes headers draggable. Dropping one header on
+    another reorders the columns and fires `columnreorder` with
+    `{ order, from, to }`.
 - `nova-tree`: a `role="tree"` from the `items` property (plain
   `{ id, label, children, expanded }` objects). Arrow keys move the
   cursor, Right expands or enters the first child, Left collapses or jumps
@@ -435,6 +514,15 @@ strings.
   `expanded: false` starts a parent collapsed; expansion changes are kept
   internally and never written back into your item objects. IDs should be
   unique within the tree.
+  The `draggable-tree` attribute adds drag-and-drop reparenting: rows
+  become draggable, dropping a row on another fires a cancelable
+  `nodemove` with `{ id, from, to }` (`from` is the dragged node's current
+  parent), and — unless your app calls `event.preventDefault()` — the
+  element re-parents the node inside its own copy of the items. A drop
+  onto the node itself or into its own subtree is refused, so a branch can
+  never become its own child. Handle `nodemove` and call
+  `preventDefault()` when your app owns the data and must persist the
+  change itself.
 
 ```js
 const table = document.querySelector('nova-data-table');
@@ -470,7 +558,7 @@ for composing app markup; supply native semantics where appropriate.
 | `nova-badge` | Compact status or count label. `variant="danger"` and `variant="neutral"` change its treatment; `dot` makes a dot marker, so provide an accessible name or mark it decorative as appropriate. |
 | `nova-card` | Static elevated content surface. Put headings, body content and actions in its light DOM. |
 | `nova-stack` | Simple vertical flex stack; `gap="tight"` or `gap="loose"` adjusts spacing. |
-| `nova-split` / `nova-pane` | Fill-height split layout. `nova-pane` scrolls its own content; give the parent a bounded height. |
+| `nova-split` / `nova-pane` | Fill-height split layout. `nova-pane` scrolls its own content; give the parent a bounded height. Add `resizable` to `nova-split` for a user-resizable divider (see below). |
 | `nova-toolbar` | Horizontal toolbar surface with aligned children. |
 | `nova-group` / `nova-row` | Grouped rows with separators, useful for settings and detail lists. |
 | `.nova-app`, `.nova-title`, `.nova-caption` | Page typography and surface classes. Add `nova-app` to the page root to apply the page defaults. |
@@ -480,6 +568,32 @@ For the native input styles, set `aria-invalid="true"` for invalid
 controls. To opt existing native buttons and choice controls into NovaUI
 styling, use `applyNativeControls` (§2 and §4); that helper adds the
 required opt-in attribute to a root and returns a cleanup function.
+
+### Resizable split panes
+
+`nova-split` with the `resizable` attribute grows a draggable divider
+between its panes, the way a mail client or file manager sidebar resizes.
+Dragging the handle sets the first pane's size; the handle is a real
+`role="separator"` in the tab order, so keyboard users get the same
+control: the arrow keys step by `step` pixels (default 10), Home snaps to
+the minimum and End to the maximum. `min` and `max` bound the size in CSS
+pixels (defaults: 80 and unbounded), and every change dispatches `resize`
+with `detail.pixels`. `vertical` swaps the orientation for stacked panes.
+
+```html
+<nova-split resizable min="120" max="360">
+  <nova-pane id="sidebar">…</nova-pane>
+  <nova-pane>…</nova-pane>
+</nova-split>
+```
+
+```js
+const split = document.querySelector('nova-split');
+split.addEventListener('resize', () => {
+  // Persist the size the user chose.
+  saveSetting('sidebarWidth', split.querySelector('nova-pane').offsetWidth);
+});
+```
 
 ### Common interaction patterns
 
@@ -528,11 +642,36 @@ more than markup:
 | `createNovaContextMenu(target, items)` | Attach a right-click and keyboard context menu of actions. Returns a handle with `destroy()`. |
 | `createNovaToggle(options)` | Build a label and switch row. `label` is the text and also the switch's `aria-label` unless `ariaLabel` overrides it. Also takes `checked`, `disabled`, `busy`, `rowClass` and `labelClass` for your own row styling, an optional `signal` for lifecycle cleanup, `onChange(next)`, which receives the new state, and an optional `onBeforeChange(next)` — return `false` there (or cancel the element's `beforechange` event) to veto the flip. The kit never stores anything; what a flip means is up to your app. |
 | `createNovaDragReorder(container, options)` | Keyboard and pointer list reordering. Returns a handle with `destroy()`. |
+| `createNovaToast(options)` | Show a floating toast. Takes `message` (required), `variant` (`info`, the default, `success`, `warning`, `danger`), `duration` in milliseconds (default 5000, `0` pins it), `dismissLabel` and an optional `onDismiss` callback; returns the `nova-toast` element, which is already shown and stacked. Prefer this over hand-rolled overlays or the OS notification centre for small in-app confirmations. |
+| `createNovaCommandPalette(options)` | Build a Ctrl+K / Cmd+K quick switcher from the kit's own pieces (a `nova-modal` with a search field and a filtered `nova-list`). `commands` is an array of `{ label, hint?, keywords?, action }`; the filter matches label, hint and keywords, falls back to ordered-subsequence matching, and Enter runs the highlighted command. `placeholder`, `heading` and `shortcut` (set it `false` to bind your own keys) round out the options, and an optional `signal` cleans the palette up with your page. Returns `{ element, open, close, toggle, destroy }`. |
 | `ready` | A promise that resolves `true` when the OS appearance bridge is connected, or `false` when that bridge is unavailable. The elements register when the module is imported; they do not depend on this promise. |
 
 Helpers that build UI validate required targets and callbacks, and throw
 `TypeError` for invalid arguments. `applyAppearance` ignores a missing or
 invalid appearance object; `ready` resolves to a boolean.
+
+A command palette in one call — the fuzzy-searchable Ctrl+K switcher
+modern desktop apps rely on:
+
+```js
+const kit = await NovaLibraries.import('os.nova-ui');
+const NovaUI = kit?.NovaUI;
+if (typeof NovaUI?.createNovaCommandPalette === 'function') {
+  NovaUI.createNovaCommandPalette({
+    commands: [
+      { label: 'Go to inbox', keywords: ['mail'], action: () => show('inbox') },
+      { label: 'New message', hint: 'Compose', action: compose },
+      { label: 'Toggle high contrast', action: () => toggleContrast() },
+    ],
+  });
+  // Ctrl+K (or Cmd+K) now opens and closes it; Enter runs the pick.
+} else {
+  // Without the loader (or in a test harness) the app binds its own keys.
+  document.addEventListener('keydown', event => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') openSwitcher();
+  });
+}
+```
 
 ## 5. Styling rules
 

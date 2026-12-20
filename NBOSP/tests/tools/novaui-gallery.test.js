@@ -535,8 +535,10 @@ describe('kit coverage', () => {
     for (const type of ['line', 'area', 'bar', 'pie', 'donut', 'sparkline']) {
       expect(after.querySelector(`nova-chart[type="${type}"]`), type).not.toBeNull();
     }
-    expect(after.querySelectorAll('nova-rich-text').length).toBe(2);
+    // Two stock editors plus the custom-toolbar demo with link and image.
+    expect(after.querySelectorAll('nova-rich-text').length).toBe(3);
     expect(after.querySelector('nova-rich-text[disabled]')).not.toBeNull();
+    expect(after.querySelector('nova-chart[bar-grouping="side"]')).not.toBeNull();
     expect(after.querySelector('#ng-variable-list .nova-vlist-row')).not.toBeNull();
     expect(after.querySelectorAll('#ng-icons .ng-icon-swatch')).toHaveLength(10);
   });

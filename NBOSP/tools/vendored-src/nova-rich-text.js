@@ -10,7 +10,7 @@
 // library still works standalone. Labels are text, never HTML, and content
 // reaches ProseMirror through its schema parser, so an app page with a
 // strict script-src CSP stays clean.
-import { Editor } from '@tiptap/core';
+import { Editor, Node, mergeAttributes } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 
 // [command, label, ariaLabel, activeCheck] — activeCheck probes
@@ -30,9 +30,15 @@ const TOOLBAR_ITEMS = [
   { command: 'blockquote', label: '❝', aria: 'Blockquote', active: editor => editor.isActive('blockquote') },
   { command: 'codeBlock', label: 'Block', aria: 'Code block', active: editor => editor.isActive('codeBlock') },
   { separator: true },
+  { command: 'link', label: 'Link', aria: 'Insert link', active: editor => editor.isActive('link') },
+  { command: 'image', label: 'Image', aria: 'Insert image', active: () => false },
+  { separator: true },
   { command: 'undo', label: 'Undo', aria: 'Undo' },
   { command: 'redo', label: 'Redo', aria: 'Redo' },
 ];
+
+// The default toolbar: every built-in command in its documented order.
+const DEFAULT_TOOLBAR = TOOLBAR_ITEMS.map(item => (item.separator ? 'separator' : item.command));
 
 function runCommand(editor, command) {
   const chain = editor.chain().focus();
@@ -53,6 +59,36 @@ function runCommand(editor, command) {
   }
 }
 
+// Inline image node, built from @tiptap/core's Node primitive so no extra
+// package ships in the bundle. alt and title round-trip through the schema.
+const NovaImage = Node.create({
+  name: 'novaImage',
+  inline: true,
+  group: 'inline',
+  draggable: true,
+  addAttributes() {
+    return {
+      src: {},
+      alt: { default: null },
+      title: { default: null },
+    };
+  },
+  parseHTML() {
+    return [{ tag: 'img[src]' }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ['img', mergeAttributes(HTMLAttributes)];
+  },
+  addCommands() {
+    return {
+      insertNovaImage: options => ({ commands }) => commands.insertContent({
+        type: this.name,
+        attrs: options,
+      }),
+    };
+  },
+});
+
 function makeToolbarButton({ label, aria }) {
   // nova-button when the kit is loaded, a native button otherwise: the
   // element contract (click activates, aria-label names it) is identical.
@@ -69,7 +105,7 @@ function makeToolbarButton({ label, aria }) {
 const hasDom = typeof document !== 'undefined' && typeof HTMLElement !== 'undefined';
 
 class NovaRichText extends (hasDom ? HTMLElement : class {}) {
-  static get observedAttributes() { return ['disabled']; }
+  static get observedAttributes() { return ['disabled', 'toolbar']; }
 
   // The serialized HTML document. Setting it replaces the editor content;
   // like a native input, a programmatic write fires no input event.
@@ -82,10 +118,44 @@ class NovaRichText extends (hasDom ? HTMLElement : class {}) {
     else this.setAttribute('value', html ?? '');
   }
 
-  get disabled() { return this.hasAttribute('disabled'); }
+  get disabled() {
+    return this.hasAttribute('disabled');
+  }
   set disabled(value) { this.toggleAttribute('disabled', Boolean(value)); }
 
+  // The toolbar list: command names and 'separator' entries. Defaults to
+  // the built-in set; assigning a new list rebuilds the toolbar in place.
+  // Unknown names are ignored, so a renamed command never breaks a page.
+  get toolbar() {
+    const raw = this.getAttribute('toolbar');
+    if (!raw) return [...DEFAULT_TOOLBAR];
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [...DEFAULT_TOOLBAR];
+    } catch {
+      return [...DEFAULT_TOOLBAR];
+    }
+  }
+  set toolbar(items) {
+    if (!Array.isArray(items)) this.removeAttribute('toolbar');
+    else this.setAttribute('toolbar', JSON.stringify(items));
+  }
+
   focus() { this.__editor?.commands.focus(); }
+
+  // Inserts an image at the cursor. src is required; alt and title are
+  // optional and serialize with the document.
+  insertImage({ src, alt = '', title = '' } = {}) {
+    if (typeof src !== 'string' || !src) return false;
+    return this.__editor?.commands.insertNovaImage({ src, alt, title }) ?? false;
+  }
+
+  // Applies (or removes, with no href) a link on the current selection.
+  setLink({ href } = {}) {
+    if (!this.__editor) return false;
+    if (typeof href !== 'string' || !href) return this.__editor.chain().focus().unsetLink().run();
+    return this.__editor.chain().focus().extendMarkRange('link').setLink({ href }).run();
+  }
 
   connectedCallback() {
     if (this.__novaReady) return;
@@ -99,25 +169,8 @@ class NovaRichText extends (hasDom ? HTMLElement : class {}) {
     toolbar.className = 'nova-rich-text-toolbar';
     toolbar.setAttribute('role', 'toolbar');
     toolbar.setAttribute('aria-label', 'Formatting');
-    this.__buttons = [];
-    for (const item of TOOLBAR_ITEMS) {
-      if (item.separator) {
-        const line = document.createElement('div');
-        line.className = 'nova-menu-separator';
-        line.setAttribute('role', 'separator');
-        toolbar.append(line);
-        continue;
-      }
-      const button = makeToolbarButton(item);
-      button.addEventListener('click', () => {
-        if (this.disabled || !this.__editor) return;
-        runCommand(this.__editor, item.command);
-      });
-      button.__novaRtActive = item.active ?? null;
-      this.__buttons.push(button);
-      toolbar.append(button);
-    }
     this.__toolbar = toolbar;
+    this.__buildToolbar();
 
     const host = document.createElement('div');
     host.className = 'nova-rich-text-editor';
@@ -129,7 +182,7 @@ class NovaRichText extends (hasDom ? HTMLElement : class {}) {
 
     this.__editor = new Editor({
       element: host,
-      extensions: [StarterKit],
+      extensions: [StarterKit, NovaImage],
       content: initial,
       editable: !this.disabled,
       onUpdate: () => {
@@ -140,14 +193,54 @@ class NovaRichText extends (hasDom ? HTMLElement : class {}) {
     this.__syncToolbar();
   }
 
+  // Builds the toolbar buttons from the current toolbar list. Link and
+  // image are prompts on click — the small case apps can't build with
+  // markup alone — and every other name runs its built-in command.
+  __buildToolbar() {
+    this.__buttons = [];
+    this.__toolbar.textContent = '';
+    const list = this.toolbar;
+    for (const entry of list) {
+      if (entry === 'separator') {
+        const line = document.createElement('div');
+        line.className = 'nova-menu-separator';
+        line.setAttribute('role', 'separator');
+        this.__toolbar.append(line);
+        continue;
+      }
+      const item = TOOLBAR_ITEMS.find(candidate => candidate.command === entry);
+      if (!item) continue;
+      const button = makeToolbarButton(item);
+      button.addEventListener('click', () => {
+        if (this.disabled || !this.__editor) return;
+        if (item.command === 'link') {
+          const href = prompt('Link URL (empty removes the link):', '');
+          if (href === null) return;
+          this.setLink({ href });
+          return;
+        }
+        if (item.command === 'image') {
+          const src = prompt('Image URL:', '');
+          if (src) this.insertImage({ src, alt: '' });
+          return;
+        }
+        runCommand(this.__editor, item.command);
+      });
+      button.__novaRtActive = item.active ?? null;
+      this.__buttons.push(button);
+      this.__toolbar.append(button);
+    }
+  }
+
   disconnectedCallback() {
     this.__editor?.destroy();
     this.__editor = null;
     this.__novaReady = false;
   }
 
-  attributeChangedCallback() {
+  attributeChangedCallback(name) {
     if (!this.__novaReady) return;
+    if (name === 'toolbar') this.__buildToolbar();
     this.__editor?.setEditable(!this.disabled);
     for (const button of this.__buttons ?? []) {
       if (button.tagName === 'BUTTON') button.disabled = this.disabled;

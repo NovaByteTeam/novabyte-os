@@ -1734,3 +1734,260 @@ nova-tree {
 ) {
   outline: none;
 }
+
+/* ── Combobox ──────────────────────────────────────────────────────────── */
+nova-combobox {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--nova-space-2);
+  min-height: var(--nova-control-height);
+  min-width: 200px;
+  box-sizing: border-box;
+  padding: var(--nova-space-2) var(--nova-space-4);
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-control);
+  background: var(--nova-bg-elevated);
+  color: var(--nova-text);
+  cursor: text;
+}
+nova-combobox:focus-within,
+nova-combobox.nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
+}
+nova-combobox[disabled] {
+  opacity: var(--nova-disabled-opacity);
+  pointer-events: none;
+}
+nova-combobox .nova-combobox-input {
+  flex: 1 1 90px;
+  min-width: 60px;
+  border: none;
+  background: transparent;
+  color: inherit;
+}
+nova-combobox .nova-combobox-input:focus { outline: none; }
+nova-combobox .nova-combobox-chevron {
+  flex: none;
+  color: var(--nova-text-muted);
+  pointer-events: none;
+}
+nova-combobox .nova-combobox-pills { display: contents; }
+nova-combobox .nova-combobox-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nova-space-2);
+  padding: 0 var(--nova-space-2) 0 var(--nova-space-4);
+  border: var(--nova-border-width) solid var(--nova-border-subtle);
+  border-radius: var(--nova-r-control);
+  background: var(--nova-bg-sunken);
+  color: var(--nova-text);
+  font-size: 0.9em;
+}
+nova-combobox .nova-combobox-pill-remove {
+  border: none;
+  background: transparent;
+  color: var(--nova-text-muted);
+  cursor: default;
+  padding: 0 2px;
+}
+nova-combobox .nova-combobox-pill-remove:hover,
+nova-combobox .nova-combobox-pill-remove.nova-hover { color: var(--nova-danger); }
+nova-combobox .nova-combobox-popup {
+  position: absolute;
+  top: calc(100% + var(--nova-space-2));
+  left: 0;
+  right: 0;
+  z-index: 1;
+  max-height: 220px;
+  overflow: auto;
+  display: none;
+  box-sizing: border-box;
+  padding: var(--nova-space-2);
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-sm);
+  background: var(--nova-bg-elevated);
+  box-shadow: var(--nova-elevation-2);
+}
+nova-combobox .nova-combobox-popup[open] { display: block; }
+nova-combobox .nova-combobox-option {
+  padding: var(--nova-space-3) var(--nova-space-4);
+  border-radius: var(--nova-r-control);
+  color: var(--nova-text);
+  cursor: default;
+}
+nova-combobox .nova-combobox-option:hover,
+nova-combobox .nova-combobox-option.nova-hover,
+nova-combobox .nova-combobox-option[active] { background: var(--nova-bg-hover); }
+nova-combobox .nova-combobox-option[selected] { color: var(--nova-accent); }
+
+/* ── Toasts ────────────────────────────────────────────────────────────── */
+.nova-toast-region {
+  position: fixed;
+  right: var(--nova-space-6);
+  bottom: var(--nova-space-6);
+  z-index: 2147483000;
+  display: flex;
+  flex-direction: column;
+  gap: var(--nova-space-3);
+  pointer-events: none;
+}
+nova-toast {
+  display: none;
+  align-items: center;
+  gap: var(--nova-space-5);
+  min-width: 220px;
+  max-width: 360px;
+  box-sizing: border-box;
+  padding: var(--nova-space-4) var(--nova-space-5);
+  border: var(--nova-border-width) solid var(--nova-border-subtle);
+  border-left: 3px solid var(--nova-accent);
+  border-radius: var(--nova-r-sm);
+  background: var(--nova-bg-elevated);
+  color: var(--nova-text);
+  box-shadow: var(--nova-elevation-3);
+  pointer-events: auto;
+}
+nova-toast[open] { display: flex; }
+nova-toast[variant="success"] { border-left-color: var(--nova-success); }
+nova-toast[variant="warning"] { border-left-color: var(--nova-warning); }
+nova-toast[variant="danger"] { border-left-color: var(--nova-danger); }
+nova-toast .nova-toast-close {
+  flex: none;
+  margin-left: auto;
+  border: none;
+  background: transparent;
+  color: var(--nova-text-muted);
+  cursor: default;
+}
+nova-toast .nova-toast-close:hover,
+nova-toast .nova-toast-close.nova-hover { color: var(--nova-text); }
+
+/* ── Tooltips ──────────────────────────────────────────────────────────── */
+nova-tooltip {
+  position: absolute;
+  z-index: 2147483000;
+  display: none;
+  max-width: 260px;
+  padding: var(--nova-space-2) var(--nova-space-4);
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-control);
+  background: var(--nova-bg-elevated);
+  color: var(--nova-text);
+  font-size: var(--nova-font-size-caption);
+  box-shadow: var(--nova-elevation-2);
+  pointer-events: none;
+}
+nova-tooltip[open] { display: block; }
+/* Anchoring: the element positions itself next to its anchor by default
+   through the position-try block below; placement flips the side. */
+nova-tooltip[placement="top"],
+nova-tooltip:not([placement]) {
+  bottom: calc(100% + 6px);
+  left: 0;
+}
+nova-tooltip[placement="bottom"] { top: calc(100% + 6px); left: 0; }
+nova-tooltip[placement="left"] { right: calc(100% + 6px); top: 0; }
+nova-tooltip[placement="right"] { left: calc(100% + 6px); top: 0; }
+
+/* ── Resizable split handle ────────────────────────────────────────────── */
+.nova-split-handle {
+  flex: none;
+  width: 7px;
+  margin: 0 -3px;
+  cursor: col-resize;
+  background: transparent;
+  border-left: var(--nova-border-width) solid transparent;
+  border-right: var(--nova-border-width) solid transparent;
+  z-index: 1;
+}
+nova-split[vertical] .nova-split-handle {
+  width: auto;
+  height: 7px;
+  margin: -3px 0;
+  cursor: row-resize;
+  border-left: none;
+  border-right: none;
+  border-top: var(--nova-border-width) solid transparent;
+  border-bottom: var(--nova-border-width) solid transparent;
+  align-self: stretch;
+}
+.nova-split-handle:hover,
+.nova-split-handle.nova-hover { background: var(--nova-accent-muted); }
+.nova-split-handle:focus-visible,
+.nova-split-handle.nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
+  background: var(--nova-accent-muted);
+}
+
+/* ── Data table: selection, editing, column handles ───────────────────── */
+.nova-table-select-all,
+.nova-table-select-cell {
+  justify-content: center;
+  flex: none;
+  width: 40px;
+}
+.nova-table-select-all input,
+.nova-table-select-cell input { accent-color: var(--nova-accent); }
+.nova-table-cell-editable { cursor: text; }
+.nova-table-cell-editor {
+  width: 100%;
+  min-height: 0;
+  padding: 0 var(--nova-space-2);
+  border: var(--nova-border-width) solid var(--nova-accent);
+  border-radius: var(--nova-r-control);
+  background: var(--nova-bg-elevated);
+  color: var(--nova-text);
+  font: inherit;
+}
+.nova-table-columnheader { position: relative; }
+.nova-table-resize-handle {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  width: 7px;
+  cursor: col-resize;
+}
+.nova-table-resize-handle:hover,
+.nova-table-resize-handle.nova-hover,
+.nova-table-resize-handle:focus-visible,
+.nova-table-resize-handle.nova-focus { background: var(--nova-accent-muted); }
+.nova-table-resize-handle:focus-visible,
+.nova-table-resize-handle.nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: -1px;
+}
+nova-data-table[reorderable-columns] .nova-table-columnheader { cursor: grab; }
+nova-data-table[reorderable-columns] .nova-table-columnheader:active,
+nova-data-table[reorderable-columns] .nova-table-columnheader.nova-pressed { cursor: grabbing; }
+
+/* ── Tree drag-and-drop ────────────────────────────────────────────────── */
+nova-tree[draggable-tree] .nova-tree-row[draggable] { cursor: grab; }
+nova-tree .nova-tree-drop-target {
+  outline: 2px dashed var(--nova-accent);
+  outline-offset: -2px;
+  border-radius: var(--nova-r-control);
+}
+
+/* ── Command palette ───────────────────────────────────────────────────── */
+.nova-command-palette .nova-modal-panel { max-width: 480px; width: min(480px, 90vw); }
+.nova-command-palette-input { width: 100%; }
+.nova-command-palette-list { max-height: 300px; overflow: auto; margin-top: var(--nova-space-4); }
+
+/* ── Form participation (hidden bridge inputs) ─────────────────────────── */
+.nova-form-participant {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  clip: rect(0 0 0 0);
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+}
