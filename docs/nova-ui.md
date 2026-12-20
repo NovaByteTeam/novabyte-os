@@ -47,6 +47,8 @@ such as lit-html and signals are intentionally not represented as UI.
 - [1. Declaring and importing](#1-declaring-and-importing)
 - [2. Design tokens](#2-design-tokens)
 - [3. Components](#3-components)
+  - [CSS-only primitives](#css-only-primitives)
+  - [Common interaction patterns](#common-interaction-patterns)
 - [4. Helpers](#4-helpers)
 - [5. Styling rules](#5-styling-rules)
 - [6. Things that trip people up](#6-things-that-trip-people-up)
@@ -109,6 +111,10 @@ related errors.
 The kit styles itself with `--nova-*` custom properties, bridged from the
 OS theme variables. Style your own UI with the kit tokens and it follows
 the user's theme and appearance settings without any code on your side.
+The host variables are only one part of the token set: the kit also defines
+spacing, typography, control sizing, focus, motion, and component-size tokens.
+Those are CSS tokens, not entries in `NovaUI.tokens`; that object contains
+only the host-to-kit appearance mappings.
 
 | OS theme variable | Kit token |
 |---|---|
@@ -141,6 +147,19 @@ the user's theme and appearance settings without any code on your side.
 | `--t-fast` | `--nova-t-fast` |
 | `--t-normal` | `--nova-t` |
 
+The rest of the stylesheet tokens have built-in defaults and can be
+overridden in app CSS when a component needs a deliberate size adjustment:
+
+| Purpose | Tokens |
+|---|---|
+| Borders and elevation | `--nova-border-width`, `--nova-elevation-0` through `--nova-elevation-3` |
+| Spacing and responsive sizing | `--nova-space-1` through `--nova-space-8`, `--nova-grid-min` |
+| Type | `--nova-font-size-caption`, `--nova-font-size-title`, `--nova-font-weight-selected`, `--nova-font-weight-title`, `--nova-line-height` |
+| Controls | `--nova-control-height`, `--nova-checkbox-size`, `--nova-switch-width`, `--nova-switch-height`, `--nova-switch-inset`, `--nova-switch-thumb`, `--nova-stepper-width`, `--nova-textarea-min-height` |
+| Status and data visuals | `--nova-badge-size`, `--nova-spinner-size`, `--nova-spinner-cycle`, `--nova-spinner-track`, `--nova-progress-height`, `--nova-progress-indeterminate`, `--nova-progress-cycle`, `--nova-progress-idle-opacity`, `--nova-avatar-size` |
+| Layout and overlays | `--nova-toolbar-height`, `--nova-sidebar-width`, `--nova-overlay`, `--nova-blur` |
+| Focus, motion and disabled state | `--nova-disabled-opacity`, `--nova-focus-ring-width`, `--nova-focus-ring-offset`, `--nova-focus-ring-offset-field`, `--nova-focus-ring-inset`, `--nova-focus-ring-color`, `--nova-t-slow` |
+
 `NovaUI.tokens` lists the kit side of that map, and
 `NovaUI.applyAppearance(overrides, root?)` writes appearance overrides as
 inline custom properties on a root element. Sandboxed apps get the theme
@@ -148,6 +167,13 @@ through the appearance bridge, which exposes a whitelisted subset of these
 tokens (never the glass or blur variables) and applies them to your page's
 root. The bridge follows theme and accent changes, and applies reduced-motion
 and reduced-transparency settings to NovaUI components.
+
+For app-specific styling, set a documented `--nova-*` token on your page or
+component ancestor. Use the OS-mapped tokens for colors and typography; the
+kit's other tokens (for example `--nova-space-6`,
+`--nova-control-height`, and `--nova-focus-ring-width`) are useful for
+matching its spacing and sizing. Avoid redefining a mapped token globally
+unless the whole app should intentionally diverge from the active OS theme.
 
 `NovaUI.applyNativeControls(root)` opts an app root into NovaUI styling for
 its existing native buttons, text fields, selects, textareas and choice
@@ -186,55 +212,73 @@ root-only motion, contrast, transparency or style rules.
 
 ## 3. Components
 
-The elements register from `nova-ui.js`. They are plain custom elements
-with no shadow DOM, so the token variables cascade into them and you can
-add your own classes for layout. Attributes drive behavior, and state is
-readable as attributes or as properties where noted. The attribute and
-event tables are in
+The interactive and data elements register from `nova-ui.js`. They are
+light-DOM custom elements, so token variables cascade into them and you can
+add your own classes for layout. Attributes drive behavior; only properties
+listed below are supported property APIs. CSS-only primitives are described
+separately because they do not have JavaScript behavior. The compact
+attribute and event inventory is in
 [`api-reference.md`](api-reference.md#10-novaui-kit--components-and-helpers).
 
 ### Actions and input
 
-- `nova-button`: a push button. `disabled` greys it out and blocks
-  activation. `invalid` adds the danger border and sets `aria-invalid="true"`
-  without blocking activation. Click, Enter and Space all activate it.
+- `nova-button`: a push button. `disabled` blocks activation.
+  `invalid` adds the danger border and sets `aria-invalid="true"` without
+  blocking activation. Click, Enter and Space all activate it. `busy` blocks
+  activation and sets `aria-busy` when present at connection, but does not
+  add a visual busy treatment; pair it with a spinner or loading label and
+  keep `aria-busy` in sync if you change the state later.
 - `nova-toggle`: a switch with `role="switch"`. `checked` works as an
-  attribute and a property, `aria-checked` stays in sync, and `change`
-  fires after every flip. `disabled` blocks flips. A cancelable
+  attribute and a property, `aria-checked` stays in sync, and user flips
+  emit `change`. A programmatic `checked` write does not emit a user
+  `change` event. `disabled` blocks flips. A cancelable
   `beforechange` event fires first with `detail.checked` set to the
   proposed state — call `event.preventDefault()` to veto the flip — and
   the `busy` attribute blocks click and keyboard activation, sets
   `aria-busy` and shows a spinner in place of the thumb.
 - `nova-checkbox`: `role="checkbox"` with the same `checked`, `disabled`,
   `change`, `beforechange` and `busy` contract as `nova-toggle` (the
-  spinner replaces the box). The label is the element's text.
+  spinner replaces the box). The label is the element's text. A checked
+  write made by your code updates its announced state but does not emit a
+  user `change` event.
 - `nova-text-field`: a text input wrapper. Attributes map onto the inner
   input (`type`, `value`, `placeholder`, `maxlength`, `min`, `max`, `step`,
   `readonly`, `invalid`, `disabled`), `input` and `change` events pass
-  through, and `focus()` and `select()` forward to the inner input. The
+  through with the custom element as the event target, and `focus()` and
+  `select()` forward to the inner input. The
   date and time types (`date`, `time`, `datetime-local`, `month`) keep their
   native value formats. In apps with NovaUI's picker support they use the
   themed picker by default; `data-nova-native-picker` opts out.
 - `nova-select`: a select wrapper with `value`, `disabled` and `change`.
+  Put native `<option>` elements inside it. The `value` property and
+  attribute reflect the selected option; user selection emits `change`.
 - `nova-stepper`: a number field with increment and decrement buttons.
   Takes `value`, `min`, `max`, `step`, `disabled`, `invalid` and
-  `placeholder`, and fires `input` and `change`.
-- `nova-field`: a labelled field shell. The `label` attribute renders the
-  caption above whatever control you put inside.
+  `placeholder`, and fires `input` while editing and `change` on commit.
+  The buttons apply the configured step and clamp to `min`/`max`.
+- `nova-field`: a labelled field shell. The `label` attribute supplies a
+  real label for the control inside it. Put one control in each field; this
+  lets a click on the label focus that control.
 - `nova-slider`: `role="slider"` with `value`, `min`, `max`, `step` and
   `disabled`. It fires `input` while dragging and `change` on commit, and
-  keeps its fill in sync through `--nova-slider-progress`.
+  keeps its fill in sync through `--nova-slider-progress`. The inner range
+  control provides the keyboard behavior; give the slider an accessible
+  name with a surrounding `nova-field` or `aria-label`.
 
 ### Feedback and status
 
 - `nova-progress`: a determinate bar. `value` and `max` are clamped and
   announced through `aria-valuenow`, `aria-valuemin` and `aria-valuemax`.
-  The fill follows `--nova-progress`.
+  Without `value`, it is indeterminate. Add an accessible name when the
+  progress is meaningful to assistive technology. The fill follows
+  `--nova-progress`.
 - `nova-empty-state`: an empty panel with `heading` and `hint`
   attributes and room for actions in its content.
 - `nova-banner`: an inline notice. `variant` picks the style (`info`,
   `success`, `warning`, `danger`). `dismissible` renders a dismiss button,
-  labelled by `dismiss-label`, that removes the banner and fires `dismiss`.
+  with its accessible name from `dismiss-label` (default: "Dismiss"). The
+  button fires `dismiss`; your app handles whether and when to remove the
+  banner.
 - `nova-avatar`: initials in a circle. You compute the initials and put
   them in the text content. The element adds `role="img"` and an accessible
   name from `label` or the initials. `size` picks a variant (`small`, the
@@ -245,16 +289,23 @@ event tables are in
 
 - `nova-list` with `nova-list-item` children: a selectable list. Items
   manage `selected` and `disabled`, selection is exclusive within the list,
-  and a selected item fires `select`.
+  and selecting a different item fires `select` with `detail.value`.
+  Arrow keys move focus within the list; Enter or Space selects the focused
+  item. The selected item is announced with `aria-selected`.
 - `nova-sidebar`: a vertical navigation shell for windowed apps, built on
-  the list contract.
+  the list contract. Like `nova-list`, its role is `listbox`; use it for a
+  single-choice collection, not as a substitute for a navigation landmark.
 - `nova-tabs` with `nova-tab` children: a tab row with roving tabindex.
-  Tabs activate on click or arrow keys and fire `select`.
+  Arrow keys move keyboard focus; click, Enter or Space activates a tab.
+  Activation fires `select`. The app owns the associated tab panels and
+  should expose their selected/hidden state.
 - `nova-breadcrumb` with `nova-crumb` children: a path bar. Separators are
   generated by CSS, `current` marks the present segment (plain text, not a
-  button), and the other crumbs fire `select` on click.
-- `nova-nav` with `nova-nav-item` children: app-level navigation with the
-  same selection contract as lists.
+  button), and the other crumbs fire `select` with `detail.value` on
+  activation. Set `disabled` on a crumb to remove it from interaction.
+- `nova-nav` with `nova-nav-item` children: app-level navigation in a
+  navigation landmark. Selecting a different item makes it exclusive
+  within the group and fires `select` with `detail.value`.
 
 ### Containers and overlays
 
@@ -266,7 +317,9 @@ event tables are in
 - `nova-modal`: the focus-trapping dialog variant of the same contract,
   with `open`, `heading` and `close`.
 - `nova-disclosure`: a collapsible section. `heading` renders the summary
-  control, `open` reflects the state, and flipping it dispatches `toggle`.
+  control, `open` reflects the state, and user toggling dispatches `toggle`.
+  The event does not replace the attribute: set or remove `open` in response
+  if your app controls the panel state.
 - `nova-popover`: an anchored popover. `for` names the anchor element's id
   and `placement` picks the side. Create it through
   `NovaUI.createNovaPopover` so positioning and dismissal are wired up.
@@ -276,10 +329,11 @@ event tables are in
 
 ### Layout elements
 
-You never write layout CSS for kit-composed screens. The layout elements
-are real custom elements configured with attributes, which they map onto
-internal `--nova-*` custom properties; every attribute also has a matching
-JS property.
+The layout elements are real custom elements configured with attributes,
+which they map onto `--nova-*` custom properties. Listed layout properties
+are camel-cased mirrors of their hyphenated attributes (for example
+`minItemSize` mirrors `min-item-size`); not every supported attribute has a
+property mirror.
 
 - `nova-vstack` and `nova-hstack`: vertical and horizontal flex rows.
   `gap`, `align`, `justify` and (on hstack) `wrap` configure them. A value
@@ -295,23 +349,44 @@ JS property.
   the available width.
 - `nova-center`: centers its content on both axes; `align` and `justify`
   override the defaults, and `fill` stretches it to the full height.
-- The SwiftUI negotiation knobs work on all of them as attributes:
-  `expand` is frame with an infinite max width (grow and fill),
-  `fixed` is a fixed size that never shrinks, and `layout-priority`
-  lowers the shrink ratio (priority 2 shrinks half as fast as its
-  siblings).
-- Every layout element carries the `container` attribute as an opt-in
-  query container (inline-size containment fixes the element's width, so
-  it is never applied by default). Inside one, an `nova-hstack` marked
-  `collapse` falls back to a column while the container stays narrow.
+- `expand` makes `nova-vstack`, `nova-hstack`, `nova-zstack`, `nova-center`,
+  `nova-grid` or `nova-spacer` grow to fill available space. `fixed` applies
+  to `nova-vstack` and `nova-hstack` to prevent shrinking. `layout-priority`
+  applies to `nova-vstack`, `nova-hstack`, `nova-zstack`, `nova-grid` and
+  `nova-center`; a higher value lowers that element's shrink ratio relative
+  to its siblings.
+- `nova-vstack`, `nova-hstack`, `nova-zstack`, `nova-grid` and
+  `nova-center` support the opt-in `container` attribute, which turns the
+  element into a query container. A `nova-hstack` marked `collapse` changes
+  to a column when its nearest container is 480px wide or narrower. Do not
+  add `container` unless you need container queries; inline-size containment
+  affects intrinsic sizing.
 
-`nova-layout` is the optional upgrade for shapes plain CSS cannot express.
-On pages without the CSS Layout API (the engine flag is off) or where the
-packaged worklet module is not reachable, it renders as a plain flex
-column — the `@supports (display: layout(nova-layout))` rule only applies
-the worklet display after the module actually loaded, so the fallback and
-the upgrade never fight. When the worklet loads, `type="flow"`,
-`type="circular"` and `type="equal-width"` select the worklet layout.
+```html
+<nova-vstack gap="normal">
+  <nova-hstack align="center">
+    <strong>Library</strong>
+    <nova-spacer></nova-spacer>
+    <nova-button id="new-item">New item</nova-button>
+  </nova-hstack>
+  <nova-grid min-item-size="180">
+    <nova-card>First item</nova-card>
+    <nova-card>Second item</nova-card>
+  </nova-grid>
+</nova-vstack>
+```
+
+`nova-card` in this example is a CSS-only surface, not a registered
+behavioral component.
+
+`nova-layout` is the optional CSS Layout API upgrade for three arrangements:
+`type="flow"` stacks children vertically with the configured gap,
+`type="circular"` places children around a circle, and
+`type="equal-width"` gives each child an equal-width slot in a row. Without
+CSS Layout API support or if the worklet cannot load, `flow` and
+`circular` fall back to a vertical flex stack, while `equal-width` falls
+back to an equal-column grid. The fallback stays usable; only the circular
+arrangement is unavailable without the worklet.
 
 ### Data widgets
 
@@ -322,27 +397,118 @@ strings.
 
 - `nova-virtual-list`: fixed-row-height windowing. Set the `items`
   property (an array) and a `renderItem` callback (return a string or a
-  node; strings become text nodes), tune `row-height` and `overscan`, and
+  node; strings become text nodes), tune `row-height` (default 36px) and
+  `overscan` (default 3 rows), and
   only the visible window plus the overscan exists in the DOM. Rows are
-  `role="listitem"` with `aria-setsize` and `aria-posinset`, and the list
-  scrolls with the keyboard.
+  `role="listitem"` with `aria-setsize` and `aria-posinset`. Focus the
+  list, then use Up/Down to scroll by three rows, Page Up/Down by about a
+  viewport, and Home/End to reach either end. `visibleRange` reports the
+  current `{ first, last }` row indexes, and `scrollToIndex(index, options)`
+  brings a row into view (`options.align` may be `"nearest"`, `"start"` or
+  `"end"`).
 - Rows of different heights (chat messages, mail, cards) need
   `createVariableList` from `os.nova-vlist` instead; see §8.
 - `nova-data-table`: a sortable grid built on the virtual list. Set
-  `columns` (`{ key, label, sortable, align, width }` rows) and `items`;
-  the sticky header sits outside the scrolling body, sortable headers
-  toggle `ascending`/`descending` and announce `aria-sort`, the grid fires
-  `sortchange`, and the keyboard moves a cursor (arrows, Home/End,
-  PageUp/PageDown) that is announced through `aria-activedescendant` —
-  Enter or Space fires `cellactivate` with the row's item.
+  `columns` (`{ key, label, sortable, align, width }` objects) and `items`
+  as properties. Each column's `key` selects a field from each item;
+  `label` is the header, `width` is a CSS width, and `align` is `left`,
+  `center` or `right`. A sortable header changes the table's `sortKey` and
+  `sortDir` (`"asc"` or `"desc"`) and sorts a copy of the input array.
+  `sortchange` has `{ key, dir }` in its detail. The keyboard cursor moves
+  with arrows, Home/End, and Page Up/Down; Enter or Space emits
+  `cellactivate` with zero-based `{ row, col, item }`. The active cell is
+  announced through `aria-activedescendant`.
 - `nova-tree`: a `role="tree"` from the `items` property (plain
   `{ id, label, children, expanded }` objects). Arrow keys move the
   cursor, Right expands or enters the first child, Left collapses or jumps
-  to the parent, Home/End jump, and Enter or Space selects — the element
-  fires `select` (and `expand` on expansion changes). Selection is exposed
-  as the `selectedId` property, and `expand(id)`, `collapse(id)` and
-  `toggle(id)` drive expansion programmatically; nothing is ever written
-  back into your item objects.
+  to the parent, Home/End jump, and Enter or Space selects. Clicking a row
+  also selects it; clicking its disclosure chevron toggles its children.
+  `select` carries `{ id, item }`; keyboard expansion/collapse fires
+  `expand` with `{ id, expanded }`. Selection is exposed as the
+  `selectedId` property, and `expand(id)`, `collapse(id)` and `toggle(id)`
+  drive expansion programmatically without dispatching user events.
+  `expanded: false` starts a parent collapsed; expansion changes are kept
+  internally and never written back into your item objects. IDs should be
+  unique within the tree.
+
+```js
+const table = document.querySelector('nova-data-table');
+table.columns = [
+  { key: 'name', label: 'Name', sortable: true },
+  { key: 'size', label: 'Size', sortable: true, align: 'right' },
+];
+table.items = [
+  { name: 'Report.txt', size: 1200 },
+  { name: 'Archive.zip', size: 8400 },
+];
+table.addEventListener('sortchange', event => {
+  console.log(event.detail.key, event.detail.dir);
+});
+table.addEventListener('cellactivate', event => {
+  openRecord(event.detail.item);
+});
+```
+
+`nova-virtual-list` and `nova-data-table` recreate their rendered window
+when data or scroll position changes. Keep row-specific state in your app
+data, not in generated row nodes.
+
+### CSS-only primitives
+
+These tags are styled by `nova-ui.css` but are not registered by the
+library and have no built-in events or state management. They are useful
+for composing app markup; supply native semantics where appropriate.
+
+| Element | Use |
+|---|---|
+| `nova-spinner` | Decorative loading indicator. Pair it with visible or screen-reader text that explains what is loading. `size="large"` selects the larger size. Its animation intentionally continues under reduced motion. |
+| `nova-badge` | Compact status or count label. `variant="danger"` and `variant="neutral"` change its treatment; `dot` makes a dot marker, so provide an accessible name or mark it decorative as appropriate. |
+| `nova-card` | Static elevated content surface. Put headings, body content and actions in its light DOM. |
+| `nova-stack` | Simple vertical flex stack; `gap="tight"` or `gap="loose"` adjusts spacing. |
+| `nova-split` / `nova-pane` | Fill-height split layout. `nova-pane` scrolls its own content; give the parent a bounded height. |
+| `nova-toolbar` | Horizontal toolbar surface with aligned children. |
+| `nova-group` / `nova-row` | Grouped rows with separators, useful for settings and detail lists. |
+| `.nova-app`, `.nova-title`, `.nova-caption` | Page typography and surface classes. Add `nova-app` to the page root to apply the page defaults. |
+| `.nova-input`, `.nova-textarea` | Styling for native text inputs and textareas, including focus and invalid states. These styles are available without `applyNativeControls`. |
+
+For the native input styles, set `aria-invalid="true"` for invalid
+controls. To opt existing native buttons and choice controls into NovaUI
+styling, use `applyNativeControls` (§2 and §4); that helper adds the
+required opt-in attribute to a root and returns a cleanup function.
+
+### Common interaction patterns
+
+Use the component event as the user-action signal and properties/attributes
+as the current state. Events bubble, so a form or list parent can handle
+them without attaching a listener to every child.
+
+```html
+<nova-field label="Display name">
+  <nova-text-field id="display-name" placeholder="Name"></nova-text-field>
+</nova-field>
+<nova-list id="views">
+  <nova-list-item value="recent" selected>Recent</nova-list-item>
+  <nova-list-item value="shared">Shared</nova-list-item>
+</nova-list>
+```
+
+```js
+const field = document.querySelector('#display-name');
+const views = document.querySelector('#views');
+
+field.addEventListener('input', () => {
+  console.log(field.value);
+});
+views.addEventListener('select', event => {
+  console.log('Selected view:', event.detail.value);
+});
+```
+
+For form submission, read each field's `value` property and validate it in
+the app. These wrappers are not native form-associated custom elements:
+they do not automatically submit with a `<form>` or participate in native
+constraint validation. Use explicit labels, names, error messages and
+validation state in your form.
 
 ## 4. Helpers
 

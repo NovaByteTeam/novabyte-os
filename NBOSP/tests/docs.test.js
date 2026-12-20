@@ -172,7 +172,12 @@ function makeMockNovaBridge({ denyNotification = false, runtimeWindow = null } =
   let permissionErrorCodeRead = false;
   const storage = new Map();
   const off = () => {};
-  const textElement = { textContent: '', value: '', disabled: false };
+  const textElement = {
+    textContent: '',
+    value: '',
+    disabled: false,
+    addEventListener() {},
+  };
   const eventDetail = {
     'url-change': { url: 'https://example.test/', previousUrl: '' },
     'title-change': { title: 'Example', previousTitle: '' },

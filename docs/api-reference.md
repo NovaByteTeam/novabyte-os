@@ -2495,11 +2495,12 @@ this section is the component inventory.
 Every element below registers from `nova-ui.js` and styles itself with
 the `--nova-*` token set, which is bridged from the host theme
 (§2 of [`nova-ui.md`](nova-ui.md)). There is no shadow DOM: apps can add
-layout classes, and state is readable as attributes or properties.
+layout classes. Attributes are the common configuration surface; only
+documented properties are supported property APIs.
 
 | Element | Kind | Attributes | Events | Purpose |
 |---|---|---|---|---|
-| `nova-button` | action | `disabled`, `busy`, `invalid` | click | Push button; Enter and Space activate it. `invalid` adds a danger border and reflects `aria-invalid="true"` without disabling activation. |
+| `nova-button` | action | `disabled`, `busy`, `invalid` | click | Push button; Enter and Space activate it. `busy` blocks activation but has no built-in visual treatment. `invalid` adds a danger border and reflects `aria-invalid="true"` without disabling activation. |
 | `nova-toggle` | input | `checked`, `disabled`, `busy` | `beforechange`, `change` | Switch with `role="switch"` and synced `aria-checked`. Cancelable `beforechange` (detail `checked` = proposed state) fires before every interactive flip; `busy` blocks activation, sets `aria-busy` and shows a spinner. |
 | `nova-checkbox` | input | `checked`, `disabled`, `busy` | `beforechange`, `change` | Checkbox with `role="checkbox"`; the label is its text. Same `beforechange`/`busy` contract as `nova-toggle`. |
 | `nova-text-field` | input | `type`, `value`, `placeholder`, `maxlength`, `min`, `max`, `step`, `readonly`, `invalid`, `disabled` | `input`, `change` | Text input wrapper; `focus()` and `select()` forward to the inner input. `type="date"`, `"time"`, `"datetime-local"` and `"month"` retain native values with NovaUI pickers by default; `data-nova-native-picker` opts out. |
@@ -2509,13 +2510,13 @@ layout classes, and state is readable as attributes or properties.
 | `nova-slider` | input | `value`, `min`, `max`, `step`, `disabled` | `input`, `change` | `role="slider"`; `input` while dragging, `change` on commit; fill follows `--nova-slider-progress`. |
 | `nova-progress` | status | `value`, `max` | — | Determinate bar with `aria-value*` reflection and a `--nova-progress` fill. |
 | `nova-empty-state` | status | `heading`, `hint` | — | Empty panel with room for actions. |
-| `nova-banner` | status | `variant`, `dismissible`, `dismiss-label` | `dismiss` | Inline notice; `dismissible` renders a dismiss button that removes it. |
+| `nova-banner` | status | `variant`, `dismissible`, `dismiss-label` | `dismiss` | Inline notice; `dismissible` renders a button that fires `dismiss`; the app decides whether to remove the banner. |
 | `nova-avatar` | status | `size`, `label` | — | Initials in a circle (`role="img"`, named from `label` or the initials). |
 | `nova-list` | navigation | — | — | Selectable list shell for `nova-list-item` children. |
 | `nova-list-item` | navigation | `selected`, `disabled` | `select` | Selectable row with exclusive selection inside its list. |
-| `nova-sidebar` | navigation | — | — | Vertical navigation shell (list contract) for windowed apps. |
+| `nova-sidebar` | navigation | — | — | Vertical listbox shell for single-choice rows in windowed apps. |
 | `nova-tabs` | navigation | — | — | Tab row with roving tabindex for `nova-tab` children. |
-| `nova-tab` | navigation | `selected`, `disabled` | `select` | Activated by click or arrow keys; exclusive selection. |
+| `nova-tab` | navigation | `selected`, `disabled` | `select` | Arrow keys move focus; click, Enter or Space activates and selects exclusively. |
 | `nova-breadcrumb` | navigation | — | — | Address-bar shell for `nova-crumb` children with CSS separators. |
 | `nova-crumb` | navigation | `current`, `disabled` | `select` | One path segment; `current` renders as plain text. |
 | `nova-nav` | navigation | — | — | App-level navigation shell for `nova-nav-item` children. |
@@ -2524,15 +2525,15 @@ layout classes, and state is readable as attributes or properties.
 | `nova-modal` | overlay | `open`, `heading` | `close` | Focus-trapping dialog variant of the sheet contract. |
 | `nova-disclosure` | overlay | `open`, `heading` | `toggle` | Collapsible section with a summary control. |
 | `nova-popover` | overlay | `for`, `placement` | — | Anchored popover; usually created via `createNovaPopover`. |
-| `nova-segmented` | input | — | `change` | Radio-style group of `nova-segment` children. |
+| `nova-segmented` | input | — | `change` | Radio-style group of `nova-segment` children; the `value` property reads or sets the selected segment. |
 | `nova-segment` | input | `selected`, `disabled` | — | One mutually exclusive button inside `nova-segmented`. |
-| `nova-vstack` | layout | `gap`, `align`, `justify`, `min-item-size`, `expand`, `fixed`, `layout-priority`, `container` | — | Vertical flex stack; attributes map onto internal `--nova-*` custom properties. Every attribute has a matching JS property. |
-| `nova-hstack` | layout | `gap`, `align`, `justify`, `wrap`, `min-item-size`, `expand`, `fixed`, `layout-priority`, `container` | — | Horizontal flex stack; `min-item-size` wraps children once the space drops under it. |
+| `nova-vstack` | layout | `gap`, `align`, `justify`, `min-item-size`, `expand`, `fixed`, `layout-priority`, `container` | — | Vertical flex stack; configurable properties map onto `--nova-*` custom properties. |
+| `nova-hstack` | layout | `gap`, `align`, `justify`, `wrap`, `min-item-size`, `collapse`, `expand`, `fixed`, `layout-priority`, `container` | — | Horizontal flex stack; `min-item-size` wraps children and `collapse` stacks them when its query container is narrow. |
 | `nova-zstack` | layout | `align`, `justify`, `expand`, `layout-priority`, `container` | — | Children layered in one grid cell. |
 | `nova-spacer` | layout | `expand` | — | Flexible gap (`flex: 1`) that pushes siblings apart. |
 | `nova-grid` | layout | `gap`, `align`, `justify`, `min-item-size`, `columns`, `expand`, `layout-priority`, `container` | — | Responsive grid: fixed column presets (`columns="2"`…"6") or intrinsic `repeat(auto-fit, minmax(min-item-size, 1fr))` columns. |
 | `nova-center` | layout | `align`, `justify`, `fill`, `expand`, `layout-priority`, `container` | — | Centers its content on both axes; `fill` stretches to full height. |
-| `nova-layout` | layout | `type`, `gap`, `expand`, `layout-priority` | — | Optional CSS-Layout-API upgrade (`flow`, `circular`, `equal-width`); renders as a plain flex column wherever the worklet module cannot load. |
+| `nova-layout` | layout | `type`, `gap` | — | Optional CSS Layout API upgrade (`flow`, `circular`, `equal-width`); `flow`/`circular` fall back to a vertical stack and `equal-width` to an equal-column grid if the worklet cannot load. |
 | `nova-virtual-list` | data | `row-height`, `overscan` | — | Fixed-row-height windowing over the `items` property with a `renderItem` callback; only the visible window plus overscan exists in the DOM. |
 | `nova-data-table` | data | `row-height` | `sortchange`, `cellactivate` | Sortable `role="grid"` on top of the virtual list: `columns`/`items` properties, sticky header, `aria-sort` announcements, keyboard cursor via `aria-activedescendant`. |
 | `nova-tree` | data | — | `select`, `expand` | `role="tree"` from nested `items` objects; arrows move, expand and collapse, Enter/Space select; `selectedId` property plus `expand(id)`/`collapse(id)`/`toggle(id)`. |
@@ -2541,14 +2542,15 @@ The `NovaUI` namespace additionally exposes the composition helpers —
 `applyAppearance`, `applyNativeControls`, `createNovaPopover`, `createNovaContextMenu`,
 `createNovaToggle`, `createNovaDragReorder`, `ready`, and the `tokens`
 map — whose signatures are documented in §4 of
-[`nova-ui.md`](nova-ui.md). Helpers throw `TypeError` on contract
-violations before touching the DOM.
+[`nova-ui.md`](nova-ui.md). UI-building helpers validate required targets
+and throw `TypeError` for invalid arguments. `applyAppearance` ignores a
+missing or invalid appearance object, and `ready` resolves to a boolean.
 
-Setting a property or an attribute re-renders a kit element by itself
-(writes are batched into one render per microtask); apps only set
-properties or attributes and listen to events. For app state, templates, icons
-and variable-height lists, see `os.signals-core`, `os.nova-store`,
-`os.lit-html`, `os.lucide` and `os.nova-vlist` in
+Setting a supported property or attribute updates a kit element by itself;
+data-widget writes are batched into one render per microtask. Apps set
+documented properties or attributes and listen to events. For app state,
+templates, icons and variable-height lists, see `os.signals-core`,
+`os.nova-store`, `os.lit-html`, `os.lucide` and `os.nova-vlist` in
 [`nova-ui.md`](nova-ui.md) §8.
 
 Companion libraries provide rich text editing and charting alongside the
