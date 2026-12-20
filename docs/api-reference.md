@@ -2484,7 +2484,7 @@ and lifecycle methods. `window.__novaPrivateStore` is not a supported API.
 ## 10. NovaUI kit — components and helpers
 
 The shared UI kit is the system library `os.nova-ui` (API version 1,
-exports `NovaUI`, no dependencies). An app declares
+exports `NovaUI`, no app-level dependencies). An app declares
 `uses: [{ "id": "os.nova-ui", "api": 1 }]`, the runtime defines
 `window.NovaLibraries`, and the import resolves to the module namespace —
 destructure the export (`const { NovaUI } = await
@@ -2500,14 +2500,14 @@ documented properties are supported property APIs.
 
 | Element | Kind | Attributes | Events | Purpose |
 |---|---|---|---|---|
-| `nova-button` | action | `disabled`, `busy`, `invalid` | click | Push button; Enter and Space activate it. `busy` blocks activation but has no built-in visual treatment. `invalid` adds a danger border and reflects `aria-invalid="true"` without disabling activation. |
+| `nova-button` | action | `disabled`, `busy`, `invalid`, `variant` | click | Push button; Enter and Space activate it. `busy` blocks activation and shows a spinner before the label. `invalid` adds a danger border and reflects `aria-invalid="true"` without disabling activation. `variant="primary"` fills the button with the accent, `variant="danger"` colors the label with the danger token. |
 | `nova-toggle` | input | `checked`, `disabled`, `busy` | `beforechange`, `change` | Switch with `role="switch"` and synced `aria-checked`. Cancelable `beforechange` (detail `checked` = proposed state) fires before every interactive flip; `busy` blocks activation, sets `aria-busy` and shows a spinner. |
 | `nova-checkbox` | input | `checked`, `disabled`, `busy` | `beforechange`, `change` | Checkbox with `role="checkbox"`; the label is its text. Same `beforechange`/`busy` contract as `nova-toggle`. |
 | `nova-text-field` | input | `type`, `value`, `placeholder`, `maxlength`, `min`, `max`, `step`, `readonly`, `invalid`, `disabled` | `input`, `change` | Text input wrapper; `focus()` and `select()` forward to the inner input. `type="date"`, `"time"`, `"datetime-local"` and `"month"` retain native values with NovaUI pickers by default; `data-nova-native-picker` opts out. |
 | `nova-select` | input | `value`, `disabled` | `change` | Select wrapper. Native `<select>` elements in apps using `os.nova-ui` use NovaByte's popup by default; `data-nova-native-select` opts out for a select or subtree. |
 | `nova-stepper` | input | `value`, `min`, `max`, `step`, `disabled`, `invalid`, `placeholder` | `input`, `change` | Number field with increment and decrement buttons. |
 | `nova-field` | input | `label` | — | Labelled field shell for a slotted control. |
-| `nova-slider` | input | `value`, `min`, `max`, `step`, `disabled` | `input`, `change` | `role="slider"`; `input` while dragging, `change` on commit; fill follows `--nova-slider-progress`. |
+| `nova-slider` | input | `value`, `min`, `max`, `step`, `disabled` | `input`, `change` | Slider built on an inner native range input that provides the slider role; `input` while dragging, `change` on commit; fill follows `--nova-slider-progress`. |
 | `nova-progress` | status | `value`, `max` | — | Determinate bar with `aria-value*` reflection and a `--nova-progress` fill. |
 | `nova-empty-state` | status | `heading`, `hint` | — | Empty panel with room for actions. |
 | `nova-banner` | status | `variant`, `dismissible`, `dismiss-label` | `dismiss` | Inline notice; `dismissible` renders a button that fires `dismiss`; the app decides whether to remove the banner. |

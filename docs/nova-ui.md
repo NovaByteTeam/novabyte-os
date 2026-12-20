@@ -38,7 +38,7 @@ such as lit-html and signals are intentionally not represented as UI.
 | API version | `1` |
 | Files | `nova-ui.js` (elements and helpers), `nova-ui.css` (tokens and element styles) |
 | Export | `NovaUI` (frozen namespace object) |
-| Dependencies | none |
+| Dependencies | none at app level |
 | Runs in | webview and iframe app pages |
 
 ## Contents
@@ -155,7 +155,7 @@ overridden in app CSS when a component needs a deliberate size adjustment:
 | Borders and elevation | `--nova-border-width`, `--nova-elevation-0` through `--nova-elevation-3` |
 | Spacing and responsive sizing | `--nova-space-1` through `--nova-space-8`, `--nova-grid-min` |
 | Type | `--nova-font-size-caption`, `--nova-font-size-title`, `--nova-font-weight-selected`, `--nova-font-weight-title`, `--nova-line-height` |
-| Controls | `--nova-control-height`, `--nova-checkbox-size`, `--nova-switch-width`, `--nova-switch-height`, `--nova-switch-inset`, `--nova-switch-thumb`, `--nova-stepper-width`, `--nova-textarea-min-height` |
+| Controls | `--nova-control-height`, `--nova-checkbox-size`, `--nova-switch-width`, `--nova-switch-height`, `--nova-switch-inset`, `--nova-switch-thumb`, `--nova-slider-track`, `--nova-slider-thumb`, `--nova-stepper-width`, `--nova-textarea-min-height` |
 | Status and data visuals | `--nova-badge-size`, `--nova-spinner-size`, `--nova-spinner-cycle`, `--nova-spinner-track`, `--nova-progress-height`, `--nova-progress-indeterminate`, `--nova-progress-cycle`, `--nova-progress-idle-opacity`, `--nova-avatar-size` |
 | Layout and overlays | `--nova-toolbar-height`, `--nova-sidebar-width`, `--nova-overlay`, `--nova-blur` |
 | Focus, motion and disabled state | `--nova-disabled-opacity`, `--nova-focus-ring-width`, `--nova-focus-ring-offset`, `--nova-focus-ring-offset-field`, `--nova-focus-ring-inset`, `--nova-focus-ring-color`, `--nova-t-slow` |
@@ -225,9 +225,12 @@ attribute and event inventory is in
 - `nova-button`: a push button. `disabled` blocks activation.
   `invalid` adds the danger border and sets `aria-invalid="true"` without
   blocking activation. Click, Enter and Space all activate it. `busy` blocks
-  activation and sets `aria-busy` when present at connection, but does not
-  add a visual busy treatment; pair it with a spinner or loading label and
-  keep `aria-busy` in sync if you change the state later.
+  activation, sets `aria-busy` when present at connection and shows a small
+  decorative spinner before the label (the primary variant tints it to
+  match); keep `aria-busy` in sync if you change the state later.
+  `variant` picks a preset treatment: `variant="primary"` fills the button
+  with the accent color, `variant="danger"` colors the label with the
+  danger token.
 - `nova-toggle`: a switch with `role="switch"`. `checked` works as an
   attribute and a property, `aria-checked` stays in sync, and user flips
   emit `change`. A programmatic `checked` write does not emit a user
@@ -259,11 +262,12 @@ attribute and event inventory is in
 - `nova-field`: a labelled field shell. The `label` attribute supplies a
   real label for the control inside it. Put one control in each field; this
   lets a click on the label focus that control.
-- `nova-slider`: `role="slider"` with `value`, `min`, `max`, `step` and
-  `disabled`. It fires `input` while dragging and `change` on commit, and
-  keeps its fill in sync through `--nova-slider-progress`. The inner range
-  control provides the keyboard behavior; give the slider an accessible
-  name with a surrounding `nova-field` or `aria-label`.
+- `nova-slider`: a slider built on an inner native range input, with
+  `value`, `min`, `max`, `step` and `disabled`. It fires `input` while
+  dragging and `change` on commit, and keeps its fill in sync through
+  `--nova-slider-progress`. The inner range control provides the slider
+  role and the keyboard behavior; give the slider an accessible name with a
+  surrounding `nova-field` or `aria-label`.
 
 ### Feedback and status
 
@@ -317,9 +321,10 @@ attribute and event inventory is in
 - `nova-modal`: the focus-trapping dialog variant of the same contract,
   with `open`, `heading` and `close`.
 - `nova-disclosure`: a collapsible section. `heading` renders the summary
-  control, `open` reflects the state, and user toggling dispatches `toggle`.
-  The event does not replace the attribute: set or remove `open` in response
-  if your app controls the panel state.
+  control, `open` reflects the state, and user toggling flips `open` itself
+  and then dispatches `toggle` with `detail.open`. Set `open` back in
+  response to the event if your app needs to control the panel state, for
+  example to confirm before collapsing.
 - `nova-popover`: an anchored popover. `for` names the anchor element's id
   and `placement` picks the side. Create it through
   `NovaUI.createNovaPopover` so positioning and dismissal are wired up.
@@ -461,7 +466,7 @@ for composing app markup; supply native semantics where appropriate.
 
 | Element | Use |
 |---|---|
-| `nova-spinner` | Decorative loading indicator. Pair it with visible or screen-reader text that explains what is loading. `size="large"` selects the larger size. Its animation intentionally continues under reduced motion. |
+| `nova-spinner` | Decorative loading indicator. Pair it with visible or screen-reader text that explains what is loading. `size="large"` selects the larger size. Under reduced motion its animation stops, like every other kit animation. |
 | `nova-badge` | Compact status or count label. `variant="danger"` and `variant="neutral"` change its treatment; `dot` makes a dot marker, so provide an accessible name or mark it decorative as appropriate. |
 | `nova-card` | Static elevated content surface. Put headings, body content and actions in its light DOM. |
 | `nova-stack` | Simple vertical flex stack; `gap="tight"` or `gap="loose"` adjusts spacing. |
@@ -663,8 +668,9 @@ template than assemble with `createElement`.
 
 It exports `html`, `svg`, `mathml`, `render` and `nothing`, the standard
 directives (`repeat`, `map`, `keyed`, `when`, `choose`, `guard`, `cache`,
-`ifDefined`, `join`, `live`, `range`, `ref`, `until`, `asyncAppend`,
-`asyncReplace`), and `directive` and `AsyncDirective` for writing your own.
+`ifDefined`, `join`, `live`, `range`, `ref`, `templateContent`, `until`,
+`asyncAppend`, `asyncReplace`), and `directive` and `AsyncDirective` for
+writing your own.
 It also exports `unsafeHTML`, `unsafeSVG` and `unsafeMathML`; see the last
 point below before you use them.
 
@@ -758,7 +764,7 @@ values still materializes the full set.
 An icon has no accessible name. Give an icon-only button an `aria-label`, as
 above, and set `aria-hidden="true"` on an icon that sits beside visible text.
 
-The whole set is one library of roughly 790 KB, so declare `os.lucide` only
+The whole set is one library of roughly 520 KB, so declare `os.lucide` only
 in apps that show icons. It works in templates too: put a `createElement`
 result in a `${}` slot, or render the placeholder markup and call
 `createIcons` afterwards.

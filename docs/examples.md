@@ -3162,8 +3162,9 @@ instead of writing flex or grid CSS. The full attribute maps live in
 [`nova-rich-text.md`](nova-rich-text.md) and
 [`nova-charts.md`](nova-charts.md).
 
-Stacks, grids and the negotiation knobs — every attribute has a matching
-JS property, and values accept preset names, bare numbers or CSS lengths:
+Stacks, grids and the negotiation knobs — the configurable attributes in
+nova-ui.md's property lists have matching camel-cased JS properties, and
+values accept preset names, bare numbers or CSS lengths:
 
 ```html
 <nova-vstack gap="loose">
@@ -3188,8 +3189,9 @@ JS property, and values accept preset names, bare numbers or CSS lengths:
 ```
 
 `nova-layout` upgrades itself to the CSS Layout API when the engine flag
-and the packaged worklet are available, and stays a plain flex column
-everywhere else — `type` picks the shape:
+and the packaged worklet are available; without it, `flow` and `circular`
+stay a vertical flex stack and `equal-width` an equal-column grid — `type`
+picks the shape:
 
 ```html
 <nova-layout type="equal-width" gap="8">

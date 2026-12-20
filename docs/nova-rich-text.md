@@ -95,12 +95,17 @@ The toolbar provides:
 
 The toolbar has the accessible name `Formatting`. Each button has an
 accessible label, and formatting buttons expose their current state through
-`aria-pressed`. Give every editor an `aria-label` that describes its purpose,
-such as `Release notes` or `Message`.
+`aria-pressed` (undo and redo carry no state, so they always report
+`aria-pressed="false"`). Give every editor an `aria-label` that describes
+its purpose, such as `Release notes` or `Message`.
 
 The toolbar is fixed; the element does not expose a public option for adding
-or removing commands. Links, images and other custom toolbar actions are not
-provided by this component.
+or removing commands, and there is no image support. Links work at the
+content level but have no toolbar button or API: a URL typed or pasted into
+the editor becomes a link automatically, and `<a href>` in the initial
+document or `value` is preserved and serialized back out. Formatting the
+toolbar does not offer — underline, horizontal rules, headings 3 to 6 and
+hard breaks — is likewise kept when it is already in the document.
 
 ## 4. Styling
 
@@ -124,6 +129,10 @@ a narrower width.
 
 - The editor reads its initial content when it connects to the page. Append
   it before reading its value or interacting with its toolbar in tests.
+- Removing the element from the page and re-appending it re-initializes the
+  editor from the `value` attribute, so unsaved edits from the previous
+  connection are lost. Persist the document into `value` before disconnecting
+  if the app must survive a move.
 - Use the `value` property, not a later change to the `value` attribute, to
   replace content after connection.
 - Programmatic `value` writes are silent; only user edits fire `input`.
