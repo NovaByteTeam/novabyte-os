@@ -1,67 +1,352 @@
 # 4. Helpers
 
-The frozen `NovaUI` object exposes the elements plus the patterns that need
-more than markup:
+The `NovaUI` export contains functions that build larger pieces of interface
+from the kit's own components. Each helper returns the element it created,
+together with a few methods, so you can append it to the page and control it
+from code.
 
-| Helper | Purpose |
-|---|---|
-| `applyAppearance(overrides, root?)` | Write appearance overrides as inline custom properties on a root element. |
-| `applyNativeControls(root)` | Apply NovaUI tokens and control states to native form controls below an app root. Returns a cleanup function. |
-| `createNovaPopover(target, options)` | Build an anchored popover with outside-click dismissal. Returns a handle with `destroy()`. |
-| `createNovaContextMenu(target, items)` | Attach a right-click and keyboard context menu of actions. Returns a handle with `destroy()`. |
-| `createNovaToggle(options)` | Build a label and switch row. `label` is the text and also the switch's `aria-label` unless `ariaLabel` overrides it. Also takes `checked`, `disabled`, `busy`, `rowClass` and `labelClass` for your own row styling, an optional `signal` for lifecycle cleanup, `onChange(next)`, which receives the new state, and an optional `onBeforeChange(next)` — return `false` there (or cancel the element's `beforechange` event) to veto the flip. The kit never stores anything; what a flip means is up to your app. |
-| `createNovaDragReorder(container, options)` | Keyboard and pointer list reordering. Returns a handle with `destroy()`. |
-| `createNovaToast(options)` | Show a floating toast. Takes `message` (required), `variant` (`info`, the default, `success`, `warning`, `danger`), `duration` in milliseconds (default 5000, `0` pins it), `dismissLabel` and an optional `onDismiss` callback; returns the `nova-toast` element, which is already shown and stacked. Prefer this over hand-rolled overlays or the OS notification centre for small in-app confirmations. |
-| `createNovaPrompt(options)` | Open a NovaUI modal prompt and return a promise. `heading` sets the dialog title (default `Enter a value`), `label` names the field (default `Value`), `initialValue` supplies the starting text, and `confirmLabel`/`cancelLabel` set the action text. The promise resolves to the entered string when confirmed, or `null` when cancelled or dismissed. |
-| `createNovaCommandPalette(options)` | Build a Ctrl+K / Cmd+K quick switcher from the kit's own pieces (a `nova-modal` with a search field and a filtered `nova-list`). `commands` is an array of `{ label, hint?, keywords?, action }`; the filter matches label, hint and keywords, falls back to ordered-subsequence matching, and Enter runs the highlighted command. `placeholder`, `heading` and `shortcut` (set it `false` to bind your own keys) round out the options, and an optional `signal` cleans the palette up with your page. Returns `{ element, open, close, toggle, destroy }`. |
-| `ready` | A promise that resolves `true` when the OS appearance bridge is connected, or `false` when that bridge is unavailable. The elements register when the module is imported; they do not depend on this promise. |
+| Helper | Returns | Purpose |
+|---|---|---|
+| `createNovaPrompt(options)` | `Promise` of a string or `null` | Ask the user for one value. |
+| `createNovaCommandPalette(options)` | `{ element, open, close, toggle, destroy }` | A searchable list of commands. |
+| `createNovaContextMenu(target, items)` | `{ element, hide, destroy }` | A menu that opens on a right-click. |
+| `createNovaPopover(target, options)` | `{ element, show, hide, toggle, destroy }` | A popover anchored to an element. |
+| `createNovaToggle(options)` | An element | A labelled switch in one call. |
+| `createNovaDragReorder(container)` | `{ destroy }` | Lets the user reorder the children of a container. |
+| `createNovaToast(options)` | The `nova-toast` element | Show a toast. |
+| `applyAppearance(appearance, root?)` | nothing | Apply a theme to a page or a part of it. |
+| `applyNativeControls(root)` | A cleanup function | Give native controls the kit look. |
 
-Helpers that build UI validate required targets and callbacks, and throw
-`TypeError` for invalid arguments. `applyAppearance` ignores a missing or
-invalid appearance object; `ready` resolves to a boolean.
+The examples in this page get `NovaUI` like any other import:
 
-`createNovaPrompt` is useful for a short, one-field decision that should
-stay inside NovaUI's visual and focus-management system:
+```js
+const { NovaUI } = await NovaLibraries.import('os.nova-ui');
+```
+
+## createNovaPrompt
+
+Opens a dialog with one text field and waits for the user's answer.
+
+| Option | Default | Purpose |
+|---|---|---|
+| `heading` | `Enter a value` | The title of the dialog. |
+| `label` | `Value` | The label of the field. |
+| `initialValue` | empty | Text that is in the field when the dialog opens. |
+| `confirmLabel` | `OK` | The text of the confirm button. |
+| `cancelLabel` | `Cancel` | The text of the cancel button. |
+
+The promise resolves to the text the user confirmed. It resolves to `null`
+when the user cancels or closes the dialog, and to an empty string when the
+user confirms an empty field.
 
 ```js
 const { NovaUI } = await NovaLibraries.import('os.nova-ui');
 
-const href = await NovaUI.createNovaPrompt({
-  heading: 'Link URL',
-  label: 'Link URL',
-  initialValue: '',
-  confirmLabel: 'Apply',
-  cancelLabel: 'Cancel',
+const link = await NovaUI.createNovaPrompt({
+  heading: 'Add a link',
+  label: 'Web address',
+  initialValue: 'https://',
+  confirmLabel: 'Add',
 });
 
-if (href !== null) {
-  applyLink(href);
+if (link === null) {
+  document.querySelector('#status').textContent = 'Cancelled';
+} else {
+  document.querySelector('#status').textContent = `Link: ${link}`;
 }
 ```
 
-The prompt is a promise, not a synchronous browser dialog. A confirmed
-empty string is still a valid result; `null` means the user cancelled or
-closed the modal. The helper removes its modal after settling.
+The dialog is a `nova-modal` with a `nova-text-field` and two buttons,
+Cancel first and then the confirm button. The prompt appends it to the page
+and removes it when it closes.
 
-A command palette in one call — the fuzzy-searchable Ctrl+K switcher
-modern desktop apps rely on:
+## createNovaCommandPalette
+
+A window that opens over the page and lets the user search a list of
+commands by name. It is the usual way to offer many actions in a large app.
+
+| Option | Default | Purpose |
+|---|---|---|
+| `commands` | required | Array of `{ label, action, hint }`. `label` is the text the user searches for, `action` is the function to run and `hint` is a short note shown as the item's title. |
+| `placeholder` | `Type a command…` | Text of the search field. |
+| `heading` | `Commands` | The title shown while the list is empty. |
+| `shortcut` | `true` | Whether Ctrl+K (Cmd+K on macOS) opens and closes the palette. |
+| `signal` | none | An `AbortSignal`; the palette is destroyed when it aborts. |
+
+Passing anything but an array as `commands` throws a `TypeError`.
 
 ```js
-const kit = await NovaLibraries.import('os.nova-ui');
-const NovaUI = kit?.NovaUI;
-if (typeof NovaUI?.createNovaCommandPalette === 'function') {
-  NovaUI.createNovaCommandPalette({
+const { NovaUI } = await NovaLibraries.import('os.nova-ui');
+
+if (typeof NovaUI.createNovaCommandPalette === 'function') {
+  const palette = NovaUI.createNovaCommandPalette({
+    placeholder: 'Type a command',
     commands: [
-      { label: 'Go to inbox', keywords: ['mail'], action: () => show('inbox') },
-      { label: 'New message', hint: 'Compose', action: compose },
-      { label: 'Toggle high contrast', action: () => toggleContrast() },
+      { label: 'Go to inbox', hint: 'Inbox', action: () => openFolder('inbox') },
+      { label: 'New project', hint: 'Create', action: () => createProject() },
+      { label: 'Open settings', action: () => openSettings() },
     ],
   });
-  // Ctrl+K (or Cmd+K) now opens and closes it; Enter runs the pick.
-} else {
-  // Without the loader (or in a test harness) the app binds its own keys.
-  document.addEventListener('keydown', event => {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') openSwitcher();
+
+  document.body.append(palette.element);
+  document.querySelector('#open-palette').addEventListener('click', () => palette.open());
+}
+```
+
+The returned object has `element` (the `nova-modal`), `open()`, `close()`,
+`toggle()` and `destroy()`. Append `element` to the page once; `destroy()`
+removes it and the keyboard shortcut. Arrow Up and Arrow Down move through
+the commands, Enter runs the highlighted command and closes the palette.
+Escape first clears the search text and closes the palette when the field
+is already empty.
+
+## createNovaContextMenu
+
+A menu that opens where the user right-clicks an element.
+
+| Argument | Purpose |
+|---|---|
+| `target` | The element to attach the menu to. A `null` target throws a `TypeError`. |
+| `items` | Array of entries. An entry is `{ label, action, disabled }` or the string `'separator'`. |
+
+```js
+const { NovaUI } = await NovaLibraries.import('os.nova-ui');
+const target = document.querySelector('#file-row');
+
+if (typeof NovaUI.createNovaContextMenu === 'function') {
+  const menu = NovaUI.createNovaContextMenu(target, [
+    { label: 'Open', action: () => openFile('notes.txt') },
+    { label: 'Rename', action: () => renameFile('notes.txt') },
+    'separator',
+    { label: 'Delete', disabled: true, action: () => deleteFile('notes.txt') },
+  ]);
+
+  document.body.append(menu.element);
+}
+```
+
+The returned object has `element` (a `nova-popover` with a list of
+`nova-list-item` rows), `hide()` and `destroy()`. The helper does not put
+the menu on the page, so append `element` yourself, as above. A disabled
+entry runs no action.
+
+## createNovaPopover
+
+A popover with your own content, anchored to an element.
+
+| Argument | Purpose |
+|---|---|
+| `target` | The anchor element. A `null` target throws a `TypeError`. |
+| `options.content` | A node or a string to show. A string is shown as text. |
+| `options.placement` | `top`, `bottom`, `left`, `right` or a corner such as `bottom-start`; `bottom` by default. |
+
+```js
+const { NovaUI } = await NovaLibraries.import('os.nova-ui');
+const target = document.querySelector('#account-button');
+
+if (typeof NovaUI.createNovaPopover === 'function') {
+  const popover = NovaUI.createNovaPopover(target, {
+    content: 'Signed in as ada@example.test',
+    placement: 'bottom-start',
+  });
+
+  document.body.append(popover.element);
+  target.addEventListener('click', () => popover.toggle());
+}
+```
+
+The returned object has `element` (a `nova-popover`), `show()`, `hide()`,
+`toggle()` and `destroy()`. The helper does not put the popover on the page.
+
+## createNovaToggle
+
+Builds a row with a label and a `nova-toggle`.
+
+| Option | Purpose |
+|---|---|
+| `label` | The text beside the switch. |
+| `ariaLabel` | The accessible name of the switch; `label` is used when it is left out. |
+| `checked`, `disabled`, `busy` | The starting state of the switch. |
+| `rowClass`, `labelClass` | Classes for the row and for the label text. |
+| `signal` | A signal whose value sets `checked`. |
+| `onChange(checked)` | Runs after the user flips the switch. |
+| `onBeforeChange(checked)` | Runs before a flip; return `false` to refuse it. |
+
+```js
+const { NovaUI } = await NovaLibraries.import('os.nova-ui');
+const { signal } = await NovaLibraries.import('os.signals-core');
+
+if (typeof NovaUI.createNovaToggle === 'function') {
+  const dark = signal(false);
+
+  const row = NovaUI.createNovaToggle({
+    label: 'Dark background',
+    ariaLabel: 'Use a dark background',
+    signal: dark,
+    onChange: checked => applyTheme(checked),
+  });
+
+  document.body.append(row);
+}
+```
+
+The helper returns a `div` that holds the label text and the switch. Listen
+for `change` on the `nova-toggle` inside it, or pass `onChange`.
+
+## createNovaDragReorder
+
+Lets the user reorder the direct children of a container, by dragging or
+with the keyboard.
+
+```js
+const { NovaUI } = await NovaLibraries.import('os.nova-ui');
+const list = document.querySelector('#playlist');
+
+if (typeof NovaUI.createNovaDragReorder === 'function') {
+  const reorder = NovaUI.createNovaDragReorder(list);
+
+  list.addEventListener('reorder', event => {
+    const { item, from, to } = event.detail;
+    moveTrack(from, to);
+  });
+
+  document.querySelector('#stop-reorder').addEventListener('click', () => reorder.destroy());
+}
+```
+
+The container fires a `reorder` event after each move. `event.detail` has
+`item` (the element that moved), `from` and `to` (its old and new position)
+and `order` (the children in their new order). With the keyboard, hold Alt
+and press Arrow Up or Arrow Down to move the focused child. Call
+`destroy()` to switch the behavior off.
+
+## createNovaToast
+
+Shows a toast and returns it.
+
+| Option | Default | Purpose |
+|---|---|---|
+| `message` | required | The text of the toast. Leaving it out throws a `TypeError`. |
+| `variant` | `info` | `success`, `warning` or `danger` for a colored toast. |
+| `duration` | `5000` | Milliseconds before the toast closes itself; `0` keeps it. |
+| `onDismiss` | none | A function that runs when the toast closes. |
+
+```js
+const { NovaUI } = await NovaLibraries.import('os.nova-ui');
+
+if (typeof NovaUI.createNovaToast === 'function') {
+  NovaUI.createNovaToast({
+    message: 'Project saved',
+    variant: 'success',
+    duration: 3000,
+    onDismiss: () => console.log('The toast closed'),
   });
 }
+```
+
+The toast is added to the notification region of the window. The returned
+element has a `dismiss()` method to close it from code.
+
+## applyAppearance
+
+Applies a theme: colors, radii, fonts and the user's motion, contrast and
+transparency preferences.
+
+| Property of `appearance` | Purpose |
+|---|---|
+| `tokens` | A map from the OS variable names of [2. Design tokens](./tokens.md) to values. Only the names in that table are applied. |
+| `reduceMotion` | `true` switches animations off. |
+| `highContrast` | `true` switches to the high-contrast colors. |
+| `transparentSurfaces` | `false` removes transparent backgrounds. |
+| `novaStyle` | `'flat'` selects the flat style; any other value selects the default style. |
+
+```js
+const { NovaUI } = await NovaLibraries.import('os.nova-ui');
+
+if (typeof NovaUI.applyAppearance === 'function') {
+  NovaUI.applyAppearance({
+    tokens: { '--accent': '#7c3aed', '--r-md': '10px' },
+    reduceMotion: true,
+    highContrast: false,
+    transparentSurfaces: true,
+  });
+}
+```
+
+Without a second argument the theme applies to the whole page. Pass an
+element to theme only that part of the page:
+
+```js
+const { NovaUI } = await NovaLibraries.import('os.nova-ui');
+const preview = document.querySelector('#theme-preview');
+
+if (typeof NovaUI.applyAppearance === 'function') {
+  NovaUI.applyAppearance({ tokens: { '--bg-base': '#111827', '--text-primary': '#f9fafb' } }, preview);
+}
+```
+
+The preferences are written to the page as data attributes that the
+stylesheet reacts to: `data-nova-motion="reduced"`, `data-nova-contrast="high"`,
+`data-nova-transparency="reduced"` and `data-nova-style="flat"`. An empty or
+missing appearance object changes nothing.
+
+## applyNativeControls
+
+Gives native buttons, inputs, selects and textareas inside a container the
+look of the kit, without replacing them.
+
+```js
+const { NovaUI } = await NovaLibraries.import('os.nova-ui');
+const settings = document.querySelector('#settings-form');
+
+if (typeof NovaUI.applyNativeControls === 'function') {
+  const restore = NovaUI.applyNativeControls(settings);
+
+  document.querySelector('#reset-styles').addEventListener('click', () => restore());
+}
+```
+
+The helper marks the container with `data-nova-ui-controls` and returns a
+function that removes the mark again. Anything that is not an element, such
+as `null`, throws a `TypeError`. You can also write the attribute yourself:
+
+```html
+<form data-nova-ui-controls>
+  <button type="button">Save</button>
+  <input type="text" value="Setting value" aria-label="Setting value">
+</form>
+```
+
+## api, tokens and ready
+
+Three more members belong to the export.
+
+`NovaUI.api` is the API version of the library, `1`. Check it when your app
+needs to be sure which version it is talking to:
+
+```js
+const { NovaUI } = await NovaLibraries.import('os.nova-ui');
+
+document.querySelector('#status').textContent = `NovaUI API ${NovaUI.api}`;
+```
+
+`NovaUI.tokens` is a frozen array of the `--nova-*` token names the library
+keeps in sync with the OS theme:
+
+```js
+const { NovaUI } = await NovaLibraries.import('os.nova-ui');
+const names = NovaUI.tokens ?? [];
+
+document.querySelector('#status').textContent = `${names.length} theme tokens`;
+```
+
+`NovaUI.ready` is a promise. It resolves to `true` when the library has
+connected to the theme of the running system and to `false` when the page
+runs outside NovaByte and the built-in default theme is used:
+
+```js
+const { NovaUI } = await NovaLibraries.import('os.nova-ui');
+const themed = await NovaUI.ready;
+
+document.querySelector('#status').textContent = themed ? 'System theme' : 'Default theme';
 ```

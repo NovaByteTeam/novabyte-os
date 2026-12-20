@@ -18,14 +18,14 @@ documented properties are supported property APIs.
 | Element | Kind | Attributes | Events | Purpose |
 |---|---|---|---|---|
 | `nova-button` | action | `disabled`, `busy`, `invalid`, `variant` | click | Push button; Enter and Space activate it. `busy` blocks activation and shows a spinner before the label. `invalid` adds a danger border and reflects `aria-invalid="true"` without disabling activation. `variant="primary"` fills the button with the accent, `variant="danger"` colors the label with the danger token. |
-| `nova-toggle` | input | `checked`, `disabled`, `busy` | `beforechange`, `change` | Switch with `role="switch"` and synced `aria-checked`. Cancelable `beforechange` (detail `checked` = proposed state) fires before every interactive flip; `busy` blocks activation, sets `aria-busy` and shows a spinner. |
-| `nova-checkbox` | input | `checked`, `disabled`, `busy` | `beforechange`, `change` | Checkbox with `role="checkbox"`; the label is its text. Same `beforechange`/`busy` contract as `nova-toggle`. |
-| `nova-text-field` | input | `type`, `value`, `placeholder`, `maxlength`, `min`, `max`, `step`, `readonly`, `invalid`, `disabled` | `input`, `change` | Text input wrapper; `focus()` and `select()` forward to the inner input. `type="date"`, `"time"`, `"datetime-local"` and `"month"` retain native values with NovaUI pickers by default; `data-nova-native-picker` opts out. |
-| `nova-select` | input | `value`, `disabled` | `change` | Select wrapper. Native `<select>` elements in apps using `os.nova-ui` use NovaByte's popup by default; `data-nova-native-select` opts out for a select or subtree. |
+| `nova-toggle` | input | `checked`, `disabled`, `busy`, `name`, `value`, `required` | `beforechange`, `change` | Switch with `role="switch"` and synced `aria-checked`. Cancelable `beforechange` (detail `checked` = proposed state) fires before every interactive flip; `busy` blocks activation, sets `aria-busy` and shows a spinner. |
+| `nova-checkbox` | input | `checked`, `disabled`, `busy`, `name`, `value`, `required` | `beforechange`, `change` | Checkbox with `role="checkbox"`; the label is its text. Same `beforechange`/`busy` contract as `nova-toggle`. |
+| `nova-text-field` | input | `type`, `value`, `placeholder`, `maxlength`, `min`, `max`, `step`, `readonly`, `invalid`, `disabled`, `name`, `required`, `pattern` | `input`, `change` | Text input wrapper; `focus()` and `select()` forward to the inner input. `type="date"`, `"time"`, `"datetime-local"` and `"month"` retain native values with NovaUI pickers by default; `data-nova-native-picker` opts out. |
+| `nova-select` | input | `value`, `disabled`, `name`, `required` | `change` | Select wrapper. Native `<select>` elements in apps using `os.nova-ui` use NovaByte's popup by default; `data-nova-native-select` opts out for a select or subtree. |
 | `nova-combobox` | input | `value`, `placeholder`, `disabled`, `multiple` | `change` | Searchable listbox: `<option>` children or an `items` array of `{ value, label }`; typing filters, arrows navigate, `multiple` renders removable pills. |
-| `nova-stepper` | input | `value`, `min`, `max`, `step`, `disabled`, `invalid`, `placeholder` | `input`, `change` | Number field with increment and decrement buttons. |
+| `nova-stepper` | input | `value`, `min`, `max`, `step`, `disabled`, `invalid`, `placeholder`, `name`, `required` | `input`, `change` | Number field with increment and decrement buttons. |
 | `nova-field` | input | `label` | — | Labelled field shell for a slotted control. |
-| `nova-slider` | input | `value`, `min`, `max`, `step`, `disabled` | `input`, `change` | Slider built on an inner native range input that provides the slider role; `input` while dragging, `change` on commit; fill follows `--nova-slider-progress`. |
+| `nova-slider` | input | `value`, `min`, `max`, `step`, `disabled`, `name` | `input`, `change` | Slider built on an inner native range input that provides the slider role; `input` while dragging, `change` on commit; fill follows `--nova-slider-progress`. |
 | `nova-progress` | status | `value`, `max` | — | Determinate bar with `aria-value*` reflection and a `--nova-progress` fill. |
 | `nova-empty-state` | status | `heading`, `hint` | — | Empty panel with room for actions. |
 | `nova-banner` | status | `variant`, `dismissible`, `dismiss-label` | `dismiss` | Inline notice; `dismissible` renders a button that fires `dismiss`; the app decides whether to remove the banner. |
@@ -46,7 +46,7 @@ documented properties are supported property APIs.
 | `nova-disclosure` | overlay | `open`, `heading` | `toggle` | Collapsible section with a summary control. |
 | `nova-popover` | overlay | `for`, `placement` | — | Anchored popover; usually created via `createNovaPopover`. |
 | `nova-segmented` | input | — | `change` | Radio-style group of `nova-segment` children; the `value` property reads or sets the selected segment. |
-| `nova-segment` | input | `selected`, `disabled` | — | One mutually exclusive button inside `nova-segmented`. |
+| `nova-segment` | input | `value`, `selected`, `disabled` | — | One mutually exclusive button inside `nova-segmented`. |
 | `nova-vstack` | layout | `gap`, `align`, `justify`, `min-item-size`, `expand`, `fixed`, `layout-priority`, `container` | — | Vertical flex stack; configurable properties map onto `--nova-*` custom properties. |
 | `nova-hstack` | layout | `gap`, `align`, `justify`, `wrap`, `min-item-size`, `collapse`, `expand`, `fixed`, `layout-priority`, `container` | — | Horizontal flex stack; `min-item-size` wraps children and `collapse` stacks them when its query container is narrow. |
 | `nova-zstack` | layout | `align`, `justify`, `expand`, `layout-priority`, `container` | — | Children layered in one grid cell. |
@@ -68,9 +68,11 @@ map — whose signatures are documented in §4 of
 and throw `TypeError` for invalid arguments. `applyAppearance` ignores a
 missing or invalid appearance object, and `ready` resolves to a boolean.
 
-Setting a supported property or attribute updates a kit element by itself;
-data-widget writes are batched into one render per microtask. Apps set
-documented properties or attributes and listen to events. For app state,
+Setting a documented property or attribute updates a kit element by
+itself. Apps set documented properties or attributes and listen to events.
+A kit control with a `name` submits with a surrounding `<form>` and takes
+part in the browser's validation through `required`, `pattern`, `min`, `max`
+and `step`; `nova-combobox` is the exception and is not submitted. For app state,
 templates, icons and variable-height lists, see `os.signals-core`,
 `os.nova-store`, `os.lit-html`, `os.lucide` and `os.nova-vlist` in
 [`nova-ui.md`](../ui/nova-ui/index.md) §8.
