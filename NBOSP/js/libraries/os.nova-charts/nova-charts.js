@@ -5,7 +5,7 @@
  */
 
 
-// node_modules/uplot/dist/uPlot.esm.js
+// NBOSP/node_modules/uplot/dist/uPlot.esm.js
 var FEAT_TIME = true;
 var pre = "u-";
 var UPLOT = "uplot";
@@ -4310,7 +4310,7 @@ uPlot.sync = _sync;
   paths.spline = monotoneCubic;
 }
 
-// tools/vendored-src/nova-charts.js
+// NBOSP/tools/vendored-src/nova-charts.js
 var SVG_NS = "http://www.w3.org/2000/svg";
 function novaTokens() {
   const styles = getComputedStyle(document.documentElement);
@@ -4363,6 +4363,8 @@ function arcPath(cx, cy, outerRadius, innerRadius, start, end) {
 function renderPie(body, slices, { donut, tokens, size, palette }) {
   const total = slices.reduce((sum, slice) => sum + Math.max(slice.value, 0), 0);
   const svg = svgElement("svg", {
+    width: size,
+    height: size,
     viewBox: `0 0 ${size} ${size}`,
     role: "img",
     class: "nova-chart-svg"
@@ -4408,6 +4410,8 @@ function renderPie(body, slices, { donut, tokens, size, palette }) {
 }
 function renderSparkline(body, values, { tokens, width, height }) {
   const svg = svgElement("svg", {
+    width,
+    height,
     viewBox: `0 0 ${width} ${height}`,
     preserveAspectRatio: "none",
     role: "img",
@@ -4469,11 +4473,29 @@ function renderUPlot(body, config) {
     width,
     height,
     legend: { show: type !== "sparkline" },
-    cursor: { show: type !== "sparkline" },
+    cursor: {
+      show: type !== "sparkline",
+      move: (plot2, left, top) => {
+        if (left < 0) return [left, top];
+        const index = plot2.posToIdx(left);
+        const value = plot2.data[0][index];
+        return value == null ? [left, top] : [plot2.valToPos(value, "x"), top];
+      }
+    },
     scales: { x: { time: x.time === true } },
     axes: [
-      { stroke: tokens_.text2, grid: tokens_.border, ticks: tokens_.border, font: `10px ${tokens_.font}` },
-      { stroke: tokens_.text2, grid: tokens_.border, ticks: tokens_.border, font: `10px ${tokens_.font}` }
+      {
+        stroke: tokens_.text2,
+        grid: { stroke: tokens_.border },
+        ticks: { stroke: tokens_.border },
+        font: `10px ${tokens_.font}`
+      },
+      {
+        stroke: tokens_.text2,
+        grid: { stroke: tokens_.border },
+        ticks: { stroke: tokens_.border },
+        font: `10px ${tokens_.font}`
+      }
     ],
     series: uPlotSeries
   };
@@ -4574,7 +4596,6 @@ var NovaChart = class extends (hasDom ? HTMLElement : class {
     this.__plot?.destroy();
     this.__plot = null;
     this.__body.textContent = "";
-    this.__body.style.setProperty("height", `${this.height}px`);
     const tokens = novaTokens();
     const palette = [tokens.accent, tokens.success, tokens.warning, tokens.danger, tokens.accentHover, tokens.text2];
     const type = this.type;

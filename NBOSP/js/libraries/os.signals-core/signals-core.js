@@ -1,4 +1,4 @@
-// node_modules/@preact/signals-core/dist/signals-core.module.js
+// NBOSP/node_modules/@preact/signals-core/dist/signals-core.module.js
 var i = /* @__PURE__ */ Symbol.for("preact-signals");
 function t() {
   if (!(e > 1)) {

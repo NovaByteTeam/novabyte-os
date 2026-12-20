@@ -32,17 +32,84 @@ nova-chart {
   border-radius: 50%;
 }
 /* uPlot chrome (its built-in stylesheet is replaced by token-driven rules). */
-.nova-chart-body .uplot { font-family: var(--nova-font); }
+.nova-chart-body .uplot,
+.nova-chart-body .uplot *,
+.nova-chart-body .uplot *::before,
+.nova-chart-body .uplot *::after { box-sizing: border-box; }
+.nova-chart-body .uplot {
+  width: min-content;
+  line-height: 1.5;
+  font-family: var(--nova-font);
+}
+.nova-chart-body .uplot .u-title { text-align: center; }
+.nova-chart-body .uplot .u-wrap {
+  position: relative;
+  min-width: 0;
+  user-select: none;
+}
+.nova-chart-body .uplot .u-over,
+.nova-chart-body .uplot .u-under { position: absolute; }
+.nova-chart-body .uplot .u-under { overflow: hidden; }
+.nova-chart-body .uplot canvas {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.nova-chart-body .uplot .u-axis { position: absolute; color: var(--nova-text-2); }
 .nova-chart-body .u-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--nova-space-5);
+  margin: var(--nova-space-4) auto 0;
+  border-spacing: 0;
   font-size: var(--nova-font-size-caption);
+  text-align: center;
   color: var(--nova-text-2);
 }
-.nova-chart-body .u-legend .u-series { display: inline-flex; align-items: center; gap: var(--nova-space-2); padding: 0; }
-.nova-chart-body .u-legend .u-marker { width: var(--nova-space-4); height: var(--nova-space-4); border-radius: 50%; }
-.nova-chart-body .u-axis { color: var(--nova-text-2); }
+.nova-chart-body .u-legend th {
+  padding: var(--nova-space-2);
+  font-weight: var(--nova-font-weight-title);
+}
+.nova-chart-body .u-legend th > * {
+  display: inline-block;
+  vertical-align: middle;
+}
+.nova-chart-body .u-legend .u-marker {
+  width: var(--nova-space-4);
+  height: var(--nova-space-4);
+  margin-right: var(--nova-space-2);
+  background-clip: padding-box !important;
+}
+.nova-chart-body .u-legend.u-inline { display: block; }
+.nova-chart-body .u-legend.u-inline * { display: inline-block; }
+.nova-chart-body .u-legend.u-inline tr { margin-right: var(--nova-space-5); }
+.nova-chart-body .u-series th { cursor: pointer; }
+.nova-chart-body .u-legend .u-off > * { opacity: 0.3; }
+.nova-chart-body .u-select { position: absolute; pointer-events: none; background: var(--nova-accent-muted); }
 .nova-chart-body .u-cursor-x,
-.nova-chart-body .u-cursor-pt { pointer-events: none; }
-.nova-chart-body .u-select { background: var(--nova-accent-muted); }
+.nova-chart-body .u-cursor-y,
+.nova-chart-body .u-cursor-pt {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+.nova-chart-body .u-cursor-pt {
+  border: 0 solid;
+  border-radius: 50%;
+  background-clip: padding-box !important;
+}
+.nova-chart-body .u-hz .u-cursor-x,
+.nova-chart-body .u-vt .u-cursor-y {
+  height: 100%;
+  border-right: 1px dashed var(--nova-border-strong);
+}
+.nova-chart-body .u-hz .u-cursor-y,
+.nova-chart-body .u-vt .u-cursor-x {
+  width: 100%;
+  border-bottom: 1px dashed var(--nova-border-strong);
+}
+.nova-chart-body .u-axis.u-off,
+.nova-chart-body .u-select.u-off,
+.nova-chart-body .u-cursor-x.u-off,
+.nova-chart-body .u-cursor-y.u-off,
+.nova-chart-body .u-cursor-pt.u-off { display: none; }

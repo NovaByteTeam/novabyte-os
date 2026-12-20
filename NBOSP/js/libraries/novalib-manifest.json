@@ -132,6 +132,12 @@
     "systemOnly": true
   },
   {
+    "id": "os.date-time-popup",
+    "api": 1,
+    "file": "js/libraries/os.date-time-popup.novalib",
+    "systemOnly": false
+  },
+  {
     "id": "os.dom-elements",
     "api": 1,
     "file": "js/libraries/os.dom-elements.novalib",
@@ -579,7 +585,7 @@
     "id": "os.select-popup",
     "api": 1,
     "file": "js/libraries/os.select-popup.novalib",
-    "systemOnly": true
+    "systemOnly": false
   },
   {
     "id": "os.settings-shim",

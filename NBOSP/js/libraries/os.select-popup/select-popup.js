@@ -39,6 +39,10 @@ function installSelectPopup() {
     popup = null;
   }
 
+  function usesNativePopup(select) {
+    return select.closest('[data-nova-native-select]') !== null;
+  }
+
   function enabledOptionIndex(select, start, direction) {
     const options = select.options;
     for (let index = start; index >= 0 && index < options.length; index += direction) {
@@ -70,7 +74,11 @@ function installSelectPopup() {
     const availableAbove = rect.top - margin - gap;
     const openAbove = availableBelow < 160 && availableAbove > availableBelow;
     const availableHeight = Math.max(80, openAbove ? availableAbove : availableBelow);
-    const width = Math.min(Math.max(rect.width, 180), viewportWidth - margin * 2);
+    const maxWidth = Math.max(0, viewportWidth - margin * 2);
+    popup.style.maxWidth = `${maxWidth}px`;
+    popup.style.width = 'max-content';
+    const naturalWidth = popup.getBoundingClientRect().width;
+    const width = Math.min(Math.max(rect.width, naturalWidth), maxWidth);
     const left = Math.min(
       Math.max(margin, rect.left),
       viewportWidth - width - margin
@@ -90,7 +98,7 @@ function installSelectPopup() {
   }
 
   function openSelectPopup(select) {
-    if (select.disabled || !select.options.length || !document.body) return;
+    if (select.disabled || usesNativePopup(select) || !select.options.length || !document.body) return;
     closeSelectPopup();
     activeSelect = select;
     popup = document.createElement('div');
@@ -159,6 +167,7 @@ function installSelectPopup() {
       if (activeSelect) closeSelectPopup();
       return;
     }
+    if (usesNativePopup(select)) return;
 
     event.preventDefault();
     pointerSelect = select;
@@ -169,7 +178,7 @@ function installSelectPopup() {
 
   document.addEventListener('click', event => {
     const select = event.target.closest?.('select');
-    if (!select) return;
+    if (!select || usesNativePopup(select)) return;
     event.preventDefault();
     if (event.detail !== 0 && pointerSelect === select) {
       pointerSelect = null;
@@ -180,7 +189,7 @@ function installSelectPopup() {
 
   document.addEventListener('keydown', event => {
     const select = event.target.closest?.('select');
-    if (!select) return;
+    if (!select || usesNativePopup(select)) return;
 
     if (event.key === 'Escape' && activeSelect === select) {
       event.preventDefault();
@@ -243,7 +252,9 @@ function installSelectPopup() {
     }
   }, true);
 
-  document.addEventListener('scroll', positionSelectPopup, true);
+  document.addEventListener('scroll', event => {
+    if (popup && !(event.target?.nodeType && popup.contains(event.target))) closeSelectPopup();
+  }, true);
   window.addEventListener?.('resize', positionSelectPopup);
   window.addEventListener?.('blur', () => closeSelectPopup());
 }

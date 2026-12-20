@@ -23,6 +23,15 @@ ones you need to `uses`:
 | `os.signals-core` | Signals for your own app state (§8). |
 | `os.nova-store` | Binds signals to elements with one cleanup call (§8). |
 
+## Visual gallery
+
+The in-repo NovaUI Gallery is the visual catalog for the kit: it includes live
+token specimens, core element states, layout and data widgets, and the chart,
+rich-text, icon and variable-height-list companions. Run
+`node tools/novaui-gallery/serve-live.mjs` from `NBOSP`, then open
+`http://127.0.0.1:5173/tools/novaui-gallery/live.html`. Utility companions
+such as lit-html and signals are intentionally not represented as UI.
+
 | | |
 |---|---|
 | Library id | `os.nova-ui` |
@@ -31,6 +40,18 @@ ones you need to `uses`:
 | Export | `NovaUI` (frozen namespace object) |
 | Dependencies | none |
 | Runs in | webview and iframe app pages |
+
+## Contents
+
+- [Visual gallery](#visual-gallery)
+- [1. Declaring and importing](#1-declaring-and-importing)
+- [2. Design tokens](#2-design-tokens)
+- [3. Components](#3-components)
+- [4. Helpers](#4-helpers)
+- [5. Styling rules](#5-styling-rules)
+- [6. Things that trip people up](#6-things-that-trip-people-up)
+- [7. Troubleshooting](#7-troubleshooting)
+- [8. App state, templates, icons and variable-height lists](#8-app-state-templates-icons-and-variable-height-lists)
 
 The library is versioned. An app that declares `api: 1` keeps working for
 as long as the 1.x line exists, and a breaking change ships as a new API
@@ -77,10 +98,11 @@ a test harness that loads your HTML on its own. The kit changes how a
 control looks and announces itself, not what it means, so both paths should
 behave the same.
 
-An app that declares `uses` has to be signed by a signer the OS trusts.
-Libraries are resolved when the package is installed, and an unsigned or
-untrusted package is rejected there. See [`build.md`](build.md) for signing
-and [section 7](#7-troubleshooting) below for the error messages.
+An app that declares third-party libraries in `uses` must be signed by a
+trusted signer. Apps that use only `os.*` libraries do not need a third-party
+signature. Libraries are resolved when the package is installed; see
+[`build.md`](build.md) for signing and [section 7](#7-troubleshooting) for
+related errors.
 
 ## 2. Design tokens
 
@@ -134,11 +156,27 @@ in `uses` receive this automatically at launch; the native nodes are kept in
 place so existing event handlers and app-specific layout styles continue to
 work.
 
-Three root-level data attributes change how the kit renders, and you can
-set them on any subtree:
+Apps using `os.nova-ui` also get NovaByte's custom popup for native
+`<select>` elements by default. Add `data-nova-native-select` to a select or
+an ancestor to keep the browser's native popup for that control or subtree.
+Native `date`, `time`, `datetime-local` and `month` inputs also use kit-styled
+pickers by default. Add `data-nova-native-picker` to an input or ancestor to
+keep the browser's native picker. The custom time editor follows the locale's
+`clockFormat` setting (defaulting to 12-hour time), using scrollable value
+columns and showing AM/PM when set to 12-hour time.
 
-- `data-nova-motion="off"` zeroes transitions.
-- `data-nova-contrast="high"` switches to the high-contrast token set.
+Three page-appearance data attributes change how the kit renders. Their selectors are
+`:root` rules, so set these attributes on `document.documentElement` to
+affect the page. `applyAppearance` writes them to its `root` argument;
+passing a subtree scopes token overrides there, but does not activate the
+root-only motion, contrast or style rules.
+
+- `data-nova-motion="full|reduced"` selects normal motion or zero-duration
+  transitions. `applyAppearance` writes `reduced` when `reduceMotion` is true
+  and `full` otherwise.
+- `data-nova-contrast="normal|high"` selects the normal or high-contrast token
+  set. `applyAppearance` writes `high` when `highContrast` is true and
+  `normal` otherwise.
 - `data-nova-style="flat"` selects the flat style: no elevation, stronger
   borders, tighter radii.
 
@@ -154,7 +192,8 @@ event tables are in
 ### Actions and input
 
 - `nova-button`: a push button. `disabled` greys it out and blocks
-  activation. Click, Enter and Space all activate it.
+  activation. `invalid` adds the danger border and sets `aria-invalid="true"`
+  without blocking activation. Click, Enter and Space all activate it.
 - `nova-toggle`: a switch with `role="switch"`. `checked` works as an
   attribute and a property, `aria-checked` stays in sync, and `change`
   fires after every flip. `disabled` blocks flips. A cancelable
@@ -169,8 +208,9 @@ event tables are in
   input (`type`, `value`, `placeholder`, `maxlength`, `min`, `max`, `step`,
   `readonly`, `invalid`, `disabled`), `input` and `change` events pass
   through, and `focus()` and `select()` forward to the inner input. The
-  date and time types (`date`, `time`, `datetime-local`, `month`) pass
-  through untouched, so the inner input keeps its native picker.
+  date and time types (`date`, `time`, `datetime-local`, `month`) keep their
+  native value formats. In apps with NovaUI's picker support they use the
+  themed picker by default; `data-nova-native-picker` opts out.
 - `nova-select`: a select wrapper with `value`, `disabled` and `change`.
 - `nova-stepper`: a number field with increment and decrement buttons.
   Takes `value`, `min`, `max`, `step`, `disabled`, `invalid` and
@@ -313,10 +353,11 @@ more than markup:
 | `createNovaContextMenu(target, items)` | Attach a right-click and keyboard context menu of actions. Returns a handle with `destroy()`. |
 | `createNovaToggle(options)` | Build a label and switch row. `label` is the text and also the switch's `aria-label` unless `ariaLabel` overrides it. Also takes `checked`, `disabled`, `busy`, `rowClass` and `labelClass` for your own row styling, an optional `signal` for lifecycle cleanup, `onChange(next)`, which receives the new state, and an optional `onBeforeChange(next)` — return `false` there (or cancel the element's `beforechange` event) to veto the flip. The kit never stores anything; what a flip means is up to your app. |
 | `createNovaDragReorder(container, options)` | Keyboard and pointer list reordering. Returns a handle with `destroy()`. |
-| `ready` | A promise that resolves once the stylesheet and elements are in place. |
+| `ready` | A promise that resolves `true` when the OS appearance bridge is connected, or `false` when that bridge is unavailable. The elements register when the module is imported; they do not depend on this promise. |
 
-Helpers throw `TypeError` on contract violations (a missing element, an
-empty label, a callback that isn't a function) before they touch the DOM.
+Helpers that build UI validate required targets and callbacks, and throw
+`TypeError` for invalid arguments. `applyAppearance` ignores a missing or
+invalid appearance object; `ready` resolves to a boolean.
 
 ## 5. Styling rules
 
@@ -337,10 +378,10 @@ primitives (`nova-stack`, `nova-split`, `nova-toolbar`, `nova-row`,
 `nova-group`) still style by tag with no JavaScript and remain fine to
 use.
 
-Kit elements update themselves: setting a property or an attribute
-re-renders the element (writes are batched into one render per
-microtask), so apps only set properties or attributes and listen to
-events. For your own app state, see §8.
+Use documented attributes and properties to configure kit elements, and
+listen to their events to respond to user edits. Avoid changing generated
+child nodes directly; use the component's public API instead. For app state,
+templates, icons and variable-height lists, see §8.
 
 ## 6. Things that trip people up
 
@@ -538,6 +579,11 @@ you build elements in script, `createElement(icons.Search, { width: 16,
 height: 16 })` gives you the `<svg>` to append. Icons are 24 by 24 by
 default and stroked with `currentColor`, so they follow the text colour of
 the element they sit in and need no theming code.
+
+Importing `os.lucide` no longer constructs every icon. Accessing
+`icons.Search` decodes that icon on demand, and `createIcons` decodes only
+the icons used by matching placeholders. Explicitly enumerating all icon
+values still materializes the full set.
 
 An icon has no accessible name. Give an icon-only button an `aria-label`, as
 above, and set `aria-hidden="true"` on an icon that sits beside visible text.

@@ -2499,11 +2499,11 @@ layout classes, and state is readable as attributes or properties.
 
 | Element | Kind | Attributes | Events | Purpose |
 |---|---|---|---|---|
-| `nova-button` | action | `disabled`, `busy` | click | Push button; Enter and Space activate it. |
+| `nova-button` | action | `disabled`, `busy`, `invalid` | click | Push button; Enter and Space activate it. `invalid` adds a danger border and reflects `aria-invalid="true"` without disabling activation. |
 | `nova-toggle` | input | `checked`, `disabled`, `busy` | `beforechange`, `change` | Switch with `role="switch"` and synced `aria-checked`. Cancelable `beforechange` (detail `checked` = proposed state) fires before every interactive flip; `busy` blocks activation, sets `aria-busy` and shows a spinner. |
 | `nova-checkbox` | input | `checked`, `disabled`, `busy` | `beforechange`, `change` | Checkbox with `role="checkbox"`; the label is its text. Same `beforechange`/`busy` contract as `nova-toggle`. |
-| `nova-text-field` | input | `type`, `value`, `placeholder`, `maxlength`, `min`, `max`, `step`, `readonly`, `invalid`, `disabled` | `input`, `change` | Text input wrapper; `focus()` and `select()` forward to the inner input. `type="date"`, `"time"`, `"datetime-local"` and `"month"` pass through to the inner input. |
-| `nova-select` | input | `value`, `disabled` | `change` | Select wrapper. |
+| `nova-text-field` | input | `type`, `value`, `placeholder`, `maxlength`, `min`, `max`, `step`, `readonly`, `invalid`, `disabled` | `input`, `change` | Text input wrapper; `focus()` and `select()` forward to the inner input. `type="date"`, `"time"`, `"datetime-local"` and `"month"` retain native values with NovaUI pickers by default; `data-nova-native-picker` opts out. |
+| `nova-select` | input | `value`, `disabled` | `change` | Select wrapper. Native `<select>` elements in apps using `os.nova-ui` use NovaByte's popup by default; `data-nova-native-select` opts out for a select or subtree. |
 | `nova-stepper` | input | `value`, `min`, `max`, `step`, `disabled`, `invalid`, `placeholder` | `input`, `change` | Number field with increment and decrement buttons. |
 | `nova-field` | input | `label` | — | Labelled field shell for a slotted control. |
 | `nova-slider` | input | `value`, `min`, `max`, `step`, `disabled` | `input`, `change` | `role="slider"`; `input` while dragging, `change` on commit; fill follows `--nova-slider-progress`. |
@@ -2551,14 +2551,13 @@ and variable-height lists, see `os.signals-core`, `os.nova-store`,
 `os.lit-html`, `os.lucide` and `os.nova-vlist` in
 [`nova-ui.md`](nova-ui.md) §8.
 
-Two system libraries extend the kit with the heavy widgets while keeping
-`os.nova-ui` itself dependency-free, exposing element-only surfaces like
-the rest of the kit:
+Companion libraries provide rich text editing and charting alongside the
+core NovaUI elements:
 
-| Library | Element | Built on | Purpose |
+| Library | Element | Public surface | Purpose |
 |---|---|---|---|
-| `os.nova-rich-text` (API 1, shared) | `<nova-rich-text>` | Tiptap (ProseMirror core) | Rich text editor with a `nova-button` toolbar; `value` (HTML string), `disabled`, `input` events. See [`nova-rich-text.md`](nova-rich-text.md). |
-| `os.nova-charts` (API 1, shared) | `<nova-chart>` | uPlot + hand-written SVG | `line`, `area` and `bar` time-series on canvas, `pie`, `donut` and `sparkline` as SVG, all styled from the `--nova-*` tokens. See [`nova-charts.md`](nova-charts.md). |
+| `os.nova-rich-text` (API 1, shared) | `<nova-rich-text>` | `value` (HTML), `disabled`, `input`, `focus()` | Rich text editor with a formatting toolbar. See [`nova-rich-text.md`](nova-rich-text.md). |
+| `os.nova-charts` (API 1, shared) | `<nova-chart>` | `type`, `height`, `labels`, `series`, `slices` | Line, area, bar, pie, donut and sparkline charts. See [`nova-charts.md`](nova-charts.md). |
 
 ---
 

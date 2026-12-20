@@ -64,7 +64,7 @@
   --nova-spinner-cycle: 800ms;
   /* The ring behind the turning arc: accent-muted vanished on the dark
      surface, so the track derives from the text colour instead. */
-  --nova-spinner-track: color-mix(in srgb, var(--nova-text) 22%, transparent);
+  --nova-spinner-track: color-mix(in srgb, var(--nova-text) 35%, transparent);
   --nova-avatar-size: 34px;
   --nova-overlay: rgba(0, 0, 0, 0.55);
   /* Frosted-glass filter for floating panels. --nova-bg-elevated is mostly
@@ -103,7 +103,7 @@
   --nova-focus-ring-offset: 2px;
   --nova-focus-ring-offset-field: 1px;
   --nova-focus-ring-inset: -2px;
-  --nova-focus-ring-color: var(--accent, #58a6ff);
+  --nova-focus-ring-color: var(--nova-accent);
 
   /* Motion. --nova-t-slow is for larger surface transitions (sheets,
      disclosures opening, popovers); controls keep fast and normal. */
@@ -226,9 +226,27 @@ nova-button[variant="primary"].nova-hover { background: var(--nova-accent-hover)
 
 nova-button[variant="danger"] { color: var(--nova-danger); }
 
+nova-button[invalid] { border-color: var(--nova-danger); }
+
 nova-button[disabled] {
   opacity: var(--nova-disabled-opacity);
   pointer-events: none;
+}
+
+nova-button[busy]::before {
+  content: "";
+  box-sizing: border-box;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  border: 2px solid var(--nova-spinner-track);
+  border-top-color: var(--nova-text);
+  border-radius: 50%;
+  animation: nova-spin var(--nova-spinner-cycle) linear infinite;
+}
+nova-button[variant="primary"][busy]::before {
+  border-color: color-mix(in srgb, var(--nova-on-accent) 35%, transparent);
+  border-top-color: var(--nova-on-accent);
 }
 
 nova-button:focus-visible,
@@ -344,11 +362,20 @@ nova-checkbox.nova-focus {
    app announces what the work is — and keeps turning under reduced motion. */
 nova-toggle[busy]::before,
 nova-checkbox[busy]::before {
+  box-sizing: border-box;
   background: transparent;
-  border: var(--nova-border-width) solid var(--nova-spinner-track);
+  border: 2px solid color-mix(in srgb, var(--nova-text) 55%, transparent);
   border-top-color: var(--nova-accent);
   box-shadow: none;
-  animation: nova-spin var(--nova-spinner-cycle) linear infinite;
+  animation: nova-busy-spin var(--nova-spinner-cycle) linear infinite;
+}
+nova-toggle[checked][busy]::before {
+  border-color: color-mix(in srgb, var(--nova-on-accent) 55%, transparent);
+  border-top-color: var(--nova-on-accent);
+}
+nova-checkbox[busy][checked]::before { background: var(--nova-accent-muted); }
+nova-toggle[checked][busy]::before {
+  animation-name: nova-busy-spin-checked;
 }
 nova-checkbox[busy]::before { border-radius: 50%; }
 nova-checkbox[busy][checked]::after { content: none; }
@@ -404,6 +431,12 @@ nova-text-field {
   background: var(--nova-bg-elevated);
   color: var(--nova-text);
   cursor: default;
+  transition: background var(--nova-t-fast), border-color var(--nova-t-fast);
+}
+nova-text-field:hover,
+nova-text-field.nova-hover {
+  background: var(--nova-bg-hover);
+  border-color: var(--nova-border-strong);
 }
 nova-text-field input {
   flex: 1;
@@ -411,7 +444,7 @@ nova-text-field input {
   border: 0;
   outline: 0;
   padding: 0;
-  border-radius: inherit;
+  border-radius: 0;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -443,6 +476,7 @@ nova-select select {
   appearance: none;
   -webkit-appearance: none;
   box-sizing: border-box;
+  width: 100%;
   min-height: var(--nova-control-height);
   padding: 0 calc(var(--nova-space-8) + var(--nova-space-2)) 0 var(--nova-space-6);
   border: var(--nova-border-width) solid var(--nova-border);
@@ -476,6 +510,191 @@ nova-select::after {
 }
 nova-select[disabled]::after { opacity: var(--nova-disabled-opacity); }
 
+/* The select-popup library renders native select options in the app document.
+   Keep its popup on NovaUI tokens so the same control works in sandboxed apps. */
+.nova-select-popup {
+  position: fixed;
+  z-index: 2147483000;
+  box-sizing: border-box;
+  overflow-x: auto;
+  overflow-y: auto;
+  padding: var(--nova-space-2);
+  border: var(--nova-border-width) solid var(--nova-border-strong);
+  border-radius: var(--nova-r-sm);
+  background: var(--nova-bg-elevated);
+  backdrop-filter: var(--nova-blur);
+  -webkit-backdrop-filter: var(--nova-blur);
+  color: var(--nova-text);
+  box-shadow: var(--nova-elevation-3);
+  font: var(--nova-font-size-caption)/var(--nova-line-height) var(--nova-font);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.nova-select-option {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-height: calc(var(--nova-control-height) + var(--nova-space-2));
+  padding: var(--nova-space-3) var(--nova-space-5);
+  border-radius: var(--nova-r-control);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.nova-select-option:hover,
+.nova-select-option.active,
+.nova-select-option.nova-hover {
+  background: var(--nova-accent-muted);
+  color: var(--nova-text);
+}
+.nova-select-option[aria-selected="true"]::after {
+  content: "\2713";
+  margin-inline-start: auto;
+  padding-inline-start: var(--nova-space-5);
+  color: var(--nova-accent);
+}
+.nova-select-option.disabled {
+  opacity: var(--nova-disabled-opacity);
+  cursor: not-allowed;
+}
+.nova-select-option.disabled:hover,
+.nova-select-option.disabled.nova-hover { background: transparent; }
+
+.nova-date-time-popup {
+  position: fixed;
+  z-index: 2147483000;
+  display: grid;
+  gap: var(--nova-space-2);
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: var(--nova-space-4);
+  border: var(--nova-border-width) solid var(--nova-border-strong);
+  border-radius: var(--nova-r-md);
+  background: var(--nova-bg-elevated);
+  backdrop-filter: var(--nova-blur);
+  -webkit-backdrop-filter: var(--nova-blur);
+  color: var(--nova-text);
+  box-shadow: var(--nova-elevation-3);
+  font: var(--nova-font-size) / var(--nova-line-height) var(--nova-font);
+}
+.nova-date-time-popup::-webkit-scrollbar { width: 8px; }
+.nova-date-time-popup::-webkit-scrollbar-thumb {
+  border-radius: var(--nova-r-control);
+  background: var(--nova-border-strong);
+}
+.nova-date-time-popup::-webkit-scrollbar-track { background: transparent; }
+.nova-date-time-popup::-webkit-scrollbar-button { display: none; }
+.nova-date-time-header {
+  display: grid;
+  grid-template-columns: var(--nova-control-height) 1fr var(--nova-control-height);
+  align-items: center;
+  gap: var(--nova-space-2);
+}
+.nova-date-time-title { text-align: center; }
+.nova-date-time-weekdays,
+.nova-date-time-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--nova-space-1);
+}
+.nova-date-time-weekdays {
+  color: var(--nova-text-2);
+  font-size: var(--nova-font-size-caption);
+  text-align: center;
+}
+.nova-date-time-months { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.nova-date-time-popup button,
+.nova-date-time-wheels select {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--nova-control-height);
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-control);
+  background: var(--nova-bg-elevated);
+  color: var(--nova-text);
+  font: inherit;
+}
+.nova-date-time-popup button { cursor: pointer; }
+.nova-date-time-popup button:hover:not(:disabled),
+.nova-date-time-popup button.nova-hover:not(:disabled) {
+  background: var(--nova-bg-hover);
+}
+.nova-date-time-popup button:focus-visible,
+.nova-date-time-popup button.nova-focus {
+  background: var(--nova-bg-hover);
+}
+.nova-date-time-popup button:focus-visible,
+.nova-date-time-popup button.nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-inset);
+}
+.nova-date-time-popup .nova-date-time-cell {
+  min-height: 24px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+.nova-date-time-popup .nova-date-time-cell.outside-month { color: var(--nova-text-muted); }
+.nova-date-time-popup .nova-date-time-cell[aria-pressed="true"] {
+  background: var(--nova-accent);
+  color: var(--nova-on-accent);
+}
+.nova-date-time-popup button:disabled {
+  opacity: var(--nova-disabled-opacity);
+  cursor: not-allowed;
+}
+.nova-date-time-nav { font-size: 1.8em; font-weight: 700; line-height: 1; }
+.nova-date-time-fields,
+.nova-date-time-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nova-space-4);
+}
+.nova-date-time-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: var(--nova-space-2);
+}
+.nova-date-time-wheels .nova-date-time-column {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 10.5em;
+  overflow-y: auto;
+  padding: 0 var(--nova-space-2);
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-control);
+  background: var(--nova-bg-elevated);
+  color: var(--nova-text);
+  font: inherit;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.nova-date-time-wheel-option {
+  display: flex;
+  align-items: center;
+  min-height: 1.5em;
+  padding: 0 var(--nova-space-2);
+  color: inherit;
+  cursor: pointer;
+}
+.nova-date-time-wheel-option:hover,
+.nova-date-time-wheel-option.nova-hover {
+  background: var(--nova-bg-hover);
+}
+.nova-date-time-wheel-option[aria-selected="true"] {
+  background: var(--nova-accent);
+  color: var(--nova-on-accent);
+}
+.nova-date-time-wheels [role="listbox"]:focus-visible,
+.nova-date-time-wheels [role="listbox"].nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-inset);
+}
+.nova-date-time-action { padding: 0 var(--nova-space-4); }
+
 /* Stepper. The buttons are pointer conveniences — the input's own arrow
    keys step natively — so they carry tabindex="-1" and aria-hidden. */
 nova-stepper {
@@ -501,7 +720,7 @@ nova-stepper button {
   cursor: default;
   user-select: none;
   -webkit-user-select: none;
-  transition: background var(--nova-t-fast);
+  transition: none;
 }
 nova-stepper button:hover,
 nova-stepper button.nova-hover { background: var(--nova-bg-hover); }
@@ -615,6 +834,14 @@ nova-spinner {
   animation: nova-spin var(--nova-spinner-cycle) linear infinite;
 }
 @keyframes nova-spin { to { transform: rotate(360deg); } }
+@keyframes nova-busy-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes nova-busy-spin-checked {
+  from { transform: translateX(calc(var(--nova-switch-width) - var(--nova-switch-height))) rotate(0deg); }
+  to { transform: translateX(calc(var(--nova-switch-width) - var(--nova-switch-height))) rotate(360deg); }
+}
 nova-spinner[size="large"] { --nova-spinner-size: 28px; }
 
 /* Empty state. Heading and hint are attributes; slotted children are the
@@ -1233,10 +1460,11 @@ nova-hstack {
    once the space left for it drops under the given size. */
 nova-hstack[min-item-size] > *,
 nova-vstack[min-item-size] > * {
-  flex: 1 1 var(--nova-stack-min-item, 160px);
   min-width: 0;
   min-height: 0;
 }
+nova-hstack[min-item-size] > * { flex: 1 1 var(--nova-hstack-min-item, 160px); }
+nova-vstack[min-item-size] > * { flex: 1 1 var(--nova-vstack-min-item, 160px); }
 nova-zstack {
   display: grid;
   place-items: var(--nova-zstack-align, center) var(--nova-zstack-justify, center);
@@ -1452,9 +1680,12 @@ nova-tree {
   outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
   outline-offset: var(--nova-focus-ring-inset);
 }
-.nova-tree-chevron {
+.nova-tree-chevron,
+.nova-tree-chevron-placeholder {
   flex: none;
   width: 1em;
+}
+.nova-tree-chevron {
   text-align: center;
   color: var(--nova-text-2);
   transition: transform var(--nova-t-fast);
@@ -1465,4 +1696,16 @@ nova-tree {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+:root[data-nova-input-modality="pointer"] :focus-visible:not(.nova-focus) {
+  outline: none;
+}
+:root[data-nova-input-modality="pointer"] :is(
+  nova-text-field:focus-within:not(.nova-focus),
+  nova-select:focus-within:not(.nova-focus),
+  nova-stepper:focus-within:not(.nova-focus),
+  nova-slider:focus-within:not(.nova-focus)
+) {
+  outline: none;
 }

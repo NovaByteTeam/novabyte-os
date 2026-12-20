@@ -59,6 +59,8 @@ const control = (root, ariaLabel) => root.querySelector(`[aria-label="${ariaLabe
 function uninstallStubs() {
   delete globalThis.OS;
   delete globalThis.WM;
+  delete window.NovaVariableList;
+  delete window.NovaLucide;
   if (globalThis.window && globalThis.window !== globalThis) {
     delete globalThis.window.OS;
     delete globalThis.window.WM;
@@ -121,8 +123,10 @@ describe('the built surface', () => {
       expect(content.querySelectorAll(`.${className}`).length, className).toBeGreaterThan(0);
     }
     expect(document.head.querySelectorAll('style[data-novaui-gallery]').length).toBe(1);
-    // The stylesheet removal and the settings:changed listener disposal.
-    expect(windowState.cleanups.length).toBe(2);
+    expect(document.head.querySelector('style[data-novaui-gallery]').textContent)
+      .toMatch(/\.nova-gallery \.ng-fill\s*\{[^}]*padding:\s*var\(--nova-space-5\) var\(--nova-space-7\)/);
+    // Stylesheet, settings listener and scroll tracking cleanup.
+    expect(windowState.cleanups.length).toBe(3);
   });
 
   it('injects the stylesheet once across two windows', () => {
@@ -132,10 +136,78 @@ describe('the built surface', () => {
     expect(document.head.querySelectorAll('style[data-novaui-gallery]').length).toBe(1);
   });
 
-  it('labels the states the kit does not have yet', () => {
+  it('shows invalid as a supported button state', () => {
     const { content } = mountedGallery();
-    expect(content.textContent).toContain('not in the kit yet');
+    expect(content.querySelector('nova-button[invalid]')).not.toBeNull();
+    expect(content.querySelector('nova-button[invalid]').getAttribute('aria-invalid')).toBe('true');
     expect(content.textContent).toContain('invalid styling comes with the text-field component');
+  });
+
+  it('shows token specimens and companion sections', () => {
+    const { content } = mountedGallery();
+    expect(content.querySelectorAll('#ng-tokens .ng-token-sample').length).toBeGreaterThan(10);
+    expect(content.querySelectorAll('#ng-tokens .ng-space-sample')).toHaveLength(8);
+    expect(content.querySelectorAll('#ng-tokens .ng-token-shape').length).toBeGreaterThan(5);
+    expect(content.querySelector('#ng-variable-list').textContent).toContain('os.nova-vlist not loaded');
+    expect(content.querySelector('#ng-icons').textContent).toContain('os.lucide not loaded');
+    const sheet = content.querySelector('#ng-sheets nova-sheet');
+    expect(sheet.hasAttribute('open')).toBe(false);
+  });
+
+  it('opens the sheet on request and closes it from its close event', () => {
+    const { content } = mountedGallery();
+    const section = content.querySelector('#ng-sheets');
+    const sheet = section.querySelector('nova-sheet');
+    section.querySelector('.ng-sheet-demo nova-button').click();
+    expect(sheet.hasAttribute('open')).toBe(true);
+    sheet.dispatchEvent(new Event('close'));
+    expect(sheet.hasAttribute('open')).toBe(false);
+  });
+
+  it('shows a labeled permission row in the disclosure example', () => {
+    const { content } = mountedGallery();
+    const section = content.querySelector('#ng-disclosures');
+    const open = section.querySelector('nova-disclosure[open]');
+    const row = open.querySelector('.ng-permission-row');
+    expect(row.querySelector('span').textContent).toBe('Camera');
+    expect(row.querySelector('nova-toggle').getAttribute('aria-label')).toBe('Allow camera access');
+    expect(section.querySelector('.ng-cell > .nova-caption').textContent).toBe('open by default');
+    expect(section.querySelectorAll('.ng-cell > .nova-caption')[1].textContent).toBe('collapsed by default');
+  });
+
+  it('closes the sample modal from either action button', () => {
+    const { content } = mountedGallery();
+    const section = content.querySelector('#ng-modals');
+    const trigger = section.querySelector('.ng-cell > nova-button');
+    const modal = section.querySelector('nova-modal');
+    const [cancel, confirm] = modal.querySelectorAll('nova-button');
+
+    trigger.click();
+    expect(modal.hasAttribute('open')).toBe(true);
+    cancel.click();
+    expect(modal.hasAttribute('open')).toBe(false);
+
+    trigger.click();
+    confirm.click();
+    expect(modal.hasAttribute('open')).toBe(false);
+  });
+
+  it('centers the popover demo anchor in the content pane', () => {
+    const { content } = mountedGallery();
+    const stage = content.querySelector('#ng-popovers .ng-popover-stage');
+    expect(stage.querySelector('#ng-popover-anchor')).not.toBeNull();
+    expect(document.head.querySelector('style[data-novaui-gallery]').textContent)
+      .toMatch(/\.ng-popover-stage\s*\{[^}]*width:\s*100%[^}]*justify-content:\s*center/);
+  });
+
+  it('keeps the layout toolbar caption with the toolbar example', () => {
+    const { content } = mountedGallery();
+    const demo = content.querySelector('#ng-layout .ng-layout-toolbar');
+    expect(demo.querySelector('nova-toolbar')).not.toBeNull();
+    expect(demo.querySelector('.nova-caption').textContent).toBe('nova-toolbar + nova-spacer');
+    const detachedCaptions = [...content.querySelectorAll('#ng-layout .ng-cell > .nova-caption')]
+      .filter(caption => !caption.previousElementSibling);
+    expect(detachedCaptions).toHaveLength(0);
   });
 });
 
@@ -231,21 +303,241 @@ describe('appearance controls', () => {
 
   it('navigates sections from the sidebar', () => {
     const { content } = mountedGallery();
-    const items = [...content.querySelectorAll('nova-split > nova-sidebar > nova-list-item')];
-    expect(items.length).toBe(27);
-    const scrolled = [];
-    // jsdom does not implement scrollIntoView; stand in for the browser API
-    // and record what the gallery scrolled to.
-    const original = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = function () { scrolled.push(this.id); };
-    // Nav order is flags, buttons, toggles, checkboxes, text fields, selects,
-    // steppers, sliders, fields, lists, segmented, progress, spinners,
-    // badges, avatars, banners, empty states, sheets, tabs, disclosures,
-    // navs, modals, popovers, breadcrumbs, cards, inputs, layout; the flags
-    // section is first so its toggles are visible in every capture.
-    items[10].click();
-    expect(scrolled).toEqual(['ng-segmented']);
-    if (original === undefined) delete Element.prototype.scrollIntoView;
-    else Element.prototype.scrollIntoView = original;
+    const pane = content.querySelector('.nova-gallery > nova-split > nova-pane');
+    const items = [...content.querySelectorAll('.nova-gallery > nova-split > nova-sidebar > nova-list-item')];
+    // One nav item per section: derived, so adding a section never needs a
+    // magic number here.
+    expect(items.length).toBe(pane.querySelectorAll(':scope > div[id^="ng-"]').length);
+    expect(items.length).toBeGreaterThan(27);
+    const scrollTo = vi.fn();
+    pane.scrollTo = scrollTo;
+    pane.getBoundingClientRect = () => ({ top: 20 });
+    const section = content.querySelector('#ng-segmented');
+    section.getBoundingClientRect = () => ({ top: 220 });
+    section.scrollIntoView = vi.fn();
+    const segmented = items.find(item => item.textContent === 'Segmented control');
+    expect(segmented).toBeDefined();
+    segmented.click();
+    expect(scrollTo).toHaveBeenCalledWith({ top: expect.any(Number), behavior: 'auto' });
+    expect(section.scrollIntoView).not.toHaveBeenCalled();
+    expect(segmented.hasAttribute('selected')).toBe(true);
+  });
+
+  it('updates the selected sidebar item while the pane is scrolled', () => {
+    const { content } = mountedGallery();
+    const pane = content.querySelector('.nova-gallery > nova-split > nova-pane');
+    const sections = [...pane.children];
+    const target = content.querySelector('#ng-variable-list');
+    const targetIndex = sections.indexOf(target);
+    pane.getBoundingClientRect = () => ({ top: 100 });
+    Object.defineProperty(pane, 'clientHeight', { configurable: true, value: 600 });
+    sections.forEach((section, index) => {
+      section.getBoundingClientRect = () => ({ top: index < targetIndex ? -100 : index === targetIndex ? 150 : 5000 });
+    });
+
+    pane.dispatchEvent(new Event('scroll'));
+
+    const sidebar = content.querySelector('.nova-gallery > nova-split > nova-sidebar');
+    expect(sidebar.querySelectorAll('nova-list-item[selected]')).toHaveLength(1);
+    expect(sidebar.querySelector('nova-list-item[selected]').textContent).toBe('Variable-height list');
+  });
+});
+
+// ── Coverage guard ─────────────────────────────────────────────────────────
+// The gallery is only worth tuning on if it shows everything the kit ships.
+// These tests read the kit's own registry and stylesheet, so a new element,
+// CSS-only element or NovaUI helper without a gallery counterpart fails here
+// instead of going quietly untested.
+
+const KIT_DIR = path.join(process.cwd(), 'js/libraries/os.nova-ui');
+const KIT_SOURCE = readFileSync(path.join(KIT_DIR, 'nova-ui.js'), 'utf8');
+const KIT_CSS = readFileSync(path.join(KIT_DIR, 'nova-ui.css'), 'utf8');
+
+// Tags the stylesheet's selectors mention that are not elements: theme,
+// animation and state names.
+const NOT_ELEMENTS = new Set([
+  'nova-dark', 'nova-indeterminate', 'nova-spin', 'nova-busy-spin',
+  'nova-busy-spin-checked', 'nova-ui',
+]);
+
+function registeredElements() {
+  const table = KIT_SOURCE.match(/const ELEMENTS = \{([\s\S]*?)\n  \};/)?.[1] ?? '';
+  const names = [...table.matchAll(/'(nova-[a-z0-9-]+)':/g)].map(match => match[1]);
+  // The popover registers after the table, on its own line.
+  if (/customElements\.define\('nova-popover'/.test(KIT_SOURCE)) names.push('nova-popover');
+  return names;
+}
+
+function cssOnlyElements(registered) {
+  const tags = new Set([...KIT_CSS.matchAll(/(?:^|[\s,>+~(])(nova-[a-z0-9-]+)/gm)].map(match => match[1]));
+  return [...tags].filter(tag => !registered.includes(tag) && !NOT_ELEMENTS.has(tag));
+}
+
+// Wraps every NovaUI function in a spy and hands the copy to the gallery the
+// way an app's loader would, so the test can see which helpers it exercised.
+function spiedKit() {
+  const spies = {};
+  const kit = { ...NovaUI };
+  for (const [key, value] of Object.entries(NovaUI)) {
+    if (typeof value === 'function') kit[key] = spies[key] = vi.fn(value);
+  }
+  return { kit, spies };
+}
+
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+
+describe('kit coverage', () => {
+  it('switches stepper hover immediately between its two buttons', () => {
+    const buttonRule = KIT_CSS.match(/nova-stepper button\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(buttonRule).toMatch(/transition:\s*none/);
+  });
+
+  it('shows every element the kit registers', () => {
+    const { content } = mountedGallery();
+    const registered = registeredElements();
+    // Guard the guard: if the parse ever returns nothing, say so loudly.
+    expect(registered.length).toBeGreaterThan(30);
+    const missing = registered.filter(name => content.querySelectorAll(name).length === 0);
+    expect(missing, `kit elements with no gallery section: ${missing.join(', ')}`).toEqual([]);
+  });
+
+  it('shows every CSS-only element the stylesheet styles', () => {
+    const { content } = mountedGallery();
+    const cssOnly = cssOnlyElements(registeredElements());
+    expect(cssOnly.length).toBeGreaterThan(5);
+    const missing = cssOnly.filter(name => content.querySelectorAll(name).length === 0);
+    expect(missing, `styled tags with no gallery section: ${missing.join(', ')}`).toEqual([]);
+  });
+
+  it('exercises every function the NovaUI namespace exports', async () => {
+    const { kit, spies } = spiedKit();
+    window.NovaUI = kit;
+    try {
+      mountedGallery();
+      await settle();
+    } finally {
+      delete window.NovaUI;
+    }
+    const names = Object.keys(spies);
+    expect(names.length).toBeGreaterThanOrEqual(5);
+    const untouched = names.filter(name => spies[name].mock.calls.length === 0);
+    expect(untouched, `NovaUI exports the gallery never calls: ${untouched.join(', ')}`).toEqual([]);
+  });
+
+  it('says so when the NovaUI helpers are unavailable', async () => {
+    const { content } = mountedGallery();
+    await settle();
+    expect(content.querySelector('#ng-helpers').textContent).toContain('NovaUI helpers unavailable');
+  });
+
+  it('builds working helper demos once the kit is reachable', async () => {
+    window.NovaUI = NovaUI;
+    let content;
+    try {
+      ({ content } = mountedGallery());
+      await settle();
+    } finally {
+      delete window.NovaUI;
+    }
+    const helpers = content.querySelector('#ng-helpers');
+    expect(helpers.textContent).not.toContain('unavailable');
+    expect(helpers.querySelector('nova-toggle[aria-label="Wi-Fi"]')).not.toBeNull();
+    expect(helpers.querySelector('nova-popover[role="menu"]')).not.toBeNull();
+    expect(helpers.querySelectorAll('.ng-drag > .ng-tile').length).toBe(4);
+    expect(helpers.querySelector('.ng-drag').getAttribute('role')).toBe('list');
+    expect(helpers.querySelectorAll('.ng-drag > [tabindex="0"]')).toHaveLength(4);
+    expect(getComputedStyle(helpers.querySelector('.ng-drag > .ng-tile')).userSelect).toBe('none');
+    expect(helpers.querySelectorAll('.ng-native-controls')).toHaveLength(2);
+    expect(helpers.querySelector('.ng-token-box nova-progress')).not.toBeNull();
+    // applyNativeControls opts in exactly one of the two native boxes.
+    expect(helpers.querySelectorAll('[data-nova-ui-controls]').length).toBe(1);
+    // applyAppearance wrote its accent on the scoped box, not the page.
+    const scoped = [...helpers.querySelectorAll('.ng-box')].find(box => box.style.getPropertyValue('--nova-accent'));
+    expect(scoped).toBeDefined();
+    expect(document.documentElement.style.getPropertyValue('--nova-accent')).toBe('');
+  });
+
+  it('shows the busy states and the veto the kit does have', () => {
+    const { content } = mountedGallery();
+    expect(content.querySelector('nova-button[busy]')).not.toBeNull();
+    expect(content.querySelector('nova-toggle[busy]')).not.toBeNull();
+    expect(content.querySelector('nova-checkbox[busy]')).not.toBeNull();
+    expect(content.querySelector('nova-banner[dismiss-label]')).not.toBeNull();
+    const changes = vi.fn();
+    const vetoed = control(content, 'Gallery toggle vetoed');
+    const normal = control(content, 'Gallery toggle off');
+    vetoed.addEventListener('change', changes);
+    vetoed.click();
+    expect(vetoed.checked).toBe(false);
+    expect(changes).not.toHaveBeenCalled();
+    normal.click();
+    expect(normal.checked).toBe(true);
+  });
+
+  it('feeds the data widgets through properties', () => {
+    const { content } = mountedGallery();
+    expect(content.querySelector('nova-virtual-list').items.length).toBe(1000);
+    const table = content.querySelector('nova-data-table');
+    expect(table.columns.map(column => column.key)).toEqual(['name', 'kind', 'size']);
+    expect(table.items.length).toBe(200);
+    expect(getComputedStyle(table.querySelector('nova-virtual-list')).width).toBe('100%');
+    const tree = content.querySelector('nova-tree');
+    expect(tree.selectedId).toBe('report');
+    expect(getComputedStyle(tree).height).toBe('auto');
+  });
+
+  it('covers every layout attribute the kit documents', () => {
+    const { content } = mountedGallery();
+    const stacks = content.querySelector('#ng-stacks');
+    for (const selector of ['nova-vstack[gap="tight"]', 'nova-vstack[gap="20"]', 'nova-hstack[wrap]',
+      'nova-hstack[wrap="reverse"]', 'nova-hstack[justify]', 'nova-hstack[min-item-size]', 'nova-zstack',
+      'nova-center[fill]', 'nova-grid[min-item-size]', '[expand]', '[fixed]', '[layout-priority]',
+      '[container]', 'nova-hstack[collapse]']) {
+      expect(stacks.querySelector(selector), selector).not.toBeNull();
+    }
+    for (const type of ['flow', 'circular', 'equal-width']) {
+      expect(content.querySelector(`nova-layout[type="${type}"]`), type).not.toBeNull();
+    }
+    const collapseExamples = stacks.querySelectorAll('nova-vstack[container]');
+    expect(collapseExamples[0].style.width).toBe('180px');
+    expect(collapseExamples[1].style.width).toBe('520px');
+    const circular = content.querySelector('#ng-layout-worklet nova-layout[type="circular"]');
+    expect(circular.style.minHeight).toBe('160px');
+    expect(circular.style.height).toBe('');
+  });
+
+  // Last on purpose: defining a custom element cannot be undone inside one
+  // test file, so the stubs go in after the fallback has been checked.
+  it('shows the companion libraries, or says they are missing', async () => {
+    const before = mountedGallery().content;
+    expect(before.querySelector('#ng-charts').textContent).toContain('nova-chart is undefined');
+    expect(before.querySelector('#ng-rich-text').textContent).toContain('nova-rich-text is undefined');
+    expect(before.querySelector('#ng-variable-list').textContent).toContain('os.nova-vlist not loaded');
+    expect(before.querySelector('#ng-icons').textContent).toContain('os.lucide not loaded');
+
+    customElements.define('nova-chart', class extends HTMLElement {});
+    customElements.define('nova-rich-text', class extends HTMLElement {});
+    window.NovaVariableList = {
+      createVariableList(host, options) {
+        const row = options.renderRow(options.items[0], 0);
+        row.classList.add('nova-vlist-row');
+        host.append(row);
+        return { scrollToIndex: vi.fn(), setItems: vi.fn(), destroy: vi.fn() };
+      },
+    };
+    window.NovaLucide = {
+      icons: Object.fromEntries(['Activity', 'Check', 'ChevronDown', 'FileText', 'Folder',
+        'Heart', 'Home', 'Search', 'Settings', 'Wifi'].map(name => [name, []])),
+      createElement: vi.fn(() => document.createElementNS('http://www.w3.org/2000/svg', 'svg')),
+    };
+    const after = mountedGallery().content;
+    await settle();
+    for (const type of ['line', 'area', 'bar', 'pie', 'donut', 'sparkline']) {
+      expect(after.querySelector(`nova-chart[type="${type}"]`), type).not.toBeNull();
+    }
+    expect(after.querySelectorAll('nova-rich-text').length).toBe(2);
+    expect(after.querySelector('nova-rich-text[disabled]')).not.toBeNull();
+    expect(after.querySelector('#ng-variable-list .nova-vlist-row')).not.toBeNull();
+    expect(after.querySelectorAll('#ng-icons .ng-icon-swatch')).toHaveLength(10);
   });
 });

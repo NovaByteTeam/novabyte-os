@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NovaUI } from '../../../js/libraries/os.nova-ui/nova-ui.js';
 
@@ -34,6 +35,7 @@ beforeEach(() => {
   delete document.documentElement.dataset.novaMotion;
   delete document.documentElement.dataset.novaContrast;
   delete document.documentElement.dataset.novaStyle;
+  delete document.documentElement.dataset.novaInputModality;
 });
 
 afterEach(() => {
@@ -48,6 +50,11 @@ describe('public surface', () => {
     expect(new Set(NovaUI.tokens).size).toBe(NovaUI.tokens.length);
   });
 
+  it('derives focus rings from the mapped accent token', () => {
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8');
+    expect(stylesheet).toMatch(/--nova-focus-ring-color:\s*var\(--nova-accent\);/);
+  });
+
   it('registers every element exactly once', () => {
     for (const name of ['nova-button', 'nova-toggle', 'nova-checkbox', 'nova-text-field', 'nova-select',
       'nova-stepper', 'nova-slider', 'nova-field', 'nova-empty-state', 'nova-banner', 'nova-breadcrumb',
@@ -60,6 +67,14 @@ describe('public surface', () => {
 });
 
 describe('appearance bridge', () => {
+  it('suppresses focus rings in pointer mode and restores them on keyboard input', () => {
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(document.documentElement.dataset.novaInputModality).toBe('pointer');
+
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    expect(document.documentElement.dataset.novaInputModality).toBeUndefined();
+  });
+
   it('opts native controls into NovaUI styling and restores the previous opt-in state', () => {
     const root = document.createElement('div');
     const restore = NovaUI.applyNativeControls(root);
@@ -188,6 +203,24 @@ describe('nova-button', () => {
     expect(button.tabIndex).toBe(0);
   });
 
+  it('reflects invalid state accessibly without disabling activation', () => {
+    const [button] = mount('<nova-button invalid>Save</nova-button>').children;
+    const click = vi.fn();
+    button.addEventListener('click', click);
+    expect(button.invalid).toBe(true);
+    expect(button.getAttribute('aria-invalid')).toBe('true');
+
+    button.click();
+    expect(click).toHaveBeenCalledOnce();
+
+    button.invalid = false;
+    expect(button.hasAttribute('invalid')).toBe(false);
+    expect(button.hasAttribute('aria-invalid')).toBe(false);
+
+    button.invalid = true;
+    expect(button.getAttribute('aria-invalid')).toBe('true');
+  });
+
   it('blocks clicks and Enter/Space while disabled, including for listeners above it', () => {
     const host = mount('<section><nova-button disabled>Save</nova-button></section>');
     const button = host.querySelector('nova-button');
@@ -210,6 +243,12 @@ describe('nova-button', () => {
   it('keeps a role the app set itself', () => {
     const [button] = mount('<nova-button role="menuitem">Open</nova-button>').children;
     expect(button.getAttribute('role')).toBe('menuitem');
+  });
+
+  it('styles invalid buttons with the danger border token', () => {
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(stylesheet).toMatch(/nova-button\[invalid\]\s*\{\s*border-color:\s*var\(--nova-danger\);\s*\}/);
   });
 });
 
@@ -495,14 +534,33 @@ describe('beforechange and busy (nova-toggle / nova-checkbox)', () => {
     expect(changes).not.toHaveBeenCalled();
   });
 
-  it('styles busy controls with the shared spinner animation', () => {
-    expect(stylesheet).toMatch(/nova-toggle\[busy\]::before,\s*nova-checkbox\[busy\]::before\s*\{/);
+  it('styles busy controls with visible, state-appropriate spinners', () => {
+    expect(stylesheet).toMatch(/nova-button\[busy\]::before\s*\{[^}]*animation:\s*nova-spin/);
+    expect(stylesheet).toMatch(/nova-button\[variant="primary"\]\[busy\]::before\s*\{[^}]*border-top-color:\s*var\(--nova-on-accent\);/);
+    expect(stylesheet).toMatch(/nova-toggle\[busy\]::before,\s*nova-checkbox\[busy\]::before\s*\{[^}]*box-sizing:\s*border-box;[^}]*animation:\s*nova-busy-spin/);
+    expect(stylesheet).toMatch(/nova-toggle\[checked\]\[busy\]::before\s*\{\s*animation-name:\s*nova-busy-spin-checked;/);
+    expect(stylesheet).toMatch(/@keyframes nova-busy-spin-checked\s*\{\s*from\s*\{\s*transform:\s*translateX\(calc\(var\(--nova-switch-width\) - var\(--nova-switch-height\)\)\) rotate\(0deg\);\s*\}\s*to\s*\{\s*transform:\s*translateX\(calc\(var\(--nova-switch-width\) - var\(--nova-switch-height\)\)\) rotate\(360deg\);\s*\}\s*\}/);
     expect(stylesheet).toContain('animation: nova-spin');
+    expect(stylesheet).toMatch(/nova-toggle\[busy\]::before,\s*nova-checkbox\[busy\]::before\s*\{[^}]*border:\s*2px solid color-mix\(in srgb, var\(--nova-text\) 55%, transparent\);[^}]*border-top-color:\s*var\(--nova-accent\);/);
+    expect(stylesheet).toMatch(/nova-toggle\[checked\]\[busy\]::before\s*\{[^}]*border-top-color:\s*var\(--nova-on-accent\);/);
+    expect(stylesheet).toMatch(/nova-checkbox\[busy\]\[checked\]::before\s*\{\s*background:\s*var\(--nova-accent-muted\);\s*\}/);
     expect(stylesheet).toMatch(/nova-checkbox\[busy\]\[checked\]::after\s*\{\s*content:\s*none;/);
   });
 });
 
 describe('nova-text-field', () => {
+  it('shows a visible hover state for pointer and forced gallery hover', () => {
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(stylesheet).toMatch(/nova-text-field:hover,\s*nova-text-field\.nova-hover\s*\{[^}]*background:\s*var\(--nova-bg-hover\)[^}]*border-color:\s*var\(--nova-border-strong\)/);
+  });
+
+  it('keeps the inner native input square so only the host controls the field radius', () => {
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(stylesheet).toMatch(/nova-text-field input\s*\{[^}]*border-radius:\s*0;/);
+  });
+
   it('is a text input wrapper that mirrors value both ways', () => {
     const [field] = mount('<nova-text-field placeholder="Display name">').children;
     const input = field.querySelector('input');
@@ -576,6 +634,17 @@ describe('nova-text-field', () => {
 });
 
 describe('nova-select', () => {
+  it('ships the custom native-select popup styles in the kit', () => {
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(stylesheet).toMatch(/nova-select select\s*\{[^}]*width:\s*100%/);
+    expect(stylesheet).toMatch(/\.nova-select-popup\s*\{[^}]*background:\s*var\(--nova-bg-elevated\)/);
+    expect(stylesheet).toMatch(/\.nova-select-option\s*\{[^}]*white-space:\s*nowrap/);
+    expect(stylesheet).toMatch(/\.nova-select-option:hover,\s*\.nova-select-option\.active,\s*\.nova-select-option\.nova-hover\s*\{[^}]*background:\s*var\(--nova-accent-muted\)/);
+    expect(stylesheet).toMatch(/\.nova-date-time-popup\s*\{[^}]*background:\s*var\(--nova-bg-elevated\)/);
+    expect(stylesheet).toMatch(/\.nova-date-time-wheels \.nova-date-time-column\s*\{[^}]*background:\s*var\(--nova-bg-elevated\)/);
+  });
+
   it('adopts option children into a native select', () => {
     const [select] = mount(
       '<nova-select><option value="15">15 minutes</option><option value="60">1 hour</option></nova-select>').children;
@@ -1069,6 +1138,20 @@ describe('NovaUI.createNovaPopover (experimental)', () => {
     anchor.remove();
   });
 
+  it('closes on page scroll but stays open while its content scrolls', () => {
+    const { anchor, controls } = anchoredPopover('bottom');
+    document.body.append(controls.element);
+    controls.show();
+    controls.element.dispatchEvent(new Event('scroll', { bubbles: true }));
+    expect(controls.element.matches(':popover-open') || controls.element.hasAttribute('open')).toBe(true);
+
+    document.dispatchEvent(new Event('scroll'));
+
+    expect(controls.element.matches(':popover-open') || controls.element.hasAttribute('open')).toBe(false);
+    controls.destroy();
+    anchor.remove();
+  });
+
   it('rejects a missing anchor', () => {
     expect(() => NovaUI.createNovaPopover(null)).toThrow(TypeError);
   });
@@ -1097,6 +1180,7 @@ describe('NovaUI.createNovaContextMenu (experimental)', () => {
     const host = menuHost();
     const { done, items } = menuItems();
     const controls = NovaUI.createNovaContextMenu(host, items);
+    host.append(controls.element);
     try {
       host.dispatchEvent(new MouseEvent('contextmenu', { clientX: 40, clientY: 60, bubbles: true, cancelable: true }));
       const menu = controls.element;
@@ -1107,12 +1191,14 @@ describe('NovaUI.createNovaContextMenu (experimental)', () => {
       const entries = [...menu.querySelectorAll('nova-list-item')];
       expect(entries.map(entry => entry.textContent)).toEqual(['Open', 'Remove']);
       expect(entries[0].getAttribute('role')).toBe('menuitem');
+      expect(entries[0].hasAttribute('selected')).toBe(false);
       expect(entries[1].hasAttribute('disabled')).toBe(true);
       expect(menu.querySelector('.nova-menu-separator')).toBeTruthy();
 
       entries[0].click();
       expect(done).toHaveBeenCalledTimes(1);
       expect(isPopoverOpen(menu)).toBe(false);
+      expect(entries[0].hasAttribute('selected')).toBe(false);
     } finally {
       controls.destroy();
       host.remove();
@@ -1149,31 +1235,60 @@ describe('NovaUI.createNovaDragReorder (experimental)', () => {
     return container;
   }
 
-  const drag = (element, type, y) => new MouseEvent(type, { bubbles: true, cancelable: true, clientY: y });
+  const drag = (element, type, y, pointerId = 1) => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientY: y, button: 0 });
+    Object.defineProperty(event, 'pointerId', { value: pointerId });
+    return event;
+  };
 
   it('reorders live nodes on drag and announces from, to and the order', () => {
     const container = dragList();
     const controls = NovaUI.createNovaDragReorder(container);
     try {
       const [one, two] = container.children;
+      const nested = document.createElement('span');
+      nested.textContent = one.textContent;
+      one.replaceChildren(nested);
+      container.setPointerCapture = vi.fn();
+      container.hasPointerCapture = vi.fn(() => true);
+      container.releasePointerCapture = vi.fn();
+      container.getBoundingClientRect = () => ({ top: 0, bottom: 90, height: 90 });
       const reordered = vi.fn();
       container.addEventListener('reorder', reordered);
       // jsdom rects are all zeros; stand in for the layout engine.
-      const rects = [0, 30, 60];
-      [...container.children].forEach((item, index) => {
-        item.getBoundingClientRect = () => ({ top: rects[index], height: 30, bottom: rects[index] + 30 });
+      [...container.children].forEach(item => {
+        item.getBoundingClientRect = () => {
+          const top = [...container.children].indexOf(item) * 30
+            + (Number.parseFloat(item.style.getPropertyValue('--nova-drag-offset-y')) || 0);
+          return { top, height: 30, bottom: top + 30 };
+        };
       });
 
-      one.dispatchEvent(drag(one, 'pointerdown', 0));
-      expect(one.classList.contains('nova-dragging')).toBe(true);
-      // one crosses two's midpoint (45px) → one lands at index 1.
-      one.dispatchEvent(drag(one, 'pointermove', 30));
-      one.dispatchEvent(drag(one, 'pointerup', 30));
+      nested.dispatchEvent(drag(nested, 'pointerdown', 0));
       expect(one.classList.contains('nova-dragging')).toBe(false);
-      expect([...container.children].map(item => item.textContent)).toEqual(['two', 'one', 'three']);
+      expect(container.setPointerCapture).toHaveBeenCalledWith(1);
+      // one crosses two's midpoint (45px) → one lands at index 1.
+      nested.dispatchEvent(drag(nested, 'pointermove', 50, 2));
+      expect([...container.children].map(item => item.textContent)).toEqual(['one', 'two', 'three']);
+      nested.dispatchEvent(drag(nested, 'pointermove', 50));
+      expect(one.classList.contains('nova-dragging')).toBe(true);
+      expect(one.style.getPropertyValue('--nova-drag-offset-y')).toBe('14px');
       expect(reordered).toHaveBeenCalledTimes(1);
       expect(reordered.mock.calls[0][0].detail.from).toBe(0);
       expect(reordered.mock.calls[0][0].detail.to).toBe(1);
+
+      nested.dispatchEvent(drag(nested, 'pointermove', 46));
+      expect([...container.children].map(item => item.textContent)).toEqual(['two', 'one', 'three']);
+      expect(reordered).toHaveBeenCalledTimes(1);
+      nested.dispatchEvent(drag(nested, 'pointermove', 200));
+      expect([...container.children].map(item => item.textContent)).toEqual(['two', 'three', 'one']);
+      expect(one.style.getPropertyValue('--nova-drag-offset-y')).toBe('0px');
+      expect(reordered).toHaveBeenCalledTimes(2);
+      nested.dispatchEvent(drag(nested, 'pointerup', 200));
+      expect(one.classList.contains('nova-dragging')).toBe(false);
+      expect(one.style.getPropertyValue('--nova-drag-offset-y')).toBe('');
+      expect(container.releasePointerCapture).toHaveBeenCalledWith(1);
+      expect([...container.children].map(item => item.textContent)).toEqual(['two', 'three', 'one']);
     } finally {
       controls.destroy();
       container.remove();
@@ -1189,6 +1304,37 @@ describe('NovaUI.createNovaDragReorder (experimental)', () => {
       expect([...container.children].map(item => item.textContent)).toEqual(['one', 'three', 'two']);
       last.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true }));
       expect([...container.children].map(item => item.textContent)).toEqual(['one', 'two', 'three']);
+    } finally {
+      controls.destroy();
+      container.remove();
+    }
+  });
+
+  it('clears the lifted item when the window loses focus', () => {
+    const container = dragList();
+    const controls = NovaUI.createNovaDragReorder(container);
+    try {
+      const [first] = container.children;
+      container.setPointerCapture = vi.fn();
+      container.hasPointerCapture = vi.fn(() => true);
+      container.releasePointerCapture = vi.fn();
+      container.getBoundingClientRect = () => ({ top: 0, bottom: 90, height: 90 });
+      [...container.children].forEach(item => {
+        item.getBoundingClientRect = () => {
+          const top = [...container.children].indexOf(item) * 30
+            + (Number.parseFloat(item.style.getPropertyValue('--nova-drag-offset-y')) || 0);
+          return { top, height: 30, bottom: top + 30 };
+        };
+      });
+
+      first.dispatchEvent(drag(first, 'pointerdown', 0));
+      first.dispatchEvent(drag(first, 'pointermove', 30));
+      expect(first.classList.contains('nova-dragging')).toBe(true);
+
+      window.dispatchEvent(new Event('blur'));
+      expect(first.classList.contains('nova-dragging')).toBe(false);
+      expect(first.style.getPropertyValue('--nova-drag-offset-y')).toBe('');
+      expect(container.releasePointerCapture).toHaveBeenCalledWith(1);
     } finally {
       controls.destroy();
       container.remove();
@@ -1483,11 +1629,14 @@ describe('forced-state classes', () => {
 
   it('pairs each state pseudo-class with its forcing class in the same rule', () => {
     for (const [state, className] of Object.entries(forced)) {
-      const rulesUsingState = rules.filter(parts => parts.some(part => part.includes(state)));
+      const stateParts = parts => parts.filter(part =>
+        part.includes(state) && !part.includes(`:not(${className})`));
+      const rulesUsingState = rules.filter(parts => stateParts(parts).length > 0);
       expect(rulesUsingState.length, state).toBeGreaterThan(0);
       for (const parts of rulesUsingState) {
-        const forcedParts = parts.filter(part => part.includes(state)).map(part => part.replace(state, className));
-        expect(parts.filter(part => part.includes(className)), parts.join(', ')).toEqual(forcedParts);
+        const forcedParts = stateParts(parts).map(part => part.replace(state, className));
+        expect(parts.filter(part => part.includes(className) && !part.includes(`:not(${className})`)), parts.join(', '))
+          .toEqual(forcedParts);
       }
     }
   });
@@ -1600,6 +1749,8 @@ describe('layout elements', () => {
     expect(stylesheet).toMatch(/nova-hstack\[expand\][^{]*\{[^}]*flex-grow: 1/);
     expect(stylesheet).toMatch(/nova-vstack\[fixed\][^{]*\{[^}]*width: max-content/);
     expect(stylesheet).toMatch(/flex-shrink: calc\(1 \/ max\(var\(--nova-layout-priority\), 1\)\)/);
+    expect(stylesheet).toMatch(/nova-hstack\[min-item-size\] > \* \{[^}]*var\(--nova-hstack-min-item, 160px\)/);
+    expect(stylesheet).toMatch(/nova-vstack\[min-item-size\] > \* \{[^}]*var\(--nova-vstack-min-item, 160px\)/);
     // The kit stylesheet stays unlayered like the rest of the file.
     expect(stylesheet).not.toContain('@layer');
   });
@@ -1620,7 +1771,121 @@ describe('layout elements', () => {
     // single-entry library package.
     const worklet = readFileSync(path.join(process.cwd(), 'js/nova-layout-worklet.js'), 'utf8');
     expect(worklet).toContain("registerLayout('nova-layout'");
+    expect(worklet).toContain('async intrinsicSizes(children, edges, styleMap)');
+    expect(worklet).toContain('async layout(children, edges, constraintSpace, styleMap)');
+    expect(worklet).not.toContain('async *layout(');
     expect(worklet).not.toMatch(/eval\(|new Function/);
+  });
+
+  it('registers the custom layout before checking its display support', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(CSS, 'layoutWorklet');
+    const base = document.createElement('base');
+    base.href = 'http://127.0.0.1:5173/tools/novaui-gallery/';
+    document.head.append(base);
+    let registered = false;
+    const addModule = vi.fn(async () => { registered = true; });
+    Object.defineProperty(CSS, 'layoutWorklet', {
+      configurable: true,
+      value: { addModule },
+    });
+    const supports = vi.spyOn(CSS, 'supports').mockImplementation(() => registered);
+
+    try {
+      const [layout] = mount('<nova-layout type="circular">Ring</nova-layout>').children;
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(addModule).toHaveBeenCalledOnce();
+      expect(addModule).toHaveBeenCalledWith('http://127.0.0.1:5173/js/nova-layout-worklet.js');
+      expect(supports).toHaveBeenCalledWith('display', 'layout(nova-layout)');
+      expect(layout.classList.contains('nova-layout-upgraded')).toBe(true);
+    } finally {
+      supports.mockRestore();
+      base.remove();
+      if (descriptor) Object.defineProperty(CSS, 'layoutWorklet', descriptor);
+      else delete CSS.layoutWorklet;
+    }
+  });
+
+  it('places intrinsic-sized circular items inside the layout bounds', async () => {
+    const source = readFileSync(path.join(process.cwd(), 'js/nova-layout-worklet.js'), 'utf8');
+    let Layout;
+    runInNewContext(source, {
+      registerLayout(name, definition) {
+        expect(name).toBe('nova-layout');
+        Layout = definition;
+      },
+    });
+
+    const widths = [44, 36, 38, 42, 40, 34];
+    const children = widths.map(width => ({
+      intrinsicSizes: async () => ({ minContentSize: width, maxContentSize: width }),
+      layoutNextFragment: vi.fn(async ({ fixedInlineSize }) => ({
+        inlineSize: fixedInlineSize,
+        blockSize: 24,
+      })),
+    }));
+    const layout = new Layout();
+    const result = await layout.layout(
+      children,
+      { inlineStart: 0, inlineEnd: 0 },
+      { fixedInlineSize: 160 },
+      new Map([['--nova-layout-type', 'circular'], ['--nova-layout-gap', '0px']]),
+    );
+
+    expect(children.map(child => child.layoutNextFragment.mock.calls[0][0].fixedInlineSize)).toEqual(widths);
+    expect(result.autoBlockSize).toBe(160);
+    expect(result.childFragments.every(fragment =>
+      fragment.inlineOffset >= 0
+      && fragment.blockOffset >= 0
+      && fragment.inlineOffset + fragment.inlineSize <= result.autoBlockSize
+      && fragment.blockOffset + fragment.blockSize <= result.autoBlockSize)).toBe(true);
+  });
+
+  it('reports equal-width layout height through autoBlockSize', async () => {
+    const source = readFileSync(path.join(process.cwd(), 'js/nova-layout-worklet.js'), 'utf8');
+    let Layout;
+    runInNewContext(source, {
+      registerLayout(_name, definition) {
+        Layout = definition;
+      },
+    });
+
+    const layout = new Layout();
+    const result = await layout.layout(
+      [
+        { layoutNextFragment: async () => ({ inlineSize: 50, blockSize: 24 }) },
+        { layoutNextFragment: async () => ({ inlineSize: 50, blockSize: 32 }) },
+        { layoutNextFragment: async () => ({ inlineSize: 50, blockSize: 28 }) },
+      ],
+      { inlineStart: 0, inlineEnd: 0 },
+      { fixedInlineSize: 180 },
+      new Map([['--nova-layout-type', 'equal-width'], ['--nova-layout-gap', '4px']]),
+    );
+
+    expect(result.autoBlockSize).toBe(32);
+  });
+
+  it('reports flow layout height including inter-item gaps', async () => {
+    const source = readFileSync(path.join(process.cwd(), 'js/nova-layout-worklet.js'), 'utf8');
+    let Layout;
+    runInNewContext(source, {
+      registerLayout(_name, definition) {
+        Layout = definition;
+      },
+    });
+
+    const layout = new Layout();
+    const result = await layout.layout(
+      [
+        { layoutNextFragment: async () => ({ inlineSize: 80, blockSize: 20 }) },
+        { layoutNextFragment: async () => ({ inlineSize: 80, blockSize: 24 }) },
+        { layoutNextFragment: async () => ({ inlineSize: 80, blockSize: 16 }) },
+      ],
+      { inlineStart: 0, inlineEnd: 0 },
+      { fixedInlineSize: 120 },
+      new Map([['--nova-layout-type', 'flow'], ['--nova-layout-gap', '4px']]),
+    );
+
+    expect(result.autoBlockSize).toBe(68);
   });
 });
 
@@ -1891,6 +2156,8 @@ describe('nova-tree', () => {
     expect(items[3].getAttribute('aria-level')).toBe('3');
     expect(items[0].getAttribute('aria-expanded')).toBe('true');
     expect(items[1].hasAttribute('aria-expanded')).toBe(false);
+    expect(items[1].querySelector('.nova-tree-chevron-placeholder')).toBeTruthy();
+    expect(items[0].querySelector('.nova-tree-chevron')).toBeTruthy();
     expect(items[0].tabIndex).toBe(0);
     expect(items[1].tabIndex).toBe(-1);
   });

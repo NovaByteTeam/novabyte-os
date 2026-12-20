@@ -31,12 +31,12 @@ export const EXPECTED_LIBRARY_IDS = [
   'os.text-safety', 'os.arithmetic', 'os.browser-detection', 'os.byte-format',
   'os.date-time-format', 'os.async', 'os.storage-compat', 'os.dom-elements',
   'os.select-popup', 'os.icons', 'os.element-contrast', 'os.image-error-ui', 'os.ids',
-  'os.nova-ui', 'os.lit-html', 'os.signals-core', // vendored declarative-UI bundles
+  'os.nova-ui', 'os.date-time-popup', 'os.lit-html', 'os.signals-core', // vendored declarative-UI bundles
 ];
 
 /** Libraries sandboxed (third-party) apps may request through "uses". */
 const SHARED_WITH_THIRD_PARTY = [
-  'os.nova-ui', 'os.lit-html', 'os.signals-core', 'os.lucide',
+  'os.nova-ui', 'os.date-time-popup', 'os.select-popup', 'os.lit-html', 'os.signals-core', 'os.lucide',
   'os.nova-rich-text', 'os.nova-charts', // NovaUI heavy companions
   'os.nova-store', 'os.nova-vlist',
 ];

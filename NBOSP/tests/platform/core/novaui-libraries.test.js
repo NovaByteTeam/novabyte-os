@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { NovaRichText } from '../../../js/libraries/os.nova-rich-text/nova-rich-text.js';
 import { NovaChart } from '../../../js/libraries/os.nova-charts/nova-charts.js';
 
@@ -72,6 +74,16 @@ describe('os.nova-rich-text bundle', () => {
 });
 
 describe('os.nova-charts bundle', () => {
+  it('keeps uPlot sizing intrinsic and its legend in normal flow', () => {
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-charts/nova-charts.css'), 'utf8');
+    expect(stylesheet).toMatch(/\.nova-chart-body \.uplot\s*\{[^}]*width:\s*min-content/);
+    expect(stylesheet).toMatch(/\.nova-chart-body \.uplot canvas\s*\{[^}]*width:\s*100%[^}]*height:\s*100%/);
+    expect(stylesheet).toMatch(/\.nova-chart-body \.u-legend\s*\{[^}]*margin:\s*var\(--nova-space-4\) auto 0/);
+    expect(stylesheet).not.toMatch(/\.nova-chart-body \.uplot\s*\{[^}]*display:\s*grid/);
+    expect(stylesheet).toMatch(/\.nova-chart-body \.u-cursor-pt\s*\{[^}]*border-radius:\s*50%/);
+    expect(stylesheet).toMatch(/\.nova-chart-body \.u-cursor-pt\.u-off\s*\{\s*display:\s*none/);
+  });
+
   it('registers <nova-chart> with type and height as attributes, data as properties', () => {
     expect(customElements.get('nova-chart')).toBe(NovaChart);
     const element = document.createElement('nova-chart');
@@ -99,6 +111,9 @@ describe('os.nova-charts bundle', () => {
     expect(legend).toHaveLength(2);
     expect(legend[0].textContent).toContain('Image');
     expect(legend[0].textContent).toContain('60%');
+    expect(element.querySelector('.nova-chart-body').style.height).toBe('');
+    expect(element.querySelector('svg').getAttribute('width')).toBe('200');
+    expect(element.querySelector('svg').getAttribute('height')).toBe('200');
 
     element.type = 'donut';
     await settle();

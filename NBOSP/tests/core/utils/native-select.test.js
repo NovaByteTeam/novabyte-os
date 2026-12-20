@@ -43,6 +43,7 @@ describe('in-page native select popups', () => {
     expect(popup.getAttribute('role')).toBe('listbox');
     expect(popup.style.left).toBe('40px');
     expect(popup.style.top).toBe('134px');
+    expect(popup.style.width).toBe('120px');
     expect(select.getAttribute('aria-expanded')).toBe('true');
 
     const secondOption = popup.querySelector('[data-option-index="1"]');
@@ -52,6 +53,27 @@ describe('in-page native select popups', () => {
     expect(changed).toHaveBeenCalledOnce();
     expect(document.querySelector('.nova-select-popup')).toBeNull();
     expect(select.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('widens the listbox to fit its options instead of matching the trigger width', () => {
+    const rect = { left: 40, right: 120, top: 100, bottom: 130, width: 80, height: 30 };
+    select.options[1].textContent = 'A much longer option label';
+    vi.spyOn(select, 'getBoundingClientRect').mockReturnValue(rect);
+    const measureElement = HTMLElement.prototype.getBoundingClientRect;
+    const popupMeasurement = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function () {
+        if (this.classList?.contains('nova-select-popup')) return { width: 180 };
+        return measureElement.call(this);
+      });
+
+    try {
+      select.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+      const popup = document.querySelector('.nova-select-popup');
+      expect(popup.style.width).toBe('180px');
+      expect(popup.style.left).toBe('40px');
+    } finally {
+      popupMeasurement.mockRestore();
+    }
   });
 
   it('supports keyboard navigation, skips disabled options, and commits on Enter', () => {
@@ -78,6 +100,19 @@ describe('in-page native select popups', () => {
     expect(select.getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('stays open when the listbox scrolls and closes when the page scrolls', () => {
+    select.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+    const popup = document.querySelector('.nova-select-popup');
+    expect(popup).not.toBeNull();
+
+    popup.dispatchEvent(new Event('scroll', { bubbles: true }));
+
+    expect(document.querySelector('.nova-select-popup')).not.toBeNull();
+    document.dispatchEvent(new Event('scroll'));
+    expect(document.querySelector('.nova-select-popup')).toBeNull();
+    expect(select.getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('closes when the trigger is clicked again without reopening on click', () => {
     select.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
     expect(document.querySelector('.nova-select-popup')).not.toBeNull();
@@ -86,6 +121,18 @@ describe('in-page native select popups', () => {
     select.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
     select.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
 
+    expect(document.querySelector('.nova-select-popup')).toBeNull();
+  });
+
+  it('leaves selects under data-nova-native-select to the browser', () => {
+    select.setAttribute('data-nova-native-select', '');
+    const pointer = new MouseEvent('pointerdown', { bubbles: true, cancelable: true });
+    select.dispatchEvent(pointer);
+    const keyboard = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+    select.dispatchEvent(keyboard);
+
+    expect(pointer.defaultPrevented).toBe(false);
+    expect(keyboard.defaultPrevented).toBe(false);
     expect(document.querySelector('.nova-select-popup')).toBeNull();
   });
 });

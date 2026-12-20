@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NovaUI gallery (live)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/js/libraries/os.nova-ui/nova-ui.css">
+<link rel="stylesheet" href="/js/libraries/os.nova-vlist/nova-vlist.css">
+<link rel="stylesheet" href="/js/libraries/os.nova-charts/nova-charts.css">
+<link rel="stylesheet" href="/js/libraries/os.nova-rich-text/nova-rich-text.css">
+<style>
+  html, body { margin: 0; height: 100%; background: var(--bg-base); color: var(--text-primary);
+    font: var(--font-size, 14px) system-ui, -apple-system, 'Segoe UI', sans-serif; overflow: hidden; }
+  #root { height: 100%; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module">
+// A stand-in for the shell: just enough OS, WM and settings for the gallery
+// to run in a plain browser. The real kit, charts and rich text are imported
+// as the modules they are, so what renders is the real thing; only the
+// host theme variables come from the palettes below instead of the shell.
+const PALETTES = {
+  'nova-dark':   { s: 'dark',  bg: '#0d1117', el: 'rgba(22,27,34,.85)', sk: '#010409', hv: '#1c2128', t: '#e6edf3', t2: '#9da7b3', tm: '#6e7681', a: '#58a6ff', ah: '#79b8ff', on: '#0d1117', b: '#30363d' },
+  'nova-light':  { s: 'light', bg: '#ffffff', el: 'rgba(246,248,250,.9)', sk: '#eaeef2', hv: '#eaeef2', t: '#1f2328', t2: '#59636e', tm: '#818b98', a: '#0969da', ah: '#0550ae', on: '#ffffff', b: '#d0d7de' },
+  'nord':        { s: 'dark',  bg: '#2e3440', el: 'rgba(59,66,82,.85)', sk: '#242933', hv: '#3b4252', t: '#eceff4', t2: '#d8dee9', tm: '#8f9bb3', a: '#88c0d0', ah: '#8fbcbb', on: '#2e3440', b: '#434c5e' },
+  'dracula':     { s: 'dark',  bg: '#282a36', el: 'rgba(68,71,90,.8)', sk: '#1e1f29', hv: '#343746', t: '#f8f8f2', t2: '#c9cad6', tm: '#8b8fa8', a: '#bd93f9', ah: '#caa9fa', on: '#282a36', b: '#44475a' },
+  'catppuccin':  { s: 'dark',  bg: '#1e1e2e', el: 'rgba(49,50,68,.8)', sk: '#181825', hv: '#313244', t: '#cdd6f4', t2: '#bac2de', tm: '#7f849c', a: '#cba6f7', ah: '#d8b9f9', on: '#1e1e2e', b: '#45475a' },
+  'tokyo-night': { s: 'dark',  bg: '#1a1b26', el: 'rgba(36,40,59,.85)', sk: '#16161e', hv: '#292e42', t: '#c0caf5', t2: '#a9b1d6', tm: '#565f89', a: '#7aa2f7', ah: '#89b4fa', on: '#1a1b26', b: '#3b4261' },
+  'gruvbox':     { s: 'dark',  bg: '#282828', el: 'rgba(60,56,54,.85)', sk: '#1d2021', hv: '#3c3836', t: '#ebdbb2', t2: '#d5c4a1', tm: '#928374', a: '#fabd2f', ah: '#fbd25a', on: '#282828', b: '#504945' },
+};
+const state = { theme: 'nova-dark', novaStyle: 'default', accentColor: null, highContrast: false, reduceMotion: false, removeTransparency: false };
+const listeners = new Set();
+
+function hexToRgba(hex, alpha) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
+function applyState() {
+  const p = PALETTES[state.theme] ?? PALETTES['nova-dark'];
+  const accent = state.accentColor || p.a;
+  const vars = {
+    '--bg-base': p.bg, '--bg-elevated': state.removeTransparency ? p.bg : p.el, '--bg-sunken': p.sk, '--bg-hover': p.hv,
+    '--text-primary': p.t, '--text-secondary': p.t2, '--text-muted': p.tm,
+    '--text-danger': '#f85149', '--text-success': '#3fb950', '--text-warning': '#d29922',
+    '--accent': accent, '--accent-hover': state.accentColor ? accent : p.ah, '--accent-muted': hexToRgba(accent, 0.25), '--text-on-accent': p.on,
+    '--border-subtle': hexToRgba(p.b, 0.6), '--border-default': p.b, '--border-strong': p.tm,
+    'color-scheme': p.s,
+  };
+  if (state.highContrast) Object.assign(vars, { '--text-secondary': p.t, '--text-muted': p.t2, '--border-default': p.tm, '--border-subtle': p.tm });
+  const tokens = Object.fromEntries(Object.entries(vars).filter(([k]) => k !== 'color-scheme'));
+  tokens['color-scheme'] = p.s;
+  for (const [name, value] of Object.entries(vars)) document.documentElement.style.setProperty(name, value);
+  document.documentElement.style.colorScheme = p.s;
+  return tokens;
+}
+
+async function boot() {
+  const kitModule = await import('/js/libraries/os.nova-ui/nova-ui.js');
+  const { NovaUI } = kitModule;
+  window.NovaUI = NovaUI;
+  window.NovaVariableList = await import('/js/libraries/os.nova-vlist/nova-vlist.js');
+  window.NovaLucide = await import('/js/libraries/os.lucide/lucide.js');
+  await import('/js/libraries/os.date-time-popup/date-time-popup.js');
+  await import('/js/libraries/os.select-popup/select-popup.js');
+  // The companions define their elements on import; a failure just leaves
+  // the gallery's "not loaded" caption in place.
+  for (const path of ['/js/libraries/os.nova-charts/nova-charts.js', '/js/libraries/os.nova-rich-text/nova-rich-text.js']) {
+    try { await import(path); } catch (error) { console.warn(`[live] ${path} did not load:`, error); }
+  }
+
+  const sync = () => {
+    const tokens = applyState();
+    NovaUI.applyAppearance({ tokens, reduceMotion: state.reduceMotion, highContrast: state.highContrast, novaStyle: state.novaStyle });
+  };
+  sync();
+
+  window.OS = {
+    apps: {},
+    settings: {
+      get: key => state[key],
+      set(key, value) {
+        if (!(key in state)) return;
+        state[key] = value;
+        sync();
+        for (const listener of listeners) listener({ key, value });
+      },
+    },
+    events: { on: (name, fn) => { if (name === 'settings:changed') listeners.add(fn); }, off: (name, fn) => listeners.delete(fn), emit() {} },
+  };
+  window.WM = {
+    createWindow(id) {
+      const content = document.createElement('div');
+      content.style.height = '100%';
+      document.getElementById('root').append(content);
+      window.OS.apps[id].init(content, { cleanups: [] });
+      return { id: 'live-window' };
+    },
+  };
+
+  await new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = '/tools/novaui-gallery/gallery.js';
+    script.onload = resolve;
+    script.onerror = () => reject(new Error('gallery.js did not load'));
+    document.head.append(script);
+  });
+  window.NovaUIGallery.open();
+}
+
+boot().catch(error => {
+  document.getElementById('root').textContent = `Gallery failed to start: ${error?.message || error}`;
+  console.error(error);
+});
+</script>
+</body>
+</html>

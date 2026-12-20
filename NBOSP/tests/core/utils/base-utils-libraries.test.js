@@ -25,7 +25,7 @@ const LibraryPackage = require('../../../js/platform/core/library-package.js').L
 const LIBRARY_IDS = [
   'os.text-safety', 'os.arithmetic', 'os.browser-detection', 'os.byte-format',
   'os.date-time-format', 'os.async', 'os.storage-compat', 'os.dom-elements',
-  'os.select-popup', 'os.icons', 'os.element-contrast', 'os.image-error-ui',
+  'os.select-popup', 'os.date-time-popup', 'os.icons', 'os.element-contrast', 'os.image-error-ui',
   'os.ids',
 ];
 
@@ -38,7 +38,7 @@ describe('base-utils split libraries — manifests', () => {
       expect(manifest.id).toBe(id);
       expect(manifest.kind).toBe('library');
       expect(manifest.api).toBe(1);
-      expect(manifest.systemOnly).toBe(true);
+      expect(manifest.systemOnly).toBe(!['os.select-popup', 'os.date-time-popup'].includes(id));
       expect(LibraryPackage.validateLibraryManifest(manifest, files), id).toEqual([]);
     }
   });
@@ -47,6 +47,14 @@ describe('base-utils split libraries — manifests', () => {
     const manifest = JSON.parse(await readFile('js/libraries/os.icons/manifest.json', 'utf8'));
     expect(manifest.uses).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: 'os.text-safety', api: 1 }),
+    ]));
+  });
+
+  it('declares the os.nova-ui popup dependencies explicitly', async () => {
+    const manifest = JSON.parse(await readFile('js/libraries/os.nova-ui/manifest.json', 'utf8'));
+    expect(manifest.uses).toEqual(expect.arrayContaining([
+      { id: 'os.date-time-popup', api: 1 },
+      { id: 'os.select-popup', api: 1 },
     ]));
   });
 });

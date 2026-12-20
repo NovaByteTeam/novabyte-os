@@ -1579,6 +1579,7 @@ describe('Desktop shell (js/apps/shell-ui/desktop.js)', () => {
     expect(colorSchemeMeta.content).toBe('light');
     expect(window.document.documentElement.style.colorScheme).toBe('light');
     expect(window.document.documentElement.style.getPropertyValue('--launchpad-bg')).toBe('rgba(255, 255, 255, 0.70)');
+    expect(window.document.documentElement.style.getPropertyValue('--bg-hover')).toBe('#eaeef2');
     window.applyTheme('nord');
     expect(events).toEqual(['nova-light', 'nord']);
     expect(colorSchemeMeta.content).toBe('dark');
@@ -1685,6 +1686,9 @@ describe('Desktop shell (js/apps/shell-ui/desktop.js)', () => {
       window.applyTheme(theme);
       const styles = window.document.documentElement.style;
       const base = parseColor(styles.getPropertyValue('--bg-base'));
+      const hover = parseColor(styles.getPropertyValue('--bg-hover'), base);
+      const hoverDelta = Math.max(...hover.map((channel, index) => Math.abs(channel - base[index])));
+      expect(hoverDelta, `${theme} hover surface`).toBeGreaterThanOrEqual(12 / 255);
       const surfaces = ['--bg-base', '--bg-elevated', '--bg-sunken', '--bg-overlay']
         .map((token) => luminance(parseColor(styles.getPropertyValue(token), base)));
       for (const token of foregrounds) {

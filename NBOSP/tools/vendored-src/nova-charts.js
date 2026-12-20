@@ -70,6 +70,8 @@ function arcPath(cx, cy, outerRadius, innerRadius, start, end) {
 function renderPie(body, slices, { donut, tokens, size, palette }) {
   const total = slices.reduce((sum, slice) => sum + Math.max(slice.value, 0), 0);
   const svg = svgElement('svg', {
+    width: size,
+    height: size,
     viewBox: `0 0 ${size} ${size}`,
     role: 'img',
     class: 'nova-chart-svg',
@@ -120,6 +122,8 @@ function renderPie(body, slices, { donut, tokens, size, palette }) {
 
 function renderSparkline(body, values, { tokens, width, height }) {
   const svg = svgElement('svg', {
+    width,
+    height,
     viewBox: `0 0 ${width} ${height}`,
     preserveAspectRatio: 'none',
     role: 'img',
@@ -187,11 +191,29 @@ function renderUPlot(body, config) {
     width,
     height,
     legend: { show: type !== 'sparkline' },
-    cursor: { show: type !== 'sparkline' },
+    cursor: {
+      show: type !== 'sparkline',
+      move: (plot, left, top) => {
+        if (left < 0) return [left, top];
+        const index = plot.posToIdx(left);
+        const value = plot.data[0][index];
+        return value == null ? [left, top] : [plot.valToPos(value, 'x'), top];
+      },
+    },
     scales: { x: { time: x.time === true } },
     axes: [
-      { stroke: tokens_.text2, grid: tokens_.border, ticks: tokens_.border, font: `10px ${tokens_.font}` },
-      { stroke: tokens_.text2, grid: tokens_.border, ticks: tokens_.border, font: `10px ${tokens_.font}` },
+      {
+        stroke: tokens_.text2,
+        grid: { stroke: tokens_.border },
+        ticks: { stroke: tokens_.border },
+        font: `10px ${tokens_.font}`,
+      },
+      {
+        stroke: tokens_.text2,
+        grid: { stroke: tokens_.border },
+        ticks: { stroke: tokens_.border },
+        font: `10px ${tokens_.font}`,
+      },
     ],
     series: uPlotSeries,
   };
@@ -294,7 +316,6 @@ class NovaChart extends (hasDom ? HTMLElement : class {}) {
     this.__plot?.destroy();
     this.__plot = null;
     this.__body.textContent = '';
-    this.__body.style.setProperty('height', `${this.height}px`);
     const tokens = novaTokens();
     const palette = [tokens.accent, tokens.success, tokens.warning, tokens.danger, tokens.accentHover, tokens.text2];
     const type = this.type;

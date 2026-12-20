@@ -4,6 +4,7 @@
 // by this script:
 //   node tools/vendor-bundles.mjs
 import { build } from 'esbuild';
+import { icons as lucideIcons } from 'lucide';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,11 +31,120 @@ const signalsEntry = `
 export { signal, computed, effect, batch, untracked, Signal } from '@preact/signals-core';
 `;
 
-// lucide ships ~2,500 icons as data. Apps only need the renderer and the
-// icon map: createElement(icons.Home) returns an <svg> built with DOM calls,
-// and createIcons({ icons }) swaps <i data-lucide="home"> placeholders.
+// Keep Lucide's icon nodes as inert JSON data so importing this library does
+// not eagerly construct thousands of arrays and objects.
+const lucideDataParts = [];
+const lucideIndex = Object.create(null);
+const lucideOffsets = new Map();
+let lucideOffset = 0;
+for (const [name, iconNode] of Object.entries(lucideIcons)) {
+  let offset = lucideOffsets.get(iconNode);
+  if (offset === undefined) {
+    const record = JSON.stringify(iconNode);
+    offset = lucideOffset;
+    lucideOffsets.set(iconNode, offset);
+    lucideDataParts.push(record);
+    lucideOffset += record.length + 1;
+  }
+  lucideIndex[name] = offset;
+}
+
+const lucideData = lucideDataParts.join('\n');
 const lucideEntry = `
-export { createElement, createIcons, icons } from 'lucide';
+import { createElement, createIcons as renderIcons } from 'lucide';
+
+const iconData = ${JSON.stringify(lucideData)};
+const iconIndex = ${JSON.stringify(lucideIndex)};
+const iconNames = Object.keys(iconIndex);
+const iconCache = new Map();
+
+function getIconNode(name) {
+  if (!Object.hasOwn(iconIndex, name)) return undefined;
+  const offset = iconIndex[name];
+  if (iconCache.has(offset)) return iconCache.get(offset);
+  const end = iconData.indexOf('\\n', offset);
+  const iconNode = JSON.parse(iconData.slice(offset, end === -1 ? undefined : end));
+  iconCache.set(offset, iconNode);
+  return iconNode;
+}
+
+const icons = new Proxy(Object.create(null), {
+  get(_target, name) {
+    return typeof name === 'string' ? getIconNode(name) : undefined;
+  },
+  has(_target, name) {
+    return typeof name === 'string' && Object.hasOwn(iconIndex, name);
+  },
+  ownKeys() {
+    return iconNames;
+  },
+  getOwnPropertyDescriptor(_target, name) {
+    if (typeof name !== 'string' || !Object.hasOwn(iconIndex, name)) return undefined;
+    return { enumerable: true, configurable: true, get: () => getIconNode(name) };
+  },
+});
+
+function toPascalCase(string) {
+  let out = '';
+  let upperNext = false;
+  for (const ch of string) {
+    if (ch === '-' || ch === '_' || ch <= ' ') {
+      upperNext = out.length > 0;
+      continue;
+    }
+    if (out.length === 0) out += ch.toLowerCase();
+    else out += upperNext ? ch.toUpperCase() : ch;
+    upperNext = false;
+  }
+  return out.charAt(0).toUpperCase() + out.slice(1);
+}
+
+function createIcons(options = {}) {
+  const {
+    icons: iconSet = {},
+    nameAttr = 'data-lucide',
+    attrs = {},
+    root = document,
+    inTemplates,
+  } = options;
+  const availableNames = iconSet === icons ? iconNames : Object.keys(iconSet);
+  if (!availableNames.length) {
+    return renderIcons({ icons: iconSet, nameAttr, attrs, root, inTemplates });
+  }
+
+  const requestedIcons = Object.create(null);
+  function collectIcons(container) {
+    for (const element of container.querySelectorAll(\`[\${nameAttr}]\`)) {
+      const name = element.getAttribute(nameAttr);
+      if (name !== null) {
+        const key = toPascalCase(name);
+        requestedIcons[key] = iconSet[key];
+      }
+    }
+    if (nameAttr === 'data-lucide') {
+      for (const element of container.querySelectorAll('[icon-name]')) {
+        const name = element.getAttribute('icon-name');
+        if (name !== null) {
+          const key = toPascalCase(name);
+          requestedIcons[key] = iconSet[key];
+        }
+      }
+    }
+    if (inTemplates) {
+      for (const template of container.querySelectorAll('template')) {
+        collectIcons(template.content);
+      }
+    }
+  }
+  collectIcons(root);
+
+  // Lucide validates that an icon map was supplied even when there are no
+  // matching placeholders. Keep that behavior without decoding an icon.
+  if (!Object.keys(requestedIcons).length) requestedIcons[availableNames[0]] = undefined;
+  return renderIcons({ icons: requestedIcons, nameAttr, attrs, root, inTemplates });
+}
+
+export { createElement, createIcons, icons };
 `;
 
 const litManifest = {
@@ -165,7 +275,7 @@ const chartsManifest = {
 const vlistManifest = {
   id: 'os.nova-vlist',
   name: 'nova-vlist',
-  version: '3.19.17',
+  version: '3.22.2',
   kind: 'library',
   api: 1,
   systemOnly: false,
@@ -289,20 +399,87 @@ nova-chart {
   border-radius: 50%;
 }
 /* uPlot chrome (its built-in stylesheet is replaced by token-driven rules). */
-.nova-chart-body .uplot { font-family: var(--nova-font); }
+.nova-chart-body .uplot,
+.nova-chart-body .uplot *,
+.nova-chart-body .uplot *::before,
+.nova-chart-body .uplot *::after { box-sizing: border-box; }
+.nova-chart-body .uplot {
+  width: min-content;
+  line-height: 1.5;
+  font-family: var(--nova-font);
+}
+.nova-chart-body .uplot .u-title { text-align: center; }
+.nova-chart-body .uplot .u-wrap {
+  position: relative;
+  min-width: 0;
+  user-select: none;
+}
+.nova-chart-body .uplot .u-over,
+.nova-chart-body .uplot .u-under { position: absolute; }
+.nova-chart-body .uplot .u-under { overflow: hidden; }
+.nova-chart-body .uplot canvas {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.nova-chart-body .uplot .u-axis { position: absolute; color: var(--nova-text-2); }
 .nova-chart-body .u-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--nova-space-5);
+  margin: var(--nova-space-4) auto 0;
+  border-spacing: 0;
   font-size: var(--nova-font-size-caption);
+  text-align: center;
   color: var(--nova-text-2);
 }
-.nova-chart-body .u-legend .u-series { display: inline-flex; align-items: center; gap: var(--nova-space-2); padding: 0; }
-.nova-chart-body .u-legend .u-marker { width: var(--nova-space-4); height: var(--nova-space-4); border-radius: 50%; }
-.nova-chart-body .u-axis { color: var(--nova-text-2); }
+.nova-chart-body .u-legend th {
+  padding: var(--nova-space-2);
+  font-weight: var(--nova-font-weight-title);
+}
+.nova-chart-body .u-legend th > * {
+  display: inline-block;
+  vertical-align: middle;
+}
+.nova-chart-body .u-legend .u-marker {
+  width: var(--nova-space-4);
+  height: var(--nova-space-4);
+  margin-right: var(--nova-space-2);
+  background-clip: padding-box !important;
+}
+.nova-chart-body .u-legend.u-inline { display: block; }
+.nova-chart-body .u-legend.u-inline * { display: inline-block; }
+.nova-chart-body .u-legend.u-inline tr { margin-right: var(--nova-space-5); }
+.nova-chart-body .u-series th { cursor: pointer; }
+.nova-chart-body .u-legend .u-off > * { opacity: 0.3; }
+.nova-chart-body .u-select { position: absolute; pointer-events: none; background: var(--nova-accent-muted); }
 .nova-chart-body .u-cursor-x,
-.nova-chart-body .u-cursor-pt { pointer-events: none; }
-.nova-chart-body .u-select { background: var(--nova-accent-muted); }
+.nova-chart-body .u-cursor-y,
+.nova-chart-body .u-cursor-pt {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+.nova-chart-body .u-cursor-pt {
+  border: 0 solid;
+  border-radius: 50%;
+  background-clip: padding-box !important;
+}
+.nova-chart-body .u-hz .u-cursor-x,
+.nova-chart-body .u-vt .u-cursor-y {
+  height: 100%;
+  border-right: 1px dashed var(--nova-border-strong);
+}
+.nova-chart-body .u-hz .u-cursor-y,
+.nova-chart-body .u-vt .u-cursor-x {
+  width: 100%;
+  border-bottom: 1px dashed var(--nova-border-strong);
+}
+.nova-chart-body .u-axis.u-off,
+.nova-chart-body .u-select.u-off,
+.nova-chart-body .u-cursor-x.u-off,
+.nova-chart-body .u-cursor-y.u-off,
+.nova-chart-body .u-cursor-pt.u-off { display: none; }
 `;
 
 const vlistCss = `/* os.nova-vlist — scroller, spacer and absolutely positioned rows. Colours
@@ -383,7 +560,7 @@ await build({
   ...common,
   entryPoints: [path.join(root, 'tools', 'vendored-src', 'nova-vlist.js')],
   outfile: path.join(root, 'js', 'libraries', 'os.nova-vlist', 'nova-vlist.js'),
-  banner: { js: licenseBanner('@tanstack/virtual-core 3.19.17, Copyright (c) 2021-present Tanner Linsley') },
+  banner: { js: licenseBanner('@tanstack/virtual-core 3.22.2, Copyright (c) 2021-present Tanner Linsley') },
 });
 await writeFile(
   path.join(root, 'js', 'libraries', 'os.nova-vlist', 'manifest.json'),

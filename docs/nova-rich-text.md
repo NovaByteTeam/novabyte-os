@@ -1,25 +1,31 @@
 # NovaUI rich text (`os.nova-rich-text`)
 
-`os.nova-rich-text` is the OS's rich text editor library. It ships one
-element, `<nova-rich-text>`, with a toolbar made from the kit's
-`nova-button`. The element is driven entirely by attributes, properties and
-events, so there is nothing to learn beyond the attribute table below. For
-the markup and state around it, use `os.lit-html` and `os.signals-core`
-(see [`nova-ui.md`](nova-ui.md) §8).
+`os.nova-rich-text` provides a ready-to-use editor for notes, descriptions
+and other formatted text. Its toolbar covers common formatting and its
+`value` property lets an app load and save the document as HTML. Use it when
+plain text is not enough; use a regular text field when formatting is not
+needed.
 
 | | |
 |---|---|
 | Library id | `os.nova-rich-text` |
 | API version | `1` |
-| Files | `nova-rich-text.js` (the element), `nova-rich-text.css` (toolbar and editor chrome) |
-| Export | `NovaRichText` (the element class) |
-| Dependencies | none (soft preference for `os.nova-ui` for the toolbar buttons) |
+| Files | `nova-rich-text.js`, `nova-rich-text.css` |
+| Export | `NovaRichText` |
+| Dependencies | None required; `os.nova-ui` is recommended for the shared theme and toolbar buttons |
 | Runs in | webview and iframe app pages |
 
-## 1. Declaring and importing
+## Contents
 
-Declare the library (and `os.nova-ui` for the kit-styled toolbar) in the
-manifest's `uses` array, then import the module and use the element:
+- [1. Add an editor](#1-add-an-editor)
+- [2. Read and update content](#2-read-and-update-content)
+- [3. Toolbar and accessibility](#3-toolbar-and-accessibility)
+- [4. Styling](#4-styling)
+- [5. Behavior and safety](#5-behavior-and-safety)
+
+## 1. Add an editor
+
+Declare both libraries if the editor should use NovaUI's theme and buttons:
 
 ```json
 {
@@ -30,60 +36,96 @@ manifest's `uses` array, then import the module and use the element:
 }
 ```
 
+Import NovaUI before the editor so its button element is available when the
+toolbar is created:
+
 ```js
-// The manifest declared the uses above. The element is registered by the
-// import; the NovaRichText export exists for custom builds.
+await NovaLibraries.import('os.nova-ui');
 await NovaLibraries.import('os.nova-rich-text');
-if ('NovaLibraries' in window) {
-  document.querySelector('#status').textContent = 'editor ready';
-}
 ```
 
-Without `os.nova-ui` the toolbar falls back to native buttons with the
-same activation contract, so the editor still works standalone.
-
-## 2. The element
-
-Write `<nova-rich-text>` with authored content as its children, or set the
-`value` property. The first child markup becomes the initial document:
+Add authored content as children to provide the initial document:
 
 ```html
-<nova-rich-text aria-label="Release notes" id="notes">
+<nova-rich-text id="notes" aria-label="Release notes">
   <p>Shipped today:</p>
   <ul><li>Fixed the tray icon</li></ul>
 </nova-rich-text>
 ```
 
-| Attribute / property | Contract |
+Without `os.nova-ui`, the editor still works and uses native toolbar buttons.
+Its shared theme styling is available when `os.nova-ui` is loaded.
+
+## 2. Read and update content
+
+Use the `value` property for saved content and listen for `input` to detect
+user edits:
+
+```js
+const editor = document.querySelector('#notes');
+editor.value = '<p>Previously saved notes</p>';
+let draft = editor.value;
+
+if (typeof editor.addEventListener === 'function') {
+  editor.addEventListener('input', () => {
+    draft = editor.value;
+  });
+}
+```
+
+| Attribute, property or event | Behavior |
 |---|---|
-| `value` | The serialized HTML document. Reading returns the document as an HTML string; writing replaces the content and fires no `input` event, exactly like a programmatic write on a native input. |
-| `disabled` | Blocks editing (`contenteditable="false"`), disables the toolbar buttons. |
-| `input` event | Fires after every user edit, with the element as `target`. |
-| `focus()` | Moves the selection into the editor. |
+| `value` attribute | Optional initial HTML, read when the element is first connected. If omitted, authored child content is used. |
+| `value` property | Gets or replaces the serialized HTML document. Set this property to update an editor that is already connected. Programmatic writes do not fire `input`. |
+| `disabled` | Prevents editing and disables the toolbar. It is available as an attribute and a boolean property. |
+| `input` | Bubbles after a user edit, including edits made with the toolbar. Read the updated document from `event.target.value`; there is no separate `change` event. |
+| `focus()` | Moves focus into the editing area. |
 
-The toolbar covers bold, italic, strikethrough, inline code, headings 1
-and 2, bullet and ordered lists, blockquote, code block, undo and redo.
-Buttons carry `aria-label` and flip `aria-pressed` as the selection moves,
-so the toolbar announces its state. Rich content enters the document only
-through ProseMirror's schema parser, and the toolbar labels are text —
-the element never builds HTML from strings.
+## 3. Toolbar and accessibility
 
-## 3. Styling rules
+The toolbar provides:
 
-Style with the kit tokens (`--nova-*`), not hardcoded colours. The chrome
-(`.nova-rich-text-toolbar`, `.nova-rich-text-editor`) is styled by
-`nova-rich-text.css` with the token set, so it follows the user's theme;
-adjust with the documented custom properties instead of piercing
-internals.
+| Action | Result |
+|---|---|
+| Bold, italic, strikethrough, inline code | Applies or removes inline formatting |
+| Heading 1, heading 2 | Changes the current block to a heading |
+| Bulleted list, numbered list | Starts or changes a list |
+| Blockquote, code block | Changes the current block style |
+| Undo, redo | Reverses or reapplies an edit |
 
-## 4. Things that trip people up
+The toolbar has the accessible name `Formatting`. Each button has an
+accessible label, and formatting buttons expose their current state through
+`aria-pressed`. Give every editor an `aria-label` that describes its purpose,
+such as `Release notes` or `Message`.
 
-- **The `value` property is HTML.** Do not paste untrusted HTML through
-  `value` and assume sanitization — ProseMirror keeps only what its schema
-  understands, but the app decides what content it accepts in the first
-  place.
-- **Timing.** The editor mounts when the element connects. Append the
-  element to the page before reading `value` or clicking toolbar buttons
-  in a test.
-- **Programmatic `value` writes are silent.** Listen for `input` for user
-  edits only.
+The toolbar is fixed; the element does not expose a public option for adding
+or removing commands. Links, images and other custom toolbar actions are not
+provided by this component.
+
+## 4. Styling
+
+The editor stylesheet uses NovaUI tokens for its colors, spacing and text.
+Declare `os.nova-ui` alongside `os.nova-rich-text` for the matching theme.
+Size the component through its host element and use tokens for shared
+appearance:
+
+```text
+.release-notes {
+  max-inline-size: 48rem;
+  --nova-textarea-min-height: 12rem;
+}
+```
+
+The `--nova-textarea-min-height` token controls the minimum editing area
+height. The editor grows to the width of its container unless your app sets
+a narrower width.
+
+## 5. Behavior and safety
+
+- The editor reads its initial content when it connects to the page. Append
+  it before reading its value or interacting with its toolbar in tests.
+- Use the `value` property, not a later change to the `value` attribute, to
+  replace content after connection.
+- Programmatic `value` writes are silent; only user edits fire `input`.
+- Treat `value` as document content, not as an HTML sanitizer. Validate or
+  sanitize untrusted content before storing it or displaying it elsewhere.

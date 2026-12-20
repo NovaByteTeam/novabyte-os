@@ -500,13 +500,24 @@ function makeMockNovaBridge({ denyNotification = false, runtimeWindow = null } =
   const document = runtimeWindow?.document || {
     getElementById: () => textElement,
     querySelector: () => textElement,
-    createElement: tagName => ({
-      tagName: String(tagName).toUpperCase(),
-      href: '',
-      target: '',
-      setAttribute() {},
-      click() {},
-    }),
+    body: { append() {} },
+    createElement: tagName => {
+      const attributes = new Map();
+      return {
+        tagName: String(tagName).toUpperCase(),
+        href: '',
+        target: '',
+        style: {},
+        textContent: '',
+        setAttribute(name, value) { attributes.set(name, String(value)); },
+        getAttribute(name) { return attributes.get(name) ?? null; },
+        addEventListener() {},
+        append() {},
+        appendChild() {},
+        querySelector: () => document.createElement('div'),
+        click() {},
+      };
+    },
     // DOM event registration appears in examples (e.g. the pointer-lock
     // mousemove steering sample); without a no-op addEventListener the
     // executed example throws ReferenceError in this bare context.
@@ -544,6 +555,41 @@ function makeMockNovaBridge({ denyNotification = false, runtimeWindow = null } =
     nova,
     NovaRoot: proxy(['NovaRoot']),
   });
+  const signal = initialValue => {
+    let value = initialValue;
+    return Object.defineProperty({}, 'value', {
+      get: () => value,
+      set: next => { value = next; },
+    });
+  };
+  const signalsModule = {
+    signal,
+    computed: read => Object.defineProperty({}, 'value', { get: read }),
+    effect: callback => { callback(); return () => {}; },
+  };
+  const libraryModules = {
+    'os.signals-core': signalsModule,
+    'os.nova-store': {
+      createScope: () => ({
+        bindText: (element, source) => { element.textContent = source.value; },
+        listen: (target, type, handler) => target.addEventListener(type, handler),
+        effect: callback => { callback(); return () => {}; },
+        dispose() {},
+      }),
+    },
+    'os.lit-html': {
+      html: (strings, ...values) => ({ strings, values }),
+      render() {},
+      repeat: (items, _key, renderItem) => items.map(renderItem),
+    },
+    'os.nova-vlist': {
+      createVariableList: (_host, { label = 'List' } = {}) => {
+        const element = document.createElement('div');
+        element.setAttribute('aria-label', label);
+        return { element, setItems() {}, scrollToIndex() {}, destroy() {} };
+      },
+    },
+  };
   const context = {
     window,
     novaOS,
@@ -564,7 +610,7 @@ function makeMockNovaBridge({ denyNotification = false, runtimeWindow = null } =
       ready: Promise.resolve(),
       import: id => {
         record(['NovaLibraries', 'import'], [id]);
-        return Promise.resolve({ formatDate: () => 'Jan 1, 2026' });
+        return Promise.resolve(libraryModules[id] ?? { formatDate: () => 'Jan 1, 2026' });
       },
     },
     document,

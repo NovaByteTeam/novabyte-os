@@ -12,5 +12,14 @@
   "exports": [
     "NovaUI"
   ],
-  "uses": []
+  "uses": [
+    {
+      "id": "os.date-time-popup",
+      "api": 1
+    },
+    {
+      "id": "os.select-popup",
+      "api": 1
+    }
+  ]
 }

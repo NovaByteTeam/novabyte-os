@@ -192,6 +192,18 @@ function exclusiveSelect(group, selector, chosen) {
 }
 
 if (hasDom) {
+  if (typeof window !== 'undefined' && !window.__novaInputModalityInstalled) {
+    window.__novaInputModalityInstalled = true;
+    document.addEventListener('pointerdown', () => {
+      document.documentElement.dataset.novaInputModality = 'pointer';
+    }, true);
+    document.addEventListener('keydown', event => {
+      if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) {
+        delete document.documentElement.dataset.novaInputModality;
+      }
+    }, true);
+  }
+
   // ── Internal reactive core ─────────────────────────────────────────────
   // Private to the kit: apps set properties or attributes and the element
   // re-renders itself. None of this is exported on the NovaUI namespace and
@@ -311,18 +323,30 @@ if (hasDom) {
     return false;
   }
   class NovaButton extends HTMLElement {
-    static get observedAttributes() { return ['disabled']; }
+    static get observedAttributes() { return ['disabled', 'invalid']; }
 
     get disabled() { return this.hasAttribute('disabled'); }
     set disabled(value) { this.toggleAttribute('disabled', Boolean(value)); }
+    get invalid() { return this.hasAttribute('invalid'); }
+    set invalid(value) { this.toggleAttribute('invalid', Boolean(value)); }
 
     connectedCallback() {
       if (this.__novaReady) return;
       this.__novaReady = true;
       makeActivatable(this, { role: 'button', activate() {} });
+      this.syncInvalid();
     }
 
-    attributeChangedCallback() { if (this.__novaReady) syncDisabled(this); }
+    attributeChangedCallback(name) {
+      if (!this.__novaReady) return;
+      if (name === 'invalid') this.syncInvalid();
+      else syncDisabled(this);
+    }
+
+    syncInvalid() {
+      if (this.invalid) this.setAttribute('aria-invalid', 'true');
+      else this.removeAttribute('aria-invalid');
+    }
   }
 
   class NovaToggle extends HTMLElement {
@@ -1756,13 +1780,15 @@ if (hasDom) {
         }
         row.tabIndex = index === this.__active ? 0 : -1;
         row.style.setProperty('padding-left', `calc(((${level} - 1) * var(--nova-space-6)) + var(--nova-space-4))`);
+        const chevron = document.createElement('span');
         if (hasChildren) {
-          const chevron = document.createElement('span');
           chevron.className = 'nova-tree-chevron';
-          chevron.setAttribute('aria-hidden', 'true');
           chevron.textContent = '▾';
-          row.append(chevron);
+        } else {
+          chevron.className = 'nova-tree-chevron-placeholder';
         }
+        chevron.setAttribute('aria-hidden', 'true');
+        row.append(chevron);
         const label = document.createElement('span');
         label.className = 'nova-tree-label';
         label.textContent = String(item.label ?? item.id ?? '');
@@ -1800,9 +1826,8 @@ if (hasDom) {
   }
 
   // The real path of this library's entry while it is being imported, as the
-  // host loader records it. Pages served from the OS root reach the packaged
-  // worklet by its plain path; both land on the same-origin file that a
-  // script-src 'self' page is allowed to load.
+  // host loader records it. Pages outside the loader resolve from the OS root,
+  // including tools served from nested paths.
   const NOVA_LIBRARY_ENTRY_URL = typeof globalThis.__NOVALIB_ACTIVE_ENTRY_URL === 'string'
     && globalThis.__NOVALIB_ACTIVE_ENTRY_URL
     ? globalThis.__NOVALIB_ACTIVE_ENTRY_URL
@@ -1819,7 +1844,7 @@ if (hasDom) {
         // Fall through to the packaged path.
       }
     }
-    return new URL('js/nova-layout-worklet.js', document.baseURI).href;
+    return new URL('../../js/nova-layout-worklet.js', document.baseURI).href;
   }
 
   class NovaLayoutBase extends HTMLElement {
@@ -1939,13 +1964,21 @@ if (hasDom) {
       if (this.__novaLayoutUpgrading) return;
       this.__novaLayoutUpgrading = true;
       Promise.resolve().then(async () => {
-        if (!('layoutWorklet' in CSS) || !CSS.supports('display', 'layout(nova-layout)')) return;
-        try {
-          novaLayoutModuleTask ??= CSS.layoutWorklet.addModule(novaLayoutWorkletUrl());
-          await novaLayoutModuleTask;
-        } catch {
-          return;
-        }
+        if (!('layoutWorklet' in CSS)) return;
+        novaLayoutModuleTask ??= (async () => {
+          try {
+            await CSS.layoutWorklet.addModule(novaLayoutWorkletUrl());
+          } catch (error) {
+            console.warn('NovaUI: failed to load the CSS layout worklet.', error);
+            return false;
+          }
+          if (!CSS.supports('display', 'layout(nova-layout)')) {
+            console.warn('NovaUI: the CSS layout worklet loaded, but this browser does not support display: layout(nova-layout).');
+            return false;
+          }
+          return true;
+        })();
+        if (!await novaLayoutModuleTask) return;
         this.classList.add('nova-layout-upgraded');
       });
     }
@@ -2019,14 +2052,23 @@ const ready = (async () => {
     static get observedAttributes() { return ['for', 'placement']; }
 
     connectedCallback() {
-      if (this.__novaReady) return;
-      this.__novaReady = true;
-      if (!this.hasAttribute('popover')) this.setAttribute('popover', '');
-      if (!this.id) this.id = `nova-popover-${++popoverSequence}`;
-      this.__syncWiring();
+      if (!this.__novaReady) {
+        this.__novaReady = true;
+        if (!this.hasAttribute('popover')) this.setAttribute('popover', '');
+        if (!this.id) this.id = `nova-popover-${++popoverSequence}`;
+        this.__syncWiring();
+      }
+      if (!this.__onScroll) {
+        this.__onScroll = event => {
+          if (event.target?.nodeType && this.contains(event.target)) return;
+          if (this.hasAttribute('open') || this.matches(':popover-open')) this.hide();
+        };
+      }
+      document.addEventListener('scroll', this.__onScroll, true);
     }
 
     disconnectedCallback() {
+      document.removeEventListener('scroll', this.__onScroll, true);
       this.__releaseAnchor();
     }
 
@@ -2145,7 +2187,8 @@ const ready = (async () => {
       entry.setAttribute('role', 'menuitem');
       entry.textContent = item.label;
       if (item.disabled) entry.setAttribute('disabled', '');
-      else entry.addEventListener('click', () => {
+      else entry.addEventListener('click', event => {
+        event.stopImmediatePropagation();
         menu.hide();
         item.action?.();
       });
@@ -2183,8 +2226,15 @@ const ready = (async () => {
     if (!container || container.nodeType !== Node.ELEMENT_NODE) {
       throw new TypeError('createNovaDragReorder: container must be an element');
     }
+    const DRAG_THRESHOLD = 4;
+    const DRAG_LIFT = 6;
     const items = () => [...container.querySelectorAll(selector)];
     let dragged = null;
+    let activePointerId = null;
+    let startY = 0;
+    let pointerOffsetY = 0;
+    let dragOffsetY = 0;
+    let isDragging = false;
 
     function indexOf(item) {
       return items().indexOf(item);
@@ -2203,32 +2253,70 @@ const ready = (async () => {
     }
 
     function onPointerDown(event) {
-      const item = event.target.closest?.(selector.replace(':scope > ', ''));
-      if (!item || !container.contains(item)) return;
+      if (dragged || event.button !== 0) return;
+      const item = items().find(candidate => candidate === event.target || candidate.contains(event.target));
+      if (!item) return;
       dragged = item;
-      item.classList.add('nova-dragging');
+      activePointerId = Number.isInteger(event.pointerId) ? event.pointerId : null;
+      startY = event.clientY;
+      pointerOffsetY = event.clientY - item.getBoundingClientRect().top;
+      dragOffsetY = -DRAG_LIFT;
+      isDragging = false;
+      if (activePointerId !== null && typeof container.setPointerCapture === 'function') {
+        container.setPointerCapture(activePointerId);
+      }
     }
 
     function onPointerMove(event) {
       if (!dragged) return;
-      const list = items();
-      for (const other of list) {
-        if (other === dragged) continue;
+      if (activePointerId !== null && event.pointerId !== activePointerId) return;
+      if (!isDragging) {
+        if (Math.abs(event.clientY - startY) < DRAG_THRESHOLD) return;
+        isDragging = true;
+        dragged.classList.add('nova-dragging');
+        dragged.style.setProperty('--nova-drag-offset-y', `${dragOffsetY}px`);
+      }
+      event.preventDefault();
+      const siblings = items().filter(item => item !== dragged);
+      const targetIndex = siblings.findIndex(other => {
         const box = other.getBoundingClientRect();
-        if (event.clientY < box.top + box.height / 2) {
-          move(dragged, list.indexOf(other));
-          break;
-        }
-        if (event.clientY >= box.top + box.height / 2 && list.indexOf(other) === list.length - 1) {
-          move(dragged, list.length - 1);
-        }
+        return event.clientY < box.top + box.height / 2;
+      });
+      move(dragged, targetIndex === -1 ? siblings.length : targetIndex);
+      const draggedRect = dragged.getBoundingClientRect();
+      const flowTop = draggedRect.top - dragOffsetY;
+      const listRect = container.getBoundingClientRect();
+      const minTop = listRect.top;
+      const maxTop = Math.max(minTop, listRect.bottom - draggedRect.height);
+      const desiredTop = event.clientY - pointerOffsetY - DRAG_LIFT;
+      const boundedTop = Math.min(Math.max(desiredTop, minTop), maxTop);
+      dragOffsetY = boundedTop - flowTop;
+      dragged.style.setProperty('--nova-drag-offset-y', `${dragOffsetY}px`);
+    }
+
+    function onPointerUp(event) {
+      if (!dragged) return;
+      if (activePointerId !== null && event && event.pointerId !== activePointerId) return;
+      const item = dragged;
+      const pointerId = activePointerId;
+      item.classList.remove('nova-dragging');
+      item.style.removeProperty('--nova-drag-offset-y');
+      dragged = null;
+      activePointerId = null;
+      isDragging = false;
+      pointerOffsetY = 0;
+      dragOffsetY = 0;
+      if (pointerId !== null && container.hasPointerCapture?.(pointerId)) {
+        container.releasePointerCapture(pointerId);
       }
     }
 
-    function onPointerUp() {
-      if (!dragged) return;
-      dragged.classList.remove('nova-dragging');
-      dragged = null;
+    function onWindowBlur() {
+      onPointerUp();
+    }
+
+    function onVisibilityChange() {
+      if (document.visibilityState === 'hidden') onPointerUp();
     }
 
     function onKeyDown(event) {
@@ -2249,7 +2337,10 @@ const ready = (async () => {
     container.addEventListener('pointermove', onPointerMove);
     container.addEventListener('pointerup', onPointerUp);
     container.addEventListener('pointercancel', onPointerUp);
+    container.addEventListener('lostpointercapture', onPointerUp);
     container.addEventListener('keydown', onKeyDown);
+    window.addEventListener('blur', onWindowBlur);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     function destroy() {
       onPointerUp();
@@ -2257,7 +2348,10 @@ const ready = (async () => {
       container.removeEventListener('pointermove', onPointerMove);
       container.removeEventListener('pointerup', onPointerUp);
       container.removeEventListener('pointercancel', onPointerUp);
+      container.removeEventListener('lostpointercapture', onPointerUp);
       container.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('blur', onWindowBlur);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     }
 
     return Object.freeze({ destroy });

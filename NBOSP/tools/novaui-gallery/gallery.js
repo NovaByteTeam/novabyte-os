@@ -20,6 +20,21 @@
     ['reduceMotion', 'Reduce motion'],
     ['removeTransparency', 'Remove transparency'],
   ];
+  const TOKEN_COLORS = [
+    ['--nova-bg', 'surface'], ['--nova-bg-elevated', 'surface'],
+    ['--nova-bg-sunken', 'surface'], ['--nova-bg-hover', 'surface'],
+    ['--nova-accent', 'accent'], ['--nova-accent-hover', 'accent'],
+    ['--nova-accent-muted', 'surface'], ['--nova-on-accent', 'on-accent'],
+    ['--nova-text', 'text'], ['--nova-text-2', 'text'],
+    ['--nova-text-muted', 'text'], ['--nova-danger', 'accent'],
+    ['--nova-success', 'accent'], ['--nova-warning', 'accent'],
+    ['--nova-border-subtle', 'border'], ['--nova-border', 'border'],
+    ['--nova-border-strong', 'border'],
+  ];
+  const ICON_NAMES = [
+    'Activity', 'Check', 'ChevronDown', 'FileText', 'Folder',
+    'Heart', 'Home', 'Search', 'Settings', 'Wifi',
+  ];
 
   // The gallery's own CSS is structural: every value that could vary with a
   // restyle comes from a --nova-* token. The glass surface is a token-coloured
@@ -41,15 +56,77 @@
 /* The scoped backdrop is inset inside a rounded card; rounding it keeps the
    card's corner language instead of drawing square sheet corners. */
 .nova-gallery .ng-sheet-demo nova-sheet { position: absolute; border-radius: var(--nova-r-sm); }
+.nova-gallery .ng-box { border: 1px solid var(--nova-border-subtle); border-radius: var(--nova-r-sm); padding: var(--nova-space-4); }
+.nova-gallery .ng-native-controls { display: flex; align-items: center; flex-wrap: wrap; gap: var(--nova-space-3); }
+.nova-gallery .ng-token-box { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nova-space-4); }
+.nova-gallery .ng-token-sample {
+  display: grid;
+  width: 100%;
+  min-height: 42px;
+  place-items: center;
+  border: 1px solid var(--nova-border-subtle);
+  border-radius: var(--nova-r-control);
+}
+.nova-gallery .ng-token-sample[data-kind="surface"],
+.nova-gallery .ng-token-sample[data-kind="accent"] { background: var(--ng-token-color); color: var(--nova-text); }
+.nova-gallery .ng-token-sample[data-kind="accent"] { color: var(--nova-on-accent); }
+.nova-gallery .ng-token-sample[data-kind="on-accent"] { background: var(--nova-accent); color: var(--ng-token-color); }
+.nova-gallery .ng-token-sample[data-kind="text"] { background: var(--nova-bg-elevated); color: var(--ng-token-color); }
+.nova-gallery .ng-token-sample[data-kind="border"] { background: var(--nova-bg-elevated); border-color: var(--ng-token-color); }
+.nova-gallery .ng-token-state .ng-state,
+.nova-gallery .ng-icon-state .ng-state { width: 100%; }
+.nova-gallery .ng-token-grid { width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
+.nova-gallery .ng-token-geometry { display: flex; align-items: center; gap: var(--nova-space-4); flex-wrap: wrap; }
+.nova-gallery .ng-space-sample { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nova-space-2); }
+.nova-gallery .ng-space-track { display: flex; align-items: center; width: 40px; height: 18px; }
+.nova-gallery .ng-space-bar { height: 100%; background: var(--nova-accent); border-radius: var(--nova-r-control); }
+.nova-gallery .ng-token-shape { width: 58px; height: 38px; background: var(--nova-bg-elevated); border: 1px solid var(--nova-border); }
+.nova-gallery .ng-token-type { display: flex; flex-direction: column; gap: var(--nova-space-3); }
+.nova-gallery .ng-icon-grid { width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(112px, 100%), 1fr)); }
+.nova-gallery .ng-icon-swatch { display: flex; align-items: center; gap: var(--nova-space-3); padding: var(--nova-space-3); color: var(--nova-text); }
+.nova-gallery .ng-icon-swatch svg { flex: none; color: var(--nova-accent); }
+.nova-gallery .ng-variable-list-host { width: 320px; max-width: 100%; height: 220px; overflow: hidden; border: 1px solid var(--nova-border-subtle); border-radius: var(--nova-r-sm); }
+.nova-gallery .ng-variable-row { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nova-space-2); padding: var(--nova-space-4) var(--nova-space-5); border-bottom: 1px solid var(--nova-border-subtle); white-space: normal; }
+.nova-gallery .ng-variable-message { color: var(--nova-text-2); line-height: var(--nova-line-height); white-space: normal; }
+.nova-gallery .ng-tile { background: var(--nova-bg-sunken); border: 1px solid var(--nova-border-subtle); border-radius: var(--nova-r-control); padding: 4px 10px; font-size: 0.86em; color: var(--nova-text); }
+.nova-gallery .ng-drag { display: flex; flex-direction: column; gap: var(--nova-space-3); width: 180px; }
+.nova-gallery .ng-drag > .ng-tile {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform var(--nova-t-fast), opacity var(--nova-t-fast), box-shadow var(--nova-t-fast);
+}
+.nova-gallery .ng-drag > .ng-tile:focus-visible {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
+}
+.nova-gallery .ng-drag > .ng-tile.nova-dragging {
+  position: relative;
+  z-index: 1;
+  cursor: grabbing;
+  opacity: 0.7;
+  transition: none;
+  transform-origin: top center;
+  transform: translateY(var(--nova-drag-offset-y, 0px)) scale(1.03);
+  box-shadow: var(--nova-elevation-2);
+}
+.nova-gallery nova-virtual-list { height: 168px; width: 220px; }
+.nova-gallery nova-data-table { height: 200px; width: 340px; }
+.nova-gallery nova-data-table nova-virtual-list { width: 100%; }
+.nova-gallery nova-tree { width: 220px; }
+.nova-gallery .ng-tall { height: 120px; width: 160px; }
 /* Form rows that must share a top edge: nova-row centres its children,
    which staggers labels of different heights. */
-.nova-gallery .ng-fill { display: flex; align-items: flex-start; gap: var(--nova-space-7); flex-wrap: wrap; }
+.nova-gallery .ng-fill { display: flex; align-items: flex-start; gap: var(--nova-space-7); flex-wrap: wrap; padding: var(--nova-space-5) var(--nova-space-7); }
 .nova-gallery .ng-fill > nova-field { flex: 1 1 160px; }
 .nova-gallery .ng-fill nova-select select { min-width: 120px; }
 .nova-gallery .ng-state { display: flex; align-items: flex-start; gap: 20px; flex-wrap: wrap; }
 .nova-gallery .ng-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
 .nova-gallery .ng-cell nova-progress { width: 120px; }
 .nova-gallery .ng-cell .nova-textarea { width: 160px; }
+.nova-gallery .ng-permission-row { display: flex; align-items: center; justify-content: space-between; gap: var(--nova-space-6); padding-top: var(--nova-space-4); color: var(--nova-text); }
+.nova-gallery .ng-popover-stage { width: 100%; justify-content: center; }
 .nova-gallery .ng-fill { flex: 1; }
 .nova-gallery[data-nova-surface="glass"] nova-pane {
   background:
@@ -76,6 +153,9 @@
   const cell = (label, ...nodes) =>
     el('div', { class: 'ng-cell' }, ...nodes, el('span', { class: 'nova-caption', text: label }));
 
+  const tile = text => el('div', { class: 'ng-tile', text });
+  const tiles = (...labels) => labels.map(tile);
+
   const state = (...cells) => el('nova-row', {}, el('div', { class: 'ng-state' }, ...cells));
 
   function group(id, title, note, ...rows) {
@@ -85,19 +165,72 @@
     return el('div', { id: `ng-${id}` }, el('nova-group', {}, head, ...rows));
   }
 
+  function tokensSection() {
+    const swatches = TOKEN_COLORS.map(([token, kind]) => {
+      const sample = el('div', {
+        class: 'ng-token-sample',
+        'data-kind': kind,
+        style: `--ng-token-color:var(${token})`,
+        text: kind === 'text' || kind === 'on-accent' ? 'Aa' : '',
+      });
+      return el('div', { class: 'ng-cell' },
+        sample,
+        el('span', { class: 'nova-caption', text: token }));
+    });
+    const spaces = Array.from({ length: 8 }, (_, index) => {
+      const size = index + 1;
+      return el('div', { class: 'ng-space-sample' },
+        el('span', { class: 'nova-caption', text: `space-${size}` }),
+        el('div', { class: 'ng-space-track' },
+          el('div', { class: 'ng-space-bar', style: `width:var(--nova-space-${size})` })),
+        el('span', { class: 'nova-caption', text: `${size * 2}px` }));
+    });
+    const radii = [
+      ['control', '--nova-r-control'], ['small', '--nova-r-sm'],
+      ['medium', '--nova-r-md'], ['large', '--nova-r-lg'],
+    ].map(([label, token]) => el('div', { class: 'ng-cell' },
+      el('div', { class: 'ng-token-shape', style: `border-radius:var(${token})` }),
+      el('span', { class: 'nova-caption', text: `${label} - ${token}` })));
+    const elevations = [0, 1, 2, 3].map(level => el('div', { class: 'ng-cell' },
+      el('div', { class: 'ng-token-shape', style: `box-shadow:var(--nova-elevation-${level})` }),
+      el('span', { class: 'nova-caption', text: `elevation-${level}` })));
+
+    const colorState = state(el('nova-grid', { class: 'ng-token-grid' }, ...swatches));
+    colorState.classList.add('ng-token-state');
+    return group('tokens', 'Design tokens', 'live color, spacing, radius, elevation and type specimens',
+      colorState,
+      state(
+        cell('Spacing scale', el('div', { class: 'ng-token-geometry' }, ...spaces)),
+        cell('Radii', el('div', { class: 'ng-token-geometry' }, ...radii)),
+        cell('Elevation', el('div', { class: 'ng-token-geometry' }, ...elevations))),
+      state(cell('Type scale',
+        el('div', { class: 'ng-token-type' },
+          el('span', { class: 'nova-title', text: 'Title text' }),
+          el('span', { text: 'Body text follows the current theme font and size.' }),
+          el('span', { class: 'nova-caption', style: 'font-weight:var(--nova-font-weight-selected)', text: 'Caption text - selected weight 500' })))));
+  }
+
   function buttonsSection() {
     return group('buttons', 'Buttons', 'variant, disabled and forced states',
       state(
-        cell('default', el('nova-button', { text: 'Button' })),
+        cell('hover me (:hover)', el('nova-button', { text: 'Button' })),
         cell('variant=primary', el('nova-button', { variant: 'primary', text: 'Button' })),
         cell('variant=danger', el('nova-button', { variant: 'danger', text: 'Button' })),
         cell('disabled', el('nova-button', { disabled: '', text: 'Button' })),
-        cell('.nova-hover', el('nova-button', { class: 'nova-hover', text: 'Button' })),
+        cell('forced .nova-hover', el('nova-button', { class: 'nova-hover', text: 'Button' })),
       ),
       state(
         cell('.nova-focus', el('nova-button', { class: 'nova-focus', text: 'Button' })),
         cell('.nova-pressed', el('nova-button', { class: 'nova-pressed', text: 'Button' })),
-        cell('loading, invalid — not in the kit yet', el('nova-button', { disabled: '', text: 'Button' }))));
+        cell('busy', el('nova-button', { busy: '', text: 'Button' })),
+        cell('invalid', el('nova-button', { invalid: '', text: 'Button' }))));
+  }
+
+  // A cancelable beforechange is the documented way to say "confirm before
+  // applying": preventDefault leaves the control where it was.
+  function vetoed(control) {
+    control.addEventListener('beforechange', event => event.preventDefault());
+    return control;
   }
 
   function togglesSection() {
@@ -107,7 +240,11 @@
         cell('on', el('nova-toggle', { checked: '', 'aria-label': 'Gallery toggle on' })),
         cell('disabled', el('nova-toggle', { disabled: '', 'aria-label': 'Gallery toggle disabled' })),
         cell('on and disabled', el('nova-toggle', { checked: '', disabled: '', 'aria-label': 'Gallery toggle on and disabled' })),
-        cell('.nova-focus', el('nova-toggle', { class: 'nova-focus', 'aria-label': 'Gallery toggle forced focus' }))));
+        cell('.nova-focus', el('nova-toggle', { class: 'nova-focus', 'aria-label': 'Gallery toggle forced focus' }))),
+      state(
+        cell('busy', el('nova-toggle', { busy: '', 'aria-label': 'Gallery toggle busy' })),
+        cell('on and busy', el('nova-toggle', { checked: '', busy: '', 'aria-label': 'Gallery toggle on and busy' })),
+        cell('beforechange vetoed: never flips', vetoed(el('nova-toggle', { 'aria-label': 'Gallery toggle vetoed' })))));
   }
 
   function checkboxesSection() {
@@ -118,7 +255,11 @@
         cell('disabled', el('nova-checkbox', { disabled: '', text: 'Skip verify' })),
         cell('checked and disabled', el('nova-checkbox', { checked: '', disabled: '', text: 'Skip verify' })),
         cell('.nova-focus', el('nova-checkbox', { class: 'nova-focus', text: 'Skip verify' }))),
-      state(cell('forced hover', el('nova-checkbox', { class: 'nova-hover', text: 'Skip verify' }))));
+      state(
+        cell('forced hover', el('nova-checkbox', { class: 'nova-hover', text: 'Skip verify' })),
+        cell('busy', el('nova-checkbox', { busy: '', text: 'Skip verify' })),
+        cell('checked and busy', el('nova-checkbox', { checked: '', busy: '', text: 'Skip verify' })),
+        cell('beforechange vetoed: never flips', vetoed(el('nova-checkbox', { text: 'Skip verify' })))));
   }
 
   function badgesSection() {
@@ -141,7 +282,14 @@
         cell('disabled', el('nova-text-field', { disabled: '', placeholder: 'Disabled', 'aria-label': 'Disabled name' })),
         cell('invalid', el('nova-text-field', { invalid: '', value: 'not an email', 'aria-label': 'Invalid name' })),
         cell('.nova-focus', el('nova-text-field', { class: 'nova-focus', 'aria-label': 'Focused name' })),
-        cell('forced hover', el('nova-text-field', { class: 'nova-hover', 'aria-label': 'Hovered name' }))));
+        cell('forced hover', el('nova-text-field', { class: 'nova-hover', 'aria-label': 'Hovered name' }))),
+      state(
+        cell('readonly', el('nova-text-field', { readonly: '', value: 'Read only', 'aria-label': 'Readonly name' })),
+        cell('maxlength=8', el('nova-text-field', { maxlength: '8', value: 'Eight ch', 'aria-label': 'Short name' })),
+        cell('type=date', el('nova-text-field', { type: 'date', 'aria-label': 'Date field' })),
+        cell('type=time', el('nova-text-field', { type: 'time', 'aria-label': 'Time field' })),
+        cell('type=datetime-local', el('nova-text-field', { type: 'datetime-local', 'aria-label': 'Date and time field' })),
+        cell('type=month', el('nova-text-field', { type: 'month', 'aria-label': 'Month field' }))));
   }
 
   function selectsSection() {
@@ -222,7 +370,9 @@
         cell('info (default)', el('nova-banner', { text: 'A new version is available.' })),
         cell('variant="success"', el('nova-banner', { variant: 'success', text: 'Account created.' })),
         cell('variant="warning"', el('nova-banner', { variant: 'warning', dismissible: '', text: 'Storage is almost full.' })),
-        cell('variant="danger"', el('nova-banner', { variant: 'danger', text: 'Sign-in failed.' }))));
+        cell('variant="danger"', el('nova-banner', { variant: 'danger', text: 'Sign-in failed.' }))),
+      state(
+        cell('dismissible + dismiss-label', el('nova-banner', { dismissible: '', 'dismiss-label': 'Close notice', text: 'Dismiss removes it and fires dismiss.' }))));
   }
 
   function avatarsSection() {
@@ -262,16 +412,17 @@
   }
 
   function sheetsSection() {
+    const sheet = el('nova-sheet', { heading: 'Open file' },
+      el('div', { class: 'nova-caption', text: 'The grid, the type row and the actions go here.' }),
+      el('div', { style: 'display:flex;gap:var(--nova-space-4);justify-content:flex-end;' },
+        el('nova-button', { text: 'Cancel' }),
+        el('nova-button', { text: 'Open' })));
+    const trigger = el('nova-button', { text: 'Open sheet' });
+    trigger.addEventListener('click', () => sheet.setAttribute('open', ''));
+    sheet.addEventListener('close', () => sheet.removeAttribute('open'));
     return group('sheets', 'Sheet', 'Escape, backdrop and the close button all dispatch close',
-      el('div', { class: 'ng-sheet-demo' },
-        el('nova-sheet', { open: '', heading: 'Open file' },
-          el('div', { class: 'nova-caption', text: 'The grid, the type row and the actions go here.' }),
-          el('div', { style: 'display:flex;gap:var(--nova-space-4);justify-content:flex-end;' },
-            el('nova-button', { text: 'Cancel' }),
-            el('nova-button', { text: 'Open' }))),
-        el('nova-sheet', { heading: 'Closed by default' },
-          el('div', { class: 'nova-caption', text: 'Nothing renders until open is set.' }))),
-      state(cell('Shown scoped here; in an app it covers its window.')));
+      el('div', { class: 'ng-sheet-demo' }, trigger, sheet),
+      state(cell('Closed on gallery load to preserve the starting scroll position.')));
   }
 
   function navsSection() {
@@ -295,13 +446,17 @@
     // in the top layer, traps focus and restores it on close; the app-side
     // contract (clear `open` on `close`) is wired exactly as documented.
     const trigger = el('nova-button', { text: 'Open modal' });
+    const cancel = el('nova-button', { text: 'Cancel' });
+    const confirm = el('nova-button', { text: 'Confirm' });
     const modal = el('nova-modal', { heading: 'Confirm' },
       el('div', { class: 'nova-caption', text: 'A native dialog under the hood: focus is trapped and restored.' }),
       el('div', { style: 'display:flex;gap:var(--nova-space-4);justify-content:flex-end;' },
-        el('nova-button', { text: 'Cancel' }),
-        el('nova-button', { text: 'Confirm' })));
+        cancel, confirm));
     trigger.addEventListener('click', () => modal.setAttribute('open', ''));
     modal.addEventListener('close', () => modal.removeAttribute('open'));
+    const closeModal = () => modal.removeAttribute('open');
+    cancel.addEventListener('click', closeModal);
+    confirm.addEventListener('click', closeModal);
     return group('modals', 'Modal', 'experimental: native dialog under the sheet contract',
       state(cell('interactive', trigger, modal)),
       state(el('div', { class: 'nova-caption', text: 'Opening puts the panel in the top layer with a backdrop; Escape and the backdrop dispatch close.' })));
@@ -318,7 +473,7 @@
     const popover = el('nova-popover', { for: 'ng-popover-anchor', placement: 'bottom' }, panel);
     anchor.addEventListener('click', () => popover.toggle());
     return group('popovers', 'Popover', 'experimental: native popover with anchor positioning',
-      state(cell('anchor + panel', anchor, popover)),
+      el('nova-row', {}, el('div', { class: 'ng-state ng-popover-stage' }, cell('anchor + panel', anchor, popover))),
       state(el('div', { class: 'nova-caption', text: 'The panel opens in the top layer, anchored below the button.' })));
   }
 
@@ -341,11 +496,13 @@
   function disclosuresSection() {
     return group('disclosures', 'Disclosure', 'the header row toggles the body; aria-expanded follows',
       state(
-        cell('open', el('nova-disclosure', { heading: 'App permissions', open: '' },
-          el('div', { class: 'nova-caption', text: 'Camera, microphone and storage rows go here.' }),
-          el('nova-toggle', { checked: '', 'aria-label': 'Camera' }))),
-        cell('collapsed', el('nova-disclosure', { heading: 'Collapsed by default' },
-          el('div', { class: 'nova-caption', text: 'Hidden until the header is activated.' })))));
+        cell('open by default', el('nova-disclosure', { heading: 'App permissions', open: '' },
+          el('div', { class: 'nova-caption', text: 'Choose which permissions this app can use.' }),
+          el('div', { class: 'ng-permission-row' },
+            el('span', { text: 'Camera' }),
+            el('nova-toggle', { checked: '', 'aria-label': 'Allow camera access' })))),
+        cell('collapsed by default', el('nova-disclosure', { heading: 'More settings' },
+          el('div', { class: 'nova-caption', text: 'Additional controls appear when expanded.' })))));
   }
 
   function listsSection() {
@@ -401,11 +558,12 @@
   function layoutSection() {
     return group('layout', 'Layout pieces', 'the gallery window itself is nova-split + nova-toolbar',
       el('nova-row', {},
-        el('nova-toolbar', { style: 'flex:1' },
+        el('div', { class: 'ng-cell ng-layout-toolbar', style: 'flex:1;min-width:0' },
+          el('nova-toolbar', { style: 'width:100%' },
           el('nova-button', { text: 'Back' }),
           el('nova-spacer', {}),
-          el('nova-button', { variant: 'primary', text: 'Done' }))),
-      state(cell('nova-row + nova-spacer above')),
+          el('nova-button', { variant: 'primary', text: 'Done' })),
+          el('span', { class: 'nova-caption', text: 'nova-toolbar + nova-spacer' }))),
       state(
         cell('nova-stack', el('nova-stack', { style: 'width: 150px' },
           el('nova-button', { text: 'One' }),
@@ -429,6 +587,278 @@
           el('nova-button', { text: '7' }), el('nova-button', { text: '8' }),
           el('nova-button', { text: '9' }), el('nova-button', { text: '÷' })))));
   }
+
+  function stacksSection() {
+    return group('stacks', 'Stacks and layout elements', 'attributes map onto --nova-* properties; each also has a JS property',
+      state(
+        cell('vstack gap="tight"', el('nova-vstack', { gap: 'tight' }, ...tiles('One', 'Two', 'Three'))),
+        cell('gap="normal"', el('nova-vstack', { gap: 'normal' }, ...tiles('One', 'Two', 'Three'))),
+        cell('gap="loose"', el('nova-vstack', { gap: 'loose' }, ...tiles('One', 'Two', 'Three'))),
+        cell('gap="20" (bare number is px)', el('nova-vstack', { gap: '20' }, ...tiles('One', 'Two', 'Three'))),
+        cell('gap="1.5rem" (any CSS length)', el('nova-vstack', { gap: '1.5rem' }, ...tiles('One', 'Two', 'Three'))),
+        cell('align="center"', el('nova-vstack', { align: 'center', style: 'width: 120px' }, tile('A'), tile('Longer'), tile('B')))),
+      state(
+        cell('hstack', el('nova-hstack', {}, ...tiles('One', 'Two', 'Three'))),
+        cell('justify="space-between"', el('nova-hstack', { justify: 'space-between', style: 'width: 260px' }, ...tiles('One', 'Two', 'Three'))),
+        cell('wrap + min-item-size="90"', el('nova-hstack', { wrap: '', 'min-item-size': '90', gap: 'tight', style: 'width: 230px' },
+          ...tiles('One', 'Two', 'Three', 'Four', 'Five', 'Six'))),
+        cell('wrap="reverse"', el('nova-hstack', { wrap: 'reverse', gap: 'tight', style: 'width: 150px' }, ...tiles('One', 'Two', 'Three', 'Four')))),
+      state(
+        cell('spacer pushes apart', el('nova-hstack', { style: 'width: 260px' }, tile('Left'), el('nova-spacer', {}), tile('Right'))),
+        cell('zstack layers in one cell', el('nova-zstack', { align: 'center', justify: 'center', style: 'width: 160px; height: 80px' },
+          el('div', { class: 'ng-tile', style: 'width: 150px; height: 70px', text: 'Back' }),
+          tile('Front'))),
+        cell('center fill', el('div', { class: 'ng-box ng-tall' }, el('nova-center', { fill: '' }, tile('Centered')))),
+        cell('center align + justify', el('nova-center', { align: 'start', justify: 'end', style: 'width: 160px; height: 80px' }, tile('Corner')))),
+      state(
+        cell('grid min-item-size="96"', el('nova-grid', { 'min-item-size': '96', style: 'width: 330px' },
+          el('nova-card', { text: 'C1' }), el('nova-card', { text: 'C2' }), el('nova-card', { text: 'C3' }), el('nova-card', { text: 'C4' }))),
+        cell('expand grows, fixed holds, layout-priority shrinks last', el('nova-hstack', { style: 'width: 300px' },
+          el('div', { class: 'ng-tile', fixed: '', style: 'width: 90px', text: 'fixed' }),
+          el('nova-hstack', { expand: '' }, el('div', { class: 'ng-tile', style: 'flex: 1', text: 'expand' })),
+          el('nova-hstack', { 'layout-priority': '2' }, el('div', { class: 'ng-tile', text: 'priority 2' }))))),
+      state(
+        cell('container + collapse, narrow (column)', el('nova-vstack', { container: '', style: 'width: 180px' },
+          el('nova-hstack', { collapse: '', gap: 'tight' }, ...tiles('One', 'Two', 'Three')))),
+        cell('container + collapse, wide (row)', el('nova-vstack', { container: '', style: 'width: 520px' },
+          el('nova-hstack', { collapse: '', gap: 'tight' }, ...tiles('One', 'Two', 'Three'))))));
+  }
+
+  function layoutWorkletSection() {
+    return group('layout-worklet', 'nova-layout', 'Experimental CSS Layout API; CSS fallbacks when unavailable',
+      state(
+        cell('default', el('nova-layout', { gap: 'tight' }, ...tiles('One', 'Two', 'Three'))),
+        cell('type="flow"', el('nova-layout', { type: 'flow', gap: 'tight', style: 'width: 200px' }, ...tiles('One', 'Two', 'Three', 'Four', 'Five'))),
+        cell('type="circular"', el('nova-layout', { type: 'circular', style: 'width: 160px; min-height: 160px' }, ...tiles('1', '2', '3', '4', '5', '6'))),
+        cell('type="equal-width"', el('nova-layout', { type: 'equal-width', gap: 'tight', style: 'width: 240px' }, tile('A'), tile('Longer one'), tile('B')))));
+  }
+
+  const DATA_ROWS = Array.from({ length: 200 }, (_, index) => ({
+    name: `File ${String(index + 1).padStart(3, '0')}`,
+    kind: ['Document', 'Image', 'Archive'][index % 3],
+    size: ((index * 37) % 900) + 12,
+  }));
+
+  function dataSection() {
+    const list = el('nova-virtual-list', { 'row-height': '28', overscan: '4', 'aria-label': 'Virtual list of 1000 rows' });
+    list.items = Array.from({ length: 1000 }, (_, index) => `Row ${index + 1}`);
+    list.renderItem = item => item;
+
+    const table = el('nova-data-table', { 'row-height': '28', 'aria-label': 'Sortable file table' });
+    table.columns = [
+      { key: 'name', label: 'Name', sortable: true },
+      { key: 'kind', label: 'Kind', sortable: true },
+      { key: 'size', label: 'KB', sortable: true, align: 'right' },
+    ];
+    table.items = DATA_ROWS;
+
+    const tree = el('nova-tree', { 'aria-label': 'Folder tree' });
+    tree.items = [
+      { id: 'home', label: 'Home', expanded: true, children: [
+        { id: 'docs', label: 'Documents', expanded: true, children: [
+          { id: 'report', label: 'Report.txt' }, { id: 'notes', label: 'Notes.md' }] },
+        { id: 'pics', label: 'Pictures', children: [{ id: 'cat', label: 'Cat.png' }] }] },
+      { id: 'trash', label: 'Trash' },
+    ];
+    tree.selectedId = 'report';
+
+    return group('data', 'Data widgets', 'windowed lists, a sortable grid and a tree; all take properties, not markup',
+      state(
+        cell('nova-virtual-list: 1000 rows, ~20 in the DOM', list),
+        cell('nova-data-table: sortable headers, 200 rows', table),
+        cell('nova-tree: selectedId and expanded', tree)));
+  }
+
+  function variableListSection() {
+    const body = el('div', { 'data-gallery-variable-list': '' },
+      state(cell('os.nova-vlist not loaded: no variable-height list to show')));
+    const node = group('variable-list', 'Variable-height list', 'os.nova-vlist companion; rows are measured as their content wraps', body);
+    node.__fillVariableList = module => {
+      body.replaceChildren();
+      const entries = Array.from({ length: 18 }, (_, index) => ({
+        id: index + 1,
+        title: `Message ${String(index + 1).padStart(2, '0')}`,
+        message: [
+          'Short update: the sync completed.',
+          'The review is ready. I added a longer note here so this row wraps to multiple lines and takes more vertical space than its neighbors.',
+          'A medium-length update with enough detail to show a different measured row height.',
+        ][index % 3],
+      }));
+      const host = el('div', { class: 'ng-variable-list-host' });
+      const list = module.createVariableList(host, {
+        items: entries,
+        label: 'Variable-height message list',
+        emptyText: 'No messages',
+        overscan: 3,
+        estimateSize: item => item.message.length > 100 ? 88 : item.message.length > 60 ? 68 : 48,
+        renderRow: item => el('div', { class: 'ng-variable-row' },
+          el('strong', { text: item.title }),
+          el('span', { class: 'ng-variable-message', text: item.message })),
+      });
+      const jump = el('nova-button', { text: 'Jump to long row' });
+      jump.addEventListener('click', () => list.scrollToIndex(4, { align: 'center' }));
+      const clear = el('nova-button', { text: 'Show empty state' });
+      clear.addEventListener('click', () => list.setItems([]));
+      const restore = el('nova-button', { text: 'Restore rows' });
+      restore.addEventListener('click', () => list.setItems(entries));
+      body.append(state(cell('Interactive variable-height sample',
+        el('nova-hstack', { gap: 'tight', wrap: '' }, jump, clear, restore),
+        host)));
+      return () => list.destroy();
+    };
+    return node;
+  }
+
+  function iconsSection() {
+    const body = el('div', { 'data-gallery-icons': '' },
+      state(cell('os.lucide not loaded: no icon specimens to show')));
+    const node = group('icons', 'Icons', 'Lucide companion set rendered with the live NovaUI accent',
+      body);
+    node.__fillIcons = module => {
+      body.replaceChildren();
+      const icons = ICON_NAMES.map(name => {
+        const svg = module.createElement(module.icons[name], {
+          width: 22,
+          height: 22,
+          'aria-hidden': 'true',
+        });
+        return el('div', { class: 'ng-icon-swatch' }, svg, el('span', { text: name }));
+      });
+      const iconCell = cell('Icon specimens', el('nova-grid', { class: 'ng-icon-grid' }, ...icons));
+      iconCell.style.width = '100%';
+      const iconState = state(iconCell);
+      iconState.classList.add('ng-icon-state');
+      body.append(iconState);
+    };
+    return node;
+  }
+
+  // The helpers live on the NovaUI namespace, which the shell does not
+  // hand a plain-script fixture. The gallery tries the places an app would
+  // get it from; when none has it, the section says so instead of vanishing.
+  function helpersSection() {
+    const body = el('div', { 'data-gallery-helpers': '' },
+      state(cell('NovaUI helpers unavailable in this host — nothing here exercises them yet')));
+    const node = group('helpers', 'NovaUI helpers', 'createNova* and apply* from the NovaUI namespace', body);
+    node.__fillHelpers = kit => fillHelpers(body, kit);
+    return node;
+  }
+
+  function fillHelpers(body, kit) {
+    body.replaceChildren();
+    const last = el('span', { class: 'nova-caption', text: 'No change yet' });
+
+    const toggleRow = kit.createNovaToggle({
+      label: 'Wi-Fi', checked: true, onChange: next => { last.textContent = `createNovaToggle onChange(${next})`; },
+    });
+    const vetoRow = kit.createNovaToggle({
+      label: 'Locked', checked: false, onChange() {}, onBeforeChange: () => false,
+    });
+    const busyRow = kit.createNovaToggle({ label: 'Syncing', checked: true, busy: true, onChange() {} });
+
+    const anchor = el('nova-button', { text: 'Popover anchor' });
+    const popoverPanel = el('div', {}, el('div', { class: 'nova-title', text: 'createNovaPopover' }),
+      el('div', { class: 'nova-caption', text: 'Escape or an outside click closes it.' }));
+    const popover = kit.createNovaPopover(anchor, { content: popoverPanel, placement: 'bottom' });
+    anchor.addEventListener('click', () => popover.toggle());
+
+    const menuTarget = el('div', { class: 'ng-box', tabindex: '0', text: 'Right-click this box' });
+    // The helper builds the menu but leaves attaching it to the caller.
+    const contextMenu = kit.createNovaContextMenu(menuTarget, [
+      { label: 'Open', action: () => { last.textContent = 'Context menu: Open'; } },
+      { label: 'Rename', action: () => { last.textContent = 'Context menu: Rename'; } },
+      'separator',
+      { label: 'Delete (disabled)', disabled: true },
+    ]);
+
+    const dragItems = tiles('Alpha', 'Bravo', 'Charlie', 'Delta');
+    dragItems.forEach(item => {
+      item.setAttribute('role', 'listitem');
+      item.setAttribute('tabindex', '0');
+      item.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
+    });
+    const drag = el('div', { class: 'ng-drag', role: 'list', 'aria-label': 'Reorderable list' }, ...dragItems);
+    kit.createNovaDragReorder(drag);
+    drag.addEventListener('reorder', () => {
+      last.textContent = `createNovaDragReorder: ${[...drag.children].map(child => child.textContent).join(' > ')}`;
+    });
+
+    const nativeControls = () => [
+      el('button', { type: 'button', text: 'Native button' }),
+      el('input', { type: 'text', placeholder: 'Native input', 'aria-label': 'Native text input' }),
+      el('select', { 'aria-label': 'Native select' }, el('option', { text: 'One' }), el('option', { text: 'Two' })),
+      el('textarea', { placeholder: 'Native textarea', 'aria-label': 'Native textarea' }),
+      el('input', { type: 'checkbox', 'aria-label': 'Native checkbox' }),
+      el('input', { type: 'range', 'aria-label': 'Native range' }),
+    ];
+    const plainBox = el('div', { class: 'ng-box ng-native-controls' }, ...nativeControls());
+    const nativeBox = el('div', { class: 'ng-box ng-native-controls' }, ...nativeControls());
+    kit.applyNativeControls(nativeBox);
+
+    // The override is scoped to this box: the kit writes custom properties
+    // on the root it is given, so the rest of the gallery keeps its accent.
+    const tokenBox = el('div', { class: 'ng-box ng-token-box' },
+      el('nova-button', { variant: 'primary', text: 'Primary' }),
+      el('nova-progress', { value: '60' }));
+    kit.applyAppearance({ tokens: { '--accent': '#d6409f', '--accent-hover': '#e060b4', '--accent-muted': 'rgba(214, 64, 159, 0.25)', '--text-on-accent': '#ffffff' } }, tokenBox);
+
+    body.append(
+      state(
+        cell('createNovaToggle', toggleRow),
+        cell('onBeforeChange returns false', vetoRow),
+        cell('busy: true', busyRow),
+        cell('createNovaPopover', anchor, popover.element)),
+      state(
+        cell('createNovaContextMenu', menuTarget, contextMenu.element),
+        cell('createNovaDragReorder (also Alt+Arrow)', drag)),
+      state(
+        cell('native controls, plain', plainBox),
+        cell('applyNativeControls(root)', nativeBox),
+        cell('applyAppearance(tokens, root): scoped accent', tokenBox)),
+      state(el('span', { class: 'nova-caption', text: 'Last helper event:' }), last));
+  }
+
+  // Companion libraries add elements the shell only defines when an app
+  // declares them. When the element is missing the section says so.
+  function chartsSection() {
+    const defined = Boolean(window.customElements?.get('nova-chart'));
+    const labels = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'];
+    const timeSeries = type => {
+      const chart = el('nova-chart', { type, height: '140', style: 'width: 280px' });
+      chart.labels = labels;
+      chart.series = [{ label: 'Uploads', values: [12, 9, 24, 18, 30] }, { label: 'Downloads', values: [40, 38, 52, 47, 61] }];
+      return chart;
+    };
+    const slices = type => {
+      const chart = el('nova-chart', { type, height: '140', style: 'width: 200px' });
+      chart.slices = [{ label: 'Docs', value: 45 }, { label: 'Media', value: 35 }, { label: 'Other', value: 20 }];
+      return chart;
+    };
+    const spark = el('nova-chart', { type: 'sparkline', height: '40', style: 'width: 160px' });
+    spark.series = [{ label: 'CPU', values: [3, 5, 4, 8, 6, 9, 7] }];
+    if (!defined) {
+      return group('charts', 'Charts', 'os.nova-charts companion library',
+        state(cell('os.nova-charts not loaded in this host — nova-chart is undefined')));
+    }
+    return group('charts', 'Charts', 'os.nova-charts: line, area, bar on canvas; pie, donut, sparkline as SVG',
+      state(cell('type="line"', timeSeries('line')), cell('type="area"', timeSeries('area')), cell('type="bar"', timeSeries('bar'))),
+      state(cell('type="pie"', slices('pie')), cell('type="donut"', slices('donut')), cell('type="sparkline"', spark)));
+  }
+
+  function richTextSection() {
+    if (!window.customElements?.get('nova-rich-text')) {
+      return group('rich-text', 'Rich text', 'os.nova-rich-text companion library',
+        state(cell('os.nova-rich-text not loaded in this host — nova-rich-text is undefined')));
+    }
+    const editor = disabled => {
+      const node = el('nova-rich-text', { 'aria-label': disabled ? 'Disabled editor' : 'Release notes', ...(disabled ? { disabled: '' } : {}) });
+      node.innerHTML = '<p>Shipped today:</p><ul><li>Fixed the tray icon</li></ul>';
+      return node;
+    };
+    return group('rich-text', 'Rich text', 'os.nova-rich-text: toolbar, input event, disabled',
+      state(cell('editable', editor(false)), cell('disabled', editor(true))));
+  }
+
   // The appearance controls write through the OS settings service, the same
   // path the shell's own preferences UI takes, so a gallery switch exercises
   // applyTheme and the appearance bridge for real. A failed write reverts the
@@ -509,6 +939,31 @@
     };
   }
 
+  // Where an app would get NovaUI: an explicit hook first, then the
+  // library loader the host exposes while an app that declares uses runs.
+  function resolveKit() {
+    if (window.NovaUI && typeof window.NovaUI.createNovaToggle === 'function') return Promise.resolve(window.NovaUI);
+    const loader = window.NovaLibraries;
+    if (loader && typeof loader.import === 'function') {
+      return Promise.resolve(loader.import('os.nova-ui')).then(module => module?.NovaUI ?? null).catch(() => null);
+    }
+    return Promise.resolve(null);
+  }
+
+  function resolveCompanion(id, globalName, exportName) {
+    const direct = window[globalName];
+    if (direct && typeof direct[exportName] === 'function') return Promise.resolve(direct);
+    const loader = window.NovaLibraries;
+    if (!loader || typeof loader.import !== 'function') return Promise.resolve(null);
+    try {
+      return Promise.resolve(loader.import(id))
+        .then(module => typeof module?.[exportName] === 'function' ? module : null)
+        .catch(() => null);
+    } catch {
+      return Promise.resolve(null);
+    }
+  }
+
   function init(content, windowState) {
     let styleNode = document.head.querySelector('style[data-novaui-gallery]');
     if (!styleNode) {
@@ -548,29 +1003,66 @@
       pane.dataset.novaSurface = surface.value === 'glass' ? 'glass' : 'solid';
     });
 
-    for (const section of [flagGroup, buttonsSection(), togglesSection(), checkboxesSection(),
+    for (const section of [flagGroup, tokensSection(), buttonsSection(), togglesSection(), checkboxesSection(),
       textFieldsSection(), selectsSection(), steppersSection(), slidersSection(), fieldsSection(),
       listsSection(), segmentedSection(), progressSection(), spinnersSection(), badgesSection(),
       avatarsSection(), bannersSection(), emptyStatesSection(), sheetsSection(), tabsSection(),
       disclosuresSection(), navsSection(), modalsSection(), popoversSection(), breadcrumbsSection(),
-      cardsSection(), inputsSection(), layoutSection()]) {
+      cardsSection(), inputsSection(), layoutSection(), stacksSection(), layoutWorkletSection(),
+      dataSection(), variableListSection(), helpersSection(), chartsSection(), richTextSection(), iconsSection()]) {
       pane.append(section);
       sections.push(section);
     }
 
-    const sidebar = el('nova-sidebar', {}, ...sections.map(section => {
+    const navItems = sections.map(section => {
       const item = el('nova-list-item', { text: section.querySelector('.nova-title').textContent });
       item.addEventListener('click', () => {
-        sidebar.querySelectorAll('nova-list-item[selected]').forEach(node => node.removeAttribute('selected'));
-        item.setAttribute('selected', '');
-        section.scrollIntoView({ block: 'start' });
+        setSelectedSection(section);
+        const paneTop = pane.getBoundingClientRect().top;
+        const sectionTop = section.getBoundingClientRect().top;
+        const paddingTop = Number.parseFloat(getComputedStyle(pane).paddingTop) || 0;
+        pane.scrollTo({
+          top: Math.max(0, pane.scrollTop + sectionTop - paneTop - paddingTop),
+          behavior: 'auto',
+        });
       });
       return item;
-    }));
-    // The section nav is a real navigation list: it starts on the first
-    // section and follows the clicks, so the selected treatment is visible
-    // instead of only documented.
-    sidebar.querySelector('nova-list-item')?.setAttribute('selected', '');
+    });
+    const sidebar = el('nova-sidebar', {}, ...navItems);
+    function setSelectedSection(section) {
+      const selectedIndex = sections.indexOf(section);
+      navItems.forEach((item, index) => {
+        if (index === selectedIndex) item.setAttribute('selected', '');
+        else item.removeAttribute('selected');
+      });
+    }
+    const syncSelectedSection = () => {
+      const threshold = pane.getBoundingClientRect().top + Math.min(220, pane.clientHeight / 3);
+      let current = sections[0];
+      for (const section of sections) {
+        if (section.getBoundingClientRect().top <= threshold) current = section;
+        else break;
+      }
+      setSelectedSection(current);
+    };
+    setSelectedSection(sections[0]);
+    pane.addEventListener('scroll', syncSelectedSection, { passive: true });
+    windowState?.cleanups?.push(() => pane.removeEventListener('scroll', syncSelectedSection));
+
+    const helpers = sections.find(section => section.__fillHelpers);
+    resolveKit().then(kit => {
+      if (kit && helpers) helpers.__fillHelpers(kit);
+    });
+    const variableList = sections.find(section => section.__fillVariableList);
+    resolveCompanion('os.nova-vlist', 'NovaVariableList', 'createVariableList').then(module => {
+      if (!module || !variableList) return;
+      const cleanup = variableList.__fillVariableList(module);
+      if (typeof cleanup === 'function') windowState?.cleanups?.push(cleanup);
+    });
+    const icons = sections.find(section => section.__fillIcons);
+    resolveCompanion('os.lucide', 'NovaLucide', 'createElement').then(module => {
+      if (module && icons) icons.__fillIcons(module);
+    });
 
     content.classList.add('nova-app', 'nova-gallery');
     content.append(toolbar.node, el('nova-split', {}, sidebar, pane));

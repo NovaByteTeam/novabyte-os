@@ -1,24 +1,30 @@
 # NovaUI charts (`os.nova-charts`)
 
-`os.nova-charts` is the OS's charting library. It ships one element,
-`<nova-chart>`, which renders line, area and bar time-series on canvas,
-and pie, donut and sparkline charts as SVG.
-Everything is styled from the kit's `--nova-*` token set at render time,
-so charts follow the user's theme without any code on your side.
+`os.nova-charts` provides a single `<nova-chart>` element for common
+time-series and part-to-whole visualizations. Set its chart type and supply
+data through JavaScript properties. Line, area and bar charts use canvas;
+pie, donut and sparkline charts use SVG.
 
 | | |
 |---|---|
 | Library id | `os.nova-charts` |
 | API version | `1` |
-| Files | `nova-charts.js` (the element), `nova-charts.css` (chart styling) |
-| Export | `NovaChart` (the element class) |
-| Dependencies | none |
+| Files | `nova-charts.js`, `nova-charts.css` |
+| Export | `NovaChart` |
+| Dependencies | None at app level |
 | Runs in | webview and iframe app pages |
 
-## 1. Declaring and importing
+## Contents
 
-Declare the library in the manifest's `uses` array; the import registers
-the element:
+- [1. Add a chart](#1-add-a-chart)
+- [2. Data and chart options](#2-data-and-chart-options)
+- [3. Interaction and accessibility](#3-interaction-and-accessibility)
+- [4. Sizing and appearance](#4-sizing-and-appearance)
+- [5. Environment notes](#5-environment-notes)
+
+## 1. Add a chart
+
+Declare the library in the app manifest:
 
 ```json
 {
@@ -28,62 +34,104 @@ the element:
 }
 ```
 
+Import it to register `<nova-chart>`:
+
 ```js
-// The import registers the element.
 await NovaLibraries.import('os.nova-charts');
-document.querySelector('#status').textContent = 'charts ready';
 ```
 
-## 2. The element
-
-One element, six chart kinds, selected with the `type` attribute. The
-data lives in plain properties — arrays never reflect to attributes:
+Choose a chart type in markup, then set its data properties:
 
 ```html
-<nova-chart type="bar" height="180" id="timeline"></nova-chart>
+<nova-chart id="downloads" type="line" height="240"
+  aria-label="Daily uploads and downloads"></nova-chart>
 ```
 
 ```js
-const timeline = document.querySelector('#timeline');
-timeline.labels = ['2026-12-01', '2026-12-02', '2026-12-03'];
-timeline.series = [
+const chart = document.querySelector('#downloads');
+
+chart.labels = ['2026-12-01', '2026-12-02', '2026-12-03'];
+chart.series = [
   { label: 'Uploads', values: [12, 9, 24] },
   { label: 'Downloads', values: [40, 38, 52] },
 ];
-document.querySelector('#status').textContent = `plotted ${timeline.series.length} series`;
 ```
 
-| Attribute / property | Contract |
+The chart updates when its type or height attributes change, or when one of
+its data properties is assigned. Data properties are set in JavaScript;
+they are not parsed from markup attributes.
+
+## 2. Data and chart options
+
+| Attribute or property | Behavior |
 |---|---|
-| `type` | `line` (default), `area`, `bar` — canvas time-series; `pie`, `donut`, `sparkline` — SVG. |
-| `height` | Chart height in CSS pixels (default 200). |
-| `labels` | x-axis values: numbers, date-parseable strings (rendered as a time scale) or arbitrary categories (plotted by index). |
-| `series` | `[{ label, values: number[], stroke? }]` for the canvas kinds and sparklines. |
-| `slices` | `[{ label, value, color? }]` for pie and donut. |
+| `type` | `line` by default; also supports `area`, `bar`, `pie`, `donut` and `sparkline`. |
+| `height` | Height in CSS pixels. Defaults to `200`. The pie and donut graphic is no larger than either the chart width or this height; its legend is placed below it. |
+| `labels` | X values for line, area and bar charts. Numeric labels use a numeric scale; when all labels are date-parseable they use a time scale. Other labels are plotted by index, rather than shown as category tick labels. |
+| `series` | Array of `{ label, values, stroke? }` objects for line, area and bar charts. Each `values` entry corresponds by index to a label. `stroke` optionally sets the series color. |
+| `slices` | Array of `{ label, value, color? }` objects for pie and donut charts. `color` optionally sets a slice color. |
 
-Setting any of these re-renders the chart on the next microtask; the app
-never drives drawing itself. Series colours default to the token palette
-(`--nova-accent`, `--nova-success`, `--nova-warning`, `--nova-danger`,
-…), and axes, grid and legend use the text and border tokens, so a theme
-or appearance change restyles the next render.
+Area charts fill below each series line. Bar charts are outlined and plot
+each series using the same x values, so multiple bar series overlap rather
+than appearing side by side. The first and last bars may also meet the plot
+edges. Use one series when you need clearly separated bars. Pie and donut
+charts calculate shares from positive slice values; zero and negative
+values contribute no area. If all values are zero or negative, the graphic
+is an empty outline.
 
-Pie and donut slices carry an accessible label with their share, and the
-legend names each slice with its percentage. The sparkline renders a bare
-stroke with a soft fill and no axes or legend — it is decoration around a
-number the app announces.
+A sparkline reads the `values` array from the first `series` entry. It uses
+the accent color and has no axes or legend. It is intended as a compact
+visual companion to a value or summary supplied elsewhere in the app.
 
-## 3. Styling rules
+Series and slice colors default to the NovaUI palette. Changes to the data
+properties are batched and rendered automatically; apps do not call a
+separate draw method.
 
-Style with the kit tokens, not hardcoded colours; `nova-charts.css` applies
-the token set to the chart. Sizing follows the element's width; the canvas resizes with its container when the platform
-ResizeObserver is available.
+## 3. Interaction and accessibility
 
-## 4. Things that trip people up
+Line, area and bar charts show a hover crosshair. The crosshair snaps to the
+nearest x value, and the legend reports the series values at that position.
+Click a series name in the legend to show or hide that series. Pie and donut
+charts show a read-only legend with each slice's label and percentage. The
+component does not expose chart-specific custom events.
 
-- **Canvas needs a canvas.** In environments without a 2D canvas context
-  (jsdom tests, page snapshots) the element warns and stays inert instead
-  of crashing the page; the SVG kinds still render there.
-- **Labels decide the scale.** Date strings give you a real time axis;
-  arbitrary categories are plotted by index with a numeric axis.
-- **Data is property-only.** There is no markup form for rows or slices —
-  set `series`/`slices`/`labels` on the element.
+The chart host has the `img` accessibility role by default. Give informative
+charts an `aria-label` that describes their data and purpose, as in the
+example above. Pie and donut segments also have accessible labels containing
+their names and shares.
+
+## 4. Sizing and appearance
+
+Charts fill the width of their container. Set `height` on the element to
+choose the plot or graphic height:
+
+```html
+<section class="summary-chart">
+  <nova-chart type="area" height="180"
+    aria-label="Weekly active users"></nova-chart>
+</section>
+```
+
+```text
+.summary-chart {
+  max-inline-size: 48rem;
+}
+```
+
+The stylesheet uses NovaUI's `--nova-*` color and typography tokens for the
+series palette, axes, grid and legend. Load `os.nova-ui` in the app for the
+shared theme tokens; otherwise the chart uses its built-in color fallbacks.
+Canvas charts resize to their container when `ResizeObserver` is available.
+
+## 5. Environment notes
+
+- Line, area and bar charts require a browser 2D canvas context. In
+  environments without one (for example, some headless test environments),
+  the chart warns and leaves that plot empty instead of stopping the page.
+  Pie, donut and sparkline charts use SVG and do not require canvas.
+- Numeric labels are treated as numeric x values; date-parseable labels are
+  treated as dates only when the full label list parses as dates. Arbitrary
+  categories use their array positions, so their text is not displayed on
+  the x-axis.
+- The element has no markup syntax for series or slices. Assign `labels`,
+  `series` and `slices` as properties after selecting the chart type.

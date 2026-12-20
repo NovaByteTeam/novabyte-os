@@ -20,7 +20,22 @@ registerLayout('nova-layout', class {
     return ['--nova-layout-type', '--nova-layout-gap'];
   }
 
-  async *layout(children, edges, constraintSpace, styleMap) {
+  async intrinsicSizes(children, edges, styleMap) {
+    const type = (styleMap.get('--nova-layout-type')?.toString() ?? 'flow').trim().replace(/"/g, '') || 'flow';
+    const gap = parseFloat(styleMap.get('--nova-layout-gap')) || 0;
+    const sizes = await Promise.all(children.map(child => child.intrinsicSizes()));
+    const minChildSize = sizes.reduce((max, size) => Math.max(max, size.minContentSize), 0);
+    const maxChildSize = sizes.reduce((max, size) => Math.max(max, size.maxContentSize), 0);
+    const multiplier = type === 'circular' ? 2 : type === 'equal-width' ? children.length : 1;
+    const inlineGap = type === 'equal-width' ? gap * Math.max(children.length - 1, 0) : 0;
+    const inlineEdges = edges.inlineStart + edges.inlineEnd;
+    return {
+      minContentSize: minChildSize * multiplier + inlineGap + inlineEdges,
+      maxContentSize: maxChildSize * multiplier + inlineGap + inlineEdges,
+    };
+  }
+
+  async layout(children, edges, constraintSpace, styleMap) {
     const type = (styleMap.get('--nova-layout-type')?.toString() ?? 'flow').trim().replace(/"/g, '') || 'flow';
     const gap = parseFloat(styleMap.get('--nova-layout-gap')) || 0;
     const availableInline = Math.max(
@@ -43,35 +58,42 @@ registerLayout('nova-layout', class {
         fragments.push(fragment);
         inlineOffset += slice + gap;
       }
-      yield { childFragments: fragments };
-      return;
+      return {
+        childFragments: fragments,
+        autoBlockSize: fragments.reduce((max, fragment) => Math.max(max, fragment.blockSize), 0),
+      };
     }
 
-    // flow and circular measure children at the container's inline size
-    // first; circular then repositions the fragments around the centre.
-    for (const child of children) {
-      fragments.push(await child.layoutNextFragment({ fixedInlineSize: availableInline }));
-    }
-
+    // Flow children fill the container; circular items keep their intrinsic
+    // widths so they can be positioned without overlapping.
     if (type === 'circular') {
+      const sizes = await Promise.all(children.map(child => child.intrinsicSizes()));
+      for (let index = 0; index < children.length; index += 1) {
+        fragments.push(await children[index].layoutNextFragment({
+          fixedInlineSize: sizes[index].maxContentSize,
+        }));
+      }
+
       const largest = fragments.reduce(
         (max, fragment) => Math.max(max, fragment.inlineSize, fragment.blockSize),
         0,
       );
       const diameter = Math.max(availableInline, largest * 2);
-      const radius = diameter / 2;
+      const radius = Math.max((diameter - largest) / 2, 0);
       const count = fragments.length;
       fragments.forEach((fragment, index) => {
         const angle = count > 0 ? (index / count) * 2 * Math.PI : 0;
-        fragment.inlineOffset = radius + radius * Math.sin(angle) - fragment.inlineSize / 2;
-        fragment.blockOffset = radius - radius * Math.cos(angle) - fragment.blockSize / 2;
+        fragment.inlineOffset = diameter / 2 + radius * Math.sin(angle) - fragment.inlineSize / 2;
+        fragment.blockOffset = diameter / 2 - radius * Math.cos(angle) - fragment.blockSize / 2;
       });
-      yield {
+      return {
         childFragments: fragments,
-        blockSize: Math.max(diameter, 0),
-        autoBlockSize: false,
+        autoBlockSize: Math.max(diameter, 0),
       };
-      return;
+    }
+
+    for (const child of children) {
+      fragments.push(await child.layoutNextFragment({ fixedInlineSize: availableInline }));
     }
 
     // flow: stack the fragments vertically with the gap between them.
@@ -81,10 +103,9 @@ registerLayout('nova-layout', class {
       fragment.blockOffset = blockOffset;
       blockOffset += fragment.blockSize + gap;
     }
-    yield {
+    return {
       childFragments: fragments,
-      blockSize: Math.max(blockOffset - (fragments.length > 0 ? gap : 0), 0),
-      autoBlockSize: false,
+      autoBlockSize: Math.max(blockOffset - (fragments.length > 0 ? gap : 0), 0),
     };
   }
 });

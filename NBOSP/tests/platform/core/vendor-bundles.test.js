@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { html, render, repeat, nothing } from '../../../js/libraries/os.lit-html/lit-html.js';
 import { signal, computed, effect, batch } from '../../../js/libraries/os.signals-core/signals-core.js';
@@ -82,6 +83,32 @@ describe('os.signals-core bundle', () => {
 });
 
 describe('os.lucide bundle', () => {
+  it('stores icon definitions as lazy data instead of eager module declarations', () => {
+    const source = readFileSync('js/libraries/os.lucide/lucide.js', 'utf8');
+    expect(source).toContain('var iconData = ');
+    expect(source).not.toMatch(/^var [A-Z][A-Za-z0-9]+ = \[/m);
+  });
+
+  it('retains the full icon map without eagerly rendering unused icons', () => {
+    expect(Object.keys(icons).length).toBeGreaterThan(2000);
+
+    const accessed = [];
+    const lazyIcons = new Proxy({
+      Search: icons.Search,
+      Calendar: icons.Calendar,
+    }, {
+      get(target, name, receiver) {
+        if (typeof name === 'string') accessed.push(name);
+        return Reflect.get(target, name, receiver);
+      },
+    });
+    document.body.innerHTML = '<i data-lucide="search"></i>';
+    createIcons({ icons: lazyIcons });
+
+    expect(accessed).toEqual(['Search']);
+    expect(document.querySelector('svg')).not.toBeNull();
+  });
+
   it('builds an svg element from an icon node', () => {
     const svg = createElement(icons.Search);
     expect(svg.tagName.toLowerCase()).toBe('svg');
