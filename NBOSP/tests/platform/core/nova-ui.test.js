@@ -716,6 +716,33 @@ describe('nova-select', () => {
   });
 });
 
+describe('nova-combobox', () => {
+  it('hides source options and fixes a blurred popup to the viewport', () => {
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(stylesheet).toMatch(/nova-combobox > option\s*\{\s*display:\s*none;\s*\}/);
+    expect(stylesheet).toMatch(/nova-combobox \.nova-combobox-popup\s*\{[^}]*position:\s*fixed;/);
+    expect(stylesheet).toMatch(/nova-combobox \.nova-combobox-popup\s*\{[^}]*backdrop-filter:\s*var\(--nova-blur\)/);
+  });
+});
+
+describe('nova-toast', () => {
+  it('uses the NovaUI blur token on the frosted toast surface', () => {
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(stylesheet).toMatch(/nova-toast\s*\{[^}]*backdrop-filter:\s*var\(--nova-blur\)/);
+  });
+});
+
+describe('nova-tooltip', () => {
+  it('uses a viewport-fixed blurred surface', () => {
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(stylesheet).toMatch(/nova-tooltip\s*\{[^}]*position:\s*fixed;/);
+    expect(stylesheet).toMatch(/nova-tooltip\s*\{[^}]*backdrop-filter:\s*var\(--nova-blur\)/);
+  });
+});
+
 describe('nova-stepper', () => {
   it('steps from the buttons, clamped to min and max', () => {
     const [stepper] = mount('<nova-stepper value="1" min="1" max="2" step="1">').children;
@@ -981,6 +1008,22 @@ describe('nova-sheet', () => {
     const [sheet] = mount(sheetMarkup(true)).children;
     expect(document.activeElement).toBe(sheet.querySelector('.nova-sheet-panel'));
   });
+
+  it('traps Tab between the panel and its focusable controls', () => {
+    const [sheet] = mount(`<nova-sheet heading="Open file" open><button>Action</button></nova-sheet>`).children;
+    const panel = sheet.querySelector('.nova-sheet-panel');
+    const close = panel.querySelector('button[data-nova-dismiss]');
+    const action = panel.querySelector('button:not([data-nova-dismiss])');
+    action.focus();
+    action.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Tab', bubbles: true, cancelable: true,
+    }));
+    expect(document.activeElement).toBe(close);
+    close.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Tab', shiftKey: true, bubbles: true, cancelable: true,
+    }));
+    expect(document.activeElement).toBe(action);
+  });
 });
 
 describe('nova-tabs and nova-tab', () => {
@@ -1078,6 +1121,12 @@ describe('nova-nav and nova-nav-item (experimental)', () => {
     expect(items[1].getAttribute('aria-current')).toBeNull();
     expect(picked).toHaveBeenCalledTimes(1);
     expect(picked.mock.calls[0][0].detail.value).toBe('home');
+
+    items[1].click();
+    expect(items[1].hasAttribute('selected')).toBe(true);
+    expect(items[0].hasAttribute('selected')).toBe(false);
+    expect(picked).toHaveBeenCalledTimes(2);
+    expect(picked.mock.calls[1][0].detail.value).toBe('library');
   });
 });
 
@@ -2074,6 +2123,14 @@ describe('nova-data-table', () => {
     { name: 'alpha', size: 10, note: 'first' },
     { name: 'mid', size: 20, note: 'middle' },
   ];
+
+  it('only paints the initial cursor while the grid is focused', () => {
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(stylesheet).toMatch(
+      /nova-data-table:not\(:focus\):not\(\.nova-focus\) \.nova-table-cell\.nova-table-active\s*\{[^}]*background:\s*transparent;/,
+    );
+  });
 
   it('renders a grid with the sticky header contract and the counts', async () => {
     const [table] = mount('<nova-data-table row-height="32">').children;

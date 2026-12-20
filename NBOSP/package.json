@@ -56,7 +56,7 @@
     "express-rate-limit": "^8.7.6",
     "express-session": "^1.19.0",
     "helmet": "^9.0.0",
-    "i18next": "^27.2.15",
+    "i18next": "^27.2.16",
     "imapflow": "^2.15.1",
     "multer": "^2.5.0",
     "node-pop3": "^0.15.5",

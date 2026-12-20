@@ -66,6 +66,22 @@ describe('os.nova-rich-text bundle', () => {
     expect(inputs).toHaveBeenCalled();
   });
 
+  it('uses NovaUI prompt for link URLs instead of the native prompt', async () => {
+    const { NovaUI } = await import('../../../js/libraries/os.nova-ui/nova-ui.js');
+    globalThis.NovaUI = NovaUI;
+    const promptSpy = vi.fn();
+    vi.stubGlobal('prompt', promptSpy);
+    const element = document.createElement('nova-rich-text');
+    document.body.append(element);
+    element.querySelector('[aria-label="Insert link"]').click();
+    await settle();
+    expect(document.querySelector('nova-modal')).not.toBeNull();
+    expect(promptSpy).not.toHaveBeenCalled();
+    document.querySelector('nova-modal').querySelectorAll('nova-button')[0].click();
+    delete globalThis.NovaUI;
+    vi.unstubAllGlobals();
+  });
+
   it('blocks editing while disabled and reflects the attribute to a property', () => {
     const element = document.createElement('nova-rich-text');
     document.body.append(element);
@@ -143,6 +159,48 @@ describe('os.nova-charts bundle', () => {
     slice.dispatchEvent(new Event('click', { bubbles: true }));
     expect(clicks).toHaveBeenCalledTimes(1);
     expect(clicks.mock.calls[0][0].detail).toMatchObject({ kind: 'slice', index: 0, label: 'Image', value: 60 });
+  });
+
+  it('activates slice paths with Enter and keyboard cursor charts with Space', async () => {
+    const pie = document.createElement('nova-chart');
+    pie.type = 'pie';
+    document.body.append(pie);
+    pie.slices = [{ label: 'Image', value: 60 }];
+    await settle();
+    const sliceClicks = vi.fn();
+    pie.addEventListener('chartclick', sliceClicks);
+    pie.querySelector('path').dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Enter', bubbles: true, cancelable: true,
+    }));
+    expect(sliceClicks).toHaveBeenCalledTimes(1);
+
+    const chart = document.createElement('nova-chart');
+    chart.labels = ['A', 'B'];
+    chart.series = [{ label: 'Count', values: [1, 2] }];
+    document.body.append(chart);
+    await settle();
+    const chartClicks = vi.fn();
+    chart.addEventListener('chartclick', chartClicks);
+    chart.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'ArrowRight', bubbles: true, cancelable: true,
+    }));
+    chart.dispatchEvent(new KeyboardEvent('keydown', {
+      key: ' ', bubbles: true, cancelable: true,
+    }));
+    expect(chartClicks).toHaveBeenCalledTimes(1);
+    expect(chartClicks.mock.calls[0][0].detail).toMatchObject({
+      index: 1, label: 'B', values: [{ label: 'Count', value: 2 }],
+    });
+  });
+
+  it('uses shape-following keyboard focus instead of a browser rectangle', () => {
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-charts/nova-charts.css'), 'utf8');
+    expect(stylesheet).toMatch(
+      /\.nova-chart-svg path\[data-nova-slice-index\]:focus\s*\{\s*outline:\s*none;\s*\}/,
+    );
+    expect(stylesheet).toMatch(
+      /\.nova-chart-svg path\[data-nova-slice-index\]:focus-visible\s*\{[^}]*filter:\s*drop-shadow\(0 0 2px var\(--nova-focus-ring-color\)\)/,
+    );
   });
 
   it('exposes bar-grouping as an attribute with overlap as the default', () => {

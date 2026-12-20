@@ -944,6 +944,17 @@
     const popover = kit.createNovaPopover(anchor, { content: popoverPanel, placement: 'bottom' });
     anchor.addEventListener('click', () => popover.toggle());
 
+    const promptButton = el('nova-button', { text: 'Prompt' });
+    promptButton.addEventListener('click', async () => {
+      const value = await kit.createNovaPrompt({
+        heading: 'Link URL',
+        label: 'Link URL',
+        initialValue: '',
+        confirmLabel: 'Apply',
+      });
+      last.textContent = value === null ? 'createNovaPrompt: cancelled' : `createNovaPrompt: ${value}`;
+    });
+
     const menuTarget = el('div', { class: 'ng-box', tabindex: '0', text: 'Right-click this box' });
     // The helper builds the menu but leaves attaching it to the caller.
     const contextMenu = kit.createNovaContextMenu(menuTarget, [
@@ -973,7 +984,10 @@
       el('input', { type: 'checkbox', 'aria-label': 'Native checkbox' }),
       el('input', { type: 'range', 'aria-label': 'Native range' }),
     ];
-    const plainBox = el('div', { class: 'ng-box ng-native-controls' }, ...nativeControls());
+    const plainBox = el('div', {
+      class: 'ng-box ng-native-controls',
+      'data-nova-native-select': '',
+    }, ...nativeControls());
     const nativeBox = el('div', { class: 'ng-box ng-native-controls' }, ...nativeControls());
     kit.applyNativeControls(nativeBox);
 
@@ -989,7 +1003,8 @@
         cell('createNovaToggle', toggleRow),
         cell('onBeforeChange returns false', vetoRow),
         cell('busy: true', busyRow),
-        cell('createNovaPopover', anchor, popover.element)),
+        cell('createNovaPopover', anchor, popover.element),
+        cell('createNovaPrompt', promptButton)),
       state(
         cell('createNovaContextMenu', menuTarget, contextMenu.element),
         cell('createNovaDragReorder (also Alt+Arrow)', drag)),
@@ -1005,11 +1020,17 @@
   function chartsSection() {
     const defined = Boolean(window.customElements?.get('nova-chart'));
     const labels = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'];
+    const chartReadout = text => el('span', { class: 'nova-caption ng-chart-readout', text });
+    const formatChartClick = detail => detail.kind === 'slice'
+      ? `chartclick: slice "${detail.label}" (${detail.value})`
+      : `chartclick: index ${detail.index}, ${detail.values.map(entry => `${entry.label}=${entry.value}`).join(', ')}`;
     const timeSeries = type => {
       const chart = el('nova-chart', { type, height: '140', style: 'width: 280px' });
       chart.labels = labels;
       chart.series = [{ label: 'Uploads', values: [12, 9, 24, 18, 30] }, { label: 'Downloads', values: [40, 38, 52, 47, 61] }];
-      return chart;
+      const readout = chartReadout('click a point or bar');
+      chart.addEventListener('chartclick', event => { readout.textContent = formatChartClick(event.detail); });
+      return el('div', {}, chart, readout);
     };
     // Side-by-side grouped bars plus a click readout: the drill-down story.
     const groupedReadout = el('span', { class: 'nova-caption', text: 'click a bar or a slice' });
@@ -1017,18 +1038,14 @@
     grouped.labels = labels;
     grouped.series = [{ label: 'Uploads', values: [12, 9, 24, 18, 30] }, { label: 'Downloads', values: [40, 38, 52, 47, 61] }];
     grouped.addEventListener('chartclick', event => {
-      const detail = event.detail;
-      groupedReadout.textContent = detail.kind === 'slice'
-        ? `chartclick: slice "${detail.label}" (${detail.value})`
-        : `chartclick: index ${detail.index}, ${detail.values.map(entry => `${entry.label}=${entry.value}`).join(', ')}`;
+      groupedReadout.textContent = formatChartClick(event.detail);
     });
     const slices = type => {
       const chart = el('nova-chart', { type, height: '140', style: 'width: 200px' });
       chart.slices = [{ label: 'Docs', value: 45 }, { label: 'Media', value: 35 }, { label: 'Other', value: 20 }];
-      chart.addEventListener('chartclick', event => {
-        groupedReadout.textContent = `chartclick: slice "${event.detail.label}" (${event.detail.value})`;
-      });
-      return chart;
+      const readout = chartReadout('click a slice');
+      chart.addEventListener('chartclick', event => { readout.textContent = formatChartClick(event.detail); });
+      return el('div', {}, chart, readout);
     };
     const spark = el('nova-chart', { type: 'sparkline', height: '40', style: 'width: 160px' });
     spark.series = [{ label: 'CPU', values: [3, 5, 4, 8, 6, 9, 7] }];
@@ -1222,6 +1239,9 @@
     const navItems = sections.map(section => {
       const item = el('nova-list-item', { text: section.querySelector('.nova-title').textContent });
       item.addEventListener('click', () => {
+        navigationTarget = section;
+        clearTimeout(navigationTimer);
+        navigationTimer = setTimeout(() => { navigationTarget = null; }, 250);
         setSelectedSection(section);
         const paneTop = pane.getBoundingClientRect().top;
         const sectionTop = section.getBoundingClientRect().top;
@@ -1234,6 +1254,8 @@
       return item;
     });
     const sidebar = el('nova-sidebar', {}, ...navItems);
+    let navigationTarget = null;
+    let navigationTimer = null;
     function setSelectedSection(section) {
       const selectedIndex = sections.indexOf(section);
       navItems.forEach((item, index) => {
@@ -1242,6 +1264,10 @@
       });
     }
     const syncSelectedSection = () => {
+      if (navigationTarget) {
+        setSelectedSection(navigationTarget);
+        return;
+      }
       const threshold = pane.getBoundingClientRect().top + Math.min(220, pane.clientHeight / 3);
       let current = sections[0];
       for (const section of sections) {
@@ -1252,6 +1278,10 @@
     };
     setSelectedSection(sections[0]);
     pane.addEventListener('scroll', syncSelectedSection, { passive: true });
+    pane.addEventListener('scrollend', () => {
+      clearTimeout(navigationTimer);
+      navigationTarget = null;
+    }, { passive: true });
     windowState?.cleanups?.push(() => pane.removeEventListener('scroll', syncSelectedSection));
 
     const helpers = sections.find(section => section.__fillHelpers);

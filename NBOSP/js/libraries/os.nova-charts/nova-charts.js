@@ -4614,6 +4614,8 @@ var NovaChart = class extends (hasDom ? HTMLElement : class {
     if (this.__novaReady) return;
     this.__novaReady = true;
     if (!this.hasAttribute("role")) this.setAttribute("role", "img");
+    this.__novaChartCursor = 0;
+    if (this.type !== "pie" && this.type !== "donut") this.tabIndex = 0;
     this.__body = document.createElement("div");
     this.__body.className = "nova-chart-body";
     this.__body.addEventListener("click", (event) => {
@@ -4624,6 +4626,35 @@ var NovaChart = class extends (hasDom ? HTMLElement : class {
       if (slice) this.dispatchEvent(new CustomEvent("chartclick", {
         bubbles: true,
         detail: { kind: "slice", index, label: slice.label ?? "", value: slice.value ?? null }
+      }));
+    });
+    this.__body.addEventListener("keydown", event => {
+      const path = event.target.closest?.("path[data-nova-slice-index]");
+      if (!path || !this.__body.contains(path)) return;
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      path.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    this.addEventListener("keydown", event => {
+      if (this.type === "pie" || this.type === "donut") return;
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        const count = Math.max((this.__novaLabels ?? []).length, 1);
+        const direction = event.key === "ArrowRight" ? 1 : -1;
+        this.__novaChartCursor = (this.__novaChartCursor + direction + count) % count;
+        return;
+      }
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      const index = this.__novaChartCursor;
+      const label = (this.__novaLabels ?? [])[index] ?? index;
+      const values = (this.__novaSeries ?? []).map((entry, seriesIndex) => ({
+        label: entry.label ?? `Series ${seriesIndex + 1}`,
+        value: entry.values?.[index] ?? null
+      }));
+      if (values.length > 0) this.dispatchEvent(new CustomEvent("chartclick", {
+        bubbles: true,
+        detail: { index, label, values }
       }));
     });
     this.append(this.__body);

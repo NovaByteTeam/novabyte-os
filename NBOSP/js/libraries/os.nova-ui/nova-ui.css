@@ -476,6 +476,27 @@ nova-text-field input {
   font-family: var(--nova-font);
   font-size: var(--nova-font-size);
 }
+nova-text-field input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+nova-text-field .nova-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--nova-text-2);
+  cursor: default;
+}
+nova-text-field .nova-search-clear[hidden] { display: none; }
+nova-text-field .nova-search-clear:hover,
+nova-text-field .nova-search-clear.nova-hover { color: var(--nova-text); }
 nova-text-field:focus-within,
 nova-text-field.nova-focus {
   outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
@@ -929,6 +950,12 @@ nova-banner > button[data-nova-dismiss] {
 }
 nova-banner > button[data-nova-dismiss]:hover,
 nova-banner > button[data-nova-dismiss].nova-hover { color: var(--nova-accent); }
+.nova-close-icon {
+  display: block;
+  width: 1em;
+  height: 1em;
+  overflow: visible;
+}
 
 /* Avatar. Initials in a circle; the apps compute the initials, the kit
    only sizes and colours them. */
@@ -1669,6 +1696,9 @@ nova-data-table.nova-focus {
   text-overflow: ellipsis;
 }
 .nova-table-cell.nova-table-active { background: var(--nova-accent-muted); }
+nova-data-table:not(:focus):not(.nova-focus) .nova-table-cell.nova-table-active {
+  background: transparent;
+}
 
 /* Tree: indented rows, a turning chevron per expandable node and the same
    selection treatment as the lists. */
@@ -1761,6 +1791,11 @@ nova-combobox[disabled] {
   opacity: var(--nova-disabled-opacity);
   pointer-events: none;
 }
+/* Source options feed the generated listbox; they must not render as text
+   inside the control. */
+nova-combobox > option {
+  display: none;
+}
 nova-combobox .nova-combobox-input {
   flex: 1 1 90px;
   min-width: 60px;
@@ -1772,7 +1807,7 @@ nova-combobox .nova-combobox-input:focus { outline: none; }
 nova-combobox .nova-combobox-chevron {
   flex: none;
   color: var(--nova-text-muted);
-  pointer-events: none;
+  cursor: pointer;
 }
 nova-combobox .nova-combobox-pills { display: contents; }
 nova-combobox .nova-combobox-pill {
@@ -1796,10 +1831,11 @@ nova-combobox .nova-combobox-pill-remove {
 nova-combobox .nova-combobox-pill-remove:hover,
 nova-combobox .nova-combobox-pill-remove.nova-hover { color: var(--nova-danger); }
 nova-combobox .nova-combobox-popup {
-  position: absolute;
-  top: calc(100% + var(--nova-space-2));
+  position: fixed;
+  top: 0;
   left: 0;
-  right: 0;
+  right: auto;
+  width: auto;
   z-index: 1;
   max-height: 220px;
   overflow: auto;
@@ -1809,6 +1845,7 @@ nova-combobox .nova-combobox-popup {
   border: var(--nova-border-width) solid var(--nova-border);
   border-radius: var(--nova-r-sm);
   background: var(--nova-bg-elevated);
+  backdrop-filter: var(--nova-blur);
   box-shadow: var(--nova-elevation-2);
 }
 nova-combobox .nova-combobox-popup[open] { display: block; }
@@ -1846,6 +1883,7 @@ nova-toast {
   border-left: 3px solid var(--nova-accent);
   border-radius: var(--nova-r-sm);
   background: var(--nova-bg-elevated);
+  backdrop-filter: var(--nova-blur);
   color: var(--nova-text);
   box-shadow: var(--nova-elevation-3);
   pointer-events: auto;
@@ -1864,10 +1902,17 @@ nova-toast .nova-toast-close {
 }
 nova-toast .nova-toast-close:hover,
 nova-toast .nova-toast-close.nova-hover { color: var(--nova-text); }
+.nova-prompt-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--nova-space-4);
+}
 
 /* ── Tooltips ──────────────────────────────────────────────────────────── */
 nova-tooltip {
-  position: absolute;
+  position: fixed;
+  top: 0;
+  left: 0;
   z-index: 2147483000;
   display: none;
   max-width: 260px;
@@ -1875,22 +1920,13 @@ nova-tooltip {
   border: var(--nova-border-width) solid var(--nova-border);
   border-radius: var(--nova-r-control);
   background: var(--nova-bg-elevated);
+  backdrop-filter: var(--nova-blur);
   color: var(--nova-text);
   font-size: var(--nova-font-size-caption);
   box-shadow: var(--nova-elevation-2);
   pointer-events: none;
 }
 nova-tooltip[open] { display: block; }
-/* Anchoring: the element positions itself next to its anchor by default
-   through the position-try block below; placement flips the side. */
-nova-tooltip[placement="top"],
-nova-tooltip:not([placement]) {
-  bottom: calc(100% + 6px);
-  left: 0;
-}
-nova-tooltip[placement="bottom"] { top: calc(100% + 6px); left: 0; }
-nova-tooltip[placement="left"] { right: calc(100% + 6px); top: 0; }
-nova-tooltip[placement="right"] { left: calc(100% + 6px); top: 0; }
 
 /* ── Resizable split handle ────────────────────────────────────────────── */
 .nova-split-handle {

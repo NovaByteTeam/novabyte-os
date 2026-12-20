@@ -92,6 +92,22 @@ function syncDisabled(element) {
   else if (!element.hasAttribute('tabindex')) element.setAttribute('tabindex', '0');
 }
 
+function createNovaCloseIcon() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  svg.classList.add('nova-close-icon');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M6 6L18 18M18 6L6 18');
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', '2.5');
+  path.setAttribute('stroke-linecap', 'round');
+  svg.append(path);
+  return svg;
+}
+
 // A user-initiated flip of a checked control. `beforechange` fires first
 // with the proposed state and is cancelable — an app can veto the flip with
 // event.preventDefault(), or a factory-provided onBeforeChange returning
@@ -499,6 +515,7 @@ if (hasDom) {
       this.append(input);
       input.addEventListener('input', () => {
         if (input.value !== (this.getAttribute('value') ?? '')) this.setAttribute('value', input.value);
+        this.__syncSearchClear();
         this.dispatchEvent(new Event('input', { bubbles: true }));
       });
       input.addEventListener('change', () => {
@@ -511,6 +528,7 @@ if (hasDom) {
       this.addEventListener('click', () => {
         if (!this.hasAttribute('disabled')) input.focus();
       });
+      this.__syncSearchClear();
     }
 
     attributeChangedCallback(name) {
@@ -524,6 +542,36 @@ if (hasDom) {
         if (input.value !== (this.getAttribute('value') ?? '')) input.value = this.getAttribute('value') ?? '';
       } else if (this.hasAttribute(name)) input.setAttribute(name, this.getAttribute(name));
       else input.removeAttribute(name);
+      this.__syncSearchClear();
+    }
+
+    __syncSearchClear() {
+      const input = this.__input;
+      if (!input) return;
+      if (input.type !== 'search') {
+        this.__searchClear?.remove();
+        this.__searchClear = null;
+        return;
+      }
+      if (!this.__searchClear) {
+        const clear = document.createElement('button');
+        clear.type = 'button';
+        clear.className = 'nova-search-clear';
+        clear.setAttribute('aria-label', 'Clear search');
+        clear.append(createNovaCloseIcon());
+        clear.addEventListener('click', event => {
+          event.stopPropagation();
+          input.value = '';
+          this.setAttribute('value', '');
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+          input.focus();
+        });
+        this.__searchClear = clear;
+        this.append(clear);
+      }
+      this.__searchClear.hidden = input.value === '';
+      this.__searchClear.disabled = input.disabled || input.readOnly;
     }
   }
   novaProxyValidation(NovaTextField, element => element.__input);
@@ -920,7 +968,7 @@ if (hasDom) {
       close.type = 'button';
       close.dataset.novaDismiss = '';
       close.setAttribute('aria-label', this.getAttribute('dismiss-label') || 'Dismiss');
-      close.textContent = '×';
+      close.append(createNovaCloseIcon());
       close.addEventListener('click', () => {
         this.dispatchEvent(new CustomEvent('dismiss', { bubbles: true }));
       });
@@ -998,7 +1046,7 @@ if (hasDom) {
       close.type = 'button';
       close.dataset.novaDismiss = '';
       close.setAttribute('aria-label', 'Close');
-      close.textContent = '×';
+      close.append(createNovaCloseIcon());
       close.addEventListener('click', () => this.dispatchEvent(new CustomEvent('close', { bubbles: true })));
       header.append(title, close);
       panel.append(header);
@@ -1006,6 +1054,26 @@ if (hasDom) {
       this.append(panel);
       panel.addEventListener('keydown', event => {
         if (event.key === 'Escape') this.dispatchEvent(new CustomEvent('close', { bubbles: true }));
+        else if (event.key === 'Tab') {
+          const focusable = [...panel.querySelectorAll(
+            'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), '
+            + 'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          )].filter(element => element.tabIndex >= 0);
+          if (focusable.length === 0) {
+            event.preventDefault();
+            panel.focus();
+            return;
+          }
+          const first = focusable[0];
+          const last = focusable[focusable.length - 1];
+          if (event.shiftKey && (document.activeElement === first || document.activeElement === panel)) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && (document.activeElement === last || document.activeElement === panel)) {
+            event.preventDefault();
+            first.focus();
+          }
+        }
       });
       this.addEventListener('click', event => {
         if (this.open && event.target === this) this.dispatchEvent(new CustomEvent('close', { bubbles: true }));
@@ -1177,9 +1245,7 @@ if (hasDom) {
       if (this.__novaReady) return;
       this.__novaReady = true;
       this.__syncSelected();
-      if (!this.hasAttribute('selected') && !this.hasAttribute('disabled')) {
-        makeActivatable(this, { role: 'link', activate: () => this.choose() });
-      }
+      makeActivatable(this, { role: 'link', activate: () => this.choose() });
     }
 
     choose() {
@@ -1231,7 +1297,7 @@ if (hasDom) {
       close.type = 'button';
       close.dataset.novaDismiss = '';
       close.setAttribute('aria-label', 'Close');
-      close.textContent = '×';
+      close.append(createNovaCloseIcon());
       close.addEventListener('click', () => this.dispatchEvent(new CustomEvent('close', { bubbles: true })));
       header.append(title, close);
       dialog.append(header);
@@ -2145,7 +2211,8 @@ if (hasDom) {
         const row = event.target.closest?.('.nova-tree-row');
         if (!row || !this.contains(row)) return;
         if (row.dataset.id === this.__novaDragId
-          || this.__isDescendant(this.__novaDragId, row.dataset.id)) return;
+          || this.__isDescendant(this.__novaDragId, row.dataset.id)
+          || !this.__canAcceptChildren(row.dataset.id)) return;
         event.preventDefault();
         this.querySelectorAll('.nova-tree-drop-target').forEach(node => node.classList.remove('nova-tree-drop-target'));
         row.classList.add('nova-tree-drop-target');
@@ -2171,9 +2238,9 @@ if (hasDom) {
           // the items, so a plain tree works without any app wiring.
           const moved = this.__findNode(from);
           if (moved) {
-            this.__removeNode(from);
             const target = this.__findNode(row.dataset.id);
-            if (target) {
+            if (target && Array.isArray(target.children)) {
+              this.__removeNode(from);
               (target.children ??= []).push(moved);
               this.__collapsed.delete(String(target.id));
               scheduleNovaRender(this);
@@ -2185,6 +2252,10 @@ if (hasDom) {
         this.__novaDragId = null;
         this.querySelectorAll('.nova-tree-drop-target').forEach(node => node.classList.remove('nova-tree-drop-target'));
       });
+    }
+
+    __canAcceptChildren(id) {
+      return Array.isArray(this.__findNode(id)?.children);
     }
 
     __findNode(id, list = this.__novaItems ?? []) {
@@ -2396,13 +2467,23 @@ if (hasDom) {
       chevron.className = 'nova-combobox-chevron';
       chevron.setAttribute('aria-hidden', 'true');
       chevron.textContent = '▾';
+      this.__chevron = chevron;
 
       this.append(input, pills, chevron, popup);
       this.__syncOptions();
+      this.__syncSelection();
 
       input.addEventListener('input', () => this.__filter(input.value));
       input.addEventListener('focus', () => this.__showPopup());
       input.addEventListener('keydown', event => this.__onKeydown(event));
+      chevron.addEventListener('click', event => {
+        event.stopPropagation();
+        if (this.open) this.__hidePopup();
+        else {
+          input.focus();
+          this.__showPopup();
+        }
+      });
       this.addEventListener('keydown', event => this.__onKeydown(event));
       popup.addEventListener('mousedown', event => event.preventDefault());
       popup.addEventListener('click', event => {
@@ -2413,6 +2494,11 @@ if (hasDom) {
       document.addEventListener('click', event => {
         if (this.isConnected && !this.contains(event.target)) this.__hidePopup();
       });
+      this.__positionPopup = () => this.__placePopup();
+      this.__onPopupScroll = event => {
+        if (event.target?.nodeType && this.__popup.contains(event.target)) return;
+        this.__hidePopup();
+      };
       this.__hidePopup();
     }
 
@@ -2434,7 +2520,6 @@ if (hasDom) {
       if (!this.__popup) return;
       const query = (this.__input?.value ?? '').trim().toLowerCase();
       this.__popup.textContent = '';
-      let firstEnabled = null;
       for (const option of this.__options()) {
         if (query && !option.label.toLowerCase().includes(query)
           && !option.value.toLowerCase().includes(query)) continue;
@@ -2447,10 +2532,9 @@ if (hasDom) {
           row.setAttribute('aria-selected', 'true');
           row.setAttribute('selected', '');
         }
-        if (!firstEnabled) firstEnabled = row;
         this.__popup.append(row);
       }
-      this.__activeOption = firstEnabled;
+      this.__activeOption = null;
       this.__markActive();
       if (this.__popup.hasAttribute('open')) {
         this.__popup.setAttribute('aria-expanded', String(this.__popup.childElementCount > 0));
@@ -2474,17 +2558,52 @@ if (hasDom) {
       if (this.disabled) return;
       this.__popup.setAttribute('open', '');
       this.setAttribute('aria-expanded', 'true');
+      this.__placePopup();
+      if (!this.__novaPopupPositioned) {
+        this.__novaPopupPositioned = true;
+        window.addEventListener('resize', this.__positionPopup);
+        document.addEventListener('scroll', this.__onPopupScroll, true);
+      }
     }
 
     __hidePopup() {
       this.__popup?.removeAttribute('open');
       this.setAttribute('aria-expanded', 'false');
+      if (this.__novaPopupPositioned) {
+        this.__novaPopupPositioned = false;
+        window.removeEventListener('resize', this.__positionPopup);
+        document.removeEventListener('scroll', this.__onPopupScroll, true);
+      }
       if (this.__input && !this.multiple) {
+        this.__input.value = '';
+        this.__syncOptions();
         const current = this.__options().find(option => option.value === this.__novaSelectedValues?.[0]);
         this.__input.value = current?.label ?? '';
       } else if (this.__input) {
         this.__input.value = '';
+        this.__syncOptions();
       }
+    }
+
+    __placePopup() {
+      if (!this.__popup?.hasAttribute('open')) return;
+      const rect = this.getBoundingClientRect();
+      const style = getComputedStyle(this);
+      const gap = parseFloat(style.getPropertyValue('--nova-space-2')) || 4;
+      const margin = 4;
+      const width = Math.max(rect.width, 0);
+      const left = Math.min(
+        Math.max(rect.left, margin),
+        Math.max(window.innerWidth - width - margin, margin),
+      );
+      const desiredTop = rect.bottom + gap;
+      const popupHeight = this.__popup.offsetHeight;
+      const top = desiredTop + popupHeight <= window.innerHeight - margin
+        ? desiredTop
+        : Math.max(rect.top - popupHeight - gap, margin);
+      this.__popup.style.setProperty('left', `${left}px`);
+      this.__popup.style.setProperty('top', `${top}px`);
+      this.__popup.style.setProperty('width', `${width}px`);
     }
 
     __onKeydown(event) {
@@ -2495,9 +2614,11 @@ if (hasDom) {
         this.__showPopup();
         if (!options.length) return;
         const index = options.indexOf(this.__activeOption);
-        const next = event.key === 'ArrowDown'
-          ? options[(index + 1) % options.length]
-          : options[(index - 1 + options.length) % options.length];
+        const next = this.__activeOption
+          ? (event.key === 'ArrowDown'
+            ? options[(index + 1) % options.length]
+            : options[(index - 1 + options.length) % options.length])
+          : (event.key === 'ArrowDown' ? options[0] : options[options.length - 1]);
         this.__activeOption = next;
         this.__markActive();
       } else if (event.key === 'Enter') {
@@ -2558,7 +2679,7 @@ if (hasDom) {
           remove.type = 'button';
           remove.className = 'nova-combobox-pill-remove';
           remove.setAttribute('aria-label', `Remove ${option?.label ?? value}`);
-          remove.textContent = '×';
+          remove.append(createNovaCloseIcon());
           remove.addEventListener('click', () => this.__unselect(value));
           pill.append(text, remove);
           this.__pills.append(pill);
@@ -2633,7 +2754,7 @@ if (hasDom) {
       close.className = 'nova-toast-close';
       close.dataset.novaDismiss = '';
       close.setAttribute('aria-label', this.getAttribute('dismiss-label') || 'Dismiss');
-      close.textContent = '×';
+      close.append(createNovaCloseIcon());
       close.addEventListener('click', () => this.dismiss());
       this.__close = close;
       this.append(close);
@@ -2662,6 +2783,9 @@ if (hasDom) {
       this.__novaReady = true;
       this.setAttribute('role', 'tooltip');
       this.__wire();
+      this.__positionTooltip = () => this.__placeTooltip();
+      window.addEventListener('resize', this.__positionTooltip);
+      document.addEventListener('scroll', this.__positionTooltip, true);
       document.addEventListener('keydown', event => {
         if (event.key === 'Escape') this.hide();
       });
@@ -2670,6 +2794,8 @@ if (hasDom) {
     disconnectedCallback() {
       clearTimeout(this.__novaTooltipTimer);
       this.__teardown();
+      window.removeEventListener('resize', this.__positionTooltip);
+      document.removeEventListener('scroll', this.__positionTooltip, true);
     }
 
     attributeChangedCallback() {
@@ -2689,7 +2815,7 @@ if (hasDom) {
       const delay = Math.max(Number(this.getAttribute('delay')) || 0, 0);
       const show = () => {
         clearTimeout(this.__novaTooltipTimer);
-        this.__novaTooltipTimer = setTimeout(() => this.setAttribute('open', ''), delay);
+        this.__novaTooltipTimer = setTimeout(() => this.show(), delay);
       };
       const hide = () => {
         clearTimeout(this.__novaTooltipTimer);
@@ -2712,7 +2838,48 @@ if (hasDom) {
       this.__tooltipTeardown = null;
     }
 
-    show() { this.setAttribute('open', ''); }
+    show() {
+      this.setAttribute('open', '');
+      this.__placeTooltip();
+    }
+
+    __placeTooltip() {
+      if (!this.hasAttribute('open') || !this.__anchor) return;
+      const anchor = this.__anchor.getBoundingClientRect();
+      const tooltip = this.getBoundingClientRect();
+      const width = tooltip.width || this.offsetWidth;
+      const height = tooltip.height || this.offsetHeight;
+      const gap = 6;
+      const margin = 4;
+      let placement = this.getAttribute('placement') || 'top';
+      let left;
+      let top;
+
+      const fitsTop = anchor.top - gap - height >= margin;
+      const fitsBottom = anchor.bottom + gap + height <= window.innerHeight - margin;
+      if (placement === 'top' && !fitsTop && fitsBottom) placement = 'bottom';
+      if (placement === 'bottom' && !fitsBottom && fitsTop) placement = 'top';
+
+      if (placement === 'bottom') {
+        left = anchor.left + (anchor.width - width) / 2;
+        top = anchor.bottom + gap;
+      } else if (placement === 'left') {
+        left = anchor.left - width - gap;
+        top = anchor.top + (anchor.height - height) / 2;
+      } else if (placement === 'right') {
+        left = anchor.right + gap;
+        top = anchor.top + (anchor.height - height) / 2;
+      } else {
+        left = anchor.left + (anchor.width - width) / 2;
+        top = anchor.top - height - gap;
+      }
+
+      left = Math.min(Math.max(left, margin), Math.max(window.innerWidth - width - margin, margin));
+      top = Math.min(Math.max(top, margin), Math.max(window.innerHeight - height - margin, margin));
+      this.style.setProperty('left', `${left}px`);
+      this.style.setProperty('top', `${top}px`);
+    }
+
     hide() { this.removeAttribute('open', ''); }
     toggle() { this.hasAttribute('open') ? this.hide() : this.show(); }
   }
@@ -2737,7 +2904,7 @@ if (hasDom) {
     }
 
     attributeChangedCallback(name) {
-      if (name === 'resizable') this.__syncHandle();
+      if (name === 'resizable' && this.isConnected) this.__syncHandle();
     }
 
     __syncHandle() {
@@ -3430,6 +3597,56 @@ const ready = (async () => {
     return toast;
   }
 
+  function createNovaPrompt({
+    heading = 'Enter a value',
+    label = 'Value',
+    initialValue = '',
+    confirmLabel = 'OK',
+    cancelLabel = 'Cancel',
+  } = {}) {
+    if (typeof heading !== 'string' || typeof label !== 'string'
+      || typeof initialValue !== 'string' || typeof confirmLabel !== 'string'
+      || typeof cancelLabel !== 'string') {
+      throw new TypeError('createNovaPrompt: options must contain strings');
+    }
+    const modal = document.createElement('nova-modal');
+    modal.setAttribute('heading', heading);
+    const field = document.createElement('nova-text-field');
+    field.setAttribute('aria-label', label);
+    field.value = initialValue;
+    const actions = document.createElement('div');
+    actions.className = 'nova-prompt-actions';
+    const cancel = document.createElement('nova-button');
+    cancel.textContent = cancelLabel;
+    const confirm = document.createElement('nova-button');
+    confirm.textContent = confirmLabel;
+    actions.append(cancel, confirm);
+    modal.append(field, actions);
+    document.body.append(modal);
+
+    return new Promise(resolve => {
+      let settled = false;
+      const finish = value => {
+        if (settled) return;
+        settled = true;
+        modal.open = false;
+        modal.remove();
+        resolve(value);
+      };
+      modal.addEventListener('close', () => finish(null), { once: true });
+      cancel.addEventListener('click', () => finish(null));
+      confirm.addEventListener('click', () => finish(field.value));
+      field.addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          finish(field.value);
+        }
+      });
+      modal.open = true;
+      field.focus();
+    });
+  }
+
   // A Ctrl+K / Cmd+K quick switcher: one modal, one searchable list. This
   // composes the kit's own pieces (nova-modal + the combobox's filter
   // pattern) rather than adding another primitive. `commands` entries are
@@ -3560,6 +3777,7 @@ const ready = (async () => {
     createNovaToggle,
     createNovaDragReorder,
     createNovaToast,
+    createNovaPrompt,
     createNovaCommandPalette,
     ready,
   });

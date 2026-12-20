@@ -32,6 +32,41 @@ describe('nova-combobox', () => {
     expect(combo.__popup.querySelectorAll('[role="option"]')).toHaveLength(3);
   });
 
+  describe('nova search clear', () => {
+    it('uses a vector clear button and clears the search field', () => {
+      const field = document.createElement('nova-text-field');
+      field.setAttribute('type', 'search');
+      field.setAttribute('value', 'query');
+      document.body.append(field);
+      const input = field.querySelector('input');
+      const clear = field.querySelector('.nova-search-clear');
+      expect(clear).not.toBeNull();
+      expect(clear.querySelector('.nova-close-icon')?.tagName.toLowerCase()).toBe('svg');
+      expect(clear.hidden).toBe(false);
+      clear.click();
+      expect(input.value).toBe('');
+      expect(field.value).toBe('');
+      expect(clear.hidden).toBe(true);
+    });
+
+    describe('nova prompt', () => {
+      it('returns the entered value and removes the modal', async () => {
+        const result = NovaUI.createNovaPrompt({
+          heading: 'Link URL',
+          label: 'Link URL',
+          initialValue: '',
+          confirmLabel: 'Apply',
+        });
+        const modal = document.querySelector('nova-modal');
+        const field = modal.querySelector('nova-text-field');
+        field.value = 'https://example.test';
+        modal.querySelectorAll('nova-button')[1].click();
+        await expect(result).resolves.toBe('https://example.test');
+        expect(document.querySelector('nova-modal')).toBeNull();
+      });
+    });
+  });
+
   it('filters options by the typed query', () => {
     const combo = document.createElement('nova-combobox');
     combo.innerHTML = '<option value="se">Sweden</option><option value="no">Norway</option>';
@@ -65,6 +100,16 @@ describe('nova-combobox', () => {
     expect(combo.selectedValues).toEqual(['dk']);
   });
 
+  it('renders selected values assigned before connection', () => {
+    const combo = document.createElement('nova-combobox');
+    combo.setAttribute('multiple', '');
+    combo.innerHTML = '<option value="ada@nova.dev">ada@nova.dev</option>';
+    combo.selectedValues = ['ada@nova.dev'];
+    document.body.append(combo);
+    expect(combo.__pills.querySelectorAll('.nova-combobox-pill')).toHaveLength(1);
+    expect(combo.__pills.textContent).toContain('ada@nova.dev');
+  });
+
   it('navigates the popup with the keyboard', () => {
     const combo = document.createElement('nova-combobox');
     combo.innerHTML = '<option value="se">Sweden</option><option value="no">Norway</option>';
@@ -74,6 +119,69 @@ describe('nova-combobox', () => {
     expect(combo.getAttribute('aria-expanded')).toBe('true');
     expect(combo.__activeOption).toBeTruthy();
     expect(combo.getAttribute('aria-activedescendant')).toBe(combo.__activeOption.id);
+  });
+
+  it('does not show a permanent active row until keyboard navigation', () => {
+    const combo = document.createElement('nova-combobox');
+    combo.innerHTML = '<option value="se">Sweden</option><option value="no">Norway</option>';
+    document.body.append(combo);
+    combo.__showPopup();
+    expect(combo.__activeOption).toBeNull();
+    expect(combo.__popup.querySelector('[active]')).toBeNull();
+    expect(combo.hasAttribute('aria-activedescendant')).toBe(false);
+  });
+
+  it('positions its popup in the viewport instead of inside overflow ancestors', () => {
+    const combo = document.createElement('nova-combobox');
+    combo.innerHTML = '<option value="se">Sweden</option>';
+    document.body.append(combo);
+    combo.getBoundingClientRect = () => ({
+      left: 20,
+      top: 40,
+      right: 220,
+      bottom: 68,
+      width: 200,
+      height: 28,
+    });
+    combo.__showPopup();
+    expect(combo.__popup.style.left).toBe('20px');
+    expect(combo.__popup.style.top).toBe('72px');
+    expect(combo.__popup.style.width).toBe('200px');
+  });
+
+  it('closes on page scroll but not when the popup itself scrolls', () => {
+    const combo = document.createElement('nova-combobox');
+    combo.innerHTML = '<option value="se">Sweden</option>';
+    document.body.append(combo);
+    combo.__showPopup();
+    document.dispatchEvent(new Event('scroll', { bubbles: true }));
+    expect(combo.open).toBe(false);
+
+    combo.__showPopup();
+    const popupScroll = new Event('scroll', { bubbles: true });
+    combo.__popup.dispatchEvent(popupScroll);
+    expect(combo.open).toBe(true);
+  });
+
+  it('restores the full option list after a filtered single selection', () => {
+    const combo = document.createElement('nova-combobox');
+    combo.innerHTML = '<option value="se">Sweden</option><option value="no">Norway</option><option value="dk">Denmark</option>';
+    document.body.append(combo);
+    combo.__input.value = 'Norway';
+    combo.__filter('Norway');
+    combo.__choose('no');
+    expect(combo.__input.value).toBe('Norway');
+    expect(combo.__popup.querySelectorAll('[role="option"]')).toHaveLength(3);
+  });
+
+  it('opens and closes from the chevron', () => {
+    const combo = document.createElement('nova-combobox');
+    combo.innerHTML = '<option value="se">Sweden</option>';
+    document.body.append(combo);
+    combo.__chevron.click();
+    expect(combo.open).toBe(true);
+    combo.__chevron.click();
+    expect(combo.open).toBe(false);
   });
 });
 
@@ -86,6 +194,17 @@ describe('nova-toast', () => {
     expect(document.querySelector('.nova-toast-region')).not.toBeNull();
     toast.dismiss();
     expect(toast.isConnected).toBe(false);
+  });
+
+  describe('nova close icons', () => {
+    it('uses an inline SVG for generated close and remove buttons', () => {
+      const toast = NovaUI.createNovaToast({ message: 'Saved', duration: 0 });
+      const icon = toast.querySelector('.nova-close-icon');
+      expect(icon?.tagName.toLowerCase()).toBe('svg');
+      expect(icon?.getAttribute('viewBox')).toBe('0 0 24 24');
+      expect(icon?.querySelector('path')?.getAttribute('d')).toBe('M6 6L18 18M18 6L6 18');
+      toast.dismiss();
+    });
   });
 
   it('keeps a zero-duration toast until dismissed', () => {
@@ -138,6 +257,24 @@ describe('nova-tooltip', () => {
     anchor.dispatchEvent(new FocusEvent('blur'));
     expect(tip.hasAttribute('open')).toBe(false);
   });
+
+  it('positions the tooltip from its named anchor', () => {
+    const anchor = document.createElement('button');
+    anchor.id = 'tip-position-anchor';
+    const tip = document.createElement('nova-tooltip');
+    tip.setAttribute('for', 'tip-position-anchor');
+    tip.setAttribute('placement', 'bottom');
+    document.body.append(anchor, tip);
+    anchor.getBoundingClientRect = () => ({
+      left: 100, top: 40, right: 140, bottom: 60, width: 40, height: 20,
+    });
+    tip.getBoundingClientRect = () => ({
+      left: 0, top: 0, right: 80, bottom: 30, width: 80, height: 30,
+    });
+    tip.show();
+    expect(tip.style.left).toBe('80px');
+    expect(tip.style.top).toBe('66px');
+  });
 });
 
 describe('nova-split resizable', () => {
@@ -152,6 +289,8 @@ describe('nova-split resizable', () => {
     expect(handle).not.toBeNull();
     expect(handle.getAttribute('role')).toBe('separator');
     expect(handle.getAttribute('tabindex')).toBe('0');
+    expect(handle.previousElementSibling).toBe(left);
+    expect(handle.nextElementSibling).toBe(right);
 
     const resizes = vi.fn();
     split.addEventListener('resize', resizes);
@@ -306,6 +445,19 @@ describe('nova-tree drag-and-drop', () => {
     expect(tree.__isDescendant('home', 'docs')).toBe(true);
     // home is still a root node.
     expect(tree.items[0].id).toBe('home');
+  });
+
+  it('does not turn a leaf into a folder through default reparenting', async () => {
+    const tree = buildTree();
+    tree.items.push({ id: 'report', label: 'Report.txt' });
+    await settle();
+    tree.__novaDragId = 'docs';
+    const reportRow = [...tree.querySelectorAll('.nova-tree-row')]
+      .find(row => row.dataset.id === 'report');
+    dropOn(reportRow);
+    await settle();
+    expect(tree.items[0].children.some(child => child.id === 'docs')).toBe(true);
+    expect(tree.items.find(item => item.id === 'report').children).toBeUndefined();
   });
 
   it('lets the app veto the default reparent with preventDefault', async () => {

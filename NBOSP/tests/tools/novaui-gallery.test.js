@@ -321,6 +321,8 @@ describe('appearance controls', () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: expect.any(Number), behavior: 'auto' });
     expect(section.scrollIntoView).not.toHaveBeenCalled();
     expect(segmented.hasAttribute('selected')).toBe(true);
+    pane.dispatchEvent(new Event('scroll'));
+    expect(segmented.hasAttribute('selected')).toBe(true);
   });
 
   it('updates the selected sidebar item while the pane is scrolled', () => {
@@ -413,8 +415,13 @@ describe('kit coverage', () => {
     const { kit, spies } = spiedKit();
     window.NovaUI = kit;
     try {
-      mountedGallery();
+      const { content } = mountedGallery();
       await settle();
+      const promptButton = [...content.querySelectorAll('#ng-helpers nova-button')]
+        .find(button => button.textContent === 'Prompt');
+      promptButton.click();
+      await settle();
+      document.querySelector('nova-modal').querySelectorAll('nova-button')[0].click();
     } finally {
       delete window.NovaUI;
     }
@@ -448,6 +455,10 @@ describe('kit coverage', () => {
     expect(helpers.querySelectorAll('.ng-drag > [tabindex="0"]')).toHaveLength(4);
     expect(getComputedStyle(helpers.querySelector('.ng-drag > .ng-tile')).userSelect).toBe('none');
     expect(helpers.querySelectorAll('.ng-native-controls')).toHaveLength(2);
+    const plainBox = [...helpers.querySelectorAll('.ng-native-controls')]
+      .find(box => box.hasAttribute('data-nova-native-select'));
+    expect(plainBox).toBeDefined();
+    expect(plainBox.querySelector('select').closest('[data-nova-native-select]')).toBe(plainBox);
     expect(helpers.querySelector('.ng-token-box nova-progress')).not.toBeNull();
     // applyNativeControls opts in exactly one of the two native boxes.
     expect(helpers.querySelectorAll('[data-nova-ui-controls]').length).toBe(1);
@@ -539,6 +550,7 @@ describe('kit coverage', () => {
     expect(after.querySelectorAll('nova-rich-text').length).toBe(3);
     expect(after.querySelector('nova-rich-text[disabled]')).not.toBeNull();
     expect(after.querySelector('nova-chart[bar-grouping="side"]')).not.toBeNull();
+    expect(after.querySelectorAll('#ng-charts .ng-chart-readout')).toHaveLength(5);
     expect(after.querySelector('#ng-variable-list .nova-vlist-row')).not.toBeNull();
     expect(after.querySelectorAll('#ng-icons .ng-icon-swatch')).toHaveLength(10);
   });
