@@ -34,6 +34,7 @@ beforeEach(() => {
   document.documentElement.removeAttribute('style');
   delete document.documentElement.dataset.novaMotion;
   delete document.documentElement.dataset.novaContrast;
+  delete document.documentElement.dataset.novaTransparency;
   delete document.documentElement.dataset.novaStyle;
   delete document.documentElement.dataset.novaInputModality;
 });
@@ -53,6 +54,13 @@ describe('public surface', () => {
   it('derives focus rings from the mapped accent token', () => {
     const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8');
     expect(stylesheet).toMatch(/--nova-focus-ring-color:\s*var\(--nova-accent\);/);
+  });
+
+  it('applies reduced-motion and reduced-transparency rules in sandboxed pages', () => {
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8');
+    expect(stylesheet).toMatch(/:root\[data-nova-motion="reduced"\]\s*\{[^}]*--nova-t-fast:\s*0ms linear !important;[^}]*\}/);
+    expect(stylesheet).toMatch(/:root\[data-nova-motion="reduced"\] \*,[\s\S]*?transition-duration:\s*0ms !important;/);
+    expect(stylesheet).toMatch(/:root\[data-nova-transparency="reduced"\],[\s\S]*?--nova-blur:\s*none !important;/);
   });
 
   it('registers every element exactly once', () => {
@@ -129,13 +137,23 @@ describe('appearance bridge', () => {
 
   it('turns the appearance flags into root attributes', () => {
     const root = document.createElement('div');
-    NovaUI.applyAppearance({ reduceMotion: true, highContrast: true }, root);
+    NovaUI.applyAppearance({
+      reduceMotion: true,
+      highContrast: true,
+      transparentSurfaces: false,
+    }, root);
     expect(root.dataset.novaMotion).toBe('reduced');
     expect(root.dataset.novaContrast).toBe('high');
+    expect(root.dataset.novaTransparency).toBe('reduced');
 
-    NovaUI.applyAppearance({}, root);
+    NovaUI.applyAppearance({
+      reduceMotion: false,
+      highContrast: false,
+      transparentSurfaces: true,
+    }, root);
     expect(root.dataset.novaMotion).toBe('full');
     expect(root.dataset.novaContrast).toBe('normal');
+    expect(root.dataset.novaTransparency).toBe('full');
   });
 
   it('applies the style flag: flat sets the attribute, default and absence clear it', () => {
@@ -158,27 +176,40 @@ describe('appearance bridge', () => {
 
   it('subscribes to the bridge, applies the first appearance and follows changes', async () => {
     let publish;
-    const subscribe = vi.fn(async listener => {
+    const onChange = vi.fn(async listener => {
       publish = listener;
-      listener({ tokens: { '--bg-base': '#07090f' } });
+      listener({
+        tokens: { '--bg-base': '#07090f', '--accent': '#0966d3' },
+        transparentSurfaces: true,
+        reduceMotion: false,
+      });
       return () => {};
     });
-    globalThis.nova = { appearance: { subscribe } };
+    globalThis.nova = { appearance: { onChange } };
     vi.resetModules();
     const fresh = await import(KIT);
 
     expect(await fresh.NovaUI.ready).toBe(true);
-    expect(subscribe).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledTimes(1);
     expect(document.documentElement.style.getPropertyValue('--nova-bg')).toBe('#07090f');
+    expect(document.documentElement.style.getPropertyValue('--nova-accent')).toBe('#0966d3');
 
-    publish({ tokens: { '--bg-base': '#ffffff' }, highContrast: true });
+    publish({
+      tokens: { '--bg-base': '#ffffff', '--accent': '#cc5500' },
+      highContrast: true,
+      transparentSurfaces: false,
+      reduceMotion: true,
+    });
     expect(document.documentElement.style.getPropertyValue('--nova-bg')).toBe('#ffffff');
+    expect(document.documentElement.style.getPropertyValue('--nova-accent')).toBe('#cc5500');
     expect(document.documentElement.dataset.novaContrast).toBe('high');
+    expect(document.documentElement.dataset.novaTransparency).toBe('reduced');
+    expect(document.documentElement.dataset.novaMotion).toBe('reduced');
   });
 
   it('falls back to default tokens when the bridge throws', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    globalThis.nova = { appearance: { subscribe: async () => { throw new Error('no bridge'); } } };
+    globalThis.nova = { appearance: { onChange: async () => { throw new Error('no bridge'); } } };
     vi.resetModules();
     const fresh = await import(KIT);
 

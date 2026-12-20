@@ -117,9 +117,34 @@
 }
 
 :root[data-nova-motion="reduced"] {
-  --nova-t-fast: 0ms linear;
-  --nova-t: 0ms linear;
-  --nova-t-slow: 0ms linear;
+  --nova-t-fast: 0ms linear !important;
+  --nova-t: 0ms linear !important;
+  --nova-t-slow: 0ms linear !important;
+}
+
+:root[data-nova-motion="reduced"] *,
+:root[data-nova-motion="reduced"] *::before,
+:root[data-nova-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+  transition-duration: 0ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root *,
+  :root *::before,
+  :root *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0ms !important;
+  }
+}
+
+:root[data-nova-transparency="reduced"],
+:root[data-nova-contrast="high"] {
+  --nova-blur: none !important;
 }
 
 /* The flat style trades depth for structure: no elevation, stronger

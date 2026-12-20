@@ -146,7 +146,8 @@ the user's theme and appearance settings without any code on your side.
 inline custom properties on a root element. Sandboxed apps get the theme
 through the appearance bridge, which exposes a whitelisted subset of these
 tokens (never the glass or blur variables) and applies them to your page's
-root.
+root. The bridge follows theme and accent changes, and applies reduced-motion
+and reduced-transparency settings to NovaUI components.
 
 `NovaUI.applyNativeControls(root)` opts an app root into NovaUI styling for
 its existing native buttons, text fields, selects, textareas and choice
@@ -169,14 +170,17 @@ Three page-appearance data attributes change how the kit renders. Their selector
 `:root` rules, so set these attributes on `document.documentElement` to
 affect the page. `applyAppearance` writes them to its `root` argument;
 passing a subtree scopes token overrides there, but does not activate the
-root-only motion, contrast or style rules.
+root-only motion, contrast, transparency or style rules.
 
 - `data-nova-motion="full|reduced"` selects normal motion or zero-duration
-  transitions. `applyAppearance` writes `reduced` when `reduceMotion` is true
-  and `full` otherwise.
-- `data-nova-contrast="normal|high"` selects the normal or high-contrast token
-  set. `applyAppearance` writes `high` when `highContrast` is true and
-  `normal` otherwise.
+  transitions and animations. `applyAppearance` writes `reduced` when
+  `reduceMotion` is true and `full` otherwise.
+- `data-nova-contrast="normal|high"` reflects the system's contrast setting.
+  `applyAppearance` writes `high` when `highContrast` is true and `normal`
+  otherwise; high contrast also disables NovaUI panel blur.
+- `data-nova-transparency="full|reduced"` controls NovaUI's frosted panels.
+  The appearance bridge writes `reduced` when `transparentSurfaces` is false
+  or high contrast is enabled.
 - `data-nova-style="flat"` selects the flat style: no elevation, stronger
   borders, tighter radii.
 

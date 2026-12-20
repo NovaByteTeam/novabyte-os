@@ -153,7 +153,7 @@ that you control, such as `com.example.notes`.
 | `guestEntry` | Optional legacy field; if supplied, it is validated as a safe relative package path. The current app runtime does not load it, so do not rely on it as an entry point. |
 | `type`, `url` | Legacy hosted-web-app form: `type: "webapp"` requires an absolute credential-free `http:` or `https:` URL. For new apps, package local app content instead. |
 | `description`, `author`, `email`, `website` | App/listing metadata. |
-| `icon` | Packaged asset path, data URI, or short emoji. A data-URI string is accepted when `manifest.icon.length <= 524,288` JavaScript UTF-16 code units; the validator does not measure bytes. A packaged icon asset is preferable. |
+| `icon` | App icon as a packaged asset path (for example, `assets/icon.svg`), a `data:` URI, or a short emoji (up to 12 characters). Packaged image assets support SVG, PNG, JPG/JPEG, GIF, WebP, and ICO; the packager embeds an `assets/` icon as a data URI. A data-URI string is accepted when `manifest.icon.length <= 524,288` JavaScript UTF-16 code units; this is a string-length limit, not a byte limit. |
 | `categories` | Categories used for app discovery and listings. |
 | `permissions` | Required permissions. Include only capabilities the app actually needs. |
 | `optionalPermissions` | Permissions requested only when the user reaches a feature that needs them. |

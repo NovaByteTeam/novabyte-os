@@ -63,6 +63,10 @@ function applyAppearance(appearance, root = document.documentElement) {
   // Flags drive CSS through attributes so components never branch on them.
   root.dataset.novaMotion = appearance.reduceMotion === true ? 'reduced' : 'full';
   root.dataset.novaContrast = appearance.highContrast === true ? 'high' : 'normal';
+  root.dataset.novaTransparency =
+    appearance.transparentSurfaces === false || appearance.highContrast === true
+      ? 'reduced'
+      : 'full';
   // The style is default when absent: no attribute, no override.
   if (appearance.novaStyle === 'flat') root.dataset.novaStyle = 'flat';
   else delete root.dataset.novaStyle;
@@ -2032,11 +2036,11 @@ if (hasDom) {
 // CSS fallbacks, so there is nothing to connect.
 const ready = (async () => {
   const appearance = hasDom ? globalThis.nova?.appearance : null;
-  if (typeof appearance?.subscribe !== 'function') return false;
+  const subscribe = appearance?.onChange ?? appearance?.subscribe;
+  if (typeof subscribe !== 'function') return false;
   try {
-    // subscribe() calls back immediately with the current appearance, then on
-    // every change.
-    await appearance.subscribe(applyAppearance);
+    // Both bridge forms deliver the current appearance first, then changes.
+    await subscribe.call(appearance, applyAppearance);
     return true;
   } catch (error) {
     console.warn('[NovaUI] appearance unavailable, using default tokens:', error);
