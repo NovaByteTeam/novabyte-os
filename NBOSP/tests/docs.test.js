@@ -31,6 +31,105 @@ const DOC_FILES = [
   'internal/users-and-sessions.md',
   'internal/iframe-runtime.md',
 ];
+
+const DOC_ALIASES = {
+  'guide.md': 'app/guide.md',
+  'build.md': 'app/build.md',
+  'nxf.md': 'app/nxf.md',
+  'legacy-and-removed.md': 'app/legacy-and-removed.md',
+  'nova-charts.md': 'ui/nova-charts.md',
+  'nova-rich-text.md': 'ui/nova-rich-text.md',
+};
+
+const DOC_CONCATENATIONS = {
+  'examples.md': [
+    { file: 'app/examples/index.md' },
+    { file: 'app/examples/startup.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/hello-world.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/storage.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/files.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/notifications.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/networking.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/alarms.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/background.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/push.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/app-ipc.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/share-target.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/secrets.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/surfaces.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/registry.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/intents.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/providers.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/nested-webview.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/backup.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/dev-workflow.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/speech.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/lifecycle.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/settings-geolocation.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/media.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/mail.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/admin.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/vpn.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/app-management.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/context-menus.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/nxf.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/nested-webview-element.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/root.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/autostart.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/raw-ipc-lifecycle.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/raw-ipc-filesystem.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/raw-ipc-storage.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/raw-ipc-notifications.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/raw-ipc-registry.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/raw-ipc-networking.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/raw-ipc-events.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/compatibility.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/host-services.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/nova-ui.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/nova-ui-layout.md', normalize: 'h1-to-h2' },
+    { file: 'app/examples/cross-reference.md', normalize: 'h1-to-h2' },
+  ],
+  'api-reference.md': [
+    { file: 'reference/index.md' },
+    { file: 'reference/calling-conventions.md', normalize: 'h1-to-h2' },
+    { file: 'reference/v1-facade.md', normalize: 'h1-to-h2' },
+    { file: 'reference/v2-facade.md', normalize: 'h1-to-h2' },
+    { file: 'reference/raw-channels.md', normalize: 'h1-to-h2' },
+    { file: 'reference/events.md', normalize: 'h1-to-h2' },
+    { file: 'reference/limits.md', normalize: 'h1-to-h2' },
+    { file: 'reference/errors.md', normalize: 'h1-to-h2' },
+    { file: 'reference/legacy.md', normalize: 'h1-to-h2' },
+    { file: 'reference/nova-ui.md', normalize: 'h1-to-h2' },
+    { file: 'reference/task-map.md', normalize: 'h1-to-h2' },
+  ],
+  'permissions.md': [
+    { file: 'app/permissions/index.md' },
+    { file: 'app/permissions/catalog-filesystem.md', normalize: 'permissions-category' },
+    { file: 'app/permissions/catalog-network.md', normalize: 'permissions-category' },
+    { file: 'app/permissions/catalog-email.md', normalize: 'permissions-category' },
+    { file: 'app/permissions/catalog-calendar.md', normalize: 'permissions-category' },
+    { file: 'app/permissions/catalog-contacts.md', normalize: 'permissions-category' },
+    { file: 'app/permissions/catalog-device.md', normalize: 'permissions-category' },
+    { file: 'app/permissions/catalog-data.md', normalize: 'permissions-category' },
+    { file: 'app/permissions/catalog-apps.md', normalize: 'permissions-category' },
+    { file: 'app/permissions/catalog-system.md', normalize: 'permissions-category' },
+    { file: 'app/permissions/catalog-admin.md', normalize: 'permissions-category' },
+    { file: 'app/permissions/catalog-sandbox.md', normalize: 'permissions-category' },
+    { file: 'app/permissions/legacy.md', normalize: 'h1-to-h2' },
+    { file: 'app/permissions/quick-reference.md', normalize: 'h1-to-h2' },
+  ],
+  'nova-ui.md': [
+    { file: 'ui/nova-ui/index.md' },
+    { file: 'ui/nova-ui/declaring.md', normalize: 'h1-to-h2' },
+    { file: 'ui/nova-ui/tokens.md', normalize: 'h1-to-h2' },
+    { file: 'ui/nova-ui/components.md', normalize: 'h1-to-h2' },
+    { file: 'ui/nova-ui/helpers.md', normalize: 'h1-to-h2' },
+    { file: 'ui/nova-ui/styling.md', normalize: 'h1-to-h2' },
+    { file: 'ui/nova-ui/things.md', normalize: 'h1-to-h2' },
+    { file: 'ui/nova-ui/troubleshooting.md', normalize: 'h1-to-h2' },
+    { file: 'ui/nova-ui/companions.md', normalize: 'h1-to-h2' },
+  ],
+};
 const SUPPORTED_FENCES = new Set([
   'js', 'json', 'html', 'text', 'bash', 'sh', 'powershell',
 ]);
@@ -43,8 +142,41 @@ const HTML_VALIDATOR = new HtmlValidate({
   },
 });
 
+function normalizeHeadingLevels(source, mode) {
+  let fenced = false;
+  return source.split('\n').map(line => {
+    if (line.startsWith('```')) {
+      fenced = !fenced;
+      return line;
+    }
+    if (fenced) return line;
+    const match = line.match(/^(#{1,6}) /);
+    if (!match) return line;
+    const level = match[1].length;
+    if (mode === 'permissions-category') {
+      if (level === 1) return `### ${line.slice(2)}`;
+      if (level === 2) return `### ${line.slice(3)}`;
+      if (level === 3) return `#### ${line.slice(4)}`;
+      return line;
+    }
+    if (mode === 'h1-to-h2') {
+      return `${'#'.repeat(Math.min(level + 1, 6))} ${line.slice(level + 1)}`;
+    }
+    return line;
+  }).join('\n');
+}
+
 function readDoc(name) {
-  return readFileSync(path.join(DOCS_DIR, name), 'utf8').replace(/\r\n/g, '\n');
+  const concatenation = DOC_CONCATENATIONS[name];
+  if (concatenation) {
+    return concatenation.map(({ file, normalize }) => {
+      let source = readDoc(file);
+      if (normalize) source = normalizeHeadingLevels(source, normalize);
+      return source;
+    }).join('\n\n').replace(/\r\n/g, '\n');
+  }
+  const file = DOC_ALIASES[name] ?? name;
+  return readFileSync(path.join(DOCS_DIR, file), 'utf8').replace(/\r\n/g, '\n');
 }
 
 function readFences(source) {
@@ -177,6 +309,8 @@ function makeMockNovaBridge({ denyNotification = false, runtimeWindow = null } =
     value: '',
     disabled: false,
     addEventListener() {},
+    focus() {},
+    setAttribute() {},
   };
   const eventDetail = {
     'url-change': { url: 'https://example.test/', previousUrl: '' },
@@ -592,6 +726,11 @@ function makeMockNovaBridge({ denyNotification = false, runtimeWindow = null } =
         const element = document.createElement('div');
         element.setAttribute('aria-label', label);
         return { element, setItems() {}, scrollToIndex() {}, destroy() {} };
+      },
+    },
+    'os.nova-ui': {
+      NovaUI: {
+        createNovaPrompt: async () => null,
       },
     },
   };
@@ -1549,6 +1688,15 @@ describe('documented runtime inventories', () => {
         .toContain(channel);
     }
 
+    const novaUiSource = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.nova-ui', 'nova-ui.js'),
+      'utf8',
+    ).replace(/\r\n/g, '\n');
+    const novaUiElements = [...novaUiSource.matchAll(
+      /customElements\.define\(['"]([^'"]+)['"]|'(nova-[a-z-]+)':\s*Nova[A-Za-z]+\b/g,
+    )].map(match => match[1] || match[2])
+      .filter((value, index, values) => values.indexOf(value) === index)
+      .sort();
     const customElements = [...ipcSource.matchAll(/customElements\.define\(['"]([^'"]+)['"]/g)]
       .map(match => match[1])
       .concat([...readFileSync(
@@ -1556,18 +1704,96 @@ describe('documented runtime inventories', () => {
         'utf8',
       ).replace(/\r\n/g, '\n').matchAll(/customElements\.define\(['"]([^'"]+)['"]/g)]
         .map(match => match[1]))
-      .concat([...readFileSync(
-        path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.nova-ui', 'nova-ui.js'),
-        'utf8',
-      ).replace(/\r\n/g, '\n').matchAll(/customElements\.define\(['"]([^'"]+)['"]|'(nova-[a-z-]+)':\s*Nova[A-Za-z]+\b/g)]
-        .map(match => match[1] || match[2]))
+      .concat(novaUiElements)
       .filter((value, index, values) => values.indexOf(value) === index)
       .sort();
+    const novaUiGuide = readDoc('nova-ui.md');
+    for (const element of novaUiElements) {
+      expect(novaUiGuide, `Custom element missing from nova-ui.md: ${element}`)
+        .toContain(element);
+    }
     for (const element of customElements) {
       expect(apiReference, `Custom element missing from api-reference.md: ${element}`)
         .toContain(element);
       expect(examples, `Custom element missing from examples.md: ${element}`)
         .toContain(element);
+    }
+  });
+
+  it('documents every NovaUI namespace export', () => {
+    const novaUiSource = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.nova-ui', 'nova-ui.js'),
+      'utf8',
+    ).replace(/\r\n/g, '\n');
+    const block = novaUiSource.match(/const NovaUI = Object\.freeze\(\{([\s\S]*?)\n  \}\);/)?.[1] ?? '';
+    const exports = [...block.matchAll(/^\s{4}([A-Za-z][A-Za-z0-9]*),$/gm)]
+      .map(match => match[1])
+      .filter((value, index, values) => values.indexOf(value) === index)
+      .sort();
+    expect(exports.length).toBeGreaterThan(5);
+
+    const guide = readDoc('nova-ui.md');
+    const apiReference = readDoc('api-reference.md');
+    for (const name of exports) {
+      expect(guide, `NovaUI export missing from nova-ui.md: ${name}`).toContain(name);
+      expect(apiReference, `NovaUI export missing from api-reference.md: ${name}`).toContain(name);
+    }
+  });
+
+  it('keeps chart and rich-text public examples complete', () => {
+    const chartDoc = readDoc('nova-charts.md');
+    const richTextDoc = readDoc('nova-rich-text.md');
+    const apiReference = readDoc('api-reference.md');
+    const chartFences = readFences(chartDoc);
+    const richTextFences = readFences(richTextDoc);
+    const chartJs = chartFences.filter(fence => fence.language === 'js').map(fence => fence.source).join('\n');
+    const chartHtml = chartFences.filter(fence => fence.language === 'html').map(fence => fence.source).join('\n');
+    const richTextJs = richTextFences.filter(fence => fence.language === 'js').map(fence => fence.source).join('\n');
+    const richTextHtml = richTextFences.filter(fence => fence.language === 'html').map(fence => fence.source).join('\n');
+
+    for (const marker of [
+      'chart.type', 'chart.height', 'traffic.barGrouping', 'chart.labels',
+      'chart.series', 'storage.slices', "chart.addEventListener('charthover'",
+      "chart.addEventListener('chartclick'",
+    ]) {
+      expect(chartJs, `Chart example missing: ${marker}`).toContain(marker);
+    }
+    for (const marker of ['stroke:', 'color:']) {
+      expect(chartJs, `Chart series/slice option example missing: ${marker}`).toContain(marker);
+    }
+    for (const marker of [
+      'type="line"', 'type="bar"', 'type="pie"', 'type="donut"',
+      'type="sparkline"', 'bar-grouping="side"', 'aria-label',
+    ]) {
+      expect(chartHtml, `Chart HTML example missing: ${marker}`).toContain(marker);
+    }
+    for (const marker of [
+      'editor.value', 'editor.disabled', 'editor.focus()', 'editor.toolbar',
+      "editor.addEventListener('input'", 'editor.setLink', 'editor.insertImage',
+    ]) {
+      expect(richTextJs, `Rich-text example missing: ${marker}`).toContain(marker);
+    }
+    for (const marker of [
+      'value=', 'disabled', 'toolbar=', 'aria-label',
+    ]) {
+      expect(richTextHtml, `Rich-text HTML example missing: ${marker}`).toContain(marker);
+    }
+    for (const command of [
+      'bold', 'italic', 'strike', 'code', 'h1', 'h2', 'bulletList',
+      'orderedList', 'blockquote', 'codeBlock', 'link', 'image', 'undo', 'redo',
+    ]) {
+      expect(richTextDoc, `Rich-text command missing: ${command}`).toContain(command);
+    }
+    for (const marker of [
+      'type', 'height', 'bar-grouping', 'barGrouping', 'labels', 'series',
+      'slices', 'charthover', 'chartclick',
+    ]) {
+      expect(apiReference, `Chart API-reference entry missing: ${marker}`).toContain(marker);
+    }
+    for (const marker of [
+      'value', 'disabled', 'toolbar', 'input', 'focus()', 'setLink()', 'insertImage()',
+    ]) {
+      expect(apiReference, `Rich-text API-reference entry missing: ${marker}`).toContain(marker);
     }
   });
 

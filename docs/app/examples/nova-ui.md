@@ -1,0 +1,128 @@
+# 41. NovaUI kit — components in practice
+
+The kit (`os.nova-ui`) gives your app one set of custom elements and design
+tokens that follow the user's theme. Declare the dependency, import the
+named export, and build from primitives; the full component inventory,
+token table and troubleshooting live in [`nova-ui.md`](../../ui/nova-ui/index.md),
+and §10 of [`api-reference.md`](../../reference/index.md) is the quick
+attribute/event reference.
+
+Declare the system-library shape in the manifest (no signer or hash for
+`os.` libraries — that pinning is for third-party packages):
+
+```json
+{
+  "uses": [
+    { "id": "os.nova-ui", "api": 1 }
+  ]
+}
+```
+
+Import and destructure the export, keeping a hand-built fallback for
+bare-HTML contexts:
+
+```js
+const kit = await NovaLibraries.import('os.nova-ui');
+const NovaUI = kit?.NovaUI;
+if (typeof NovaUI?.createNovaToggle === 'function') {
+  document.querySelector('#status').textContent = 'kit ready';
+} else {
+  document.querySelector('#status').textContent = 'fallback controls';
+}
+```
+
+The action and input primitives cover every interactive control an app
+page needs; attributes drive state, and `change`/`input`/`select` events
+carry the meaning:
+
+```html
+<div class="prefs">
+  <nova-button variant="primary">Save</nova-button>
+  <nova-button disabled>Archive</nova-button>
+  <nova-toggle checked aria-label="Wi-Fi">Wi-Fi</nova-toggle>
+  <nova-checkbox>Skip signature verification</nova-checkbox>
+  <nova-text-field type="search" placeholder="Filter devices"></nova-text-field>
+  <nova-select value="24h">
+    <option value="12h">12-hour</option>
+    <option value="24h">24-hour</option>
+  </nova-select>
+  <nova-stepper value="10" min="1" max="60" step="5"></nova-stepper>
+  <nova-field label="Volume">
+    <nova-slider value="40" min="0" max="100"></nova-slider>
+  </nova-field>
+  <nova-segmented>
+    <nova-segment selected>Compact</nova-segment>
+    <nova-segment>Cozy</nova-segment>
+    <nova-segment disabled>Spacious</nova-segment>
+  </nova-segmented>
+</div>
+```
+
+Status surfaces and navigation come from the same token set, so themes
+and appearance changes restyle them together:
+
+```html
+<div class="panel">
+  <nova-banner variant="warning" dismissible dismiss-label="Hide hint">
+    Quota reaches 80% tomorrow night.
+  </nova-banner>
+  <nova-progress value="72" max="100"></nova-progress>
+  <nova-empty-state heading="No devices" hint="Pair a device to see it here."></nova-empty-state>
+  <nova-avatar>NB</nova-avatar>
+  <nova-avatar size="small" label="Guest avatar">G</nova-avatar>
+  <nova-list>
+    <nova-list-item selected>Inbox</nova-list-item>
+    <nova-list-item>Archive</nova-list-item>
+    <nova-list-item disabled>Trash</nova-list-item>
+  </nova-list>
+  <nova-tabs>
+    <nova-tab selected>General</nova-tab>
+    <nova-tab>Advanced</nova-tab>
+  </nova-tabs>
+  <nova-breadcrumb>
+    <nova-crumb>Storage</nova-crumb>
+    <nova-crumb>Backups</nova-crumb>
+    <nova-crumb current>2026-12</nova-crumb>
+  </nova-breadcrumb>
+</div>
+```
+
+Overlays follow one contract — set `open`, listen for `close`, and decide
+what closing means. Escape, a backdrop click, and the header close button
+all dispatch `close`:
+
+```html
+<nova-sheet heading="Delete file?" open>
+  <p>This cannot be undone.</p>
+  <div class="actions">
+    <nova-button>Cancel</nova-button>
+    <nova-button variant="danger">Delete</nova-button>
+  </div>
+</nova-sheet>
+<nova-modal heading="Sign in" hidden></nova-modal>
+<nova-disclosure heading="Advanced options" open>
+  <p>Revealed settings live here.</p>
+</nova-disclosure>
+```
+
+App-level navigation reuses the list contract, and anchored popovers are
+created through the helper so positioning and outside-click dismissal are
+wired for you:
+
+```html
+<div class="shell">
+  <nova-sidebar>
+    <nova-list-item selected>Library</nova-list-item>
+    <nova-list-item>Devices</nova-list-item>
+  </nova-sidebar>
+  <nova-nav>
+    <nova-nav-item selected>Home</nova-nav-item>
+    <nova-nav-item>Reports</nova-nav-item>
+    <nova-nav-item disabled>Admin</nova-nav-item>
+  </nova-nav>
+  <nova-button id="helpBtn" aria-haspopup="true">Help</nova-button>
+  <nova-popover for="helpBtn" placement="bottom">Keyboard shortcuts live here.</nova-popover>
+</div>
+```
+
+---

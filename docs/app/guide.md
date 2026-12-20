@@ -2,8 +2,8 @@
 
 This guide covers the third-party app workflow: create a web app, describe it
 in a manifest, package and sign it, install it, and use OS APIs safely.
-Detailed recipes are in [`examples.md`](examples.md); facade signatures,
-payloads, errors, and limits are in [`api-reference.md`](api-reference.md).
+Detailed recipes are in [`examples.md`](./examples/index.md); facade signatures,
+payloads, errors, and limits are in [`api-reference.md`](../reference/index.md).
 
 ## 1. Start here
 
@@ -11,11 +11,11 @@ payloads, errors, and limits are in [`api-reference.md`](api-reference.md).
 |---|---|
 | Build and install a first app | §3 |
 | Find a manifest field | §4 |
-| Build, package, sign, or distribute | [`build.md`](build.md) |
-| Understand install and trust warnings | §5 and [`build.md`](build.md) |
-| Request a permission or handle denial | §7 and [`permissions.md`](permissions.md) |
-| Use an OS API | §8 and [`api-reference.md`](api-reference.md) |
-| Run work outside a window | §9 and [`nxf.md`](nxf.md) |
+| Build, package, sign, or distribute | [`build.md`](./build.md) |
+| Understand install and trust warnings | §5 and [`build.md`](./build.md) |
+| Request a permission or handle denial | §7 and [`permissions.md`](./permissions/index.md) |
+| Use an OS API | §8 and [`api-reference.md`](../reference/index.md) |
+| Run work outside a window | §9 and [`nxf.md`](./nxf.md) |
 | Preserve data across updates/uninstall | §10 |
 
 ### Audit crosswalk
@@ -25,14 +25,14 @@ the complete source for every topic:
 
 | Topic | Primary reference |
 |---|---|
-| Manifest fields, nested schemas, validation, and CSP | [`guide.md`](guide.md) §4 and §6.3 |
-| Package formats, bundling, signing, trust, and scanner outcomes | [`build.md`](build.md) |
-| Method signatures, payload wrapping, normalized returns, and raw channels | [`api-reference.md`](api-reference.md) §§3–5 |
-| Permissions, prompt modes, dual gates, browser-origin prompts, and revocation | [`permissions.md`](permissions.md) |
+| Manifest fields, nested schemas, validation, and CSP | [`guide.md`](./guide.md) §4 and §6.3 |
+| Package formats, bundling, signing, trust, and scanner outcomes | [`build.md`](./build.md) |
+| Method signatures, payload wrapping, normalized returns, and raw channels | [`api-reference.md`](../reference/index.md) §§3–5 |
+| Permissions, prompt modes, dual gates, browser-origin prompts, and revocation | [`permissions.md`](./permissions/index.md) |
 | App startup, queued events, teardown, persistence, and guest behavior | This guide §6, §9, and §10 |
-| NXF unit permissions and execution boundaries | [`nxf.md`](nxf.md) |
-| Legacy names and removed app-facing APIs | [`legacy-and-removed.md`](legacy-and-removed.md) |
-| Runnable recipes and copyable IPC examples | [`examples.md`](examples.md) |
+| NXF unit permissions and execution boundaries | [`nxf.md`](./nxf.md) |
+| Legacy names and removed app-facing APIs | [`legacy-and-removed.md`](./legacy-and-removed.md) |
+| Runnable recipes and copyable IPC examples | [`examples.md`](./examples/index.md) |
 
 ## 2. App model
 
@@ -45,7 +45,7 @@ expect Node.js, host-page objects, or direct filesystem access.
 Prefer `window.novaOS` where the method exists. It is the current, frozen
 facade; `window.nova` remains supported for legacy and v1-only features.
 `nova.ipc(type, payload)` is the low-level escape hatch for documented
-channels without a facade method. See [`api-reference.md`](api-reference.md)
+channels without a facade method. See [`api-reference.md`](../reference/index.md)
 for the complete public API.
 
 ## 3. Your first app
@@ -117,13 +117,13 @@ start().catch(error => {
 The bridge is injected before your app scripts run. The ready handshake runs
 automatically; `novaOS.ready.get()` reads the launch snapshot and is safe to
 call again. Storage is per-app and needs no permission. See
-[`examples.md`](examples.md) for runnable examples.
+[`examples.md`](./examples/index.md) for runnable examples.
 
 ### 3.2 Build and export
 
 Build and export the project with **NovaByte Studio** or its standalone CLI.
 These are packaging tools, not app runtime requirements. For build targets,
-signing, and distribution, see [`build.md`](build.md).
+signing, and distribution, see [`build.md`](./build.md).
 
 ### 3.3 Install and launch
 
@@ -135,7 +135,7 @@ At first launch, the OS may ask for required permissions. Denying a permission
 does not block launch; calls that need it fail with `PERMISSION_DENIED`. An
 optional permission is requested by your app when the feature is first used.
 The user can review or revoke grants in Settings or App Manager. See §7 and
-[`permissions.md`](permissions.md).
+[`permissions.md`](./permissions/index.md).
 
 ## 4. Manifest reference
 
@@ -164,21 +164,21 @@ that you control, such as `com.example.notes`.
 | `sandbox` | Supported sandbox options. Same-origin access requires both `sandbox.allowSameOrigin: true` and the `sandbox:same-origin` grant. |
 | `allowPopupsToEscapeSandbox` | Opt-in for OAuth-style popups; it also requires the `sandbox:escape-popups` grant. |
 | `allowNestedWebview` | Opt-in for embedded browser views; it also requires `sandbox:nested-webview`. |
-| `runtime` | Optional. `"iframe"` asks to run in a sandboxed iframe instead of a webview, which starts faster but isolates less. No permission is needed, but the app cannot be transparent or use camera, microphone, geolocation, nested webviews, popups or a VPN boundary. If any condition fails, or the app has hung the OS before, it runs in a webview without an error. See [`internal/iframe-runtime.md`](internal/iframe-runtime.md). |
+| `runtime` | Optional. `"iframe"` asks to run in a sandboxed iframe instead of a webview, which starts faster but isolates less. No permission is needed, but the app cannot be transparent or use camera, microphone, geolocation, nested webviews, popups or a VPN boundary. If any condition fails, or the app has hung the OS before, it runs in a webview without an error. See [`internal/iframe-runtime.md`](../internal/iframe-runtime.md). |
 | `handles` | File types or protocols the app can open. It is a selection declaration, not a permission. |
 | `ipc` | App-to-app endpoints in `exports` and accepted broadcast actions in `receives`. Requires `apps:communicate`. |
 | `notifications` | Declared notification channels and their initial importance. |
 | `shareTarget` | MIME types accepted through the OS share sheet. Receiving shares also requires `system:share-target`. |
-| `nxf`, `units` | Optional NXF unit declarations; see [`nxf.md`](nxf.md). |
-| `uses` | Shared-library dependencies: system libraries (`os.` ids) pin an API version, third-party libraries pin signer and hash; see [`build.md`](build.md#embed-and-pin-a-library-in-an-app) and [`nova-ui.md`](nova-ui.md). |
+| `nxf`, `units` | Optional NXF unit declarations; see [`nxf.md`](./nxf.md). |
+| `uses` | Shared-library dependencies: system libraries (`os.` ids) pin an API version, third-party libraries pin signer and hash; see [`build.md`](./build.md#embed-and-pin-a-library-in-an-app) and [`nova-ui.md`](../ui/nova-ui/index.md). |
 | `stores` | Uninstall behavior for app files, config, secrets, and alarms; see §10. |
 | `registryScopes` | Optional write scopes for selected registry paths. Declaring this replaces the default HKNU app scope. |
 | `devOnly` | Hide and block launch unless Developer Mode is enabled. |
 | `unrestrictedEntry` | Host-page JavaScript entry for the exceptional `system:root` execution tier. Requires the root permission, device settings, explicit consent, and a packaged JS file. Avoid unless the app genuinely needs it. |
-| `minSecurityPatch` | Removed legacy field; only much older runtimes used it for patch-date launch checks. The current runtime does not enforce it; see [`legacy-and-removed.md`](legacy-and-removed.md). |
+| `minSecurityPatch` | Removed legacy field; only much older runtimes used it for patch-date launch checks. The current runtime does not enforce it; see [`legacy-and-removed.md`](./legacy-and-removed.md). |
 
 Unknown permission strings are not a way to define custom permissions; use
-the catalog in [`permissions.md`](permissions.md). Validation and installation
+the catalog in [`permissions.md`](./permissions/index.md). Validation and installation
 are separate: always install a build during development and fix all
 manifest/package errors before distributing it.
 
@@ -198,7 +198,7 @@ Keep a hand-built fallback for contexts where the loader never arrives
 change how a control looks and announces itself, not what it means. An
 app that declares `uses` must be signed by a trusted signer. The UI kit
 itself, its design tokens, the custom elements, the `NovaUI` helpers and
-the library error messages are documented in [`nova-ui.md`](nova-ui.md).
+the library error messages are documented in [`nova-ui.md`](../ui/nova-ui/index.md).
 
 ### 4.2 Default-app handlers
 
@@ -217,7 +217,7 @@ window. Receive intents with `nova.app.onProtocol(cb)` /
 `novaOS.app.onProtocol(cb)`; the launch that carried the intent replays it to
 the first listener on registration. Like `handles` itself, protocol routing is
 a selection declaration, not a permission — but see §6.2 for the one file
-exception and [`examples.md`](examples.md#404-custom-url-protocols) for the
+exception and [`examples.md`](./examples/host-services.md#404-custom-url-protocols-protocolintentv1--manifesthandlesprotocols-no-permission) for the
 full flow.
 
 ### 4.3 App-to-app IPC
@@ -225,7 +225,7 @@ full flow.
 Declare endpoints your app serves in `ipc.exports` and actions it receives in
 `ipc.receives`. Both apps need `apps:communicate`; the caller also needs the
 endpoint/action to be declared. Calls time out after 25 seconds; payloads are
-limited to 256 KiB by default. See [`examples.md`](examples.md) §9.
+limited to 256 KiB by default. See [`examples.md`](./examples/index.md) §9.
 
 ### 4.4 Manifest examples
 
@@ -261,10 +261,10 @@ errors; exact presentation can vary by install path.
 | Permissions | `permissions` must be `string[]`. Unknown permission names are warnings, not custom grants. `system:root` must be required (not optional) and paired with `unrestrictedEntry`. |
 | Permission reasons | `permissionReasons` must be `{[permission:string]:string}`; each value must be a non-empty string of at most 500 characters. Unknown or undeclared permission keys are warnings. |
 | File and share handlers | `handles` must use supported keys whose values are `string[]` of at most 100 valid strings. `shareTarget.mimeTypes` is `string[]` with at most 20 valid, unique MIME patterns. |
-| App IPC | `ipc.exports` and `ipc.receives` are `string[]` with at most 100 unique names each, matching the endpoint/action patterns in [`api-reference.md`](api-reference.md) §5.14. |
+| App IPC | `ipc.exports` and `ipc.receives` are `string[]` with at most 100 unique names each, matching the endpoint/action patterns in [`api-reference.md`](../reference/index.md) §5.14. |
 | Uninstall retention | `stores` has optional `files`, `secrets`, `alarms`, and `config` entries; each `onUninstall` value must be `keep` or `delete`. |
 | Window sizes and icon | `defaultSize`, `minSize`, and `maxSize`, when provided, must each be `[number, number]`. A data-URI icon is accepted when `manifest.icon.length <= 524,288` JavaScript UTF-16 code units; this is a string-length check, not a byte-size check. |
-| NXF | Unit declarations are validated as described in [`nxf.md`](nxf.md); unit files must be packaged. |
+| NXF | Unit declarations are validated as described in [`nxf.md`](./nxf.md); unit files must be packaged. |
 
 An error such as `Invalid app ID "<id>". Must be reverse domain format.`,
 `Invalid entry`, `Missing required manifest fields`, or
@@ -273,10 +273,10 @@ requires correcting the manifest or package. Warnings (for example an
 unknown permission or non-semver version) do not grant capabilities and
 should be resolved before release. A valid manifest alone does not establish
 package integrity, signer trust, or scanner approval; see
-[`build.md`](build.md#package-format-and-signing), §5, and
-[`examples.md`](examples.md) for common install symptoms. The integrity
+[`build.md`](./build.md#package-format-and-signing), §5, and
+[`examples.md`](./examples/index.md) for common install symptoms. The integrity
 block and `payloadHash` — what is hashed, and when it is recomputed — are
-specified in [`build.md`](build.md#the-integrity-block-and-payloaddhash).
+specified in [`build.md`](./build.md#the-integrity-block-and-payloadhash).
 
 ### 4.6 Nested manifest field schemas
 
@@ -296,7 +296,7 @@ of assuming JSON object fields are automatically retained.
 | `uses` | System libraries (`os.` ids) use `{ id:string, api:number }`: `api` must be a positive integer, and a signer or hash is rejected. Third-party libraries use `{ id:string, signer:string, sha256:string }`: the hash must match the exact `.novalib` bytes, and `api` is rejected. |
 | `stores` | `{ files?: { onUninstall?: 'keep'\|'delete' }, secrets?: {...}, alarms?: {...}, config?: {...} }`. Other store names and keys are rejected. |
 | `registryScopes` | `{ write?: string[] }` for designated HKNU write prefixes. `read` is not a scope grant: registry reads use the normal read permission and protected-hive ACL rules. An explicit field replaces the default scope; an empty object opts out of the default HKNU write scope. |
-| `nxf` / `units` | `nxf:1` and `units?:{ name, run:'window'\|'background'\|'push', file, can?:string[] }[]`. The window unit must use `entry`; see [`nxf.md`](nxf.md). |
+| `nxf` / `units` | `nxf:1` and `units?:{ name, run:'window'\|'background'\|'push', file, can?:string[] }[]`. The window unit must use `entry`; see [`nxf.md`](./nxf.md). |
 | `unrestrictedEntry` | Packaged JavaScript path for `system:root`. It must be a safe relative path and the permission must be required, not optional. |
 
 Defaults and opt-in behavior are also significant:
@@ -313,7 +313,7 @@ Defaults and opt-in behavior are also significant:
 
 These schemas describe package intent. Installing, signing, trust decisions,
 and content-scanner approval are separate validation stages; see
-[`build.md`](build.md#package-format-and-signing).
+[`build.md`](./build.md#package-format-and-signing).
 
 ## 5. Installation and trust prompts
 
@@ -341,8 +341,8 @@ run. Other packaged HTML pages do not necessarily receive the shim, so route
 app logic through the entry page or feature-detect the bridge. `fetch`,
 XHR, and WebSocket requests are mediated; external and internal destinations
 have different permission and protocol requirements. See the Networking
-section of [`api-reference.md`](api-reference.md) and
-[`examples.md`](examples.md) §5.
+section of [`api-reference.md`](../reference/index.md) and
+[`examples.md`](./examples/index.md) §5.
 
 The default app page has a restrictive sandbox. Dynamic JavaScript evaluation
 (`eval` and `new Function`) is unavailable; remote scripts are not a
@@ -359,7 +359,7 @@ ordinary app sandbox. For Unix-root commands, it must use the OS-owned
 RootBroker (`window.NovaRoot`), which separately checks authorization and
 runs commands through passwordless `sudo`. Do not request root for a
 distributed app unless its core purpose genuinely requires it. See the
-[`system:root` permission entry](permissions.md#systemroot--risk-critical--category-system)
+[`system:root` permission entry](./permissions/catalog-system.md#systemroot--risk-critical--category-system)
 for the API and limitations.
 
 An unsigned or unverified third-party package does not acquire root merely
@@ -398,7 +398,7 @@ moving to another window, or window close, and re-engages it after in-app
 navigations. `window.onChange(cb)` receives
 `{windowId, event, bounds}` for every window of the app — user-driven
 drags/resizes/close and app-driven move/resize/fullscreen alike. The full
-payload and error contracts are in [`api-reference.md`](api-reference.md) §4.8
+payload and error contracts are in [`api-reference.md`](../reference/index.md) §4.8
 and §5.10.
 
 Window control now covers the full control set: `setFullscreen()` toggles
@@ -414,7 +414,7 @@ moving to another window, or window close, and re-engages it after in-app
 navigations. `window.onChange(cb)` receives
 `{windowId, event, bounds}` for every window of the app — user-driven
 drags/resizes/close and app-driven move/resize/fullscreen alike. The full
-payload and error contracts are in [`api-reference.md`](api-reference.md) §4.8
+payload and error contracts are in [`api-reference.md`](../reference/index.md) §4.8
 and §5.10.
 
 ### 6.3 Scripts, modules, and external resources
@@ -509,14 +509,14 @@ not work in the sandbox. Every other web-native API is not blocked.
 | Synchronous `XMLHttpRequest` | Rejected. | Asynchronous `fetch` or XHR. |
 | Frames that load `http(s)` pages, such as `<iframe src="https://...">` | Blocked unless the nested-webview opt-in permits external frames (§6.3). | `allowNestedWebview` with the `sandbox:nested-webview` grant (§4). |
 | `localStorage`, `sessionStorage`, IndexedDB, cookies | Without both the `sandbox.allowSameOrigin` manifest opt-in and the `sandbox:same-origin` grant, the page has an opaque origin, so DOM storage may be unavailable; the iframe runtime throws `SecurityError`. With the opt-in and grant, browser storage may persist in that app/account partition; it is not the host's session cookie jar or a cross-app store. The host also schedules its app partition for cleanup when the final sandbox closes. Guest sessions use a volatile partition. | `novaOS.storage` for durable structured values; `novaOS.fs.appdata` for app-owned files. |
-| `navigator.geolocation` | Direct requests from an ordinary sandboxed app page are denied. The built-in Browser and Web App Manager use host site prompts; App Manager-launched `.novaapp` webapp guests and permitted nested views also require the app's `device:geolocation` grant before an HTTPS site prompt. | `novaOS.geolocation.getCurrentPosition()` with `device:geolocation` for ordinary app features; see [`permissions.md`](permissions.md#browser-and-webview-site-origin-prompts) for the webview behavior. |
+| `navigator.geolocation` | Direct requests from an ordinary sandboxed app page are denied. The built-in Browser and Web App Manager use host site prompts; App Manager-launched `.novaapp` webapp guests and permitted nested views also require the app's `device:geolocation` grant before an HTTPS site prompt. | `novaOS.geolocation.getCurrentPosition()` with `device:geolocation` for ordinary app features; see [`permissions.md`](./permissions/index.md#browser-and-webview-site-origin-prompts) for the webview behavior. |
 | `navigator.mediaDevices.getUserMedia()` | Denied unless the app holds the matching `device:camera` or `device:microphone` grant. Not available in the iframe runtime. | `novaOS.media.getUserMedia()` |
 | `new Notification()` | Native browser notification permission is not a supported app contract; browser permission requests without an OS mapping are denied. | `novaOS.notifications.show()` or `post()` with `device:notifications`. |
 | Any other browser permission prompt | Denied. Only camera and microphone (with the grants above) and pointer lock are allowed through. | The matching NovaByte API; see §8. |
 | `requestFullscreen()` | Denied. The OS-level edge-to-edge replacement owns window bounds. | `novaOS.window.setFullscreen()` for true edge-to-edge fullscreen (prior bounds restored on exit). |
 | `RTCPeerConnection` | Removed while an app VPN boundary is active (§6.3). Not blocked otherwise. | None. |
 | `window.open()` in the iframe runtime | Blocked. Apps that set `runtime: "iframe"` have no popups. | Remove `runtime: "iframe"`, or open a URL with `novaOS.app.openUrl(url)`. |
-| `@media (prefers-color-scheme)` | Does not work in the sandbox. | `nova.appearance.get()` and `nova.appearance.onChange(cb)` (no permission), or the NovaUI `--nova-*` tokens ([`nova-ui.md`](nova-ui.md) §2). |
+| `@media (prefers-color-scheme)` | Does not work in the sandbox. | `nova.appearance.get()` and `nova.appearance.onChange(cb)` (no permission), or the NovaUI `--nova-*` tokens ([`nova-ui.md`](../ui/nova-ui/index.md) §2). |
 
 The APIs below are not blocked either, but they only affect the app page or
 invoke Chromium behavior. Use the NovaByte API when you need the OS-level effect.
@@ -529,7 +529,7 @@ invoke Chromium behavior. Use the NovaByte API when you need the OS-level effect
 | `navigator.clipboard` | Chromium decides the request on its own terms; it is not the NovaByte permission contract. | `novaOS.clipboard.readText/writeText()` with the matching clipboard permission. |
 | `requestPointerLock()` | Allowed: the app's own content may call it directly. | `novaOS.window.setPointerLock()` for the OS-level pointer lock. It drives the browser's real Pointer Lock API (cursor hidden and trapped, relative `movementX`/`movementY` on `mousemove`) and is released automatically on Escape, focus moving to another window, or window close. |
 | `alert()`, `confirm()`, `prompt()` | Chromium modal dialogs (the default sandbox includes `allow-modals`), not NovaByte-styled OS dialogs. | Use app UI for messages and confirmations; `novaOS.dialog` is for OS file pickers. |
-| `fetch`, `XMLHttpRequest`, `WebSocket`, `navigator.sendBeacon` | Replaced with versions that go through the OS bridge and are checked against the network permissions. A direct connection to another origin never leaves the page (`connect-src 'self' blob:`). | The same APIs; see the Networking section of [`api-reference.md`](api-reference.md). |
+| `fetch`, `XMLHttpRequest`, `WebSocket`, `navigator.sendBeacon` | Replaced with versions that go through the OS bridge and are checked against the network permissions. A direct connection to another origin never leaves the page (`connect-src 'self' blob:`). | The same APIs; see the Networking section of [`api-reference.md`](../reference/index.md). |
 
 Browser storage is separate from the host's `novaOS.storage`, app files, and
 secrets. For user data that must survive a relaunch, use those NovaByte stores
@@ -657,8 +657,8 @@ try {
 | Long background tasks | `novaOS.background.startTask` (pinned Stop badge) |
 | Autofill provider | `novaOS.autofill.registerProvider` + `onQuery` |
 
-See [`api-reference.md`](api-reference.md) for exact arguments, return values,
-limits, and errors; [`examples.md`](examples.md) provides complete recipes.
+See [`api-reference.md`](../reference/index.md) for exact arguments, return values,
+limits, and errors; [`examples.md`](./examples/index.md) provides complete recipes.
 
 ## 9. Background work
 
@@ -673,14 +673,14 @@ Choose the mechanism that matches the work:
 | Handle server messages | `push:receive` / an NXF push unit | Delivery can be delayed or repeated; make handlers idempotent. |
 
 Background and push units require an NXF-capable runtime and should be
-isolated with the smallest possible `can` list. See [`nxf.md`](nxf.md) and
-[`examples.md`](examples.md) §§6–8.
+isolated with the smallest possible `can` list. See [`nxf.md`](./nxf.md) and
+[`examples.md`](./examples/index.md) §§6–8.
 
 ## 10. App data, updates, and uninstall
 
 `novaOS.storage` and files under the app-private root belong to your app.
 Use data export/backup APIs when users need portability; secrets are not
-included in those envelopes. See [`examples.md`](examples.md) §§2–3 and 17.
+included in those envelopes. See [`examples.md`](./examples/index.md) §§2–3 and 17.
 
 Keep the same app id and signing owner for normal updates. A change of signer
 does not inherit the previous owner's private state or permission grants.
@@ -744,7 +744,7 @@ third-party app.
 ## 12. Common limits
 
 The runtime may enforce tighter device or policy limits than a category
-summary. Use [`api-reference.md`](api-reference.md) for the exact values,
+summary. Use [`api-reference.md`](../reference/index.md) for the exact values,
 units, and error codes.
 
 | Area | Typical limit |
@@ -782,7 +782,7 @@ if (window.novaOS.capabilities.has('storage.v2')) {
 
 Capability availability does not mean permission is granted. Handle missing
 facades, rejected calls, and denied consent. NXF permission boundaries only
-apply on runtimes that support NXF; see [`nxf.md`](nxf.md).
+apply on runtimes that support NXF; see [`nxf.md`](./nxf.md).
 
 The public app contract is the NovaByte OS Linux/NW.js environment. Incidental
 Chromium or NW.js behavior is not a NovaByte error code: for example, a native

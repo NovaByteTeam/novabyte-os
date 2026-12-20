@@ -5,8 +5,8 @@ The package format and runtime behavior belong to NovaByte OS; NovaByte Studio
 is a build tool, not part of an app's runtime. Studio-specific UI and CLI
 instructions are identified below.
 For project layout and the first-app walkthrough, see
-[`guide.md`](guide.md). For runtime APIs and permissions, see the
-[`API reference`](api-reference.md) and [`permissions guide`](permissions.md).
+[`guide.md`](./guide.md). For runtime APIs and permissions, see the
+[`API reference`](../reference/index.md) and [`permissions guide`](./permissions/index.md).
 
 ## Build a `.novaapp`
 
@@ -391,7 +391,7 @@ malicious files` when no reason is supplied), while `SCAN_FAILED` includes
 the filename and scan error detail.
 The wording and scanner reason are diagnostics, not a description of the
 scanner's internal rules. If a bundle or dependency gets blocked, see the
-handling steps in [`guide.md`](guide.md) §6.3.
+handling steps in [`guide.md`](./guide.md) §6.3.
 
 ### Validation stages and failure order
 
@@ -431,7 +431,7 @@ network traffic must use the NovaByte-mediated `fetch`, XHR, or WebSocket APIs.
 
 Nested-webview and active-VPN modes can add stricter or alternate CSP rules.
 They do not make remote scripts or dynamic JavaScript evaluation valid app
-code. See [`guide.md`](guide.md) §6.3 for the two nested/frame variants and the
+code. See [`guide.md`](./guide.md) §6.3 for the two nested/frame variants and the
 active-VPN boundary policy.
 
 ### Production build checklist

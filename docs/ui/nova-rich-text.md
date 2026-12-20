@@ -53,6 +53,20 @@ Add authored content as children to provide the initial document:
 </nova-rich-text>
 ```
 
+The `value` attribute can provide initial HTML instead of child content:
+
+```html
+<nova-rich-text id="release-notes" value="<p>Saved release notes</p>"
+  aria-label="Release notes"></nova-rich-text>
+```
+
+The `disabled` attribute prevents editing and disables the toolbar:
+
+```html
+<nova-rich-text id="archived-notes" disabled
+  aria-label="Archived notes" value="<p>Read only</p>"></nova-rich-text>
+```
+
 Without `os.nova-ui`, the editor still works and uses native toolbar buttons.
 Its shared theme styling is available when `os.nova-ui` is loaded.
 
@@ -73,6 +87,19 @@ if (typeof editor.addEventListener === 'function') {
 }
 ```
 
+The editor can be focused programmatically and can be disabled as an
+attribute or boolean property:
+
+```js
+const editor = document.querySelector('#notes');
+editor.disabled = false;
+editor.focus();
+
+// The same state can be written as an attribute:
+editor.setAttribute('disabled', '');
+editor.disabled = true;
+```
+
 | Attribute, property or event | Behavior |
 |---|---|
 | `value` attribute | Optional initial HTML, read when the element is first connected. If omitted, authored child content is used. |
@@ -83,6 +110,18 @@ if (typeof editor.addEventListener === 'function') {
 | `focus()` | Moves focus into the editing area. |
 | `setLink({ href })` | Links the current selection (`href: ''` unlinks) without the prompt. Returns whether it ran. |
 | `insertImage({ src, alt?, title? })` | Inserts an inline image at the cursor without the prompt. Returns whether it ran. |
+
+The `toolbar` attribute accepts JSON, while the property accepts an array:
+
+```html
+<nova-rich-text id="minimal" aria-label="Minimal editor"
+  toolbar='["bold","separator","link","undo","redo"]'></nova-rich-text>
+```
+
+```js
+const minimal = document.querySelector('#minimal');
+minimal.toolbar = ['italic', 'separator', 'image', 'undo', 'redo'];
+```
 
 ## 3. Toolbar and accessibility
 
@@ -137,6 +176,11 @@ if (typeof editor.setLink === 'function' && typeof editor.insertImage === 'funct
   document.querySelector('#status').textContent = 'editor unavailable';
 }
 ```
+
+When `os.nova-ui` is loaded, link and image prompts use
+`NovaUI.createNovaPrompt`, so they stay inside NovaUI's modal and focus
+system. Without NovaUI, the editor falls back to the browser's native
+`prompt()` function.
 
 `setLink({ href })` applies a link to the current selection (an empty or
 missing `href` removes it) and returns whether it ran; `insertImage` puts

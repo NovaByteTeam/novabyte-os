@@ -61,6 +61,20 @@ The chart updates when its type or height attributes change, or when one of
 its data properties is assigned. Data properties are set in JavaScript;
 they are not parsed from markup attributes.
 
+The same element can change type and data in one app:
+
+```js
+const chart = document.querySelector('#downloads');
+
+chart.type = 'area';
+chart.height = 240;
+chart.labels = ['2026-12-01', '2026-12-02', '2026-12-03'];
+chart.series = [
+  { label: 'Uploads', values: [12, 9, 24], stroke: '#58a6ff' },
+  { label: 'Downloads', values: [40, 38, 52], stroke: '#3fb950' },
+];
+```
+
 ## 2. Data and chart options
 
 | Attribute or property | Behavior |
@@ -88,6 +102,56 @@ visual companion to a value or summary supplied elsewhere in the app.
 Series and slice colors default to the NovaUI palette. Changes to the data
 properties are batched and rendered automatically; apps do not call a
 separate draw method.
+
+For side-by-side bars, set `barGrouping` (or the `bar-grouping` attribute)
+to `side`:
+
+```html
+<nova-chart id="traffic" type="bar" bar-grouping="side"
+  height="220" aria-label="Uploads and downloads by day"></nova-chart>
+```
+
+```js
+const traffic = document.querySelector('#traffic');
+traffic.barGrouping = 'side';
+traffic.labels = ['Mon', 'Tue', 'Wed'];
+traffic.series = [
+  { label: 'Uploads', values: [12, 18, 24] },
+  { label: 'Downloads', values: [40, 52, 61] },
+];
+```
+
+Pie and donut charts use `slices`, not `labels`/`series`:
+
+```html
+<nova-chart id="share" type="pie" height="220"
+  aria-label="Storage use by category"></nova-chart>
+
+<nova-chart id="storage" type="donut" height="220"
+  aria-label="Storage use by category"></nova-chart>
+```
+
+```js
+const storage = document.querySelector('#storage');
+storage.slices = [
+  { label: 'Documents', value: 45, color: '#58a6ff' },
+  { label: 'Media', value: 35, color: '#3fb950' },
+  { label: 'Other', value: 20, color: '#d29922' },
+];
+```
+
+A sparkline uses only the first series entry and ignores axes and legends:
+
+```html
+<nova-chart id="cpu" type="sparkline" height="48"
+  aria-label="CPU usage over the last seven samples"></nova-chart>
+```
+
+```js
+document.querySelector('#cpu').series = [
+  { label: 'CPU', values: [3, 5, 4, 8, 6, 9, 7] },
+];
+```
 
 ## 3. Interaction and accessibility
 
@@ -119,6 +183,23 @@ chart.addEventListener('chartclick', event => {
   console.log(values);              // [{ label: 'Uploads', value: 12 }, …]
 });
 ```
+
+For live pointer readouts, listen to `charthover`:
+
+```js
+const chart = document.querySelector('#downloads');
+const status = document.querySelector('#status');
+chart.addEventListener('charthover', event => {
+  const { index, label, values } = event.detail;
+  status.textContent = `${label}: ${values.map(entry =>
+    `${entry.label}=${entry.value}`).join(', ')}`;
+});
+```
+
+Canvas charts are tab-reachable. Arrow Left/Right move the keyboard cursor
+between x values, and Enter/Space dispatches `chartclick` for the current
+cursor. Pie and donut slice paths are also tab-reachable; Enter/Space on a
+slice dispatches the same slice-shaped `chartclick`.
 
 The chart host has the `img` accessibility role by default. Give informative
 charts an `aria-label` that describes their data and purpose, as in the

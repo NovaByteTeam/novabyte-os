@@ -1,0 +1,204 @@
+# 42. NovaUI layout, data widgets, and the heavy companions
+
+The kit now composes layout too: you configure elements with attributes
+instead of writing flex or grid CSS. The full attribute maps live in
+[`nova-ui.md`](../../ui/nova-ui/index.md); the companion libraries are documented in
+[`nova-rich-text.md`](../../ui/nova-rich-text.md) and
+[`nova-charts.md`](../../ui/nova-charts.md).
+
+Stacks, grids and the negotiation knobs — the configurable attributes in
+nova-ui.md's property lists have matching camel-cased JS properties, and
+values accept preset names, bare numbers or CSS lengths:
+
+```html
+<nova-vstack gap="loose">
+  <nova-hstack gap="tight" align="center" min-item-size="120px" wrap>
+    <nova-button>Back</nova-button>
+    <nova-spacer></nova-spacer>
+    <nova-button variant="primary" expand>Save</nova-button>
+  </nova-hstack>
+  <nova-zstack align="center">
+    <nova-progress value="70" max="100"></nova-progress>
+    <nova-badge dot></nova-badge>
+  </nova-zstack>
+  <nova-grid min-item-size="180px">
+    <nova-card>Card one</nova-card>
+    <nova-card>Card two</nova-card>
+    <nova-card>Card three</nova-card>
+  </nova-grid>
+  <nova-center fill>
+    <nova-empty-state heading="Nothing here yet" hint="Import a file to begin."></nova-empty-state>
+  </nova-center>
+</nova-vstack>
+```
+
+`nova-layout` upgrades itself to the CSS Layout API when the engine flag
+and the packaged worklet are available; without it, `flow` and `circular`
+stay a vertical flex stack and `equal-width` an equal-column grid — `type`
+picks the shape:
+
+```html
+<nova-layout type="equal-width" gap="8">
+  <nova-card>Equal</nova-card>
+  <nova-card>slices</nova-card>
+  <nova-card>of one row</nova-card>
+</nova-layout>
+```
+
+The data widgets take their rows from properties — markup stays empty and
+re-renders happen by themselves:
+
+```html
+<nova-virtual-list id="messages" row-height="36" overscan="4"></nova-virtual-list>
+<nova-data-table id="files"></nova-data-table>
+<nova-tree id="folders"></nova-tree>
+```
+
+```js
+const list = document.querySelector('#messages');
+list.items = Array.from({ length: 5000 }, (_, i) => `Message ${i + 1}`);
+list.renderItem = item => item;
+
+const table = document.querySelector('#files');
+table.columns = [
+  { key: 'name', label: 'Name', sortable: true },
+  { key: 'size', label: 'Size', sortable: true, align: 'right', width: '90px' },
+];
+table.items = [
+  { name: 'report.pdf', size: 48213 },
+  { name: 'notes.md', size: 1042 },
+];
+table.sortKey = 'size';
+table.sortDir = 'asc';
+
+const tree = document.querySelector('#folders');
+tree.items = [
+  { id: 'docs', label: 'Documents', children: [{ id: 'tax', label: 'Tax 2026' }] },
+  { id: 'media', label: 'Media' },
+];
+tree.selectedId = 'docs';
+document.querySelector('#status').textContent = `loaded ${list.items.length} rows and ${table.columns.length} columns`;
+```
+
+Setting any property re-renders the widget on the next microtask. The
+widgets report back with events — `sortchange` with `{ key, dir }` after a
+header click, `cellactivate` with `{ row, col, item }` on Enter in the
+table, and `select` with `{ id, item }` plus `expand` with
+`{ id, expanded }` in the tree — and the app decides what those mean.
+
+The interactive additions cover the patterns the plain widgets leave open.
+A searchable combobox for long lists, floating feedback instead of OS
+notifications, tooltips that keyboard users can reach, and a resizable
+split:
+
+```html
+<nova-combobox id="country" placeholder="Search countries…">
+  <option value="se">Sweden</option>
+  <option value="no">Norway</option>
+  <option value="dk">Denmark</option>
+</nova-combobox>
+<nova-combobox id="recipients" multiple placeholder="Add recipients…"></nova-combobox>
+<nova-button id="copy">Copy link</nova-button>
+<button id="save" type="button">Save</button>
+<nova-tooltip for="save">Saves the draft to the journal.</nova-tooltip>
+<nova-toast variant="success" duration="4000">Fallback notice for non-JS contexts.</nova-toast>
+<nova-split resizable min="120" max="360">
+  <nova-pane id="sidebar"></nova-pane>
+  <nova-pane></nova-pane>
+</nova-split>
+```
+
+```js
+document.querySelector('#copy').addEventListener('click', () => {
+  const kit = window.NovaUI;
+  kit?.createNovaToast?.({ message: 'Link copied to the clipboard.' });
+});
+const recipients = document.querySelector('#recipients');
+recipients.items = ['ada@nova.dev', 'grace@nova.dev'].map(value => ({ value, label: value }));
+recipients.addEventListener('change', () => {
+  document.querySelector('#status').textContent = recipients.selectedValues.join(', ');
+});
+```
+
+The data widgets grow interaction attributes: `selectable` adds the
+checkbox column, `editable` per-column inline editing, and the tree takes
+`draggable-tree` for drag-and-drop reparenting:
+
+```html
+<nova-data-table id="files" selectable editable resizable-columns reorderable-columns></nova-data-table>
+<nova-tree id="folders" draggable-tree></nova-tree>
+```
+
+```js
+const files = document.querySelector('#files');
+files.addEventListener('selectionchange', event => {
+  document.querySelector('#status').textContent = `${event.detail.selectedRows.length} selected`;
+});
+files.addEventListener('cellchange', event => {
+  document.querySelector('#status').textContent = `${event.detail.key} → ${event.detail.value}`;
+});
+document.querySelector('#folders').addEventListener('nodemove', event => {
+  document.querySelector('#status').textContent = `${event.detail.id} → ${event.detail.to}`;
+});
+```
+
+Kit controls also join a native `<form>`: `name`, `required` and
+`pattern` forward to the inner inputs, so `new FormData(form)` and
+`checkValidity()` work without extra wiring. And
+`NovaUI.createNovaCommandPalette({ commands })` composes the kit's modal,
+search field and list into a Ctrl+K quick switcher in one call.
+
+The heavy companions stay element-only like the kit. Declare both
+libraries, then use the elements with attributes and properties:
+
+```json
+{
+  "uses": [
+    { "id": "os.nova-ui", "api": 1 },
+    { "id": "os.nova-rich-text", "api": 1 },
+    { "id": "os.nova-charts", "api": 1 }
+  ]
+}
+```
+
+```html
+<nova-rich-text id="notes" aria-label="Release notes">
+  <p>Shipped today:</p>
+  <ul><li>Fixed the tray icon</li></ul>
+</nova-rich-text>
+<nova-chart type="bar" height="180"></nova-chart>
+<nova-chart type="donut" height="160"></nova-chart>
+```
+
+```js
+const notes = document.querySelector('#notes');
+notes.toolbar = ['bold', 'italic', 'separator', 'link', 'image', 'separator', 'undo', 'redo'];
+document.querySelector('#status').textContent = `draft saved (${notes.value.length} chars)`;
+
+const timeline = document.querySelector('nova-chart[type="bar"]');
+timeline.barGrouping = 'side';
+timeline.labels = ['Mon', 'Tue', 'Wed'];
+timeline.series = [
+  { label: 'Uploads', values: [12, 9, 24] },
+  { label: 'Downloads', values: [40, 38, 52] },
+];
+timeline.addEventListener('chartclick', event => {
+  document.querySelector('#status').textContent = `${event.detail.label}: ${event.detail.values.map(v => `${v.label}=${v.value}`).join(', ')}`;
+});
+
+const share = document.querySelector('nova-chart[type="donut"]');
+share.slices = [
+  { label: 'Images', value: 60 },
+  { label: 'Text', value: 40 },
+];
+share.addEventListener('chartclick', event => {
+  document.querySelector('#status').textContent = `drill into ${event.detail.label}`;
+});
+```
+
+The editor reports user edits through `input` (read `value` for the
+serialized HTML); charts re-render whenever `labels`, `series` or `slices`
+change, and `chartclick` / `charthover` carry the clicked or hovered data
+point back to the app.
+
+---

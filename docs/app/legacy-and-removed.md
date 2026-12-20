@@ -14,9 +14,9 @@ Use the status labels below before adding or maintaining integration code:
 | **Host-only** | Exposed only to trusted OS code, not sandboxed `.novaapp` guests. |
 
 The current app-facing APIs are documented in
-[`api-reference.md`](api-reference.md), the manifest workflow is in
-[`guide.md`](guide.md), and runnable migration recipes are in
-[`examples.md`](examples.md).
+[`api-reference.md`](../reference/index.md), the manifest workflow is in
+[`guide.md`](./guide.md), and runnable migration recipes are in
+[`examples.md`](./examples/index.md).
 
 ## Contents
 
@@ -98,7 +98,7 @@ const text = await window.novaOS.clipboard.readText();
 const appearance = await window.nova.appearance.get();
 ```
 
-See [`api-reference.md`](api-reference.md) §§3–4 for exact v1/v2 signatures.
+See [`api-reference.md`](../reference/index.md) §§3–4 for exact v1/v2 signatures.
 
 ## 3. Deprecated file-picker routes
 
@@ -148,7 +148,7 @@ if (!result.cancelled && result.file) {
 
 The legacy routes do not gain current picker limits or schemas through their
 compatibility wrappers. Reference the exact channel row in
-[`api-reference.md`](api-reference.md) §5.3 and keep migration code isolated
+[`api-reference.md`](../reference/index.md) §5.3 and keep migration code isolated
 to existing apps.
 
 ### Failure modes
@@ -199,7 +199,7 @@ await window.novaOS.fs.appdata.write('notes.txt', 'hello');
 ```
 
 Modern paths, permissions, confirmation rules, and ownership checks are
-documented in [`api-reference.md`](api-reference.md) §§4.3 and 5.2.
+documented in [`api-reference.md`](../reference/index.md) §§4.3 and 5.2.
 
 ## 5. Deprecated legacy permission names
 
@@ -227,7 +227,7 @@ both and you have intentionally verified behavior on old and current runtimes.
 The runtime cannot grant access just because a legacy alias appears in an
 unknown custom permission field.
 
-See [`permissions.md`](permissions.md) §4 for the exact filesystem permissions,
+See [`permissions.md`](./permissions/index.md) §4 for the exact filesystem permissions,
 risk levels, prompts, and gate behavior.
 
 ## 6. Deprecated system information channel
@@ -278,7 +278,7 @@ Migration guidance:
   `PERMISSION_DENIED`.
 
 `username` exposure and exact snapshot behavior are described in
-[`api-reference.md`](api-reference.md) §§2.3 and 5.26.
+[`api-reference.md`](../reference/index.md) §§2.3 and 5.26.
 
 ## 7. Legacy external web-app shortcuts
 
@@ -321,8 +321,8 @@ if (browserElement) {
 The nested view must hold the live `sandbox:nested-webview` grant and the
 manifest opt-in. Navigation still needs the matching network permission.
 Location/media site prompts are separate from app-level `device:*` grants.
-See [`permissions.md`](permissions.md) §2 and
-[`api-reference.md`](api-reference.md) §3.23.
+See [`permissions.md`](./permissions/index.md) §2 and
+[`api-reference.md`](../reference/index.md) §3.23.
 
 ### Unsupported private state
 
@@ -429,8 +429,8 @@ Before treating an app as migrated:
 5. Remove references to `NovaSecurityAPI` and `window.__novaPrivateStore`.
 6. Keep `webapp_*` / `wa_*` assumptions out of `.novaapp` manifests.
 7. Rebuild, reinstall, and test denied, revoked, and grant-lifetime states.
-8. Validate the package as described in [`build.md`](build.md) and the
-   manifest rules in [`guide.md`](guide.md).
+8. Validate the package as described in [`build.md`](./build.md) and the
+   manifest rules in [`guide.md`](./guide.md).
 
 ### Current patch-date access
 
@@ -453,8 +453,8 @@ permission prompts.
 
 ### Cross-references
 
-- API signatures and raw channels: [`api-reference.md`](api-reference.md)
-- Manifest fields and app lifecycle: [`guide.md`](guide.md)
-- Packaging and signing: [`build.md`](build.md)
-- Permission catalog and prompts: [`permissions.md`](permissions.md)
-- Runnable migration examples: [`examples.md`](examples.md)
+- API signatures and raw channels: [`api-reference.md`](../reference/index.md)
+- Manifest fields and app lifecycle: [`guide.md`](./guide.md)
+- Packaging and signing: [`build.md`](./build.md)
+- Permission catalog and prompts: [`permissions.md`](./permissions/index.md)
+- Runnable migration examples: [`examples.md`](./examples/index.md)

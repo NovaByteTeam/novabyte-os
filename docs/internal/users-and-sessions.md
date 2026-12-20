@@ -3,7 +3,7 @@
 This is an implementation reference for NovaByte OS's host-side multi-user
 system, based on the current server and SessionManager source. It is not a
 third-party app API contract; app developers should use the documented facades
-in [`api-reference.md`](../api-reference.md).
+in [`api-reference.md`](../reference/index.md).
 
 ## 1. Account, session, and guest are different things
 

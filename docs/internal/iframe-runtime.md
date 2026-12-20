@@ -3,7 +3,7 @@
 By default every app runs in its own `<webview>`. An app can ask for the faster
 `runtime: "iframe"` path instead. This page covers what that changes for the
 app and when the OS honors the request. App developers only need the `runtime`
-row in [`guide.md`](../guide.md) §4.
+row in [`guide.md`](../app/guide.md) §4.
 
 ## 1. What it is
 
