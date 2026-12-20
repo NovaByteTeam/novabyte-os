@@ -23490,8 +23490,19 @@ var NovaRichText = class extends (hasDom ? HTMLElement : class {
     return prompt(options.heading, options.initialValue);
   }
   disconnectedCallback() {
-    this.__editor?.destroy();
-    this.__editor = null;
+    // A move in the DOM (appendChild elsewhere) disconnects and reconnects
+    // the element; the editor cannot survive that, so park the serialized
+    // content in the value attribute first. connectedCallback reads it back
+    // on the next insert, so a move never loses content.
+    if (this.__editor) {
+      try {
+        this.setAttribute("value", this.__editor.getHTML());
+      } catch {
+        this.setAttribute("value", this.innerHTML);
+      }
+      this.__editor.destroy();
+      this.__editor = null;
+    }
     this.__novaReady = false;
   }
   attributeChangedCallback(name) {

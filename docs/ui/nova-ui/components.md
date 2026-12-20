@@ -13,7 +13,7 @@ the rows of a table, is set as a property from script.
 
 | Section | Components |
 |---|---|
-| [Actions and input](#actions-and-input) | `nova-button`, `nova-text-field`, `nova-select`, `nova-combobox`, `nova-stepper`, `nova-slider`, `nova-checkbox`, `nova-toggle`, `nova-segmented`, `nova-segment`, `nova-field` |
+| [Actions and input](#actions-and-input) | `nova-button`, `nova-text-field`, `nova-select`, `nova-combobox`, `nova-stepper`, `nova-slider`, `nova-checkbox`, `nova-toggle`, `nova-segmented`, `nova-segment`, `nova-radio-group`, `nova-radio`, `nova-menu`, `nova-field`, `nova-file-drop` |
 | [Forms](#forms) | names, required fields and validation for the controls above |
 | [Feedback and status](#feedback-and-status) | `nova-banner`, `nova-toast`, `nova-progress`, `nova-avatar`, `nova-empty-state` |
 | [Navigation](#navigation) | `nova-tabs`, `nova-tab`, `nova-breadcrumb`, `nova-crumb`, `nova-nav`, `nova-nav-item`, `nova-list`, `nova-sidebar`, `nova-list-item`, `nova-disclosure` |
@@ -21,6 +21,7 @@ the rows of a table, is set as a property from script.
 | [Layout](#layout) | `nova-vstack`, `nova-hstack`, `nova-zstack`, `nova-spacer`, `nova-grid`, `nova-center`, `nova-layout`, `nova-split`, `nova-pane` |
 | [Data](#data) | `nova-virtual-list`, `nova-data-table`, `nova-tree` |
 | [CSS-only primitives](#css-only-primitives) | `nova-spinner`, `nova-badge`, `nova-card`, `nova-stack`, `nova-toolbar`, `nova-group`, `nova-row` |
+| [Lifecycle and contracts](#lifecycle-and-contracts) | how the elements behave when moved, given odd data, or thrown errors |
 
 ## Actions and input
 
@@ -161,6 +162,8 @@ children or with the `items` property.
 | `selectedValues` | Array of the chosen values: one entry, or several with `multiple`. |
 | `multiple` | Boolean. Several choices are shown as pills, each with a remove button. |
 | `placeholder`, `disabled` | As on a text field. `open` tells whether the list is showing. |
+| `name` | Submits the chosen value with a surrounding form; in `multiple` mode the values are joined with commas. |
+| `input` | Fires while the user types, with `event.detail.query` holding the typed text. |
 | `change` | Fires when the user chooses or removes an option. It carries no detail, so read `value` or `selectedValues`. |
 
 ```html
@@ -191,6 +194,22 @@ highlighted option and Escape closes the list. Scrolling the page closes
 it. With `multiple`, the list closes after each choice; open it again with
 the arrow button at the end of the field.
 
+The `input` event is the hook for remote option lists: fetch matches while
+the user types and put them in `items`. The list stays open across the
+fetch:
+
+```js
+const userBox = document.querySelector('#user-search');
+
+userBox.addEventListener('input', async event => {
+  const { query } = event.detail;
+  if (!query) return;
+  const response = await fetch(`https://example.test/users?q=${encodeURIComponent(query)}`);
+  const users = await response.json();
+  userBox.items = users.map(user => ({ value: user.id, label: user.name }));
+});
+```
+
 ```js
 const labels = document.querySelector('#labels');
 
@@ -199,9 +218,9 @@ labels.addEventListener('change', () => {
 });
 ```
 
-A combobox does not submit with a form, even with a `name`; read its value in
-your submit handler. Pressing Enter in the text field fires `change` as well,
-so compare `value` with your saved value before you react.
+Give the combobox a `name` and its value submits with the form. Pressing
+Enter in the text field fires `change` as well, so compare `value` with
+your saved value before you react.
 
 ### nova-stepper
 
@@ -325,6 +344,125 @@ The group has the `radiogroup` role and each segment has the `radio` role.
 Arrow Left and Arrow Right move through the segments and select the one
 that gets focus; disabled segments are skipped and the ends wrap around.
 
+### nova-radio-group and nova-radio
+
+A vertical list of mutually exclusive choices, for option lists too long
+for a segmented row. Each `nova-radio` is one choice; its text is the
+label and its `value` attribute is what the group reports. The contract
+is the same as the segmented control turned upright.
+
+| Element | Attribute or property | Behavior |
+|---|---|---|
+| `nova-radio-group` | `value` | The `value` of the checked radio, or `null` when none is checked. Assign it to check a radio; a value that matches no radio clears the choice. |
+| `nova-radio-group` | `change` | Fires when the choice changes. It carries no detail. |
+| `nova-radio` | `checked` | Boolean. Checks this radio at start. One radio is checked at a time. |
+| `nova-radio` | `disabled` | Boolean. Skips this radio in the keyboard order and ignores clicks. |
+
+```html
+<nova-radio-group id="speed" aria-label="Sync speed">
+  <nova-radio value="slow">Slow — hourly sync</nova-radio>
+  <nova-radio value="medium" checked>Medium — every 15 minutes</nova-radio>
+  <nova-radio value="fast">Fast — continuous sync</nova-radio>
+</nova-radio-group>
+```
+
+```js
+const speed = document.querySelector('#speed');
+
+speed.addEventListener('change', () => {
+  document.querySelector('#status').textContent = `Syncing ${speed.value}`;
+});
+```
+
+The group has the `radiogroup` role and each radio has the `radio` role.
+Arrow Down and Arrow Up move through the radios and check the one that
+gets focus; Home and End jump to the first and last radio; disabled
+radios are skipped and the ends wrap around.
+
+### nova-menu
+
+A button that opens a list of actions, the click-triggered counterpart of
+the right-click menu built by `createNovaContextMenu` (see
+[4. Helpers](./helpers.md)). Items come from `nova-menu-item` children,
+or from the `items` property.
+
+| Attribute, property or method | Behavior |
+|---|---|
+| `label` | The text on the trigger button. |
+| `disabled` | Boolean. The trigger does not open the menu. |
+| `open` | Boolean. Writing the attribute opens the menu, removing it closes it. `show()`, `hide()` and `toggle()` do the same from code. |
+| `items` | Array of `{ label, value, disabled, hint }` entries, or the string `'separator'` for a dividing line. |
+| `select` event | Fires when the user chooses an item. `event.detail.value` is the item's `value`, `event.detail.label` its text. |
+
+```html
+<nova-menu id="row-menu" label="Actions" aria-label="Actions for this row">
+  <nova-menu-item value="open">Open</nova-menu-item>
+  <nova-menu-item value="rename">Rename…</nova-menu-item>
+  <nova-menu-item value="delete" disabled>Delete</nova-menu-item>
+</nova-menu>
+```
+
+```js
+document.querySelector('#row-menu').addEventListener('select', event => {
+  const { value } = event.detail;
+  if (value === 'open') openRecord();
+  else if (value === 'rename') renameRecord();
+});
+```
+
+The menu has the `menu` role and each item has the `menuitem` role. A
+click or Enter opens the menu and puts the focus on the first enabled
+item; Arrow Down and Arrow Up move through the items, skipping disabled
+ones and wrapping at the ends; Home and End jump to the first and last
+item. Choosing an item, pressing Escape or clicking outside closes the
+menu, and the focus returns to the trigger button.
+
+The same menu can be built entirely from code:
+
+```js
+const menu = document.querySelector('#row-menu');
+
+menu.items = [
+  { label: 'Open', value: 'open', hint: 'Open the record' },
+  'separator',
+  { label: 'Delete', value: 'delete', disabled: true },
+];
+```
+
+### nova-file-drop
+
+A surface for choosing files: clicking it opens the system file picker,
+and dropping files onto it takes them directly. The element reports the
+chosen files and never reads their contents itself.
+
+| Attribute, property or event | Behavior |
+|---|---|
+| `accept` | Passed to the file picker, as on a native `<input type="file">`: for example `.png,.jpg` or `image/*`. |
+| `multiple` | Boolean. Without it a drop keeps only the first file. |
+| `label`, `hint` | The main text of the zone and the smaller line under it. |
+| `disabled` | Boolean. Clicks, Enter, Space and drops are ignored. |
+| `files` | Array of the chosen `File` objects. Read-only. |
+| `filechoose` event | Fires after a pick or a drop. `event.detail.files` is the array of `File` objects. |
+
+```html
+<nova-file-drop id="upload" accept=".png,.jpg" multiple
+  label="Drop images here" hint="PNG or JPG, up to 5 MB each"
+  aria-label="Upload images"></nova-file-drop>
+```
+
+```js
+const upload = document.querySelector('#upload');
+
+upload.addEventListener('filechoose', event => {
+  for (const file of event.detail.files) {
+    uploadFile(file);
+  }
+});
+```
+
+The zone has the `button` role and is a Tab stop; Enter and Space open the
+picker, and the zone is highlighted while a drag hovers over it.
+
 ### nova-field
 
 A labelled container for one control. Give the label in the `label`
@@ -336,8 +474,35 @@ attribute and put the control inside:
 </nova-field>
 ```
 
-Clicking the label text focuses the control inside. `nova-field` has no
-events or other attributes.
+Clicking the label text focuses the control inside. Two more attributes
+describe the control:
+
+| Attribute | Behavior |
+|---|---|
+| `hint` | A line of helper text under the control. The control gets `aria-describedby` pointing at it. |
+| `error` | Replaces the hint, shows the message in the danger color with the `alert` role, and marks an inner `nova-text-field` invalid. |
+
+```html
+<nova-field id="email-field" label="Email" hint="We never share your address.">
+  <nova-text-field id="contact-email" type="email"></nova-text-field>
+</nova-field>
+```
+
+```js
+const field = document.querySelector('#email-field');
+
+document.querySelector('#contact-email').addEventListener('change', event => {
+  if (!event.target.value.includes('@')) {
+    field.setAttribute('error', 'That address has no @ sign.');
+  } else {
+    field.removeAttribute('error');
+  }
+});
+```
+
+Removing `error` brings the hint back. The message element keeps an
+`id` derived from the field's `id`, so screen readers read it with the
+control without any wiring from the app.
 
 ## Forms
 
@@ -351,8 +516,8 @@ with `FormData` like any other form.
 | `nova-select` | `name=value` | `required` |
 | `nova-stepper` | `name=value` | `required` |
 | `nova-slider` | `name=value` | none |
+| `nova-combobox` | `name=value`; with `multiple` the values are joined with commas | none |
 | `nova-checkbox`, `nova-toggle` | `name=value` when checked, nothing when unchecked | `required` on an unchecked control blocks the submit |
-| `nova-combobox` | not submitted | none |
 
 Rules to keep in mind:
 
@@ -361,10 +526,9 @@ Rules to keep in mind:
   constraint validation, so a form with an invalid control does not fire
   `submit`. `nova-text-field`, `nova-select` and `nova-stepper` also expose
   `checkValidity()` and `validationMessage`.
-- A checkbox or toggle that is checked from script, not by the user, is not
-  guaranteed to be submitted. Set `checked` in the markup for the starting
-  state, or read the property in your submit handler when the state comes
-  from script.
+- A checkbox or toggle that is checked from script, not by the user, is
+  submitted as well; the submitted state always follows the `checked`
+  property.
 
 ```html
 <form id="signup">
@@ -996,13 +1160,15 @@ A sortable table of rows and columns.
 | `sortKey`, `sortDir` | The column the table is sorted by and the direction, `asc` or `desc`. |
 | `selectedRows` | Array of the indexes of the selected rows. Assign it to select rows. |
 | `selectable`, `editable` | The same switches as the attributes. |
+| `renderCell` | Optional function `renderCell(value, { item, column, index, col })`. Return a node to show it as-is in the cell, or any other value to show it as text. Unset means plain text cells. |
 
 | Event | `event.detail` |
 |---|---|
 | `sortchange` | `{ key, dir }` after the user sorts by a column. |
 | `selectionchange` | `{ selectedRows, selectedItems, item }` after the selection changes. |
 | `cellactivate` | `{ row, col, item }` when the user activates a cell. |
-| `cellchange` | `{ index, key, value, item, previous }` after an edit. `item` is the row object as it was before the edit. |
+| `cellchange` | `{ index, key, value, item, previous }` after a committed edit. `item` is the row object as it was before the edit. |
+| `cellcancel` | `{ index, key, item }` after the user cancels an edit with Escape. |
 | `columnresize` | `{ key, width, column }` after a column is resized. |
 | `columnreorder` | `{ order, from, to }` after a column is moved. |
 
@@ -1043,17 +1209,31 @@ Sorting is done by your app: `sortchange` tells you which column the user
 clicked, and you assign `items` in the new order. Edits are not written
 into your `items`; apply `event.detail.value` to your data yourself.
 
+`renderCell` is the hook for rich cells: badges, buttons, icons, formatted
+values. The function runs for every visible cell, so keep it quick and
+create a fresh node each time:
+
+```js
+const table = document.querySelector('#parts');
+
+table.renderCell = (value, { column }) => {
+  if (column.key !== 'stock') return value;
+  const badge = document.createElement('nova-badge');
+  badge.setAttribute('variant', Number(value) > 30 ? 'success' : 'danger');
+  badge.textContent = `${value} left`;
+  return badge;
+};
+```
+
 The table has the `grid` role and is a Tab stop. Arrow keys move the cell
 cursor, and the header of a sortable column is a button labelled
-`<column label>, activate to sort`. With `selectable`, the last column
-cannot be reached with the arrow keys; edit such a cell by double-clicking
-it.
+`<column label>, activate to sort`.
 
 A cell of an `editable` column opens an editor on Enter, F2 or a
-double-click. Enter saves the edit, and leaving the editor saves it as well.
-Escape closes the editor without changing the cell, but `cellchange` still
-fires with the value the cell had before. After the editor closes, the table
-no longer has the keyboard focus; call `table.focus()` to give it back.
+double-click. Enter saves the edit and fires `cellchange` once; leaving
+the editor saves it as well. Escape closes the editor without changing
+the cell and fires `cellcancel` instead. In both cases the keyboard focus
+returns to the table, so the arrow keys keep working.
 
 ### nova-tree
 
@@ -1061,19 +1241,21 @@ A tree of expandable nodes, such as a file list.
 
 | Attribute, property or method | Behavior |
 |---|---|
-| `items` | Array of `{ id, label, children, expanded }`. `children` is an array of the same shape; `expanded: false` starts a node collapsed. |
+| `items` | Array of `{ id, label, children, expanded, icon }`. `children` is an array of the same shape; `expanded: false` starts a node collapsed; `icon` is a short text shown before the label, such as an emoji or a character. |
 | `selectedId` | The `id` of the selected node. Assign it to select a node. |
-| `expand(id)`, `collapse(id)`, `toggle(id)` | Change one node. They do not fire `expand`. |
+| `selectedIds` | Array of the ids of all selected nodes. Assign it to select several at once. |
+| `multi-select` | Boolean. Adds a checkbox to every row; clicking or Ctrl-clicking selects several nodes. |
+| `expand(id)`, `collapse(id)`, `toggle(id)` | Change one node, including a node that started collapsed. They do not fire `expand`. |
 | `draggable-tree` | Boolean. Lets the user drag a node onto another node. |
 
 | Event | `event.detail` |
 |---|---|
-| `select` | `{ id, item }` after the user selects a node. |
+| `select` | `{ id, item, ids, items }` after the user selects. `id`/`item` name the primary choice; `ids`/`items` list every selected node, so one shape serves single and multi-select. |
 | `expand` | `{ id, expanded }` after the user expands or collapses a node with the keyboard. |
 | `nodemove` | `{ id, from, to }` before a dragged node is moved. Cancelable. |
 
 ```html
-<nova-tree id="files" draggable-tree aria-label="Files"
+<nova-tree id="files" multi-select draggable-tree aria-label="Files"
   style="height: 280px"></nova-tree>
 ```
 
@@ -1081,12 +1263,13 @@ A tree of expandable nodes, such as a file list.
 const tree = document.querySelector('#files');
 
 tree.items = [
-  { id: 'documents', label: 'Documents', children: [{ id: 'notes', label: 'Notes.txt' }] },
+  { id: 'documents', label: 'Documents', icon: '📁', children: [{ id: 'notes', label: 'Notes.txt', icon: '📄' }] },
   { id: 'pictures', label: 'Pictures', expanded: false, children: [{ id: 'logo', label: 'logo.png' }] },
 ];
 
 tree.addEventListener('select', event => {
-  document.querySelector('#status').textContent = `Selected ${event.detail.item.label}`;
+  const { items } = event.detail;
+  document.querySelector('#status').textContent = `Selected ${items.map(item => item.label).join(', ')}`;
 });
 
 tree.addEventListener('nodemove', event => {
@@ -1099,9 +1282,9 @@ The tree has the `tree` role and each row has the `treeitem` role. Arrow
 Down and Arrow Up move the keyboard focus, Arrow Right expands a node or
 moves into it, Arrow Left collapses the node or moves to its parent, and
 Enter or Space selects a node. Nodes are expanded when the tree first
-draws, unless the item says `expanded: false`. A node that starts
-collapsed cannot be opened with `expand(id)` or `toggle(id)` in this
-version; open it with the keyboard or the arrow next to its label.
+draws, unless the item says `expanded: false`; `expand(id)` opens such a
+node as well. With `multi-select`, the checkbox selects without moving
+the focus and Ctrl-clicking adds to the selection.
 
 ## CSS-only primitives
 
@@ -1157,3 +1340,86 @@ Set `aria-invalid="true"` on such a native control to show it as invalid.
 To give existing native buttons and inputs the kit look without changing
 their markup, call `NovaUI.applyNativeControls` on their container, see
 [4. Helpers](./helpers.md).
+
+## Lifecycle and contracts
+
+The rules every element in this page follows. They hold for the kit's own
+pages, so an app can rely on them.
+
+### Lifecycle and moving elements
+
+- An element sets itself up once, when it is first connected to the
+  page. Attributes and properties work before that; the visible parts
+  (the inner input, the popup) are built at connection.
+- Assigning a property or attribute takes effect on the next drawing
+  step; several writes in the same turn are drawn once. There is no
+  update method to call and no draw to wait for.
+- Moving an element to another place in the same page is safe: the
+  element tears down, keeps what it needs (a text field keeps its text,
+  a rich-text editor keeps its document) and rebuilds in the new
+  position. Removal from the page does the same teardown, so a discarded
+  element leaves no listeners behind on `document` or `window` beyond a
+  close-on-outside-click guard that checks `isConnected`.
+- Child content written as markup (`<option>`s inside `nova-select`,
+  `nova-menu-item`s inside `nova-menu`) is adopted when the element
+  connects and stays the source of truth: children are not removed by
+  elements that mirror them into their own parts.
+
+### Data contracts
+
+- Data that cannot be written in markup — `items`, `series`, `columns`,
+  `slices` — is property-only. The element never reflects it back to an
+  attribute.
+- An array property that receives a non-array (`null`, a string, a
+  number) is treated as an empty array, never throws.
+- Your objects are never mutated. The table does not write edits into
+  `items`, the tree does not write expansion back into its `items`, and
+  the chart copies the numbers it is given. Event details carry the old
+  value (`previous`, `item`) so your code can apply the change itself.
+- A row or option renderer (`renderItem`, `renderCell`) must return an
+  element; other return values are shown as text. The renderer runs for
+  every visible row, so create a fresh node each time and keep the
+  row's state in your data.
+
+### Events, focus and accessibility
+
+- Every element names its own value and state for assistive technology
+  (`aria-checked`, `aria-selected`, `aria-expanded`, `aria-invalid`,
+  `role`) and gives its interactive parts an accessible name, from the
+  `label`, `aria-label` or text content you provide.
+- Menus, listboxes and radio groups keep a roving Tab stop: one item is
+  tabbable, arrows move within the group, and disabled items are
+  skipped. Overlays return the focus to the element that opened them
+  (`nova-menu` to its trigger, `nova-modal` and `nova-sheet` hold the
+  focus while open).
+- Events bubble, so one listener on a container can serve many
+  elements. Re-dispatched events (`input`, `change` on the input
+  controls) have the element itself as target — you hear exactly one
+  event per edit.
+- A `before…` event that is cancelable (`beforechange`, `nodemove`)
+  lets the app veto the change; the matching past-tense event
+  (`change`, a done `nodemove`) reports what happened.
+
+### Errors, defaults and stacking
+
+- The elements never throw on odd input from markup or properties:
+  unknown values fall back to a documented default (an unknown chart
+  `type` draws a line, an unknown toolbar name is skipped, a
+  non-numeric `height` is `200`). Helpers that take required arguments
+  do throw a `TypeError` (`createNovaToast` without a message,
+  `applyNativeControls` on `null`), as constructors would.
+- Every color, radius, spacing, font, shadow and duration comes from a
+  `--nova-*` token with a built-in fallback, listed in
+  [2. Design tokens](./tokens.md). Override a token to restyle a part of
+  the page; no value is hardcoded in an element.
+- Overlays stack by how they are placed, ascending: dropdown lists and
+  menu popups sit in the page with `z-index: var(--nova-elevation-z, 40)`,
+  tooltips and the toast region are fixed overlays at the browser's
+  maximum, and popovers, sheets and modals use the platform's top layer
+  (the `popover` attribute and the native `<dialog>`), which is above
+  every z-index. An element that opens upward when there is no room below
+  (menu, popover) flips without extra code.
+- Animations respond to the user's preference: with
+  `data-nova-motion="reduced"` on the page root, transitions and
+  spinners stop, as documented in
+  [2. Design tokens](./tokens.md).

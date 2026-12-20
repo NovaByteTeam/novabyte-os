@@ -2290,7 +2290,9 @@ describe('nova-tree', () => {
 
     key(tree, ' ');
     await settle();
-    expect(selections).toEqual([{ id: 'a', item: treeItems()[0] }]);
+    // Single select keeps id/item, and ids/items mirror the choice as arrays
+    // so multi-select consumers read one shape.
+    expect(selections).toEqual([{ id: 'a', ids: ['a'], item: treeItems()[0], items: [treeItems()[0]] }]);
     expect(tree.selectedId).toBe('a');
     expect(tree.querySelector('[aria-selected="true"]')?.dataset.id).toBe('a');
 

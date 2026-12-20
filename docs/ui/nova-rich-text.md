@@ -323,20 +323,9 @@ groups.
   can fire it more than once, so do not count events; read `value` when
   you need the document, and debounce saving as you would for a text
   field.
-- Moving the element to another place in the page creates the editor
-  again from the `value` attribute. Without that attribute the content is
-  rebuilt from the markup and comes out wrong. Copy the document into the
-  attribute before you move the element:
-
-```js
-const editor = document.querySelector('#notes');
-
-function moveEditor(target) {
-  editor.setAttribute('value', editor.value);
-  target.append(editor);
-}
-```
-
+- Moving the element to another place in the page is safe: the current
+  document is kept and the editor is rebuilt from it in the new position.
+  No preparation is needed before `append` moves the element.
 - Changing `disabled` or `toolbar` takes effect immediately, before or
   after the editor is in the page.
 - The `value` attribute is only the starting content. To replace the

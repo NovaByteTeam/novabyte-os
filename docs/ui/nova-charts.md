@@ -127,11 +127,14 @@ users.series = [
 
 `type="bar"` draws one bar per series value. With several series, the
 `bar-grouping` attribute decides whether the bars of one label sit on top
-of each other (`overlap`, the default) or next to each other (`side`):
+of each other (`overlap`, the default) or next to each other (`side`). A
+chart with numeric labels plots them on a linear axis:
 
 ```html
 <nova-chart id="traffic" type="bar" bar-grouping="side"
   height="220" aria-label="Uploads and downloads by day"></nova-chart>
+<nova-chart id="latency" type="bar" height="200"
+  aria-label="Latency by request size in kilobytes"></nova-chart>
 ```
 
 ```js
@@ -142,6 +145,13 @@ traffic.labels = ['Mon', 'Tue', 'Wed'];
 traffic.series = [
   { label: 'Uploads', values: [12, 18, 24] },
   { label: 'Downloads', values: [40, 52, 61] },
+];
+
+const latency = document.querySelector('#latency');
+
+latency.labels = [0, 10, 20, 50, 100];
+latency.series = [
+  { label: 'Latency', values: [8, 21, 40, 92, 180] },
 ];
 ```
 
@@ -240,13 +250,15 @@ Rules that apply to the data properties:
 
 Which kind of x labels you pass changes how the plot is spaced:
 
-- Text labels such as `['Mon', 'Tue', 'Wed']` are placed by position.
-  Their text is not printed on the x axis, so show the current label in
-  your own readout (see the `charthover` example below).
+- Text labels such as `['Mon', 'Tue', 'Wed']` are placed by position, and
+  the x axis prints each label at its tick. Keep them short so they do not
+  crowd.
 - Labels that are all dates, such as `['2026-12-01', '2026-12-02']`, are
   placed on a time scale with date ticks on the x axis.
-- Numbers as labels are not supported in this version (see
-  [Limitations and workarounds](#6-limitations-and-workarounds)).
+- Numbers or numeric strings, such as `[0, 10, 20]` or `['10', '20']`, are
+  placed on a linear number axis that picks its own tick steps — the usual
+  shape for measurements over a range. `charthover` and `chartclick` report
+  the number in `label`.
 
 ## 4. Interaction and accessibility
 
@@ -294,6 +306,10 @@ chart.addEventListener('chartclick', event => {
 });
 ```
 
+A pointer click on a line, area or bar chart fires the same `chartclick`
+event with the data of the position you clicked, so one handler serves
+mouse and keyboard users.
+
 Pie and donut slices are focusable too. Enter, Space or a click on a
 slice fires `chartclick` with `{ kind: 'slice', index, label, value }`,
 where `index` is the position in `slices`:
@@ -307,22 +323,20 @@ storage.addEventListener('chartclick', event => {
 });
 ```
 
-In this version a pointer click on a line, area or bar chart does not
-fire `chartclick`; only the keyboard does. To react to a mouse click,
-remember the last hovered index and listen for the pointer release on the
-chart:
+### Showing and hiding series with the legend
+
+Clicking a legend row hides its series and grays the row out; clicking
+again brings it back. A hidden series reports `null` in `charthover` and
+`chartclick` values until it is shown again. The `legendtoggle` event
+reports each change:
 
 ```js
 const chart = document.querySelector('#downloads');
-let hoveredIndex = null;
 
-chart.addEventListener('charthover', event => {
-  if (event.detail.values !== null) hoveredIndex = event.detail.index;
-});
-
-chart.addEventListener('mouseup', () => {
-  if (hoveredIndex === null) return;
-  showDayDetails(chart.labels[hoveredIndex]);
+chart.addEventListener('legendtoggle', event => {
+  const { index, label, show } = event.detail;
+  document.querySelector('#status').textContent =
+    `${label} is now ${show ? 'visible' : 'hidden'}`;
 });
 ```
 
@@ -384,13 +398,9 @@ size the chart through `height` and the width of its container instead.
 
 | Situation | What happens | What to do |
 |---|---|---|
-| Labels are all numbers or numeric strings (`[10, 20, 30]`, `['10', '20']`) | Nothing is drawn and `charthover` does not fire. | Use text or ISO date labels, for example `['10 kg', '20 kg']` or `['2026-12-01', '2026-12-02']`. |
-| Date labels and the legend readout | The legend shows a wrong year next to the values. | Read the date from `chart.labels[event.detail.index]` in `charthover` and show it in your own status line. |
-| Pointer click on a line, area or bar chart | No `chartclick` event. | Use the `mouseup` pattern in section 4, or offer the keyboard path. |
-| Text labels on the x axis | The label text is not printed on the axis. | Show the current label in a status line fed by `charthover`, or use ISO date labels when the data is a time series. |
-| Legend readout values | The first legend row reads `Value` (or `Time` for dates) and shows `--` until the pointer is over the plot. | This row is the x value; the series rows below it hold the numbers. |
+| Legend readout values | The first legend row reads `X` (or `Date` for dates) and shows `--` until the pointer is over the plot. | This row is the x value; the series rows below it hold the numbers. |
 | Unknown `type` value | The property keeps the value you set, and the chart draws a line chart. | Use one of the six listed types. |
-| Showing and hiding series from the legend | Clicking a legend entry does nothing in this version. | Assign a `series` array that contains only the entries you want to show. |
+| Mixed label kinds | Labels that are partly text and partly dates or numbers are treated as text. | Keep each chart's labels one kind. |
 
 ## 7. Environment notes
 

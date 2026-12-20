@@ -816,6 +816,145 @@ nova-field label {
   cursor: default;
 }
 nova-field label > * { width: 100%; min-width: 0; }
+.nova-field-message {
+  min-height: 1.2em;
+  margin-top: var(--nova-space-1);
+  color: var(--nova-text-muted);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size-caption);
+  line-height: 1.4;
+}
+.nova-field-message[data-nova-error] { color: var(--nova-danger); }
+
+/* Button-triggered action menu. The popup is positioned absolutely below
+   the trigger; the trigger keeps ordinary button styling. */
+nova-menu { display: inline-block; position: relative; }
+.nova-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nova-space-2);
+}
+.nova-menu-chevron { color: var(--nova-text-2); }
+.nova-menu-popup {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: calc(100% + var(--nova-space-1));
+  z-index: var(--nova-elevation-z, 40);
+  min-width: 100%;
+  padding: var(--nova-space-1) 0;
+  background: var(--nova-bg-elevated);
+  border: var(--nova-border-width) solid var(--nova-border-subtle);
+  border-radius: var(--nova-r-md);
+  box-shadow: var(--nova-elevation-2);
+}
+.nova-menu-popup[open] { display: block; }
+.nova-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: var(--nova-space-2) var(--nova-space-4);
+  color: var(--nova-text);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.nova-menu-item:hover,
+.nova-menu-item.nova-hover,
+.nova-menu-item:focus-visible,
+.nova-menu-item.nova-focus { background: var(--nova-bg-hover); }
+.nova-menu-item:focus-visible,
+.nova-menu-item.nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: calc(-1 * var(--nova-focus-ring-width));
+}
+.nova-menu-item-disabled { opacity: var(--nova-disabled-opacity); }
+nova-menu[disabled] .nova-menu-trigger { opacity: var(--nova-disabled-opacity); }
+
+/* Vertical radio group. A row with a round indicator before the label;
+   the arrows move down and up, as nova-segmented does sideways. */
+nova-radio-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nova-space-1);
+  min-width: 0;
+  color: var(--nova-text);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+}
+nova-radio {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nova-space-3);
+  padding: var(--nova-space-2) var(--nova-space-3);
+  border-radius: var(--nova-r-control);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+nova-radio::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 0.2em;
+  border: 1.5px solid var(--nova-border-strong);
+  border-radius: 50%;
+  background: transparent;
+  transition: border-color var(--nova-t-fast), box-shadow var(--nova-t-fast);
+}
+nova-radio[checked]::before {
+  border-color: var(--nova-accent);
+  box-shadow: inset 0 0 0 3.5px var(--nova-bg-elevated);
+  background: var(--nova-accent);
+}
+nova-radio:hover,
+nova-radio.nova-hover { background: var(--nova-bg-hover); }
+nova-radio:focus-visible,
+nova-radio.nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
+}
+nova-radio[disabled] { opacity: var(--nova-disabled-opacity); }
+
+/* File picker and drop zone. A bordered surface that highlights while a
+   drag hovers it; the hidden input does the actual choosing. */
+nova-file-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nova-space-2);
+  min-height: 120px;
+  padding: var(--nova-space-5);
+  border: 1.5px dashed var(--nova-border);
+  border-radius: var(--nova-r-lg);
+  background: var(--nova-bg-sunken);
+  color: var(--nova-text-2);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+  text-align: center;
+  cursor: default;
+  transition: border-color var(--nova-t-fast), background var(--nova-t-fast);
+}
+nova-file-drop:hover,
+nova-file-drop.nova-hover,
+nova-file-drop[data-dragging] {
+  border-color: var(--nova-accent);
+  background: var(--nova-accent-muted);
+}
+nova-file-drop[data-dragging] { border-style: solid; }
+.nova-file-drop-label { color: var(--nova-text); }
+.nova-file-drop-hint {
+  font-size: var(--nova-font-size-caption);
+  color: var(--nova-text-muted);
+}
+nova-file-drop[disabled] {
+  opacity: var(--nova-disabled-opacity);
+  pointer-events: none;
+}
 
 /* Slider. A native range input keeps the dragging; the filled portion of
    the track is --nova-slider-progress, which the element syncs with
@@ -1746,6 +1885,33 @@ nova-tree {
   transition: transform var(--nova-t-fast);
 }
 .nova-tree-row[aria-expanded="false"] .nova-tree-chevron { transform: rotate(-90deg); }
+.nova-tree-check {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--nova-border-strong);
+  border-radius: 3px;
+  cursor: pointer;
+}
+.nova-tree-check[aria-checked="true"] {
+  border-color: var(--nova-accent);
+  background: var(--nova-accent);
+}
+.nova-tree-check[aria-checked="true"]::after {
+  content: "";
+  width: 4px;
+  height: 8px;
+  border: solid var(--nova-on-accent);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) translateY(-1px);
+}
+.nova-tree-icon {
+  flex: none;
+  color: var(--nova-text-2);
+}
 .nova-tree-label {
   min-width: 0;
   overflow: hidden;

@@ -115,6 +115,9 @@
 .nova-gallery nova-data-table { height: 200px; width: 340px; }
 .nova-gallery nova-data-table nova-virtual-list { width: 100%; }
 .nova-gallery nova-tree { width: 220px; }
+.nova-gallery nova-radio-group { width: 260px; }
+.nova-gallery nova-file-drop { width: 280px; }
+.nova-gallery #ng-filedrop .ng-cell { align-items: stretch; }
 .nova-gallery .ng-tall { height: 120px; width: 160px; }
 /* Interactive demos: comboboxes keep their popup width honest, the split
    demo bounds the drag area, and the palette opens from its own trigger. */
@@ -335,7 +338,7 @@
   }
 
   function fieldsSection() {
-    return group('fields', 'Fields', 'the label wraps the control, so clicks focus it',
+    return group('fields', 'Fields', 'the label wraps the control; hint and error describe it',
       el('div', { class: 'ng-fill' },
         el('nova-field', { label: 'Display name' },
           el('nova-text-field', { placeholder: 'Zoe', 'aria-label': 'Field display name' })),
@@ -346,7 +349,11 @@
             el('option', { value: 'standard', text: 'Standard' }),
             el('option', { value: 'admin', text: 'Admin' }))),
         el('nova-field', { label: 'Disabled field' },
-          el('nova-text-field', { disabled: '', 'aria-label': 'Field disabled' }))));
+          el('nova-text-field', { disabled: '', 'aria-label': 'Field disabled' })),
+        el('nova-field', { label: 'Email', hint: 'We never share your address.' },
+          el('nova-text-field', { type: 'email', placeholder: 'you@example.test', 'aria-label': 'Field email hint' })),
+        el('nova-field', { label: 'Email', error: 'That address has no @ sign.' },
+          el('nova-text-field', { type: 'email', value: 'not-an-address', 'aria-label': 'Field email error' }))));
   }
 
   function slidersSection() {
@@ -548,6 +555,51 @@
           el('nova-segment', { value: 'hover', class: 'nova-hover', text: 'Hover' }),
           el('nova-segment', { value: 'focus', class: 'nova-focus', text: 'Focus' }),
           el('nova-segment', { value: 'pressed', class: 'nova-pressed', text: 'Pressed' })))));
+  }
+
+  function radiosSection() {
+    return group('radios', 'Radio group', 'vertical radiogroup; arrows move and select together',
+      state(
+        cell('checked and disabled', el('nova-radio-group', { 'aria-label': 'Sync speed' },
+          el('nova-radio', { value: 'slow', text: 'Slow — hourly' }),
+          el('nova-radio', { value: 'medium', checked: '', text: 'Medium — every 15 min' }),
+          el('nova-radio', { value: 'fast', text: 'Fast — continuous' }),
+          el('nova-radio', { value: 'off', disabled: '', text: 'Off (disabled)' }))),
+        cell('forced states', el('nova-radio-group', { 'aria-label': 'Forced states' },
+          el('nova-radio', { value: 'hover', class: 'nova-hover', text: 'Hover' }),
+          el('nova-radio', { value: 'focus', class: 'nova-focus', text: 'Focus' }),
+          el('nova-radio', { value: 'checked', checked: '', class: 'nova-focus', text: 'Checked' })))));
+  }
+
+  function menusSection() {
+    return group('menus', 'Action menu', 'button-triggered dropdown; focus returns to the trigger',
+      state(
+        cell('markup items', el('nova-menu', { label: 'Actions', 'aria-label': 'Actions' },
+          el('nova-menu-item', { value: 'rename', text: 'Rename…' }),
+          el('nova-menu-item', { value: 'copy', text: 'Copy' }),
+          el('nova-menu-item', { value: 'delete', disabled: '', text: 'Delete' }))),
+        cell('opened', (() => {
+          const menu = el('nova-menu', { label: 'Actions', 'aria-label': 'Actions', open: '' });
+          menu.items = [
+            { label: 'Rename…', value: 'rename' },
+            { label: 'Copy', value: 'copy' },
+            'separator',
+            { label: 'Delete', value: 'delete', disabled: true },
+          ];
+          return menu;
+        })())));
+  }
+
+  function fileDropSection() {
+    return group('filedrop', 'File drop', 'click opens the picker; drops highlight the zone',
+      state(
+        cell('accept and multiple', el('nova-file-drop', {
+          label: 'Drop images here', hint: 'PNG or JPG', accept: '.png,.jpg', multiple: '',
+          'aria-label': 'Upload images',
+        })),
+        cell('dragging state', el('nova-file-drop', {
+          label: 'Drop a file', hint: 'single file only', 'data-dragging': '', 'aria-label': 'Upload a file',
+        }))));
   }
 
   function progressSection() {
@@ -1226,7 +1278,8 @@
 
     for (const section of [flagGroup, tokensSection(), buttonsSection(), togglesSection(), checkboxesSection(),
       textFieldsSection(), selectsSection(), comboboxSection(), steppersSection(), slidersSection(), fieldsSection(),
-      listsSection(), segmentedSection(), progressSection(), spinnersSection(), badgesSection(),
+      listsSection(), segmentedSection(), radiosSection(), menusSection(), fileDropSection(), progressSection(),
+      spinnersSection(), badgesSection(),
       avatarsSection(), bannersSection(), emptyStatesSection(), sheetsSection(), tabsSection(),
       disclosuresSection(), navsSection(), modalsSection(), popoversSection(), feedbackSection(),
       breadcrumbsSection(), cardsSection(), inputsSection(), layoutSection(), stacksSection(),
