@@ -3408,7 +3408,7 @@ if (hasDom) {
         this.__choose(item);
       });
       this.__onDocClick = event => {
-        if (this.isConnected && !this.contains(event.target)) this.close();
+        if (this.isConnected && !this.contains(event.target)) this.hide();
       };
       document.addEventListener('click', this.__onDocClick);
       // An open attribute in the markup starts the menu expanded.
@@ -3536,9 +3536,16 @@ if (hasDom) {
       const popup = this.__popup;
       popup.style.setProperty('min-width', `${Math.max(rect.width, 0)}px`);
       const height = popup.offsetHeight;
+      const margin = 4;
       const below = rect.bottom + 4 + height <= window.innerHeight - 4;
-      popup.style.setProperty('top', below ? '' : `${Math.max(rect.top - height - 4, 4)}px`);
-      popup.style.setProperty('bottom', below ? '' : 'auto');
+      const top = below ? rect.bottom + 4 : Math.max(rect.top - height - 4, margin);
+      const left = Math.min(
+        Math.max(rect.left, margin),
+        Math.max(window.innerWidth - popup.offsetWidth - margin, margin),
+      );
+      popup.style.setProperty('left', `${left}px`);
+      popup.style.setProperty('top', `${top}px`);
+      popup.style.setProperty('bottom', 'auto');
     }
 
     __onKeydown(event) {
@@ -3656,9 +3663,27 @@ if (hasDom) {
   }
 
   // ── File picker and drop zone ──────────────────────────────────────────
-  // A styled surface for choosing files: click opens the system picker,
-  // drag-and-drop highlights the zone. The element reports File objects
-  // through filechoose and never reads them itself.
+  // A styled surface for choosing files: click opens the NovaByte picker
+  // when available, while drag-and-drop remains browser-native. The element
+  // reports File objects through filechoose without inspecting their contents.
+  function novaFileFromDescriptor(descriptor) {
+    if (!descriptor || typeof descriptor.name !== 'string' || typeof descriptor.content !== 'string') {
+      throw new TypeError('NovaByte file picker returned an invalid file');
+    }
+
+    let content = descriptor.content;
+    if (descriptor.encoding === 'base64') {
+      const binary = atob(content);
+      content = Uint8Array.from(binary, character => character.charCodeAt(0));
+    } else if (descriptor.encoding !== undefined) {
+      throw new TypeError(`NovaByte file picker returned unsupported encoding: ${descriptor.encoding}`);
+    }
+
+    return new File([content], descriptor.name, {
+      type: typeof descriptor.mimeType === 'string' ? descriptor.mimeType : '',
+    });
+  }
+
   class NovaFileDrop extends HTMLElement {
     static get observedAttributes() { return ['accept', 'multiple', 'disabled', 'label', 'hint']; }
 
@@ -3695,13 +3720,13 @@ if (hasDom) {
         this.__novaFiles = [...input.files];
         this.__announce();
       });
-      this.addEventListener('click', () => {
-        if (!this.disabled) input.click();
+      this.addEventListener('click', event => {
+        if (event.target !== input && !this.disabled) void this.__openPicker();
       });
       this.addEventListener('keydown', event => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
-          if (!this.disabled) input.click();
+          if (!this.disabled) void this.__openPicker();
         }
       });
       this.addEventListener('dragover', event => {
@@ -3732,6 +3757,45 @@ if (hasDom) {
         this.__label.textContent = this.getAttribute('label') ?? 'Choose files or drop them here';
       } else if (name === 'hint' && this.__hint) {
         this.__hint.textContent = this.getAttribute('hint') ?? '';
+      }
+    }
+
+    async __openPicker() {
+      const os = globalThis.novaOS;
+      const pickOpen = os?.dialog?.pickOpen;
+      if (typeof pickOpen !== 'function') {
+        this.__input.click();
+        return;
+      }
+
+      const options = {};
+      if (this.hasAttribute('accept')) options.accept = this.getAttribute('accept');
+      if (this.hasAttribute('multiple')) options.multiple = true;
+
+      try {
+        const result = await pickOpen.call(os.dialog, options);
+        if (result?.cancelled) return;
+        if (!result || result.success !== true) {
+          throw new Error(result?.message || 'NovaByte file picker failed');
+        }
+
+        const descriptors = Array.isArray(result.files)
+          ? result.files
+          : result.file
+            ? [result.file]
+            : [];
+        if (descriptors.length === 0) {
+          throw new TypeError('NovaByte file picker returned no files');
+        }
+
+        this.__novaFiles = descriptors.map(novaFileFromDescriptor);
+        if (!this.hasAttribute('multiple')) this.__novaFiles = this.__novaFiles.slice(0, 1);
+        this.__announce();
+      } catch (error) {
+        this.dispatchEvent(new CustomEvent('fileerror', {
+          bubbles: true,
+          detail: { error },
+        }));
       }
     }
 

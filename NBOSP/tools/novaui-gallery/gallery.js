@@ -568,7 +568,7 @@
         cell('forced states', el('nova-radio-group', { 'aria-label': 'Forced states' },
           el('nova-radio', { value: 'hover', class: 'nova-hover', text: 'Hover' }),
           el('nova-radio', { value: 'focus', class: 'nova-focus', text: 'Focus' }),
-          el('nova-radio', { value: 'checked', checked: '', class: 'nova-focus', text: 'Checked' })))));
+          el('nova-radio', { value: 'checked', checked: '', text: 'Checked' })))));
   }
 
   function menusSection() {

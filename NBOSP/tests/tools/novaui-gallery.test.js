@@ -411,6 +411,17 @@ describe('kit coverage', () => {
     expect(missing, `styled tags with no gallery section: ${missing.join(', ')}`).toEqual([]);
   });
 
+  it('keeps forced radio states distinct', () => {
+    const { content } = mountedGallery();
+    const radios = content.querySelectorAll(
+      '#ng-radios nova-radio-group[aria-label="Forced states"] nova-radio',
+    );
+    expect(radios[0].classList.contains('nova-hover')).toBe(true);
+    expect(radios[1].classList.contains('nova-focus')).toBe(true);
+    expect(radios[2].hasAttribute('checked')).toBe(true);
+    expect(radios[2].classList.contains('nova-focus')).toBe(false);
+  });
+
   it('exercises every function the NovaUI namespace exports', async () => {
     const { kit, spies } = spiedKit();
     window.NovaUI = kit;

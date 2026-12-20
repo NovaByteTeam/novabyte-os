@@ -431,9 +431,11 @@ menu.items = [
 
 ### nova-file-drop
 
-A surface for choosing files: clicking it opens the system file picker,
-and dropping files onto it takes them directly. The element reports the
-chosen files and never reads their contents itself.
+A surface for choosing files: clicking it opens the NovaByte OS file picker
+when available, and dropping files onto it takes them directly. Outside the
+NovaByte OS, it falls back to the browser's native file picker. Picker
+descriptors are converted to `File` objects for the existing API; the element
+does not inspect file contents.
 
 | Attribute, property or event | Behavior |
 |---|---|
@@ -443,6 +445,7 @@ chosen files and never reads their contents itself.
 | `disabled` | Boolean. Clicks, Enter, Space and drops are ignored. |
 | `files` | Array of the chosen `File` objects. Read-only. |
 | `filechoose` event | Fires after a pick or a drop. `event.detail.files` is the array of `File` objects. |
+| `fileerror` event | Bubbles when the NovaByte picker fails; `event.detail.error` is the error. The element does not silently switch to the native picker after a NovaByte picker failure. |
 
 ```html
 <nova-file-drop id="upload" accept=".png,.jpg" multiple

@@ -31,6 +31,7 @@ const settle = () => new Promise(resolve => queueMicrotask(resolve));
 beforeEach(() => {
   document.body.innerHTML = '';
   delete globalThis.nova;
+  delete globalThis.novaOS;
   document.documentElement.removeAttribute('style');
   delete document.documentElement.dataset.novaMotion;
   delete document.documentElement.dataset.novaContrast;
@@ -466,6 +467,16 @@ describe('nova-checkbox', () => {
     const [box] = mount('<nova-checkbox>Skip verify</nova-checkbox>').children;
     key(box, ' ');
     expect(box.checked).toBe(true);
+  });
+});
+
+describe('nova-radio focus', () => {
+  it('draws the focus ring inside the row so hover fill stays separate', () => {
+    const css = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).toMatch(
+      /nova-radio:focus-visible,\s*nova-radio\.nova-focus\s*\{[^}]*outline-offset:\s*var\(--nova-focus-ring-inset\)/,
+    );
   });
 });
 
@@ -1283,6 +1294,46 @@ describe('NovaUI.createNovaContextMenu (experimental)', () => {
       controls.destroy();
       host.remove();
     }
+  });
+
+  describe('nova-menu', () => {
+    it('positions the popup in the viewport instead of clipping inside overflow', () => {
+      const css = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '');
+      expect(css).toMatch(/\.nova-menu-popup\s*\{[^}]*position:\s*fixed;/);
+      expect(css).toMatch(/\.nova-menu-popup\s*\{[^}]*backdrop-filter:\s*var\(--nova-blur\)/);
+      expect(css).toMatch(/\.nova-menu-item\s*\{[^}]*box-sizing:\s*border-box;/);
+      expect(css).toMatch(/\.nova-menu-item\s*\{[^}]*border-radius:\s*var\(--nova-r-control\)/);
+    });
+
+    it('styles the trigger like a NovaUI button', () => {
+      const css = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '');
+      expect(css).toMatch(
+        /\.nova-menu-trigger\s*\{[^}]*border:\s*var\(--nova-border-width\) solid var\(--nova-border\)[^}]*background:\s*var\(--nova-bg-elevated\)/,
+      );
+      expect(css).toMatch(/\.nova-menu-trigger\s*\{[^}]*appearance:\s*none;/);
+    });
+
+    it('dismisses on outside click without stealing focus from the clicked target', () => {
+      const host = document.createElement('div');
+      host.innerHTML = `
+        <nova-menu label="Actions">
+          <nova-menu-item value="open">Open</nova-menu-item>
+        </nova-menu>
+        <button id="outside">Outside</button>
+      `;
+      document.body.append(host);
+      const menu = host.querySelector('nova-menu');
+      const outside = host.querySelector('#outside');
+      menu.show();
+      expect(menu.open).toBe(true);
+
+      outside.focus();
+      outside.click();
+      expect(menu.open).toBe(false);
+      expect(document.activeElement).toBe(outside);
+    });
   });
 
   it('blocks the native menu and cleans up on destroy', () => {
@@ -2301,5 +2352,108 @@ describe('nova-tree', () => {
     await settle();
     expect(selections).toHaveLength(1);
     expect(tree.querySelector('[aria-expanded="false"]')).toBeTruthy();
+  });
+});
+
+describe('nova-file-drop', () => {
+  it('uses the NovaByte picker and preserves the File-based event contract', async () => {
+    const pickOpen = vi.fn().mockResolvedValue({
+      success: true,
+      file: { name: 'notes.txt', content: 'hello', mimeType: 'text/plain', size: 5 },
+      files: [{ name: 'notes.txt', content: 'hello', mimeType: 'text/plain', size: 5 }],
+    });
+    globalThis.novaOS = { dialog: { pickOpen } };
+    const [drop] = mount('<nova-file-drop accept=".txt" multiple></nova-file-drop>').children;
+    const chosen = vi.fn();
+    drop.addEventListener('filechoose', chosen);
+
+    drop.click();
+    await vi.waitFor(() => expect(chosen).toHaveBeenCalledTimes(1));
+
+    expect(pickOpen).toHaveBeenCalledWith({ accept: '.txt', multiple: true });
+    expect(drop.files[0]).toBeInstanceOf(File);
+    expect(drop.files[0].name).toBe('notes.txt');
+    expect(drop.files[0].type).toBe('text/plain');
+    expect(chosen.mock.calls[0][0].detail.files[0]).toBe(drop.files[0]);
+  });
+
+  it('opens the NovaByte picker from Enter and Space', () => {
+    const pickOpen = vi.fn().mockResolvedValue({ cancelled: true });
+    globalThis.novaOS = { dialog: { pickOpen } };
+    const [drop] = mount('<nova-file-drop></nova-file-drop>').children;
+
+    for (const keyName of ['Enter', ' ']) {
+      const event = new KeyboardEvent('keydown', { key: keyName, bubbles: true, cancelable: true });
+      drop.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    }
+
+    expect(pickOpen).toHaveBeenCalledTimes(2);
+  });
+
+  it('decodes base64 picker content and does not announce cancellation', async () => {
+    const pickOpen = vi.fn()
+      .mockResolvedValueOnce({
+        success: true,
+        files: [{ name: 'bytes.bin', content: 'AQID', encoding: 'base64', mimeType: 'application/octet-stream' }],
+      })
+      .mockResolvedValueOnce({ cancelled: true });
+    globalThis.novaOS = { dialog: { pickOpen } };
+    const [drop] = mount('<nova-file-drop multiple></nova-file-drop>').children;
+    const chosen = vi.fn();
+    drop.addEventListener('filechoose', chosen);
+
+    drop.click();
+    await vi.waitFor(() => expect(chosen).toHaveBeenCalledTimes(1));
+    expect(drop.files[0].size).toBe(3);
+    const bytes = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve([...new Uint8Array(reader.result)]);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsArrayBuffer(drop.files[0]);
+    });
+    expect(bytes).toEqual([1, 2, 3]);
+
+    drop.click();
+    await Promise.resolve();
+    expect(chosen).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports picker failures and does not silently fall back to the native picker', async () => {
+    const pickOpen = vi.fn().mockRejectedValue(new Error('picker unavailable'));
+    globalThis.novaOS = { dialog: { pickOpen } };
+    const [drop] = mount('<nova-file-drop></nova-file-drop>').children;
+    const input = drop.querySelector('input');
+    const nativeClick = vi.spyOn(input, 'click');
+    const failed = vi.fn();
+    drop.addEventListener('fileerror', failed);
+
+    drop.click();
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledTimes(1));
+
+    expect(failed.mock.calls[0][0].detail.error.message).toBe('picker unavailable');
+    expect(nativeClick).not.toHaveBeenCalled();
+  });
+
+  it('uses the native picker when NovaByte is unavailable and keeps drop handling', () => {
+    const [drop] = mount('<nova-file-drop></nova-file-drop>').children;
+    const input = drop.querySelector('input');
+    const nativeClick = vi.spyOn(input, 'click').mockImplementation(() => {});
+
+    drop.click();
+    expect(nativeClick).toHaveBeenCalledTimes(1);
+
+    drop.disabled = true;
+    drop.click();
+    key(drop, 'Enter');
+    expect(nativeClick).toHaveBeenCalledTimes(1);
+
+    drop.disabled = false;
+    const file = new File(['dropped'], 'drop.txt', { type: 'text/plain' });
+    const event = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { files: [file] } });
+    drop.dispatchEvent(event);
+
+    expect(drop.files).toEqual([file]);
   });
 });

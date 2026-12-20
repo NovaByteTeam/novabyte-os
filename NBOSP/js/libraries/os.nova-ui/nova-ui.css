@@ -826,24 +826,52 @@ nova-field label > * { width: 100%; min-width: 0; }
 }
 .nova-field-message[data-nova-error] { color: var(--nova-danger); }
 
-/* Button-triggered action menu. The popup is positioned absolutely below
-   the trigger; the trigger keeps ordinary button styling. */
+/* Button-triggered action menu. The popup is fixed to the viewport so it
+   cannot be clipped by an overflow-hidden container. */
 nova-menu { display: inline-block; position: relative; }
 .nova-menu-trigger {
+  appearance: none;
+  -webkit-appearance: none;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--nova-space-2);
+  box-sizing: border-box;
+  min-height: var(--nova-control-height);
+  padding: 0 var(--nova-space-7);
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-control);
+  background: var(--nova-bg-elevated);
+  color: var(--nova-text);
+  font: inherit;
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background var(--nova-t-fast), border-color var(--nova-t-fast);
+}
+.nova-menu-trigger:hover,
+.nova-menu-trigger.nova-hover { background: var(--nova-bg-hover); }
+.nova-menu-trigger:focus-visible,
+.nova-menu-trigger.nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
 }
 .nova-menu-chevron { color: var(--nova-text-2); }
 .nova-menu-popup {
   display: none;
-  position: absolute;
+  position: fixed;
   left: 0;
-  top: calc(100% + var(--nova-space-1));
+  top: 0;
+  right: auto;
+  bottom: auto;
   z-index: var(--nova-elevation-z, 40);
   min-width: 100%;
+  box-sizing: border-box;
   padding: var(--nova-space-1) 0;
   background: var(--nova-bg-elevated);
+  backdrop-filter: var(--nova-blur);
   border: var(--nova-border-width) solid var(--nova-border-subtle);
   border-radius: var(--nova-r-md);
   box-shadow: var(--nova-elevation-2);
@@ -852,8 +880,10 @@ nova-menu { display: inline-block; position: relative; }
 .nova-menu-item {
   display: flex;
   align-items: center;
+  box-sizing: border-box;
   width: 100%;
   padding: var(--nova-space-2) var(--nova-space-4);
+  border-radius: var(--nova-r-control);
   color: var(--nova-text);
   font-family: var(--nova-font);
   font-size: var(--nova-font-size);
@@ -915,7 +945,7 @@ nova-radio.nova-hover { background: var(--nova-bg-hover); }
 nova-radio:focus-visible,
 nova-radio.nova-focus {
   outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
-  outline-offset: var(--nova-focus-ring-offset);
+  outline-offset: var(--nova-focus-ring-inset);
 }
 nova-radio[disabled] { opacity: var(--nova-disabled-opacity); }
 
