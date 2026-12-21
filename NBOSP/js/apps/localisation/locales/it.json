@@ -16,6 +16,14 @@
     "dismiss": "Congedare"
   },
   "shell": {
+    "player": {
+      "label": "Video mobile",
+      "playPause": "Riproduci o metti in pausa",
+      "back": "Indietro di 10 secondi",
+      "forward": "Avanti di 10 secondi",
+      "restore": "Torna all’app",
+      "close": "Chiudi video"
+    },
     "boot": {
       "safeModeBanner": "⚠ MODALITÀ SICURA · Impostazioni predefinite attive",
       "loadingAria": "NovaByte sta caricando"

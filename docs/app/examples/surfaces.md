@@ -101,8 +101,13 @@ const off = novaOS.window.onChange((event) => {
 
 ## Picture-in-picture (no permission)
 
-Shrinks the app's window to a pinned corner player. The maximize button
-restores it. Raw channel: `nova:window:setPictureInPicture`.
+Shows the video in a floating player above the OS windows, so the app stays
+usable. The player has play/pause, 10-second skips, return-to-app and close
+(which also pauses). Audio keeps playing from the app. Raw channel:
+`nova:window:setPictureInPicture`.
+
+The request is rejected for DRM media, for cross-origin media served without
+CORS, before the video has metadata, and for apps behind the VPN boundary.
 
 ```js
 const video = document.querySelector('video');
@@ -117,12 +122,12 @@ await document.exitPictureInPicture();
 await novaOS.window.setPictureInPicture(true, video);
 await novaOS.window.setPictureInPicture(false);
 
-// Without a video, the whole app is shown in the small window.
+// Without a video, the app window itself shrinks to a pinned corner.
 await novaOS.window.setPictureInPicture(true);
 ```
 
-Video inside an embedded frame relies on the engine's native
-picture-in-picture (its video menu or the page's own button).
+In an embedded `https:` frame, hovering a video shows a picture-in-picture
+button. The page's own picture-in-picture button does not reach the player.
 
 ## 12b. Live permission state — `permissions.query` (no permission, never prompts)
 

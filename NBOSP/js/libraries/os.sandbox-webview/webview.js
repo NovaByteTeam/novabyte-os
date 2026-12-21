@@ -365,63 +365,133 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
     }
   }
 
-  // Injected into embedded frames. It must stay self-contained: its source is stringified.
-  function pipFrameGuest() {
-    if (window === window.top) return;
-    // This frame's <video>, or the child <iframe> leading to the one that asked.
-    let element = null;
-    let priorStyle = null;
-    const watcher = new MutationObserver(() => {
-      if (element && !element.isConnected) leave();
-    });
-    function restore() {
-      if (!element) return;
+  // Sends a video's picture to the shell's floating player over a local peer connection;
+  // audio keeps playing here. Stringified into the app shim and the frame script, so it
+  // must stay self-contained.
+  async function openPipStream(video, exchange, onEnd) {
+    if (!video.videoWidth) throw new DOMException('The video has no picture yet', 'InvalidStateError');
+    // Throws for DRM media and for cross-origin media served without CORS.
+    const source = video.captureStream();
+    const [track] = source.getVideoTracks();
+    const peer = new RTCPeerConnection();
+    const channel = peer.createDataChannel('nova-pip');
+    const sender = peer.addTrack(track, source);
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    let ended = false;
+    function stop() {
+      if (ended) return;
+      ended = true;
+      listeners.abort();
       watcher.disconnect();
-      if (element.matches(':popover-open')) element.hidePopover();
-      element.removeAttribute('popover');
-      if (priorStyle === null) element.removeAttribute('style');
-      else element.setAttribute('style', priorStyle);
-      if (element.tagName === 'IFRAME') element.contentWindow?.postMessage({ novaPip: false }, '*');
-      element = null;
+      peer.close();
+      onEnd();
     }
-    function leave() {
-      restore();
-      window.parent.postMessage({ novaPip: false }, '*');
+    const watcher = new MutationObserver(() => {
+      if (!video.isConnected) stop();
+    });
+    function report() {
+      if (channel.readyState === 'open') channel.send(JSON.stringify({ paused: video.paused }));
     }
-    function enter(target) {
-      restore();
-      element = target;
-      priorStyle = element.getAttribute('style');
-      element.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000;object-fit:contain';
-      element.popover = 'manual';
-      element.showPopover();
-      watcher.observe(document, { childList: true, subtree: true });
-      window.parent.postMessage({ novaPip: true }, '*');
+    channel.addEventListener('open', report);
+    channel.addEventListener('close', stop);
+    channel.addEventListener('message', ({ data }) => {
+      const command = JSON.parse(data);
+      if (command.pause) video.pause();
+      else if (Number.isFinite(command.skip)) video.currentTime += command.skip;
+      else if (!command.toggle) return;
+      else if (video.paused) video.play().catch(report);
+      else video.pause();
+    });
+    video.addEventListener('play', report, { signal });
+    video.addEventListener('pause', report, { signal });
+    // A new src ends the captured track and adds another.
+    source.addEventListener('addtrack', (event) => {
+      if (event.track.kind === 'video') sender.replaceTrack(event.track).catch(stop);
+    }, { signal });
+    window.addEventListener('pagehide', stop, { signal });
+    watcher.observe(document, { childList: true, subtree: true });
+    try {
+      await peer.setLocalDescription();
+      // One offer and one answer, so every ICE candidate has to be in the SDP.
+      if (peer.iceGatheringState !== 'complete') {
+        await new Promise((resolve) => peer.addEventListener('icegatheringstatechange', () => {
+          if (peer.iceGatheringState === 'complete') resolve();
+        }));
+      }
+      const answer = await exchange(peer.localDescription.sdp);
+      await peer.setRemoteDescription({ type: 'answer', sdp: answer });
+    } catch (error) {
+      stop();
+      throw error;
     }
-    document.addEventListener('enterpictureinpicture', (event) => {
-      if (!event.isTrusted) return;
-      const video = event.composedPath()[0];
-      document.exitPictureInPicture().then(() => enter(video)).catch(console.warn);
-    }, true);
-    window.addEventListener('message', (event) => {
-      if (typeof event.data?.novaPip !== 'boolean') return;
-      if (event.source === window.parent) {
-        if (!event.data.novaPip) restore();
+    return stop;
+  }
+
+  // Injected into embedded frames. The page's own picture-in-picture API can't be
+  // overridden from a content script, so frames get a button over the hovered video.
+  // It must stay self-contained: its source is stringified.
+  function pipFrameGuest(openStream) {
+    if (window === window.top) return;
+    let video = null;
+    let stopStream = null;
+    let hideTimer = null;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = '\u29C9';
+    button.title = 'Picture in picture';
+    button.setAttribute('aria-label', button.title);
+    button.style.cssText = 'position:fixed;z-index:2147483647;width:40px;height:32px;margin:0;padding:0;border:0;border-radius:6px;background:rgba(0,0,0,.75);color:#fff;font:20px/32px sans-serif;cursor:pointer';
+
+    // Only the app document can reach the OS, so the offer is handed straight to it.
+    function exchange(offer) {
+      return new Promise((resolve, reject) => {
+        const { port1, port2 } = new MessageChannel();
+        const timer = setTimeout(() => reject(new Error('The app did not answer')), 10000);
+        port1.onmessage = ({ data }) => {
+          clearTimeout(timer);
+          if (data.answer) resolve(data.answer);
+          else reject(new Error(data.error));
+        };
+        window.top.postMessage({ novaPipOffer: offer }, '*', [port2]);
+      });
+    }
+    button.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.isTrusted || !video) return;
+      stopStream?.();
+      openStream(video, exchange, () => { stopStream = null; })
+        .then((stop) => { stopStream = stop; })
+        .catch((error) => {
+          button.textContent = '\u2715';
+          button.title = error.message;
+          console.warn('[NovaByte] Picture-in-picture failed:', error);
+        });
+    });
+    document.addEventListener('pointermove', (event) => {
+      if (event.target === button) {
+        clearTimeout(hideTimer);
         return;
       }
-      const child = Array.from(document.querySelectorAll('iframe')).find((frame) => frame.contentWindow === event.source);
-      if (!child) return;
-      if (!event.data.novaPip) {
-        if (child === element) leave();
-      } else if (navigator.userActivation.isActive) {
-        enter(child);
-      }
-    });
-    window.addEventListener('pagehide', () => { if (element) leave(); });
+      // Players stack their controls over the video, so look through every layer.
+      const hovered = document.elementsFromPoint(event.clientX, event.clientY)
+        .find((node) => node.tagName === 'VIDEO' && !node.disablePictureInPicture);
+      if (!hovered) return;
+      video = hovered;
+      const box = video.getBoundingClientRect();
+      button.textContent = '\u29C9';
+      button.title = 'Picture in picture';
+      button.style.left = `${box.left + box.width / 2 - 20}px`;
+      button.style.top = `${Math.max(box.top, 0) + 8}px`;
+      if (!button.isConnected) document.documentElement.append(button);
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => button.remove(), 3000);
+    }, { capture: true, passive: true });
   }
 
   function buildPipFrameScript() {
-    return `(${pipFrameGuest})();`;
+    return `(${pipFrameGuest})(${openPipStream});`;
   }
 
   function isIframePermitted(app) {
@@ -736,70 +806,52 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
   // NBOSP 3.2 — nova:window:changed pushes (user drags/resizes/close and
   // app-driven move/resize/fullscreen), delivered to novaOS.window.onChange.
   const novaOSWindowChangeListeners = [];
-  let pipElement = null;
-  let pipWindowId = null;
-  let pipStyle = null;
-  const nativeExitPip = Document.prototype.exitPictureInPicture;
-  const pipWatcher = new MutationObserver(function() {
-    if (pipElement && !pipElement.isConnected) setPictureInPicture(false).catch(console.warn);
-  });
-  function clearPip() {
-    const element = pipElement;
-    if (!element) return;
-    pipElement = null;
-    pipWatcher.disconnect();
-    if (element.matches(':popover-open')) element.hidePopover();
-    element.removeAttribute('popover');
-    if (pipStyle === null) element.removeAttribute('style');
-    else element.setAttribute('style', pipStyle);
-    if (element.tagName === 'IFRAME' && element.contentWindow) element.contentWindow.postMessage({ novaPip: false }, '*');
-    element.dispatchEvent(new Event('leavepictureinpicture'));
-  }
-  // element is a <video>, or an <iframe> whose video asked for picture-in-picture.
-  function setPictureInPicture(enabled, element) {
-    return ipc('nova:window:setPictureInPicture', { enabled: enabled }).then(function(result) {
-      clearPip();
-      if (!enabled) return;
-      pipWindowId = result.windowId;
-      if (!element) return;
-      pipElement = element;
-      pipStyle = element.getAttribute('style');
-      element.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000;object-fit:contain';
-      // The top layer escapes transformed ancestors without moving the element.
-      element.popover = 'manual';
-      element.showPopover();
-      pipWatcher.observe(document, { childList: true, subtree: true });
-      element.dispatchEvent(new Event('enterpictureinpicture'));
+  const openPipStream = ${openPipStream};
+  let pipVideo = null;
+  let stopPipStream = null;
+  function exchangePipOffer(offer) {
+    return ipc('nova:window:setPictureInPicture', { enabled: true, offer: offer }).then(function(result) {
+      return result.answer;
     });
   }
-  // The native video menu skips the override below, so swap its window for ours.
-  document.addEventListener('enterpictureinpicture', function(event) {
-    if (!event.isTrusted) return;
-    const video = event.composedPath()[0];
-    nativeExitPip.call(document).then(function() { return setPictureInPicture(true, video); }).catch(console.warn);
-  }, true);
-  window.addEventListener('message', function(event) {
-    if (!event.data || typeof event.data.novaPip !== 'boolean') return;
-    const frame = Array.from(document.querySelectorAll('iframe')).find(function(candidate) {
-      return candidate.contentWindow === event.source;
-    });
-    if (!frame) return;
-    if (!event.data.novaPip) {
-      if (frame === pipElement) setPictureInPicture(false).catch(console.warn);
-    } else if (navigator.userActivation.isActive) {
-      setPictureInPicture(true, frame).catch(console.warn);
-    }
-  });
-  // Resolves with no PictureInPictureWindow: there is no separate browser window.
-  HTMLVideoElement.prototype.requestPictureInPicture = function() {
-    if (this.disablePictureInPicture) {
+  function openVideoPip(video) {
+    if (video.disablePictureInPicture) {
       return Promise.reject(new DOMException('Picture-in-Picture is disabled for this video', 'InvalidStateError'));
     }
-    return setPictureInPicture(true, this);
-  };
+    if (stopPipStream) stopPipStream();
+    return openPipStream(video, exchangePipOffer, function() {
+      if (pipVideo !== video) return;
+      pipVideo = null;
+      stopPipStream = null;
+      video.dispatchEvent(new Event('leavepictureinpicture'));
+    }).then(function(stop) {
+      pipVideo = video;
+      stopPipStream = stop;
+      video.dispatchEvent(new Event('enterpictureinpicture'));
+    });
+  }
+  // With a video, opens the floating player; without one, shrinks the app window to a corner.
+  function setPictureInPicture(enabled, video) {
+    if (enabled && video) return openVideoPip(video);
+    if (!enabled && stopPipStream) stopPipStream();
+    return ipc('nova:window:setPictureInPicture', { enabled: enabled }).then(function() {});
+  }
+  // Offers from the buttons in embedded frames. A click in a frame activates this document too.
+  window.addEventListener('message', function(event) {
+    const offer = event.data && event.data.novaPipOffer;
+    const port = event.ports[0];
+    if (typeof offer !== 'string' || !port || !navigator.userActivation.isActive) return;
+    exchangePipOffer(offer).then(
+      function(answer) { port.postMessage({ answer: answer }); },
+      function(error) { port.postMessage({ error: error.message }); }
+    );
+  });
+  // Resolves with no PictureInPictureWindow: there is no separate browser window.
+  HTMLVideoElement.prototype.requestPictureInPicture = function() { return openVideoPip(this); };
   Document.prototype.exitPictureInPicture = function() { return setPictureInPicture(false); };
-  Object.defineProperty(Document.prototype, 'pictureInPictureEnabled', { configurable: true, get: function() { return true; } });
-  Object.defineProperty(Document.prototype, 'pictureInPictureElement', { configurable: true, get: function() { return pipElement && pipElement.tagName === 'VIDEO' ? pipElement : null; } });
+  // RTCPeerConnection is removed for apps behind the VPN boundary.
+  Object.defineProperty(Document.prototype, 'pictureInPictureEnabled', { configurable: true, get: function() { return typeof RTCPeerConnection === 'function'; } });
+  Object.defineProperty(Document.prototype, 'pictureInPictureElement', { configurable: true, get: function() { return pipVideo; } });
   // watchId -> [callback, ...] — populated by novaOS.geolocation
   // .watchPosition(); the pushed nova:device:geolocation:update events fan
   // out to the matching watch's callbacks (same lifecycle as fsWatchListeners).
@@ -2254,7 +2306,6 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
     // user-driven drags/resizes/close and app-driven move/resize/fullscreen
     // of any of the app's windows.
     if (msg.type === 'nova:window:changed:response' && msg.result) {
-      if (msg.result.event === 'pip-exit' && msg.result.windowId === pipWindowId) clearPip();
       for (let i = 0; i < novaOSWindowChangeListeners.length; i++) {
         try { novaOSWindowChangeListeners[i](msg.result); } catch (_) {}
       }

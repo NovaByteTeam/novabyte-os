@@ -16,6 +16,14 @@
     "dismiss": "Ondoa"
   },
   "shell": {
+    "player": {
+      "label": "Video inayoelea",
+      "playPause": "Cheza au sitisha",
+      "back": "Rudi sekunde 10",
+      "forward": "Songa mbele sekunde 10",
+      "restore": "Rudi kwenye programu",
+      "close": "Funga video"
+    },
     "boot": {
       "safeModeBanner": "⚠ HALI SALAMA · Mipangilio chaguomsingi imewashwa",
       "loadingAria": "NovaByte inapakia"

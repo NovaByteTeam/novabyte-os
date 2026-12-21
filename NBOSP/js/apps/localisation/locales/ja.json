@@ -16,6 +16,14 @@
     "dismiss": "却下する"
   },
   "shell": {
+    "player": {
+      "label": "フローティング動画",
+      "playPause": "再生または一時停止",
+      "back": "10秒戻る",
+      "forward": "10秒進む",
+      "restore": "アプリに戻る",
+      "close": "動画を閉じる"
+    },
     "boot": {
       "safeModeBanner": "⚠ セーフモード · デフォルト設定が有効",
       "loadingAria": "NovaByte を読み込んでいます"

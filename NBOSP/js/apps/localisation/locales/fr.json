@@ -16,6 +16,14 @@
     "dismiss": "Ignorer"
   },
   "shell": {
+    "player": {
+      "label": "Vidéo flottante",
+      "playPause": "Lire ou mettre en pause",
+      "back": "Reculer de 10 secondes",
+      "forward": "Avancer de 10 secondes",
+      "restore": "Revenir à l’application",
+      "close": "Fermer la vidéo"
+    },
     "boot": {
       "safeModeBanner": "⚠ MODE SÉCURISÉ · Paramètres par défaut actifs",
       "loadingAria": "NovaByte est en cours de chargement"

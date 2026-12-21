@@ -16,6 +16,14 @@
     "dismiss": "رد کردن"
   },
   "shell": {
+    "player": {
+      "label": "ویدیوی شناور",
+      "playPause": "پخش یا مکث",
+      "back": "۱۰ ثانیه عقب",
+      "forward": "۱۰ ثانیه جلو",
+      "restore": "بازگشت به برنامه",
+      "close": "بستن ویدیو"
+    },
     "boot": {
       "safeModeBanner": "⚠ حالت ایمن · تنظیمات پیش فرض فعال است",
       "loadingAria": "NovaByte در حال بارگیری است"

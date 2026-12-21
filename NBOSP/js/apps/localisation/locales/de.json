@@ -16,6 +16,14 @@
     "dismiss": "Schließen"
   },
   "shell": {
+    "player": {
+      "label": "Schwebendes Video",
+      "playPause": "Wiedergabe oder Pause",
+      "back": "10 Sekunden zurück",
+      "forward": "10 Sekunden vor",
+      "restore": "Zurück zur App",
+      "close": "Video schließen"
+    },
     "boot": {
       "safeModeBanner": "⚠ SICHERER MODUS · Standardeinstellungen aktiv",
       "loadingAria": "NovaByte wird geladen"

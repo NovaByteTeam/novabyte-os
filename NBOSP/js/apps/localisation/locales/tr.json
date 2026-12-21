@@ -16,6 +16,14 @@
     "dismiss": "Kapat"
   },
   "shell": {
+    "player": {
+      "label": "Kayan video",
+      "playPause": "Oynat veya duraklat",
+      "back": "10 saniye geri",
+      "forward": "10 saniye ileri",
+      "restore": "Uygulamaya dön",
+      "close": "Videoyu kapat"
+    },
     "boot": {
       "safeModeBanner": "⚠ GÜVENLİ MOD · Varsayılan ayarlar etkin",
       "loadingAria": "NovaByte yükleniyor"

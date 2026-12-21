@@ -240,7 +240,132 @@ const WM = window.WM = (() => {
   };
 
   // ── WM object ──────────────────────────────────────────────────────────────
+  // One floating video player for the whole OS. Its picture arrives over a peer connection
+  // from the app's guest, so the app window and its <webview> are left alone.
+  let pipPlayer = null;
+  const PIP_ICONS = {
+    back: 'M11 7l-6 5 6 5zM19 7l-6 5 6 5z',
+    forward: 'M13 7l6 5-6 5zM5 7l6 5-6 5z',
+    play: 'M8 5l11 7-11 7z',
+    pause: 'M7 5h4v14H7zM13 5h4v14h-4z',
+    restore: 'M4 4h16v16H4zM6 8v10h12V8z',
+    close: 'M6 4.6 12 10.6 18 4.6 19.4 6 13.4 12 19.4 18 18 19.4 12 13.4 6 19.4 4.6 18 10.6 12 4.6 6z',
+  };
+  const pipIcon = (name) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="${PIP_ICONS[name]}"/></svg>`;
+
+  function pipButton(icon, label, onClick) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'pip-player-button';
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.innerHTML = pipIcon(icon);
+    button.addEventListener('click', onClick);
+    return button;
+  }
+
+  function makePipDraggable(element) {
+    element.addEventListener('pointerdown', (down) => {
+      const box = element.getBoundingClientRect();
+      // The bottom-right corner belongs to the CSS resize handle.
+      const onResizeHandle = down.clientX > box.right - 18 && down.clientY > box.bottom - 18;
+      if (down.button !== 0 || onResizeHandle || down.target.closest('button')) return;
+      element.setPointerCapture(down.pointerId);
+      const drag = new AbortController();
+      const { signal } = drag;
+      element.addEventListener('pointermove', (move) => {
+        const left = Math.min(Math.max(0, box.left + move.clientX - down.clientX), window.innerWidth - box.width);
+        const top = Math.min(Math.max(0, box.top + move.clientY - down.clientY), window.innerHeight - box.height);
+        Object.assign(element.style, { left: `${left}px`, top: `${top}px`, right: 'auto', bottom: 'auto' });
+      }, { signal });
+      element.addEventListener('lostpointercapture', () => drag.abort(), { signal });
+    });
+  }
+
+  function closePipPlayer(windowId) {
+    if (!pipPlayer || (windowId && pipPlayer.windowId !== windowId)) return;
+    const { element, peer } = pipPlayer;
+    pipPlayer = null;
+    element.remove();
+    // A short delay lets a queued "pause" command leave before the connection drops.
+    setTimeout(() => peer.close(), 100);
+  }
+
+  async function openPipPlayer(windowId, offer) {
+    closePipPlayer();
+    const peer = new RTCPeerConnection();
+    let channel = null;
+    const send = (command) => {
+      if (channel?.readyState === 'open') channel.send(JSON.stringify(command));
+    };
+    const element = document.createElement('div');
+    element.className = 'pip-player';
+    element.popover = 'manual';
+    element.setAttribute('role', 'group');
+    element.setAttribute('aria-label', _t('shell.player.label'));
+    const video = document.createElement('video');
+    Object.assign(video, { muted: true, autoplay: true, playsInline: true });
+    const toggle = pipButton('pause', _t('shell.player.playPause'), () => send({ toggle: true }));
+    const controls = document.createElement('div');
+    controls.className = 'pip-player-controls';
+    controls.append(
+      pipButton('back', _t('shell.player.back'), () => send({ skip: -10 })),
+      toggle,
+      pipButton('forward', _t('shell.player.forward'), () => send({ skip: 10 })),
+      pipButton('restore', _t('shell.player.restore'), () => {
+        if (OS.windows.get(windowId)?.minimized) wm.restoreWindow(windowId);
+        else wm.focusWindow(windowId);
+        closePipPlayer();
+      }),
+      pipButton('close', _t('shell.player.close'), () => {
+        send({ pause: true });
+        closePipPlayer();
+      }),
+    );
+    element.append(video, controls);
+    makePipDraggable(element);
+    const player = { windowId, element, peer };
+    pipPlayer = player;
+    const closeIfCurrent = () => {
+      if (pipPlayer === player) closePipPlayer();
+    };
+    peer.addEventListener('track', ({ track }) => { video.srcObject = new MediaStream([track]); });
+    peer.addEventListener('datachannel', (event) => {
+      channel = event.channel;
+      channel.addEventListener('close', closeIfCurrent);
+      channel.addEventListener('message', ({ data }) => {
+        let paused;
+        try { ({ paused } = JSON.parse(data)); } catch (_) { return; }
+        toggle.innerHTML = pipIcon(paused ? 'play' : 'pause');
+      });
+    });
+    peer.addEventListener('connectionstatechange', () => {
+      if (peer.connectionState === 'failed') closeIfCurrent();
+    });
+
+    try {
+      await peer.setRemoteDescription({ type: 'offer', sdp: offer });
+      await peer.setLocalDescription();
+      if (peer.iceGatheringState !== 'complete') {
+        await new Promise((resolve) => peer.addEventListener('icegatheringstatechange', () => {
+          if (peer.iceGatheringState === 'complete') resolve();
+        }));
+      }
+      if (pipPlayer !== player) throw new Error('The player was closed');
+    } catch (error) {
+      closeIfCurrent();
+      peer.close();
+      throw error;
+    }
+    document.body.append(element);
+    element.showPopover();
+    return peer.localDescription.sdp;
+  }
+
   const wm = {
+    openPipPlayer,
+    closePipPlayer,
+
     container:   null,
     snapPreview: null,
     snapCompass: null,
@@ -695,6 +820,7 @@ const WM = window.WM = (() => {
         // setPointerLock lookup is by id, so nothing leaks into the
         // document/OS-bus after the OS.windows entry is gone).
         try { if (state.pointerLocked) wm.setPointerLock(id, false); } catch (_) {}
+        closePipPlayer(id);
 
         // system:background:live keep-alive check. This only keeps the
         // *sandbox* (the webview + its process) alive — the window chrome,

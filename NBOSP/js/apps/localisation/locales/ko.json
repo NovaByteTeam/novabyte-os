@@ -16,6 +16,14 @@
     "dismiss": "닫기"
   },
   "shell": {
+    "player": {
+      "label": "플로팅 동영상",
+      "playPause": "재생 또는 일시중지",
+      "back": "10초 뒤로",
+      "forward": "10초 앞으로",
+      "restore": "앱으로 돌아가기",
+      "close": "동영상 닫기"
+    },
     "boot": {
       "safeModeBanner": "⚠ 안전 모드 · 기본 설정 활성화",
       "loadingAria": "NovaByte 로드 중"

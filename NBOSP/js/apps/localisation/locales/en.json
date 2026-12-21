@@ -16,6 +16,14 @@
     "dismiss": "Dismiss"
   },
   "shell": {
+    "player": {
+      "label": "Floating video",
+      "playPause": "Play or pause",
+      "back": "Back 10 seconds",
+      "forward": "Forward 10 seconds",
+      "restore": "Return to app",
+      "close": "Close video"
+    },
     "boot": {
       "safeModeBanner": "⚠ SAFE MODE · Default settings active",
       "loadingAria": "NovaByte is loading"

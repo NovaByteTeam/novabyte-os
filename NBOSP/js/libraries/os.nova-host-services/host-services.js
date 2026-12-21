@@ -1734,6 +1734,19 @@ async function handleWindowSetPictureInPicture({ payload, requestId, app, webvie
   if (typeof WM.setPictureInPicture !== 'function') {
     return respondError(webview, channel, requestId, 'UNAVAILABLE', 'Window manager not available');
   }
+  // An offer asks for the floating video player; without one the window itself shrinks.
+  if (payload.enabled && payload.offer !== undefined) {
+    if (typeof payload.offer !== 'string' || payload.offer.length > 65536) {
+      return respondError(webview, channel, requestId, 'INVALID_ARGS', 'offer must be an SDP string of at most 64 KiB');
+    }
+    try {
+      const answer = await WM.openPipPlayer(state.id, payload.offer);
+      return respond(webview, channel, requestId, { success: true, enabled: true, windowId: state.id, answer });
+    } catch (error) {
+      return respondError(webview, channel, requestId, 'UNAVAILABLE', `Could not open the video player: ${error.message}`);
+    }
+  }
+  if (!payload.enabled) WM.closePipPlayer(state.id);
   WM.setPictureInPicture(state.id, payload.enabled);
   return respond(webview, channel, requestId, { success: true, enabled: !!state.pip, windowId: state.id });
 }

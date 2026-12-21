@@ -16,6 +16,14 @@
     "dismiss": "Dispensar"
   },
   "shell": {
+    "player": {
+      "label": "Vídeo flutuante",
+      "playPause": "Reproduzir ou pausar",
+      "back": "Voltar 10 segundos",
+      "forward": "Avançar 10 segundos",
+      "restore": "Voltar ao aplicativo",
+      "close": "Fechar vídeo"
+    },
     "boot": {
       "safeModeBanner": "⚠ MODO DE SEGURANÇA · Configurações padrão ativas",
       "loadingAria": "NovaByte está carregando"

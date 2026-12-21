@@ -16,6 +16,14 @@
     "dismiss": "Tutup"
   },
   "shell": {
+    "player": {
+      "label": "Video mengambang",
+      "playPause": "Putar atau jeda",
+      "back": "Mundur 10 detik",
+      "forward": "Maju 10 detik",
+      "restore": "Kembali ke aplikasi",
+      "close": "Tutup video"
+    },
     "boot": {
       "safeModeBanner": "⚠ MODE AMAN · Pengaturan default aktif",
       "loadingAria": "NovaByte sedang memuat"

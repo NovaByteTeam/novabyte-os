@@ -16,6 +16,14 @@
     "dismiss": "Loại bỏ"
   },
   "shell": {
+    "player": {
+      "label": "Video nổi",
+      "playPause": "Phát hoặc tạm dừng",
+      "back": "Lùi 10 giây",
+      "forward": "Tiến 10 giây",
+      "restore": "Quay lại ứng dụng",
+      "close": "Đóng video"
+    },
     "boot": {
       "safeModeBanner": "⚠ CHẾ ĐỘ AN TOÀN · Cài đặt mặc định đang hoạt động",
       "loadingAria": "NovaByte đang tải"

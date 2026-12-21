@@ -16,6 +16,14 @@
     "dismiss": "忽略"
   },
   "shell": {
+    "player": {
+      "label": "悬浮视频",
+      "playPause": "播放或暂停",
+      "back": "后退 10 秒",
+      "forward": "前进 10 秒",
+      "restore": "返回应用",
+      "close": "关闭视频"
+    },
     "boot": {
       "safeModeBanner": "⚠ 安全模式 · 默认设置已启用",
       "loadingAria": "NovaByte 正在加载"
