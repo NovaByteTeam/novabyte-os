@@ -227,15 +227,23 @@ function sanitizeTagAttrs(tagName, rawTag) {
     }
 
     if (attrName === 'href' && tagName === 'a') {
-      const v = attrVal.replace(/&amp;/gi, '&').trim();
-      const proto = v.split(':')[0].toLowerCase();
-      if (proto === 'javascript' || proto === 'data' || proto === 'vbscript') continue;
+      // SECURITY (2026-12-21 audit, finding M2): URL parsers strip tab/CR/LF
+      // before resolving the scheme, so a literal control byte inside the
+      // attribute made "jav<TAB>ascript:" invisible to the old blocklist
+      // while still executing as javascript: in the renderer. Strip
+      // URL-significant control characters first, then ALLOWLIST schemes
+      // (relative URLs with no scheme stay allowed).
+      const v = attrVal.replace(/&amp;/gi, '&').replace(/[\t\n\r\f\v\x00]/g, '').trim();
+      const proto = v.includes(':') ? v.split(':')[0].toLowerCase() : '';
+      if (proto && !['http', 'https', 'mailto', 'ftp', 'tel'].includes(proto)) continue;
       safe.push(`${attrName}="${escapeAttr(attrVal)}"`);
       continue;
     }
 
     if (attrName === 'src' && (tagName === 'img' || tagName === 'source')) {
-      const v = attrVal.replace(/&amp;/gi, '&').trim();
+      // SECURITY (2026-12-21 audit, finding M2): strip control bytes before
+      // the scheme check (see the <a href> branch above for why).
+      const v = attrVal.replace(/&amp;/gi, '&').replace(/[\t\n\r\f\v\x00]/g, '').trim();
       const proto = v.split(':')[0].toLowerCase();
       if (proto === 'javascript' || proto === 'vbscript') continue;
       // data: URLs (inline images) are inert — pass through as-is.
@@ -256,7 +264,9 @@ function sanitizeTagAttrs(tagName, rawTag) {
     }
 
     if ((attrName === 'href' || attrName === 'xlink:href') && (tagName === 'image' || tagName === 'feimage' || tagName === 'use')) {
-      const v = attrVal.replace(/&amp;/gi, '&').trim();
+      // SECURITY (2026-12-21 audit, finding M2): strip control bytes before
+      // the scheme check (see the <a href> branch above for why).
+      const v = attrVal.replace(/&amp;/gi, '&').replace(/[\t\n\r\f\v\x00]/g, '').trim();
       const proto = v.split(':')[0].toLowerCase();
       // same SSRF concern as <img src> above — these SVG reference tags can
       // pull in a remote resource just as easily as an <img>, so remote

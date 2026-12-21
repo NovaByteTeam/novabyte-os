@@ -137,7 +137,11 @@ const { commitMutation } = (typeof window !== 'undefined' ? window : globalThis)
         delete parent.values[name];
         return { removed: 'value' };
       }
-      if (parent.keys[name]) {
+      // SECURITY (2026-12-21 audit, finding M5): a segment named toString/
+      // valueOf hits inherited builtins under a plain truthiness probe —
+      // dereferencing Object.prototype.toString threw or mis-reported.
+      // Probe own properties only.
+      if (Object.prototype.hasOwnProperty.call(parent.keys, name)) {
         const child = parent.keys[name];
         const hasContent = Object.keys(child.values).length > 0 || Object.keys(child.keys).length > 0;
         if (hasContent && options.recursive !== true) {
@@ -187,7 +191,9 @@ const { commitMutation } = (typeof window !== 'undefined' ? window : globalThis)
         renamed = 'value';
         return;
       }
-      if (parent.keys[oldName]) {
+      // SECURITY (2026-12-21 audit, finding M5): own-property probe — see
+      // remove() above.
+      if (Object.prototype.hasOwnProperty.call(parent.keys, oldName)) {
         if (name === DEFAULT_VALUE_NAME) throw regError('INVALID_ARGS', `'${DEFAULT_VALUE_NAME}' is reserved for a key's default value`);
         if (parent.keys[name] || parent.values[name]) throw regError('NAME_CONFLICT', `'${name}' already exists under this key`);
         parent.keys[name] = parent.keys[oldName];
@@ -361,7 +367,10 @@ const { commitMutation } = (typeof window !== 'undefined' ? window : globalThis)
         }
         const keys = importNode.keys && typeof importNode.keys === 'object' ? importNode.keys : {};
         for (const [name, child] of Object.entries(keys)) {
-          if (!target.keys[name]) target.keys[name] = emptyNode();
+          // SECURITY (2026-12-21 audit, finding M5): without the own-property
+          // probe a subtree named toString attached onto the inherited
+          // builtin and its values silently vanished on persist.
+          if (!Object.prototype.hasOwnProperty.call(target.keys, name)) target.keys[name] = emptyNode();
           if (child && child.link !== undefined) {
             target.keys[name] = { keys: {}, values: {}, link: child.link };
             continue;

@@ -56,6 +56,11 @@ async function migrateLegacyVfs() {
     try {
       destination = resolveLegacyPath(node);
       if (!destination || nativeFs.existsSync(destination)) continue;
+      // SECURITY (2026-12-21 audit, finding L10): legacy VFS records are
+      // untrusted input — a record named .browser-state.json used to
+      // write straight through the browser-state protection because only
+      // safeChild() ran. Re-validate every destination.
+      destination = internals.assertNotProtectedSystemPath(destination);
       if (node.type === 'folder') {
         nativeFs.mkdirSync(destination, { recursive: true });
       } else if ((node.content !== null && node.content !== undefined) || node.blobKey) {

@@ -68,7 +68,9 @@ const { ensureHive, walk, resolveNode, assertSameHiveTarget, emptyNode } = (type
       const parent = parentSegments.length
         ? resolveNode({ [parsed.hive]: root }, parsed.hive, parentSegments, { followLinks: true, create: true }).node
         : root;
-      if (parent.values[name] && !parent.keys[name]) {
+      // SECURITY (2026-12-21 audit, finding M5): own-property probes — a
+      // segment named toString/valueOf must not hit inherited builtins.
+      if (Object.prototype.hasOwnProperty.call(parent.values, name) && !Object.prototype.hasOwnProperty.call(parent.keys, name)) {
         throw regError('INVALID_ARGS', 'ACLs apply to keys; that path names a value');
       }
       if (!parent.keys[name]) parent.keys[name] = emptyNode();

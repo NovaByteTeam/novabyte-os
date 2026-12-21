@@ -649,6 +649,10 @@ if (nativeRequire && typeof process !== 'undefined' && process.platform === 'lin
       OS.events.emit('fs:deleted', { id: path });
     },
     async emptyTrash() {
+      // BUG (2026-12-21 audit, finding L9): a missing Trash directory
+      // (fresh boot, manual removal) crashed the whole call with ENOENT
+      // instead of being an empty trash — guard like the virtual backend.
+      if (!nativeFs.existsSync(trashPath)) return;
       for (const entry of nativeFs.readdirSync(trashPath)) {
         nativeFs.rmSync(nativePath.join(trashPath, entry), { recursive: true, force: false });
       }

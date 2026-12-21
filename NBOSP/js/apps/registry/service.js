@@ -29,7 +29,21 @@ const APP_REGISTRY = [];
             const app = { id: genId(), name: data.name || 'Web App', url: data.url || '', icon: data.icon || '🌐', addedAt: Date.now(), launchCount: 0 };
             apps.push(app); save(apps); return app;
           },
-          saveApps(apps) { save(apps); },
+          saveApps(apps) {
+            // SECURITY (2026-12-21 audit, finding M3): addApp validates
+            // URLs but saveApps persisted any array verbatim — run the same
+            // http(s) gate here so a writer cannot plant a javascript:/
+            // data: launch URL back into the store.
+            save(Array.isArray(apps) ? apps.filter(a => {
+              if (!a || typeof a !== 'object') return false;
+              if (typeof a.url === 'string' && a.url !== '') {
+                let parsed;
+                try { parsed = new URL(a.url); } catch { return false; }
+                if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+              }
+              return true;
+            }) : []);
+          },
           removeApp(id) { save(load().filter(a => a.id !== id)); },
           launchApp(id) {
             const apps = load();

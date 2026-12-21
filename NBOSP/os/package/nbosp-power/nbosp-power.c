@@ -1,4 +1,5 @@
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -50,19 +51,36 @@ static int is_ram_root(void)
 
 static int write_request_file(void)
 {
-        FILE *file;
-
         /* The JS caller creates these as the nbosp user; recreate as root in
          * case this call races a missing profile dir (mkdir fails harmlessly
          * when the path already exists). */
         mkdir("/home/nbosp/.config", 0755);
         mkdir("/home/nbosp/.config/novabyte", 0755);
 
-        file = fopen(REQUEST_FILE, "w");
-        if (!file)
+        /* SECURITY (2026-12-21 audit, finding H3): every path component is
+         * nbosp-owned, so a pre-planted symlink at REQUEST_FILE made this
+         * setuid helper truncate an arbitrary root-owned file. Exclusive,
+         * no-follow create only; a leftover regular root-owned file is
+         * removed and recreated, anything else (symlink, wrong owner) is
+         * refused. */
+        int fd = open(REQUEST_FILE, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+        if (fd < 0) {
+                struct stat st;
+                if (errno != EEXIST || lstat(REQUEST_FILE, &st) != 0)
+                        return -1;
+                if (S_ISLNK(st.st_mode) || st.st_uid != 0)
+                        return -1;
+                if (unlink(REQUEST_FILE) != 0)
+                        return -1;
+                fd = open(REQUEST_FILE, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+                if (fd < 0)
+                        return -1;
+        }
+        if (write(fd, "manual\n", 7) != 7) {
+                close(fd);
                 return -1;
-        fputs("manual\n", file);
-        fclose(file);
+        }
+        close(fd);
         return 0;
 }
 

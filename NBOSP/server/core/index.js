@@ -87,10 +87,17 @@ setupMiddleware(app);
 app.post('/api/os/log', (req, res) => {
     const lines = Array.isArray(req.body?.lines) ? req.body.lines : [];
     let written = 0;
+    // SECURITY (2026-12-21 audit, finding M5): app-supplied lines are
+    // untrusted — strip ANSI/CSI escape sequences and other control bytes
+    // so a guest cannot rewrite or forge earlier output on the serial
+    // capture (the operator's forensic channel).
+    const ANSI_CSI_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
+    const CONTROL_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g;
     for (const line of lines) {
         if (typeof line !== 'string' || line.length === 0) continue;
         if (written >= 50) break;
-        process.stdout.write(`[OS UI] ${line.slice(0, 2000)}\n`);
+        const clean = line.slice(0, 2000).replace(ANSI_CSI_RE, '').replace(CONTROL_RE, '');
+        process.stdout.write(`[OS UI] ${clean}\n`);
         written += 1;
     }
     res.status(204).end();

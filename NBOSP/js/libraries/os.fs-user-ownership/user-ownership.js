@@ -108,9 +108,13 @@ function _stampSharedEntry(node, parentId) {
 
 function _isSharedParent(parentId) {
   const parent = this.files.get(parentId);
+  // SECURITY (2026-12-21 audit, finding H1): the name-based fallback meant
+  // ANY root-level folder renamed to "Shared" silently became the
+  // cross-account drop box — re-stamping moved files '__shared__' so every
+  // account could read them. Only the real shared folder id (or an entry
+  // already stamped '__shared__') qualifies.
   return (this.specialFolders.shared !== undefined && parentId === this.specialFolders.shared) ||
-    Boolean(parent && (parent.ownerUid === '__shared__' ||
-      (parent.name === 'Shared' && parent.parentId === this.rootId)));
+    Boolean(parent && parent.ownerUid === '__shared__');
 }
 
 async function _prepareOwnershipTransfer(nodes, destinationId) {

@@ -145,7 +145,15 @@
   function fetchPackage(app) {
     if (!packageCache.has(app.id)) {
       const packagePromise = (async () => {
-        const response = await fetch(new URL(app.file, STORE_BASE_URL).href);
+        // SECURITY (2026-12-21 audit, finding H1): a catalog row's file URL
+        // must stay pinned to the first-party store origin — an absolute
+        // attacker URL must never become the download source for an
+        // executable package.
+        const packageUrl = new URL(app.file, STORE_BASE_URL);
+        if (packageUrl.origin !== new URL(STORE_BASE_URL).origin || packageUrl.protocol !== 'https:') {
+          throw new Error(_t('apps.store.identityMismatch', { app: app.id }));
+        }
+        const response = await fetch(packageUrl.href);
         if (!response.ok) throw new Error(_t('apps.store.packageRequestFailed', { status: response.status }));
         const pkg = await response.json();
         if (!pkg || !hasPackageMarker(pkg.novabyte_app) || pkg.manifest?.id !== app.id) {

@@ -71,7 +71,14 @@ const { encodeBase64Bytes, generateRequestId, handleEventsSubscribe, log, respon
     if (BLOCKED_METADATA_HOSTS.has(resolved.hostname.toLowerCase())) {
       return { valid: false, error: 'Cloud metadata endpoints are not reachable from apps' };
     }
-    const isInternal = isInternalHost(resolved.hostname);
+    // SECURITY (2026-12-21 audit, finding M2): the WebSocket classifier
+    // already treats single-label and .local/.lan/… names as internal —
+    // fetch must too, or an app holding only net:external could reach
+    // router.lan / intranet hosts through the server-side proxy.
+    const fetchHostname = resolved.hostname.toLowerCase();
+    const internalDnsSuffixes = ['.localhost', '.local', '.lan', '.internal', '.home.arpa', '.test'];
+    const localDnsName = !fetchHostname.includes('.') || internalDnsSuffixes.some(suffix => fetchHostname.endsWith(suffix));
+    const isInternal = isInternalHost(fetchHostname) || localDnsName;
     if (!isInternal && resolved.protocol !== 'https:') {
       return { valid: false, error: 'HTTPS is required for external network requests' };
     }

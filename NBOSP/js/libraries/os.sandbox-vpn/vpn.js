@@ -107,7 +107,11 @@ const { log, respond, respondError } = g.SandboxIpcKit;
       try {
         const applied = await new Promise((resolve, reject) => {
           try {
-            sandbox.webview.executeScript({ code: source }, (results) => {
+            // SECURITY (2026-12-21 audit, finding H1): the kill switch used
+            // to run in the isolated world, where deleting
+            // RTCPeerConnection never touched the guest's real main-world
+            // global — WebRTC egress bypassed the VPN tunnel entirely.
+            sandbox.webview.executeScript({ code: source, mainWorld: true }, (results) => {
               resolve(Array.isArray(results) && results[0] === true);
             });
           } catch (error) {

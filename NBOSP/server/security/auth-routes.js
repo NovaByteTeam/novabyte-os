@@ -467,6 +467,12 @@ router.post('/suspend', (req, res) => {
     if (existing.length >= maxSuspended + 1) {
         // One active + at most N suspended per account: switching cannot
         // pyramid sessions. Revoke the oldest extras before granting another.
+        // SECURITY (2026-12-21 audit, finding L3): revokeSessionsForUser()
+        // also deletes the live sessions.db row for THIS session, forcing
+        // the very switch that triggered the cull to log out. Drop the
+        // current sid from the map first so the revoker never sees it,
+        // then re-register it.
+        usersDb.unregisterSessionSid(req.sessionID);
         usersDb.revokeSessionsForUser(s.uid);
         usersDb.registerSessionSid(req.sessionID, s.uid);
     }

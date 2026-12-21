@@ -261,6 +261,12 @@ router.post('/batch', requireCreds, async (req, res) => {
   if (!['read', 'delete', 'move'].includes(op)) {
     return res.status(400).json({ error: 'Unsupported batch operation' });
   }
+  // SECURITY (2026-12-21 audit, finding L2): uids go straight into IMAP
+  // sequence-set builders — require bounded positive integers so request
+  // data can never reach the command channel as arbitrary strings.
+  if (uids.length > 1000 || !uids.every(u => Number.isInteger(u) && u > 0 && u < 2 ** 32)) {
+    return res.status(400).json({ error: 'uids must be positive integers' });
+  }
 
   try {
     if (c.type === 'imap') {
@@ -294,13 +300,24 @@ router.post('/send', requireCreds, uploadAttachments, async (req, res) => {
   // separate SMTP host) — optional-chain every field read from it so a
   // thin session degrades to the 400 below instead of throwing a 500.
   const sess = req.emailCreds;
-  const smtpHost = req.body.host || sess?.smtpHost || sess?.host;
-  const smtpPort = parseInt(req.body.port, 10) || sess?.smtpPort || 587;
+  // SECURITY (2026-12-21 audit, finding H2): the stored account password
+  // must never be transmitted to a host chosen by the request body — one
+  // same-origin request ({ host: attacker.example }) would make the server
+  // SMTP-AUTH the victim's real credentials against the attacker's server.
+  // The stored account config is authoritative; the body may only name a
+  // host when it also re-supplies the password for that host.
+  const storedHost = sess?.smtpHost || sess?.host || null;
+  const smtpHost = storedHost || req.body.host;
+  const smtpPort = sess?.smtpPort || (parseInt(req.body.port, 10) || 0) || 587;
   const useDirectSsl = smtpPort === 465;
   const user = req.body.user || sess?.user;
   const pass = req.body.pass || sess?.pass;
 
   if (!smtpHost) return res.status(400).json({ error: 'No SMTP host configured for this account' });
+  const bodyHost = typeof req.body.host === 'string' ? req.body.host.trim() : '';
+  if (bodyHost && storedHost && bodyHost !== String(storedHost).trim() && !req.body.pass) {
+    return res.status(400).json({ error: 'Re-enter the account password to send through a different SMTP host' });
+  }
 
   try {
     const transporter = nodemailer.createTransport({
@@ -424,6 +441,12 @@ router.get('/preview/:token', (req, res) => {
     return res.status(400).send('Invalid token.');
   }
 
+  // SECURITY (2026-12-21 audit, finding L1): tokens are tracked per
+  // session on creation — enforce the same binding on read so a leaked
+  // URL is not enough to fetch another session's draft HTML.
+  if (!Array.isArray(req.session?.emailPreviewTokens) || !req.session.emailPreviewTokens.includes(token)) {
+    return res.status(404).send('Preview not found for this session.');
+  }
   const entry = previewCache.get(token);
   if (!entry) return res.status(404).send('Preview expired or not found. Please reopen the email.');
 

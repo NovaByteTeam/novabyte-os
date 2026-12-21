@@ -127,6 +127,15 @@ async function refreshInstalledAppTrust(appData) {
   if (appData.files == null
       || appData.compiled_at == null
       || appData.novabyte_app == null) {
+    // SECURITY (2026-12-21 audit, finding H2): a record that claims the
+    // System tier but lost its verification envelope can never be
+    // re-verified. Keep the stored flags only for records the boot
+    // reconciler will legitimately re-feed (system-bundle); anything else
+    // claiming system:true fails closed instead of staying trusted
+    // forever.
+    if (appData.system === true && appData.source !== 'system-bundle') {
+      return { changed: true, app: Object.assign({}, appData, { verified: false, system: false }) };
+    }
     return { changed: false, app: appData };
   }
 

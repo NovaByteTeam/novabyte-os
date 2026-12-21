@@ -249,7 +249,15 @@ const MyAppsManager = (() => {
    */
   async function installFromUrl(url, options = {}) {
     try {
-      const response = await fetch(url);
+      // SECURITY (2026-12-21 audit, finding L1): validate before fetching —
+      // only http(s) package URLs; file:/javascript: and other schemes
+      // must never reach the fetch layer from the install box.
+      let parsed;
+      try { parsed = new URL(String(url)); } catch { throw new Error('Invalid package URL'); }
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        throw new Error('Only http(s) package URLs are supported');
+      }
+      const response = await fetch(parsed.href);
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }

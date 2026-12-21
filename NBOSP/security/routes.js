@@ -13,6 +13,7 @@ const adminState = require('../server/security/admin-state');
 
 // In-memory failed login attempt tracking for rate limiting (SEC3)
 const failedLoginAttempts = new Map(); // ip -> { count, lastAttempt, lockedUntil }
+const MAX_FAILED_LOGIN_IPS = 10_000; // SECURITY (2026-12-21 audit, M4): hard cap
 
 // auditService.log now forwards into ServerEventLog so the entries these
 // routes were already producing (login attempts, suspicious activity,
@@ -80,6 +81,14 @@ const auditService = {
             record.lockedUntil = Date.now() + securitySettings.lockoutDuration;
         }
         failedLoginAttempts.set(ipAddress, record);
+        // SECURITY (2026-12-21 audit, finding M4): the sweep below only
+        // removes expired *locks*, so never-locked counters grew without
+        // bound when an unauthenticated caller spammed unique IPs. Cap the
+        // map and evict the oldest entry once the cap is hit.
+        if (failedLoginAttempts.size > MAX_FAILED_LOGIN_IPS) {
+            const oldest = failedLoginAttempts.keys().next().value;
+            failedLoginAttempts.delete(oldest);
+        }
         return record;
     },
     resetFailedLogins: (ipAddress) => {
@@ -213,8 +222,16 @@ router.post('/admin-mode',
 // maintenance and must not keep the process (or a test runner) alive on its
 // own — same contract as the credential-cleanup tick in email/credentials.js.
 setInterval(() => {
+    const now = Date.now();
     for (const [ip, record] of failedLoginAttempts.entries()) {
-        if (record.lockedUntil && record.lockedUntil <= Date.now()) {
+        if (record.lockedUntil && record.lockedUntil <= now) {
+            failedLoginAttempts.delete(ip);
+            continue;
+        }
+        // SECURITY (2026-12-21 audit, finding M4): counters that never
+        // locked also expire — by age of their last attempt, not only by
+        // lock expiry.
+        if (!record.lockedUntil && now - (record.lastAttempt || 0) > 24 * 60 * 60 * 1000) {
             failedLoginAttempts.delete(ip);
         }
     }
@@ -583,8 +600,23 @@ router.post('/report',
                 metadata: { reportType: type }
             });
 
+            // SECURITY (2026-12-21 audit, finding H2): this endpoint is
+            // unauthenticated, so a remote script could POST five reports
+            // naming 127.0.0.1 and block the whole localhost desktop (the
+            // server, the shell and every app talk to 127.0.0.1). An
+            // unauthenticated report may only escalate IPs that are neither
+            // loopback nor private/link-local space.
+            const isProtectedTargetIp = (value) => {
+                const raw = String(value || '').replace(/^\[|\]$/g, '').toLowerCase();
+                if (!raw) return true;
+                if (raw === '::1' || raw === '0.0.0.0' || raw.startsWith('fc') || raw.startsWith('fd') || raw.startsWith('fe80')) return true;
+                if (/^127\./.test(raw)) return true;
+                if (/^10\./.test(raw) || /^192\.168\./.test(raw)) return true;
+                if (/^172\.(1[6-9]|2\d|3[01])\./.test(raw) || /^169\.254\./.test(raw)) return true;
+                return false;
+            };
             // Check for suspicious patterns and potentially block IP
-            if (type === 'suspicious_login' && ipAddress) {
+            if (type === 'suspicious_login' && ipAddress && !isProtectedTargetIp(ipAddress)) {
                 const attempts = auditService.getFailedLoginAttempts(ipAddress);
                 // Record this failed login attempt
                 auditService.recordFailedLogin(ipAddress);

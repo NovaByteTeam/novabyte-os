@@ -123,11 +123,18 @@ async function pop3Message(creds, uid, msgShape) {
     throw new Error('Invalid message UID');
   }
 
-  const port = parseInt(creds.port, 10) || (creds.ssl ? 995 : 110);
+  // SECURITY (2026-12-21 audit, finding M3): the single-message fetch used
+  // to fall back to plaintext port 110 — mirror the mandatory-TLS guard the
+  // list path already enforces so no caller can ever send the stored
+  // password in cleartext.
+  if (!creds.ssl) {
+    throw new Error('Plaintext POP3 is not supported — TLS (implicit SSL) is required');
+  }
+  const port = parseInt(creds.port, 10) || 995;
   const client = new Client({
     host: creds.host,
     port,
-    tls: Boolean(creds.ssl),
+    tls: true,
     user: creds.user,
     password: creds.pass
   });

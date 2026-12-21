@@ -152,7 +152,10 @@ const { emitChanged, auditAppend, auditPush, persistAudit, audit } = (typeof win
     restored.version = LIMITS.HIVE_SCHEMA_VERSION;
     restored.hive = hive;
     state.value.hives[hive] = restored;
-    if (state.value.storage && state.value.storage.save) state.value.storage.save(storageDocFor(hive), restored);
+    // SECURITY (2026-12-21 audit, finding L6): guests persist nothing —
+    // mirror commitMutation's userVolatile guard so restoring a snapshot
+    // in a volatile (guest) scope never writes the hive to disk.
+    if (!state.value.userVolatile && state.value.storage && state.value.storage.save) state.value.storage.save(storageDocFor(hive), restored);
     auditAppend(options, 'restore', hive, null, id);
     emitChanged(hive, hive, { type: null, value: null, appId: options.appId, source: options.source || 'snapshot' });
     return { path: hive, restored: id, ts: entry.ts };

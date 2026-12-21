@@ -794,7 +794,12 @@ function buildGuestTile() {
   tile.addEventListener('click', async () => {
     const manager = sessionManager();
     if (!manager) return;
-    await manager.guestLogin();
+    // SECURITY (2026-12-21 audit, finding H2): guestLogin() can fail (a
+    // volatile-mount failure re-roots the FS on the machine tree) — tearing
+    // the lock gate down regardless left an unauthenticated desktop over
+    // every account's files. Only unlock on success.
+    const result = await manager.guestLogin();
+    if (result && result.ok === false) return;
     unlockFromLockScreen();
   });
   return tile;

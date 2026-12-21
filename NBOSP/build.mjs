@@ -1,7 +1,7 @@
 import { fileURLToPath, pathToFileURL } from "url";
 import path from "path";
 import fs from "fs";
-import { execSync } from "child_process";
+import { execSync, execFileSync } from "child_process";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // build.mjs lives inside NBOSP itself, so __dirname *is* the source folder.
@@ -178,7 +178,10 @@ async function main() {
   // files are intentionally gitignored, so relying on local artifacts here
   // would omit first-party packages from clean release builds.
   console.log("Building NovaApp packages from source...");
-  execSync(`"${process.execPath}" "${path.join(nbospDir, "build-apps.mjs")}"`, {
+  // SECURITY (2026-12-21 audit, finding L4): the interpolated shell string
+  // broke out of its quoting when the checkout path contained double
+  // quotes — the argv-array form has no shell to escape.
+  execFileSync(process.execPath, [path.join(nbospDir, "build-apps.mjs")], {
     cwd: nbospDir,
     stdio: "inherit"
   });

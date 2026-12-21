@@ -49,7 +49,7 @@ async function parseEnvFile(filePath) {
 }
 
 async function atomicWriteEnv(filePath, env) {
-  const rand = crypto.randomBytes(4).toString('hex');
+  const rand = crypto.randomBytes(16).toString('hex');
   const tempPath = `${filePath}.${process.pid}.${Date.now()}.${rand}.tmp`;
 
   const content = Object.entries(env)
@@ -60,7 +60,13 @@ async function atomicWriteEnv(filePath, env) {
     .join('\n') + '\n';
 
   try {
-    await fs.promises.writeFile(tempPath, content, { encoding: 'utf8', mode: 0o600 });
+    // SECURITY (2026-12-21 audit, finding L3): exclusive create ('wx') so a
+    // pre-planted symlink at a guessable temp name cannot redirect this
+    // write (it carries the freshly generated SESSION_SECRET and
+    // NBOSP_CRED_KEY); the 128-bit random suffix removes guessability.
+    const handle = await fs.promises.open(tempPath, 'wx', 0o600);
+    await handle.writeFile(content, 'utf8');
+    await handle.close();
   } catch (err) {
     throw err;
   }
@@ -68,7 +74,12 @@ async function atomicWriteEnv(filePath, env) {
   try {
     await fs.promises.rename(tempPath, filePath);
   } catch (err) {
-    if (err.code === 'EEXIST' || err.code === 'EACCES' || err.code === 'EPERM') {
+    // SECURITY (2026-12-21 audit, finding L3): only Windows legitimately
+    // needs the unlink-and-retry fallback for locked files. On POSIX an
+    // EPERM/EACCES here means someone deliberately protected .env —
+    // deleting it would silently destroy a protected file, so surface the
+    // error instead.
+    if (process.platform === 'win32' && (err.code === 'EACCES' || err.code === 'EPERM')) {
       try {
         await fs.promises.unlink(filePath);
         await fs.promises.rename(tempPath, filePath);

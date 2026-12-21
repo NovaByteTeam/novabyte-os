@@ -77,6 +77,14 @@ const scanPackageContent = AppPackage.scanPackageContent;
         // first-party manifest into this path.
         verified = true;
         signer = 'NovaByte System';
+        // SECURITY (2026-12-21 audit, finding C2): the comment above said
+        // integrity is mandatory below, but nothing actually checked it on
+        // this branch. A bundled package that carries integrity hashes must
+        // still pass them — otherwise a tampered bundle file served over
+        // plain HTTP installs as System-verified with no check at all.
+        if (pkg.integrity && !await verifyIntegrity(pkg)) {
+          throw new Error('Bundled system package failed its integrity check');
+        }
         const systemKey = (options.trustStore
           || (typeof TrustStore !== 'undefined' && typeof TrustStore.list === 'function' ? TrustStore.list() : []))
           .find(entry => entry.name === signer)?.publicKey;

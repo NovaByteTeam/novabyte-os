@@ -171,6 +171,13 @@ function ipThrottleMiddleware(req, res, next) {
     const maxRequests = 30;
 
     if (!ipThrottle.has(clientIP)) {
+        // SECURITY (2026-12-21 audit): cap the per-IP throttle map so a
+        // flood of unique IPs cannot grow it without bound; evict the
+        // oldest entry (Map iteration order = insertion order).
+        if (ipThrottle.size >= 10_000) {
+            const oldest = ipThrottle.keys().next().value;
+            if (oldest !== undefined) ipThrottle.delete(oldest);
+        }
         ipThrottle.set(clientIP, { count: 1, resetTime: now + windowMs });
         return next();
     }

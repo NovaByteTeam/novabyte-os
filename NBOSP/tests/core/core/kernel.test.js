@@ -68,7 +68,7 @@ describe('OS kernel (js/core/core/kernel.js)', () => {
       const OS = loadKernel();
       expect(OS).toBeTypeOf('object');
       expect(OS.version).toBe('3.0.2');
-      expect(OS.securityPatch).toBe('2026-11-15');
+      expect(OS.securityPatch).toBe('2026-12-21');
       expect(typeof window.getPinSalt).toBe('function');
       expect(typeof OS.events.on).toBe('function');
       expect(typeof OS.events.off).toBe('function');

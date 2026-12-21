@@ -440,9 +440,18 @@
 
   async function writeFile(dst, content) {
     // Write to a user-owned temp file first, then place it as root with cp.
-    const tmp = pathMod.join((require('os').tmpdir() || '/tmp'), `nova-root-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+    // SECURITY (2026-12-21 audit, finding H4): the temp name used to be
+    // Date.now() + Math.random() in the shared /tmp — guessable enough to
+    // race, and writeFileSync followed a pre-planted symlink. Exclusive
+    // create plus a 128-bit random name closes both.
+    const tmp = pathMod.join((require('os').tmpdir() || '/tmp'), `nova-root-${Date.now()}-${require('crypto').randomBytes(16).toString('hex')}`);
     const b64 = typeof content === 'string' ? Buffer.from(content, 'utf8').toString('base64') : String(content);
-    fsMod.writeFileSync(tmp, Buffer.from(b64, 'base64'));
+    const fd = fsMod.openSync(tmp, 'wx', 0o600);
+    try {
+      fsMod.writeSync(fd, Buffer.from(b64, 'base64'));
+    } finally {
+      fsMod.closeSync(fd);
+    }
     try {
       await mkdirp(pathMod.dirname(dst));
       await cp(tmp, dst);
