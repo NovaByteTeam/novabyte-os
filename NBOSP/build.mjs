@@ -1,6 +1,8 @@
 import { fileURLToPath, pathToFileURL } from "url";
 import path from "path";
 import fs from "fs";
+import os from "os";
+import { createHash } from "crypto";
 import { execSync, execFileSync } from "child_process";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -94,6 +96,38 @@ function rmrf(dir) {
     maxRetries: 5,
     retryDelay: 300
   });
+}
+
+// H.264/AAC-capable libffmpeg.so from our own builds, pinned by hash per NW.js version.
+const FFMPEG_SHA256 = {
+  "0.123.0": "e96e7060e7b18c59b1062ad09feeac68baf77d0b1a9eacd64d71425c7d6f6726",
+};
+
+async function installFfmpeg(version, destination) {
+  const expected = FFMPEG_SHA256[version];
+  if (!expected) {
+    throw new Error(`No pinned libffmpeg.so hash for NW.js ${version}; build one and add it to FFMPEG_SHA256.`);
+  }
+  const url = `https://github.com/DirazCoder/nwjs-ffmpeg-prebuilt/releases/download/${version}/linux-x64.zip`;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`ffmpeg download failed with status ${response.status}: ${url}`);
+
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "nbosp-ffmpeg-"));
+  try {
+    const unzip = (name) => execFileSync("unzip", ["-oq", name], { cwd: workDir });
+    fs.writeFileSync(path.join(workDir, "linux-x64.zip"), Buffer.from(await response.arrayBuffer()));
+    unzip("linux-x64.zip");
+    // The 0.123.0 asset wraps the build's zip in a second one.
+    const inner = `${version}-linux-x64.zip`;
+    if (fs.existsSync(path.join(workDir, inner))) unzip(inner);
+
+    const library = fs.readFileSync(path.join(workDir, "libffmpeg.so"));
+    const actual = createHash("sha256").update(library).digest("hex");
+    if (actual !== expected) throw new Error(`libffmpeg.so hash mismatch: got ${actual}`);
+    fs.writeFileSync(destination, library);
+  } finally {
+    fs.rmSync(workDir, { recursive: true, force: true });
+  }
 }
 
 async function main() {
@@ -394,11 +428,12 @@ async function main() {
     // the "clean previous build output" step at the top of this script,
     // which deletes stageDir and outDir but not nbospDir itself.
     cacheDir: path.join(nbospDir, ".nwjs-cache"),
-    ffmpeg: targetKey === "linux",
+    // nw-builder only knows the upstream ffmpeg releases; ours is installed below.
+    ffmpeg: false,
     app: def.appExtra(icon)
   });
-  if (targetKey === "linux" && !fs.existsSync(path.join(outDir, def.folder, "lib", "libffmpeg.so"))) {
-    throw new Error("Linux NW.js bundle is missing libffmpeg.so; the kiosk runtime cannot start.");
+  if (targetKey === "linux") {
+    await installFfmpeg(nwVersion, path.join(outDir, def.folder, "lib", "libffmpeg.so"));
   }
   console.log(`Built for ${def.platform}-${def.arch} -> build/${def.folder}`);
   console.log(
