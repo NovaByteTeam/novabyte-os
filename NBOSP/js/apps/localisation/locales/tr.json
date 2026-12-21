@@ -323,6 +323,7 @@
         "admin-users": "Kullanıcıları yönet",
         "admin-system": "Sistem yönetimi",
         "admin-audit": "Denetim günlükleri",
+        "sandbox-iframe": "Web sayfaları yerleştirme (onlara veri gönderebilir)",
         "sandbox-nested-webview": "Canlı web içeriğini yerleştirme (iç içe tarayıcı görünümü)",
         "sandbox-same-origin": "Paylaşılan çerezlere ve depolama alanına erişin",
         "sandbox-escape-popups": "Sınırsız açılır pencereleri aç",

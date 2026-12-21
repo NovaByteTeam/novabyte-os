@@ -365,6 +365,75 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
     }
   }
 
+  // Injected into embedded frames. It must stay self-contained: its source is stringified.
+  function pipFrameGuest() {
+    if (window === window.top) return;
+    // This frame's <video>, or the child <iframe> leading to the one that asked.
+    let element = null;
+    let priorStyle = null;
+    const watcher = new MutationObserver(() => {
+      if (element && !element.isConnected) leave();
+    });
+    function restore() {
+      if (!element) return;
+      watcher.disconnect();
+      if (element.matches(':popover-open')) element.hidePopover();
+      element.removeAttribute('popover');
+      if (priorStyle === null) element.removeAttribute('style');
+      else element.setAttribute('style', priorStyle);
+      if (element.tagName === 'IFRAME') element.contentWindow?.postMessage({ novaPip: false }, '*');
+      element = null;
+    }
+    function leave() {
+      restore();
+      window.parent.postMessage({ novaPip: false }, '*');
+    }
+    function enter(target) {
+      restore();
+      element = target;
+      priorStyle = element.getAttribute('style');
+      element.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000;object-fit:contain';
+      element.popover = 'manual';
+      element.showPopover();
+      watcher.observe(document, { childList: true, subtree: true });
+      window.parent.postMessage({ novaPip: true }, '*');
+    }
+    document.addEventListener('enterpictureinpicture', (event) => {
+      if (!event.isTrusted) return;
+      const video = event.composedPath()[0];
+      document.exitPictureInPicture().then(() => enter(video)).catch(console.warn);
+    }, true);
+    window.addEventListener('message', (event) => {
+      if (typeof event.data?.novaPip !== 'boolean') return;
+      if (event.source === window.parent) {
+        if (!event.data.novaPip) restore();
+        return;
+      }
+      const child = Array.from(document.querySelectorAll('iframe')).find((frame) => frame.contentWindow === event.source);
+      if (!child) return;
+      if (!event.data.novaPip) {
+        if (child === element) leave();
+      } else if (navigator.userActivation.isActive) {
+        enter(child);
+      }
+    });
+    window.addEventListener('pagehide', () => { if (element) leave(); });
+  }
+
+  function buildPipFrameScript() {
+    return `(${pipFrameGuest})();`;
+  }
+
+  function isIframePermitted(app) {
+    const declared = [...(app?.permissions || []), ...(app?.manifest?.permissions || [])];
+    if (!declared.includes('sandbox:iframe')) return false;
+    try {
+      return grantedFor(app, 'sandbox:iframe');
+    } catch (_) {
+      return false;
+    }
+  }
+
   function canNestedWebviewNavigate(app, rawUrl) {
     const classified = resolveAndClassifyUrl(rawUrl);
     if (!classified.valid) return false;
@@ -667,6 +736,69 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
   // NBOSP 3.2 — nova:window:changed pushes (user drags/resizes/close and
   // app-driven move/resize/fullscreen), delivered to novaOS.window.onChange.
   const novaOSWindowChangeListeners = [];
+  let pipElement = null;
+  let pipWindowId = null;
+  let pipStyle = null;
+  const nativeExitPip = Document.prototype.exitPictureInPicture;
+  const pipWatcher = new MutationObserver(function() {
+    if (pipElement && !pipElement.isConnected) setPictureInPicture(false).catch(console.warn);
+  });
+  function clearPip() {
+    const element = pipElement;
+    if (!element) return;
+    pipElement = null;
+    pipWatcher.disconnect();
+    if (element.matches(':popover-open')) element.hidePopover();
+    element.removeAttribute('popover');
+    if (pipStyle === null) element.removeAttribute('style');
+    else element.setAttribute('style', pipStyle);
+    if (element.tagName === 'IFRAME' && element.contentWindow) element.contentWindow.postMessage({ novaPip: false }, '*');
+    element.dispatchEvent(new Event('leavepictureinpicture'));
+  }
+  // element is a <video>, or an <iframe> whose video asked for picture-in-picture.
+  function setPictureInPicture(enabled, element) {
+    return ipc('nova:window:setPictureInPicture', { enabled: enabled }).then(function(result) {
+      clearPip();
+      if (!enabled) return;
+      pipWindowId = result.windowId;
+      if (!element) return;
+      pipElement = element;
+      pipStyle = element.getAttribute('style');
+      element.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000;object-fit:contain';
+      // The top layer escapes transformed ancestors without moving the element.
+      element.popover = 'manual';
+      element.showPopover();
+      pipWatcher.observe(document, { childList: true, subtree: true });
+      element.dispatchEvent(new Event('enterpictureinpicture'));
+    });
+  }
+  // The native video menu skips the override below, so swap its window for ours.
+  document.addEventListener('enterpictureinpicture', function(event) {
+    if (!event.isTrusted) return;
+    const video = event.composedPath()[0];
+    nativeExitPip.call(document).then(function() { return setPictureInPicture(true, video); }).catch(console.warn);
+  }, true);
+  window.addEventListener('message', function(event) {
+    if (!event.data || typeof event.data.novaPip !== 'boolean') return;
+    const frame = Array.from(document.querySelectorAll('iframe')).find(function(candidate) {
+      return candidate.contentWindow === event.source;
+    });
+    if (!frame) return;
+    if (!event.data.novaPip) {
+      if (frame === pipElement) setPictureInPicture(false).catch(console.warn);
+    } else if (navigator.userActivation.isActive) {
+      setPictureInPicture(true, frame).catch(console.warn);
+    }
+  });
+  // Resolves with no PictureInPictureWindow: there is no separate browser window.
+  HTMLVideoElement.prototype.requestPictureInPicture = function() {
+    if (this.disablePictureInPicture) {
+      return Promise.reject(new DOMException('Picture-in-Picture is disabled for this video', 'InvalidStateError'));
+    }
+    return setPictureInPicture(true, this);
+  };
+  Document.prototype.exitPictureInPicture = function() { return setPictureInPicture(false); };
+  Object.defineProperty(Document.prototype, 'pictureInPictureElement', { configurable: true, get: function() { return pipElement && pipElement.tagName === 'VIDEO' ? pipElement : null; } });
   // watchId -> [callback, ...] — populated by novaOS.geolocation
   // .watchPosition(); the pushed nova:device:geolocation:update events fan
   // out to the matching watch's callbacks (same lifecycle as fsWatchListeners).
@@ -1044,6 +1176,9 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       },
       setAlwaysOnTop: function(alwaysOnTop, windowId) {
         return ipc('nova:window:setAlwaysOnTop', { alwaysOnTop: alwaysOnTop, windowId: windowId }).then(function() {});
+      },
+      setPictureInPicture: function(enabled, video) {
+        return setPictureInPicture(enabled !== false, video);
       },
       focus: function(windowId) {
         return ipc('nova:window:focus', { windowId: windowId }).then(function() {});
@@ -2118,6 +2253,7 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
     // user-driven drags/resizes/close and app-driven move/resize/fullscreen
     // of any of the app's windows.
     if (msg.type === 'nova:window:changed:response' && msg.result) {
+      if (msg.result.event === 'pip-exit' && msg.result.windowId === pipWindowId) clearPip();
       for (let i = 0; i < novaOSWindowChangeListeners.length; i++) {
         try { novaOSWindowChangeListeners[i](msg.result); } catch (_) {}
       }
@@ -4200,7 +4336,7 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
     if (restrictDirectNetwork) {
       return '<meta http-equiv="Content-Security-Policy" content="' + buildVpnBoundaryPolicy() + '">';
     }
-    const frameSrc = allowExternalFrames ? '; frame-src http: https:' : '';
+    const frameSrc = allowExternalFrames ? '; frame-src ' + allowExternalFrames : '';
     return '<meta http-equiv="Content-Security-Policy" content="default-src \'self\' blob: data: \'unsafe-inline\'; script-src \'self\' blob: \'unsafe-inline\' \'wasm-unsafe-eval\'; style-src \'self\' \'unsafe-inline\' blob: data:; img-src \'self\' blob: data: https:; font-src \'self\' blob: data:; connect-src \'self\' blob:' + frameSrc + '">';
   }
 
@@ -5164,7 +5300,7 @@ function _resetWebviewState() {
 }
 
 const SandboxWebviewKit = {
-  APP_SERVE_APP_ID_PATTERN, APP_SERVE_HEARTBEAT_INTERVAL_MS, BRIDGE_MARKER, LEADING_DOCTYPE_RE, RELAXED_CSP_META, buildCapabilityShim, buildIframeBootstrap, buildIsolatedTransportScript, buildLibraryBootstrap, buildNovaOSFacadeSource, buildRelaxedCspMeta, buildUnrestrictedLibraryApi, canNestedWebviewNavigate, createDefaultAppShell, deferPackagedScripts, handleNestedWebview, importLibraryModule, injectCapabilityShim, isEscapePopupsOptedIn, isIframeRuntimeOptedIn, isNestedWebviewOptedIn, isNestedWebviewPermitted, libraryLoaderScript, loadAppContent, safeScriptJson, sanitizeSandboxAttr, setupErrorHandling, setupPermissionRequestGate, setupSandboxPopupHandler, showErrorPage, stableServeAppId,
+  APP_SERVE_APP_ID_PATTERN, APP_SERVE_HEARTBEAT_INTERVAL_MS, BRIDGE_MARKER, LEADING_DOCTYPE_RE, RELAXED_CSP_META, buildCapabilityShim, buildIframeBootstrap, buildIsolatedTransportScript, buildLibraryBootstrap, buildNovaOSFacadeSource, buildPipFrameScript, buildRelaxedCspMeta, buildUnrestrictedLibraryApi, canNestedWebviewNavigate, createDefaultAppShell, deferPackagedScripts, handleNestedWebview, importLibraryModule, injectCapabilityShim, isEscapePopupsOptedIn, isIframeRuntimeOptedIn, isNestedWebviewOptedIn, isIframePermitted, isNestedWebviewPermitted, libraryLoaderScript, loadAppContent, safeScriptJson, sanitizeSandboxAttr, setupErrorHandling, setupPermissionRequestGate, setupSandboxPopupHandler, showErrorPage, stableServeAppId,
   _resetState: _resetWebviewState,
 };
 g.SandboxWebviewKit = SandboxWebviewKit;

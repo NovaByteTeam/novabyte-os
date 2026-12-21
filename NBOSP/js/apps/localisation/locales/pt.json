@@ -323,6 +323,7 @@
         "admin-users": "Gerenciar usuários",
         "admin-system": "Administração do sistema",
         "admin-audit": "Registros de auditoria",
+        "sandbox-iframe": "Incorporar páginas Web (pode enviar dados para elas)",
         "sandbox-nested-webview": "Incorporar conteúdo da web ao vivo (visualização aninhada do navegador)",
         "sandbox-same-origin": "Acesse cookies e armazenamento compartilhados",
         "sandbox-escape-popups": "Abra janelas pop-up irrestritas",

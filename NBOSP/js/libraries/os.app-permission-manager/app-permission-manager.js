@@ -113,6 +113,7 @@ const AppPermissionManager = (() => {
     // hold this grant; trusted apps approved for host execution do not use
     // the sandbox path.
     SANDBOX_NESTED_WEBVIEW : 'sandbox:nested-webview',
+    SANDBOX_IFRAME        : 'sandbox:iframe',
     // Lets a sandboxed .novaapp receive allow-same-origin, giving the guest
     // access to its own cookies, localStorage, and sessionStorage on the
     // shared origin. The sandbox path requires BOTH allowSameOrigin: true in
@@ -267,6 +268,7 @@ const AppPermissionManager = (() => {
     // its own node integration / partition, none of which the outer
     // sandbox's own webview attrs constrain. Never auto-granted, never
     // implied by any other permission.
+    'sandbox:iframe'    : { category: 'sandbox',    risk: 'high',     label: 'Embed web pages (can send data to them)' },
     'sandbox:nested-webview': { category: 'sandbox', risk: 'critical', label: 'Embed live web content (nested browser view)' },
     // 'high', not 'critical': unlike nested-webview (a whole second
     // uncontained renderer), this only widens what an existing XSS inside

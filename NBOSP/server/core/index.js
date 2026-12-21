@@ -476,7 +476,7 @@ app.post('/api/apps/serve/register', requireSameOrigin, (req, res) => {
     const entry = {
         files,
         normalizedFiles,
-        allowExternalFrames: allowExternalFrames === true,
+        allowExternalFrames: ['https:', 'http: https:'].includes(allowExternalFrames) ? allowExternalFrames : false,
         created: now,
         lastAccess: now,
         // Which session key registered this entry (used by unregister to decide
@@ -621,7 +621,7 @@ app.get('/api/apps/serve/:sandboxId/{*file}', (req, res) => { // <-- Valid stabl
             "font-src 'self' blob: data:",
             "connect-src 'self' blob:"
         ];
-        if (entry.allowExternalFrames) policy.push('frame-src http: https:');
+        if (entry.allowExternalFrames) policy.push(`frame-src ${entry.allowExternalFrames}`);
         res.setHeader('Content-Security-Policy', policy.join('; '));
         // Serial-visible proof of the effective COOP policy per document. This
         // route serves the ONLY OS documents that Chromium loads INTO an

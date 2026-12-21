@@ -323,6 +323,7 @@
         "admin-users": "ユーザーを管理する",
         "admin-system": "システム管理",
         "admin-audit": "監査ログ",
+        "sandbox-iframe": "Web ページの埋め込み (データを送信できます)",
         "sandbox-nested-webview": "ライブ Web コンテンツの埋め込み (ネストされたブラウザー ビュー)",
         "sandbox-same-origin": "共有 Cookie とストレージにアクセスする",
         "sandbox-escape-popups": "無制限のポップアップウィンドウを開く",

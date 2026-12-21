@@ -118,14 +118,28 @@
   // with allow-scripts — that lets framed content script its way back out
   // to the parent's origin. Anything without a sandbox attribute, or with
   // that specific combo, still blocks.
+  // allow-scripts plus allow-same-origin only escapes when the frame shares the
+  // host's origin, so it is fine for an absolute https URL that is not this machine.
+  function isRemoteSite(src) {
+    if (!/^https:\/\//i.test(src ?? '')) return false;
+    let hostname;
+    try {
+      hostname = new URL(src).hostname.replace(/\.$/, '');
+    } catch {
+      return false;
+    }
+    return !/^(localhost|.*\.localhost|127\..*|0\.0\.0\.0|\[.*\])$/.test(hostname)
+      && hostname !== globalThis.location?.hostname;
+  }
+
   function isSafeSandboxedIframe(attrs) {
     const sandboxMatch = /\bsandbox\s*=\s*["']([^"']*)["']/i.exec(attrs);
     if (!sandboxMatch) return false; // unsandboxed iframe: never safe
     const tokens = sandboxMatch[1].toLowerCase().split(/\s+/).filter(Boolean);
-    if (tokens.includes('allow-same-origin') && tokens.includes('allow-scripts')) return false;
     const srcMatch = /\bsrc\s*=\s*["']([^"']*)["']/i.exec(attrs);
+    const src = srcMatch?.[1].trim();
+    if (tokens.includes('allow-same-origin') && tokens.includes('allow-scripts')) return isRemoteSite(src);
     if (!srcMatch) return true; // no src at all — inert
-    const src = srcMatch[1].trim();
     if (isLocalRelativeSrc(src)) return true;
     return /^https:\/\//i.test(src); // https external origin ok inside a real sandbox
   }

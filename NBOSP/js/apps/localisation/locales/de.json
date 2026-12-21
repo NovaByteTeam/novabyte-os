@@ -323,6 +323,7 @@
         "admin-users": "Benutzer verwalten",
         "admin-system": "Systemadministration",
         "admin-audit": "Audit-Protokolle",
+        "sandbox-iframe": "Webseiten einbetten (kann Daten an sie senden)",
         "sandbox-nested-webview": "Live-Webinhalte einbetten (verschachtelte Browseransicht)",
         "sandbox-same-origin": "Greifen Sie auf freigegebene Cookies und Speicher zu",
         "sandbox-escape-popups": "Öffnen Sie uneingeschränkte Popup-Fenster",

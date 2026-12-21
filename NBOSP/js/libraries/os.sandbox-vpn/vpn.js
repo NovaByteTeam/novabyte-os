@@ -74,7 +74,9 @@ const { log, respond, respondError } = g.SandboxIpcKit;
   }
 
   function isExternalFramesPermitted(app) {
-    return !isVpnProviderGranted(app) && g.SandboxWebviewKit.isNestedWebviewPermitted(app);
+    if (isVpnProviderGranted(app)) return false;
+    if (g.SandboxWebviewKit.isNestedWebviewPermitted(app)) return 'http: https:';
+    return g.SandboxWebviewKit.isIframePermitted(app) && 'https:';
   }
 
   function buildVpnBoundaryPolicy() {

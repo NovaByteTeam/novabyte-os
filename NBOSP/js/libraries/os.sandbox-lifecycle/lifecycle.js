@@ -233,6 +233,20 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       log('warn', `webview.addContentScripts unavailable — IPC transport will not be isolated for ${app?.id || 'unknown app'}`);
     }
 
+    if (typeof webview.addContentScripts === 'function' && globalThis.SandboxVpnKit.isExternalFramesPermitted(app)) {
+      try {
+        webview.addContentScripts([{
+          name: `nova-pip-frames-${sandboxId}`,
+          matches: ['http://*/*', 'https://*/*'],
+          js: { code: globalThis.SandboxWebviewKit.buildPipFrameScript() },
+          run_at: 'document_start',
+          all_frames: true,
+        }]);
+      } catch (e) {
+        log('warn', `Picture-in-picture will not work inside frames for ${app.id}:`, e);
+      }
+    }
+
     webview.style.cssText = `
       width: 100%;
       height: 100%;
@@ -427,7 +441,7 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
   // Features the iframe path cannot provide. Apps declaring any of them stay on <webview>.
   const IFRAME_INCOMPATIBLE_PERMISSIONS = [
     'device:camera', 'device:microphone', 'device:geolocation', 'system:background:live',
-    'vpn:provider', 'sandbox:nested-webview', 'sandbox:escape-popups', 'sandbox:same-origin',
+    'vpn:provider', 'sandbox:iframe', 'sandbox:nested-webview', 'sandbox:escape-popups', 'sandbox:same-origin',
   ];
   let appOriginAvailable = null;
 
@@ -1156,8 +1170,9 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       catch (error) { log('warn', 'System webview cleanup failed after permission revocation', error); }
       return true;
     }
-    if (permission !== 'sandbox:same-origin') return false;
-    partitionCleanupRequired.add(appId);
+    // The frame policy is fixed at launch, so revoking sandbox:iframe also closes the app.
+    if (permission !== 'sandbox:same-origin' && permission !== 'sandbox:iframe') return false;
+    if (permission === 'sandbox:same-origin') partitionCleanupRequired.add(appId);
     const affected = [...activeSandboxes.entries()]
       .filter(([, sandbox]) => sandbox.appId === appId)
       .map(([sandboxId, sandbox]) => ({ sandboxId, windowId: sandbox.windowId }));

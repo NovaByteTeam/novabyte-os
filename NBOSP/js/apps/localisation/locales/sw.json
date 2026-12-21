@@ -323,6 +323,7 @@
         "admin-users": "Dhibiti watumiaji",
         "admin-system": "Utawala wa mfumo",
         "admin-audit": "Kumbukumbu za ukaguzi",
+        "sandbox-iframe": "Kupachika kurasa za wavuti (inaweza kuzitumia data)",
         "sandbox-nested-webview": "Pachika maudhui ya wavuti ya moja kwa moja (mwonekano wa kivinjari uliowekwa)",
         "sandbox-same-origin": "Fikia vidakuzi vilivyoshirikiwa na hifadhi",
         "sandbox-escape-popups": "Fungua madirisha ibukizi yasiyo na kikomo",

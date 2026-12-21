@@ -335,6 +335,7 @@
         "admin-users": "Manage users",
         "admin-system": "System administration",
         "admin-audit": "Audit logs",
+        "sandbox-iframe": "Embed web pages (can send data to them)",
         "sandbox-nested-webview": "Embed live web content (nested browser view)",
         "sandbox-same-origin": "Access shared cookies & storage",
         "sandbox-escape-popups": "Open unrestricted popup windows",

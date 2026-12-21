@@ -46,7 +46,7 @@ const { onInstall, onUninstall } = (typeof window !== 'undefined' ? window : glo
     'system:background:task', 'system:autofill',
     'push:receive',
     'registry.read', 'registry.write', 'registry.system',
-    'sandbox:nested-webview', 'sandbox:same-origin', 'sandbox:escape-popups',
+    'sandbox:iframe', 'sandbox:nested-webview', 'sandbox:same-origin', 'sandbox:escape-popups',
     'admin:apps', 'admin:users', 'admin:system', 'admin:audit',
   ]);
 

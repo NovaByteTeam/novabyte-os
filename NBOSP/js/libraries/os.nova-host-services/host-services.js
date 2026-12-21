@@ -1723,6 +1723,21 @@ async function handleWindowSetAlwaysOnTop({ payload, requestId, app, webview, sa
   });
 }
 
+async function handleWindowSetPictureInPicture({ payload, requestId, app, webview, sandbox }) {
+  const channel = 'nova:window:setPictureInPicture';
+  if (typeof payload?.enabled !== 'boolean') {
+    return respondError(webview, channel, requestId, 'INVALID_ARGS', 'enabled must be a boolean');
+  }
+  const resolved = resolveOwnWindowState(channel, payload, requestId, app, webview, sandbox);
+  if (resolved.error) return;
+  const { state } = resolved;
+  if (typeof WM.setPictureInPicture !== 'function') {
+    return respondError(webview, channel, requestId, 'UNAVAILABLE', 'Window manager not available');
+  }
+  WM.setPictureInPicture(state.id, payload.enabled);
+  return respond(webview, channel, requestId, { success: true, enabled: !!state.pip, windowId: state.id });
+}
+
 async function handleWindowFocus({ payload, requestId, app, webview, sandbox }) {
   const resolved = resolveOwnWindowState('nova:window:focus', payload, requestId, app, webview, sandbox);
   if (resolved.error) return;
@@ -2010,7 +2025,7 @@ const SandboxHostServicesKit = {
   handleBackgroundStartTask, handleBackgroundStopTask,
   handleAutofillRegisterProvider, handleAutofillReply,
   handleAuthVerify, handleWindowCreate, handleWindowSetPosition, handleDisplayGetAll,
-  handleWindowSetFullscreen, handleWindowSetAlwaysOnTop, handleWindowFocus, handleWindowSetPointerLock,
+  handleWindowSetFullscreen, handleWindowSetAlwaysOnTop, handleWindowSetPictureInPicture, handleWindowFocus, handleWindowSetPointerLock,
   notifyWindowChanged,
   // lifecycle integration (called from os.sandbox-lifecycle)
   rehydratePersistedHandles, teardownSandbox,

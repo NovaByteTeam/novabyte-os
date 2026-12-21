@@ -323,6 +323,7 @@
         "admin-users": "사용자 관리",
         "admin-system": "시스템 관리",
         "admin-audit": "감사 로그",
+        "sandbox-iframe": "웹 페이지 삽입 (해당 페이지로 데이터를 보낼 수 있음)",
         "sandbox-nested-webview": "라이브 웹 콘텐츠 삽입(중첩된 브라우저 보기)",
         "sandbox-same-origin": "공유 쿠키 및 저장소에 액세스",
         "sandbox-escape-popups": "무제한 팝업 창 열기",

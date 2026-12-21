@@ -323,6 +323,7 @@
         "admin-users": "Quản lý người dùng",
         "admin-system": "Quản trị hệ thống",
         "admin-audit": "Nhật ký kiểm tra",
+        "sandbox-iframe": "Nhúng trang web (có thể gửi dữ liệu đến trang)",
         "sandbox-nested-webview": "Nhúng nội dung web trực tiếp (chế độ xem trình duyệt lồng nhau)",
         "sandbox-same-origin": "Truy cập cookie và bộ nhớ được chia sẻ",
         "sandbox-escape-popups": "Mở cửa sổ bật lên không hạn chế",

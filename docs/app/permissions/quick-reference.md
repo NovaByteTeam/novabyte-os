@@ -65,6 +65,7 @@ All 64 permissions. "Extra gates" beyond the consent dialog are abbreviated; see
 | 59 | `admin:users` | admin | critical | Manage users | `nova:admin:users` | admin session + Admin Access flag |
 | 60 | `admin:system` | admin | critical | System administration | `nova:admin:system` | admin session + Admin Access flag |
 | 61 | `admin:audit` | admin | high | Audit logs | `nova:admin:audit` | admin session + Admin Access flag |
+| — | `sandbox:iframe` | sandbox | high | Embed web pages (can send data to them) | none (`frame-src https:`) | declare in `permissions` plus the live grant; HTTPS only |
 | 62 | `sandbox:nested-webview` | sandbox | critical | Embed live web content (nested browser view) | `nova:nested-webview` | new manifests use `allowNestedWebview:true` plus the live grant; nav needs `net:*` |
 | 63 | `sandbox:same-origin` | sandbox | high | Access shared cookies & storage | none (`allow-same-origin` token) | manifest `sandbox.allowSameOrigin:true` + grant |
 | 64 | `sandbox:escape-popups` | sandbox | high | Open unrestricted popup windows | none (`allow-popups-to-escape-sandbox` token) | manifest `allowPopupsToEscapeSandbox:true` + grant (permission alone is not the opt-in) |

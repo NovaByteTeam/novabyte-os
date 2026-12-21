@@ -1,4 +1,12 @@
-# sandbox (3)
+# sandbox (4)
+
+## `sandbox:iframe` — Risk: high — Category: sandbox
+- **User-visible label:** "Embed web pages (can send data to them)"
+- **What it unlocks:** `<iframe>` elements that load `https:` pages. No `nova.browser` API and no `http:` frames.
+- **How to request:** list `sandbox:iframe` in `permissions`. The frame policy is fixed at launch, so revoking the grant closes the app.
+- **Data exposure:** an app can put data in a frame URL without holding any `net:*` permission.
+- **Static markup:** the install scanner requires a `sandbox` attribute. `allow-scripts allow-same-origin` together is accepted only for a remote `https:` URL.
+- **Limits:** sites that refuse framing still refuse. VPN provider apps get no frames.
 
 ## `sandbox:nested-webview` — Risk: critical — Category: sandbox
 - **User-visible label:** "Embed live web content (nested browser view)"

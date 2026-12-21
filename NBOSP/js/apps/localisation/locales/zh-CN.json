@@ -323,6 +323,7 @@
         "admin-users": "管理用户",
         "admin-system": "系统管理",
         "admin-audit": "审核日志",
+        "sandbox-iframe": "嵌入网页（可向其发送数据）",
         "sandbox-nested-webview": "嵌入实时网页内容（嵌套浏览器视图）",
         "sandbox-same-origin": "访问共享 cookie 和存储",
         "sandbox-escape-popups": "打开不受限制的弹出窗口",

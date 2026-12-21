@@ -6694,6 +6694,7 @@ const { activeSandboxes } = g.SandboxStateKit;
     // NBOSP 3.2 window controls (ungated — the app's own windows only).
     get 'nova:window:setFullscreen'() { return g.SandboxHostServicesKit.handleWindowSetFullscreen; },
     get 'nova:window:setAlwaysOnTop'() { return g.SandboxHostServicesKit.handleWindowSetAlwaysOnTop; },
+    get 'nova:window:setPictureInPicture'() { return g.SandboxHostServicesKit.handleWindowSetPictureInPicture; },
     get 'nova:window:focus'() { return g.SandboxHostServicesKit.handleWindowFocus; },
     get 'nova:window:setPointerLock'() { return g.SandboxHostServicesKit.handleWindowSetPointerLock; },
     get 'nova:display:getAll'() { return g.SandboxHostServicesKit.handleDisplayGetAll; },

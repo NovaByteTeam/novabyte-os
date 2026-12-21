@@ -956,9 +956,49 @@ const WM = window.WM = (() => {
       }
     },
 
+    // Shrinks a window into a pinned corner player. Restyles only: moving a
+    // <webview> in the DOM would reload the guest.
+    setPictureInPicture(id, on = true) {
+      const state = OS.windows.get(id);
+      if (!state) return false;
+      if ((on === true) === !!state.pip) return true;
+      const place = ({ x, y, w, h }) => {
+        Object.assign(state, { x, y, width: w, height: h });
+        Object.assign(state.element.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+      };
+      if (on === true) {
+        if (state.fullscreen) wm.setFullscreen(id, false);
+        const prior = {
+          x: state.x, y: state.y, w: state.width, h: state.height,
+          maximized: !!state.maximized, alwaysOnTop: !!state.alwaysOnTop,
+        };
+        state.maximized = false;
+        state.element.classList.remove('maximized');
+        const area = wm.getWorkArea(true);
+        place({ x: area.left + area.width - 400, y: area.top + area.height - 248, w: 384, h: 232 });
+        state.pip = prior;
+        wm.setAlwaysOnTop(id, true);
+      } else {
+        const prior = state.pip;
+        state.pip = null;
+        place(prior);
+        state.maximized = prior.maximized;
+        state.element.classList.toggle('maximized', prior.maximized);
+        wm.setAlwaysOnTop(id, prior.alwaysOnTop);
+        wm._notifyWindowChanged(state, 'pip-exit');
+      }
+      wm._notifyWindowChanged(state, 'resized');
+      return true;
+    },
+
     toggleMaximize(id) {
       const state = OS.windows.get(id);
       if (!state) return;
+      // In picture-in-picture the maximize button means "give me my window back".
+      if (state.pip) {
+        wm.setPictureInPicture(id, false);
+        return;
+      }
 
       state.element.classList.add('is-maximizing');
       setTimeout(() => state.element.classList.remove('is-maximizing'), 420);
@@ -1024,6 +1064,7 @@ const WM = window.WM = (() => {
       const enter = on === true;
       if (enter === !!state.fullscreen) return true;
       if (enter) {
+        if (state.pip) wm.setPictureInPicture(id, false);
         state.preFullscreenState = { x: state.x, y: state.y, w: state.width, h: state.height };
         state.fullscreen = true;
         state.element.classList.add('app-window--fullscreen');

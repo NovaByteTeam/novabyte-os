@@ -323,6 +323,7 @@
         "admin-users": "Kelola pengguna",
         "admin-system": "Administrasi sistem",
         "admin-audit": "Log audit",
+        "sandbox-iframe": "Menyematkan halaman web (dapat mengirim data ke sana)",
         "sandbox-nested-webview": "Sematkan konten web langsung (tampilan browser bersarang)",
         "sandbox-same-origin": "Akses cookie & penyimpanan bersama",
         "sandbox-escape-popups": "Buka jendela popup yang tidak dibatasi",
