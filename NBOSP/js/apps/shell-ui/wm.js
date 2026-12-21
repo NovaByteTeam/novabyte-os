@@ -971,17 +971,21 @@ const WM = window.WM = (() => {
         const prior = {
           x: state.x, y: state.y, w: state.width, h: state.height,
           maximized: !!state.maximized, alwaysOnTop: !!state.alwaysOnTop,
+          minWidth: state.minWidth, minHeight: state.minHeight,
         };
         state.maximized = false;
         state.element.classList.remove('maximized');
         const area = wm.getWorkArea(true);
         place({ x: area.left + area.width - 400, y: area.top + area.height - 248, w: 384, h: 232 });
         state.pip = prior;
+        // The app's minSize would otherwise snap the player back up on drag or resize.
+        Object.assign(state, { minWidth: 300, minHeight: 200 });
         wm.setAlwaysOnTop(id, true);
       } else {
         const prior = state.pip;
         state.pip = null;
         place(prior);
+        Object.assign(state, { minWidth: prior.minWidth, minHeight: prior.minHeight });
         state.maximized = prior.maximized;
         state.element.classList.toggle('maximized', prior.maximized);
         wm.setAlwaysOnTop(id, prior.alwaysOnTop);

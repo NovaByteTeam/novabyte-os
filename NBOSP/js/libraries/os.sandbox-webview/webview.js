@@ -798,6 +798,7 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
     return setPictureInPicture(true, this);
   };
   Document.prototype.exitPictureInPicture = function() { return setPictureInPicture(false); };
+  Object.defineProperty(Document.prototype, 'pictureInPictureEnabled', { configurable: true, get: function() { return true; } });
   Object.defineProperty(Document.prototype, 'pictureInPictureElement', { configurable: true, get: function() { return pipElement && pipElement.tagName === 'VIDEO' ? pipElement : null; } });
   // watchId -> [callback, ...] — populated by novaOS.geolocation
   // .watchPosition(); the pushed nova:device:geolocation:update events fan
