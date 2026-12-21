@@ -92,11 +92,37 @@ await novaOS.window.setPointerLock(false);
 
 // React to window changes (user drags/resizes/close AND app-driven changes):
 const off = novaOS.window.onChange((event) => {
-  // event: { windowId, event: 'moved'|'resized'|'fullscreen'|'closed',
+  // event: { windowId, event: 'moved'|'resized'|'fullscreen'|'closed'|'pip-exit',
   //          bounds: { x, y, width, height } }
+  // 'pip-exit' is also sent when the window leaves picture-in-picture.
   if (event.event === 'resized') relayout(event.bounds);
 });
 ```
+
+## Picture-in-picture (no permission)
+
+Shrinks the app's window to a pinned corner player. The maximize button
+restores it. Raw channel: `nova:window:setPictureInPicture`.
+
+```js
+const video = document.querySelector('video');
+
+// The standard call works. No PictureInPictureWindow object is returned.
+popOutButton.addEventListener('click', () => video.requestPictureInPicture());
+video.addEventListener('enterpictureinpicture', () => popOutButton.disabled = true);
+video.addEventListener('leavepictureinpicture', () => popOutButton.disabled = false);
+await document.exitPictureInPicture();
+
+// The same thing through novaOS:
+await novaOS.window.setPictureInPicture(true, video);
+await novaOS.window.setPictureInPicture(false);
+
+// Without a video, the whole app is shown in the small window.
+await novaOS.window.setPictureInPicture(true);
+```
+
+Video inside an embedded frame relies on the engine's native
+picture-in-picture (its video menu or the page's own button).
 
 ## 12b. Live permission state — `permissions.query` (no permission, never prompts)
 

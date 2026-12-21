@@ -262,7 +262,7 @@ export function nodeStubSource(dataDir) {
 }
 
 // Built-ins newer than the cached rendering Chromium (143) that the OS's own
-// code already calls. The NW.js target (Chromium 159) has them natively:
+// code already calls. The NW.js target (Chromium 160) has them natively:
 // Map.prototype.getOrInsert and getOrInsertComputed shipped in Chrome 145
 // (MDN compatibility data), so only those are filled in here, per spec.
 export function jsPolyfillSource() {
@@ -534,7 +534,7 @@ async function main() {
     generatedAt: new Date().toISOString(),
     browser: browserVersion,
     browserExecutable: executable,
-    nwjsTarget: 'NW.js 0.122.0 (Chromium 159, per docs/guide.md)',
+    nwjsTarget: 'NW.js 0.123.0 (Chromium 160, per docs/guide.md)',
     node: process.version,
     stubs: ['window.nw (inert App/Window/Clipboard/Menu/Tray/Screen/Shell/Shortcut)',
       'window.require (inert fs, os and path stand-ins; every other module throws; process is left undefined)'],

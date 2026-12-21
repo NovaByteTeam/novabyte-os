@@ -7,6 +7,16 @@
 - **Data exposure:** an app can put data in a frame URL without holding any `net:*` permission.
 - **Static markup:** the install scanner requires a `sandbox` attribute. `allow-scripts allow-same-origin` together is accepted only for a remote `https:` URL.
 - **Limits:** sites that refuse framing still refuse. VPN provider apps get no frames.
+- **Working example:**
+  ```json
+  { "permissions": ["sandbox:iframe"] }
+  ```
+  ```html
+  <iframe sandbox="allow-scripts allow-same-origin allow-presentation"
+          allow="picture-in-picture; fullscreen; encrypted-media"
+          src="https://www.youtube.com/embed/VIDEO_ID"></iframe>
+  ```
+  Replace `VIDEO_ID`. Without the grant the frame stays blank.
 
 ## `sandbox:nested-webview` — Risk: critical — Category: sandbox
 - **User-visible label:** "Embed live web content (nested browser view)"

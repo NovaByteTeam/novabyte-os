@@ -314,7 +314,7 @@ try {
   assert.equal(report.runtime.platform, "linux");
   assert.equal(report.runtime.arch, "x64");
   assert.match(report.runtime.nodeVersion, /^26\./);
-  assert.equal(report.runtime.nwVersion, "0.122.0");
+  assert.equal(report.runtime.nwVersion, "0.123.0");
   assert.equal(report.total, examples.length);
   assert.equal(report.passed, examples.length, JSON.stringify(report.failures, null, 2));
 } finally {
