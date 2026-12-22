@@ -53,3 +53,5 @@ such as lit-html and signals are intentionally not represented as UI.
 - [6. Things that trip people up](things.md)
 - [7. Troubleshooting](troubleshooting.md)
 - [8. App state, templates, icons and variable-height lists](companions.md)
+- [9. Shared data utilities](companions.md#9-shared-data-utilities)
+- [All shared libraries available to apps](../../reference/system-libraries.md)

@@ -1,11 +1,10 @@
 /*!
- * @license MIT — this bundle ships third-party software under the MIT license.
+ * @license Third-party components; see js/libraries/THIRD-PARTY-NOTICES.md.
  * Bundled: @tanstack/virtual-core 3.22.2, Copyright (c) 2021-present Tanner Linsley
- * Full license texts: js/libraries/THIRD-PARTY-NOTICES.md
  */
 
 
-// NBOSP/node_modules/@tanstack/virtual-core/dist/esm/lazy-measurements.js
+// node_modules/@tanstack/virtual-core/dist/esm/lazy-measurements.js
 function getMeasurementKey(item) {
   return typeof item === "object" ? item.key : item;
 }
@@ -41,7 +40,7 @@ function createLazyMeasurementsView(cache, flat, built) {
   });
 }
 
-// NBOSP/node_modules/@tanstack/virtual-core/dist/esm/utils.js
+// node_modules/@tanstack/virtual-core/dist/esm/utils.js
 function memo(getDeps, fn, opts) {
   let deps = opts.initialDeps ?? [];
   let result;
@@ -120,7 +119,7 @@ var debounce = (targetWindow, fn, ms) => {
   );
 };
 
-// NBOSP/node_modules/@tanstack/virtual-core/dist/esm/scroll-classifier.js
+// node_modules/@tanstack/virtual-core/dist/esm/scroll-classifier.js
 function classifyScrollEvent({
   offset,
   isScrolling,
@@ -218,7 +217,7 @@ function flingCaught(samples) {
   return Math.abs(last.offset - from.offset) / (last.t - from.t) >= 0.05;
 }
 
-// NBOSP/node_modules/@tanstack/virtual-core/dist/esm/ios-gesture.js
+// node_modules/@tanstack/virtual-core/dist/esm/ios-gesture.js
 var _isIOSResult;
 var isIOSWebKit = () => {
   if (_isIOSResult !== void 0) return _isIOSResult;
@@ -346,7 +345,7 @@ var IosGesture = class {
   }
 };
 
-// NBOSP/node_modules/@tanstack/virtual-core/dist/esm/index.js
+// node_modules/@tanstack/virtual-core/dist/esm/index.js
 var getRect = (element) => {
   const { clientWidth, clientHeight } = element;
   return { width: clientWidth, height: clientHeight };
@@ -2428,7 +2427,7 @@ function calculateRangeImpl(measurements, outerSize, scrollOffset, lanes, flat, 
   return { startIndex, endIndex };
 }
 
-// NBOSP/tools/vendored-src/nova-vlist.js
+// tools/vendored-src/nova-vlist.js
 function createVariableList(host, options) {
   if (!(host instanceof Element)) {
     throw new TypeError("createVariableList: host must be an element");

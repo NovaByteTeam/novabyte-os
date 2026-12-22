@@ -463,9 +463,9 @@ describe('Browser app (js/apps/browser)', () => {
       enter(window, urlBar);
       const webview = content.querySelector('webview');
       // Stands in for the guest. `blobHeld` is what the page-world blob hook
-      // would answer to the peek; when it holds the blob, the main-world read
+      // would answer to the peek (the anchor's download name); when it holds the blob, the main-world read
       // script streams it back over console messages like the real guest.
-      let blobHeld = true;
+      let blobHeld = 'raw.txt';
       webview.executeScript = ({ code, mainWorld }, callback) => {
         injectedScripts.push(code);
         if (typeof callback === 'function') callback([blobHeld]);
@@ -544,8 +544,8 @@ describe('Browser app (js/apps/browser)', () => {
           permission: { value: 'download' },
           request: {
             value: {
+              // Real Chromium sends no filename with a download request.
               url: 'blob:https://example.test/abc123',
-              filename: 'raw.txt',
               deny() { state.denied = true; },
               allow() { state.allowed = true; },
             },
@@ -566,7 +566,7 @@ describe('Browser app (js/apps/browser)', () => {
 
       // The hook never saw this blob (installed too late): let Chromium
       // download it rather than lose the bytes to a revoked URL.
-      blobHeld = false;
+      blobHeld = null;
       const missedBlob = { denied: false, allowed: false };
       blobRequest(missedBlob);
       await settle(20);

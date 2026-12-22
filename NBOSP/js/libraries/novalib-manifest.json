@@ -312,6 +312,12 @@
     "systemOnly": true
   },
   {
+    "id": "os.nitpicky-md",
+    "api": 1,
+    "file": "js/libraries/os.nitpicky-md.novalib",
+    "systemOnly": false
+  },
+  {
     "id": "os.nova-app-launcher",
     "api": 1,
     "file": "js/libraries/os.nova-app-launcher.novalib",
@@ -436,6 +442,12 @@
     "api": 1,
     "file": "js/libraries/os.package-validation.novalib",
     "systemOnly": true
+  },
+  {
+    "id": "os.papaparse",
+    "api": 1,
+    "file": "js/libraries/os.papaparse.novalib",
+    "systemOnly": false
   },
   {
     "id": "os.popup-coordinator",
@@ -636,6 +648,12 @@
     "systemOnly": true
   },
   {
+    "id": "os.temporal-fmt",
+    "api": 1,
+    "file": "js/libraries/os.temporal-fmt.novalib",
+    "systemOnly": false
+  },
+  {
     "id": "os.text-safety",
     "api": 1,
     "file": "js/libraries/os.text-safety.novalib",
@@ -688,5 +706,11 @@
     "api": 1,
     "file": "js/libraries/os.worker-search.novalib",
     "systemOnly": true
+  },
+  {
+    "id": "os.zod",
+    "api": 1,
+    "file": "js/libraries/os.zod.novalib",
+    "systemOnly": false
   }
 ]

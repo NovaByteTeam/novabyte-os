@@ -1,0 +1,13 @@
+{
+  "id": "os.zod",
+  "name": "zod",
+  "version": "4.6.7",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": false,
+  "entry": "zod.js",
+  "exports": [
+    "z",
+    "ZodError"
+  ]
+}

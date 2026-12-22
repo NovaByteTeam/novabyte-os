@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { readFileSync, readdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath, URL as NodeURL } from 'node:url';
@@ -100,6 +101,7 @@ const DOC_CONCATENATIONS = {
     { file: 'reference/errors.md', normalize: 'h1-to-h2' },
     { file: 'reference/legacy.md', normalize: 'h1-to-h2' },
     { file: 'reference/nova-ui.md', normalize: 'h1-to-h2' },
+    { file: 'reference/system-libraries.md', normalize: 'h1-to-h2' },
     { file: 'reference/task-map.md', normalize: 'h1-to-h2' },
   ],
   'permissions.md': [
@@ -728,6 +730,25 @@ function makeMockNovaBridge({ denyNotification = false, runtimeWindow = null } =
         return { element, setItems() {}, scrollToIndex() {}, destroy() {} };
       },
     },
+    'os.temporal-fmt': {
+      format: () => 'August 4, 2026',
+      parse: () => ({}),
+    },
+    'os.zod': {
+      z: {
+        string: () => ({}),
+        object: () => ({ safeParse: () => ({ success: true }) }),
+      },
+    },
+    'os.nitpicky-md': {
+      analyze: () => ({ diagnostics: [] }),
+      renderSafeMarkdown: () => '',
+      sanitizeHtml: html => html,
+    },
+    'os.papaparse': {
+      parse: () => ({ data: [] }),
+      unparse: () => '',
+    },
     'os.nova-ui': {
       NovaUI: {
         createNovaPrompt: async () => null,
@@ -738,6 +759,7 @@ function makeMockNovaBridge({ denyNotification = false, runtimeWindow = null } =
     window,
     novaOS,
     nova,
+    Temporal: globalThis.Temporal,
     fetch: async () => ({
       ok: true,
       status: 200,
@@ -841,6 +863,18 @@ describe('developer documentation examples', () => {
     expect(readDoc('guide.md').replace(/\s+/g, ' ')).toContain(
       'supported app runtime is the NovaByte OS Linux ISO running [NW.js 0.123.0]',
     );
+  });
+
+  it('keeps the shared library catalog synchronized with library manifests', () => {
+    const result = spawnSync(process.execPath, [
+      path.join(REPO_ROOT, 'NBOSP', 'tools', 'generate-library-docs.mjs'),
+      '--check',
+    ], {
+      cwd: path.join(REPO_ROOT, 'NBOSP'),
+      encoding: 'utf8',
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('System library docs are up to date.');
   });
 
   it('uses the requested Linux x64 runtime target in CI', () => {

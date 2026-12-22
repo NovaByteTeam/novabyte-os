@@ -1,0 +1,13 @@
+{
+  "id": "os.papaparse",
+  "name": "papaparse",
+  "version": "5.7.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": false,
+  "entry": "papaparse.js",
+  "exports": [
+    "parse",
+    "unparse"
+  ]
+}

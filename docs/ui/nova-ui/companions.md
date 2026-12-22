@@ -242,3 +242,37 @@ const renderRow = item => {
   return row;
 };
 ```
+
+## 9. Shared data utilities
+
+These optional system libraries give apps common validation, date/time,
+Markdown, and CSV tools. Declare only the libraries an app uses:
+
+See the [system library catalog](../../reference/system-libraries.md) for the
+complete app-available list and API versions.
+
+`os.temporal-fmt` works with the runtime's native `Temporal` types and
+exports the package's formatting, parsing, date arithmetic, interval,
+recurrence, and diagnostic APIs. For example:
+
+```js
+const { format, parse } = await NovaLibraries.import('os.temporal-fmt');
+const date = Temporal.PlainDate.from('2026-08-04');
+format(date, 'MMMM d, yyyy');
+parse('yyyy-MM-dd', '2026-08-04');
+```
+
+`os.zod` exports `z` and `ZodError` for runtime data validation:
+
+```js
+const { z } = await NovaLibraries.import('os.zod');
+const input = { name: 'Nova' };
+const result = z.object({ name: z.string() }).safeParse(input);
+```
+
+`os.nitpicky-md` exports its AST parser and near-miss diagnostics, plus
+`renderSafeMarkdown` and `sanitizeHtml`. Use the sanitized renderer before
+inserting Markdown output into the DOM; the raw renderer is intentionally not
+exported by the shared bundle.
+
+`os.papaparse` exports `parse` and `unparse` for CSV import and export.

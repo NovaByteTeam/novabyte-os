@@ -2201,7 +2201,7 @@ registerApp({
         return;
       }
       const rawName = sanitizeDownloadName(requestedName || url);
-      const suggestedName = rawName.includes('.') ? rawName : rawName + '.bin';
+      const suggestedName = requestedName || rawName.includes('.') ? rawName : rawName + '.bin';
       let picked;
       try {
         const { folderId, folderPath } = getDownloadsFolderInfo();
@@ -2284,17 +2284,46 @@ registerApp({
     // handed to createObjectURL. It has to run in the page's own world
     // (mainWorld: true): the isolated world can't see the page's calls.
     // Only a handful are kept and each is dropped once read.
+    //
+    // It also records the anchor's `download` attribute: Chromium's download
+    // permission request carries only the URL, so this is the one place the
+    // file name can come from.
     function buildGuestBlobHookScript(key) {
       return `(function () {
         var key = ${JSON.stringify(key)};
         if (window[key]) return;
         var blobs = new Map();
+        var remember = function (anchor) {
+          try {
+            var entry = anchor.hasAttribute('download') && blobs.get(anchor.href);
+            if (entry) entry.name = anchor.getAttribute('download') || entry.name;
+          } catch (_e) {}
+        };
+        // Detached anchors never reach a document listener, so wrap the two
+        // ways script can click one.
+        var proto = HTMLAnchorElement.prototype;
+        var click = proto.click;
+        proto.click = function () {
+          remember(this);
+          return click.apply(this, arguments);
+        };
+        var dispatch = proto.dispatchEvent;
+        proto.dispatchEvent = function (event) {
+          if (event && event.type === 'click') remember(this);
+          return dispatch.apply(this, arguments);
+        };
+        window.addEventListener('click', function (e) {
+          var path = e.composedPath();
+          for (var i = 0; i < path.length; i++) {
+            if (path[i] instanceof HTMLAnchorElement) { remember(path[i]); return; }
+          }
+        }, true);
         var create = URL.createObjectURL;
         URL.createObjectURL = function (object) {
           var url = create.apply(this, arguments);
           try {
             if (object instanceof Blob) {
-              blobs.set(url, object);
+              blobs.set(url, { blob: object, name: object.name || '' });
               if (blobs.size > 4) blobs.delete(blobs.keys().next().value);
             }
           } catch (_e) {}
@@ -2302,10 +2331,10 @@ registerApp({
         };
         Object.defineProperty(window, key, {
           value: function (url, peek) {
-            var blob = blobs.get(url) || null;
-            if (peek) return blob !== null;
+            var entry = blobs.get(url);
+            if (peek) return entry ? entry.name : null;
             blobs.delete(url);
-            return blob;
+            return entry ? entry.blob : null;
           },
           enumerable: false
         });
@@ -2318,26 +2347,28 @@ registerApp({
       catch { /* guest not ready yet; loadstop tries again */ }
     }
 
-    // Did the page's hook keep this blob? Resolves false on any failure so the
-    // caller can fall back to Chromium's own download.
+    // Did the page's hook keep this blob? Resolves to its file name ('' if the
+    // page gave none), or null on any failure so the caller can fall back to
+    // Chromium's own download.
     function guestHoldsBlob(wv, blobUrl) {
       return new Promise(resolve => {
         const key = wv._nbBlobHookKey;
-        if (!key || wv._nbDestroyed) { resolve(false); return; }
-        const timer = window.setTimeout(() => resolve(false), 1500);
+        if (!key || wv._nbDestroyed) { resolve(null); return; }
+        const timer = window.setTimeout(() => resolve(null), 1500);
         const code = `(function () {
           var read = window[${JSON.stringify(key)}];
-          return typeof read === 'function' && read(${JSON.stringify(blobUrl)}, true) === true;
+          return typeof read === 'function' ? read(${JSON.stringify(blobUrl)}, true) : null;
         })()`;
         try {
           wv.executeScript({ code, mainWorld: true }, results => {
             window.clearTimeout(timer);
-            if (typeof chrome !== 'undefined' && chrome.runtime?.lastError) { resolve(false); return; }
-            resolve((Array.isArray(results) ? results[0] : results) === true);
+            if (typeof chrome !== 'undefined' && chrome.runtime?.lastError) { resolve(null); return; }
+            const name = Array.isArray(results) ? results[0] : results;
+            resolve(typeof name === 'string' ? name : null);
           });
         } catch {
           window.clearTimeout(timer);
-          resolve(false);
+          resolve(null);
         }
       });
     }
@@ -3560,26 +3591,33 @@ registerApp({
           document.addEventListener('pointerdown', event => {
             // touch swipes go through the touch handlers below: the browser
             // claims a touch pan and fires pointercancel, so pointerup never arrives
-            if (event.pointerType === 'touch' || !event.isPrimary || event.button !== 0) { gestureStart = null; return; }
-            gestureStart = {
-              id: event.pointerId,
-              x: event.clientX,
-              y: event.clientY,
-              interactive: Boolean(event.target.closest?.('a,button,input,textarea,select,[contenteditable="true"],[draggable="true"]'))
-            };
+            gestureStart = null;
+            if (event.pointerType === 'touch' || !event.isPrimary || event.button !== 0) return;
+            if (!window.__nbosp_browser_prefs.quickControls ||
+                event.target.closest?.('input,textarea,select,[contenteditable="true"],[draggable="true"]')) return;
+            // clientWidth leaves out the scrollbar, which must stay draggable
+            const width = document.documentElement.clientWidth;
+            const x = event.clientX;
+            if (x >= width || (x >= 40 && x <= width - 40)) return;
+            gestureStart = { id: event.pointerId, x, y: event.clientY, fromLeft: x < 40 };
           }, { capture: true, passive: true });
+          // otherwise a drag from a link or selected text becomes a native
+          // drag-and-drop, which fires pointercancel and loses the gesture
+          document.addEventListener('mousedown', event => {
+            if (gestureStart) event.preventDefault();
+          }, { capture: true });
           document.addEventListener('pointerup', event => {
             if (!gestureStart || gestureStart.id !== event.pointerId) return;
             const start = gestureStart;
             gestureStart = null;
             const dx = event.clientX - start.x;
             const dy = event.clientY - start.y;
-            if (!window.__nbosp_browser_prefs.quickControls ||
-                start.interactive ||
-                event.target.closest?.('input,textarea,select,[contenteditable="true"]') ||
-                Math.abs(dx) < 90 || Math.abs(dy) > 60) return;
-            if (start.x < 28 && dx > 0) send('back');
-            else if (start.x > innerWidth - 28 && dx < 0) send('forward');
+            if (Math.abs(dx) < 90 || Math.abs(dy) > 60 || (dx > 0) !== start.fromLeft) return;
+            // a drag that ends on the link it began on would also click it
+            const swallow = click => { click.preventDefault(); click.stopPropagation(); };
+            window.addEventListener('click', swallow, true);
+            setTimeout(() => window.removeEventListener('click', swallow, true), 50);
+            send(start.fromLeft ? 'back' : 'forward');
           }, { capture: true, passive: true });
           document.addEventListener('pointercancel', () => { gestureStart = null; }, true);
           const horizontalScrollerAt = el => {
@@ -3815,9 +3853,9 @@ registerApp({
             // through SystemDialogs like every other download. If the hook
             // missed it (installed too late, odd frame), let Chromium take it:
             // d205f81 showed that is the only way to still get the bytes then.
-            guestHoldsBlob(wv, downloadUrl).then(held => {
-              if (!held) { decide(true); return; }
-              if (decide(false)) saveGuestBlobViaDialog(wv, downloadUrl, requestedName);
+            guestHoldsBlob(wv, downloadUrl).then(heldName => {
+              if (heldName === null) { decide(true); return; }
+              if (decide(false)) saveGuestBlobViaDialog(wv, downloadUrl, heldName || requestedName);
             });
           } else {
             // Deny Chromium's own download (it opens the host's native

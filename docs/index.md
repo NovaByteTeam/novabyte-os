@@ -12,6 +12,7 @@ to implementing or auditing NovaByte OS itself.
 | [`build.md`](./app/build.md) | Build and package `.novaapp`/`.novalib`, configure targets, sign and distribute |
 | [`examples.md`](./app/examples/index.md) | Working recipes for app services and common workflows |
 | [`api-reference.md`](./reference/index.md) | `window.nova` and `window.novaOS` methods, events, channel payloads, limits and errors |
+| [`system-libraries.md`](./reference/system-libraries.md) | Shared system libraries available to third-party apps |
 | [`nova-ui.md`](./ui/nova-ui/index.md) | The NovaUI kit: design tokens, custom elements, helpers, styling rules and troubleshooting |
 | [`nova-rich-text.md`](./ui/nova-rich-text.md) | The `<nova-rich-text>` editor library (`os.nova-rich-text`) |
 | [`nova-charts.md`](./ui/nova-charts.md) | The `<nova-chart>` charting library (`os.nova-charts`) |
@@ -27,6 +28,7 @@ to implementing or auditing NovaByte OS itself.
 - Build, package, or sign an app or library: [`build.md`](./app/build.md).
 - Find a permission and its consent behavior: [`permissions.md`](./app/permissions/index.md).
 - Look up a facade method, payload, limit or error: [`api-reference.md`](./reference/index.md).
+- Browse shared libraries available to apps: [`system-libraries.md`](./reference/system-libraries.md).
 - Build UI from the shared kit: [`nova-ui.md`](./ui/nova-ui/index.md).
 - Add a rich text editor: [`nova-rich-text.md`](./ui/nova-rich-text.md). Add charts: [`nova-charts.md`](./ui/nova-charts.md).
 - Split an app into permission-limited units: [`nxf.md`](./app/nxf.md).

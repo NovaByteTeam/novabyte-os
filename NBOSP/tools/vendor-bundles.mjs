@@ -1,16 +1,43 @@
 // Vendor lit-html, @preact/signals-core and lucide as one ES module bundle each,
-// packed as system libraries like the rest of js/libraries. The sources
-// stay devDependencies; the bundles are committed artifacts, rebuilt only
-// by this script:
+// packed as system libraries like the rest of js/libraries. The source
+// packages stay devDependencies; the bundles are rebuilt after install or
+// explicitly with:
 //   node tools/vendor-bundles.mjs
 import { build } from 'esbuild';
 import { icons as lucideIcons } from 'lucide';
-import { mkdir, writeFile } from 'node:fs/promises';
+import * as nitpickyMd from 'nitpicky-md';
+import * as temporalFmt from 'temporal-fmt';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const tools = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(tools, '..');
+
+async function installedVersion(name) {
+  const packagePath = path.join(root, 'node_modules', ...name.split('/'), 'package.json');
+  const manifest = JSON.parse(await readFile(packagePath, 'utf8'));
+  if (typeof manifest.version !== 'string') {
+    throw new Error(`Installed package ${name} has no version in ${packagePath}`);
+  }
+  return manifest.version;
+}
+
+const versions = Object.fromEntries(await Promise.all([
+  'lit-html',
+  '@preact/signals-core',
+  'lucide',
+  '@tiptap/core',
+  '@tiptap/starter-kit',
+  '@tiptap/pm',
+  'uplot',
+  '@tanstack/virtual-core',
+  'temporal-fmt',
+  'zod',
+  'nitpicky-md',
+  'dompurify',
+  'papaparse',
+].map(async name => [name, await installedVersion(name)])));
 
 // lit-html 3 keeps `if` and friends as separate directive modules; the
 // bundle carries the stable set so apps import one file and get everything.
@@ -29,6 +56,37 @@ ${directives.map(d => `export * from 'lit-html/directives/${d}.js';`).join('\n')
 
 const signalsEntry = `
 export { signal, computed, effect, batch, untracked, Signal } from '@preact/signals-core';
+`;
+
+const temporalEntry = `export * from 'temporal-fmt';`;
+
+const zodEntry = `export { z, ZodError } from 'zod';`;
+
+const nitpickyExports = Object.keys(nitpickyMd)
+  .filter(name => name !== 'render' && name !== 'renderNode');
+const markdownEntry = `
+export { ${nitpickyExports.join(', ')} } from 'nitpicky-md';
+import { render as renderMarkdown } from 'nitpicky-md';
+import createDOMPurify from 'dompurify';
+
+const purifier = createDOMPurify(globalThis.window);
+
+export function renderSafeMarkdown(markdown, options = {}) {
+  if (typeof markdown !== 'string') throw new TypeError('markdown must be a string');
+  return purifier.sanitize(renderMarkdown(markdown, options));
+}
+
+export function sanitizeHtml(html) {
+  if (typeof html !== 'string') throw new TypeError('html must be a string');
+  return purifier.sanitize(html);
+}
+`;
+
+const papaParseEntry = `
+import Papa from 'papaparse';
+
+export const parse = Papa.parse;
+export const unparse = Papa.unparse;
 `;
 
 // Keep Lucide's icon nodes as inert JSON data so importing this library does
@@ -150,7 +208,7 @@ export { createElement, createIcons, icons };
 const litManifest = {
   id: 'os.lit-html',
   name: 'lit-html',
-  version: '3.3.3',
+  version: versions['lit-html'],
   kind: 'library',
   api: 1,
   systemOnly: false,
@@ -164,7 +222,7 @@ const litManifest = {
 const signalsManifest = {
   id: 'os.signals-core',
   name: 'signals-core',
-  version: '1.15.0',
+  version: versions['@preact/signals-core'],
   kind: 'library',
   api: 1,
   systemOnly: false,
@@ -175,12 +233,56 @@ const signalsManifest = {
 const lucideManifest = {
   id: 'os.lucide',
   name: 'lucide',
-  version: '1.94.0',
+  version: versions.lucide,
   kind: 'library',
   api: 1,
   systemOnly: false,
   entry: 'lucide.js',
   exports: ['createElement', 'createIcons', 'icons'],
+};
+
+const temporalManifest = {
+  id: 'os.temporal-fmt',
+  name: 'temporal-fmt',
+  version: versions['temporal-fmt'],
+  kind: 'library',
+  api: 1,
+  systemOnly: false,
+  entry: 'temporal-fmt.js',
+  exports: Object.keys(temporalFmt),
+};
+
+const zodManifest = {
+  id: 'os.zod',
+  name: 'zod',
+  version: versions.zod,
+  kind: 'library',
+  api: 1,
+  systemOnly: false,
+  entry: 'zod.js',
+  exports: ['z', 'ZodError'],
+};
+
+const markdownManifest = {
+  id: 'os.nitpicky-md',
+  name: 'nitpicky-md',
+  version: versions['nitpicky-md'],
+  kind: 'library',
+  api: 1,
+  systemOnly: false,
+  entry: 'nitpicky-md.js',
+  exports: [...nitpickyExports, 'renderSafeMarkdown', 'sanitizeHtml'],
+};
+
+const papaParseManifest = {
+  id: 'os.papaparse',
+  name: 'papaparse',
+  version: versions.papaparse,
+  kind: 'library',
+  api: 1,
+  systemOnly: false,
+  entry: 'papaparse.js',
+  exports: ['parse', 'unparse'],
 };
 
 const common = {
@@ -231,7 +333,7 @@ await build({
   outfile: path.join(root, 'js', 'libraries', 'os.lucide', 'lucide.js'),
   // Every icon module repeats the same ISC line; the banner below carries it once.
   legalComments: 'none',
-  banner: { js: iscBanner('lucide 1.94.0, Copyright (c) 2026 Lucide Icons and Contributors; a subset of the icons derives from Feather, MIT, Copyright (c) 2013-present Cole Bemis') },
+  banner: { js: iscBanner(`lucide ${versions.lucide}, Copyright (c) 2026 Lucide Icons and Contributors; a subset of the icons derives from Feather, MIT, Copyright (c) 2013-present Cole Bemis`) },
 });
 await writeFile(
   path.join(root, 'js', 'libraries', 'os.lucide', 'manifest.json'),
@@ -251,7 +353,7 @@ await writeFile(
 const richTextManifest = {
   id: 'os.nova-rich-text',
   name: 'nova-rich-text',
-  version: '3.35.3',
+  version: versions['@tiptap/core'],
   kind: 'library',
   api: 1,
   systemOnly: false,
@@ -263,7 +365,7 @@ const richTextManifest = {
 const chartsManifest = {
   id: 'os.nova-charts',
   name: 'nova-charts',
-  version: '1.6.32',
+  version: versions.uplot,
   kind: 'library',
   api: 1,
   systemOnly: false,
@@ -275,7 +377,7 @@ const chartsManifest = {
 const vlistManifest = {
   id: 'os.nova-vlist',
   name: 'nova-vlist',
-  version: '3.22.2',
+  version: versions['@tanstack/virtual-core'],
   kind: 'library',
   api: 1,
   systemOnly: false,
@@ -289,9 +391,8 @@ const vlistManifest = {
 // js/libraries/THIRD-PARTY-NOTICES.md (committed next to the catalog; the
 // packer only accepts .js/.css inside library directories).
 const licenseBanner = names => `/*!
- * @license MIT — this bundle ships third-party software under the MIT license.
+ * @license Third-party components; see js/libraries/THIRD-PARTY-NOTICES.md.
  * Bundled: ${names}
- * Full license texts: js/libraries/THIRD-PARTY-NOTICES.md
  */
 `;
 
@@ -528,7 +629,7 @@ await build({
   ...common,
   entryPoints: [path.join(root, 'tools', 'vendored-src', 'nova-rich-text.js')],
   outfile: path.join(root, 'js', 'libraries', 'os.nova-rich-text', 'nova-rich-text.js'),
-  banner: { js: licenseBanner('@tiptap/core 3.35.3, @tiptap/starter-kit 3.35.3, @tiptap/pm 3.35.3 (ProseMirror 1.44.x), Copyright (c) 2025 Tiptap GmbH / Marijn Haverbeke and others') },
+  banner: { js: licenseBanner(`@tiptap/core ${versions['@tiptap/core']}, @tiptap/starter-kit ${versions['@tiptap/starter-kit']}, @tiptap/pm ${versions['@tiptap/pm']} (ProseMirror), Copyright (c) 2025 Tiptap GmbH / Marijn Haverbeke and others`) },
 });
 await writeFile(
   path.join(root, 'js', 'libraries', 'os.nova-rich-text', 'manifest.json'),
@@ -544,7 +645,7 @@ await build({
   ...common,
   entryPoints: [path.join(root, 'tools', 'vendored-src', 'nova-charts.js')],
   outfile: path.join(root, 'js', 'libraries', 'os.nova-charts', 'nova-charts.js'),
-  banner: { js: licenseBanner('uPlot 1.6.32, Copyright (c) 2025 Leon Sorokin') },
+  banner: { js: licenseBanner(`uPlot ${versions.uplot}, Copyright (c) 2025 Leon Sorokin`) },
 });
 await writeFile(
   path.join(root, 'js', 'libraries', 'os.nova-charts', 'manifest.json'),
@@ -560,7 +661,7 @@ await build({
   ...common,
   entryPoints: [path.join(root, 'tools', 'vendored-src', 'nova-vlist.js')],
   outfile: path.join(root, 'js', 'libraries', 'os.nova-vlist', 'nova-vlist.js'),
-  banner: { js: licenseBanner('@tanstack/virtual-core 3.22.2, Copyright (c) 2021-present Tanner Linsley') },
+  banner: { js: licenseBanner(`@tanstack/virtual-core ${versions['@tanstack/virtual-core']}, Copyright (c) 2021-present Tanner Linsley`) },
 });
 await writeFile(
   path.join(root, 'js', 'libraries', 'os.nova-vlist', 'manifest.json'),
@@ -571,10 +672,45 @@ await writeFile(
   vlistCss,
 );
 
+for (const bundle of [
+  { directory: 'os.temporal-fmt', filename: 'temporal-fmt.js', entry: temporalEntry, manifest: temporalManifest },
+  { directory: 'os.zod', filename: 'zod.js', entry: zodEntry, manifest: zodManifest },
+  { directory: 'os.nitpicky-md', filename: 'nitpicky-md.js', entry: markdownEntry, manifest: markdownManifest },
+  { directory: 'os.papaparse', filename: 'papaparse.js', entry: papaParseEntry, manifest: papaParseManifest },
+]) {
+  const outputDirectory = path.join(root, 'js', 'libraries', bundle.directory);
+  await mkdir(outputDirectory, { recursive: true });
+  await build({
+    ...common,
+    stdin: { contents: bundle.entry, resolveDir: root, sourcefile: `${bundle.filename}.entry.js` },
+    outfile: path.join(outputDirectory, bundle.filename),
+    banner: {
+      js: licenseBanner(
+        bundle.directory === 'os.temporal-fmt'
+          ? `temporal-fmt ${versions['temporal-fmt']}`
+          : bundle.directory === 'os.zod'
+            ? `Zod ${versions.zod}`
+            : bundle.directory === 'os.nitpicky-md'
+              ? `nitpicky-md ${versions['nitpicky-md']}, DOMPurify ${versions.dompurify}`
+              : `Papa Parse ${versions.papaparse}`,
+      ),
+    },
+  });
+  await writeFile(
+    path.join(outputDirectory, 'manifest.json'),
+    JSON.stringify(bundle.manifest, null, 2) + '\n',
+  );
+}
+
 // The full MIT texts for everything bundled by this script that does not
 // carry an esbuild-visible license comment of its own.
 const MIT_TEXT = 'Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.';
 const ISC_TEXT = 'Permission to use, copy, modify, and/or distribute this software for any\npurpose with or without fee is hereby granted, provided that the above\ncopyright notice and this permission notice appear in all copies.\n\nTHE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES\nWITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF\nMERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR\nANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES\nWHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN\nACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF\nOR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.';
+async function installedLicense(name, filename = 'LICENSE') {
+  const licensePath = path.join(root, 'node_modules', ...name.split('/'), filename);
+  return (await readFile(licensePath, 'utf8')).trim();
+}
+
 const thirdPartyNotices = `# Third-party notices for vendored bundles
 
 The bundles under \`js/libraries/\` ship third-party software. This file
@@ -613,10 +749,30 @@ Some Lucide icons are derived from the Feather project, MIT License,
 Copyright (c) 2013-present, Cole Bemis.
 
 ${MIT_TEXT}
+
+## temporal-fmt ${versions['temporal-fmt']}
+
+${await installedLicense('temporal-fmt')}
+
+## Zod ${versions.zod}
+
+${await installedLicense('zod')}
+
+## nitpicky-md ${versions['nitpicky-md']}
+
+${await installedLicense('nitpicky-md')}
+
+## DOMPurify ${versions.dompurify} (Apache-2.0 option)
+
+${await installedLicense('dompurify')}
+
+## Papa Parse ${versions.papaparse}
+
+${await installedLicense('papaparse')}
 `;
 await writeFile(
   path.join(root, 'js', 'libraries', 'THIRD-PARTY-NOTICES.md'),
   thirdPartyNotices,
 );
 
-console.log('vendored os.lit-html, os.signals-core, os.lucide, os.nova-rich-text, os.nova-charts and os.nova-vlist');
+console.log('vendored os.lit-html, os.signals-core, os.lucide, os.nova-rich-text, os.nova-charts, os.nova-vlist, os.temporal-fmt, os.zod, os.nitpicky-md and os.papaparse');

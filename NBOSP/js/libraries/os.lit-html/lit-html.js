@@ -1,4 +1,4 @@
-// NBOSP/node_modules/lit-html/lit-html.js
+// node_modules/lit-html/lit-html.js
 /**
  * @license
  * Copyright 2017 Google LLC
@@ -258,7 +258,7 @@ var D = (t6, i7, s5) => {
   return h8._$AI(t6), h8;
 };
 
-// NBOSP/node_modules/lit-html/directive-helpers.js
+// node_modules/lit-html/directive-helpers.js
 /**
  * @license
  * Copyright 2020 Google LLC
@@ -306,7 +306,7 @@ var j2 = (o13) => {
   o13._$AR();
 };
 
-// NBOSP/node_modules/lit-html/directive.js
+// node_modules/lit-html/directive.js
 /**
  * @license
  * Copyright 2017 Google LLC
@@ -331,7 +331,7 @@ var i3 = class {
   }
 };
 
-// NBOSP/node_modules/lit-html/async-directive.js
+// node_modules/lit-html/async-directive.js
 /**
  * @license
  * Copyright 2017 Google LLC
@@ -393,7 +393,7 @@ var f3 = class extends i3 {
   }
 };
 
-// NBOSP/node_modules/lit-html/directives/private-async-helpers.js
+// node_modules/lit-html/directives/private-async-helpers.js
 /**
  * @license
  * Copyright 2021 Google LLC
@@ -431,7 +431,7 @@ var i4 = class {
   }
 };
 
-// NBOSP/node_modules/lit-html/directives/async-replace.js
+// node_modules/lit-html/directives/async-replace.js
 /**
  * @license
  * Copyright 2017 Google LLC
@@ -471,7 +471,7 @@ var o3 = class extends f3 {
 };
 var h4 = e3(o3);
 
-// NBOSP/node_modules/lit-html/directives/async-append.js
+// node_modules/lit-html/directives/async-append.js
 /**
  * @license
  * Copyright 2017 Google LLC
@@ -491,7 +491,7 @@ var c4 = e3(class extends o3 {
   }
 });
 
-// NBOSP/node_modules/lit-html/directives/cache.js
+// node_modules/lit-html/directives/cache.js
 /**
  * @license
  * Copyright 2017 Google LLC
@@ -530,7 +530,7 @@ var h5 = e3(class extends i3 {
   }
 });
 
-// NBOSP/node_modules/lit-html/directives/choose.js
+// node_modules/lit-html/directives/choose.js
 /**
  * @license
  * Copyright 2021 Google LLC
@@ -541,7 +541,7 @@ var r4 = (r5, o13, t6) => {
   return t6?.();
 };
 
-// NBOSP/node_modules/lit-html/directives/guard.js
+// node_modules/lit-html/directives/guard.js
 /**
  * @license
  * Copyright 2018 Google LLC
@@ -563,7 +563,7 @@ var i5 = e3(class extends i3 {
   }
 });
 
-// NBOSP/node_modules/lit-html/directives/if-defined.js
+// node_modules/lit-html/directives/if-defined.js
 /**
  * @license
  * Copyright 2018 Google LLC
@@ -571,7 +571,7 @@ var i5 = e3(class extends i3 {
  */
 var o4 = (o13) => o13 ?? A;
 
-// NBOSP/node_modules/lit-html/directives/join.js
+// node_modules/lit-html/directives/join.js
 /**
  * @license
  * Copyright 2021 Google LLC
@@ -585,7 +585,7 @@ function* o5(o13, t6) {
   }
 }
 
-// NBOSP/node_modules/lit-html/directives/keyed.js
+// node_modules/lit-html/directives/keyed.js
 /**
  * @license
  * Copyright 2021 Google LLC
@@ -603,7 +603,7 @@ var i6 = e3(class extends i3 {
   }
 });
 
-// NBOSP/node_modules/lit-html/directives/live.js
+// node_modules/lit-html/directives/live.js
 /**
  * @license
  * Copyright 2020 Google LLC
@@ -629,7 +629,7 @@ var l3 = e3(class extends i3 {
   }
 });
 
-// NBOSP/node_modules/lit-html/directives/map.js
+// node_modules/lit-html/directives/map.js
 /**
  * @license
  * Copyright 2021 Google LLC
@@ -642,7 +642,7 @@ function* o6(o13, f4) {
   }
 }
 
-// NBOSP/node_modules/lit-html/directives/range.js
+// node_modules/lit-html/directives/range.js
 /**
  * @license
  * Copyright 2021 Google LLC
@@ -654,7 +654,7 @@ function* o7(o13, t6, e8 = 1) {
   for (let o14 = i7; e8 > 0 ? o14 < t6 : t6 < o14; o14 += e8) yield o14;
 }
 
-// NBOSP/node_modules/lit-html/directives/ref.js
+// node_modules/lit-html/directives/ref.js
 /**
  * @license
  * Copyright 2020 Google LLC
@@ -690,7 +690,7 @@ var n4 = e3(class extends f3 {
   }
 });
 
-// NBOSP/node_modules/lit-html/directives/repeat.js
+// node_modules/lit-html/directives/repeat.js
 /**
  * @license
  * Copyright 2017 Google LLC
@@ -748,7 +748,7 @@ var c5 = e3(class extends i3 {
   }
 });
 
-// NBOSP/node_modules/lit-html/directives/template-content.js
+// node_modules/lit-html/directives/template-content.js
 /**
  * @license
  * Copyright 2020 Google LLC
@@ -763,7 +763,7 @@ var o9 = e3(class extends i3 {
   }
 });
 
-// NBOSP/node_modules/lit-html/directives/unsafe-html.js
+// node_modules/lit-html/directives/unsafe-html.js
 /**
  * @license
  * Copyright 2017 Google LLC
@@ -786,7 +786,7 @@ var e6 = class extends i3 {
 e6.directiveName = "unsafeHTML", e6.resultType = 1;
 var o10 = e3(e6);
 
-// NBOSP/node_modules/lit-html/directives/unsafe-mathml.js
+// node_modules/lit-html/directives/unsafe-mathml.js
 /**
  * @license
  * Copyright 2024 Google LLC
@@ -797,7 +797,7 @@ var e7 = class extends e6 {
 e7.directiveName = "unsafeMath", e7.resultType = 3;
 var o11 = e3(e7);
 
-// NBOSP/node_modules/lit-html/directives/unsafe-svg.js
+// node_modules/lit-html/directives/unsafe-svg.js
 /**
  * @license
  * Copyright 2017 Google LLC
@@ -808,7 +808,7 @@ var t5 = class extends e6 {
 t5.directiveName = "unsafeSVG", t5.resultType = 2;
 var o12 = e3(t5);
 
-// NBOSP/node_modules/lit-html/directives/until.js
+// node_modules/lit-html/directives/until.js
 /**
  * @license
  * Copyright 2017 Google LLC
@@ -852,7 +852,7 @@ var c6 = class extends f3 {
 };
 var m3 = e3(c6);
 
-// NBOSP/node_modules/lit-html/directives/when.js
+// node_modules/lit-html/directives/when.js
 /**
  * @license
  * Copyright 2021 Google LLC

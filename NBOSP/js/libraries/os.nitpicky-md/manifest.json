@@ -1,0 +1,22 @@
+{
+  "id": "os.nitpicky-md",
+  "name": "nitpicky-md",
+  "version": "0.1.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": false,
+  "entry": "nitpicky-md.js",
+  "exports": [
+    "analyze",
+    "childNodes",
+    "commonmarkProfile",
+    "compare",
+    "explain",
+    "formatExplanation",
+    "gfmProfile",
+    "parse",
+    "parseFull",
+    "renderSafeMarkdown",
+    "sanitizeHtml"
+  ]
+}

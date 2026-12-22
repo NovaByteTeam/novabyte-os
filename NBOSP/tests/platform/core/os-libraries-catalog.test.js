@@ -39,6 +39,7 @@ const SHARED_WITH_THIRD_PARTY = [
   'os.nova-ui', 'os.date-time-popup', 'os.select-popup', 'os.lit-html', 'os.signals-core', 'os.lucide',
   'os.nova-rich-text', 'os.nova-charts', // NovaUI heavy companions
   'os.nova-store', 'os.nova-vlist',
+  'os.temporal-fmt', 'os.zod', 'os.nitpicky-md', 'os.papaparse',
 ];
 
 function loadCatalog() {

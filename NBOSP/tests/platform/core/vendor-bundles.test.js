@@ -4,6 +4,10 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { html, render, repeat, nothing } from '../../../js/libraries/os.lit-html/lit-html.js';
 import { signal, computed, effect, batch } from '../../../js/libraries/os.signals-core/signals-core.js';
 import { createElement, createIcons, icons } from '../../../js/libraries/os.lucide/lucide.js';
+import * as temporalFmt from '../../../js/libraries/os.temporal-fmt/temporal-fmt.js';
+import { z, ZodError } from '../../../js/libraries/os.zod/zod.js';
+import { analyze, renderSafeMarkdown, sanitizeHtml } from '../../../js/libraries/os.nitpicky-md/nitpicky-md.js';
+import * as Papa from '../../../js/libraries/os.papaparse/papaparse.js';
 
 describe('os.lit-html bundle', () => {
   let host;
@@ -83,6 +87,36 @@ describe('os.signals-core bundle', () => {
 });
 
 describe('os.lucide bundle', () => {
+  it('keeps vendored library manifest versions in sync with installed npm packages', () => {
+    const packages = {
+      'os.lit-html': 'lit-html',
+      'os.signals-core': '@preact/signals-core',
+      'os.lucide': 'lucide',
+      'os.nova-rich-text': '@tiptap/core',
+      'os.nova-charts': 'uplot',
+      'os.nova-vlist': '@tanstack/virtual-core',
+      'os.temporal-fmt': 'temporal-fmt',
+      'os.zod': 'zod',
+      'os.nitpicky-md': 'nitpicky-md',
+      'os.papaparse': 'papaparse',
+    };
+
+    for (const [libraryId, packageName] of Object.entries(packages)) {
+      const manifest = JSON.parse(readFileSync(`js/libraries/${libraryId}/manifest.json`, 'utf8'));
+      const packageManifest = JSON.parse(readFileSync(`node_modules/${packageName}/package.json`, 'utf8'));
+      expect(manifest.version, libraryId).toBe(packageManifest.version);
+    }
+
+    const markdown = JSON.parse(readFileSync('js/libraries/os.nitpicky-md/manifest.json', 'utf8'));
+    const purifier = JSON.parse(readFileSync('node_modules/dompurify/package.json', 'utf8'));
+    expect(readFileSync('js/libraries/os.nitpicky-md/nitpicky-md.js', 'utf8'))
+      .toContain(`DOMPurify ${purifier.version}`);
+    expect(markdown.exports).toContain('renderSafeMarkdown');
+    expect(markdown.exports).toContain('analyze');
+    expect(markdown.exports).not.toContain('render');
+    expect(markdown.exports).not.toContain('renderNode');
+  });
+
   it('stores icon definitions as lazy data instead of eager module declarations', () => {
     const source = readFileSync('js/libraries/os.lucide/lucide.js', 'utf8');
     expect(source).toContain('var iconData = ');
@@ -127,5 +161,44 @@ describe('os.lucide bundle', () => {
     createIcons({ icons });
     expect(document.querySelector('i[data-lucide]')).toBeNull();
     expect(document.querySelector('svg')).not.toBeNull();
+  });
+});
+
+describe('os.temporal-fmt bundle', () => {
+  it('formats and strictly parses native Temporal values', () => {
+    const date = Temporal.PlainDate.from('2026-08-04');
+    expect(temporalFmt.format(date, 'yyyy-MM-dd')).toBe('2026-08-04');
+    expect(temporalFmt.parse('yyyy-MM-dd', '2026-08-04').equals(date)).toBe(true);
+    expect(() => temporalFmt.parse('yyyy-MM-dd', '2026-02-30')).toThrow();
+  });
+});
+
+describe('os.zod bundle', () => {
+  it('validates data and exposes its typed validation error', () => {
+    const schema = z.object({ name: z.string() });
+    expect(schema.safeParse({ name: 'Nova' }).success).toBe(true);
+    const invalid = schema.safeParse({ name: 1 });
+    expect(invalid.success).toBe(false);
+    expect(invalid.error).toBeInstanceOf(ZodError);
+  });
+});
+
+describe('os.nitpicky-md bundle', () => {
+  it('reports near-miss diagnostics and sanitizes rendered HTML', () => {
+    expect(analyze('#Heading').diagnostics.some(diagnostic => diagnostic.code === 'atx-missing-space')).toBe(true);
+
+    const rendered = renderSafeMarkdown('# Hello\n\n<script>alert(1)</script><img src=x onerror=alert(1)>');
+    expect(rendered).toContain('<h1>Hello</h1>');
+    expect(rendered).not.toMatch(/<script|onerror=/i);
+    expect(sanitizeHtml('<a href="javascript:alert(1)">link</a>')).not.toContain('javascript:');
+  });
+});
+
+describe('os.papaparse bundle', () => {
+  it('parses header rows and serializes CSV', () => {
+    expect(Papa.parse('name,count\nNova,2', { header: true }).data)
+      .toEqual([{ name: 'Nova', count: '2' }]);
+    expect(Papa.unparse([{ name: 'Nova', count: 2 }]))
+      .toBe('name,count\r\nNova,2');
   });
 });

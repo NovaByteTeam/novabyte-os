@@ -17,11 +17,6 @@ nova-chart {
   gap: var(--nova-space-4);
 }
 .nova-chart-svg { max-width: 100%; height: auto; }
-.nova-chart-svg path[data-nova-slice-index]:focus { outline: none; }
-.nova-chart-svg path[data-nova-slice-index]:focus-visible {
-  outline: none;
-  filter: drop-shadow(0 0 2px var(--nova-focus-ring-color));
-}
 .nova-chart-legend {
   display: flex;
   align-items: center;

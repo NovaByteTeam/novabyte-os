@@ -1,7 +1,7 @@
 {
   "id": "os.lucide",
   "name": "lucide",
-  "version": "1.94.0",
+  "version": "1.95.0",
   "kind": "library",
   "api": 1,
   "systemOnly": false,

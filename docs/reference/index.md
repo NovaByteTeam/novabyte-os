@@ -4,6 +4,9 @@ Complete reference for the app-facing IPC surface of NovaByte OS (NBOSP): every 
 
 **Audience:** `.novaapp` developers. Sibling documents: [`guide.md`](../app/guide.md) (app flow and manifest), [`build.md`](../app/build.md) (packaging/signing), [`permissions.md`](../app/permissions/index.md) (permission catalog, prompts, runtime requests), [`examples.md`](../app/examples/index.md) (recipes).
 
+For the complete list of shared libraries available to apps, see the
+[system library catalog](./system-libraries.md).
+
 ---
 
 ## 1. How to use this reference
