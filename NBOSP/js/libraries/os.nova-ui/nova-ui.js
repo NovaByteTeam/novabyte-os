@@ -3182,12 +3182,39 @@ if (hasDom) {
     normal: 'var(--nova-space-6)',
     loose: 'var(--nova-space-8)',
   });
+  const LAYOUT_BASE_ATTRIBUTES = Object.freeze([
+    'padding', 'padding-inline', 'padding-block',
+    'width', 'height', 'min-width', 'max-width', 'min-height', 'max-height',
+  ]);
+  const LAYOUT_BASE_PROPERTY_MAP = Object.freeze({
+    padding: '--nova-layout-padding',
+    'padding-inline': '--nova-layout-padding-inline',
+    'padding-block': '--nova-layout-padding-block',
+    width: '--nova-layout-width',
+    height: '--nova-layout-height',
+    'min-width': '--nova-layout-min-width',
+    'max-width': '--nova-layout-max-width',
+    'min-height': '--nova-layout-min-height',
+    'max-height': '--nova-layout-max-height',
+  });
+  const LAYOUT_SPACE_ATTRIBUTES = new Set(['gap', 'padding', 'padding-inline', 'padding-block']);
 
   function layoutLength(value) {
     if (value === null || value === undefined || value === '') return null;
     if (Object.hasOwn(LAYOUT_SPACE_PRESETS, value)) return LAYOUT_SPACE_PRESETS[value];
     if (/^\d+(\.\d+)?$/.test(String(value))) return `${value}px`;
     return String(value);
+  }
+
+  function layoutSpacing(value) {
+    if (value === null || value === undefined || value.trim() === '') return null;
+    return value.replace(/(^|[\t\n\r ]+)(tight|normal|loose|\d+(?:\.\d+)?)(?=$|[\t\n\r ])/g,
+      (match, prefix, token) => `${prefix}${layoutLength(token)}`);
+  }
+
+  function layoutDimension(value) {
+    if (value === null || value === undefined || value === '') return null;
+    return /^\d+(\.\d+)?$/.test(String(value)) ? `${value}px` : String(value);
   }
 
   function layoutWrap(value) {
@@ -3221,7 +3248,9 @@ if (hasDom) {
   class NovaLayoutBase extends HTMLElement {
     // layout-priority is observed by every layout element: it lowers the
     // flex shrink ratio of the element inside its own parent.
-    static get observedAttributes() { return [...(this.ATTRIBUTES ?? []), 'layout-priority']; }
+    static get observedAttributes() {
+      return [...new Set([...LAYOUT_BASE_ATTRIBUTES, ...(this.ATTRIBUTES ?? []), 'layout-priority'])];
+    }
 
     connectedCallback() {
       if (this.__novaReady) return;
@@ -3240,10 +3269,16 @@ if (hasDom) {
         else this.style.removeProperty('--nova-layout-priority');
         return;
       }
-      const property = this.constructor.PROPERTY_MAP?.[name];
+      const property = this.constructor.PROPERTY_MAP?.[name] ?? LAYOUT_BASE_PROPERTY_MAP[name];
       if (!property) return;
       const raw = this.getAttribute(name);
-      const value = name === 'wrap' ? layoutWrap(raw) : layoutLength(raw);
+      const value = name === 'wrap'
+        ? layoutWrap(raw)
+        : LAYOUT_SPACE_ATTRIBUTES.has(name)
+          ? layoutSpacing(raw)
+          : LAYOUT_BASE_ATTRIBUTES.includes(name)
+            ? layoutDimension(raw)
+            : raw;
       if (value === null) this.style.removeProperty(property);
       else this.style.setProperty(property, value);
     }
@@ -3255,7 +3290,10 @@ if (hasDom) {
     for (const name of names) {
       const attribute = name.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`);
       Object.defineProperty(klass.prototype, name, {
-        get() { return this.getAttribute(attribute); },
+        get() {
+          if (klass.BOOLEAN_ATTRIBUTES?.includes(attribute)) return this.hasAttribute(attribute);
+          return this.getAttribute(attribute);
+        },
         set(value) {
           if (value === null || value === undefined || value === false) this.removeAttribute(attribute);
           else this.setAttribute(attribute, value === true ? '' : String(value));
@@ -3265,6 +3303,13 @@ if (hasDom) {
       });
     }
   }
+
+  defineLayoutProperties(NovaLayoutBase, [
+    'padding', 'paddingInline', 'paddingBlock',
+    'width', 'height', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight',
+    'expand', 'fixed',
+  ]);
+  NovaLayoutBase.BOOLEAN_ATTRIBUTES = ['expand', 'fixed'];
 
   class NovaVStack extends NovaLayoutBase {}
   NovaVStack.ATTRIBUTES = ['gap', 'align', 'justify', 'min-item-size'];
@@ -3304,7 +3349,7 @@ if (hasDom) {
     gap: '--nova-grid-gap',
     align: '--nova-grid-align',
     justify: '--nova-grid-justify',
-    'min-item-size': '--nova-grid-min',
+    'min-item-size': '--nova-grid-min-item',
   };
   defineLayoutProperties(NovaGrid, ['gap', 'align', 'justify', 'minItemSize']);
 
@@ -3315,6 +3360,15 @@ if (hasDom) {
     justify: '--nova-center-justify',
   };
   defineLayoutProperties(NovaCenter, ['align', 'justify']);
+
+  class NovaPage extends NovaLayoutBase {}
+  NovaPage.ATTRIBUTES = ['centered'];
+  NovaPage.BOOLEAN_ATTRIBUTES = ['centered'];
+  defineLayoutProperties(NovaPage, ['centered']);
+
+  class NovaScroll extends NovaLayoutBase {}
+  NovaScroll.ATTRIBUTES = ['axis'];
+  defineLayoutProperties(NovaScroll, ['axis']);
 
   // Optional upgrade: a CSS Layout API worklet for container shapes plain
   // CSS cannot express (flow with measuring, circular, equal-width). Every
@@ -3359,7 +3413,7 @@ if (hasDom) {
   // A button that opens a list of actions: the missing piece next to the
   // right-click context menu. Markup stays with the app (nova-menu-item
   // children), the element owns the popup, the arrow-key order, focus return
-  // to the trigger and auto-close on selection or outside click.
+  // to the trigger and auto-close on selection, outside click or scroll.
   class NovaMenu extends HTMLElement {
     static get observedAttributes() { return ['label', 'placement', 'disabled', 'open']; }
 
@@ -3369,7 +3423,10 @@ if (hasDom) {
     get open() { return this.__popup?.hasAttribute('open') === true; }
 
     connectedCallback() {
-      if (this.__novaReady) return;
+      if (this.__novaReady) {
+        this.__attachDocumentListeners();
+        return;
+      }
       this.__novaReady = true;
       if (!this.hasAttribute('role')) this.setAttribute('role', 'group');
 
@@ -3410,9 +3467,28 @@ if (hasDom) {
       this.__onDocClick = event => {
         if (this.isConnected && !this.contains(event.target)) this.hide();
       };
-      document.addEventListener('click', this.__onDocClick);
+      this.__onScroll = event => {
+        if (this.open && !this.__popup?.contains(event.target)) this.hide();
+      };
+      this.__attachDocumentListeners();
       // An open attribute in the markup starts the menu expanded.
       if (this.hasAttribute('open')) this.show();
+    }
+
+    disconnectedCallback() {
+      if (this.__globalListenersAttached) {
+        document.removeEventListener('click', this.__onDocClick);
+        document.removeEventListener('scroll', this.__onScroll, true);
+        this.__globalListenersAttached = false;
+      }
+      this.hide();
+    }
+
+    __attachDocumentListeners() {
+      if (this.__globalListenersAttached) return;
+      document.addEventListener('click', this.__onDocClick);
+      document.addEventListener('scroll', this.__onScroll, true);
+      this.__globalListenersAttached = true;
     }
 
     attributeChangedCallback(name) {
@@ -3848,6 +3924,8 @@ if (hasDom) {
     'nova-grid': NovaGrid,
     'nova-center': NovaCenter,
     'nova-layout': NovaLayout,
+    'nova-page': NovaPage,
+    'nova-scroll': NovaScroll,
     'nova-virtual-list': NovaVirtualList,
     'nova-data-table': NovaDataTable,
     'nova-tree': NovaTree,

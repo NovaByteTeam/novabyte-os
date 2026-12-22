@@ -32,7 +32,10 @@ editable tables, draggable trees, forms and the command palette), and the
 chart, rich-text, icon and variable-height-list companions. Run
 `node tools/novaui-gallery/serve-live.mjs` from `NBOSP`, then open
 `http://127.0.0.1:5173/tools/novaui-gallery/live.html`. Utility companions
-such as lit-html and signals are intentionally not represented as UI.
+such as lit-html and signals are intentionally not represented as UI. The
+gallery also launches four CSS-free composition examples: Project Desk, Mail,
+Settings and Calendar. They exercise task management, messaging, preferences,
+and month/week/agenda event flows using NovaUI elements and layout attributes.
 
 | | |
 |---|---|

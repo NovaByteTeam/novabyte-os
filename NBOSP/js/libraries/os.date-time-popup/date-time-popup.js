@@ -1,6 +1,6 @@
 'use strict';
 
-const PICKER_TYPES = new Set(['date', 'time', 'datetime-local', 'month']);
+const PICKER_TYPES = new Set(['date', 'time', 'datetime-local', 'month', 'week']);
 const hasDocument = typeof document !== 'undefined' && typeof document.createElement === 'function';
 const hasWindow = typeof window !== 'undefined';
 
@@ -20,6 +20,60 @@ function installDateTimePopup() {
   const pad = number => String(number).padStart(2, '0');
   const formatDate = date => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
   const formatMonth = date => `${date.getFullYear()}-${pad(date.getMonth() + 1)}`;
+  const utcDate = (year, month, day) => {
+    const date = new Date(0);
+    date.setUTCHours(0, 0, 0, 0);
+    date.setUTCFullYear(year, month, day);
+    return date;
+  };
+  const formatWeek = date => {
+    const thursday = utcDate(date.getFullYear(), date.getMonth(), date.getDate());
+    thursday.setUTCDate(thursday.getUTCDate() + 4 - (thursday.getUTCDay() || 7));
+    const year = thursday.getUTCFullYear();
+    const yearStart = utcDate(year, 0, 1);
+    const week = Math.ceil((((thursday - yearStart) / 86400000) + 1) / 7);
+    return `${String(year).padStart(4, '0')}-W${pad(week)}`;
+  };
+  const localDate = (year, month, day) => {
+    const date = new Date(0);
+    date.setHours(0, 0, 0, 0);
+    date.setFullYear(year, month, day);
+    return date;
+  };
+  function parseWeekStart(value) {
+    const match = /^(\d{4})-W(\d{2})$/.exec(value);
+    if (!match) return null;
+    const year = Number(match[1]);
+    const week = Number(match[2]);
+    const lastWeek = Number(formatWeek(localDate(year, 11, 28)).slice(-2));
+    if (week < 1 || week > lastWeek) return null;
+    const date = utcDate(year, 0, 4);
+    date.setUTCDate(date.getUTCDate() - (date.getUTCDay() || 7) + 1 + (week - 1) * 7);
+    return localDate(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+  }
+  function weekSerial(value) {
+    const date = parseWeekStart(value);
+    return date ? utcDate(date.getFullYear(), date.getMonth(), date.getDate()).getTime() / 604800000 : null;
+  }
+  function weekIsDisabled(value) {
+    const serial = weekSerial(value);
+    if (serial === null) return true;
+    const minimum = activeInput.min ? weekSerial(activeInput.min) : null;
+    const maximum = activeInput.max ? weekSerial(activeInput.max) : null;
+    if ((minimum !== null && serial < minimum) || (maximum !== null && serial > maximum)) return true;
+
+    const stepAttribute = activeInput.getAttribute('step');
+    if (stepAttribute === 'any') return false;
+    const step = stepAttribute === null || stepAttribute === '' ? 1 : Number(stepAttribute);
+    if (!Number.isFinite(step) || step <= 0) return false;
+    const baseValue = (minimum !== null ? activeInput.min : null)
+      || (weekSerial(activeInput.getAttribute('value') ?? '') !== null ? activeInput.getAttribute('value') : null)
+      || '1970-W01';
+    const base = weekSerial(baseValue);
+    if (base === null) return false;
+    const position = (serial - base) / step;
+    return Math.abs(position - Math.round(position)) > 1e-8;
+  }
   const timeIncludesSeconds = (input, value = input.value) => {
     if (value.split('T').at(-1).split(':').length > 2) return true;
     const stepAttribute = input.getAttribute('step');
@@ -36,6 +90,7 @@ function installDateTimePopup() {
 
   function parseDate(input) {
     let value = input.value;
+    if (input.type === 'week') return parseWeekStart(value) ?? new Date();
     if (input.type === 'datetime-local') value = value.split('T')[0];
     if (input.type === 'month' && value) value += '-01';
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -88,7 +143,8 @@ function installDateTimePopup() {
 
   function commit(value, close = true) {
     if (!activeInput || (value !== '' && activeInput.min && value < activeInput.min) ||
-        (value !== '' && activeInput.max && value > activeInput.max)) return;
+        (value !== '' && activeInput.max && value > activeInput.max) ||
+        (value !== '' && activeInput.type === 'week' && weekIsDisabled(value))) return;
     activeInput.value = value;
     activeInput.dispatchEvent(new Event('input', { bubbles: true }));
     activeInput.dispatchEvent(new Event('change', { bubbles: true }));
@@ -109,6 +165,7 @@ function installDateTimePopup() {
 
   function addCalendar(parent) {
     const isMonth = activeInput.type === 'month';
+    const isWeek = activeInput.type === 'week';
     const header = document.createElement('div');
     header.className = 'nova-date-time-header';
     const title = document.createElement('strong');
@@ -132,8 +189,24 @@ function installDateTimePopup() {
     parent.appendChild(header);
 
     const grid = document.createElement('div');
-    grid.className = `nova-date-time-grid${isMonth ? ' nova-date-time-months' : ''}`;
-    if (isMonth) {
+    grid.className = `nova-date-time-grid${isMonth ? ' nova-date-time-months' : isWeek ? ' nova-date-time-weeks' : ''}`;
+    if (isWeek) {
+      const firstDay = new Date(viewDate.getFullYear(), viewDate.getMonth(), 1);
+      const lastDay = new Date(viewDate.getFullYear(), viewDate.getMonth() + 1, 0);
+      const firstWeek = new Date(viewDate.getFullYear(), viewDate.getMonth(), 1 - ((firstDay.getDay() + 6) % 7));
+      const lastWeek = new Date(viewDate.getFullYear(), viewDate.getMonth(), lastDay.getDate() - ((lastDay.getDay() + 6) % 7));
+      const dateLabel = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+      for (let day = firstWeek; day <= lastWeek; day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 7)) {
+        const weekValue = formatWeek(day);
+        const end = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 6);
+        const label = `Week ${Number(weekValue.slice(-2))} · ${dateLabel.format(day)}–${dateLabel.format(end)}`;
+        const item = button(grid, label, 'nova-date-time-cell nova-date-time-week-cell',
+          () => commit(weekValue), weekIsDisabled(weekValue));
+        item.dataset.pickerCell = '';
+        item.dataset.value = weekValue;
+        item.setAttribute('aria-pressed', String(weekValue === activeInput.value));
+      }
+    } else if (isMonth) {
       for (let month = 0; month < 12; month += 1) {
         const monthDate = new Date(viewDate.getFullYear(), month, 1);
         const value = formatMonth(monthDate);
@@ -287,18 +360,20 @@ function installDateTimePopup() {
 
     const footer = document.createElement('div');
     footer.className = 'nova-date-time-footer';
-    button(footer, type === 'month' ? 'This month' : type === 'time' ? 'Now' : 'Today', 'nova-date-time-action', () => {
+    button(footer, type === 'month' ? 'This month' : type === 'week' ? 'This week' : type === 'time' ? 'Now' : 'Today', 'nova-date-time-action', () => {
       const now = new Date();
       const value = type === 'month' ? formatMonth(now)
-        : type === 'time' ? formatTime(now, timeIncludesSeconds(activeInput))
-          : type === 'datetime-local' ? `${formatDate(now)}T${formatTime(now, timeIncludesSeconds(activeInput))}`
-            : formatDate(now);
+        : type === 'week' ? formatWeek(now)
+          : type === 'time' ? formatTime(now, timeIncludesSeconds(activeInput))
+            : type === 'datetime-local' ? `${formatDate(now)}T${formatTime(now, timeIncludesSeconds(activeInput))}`
+              : formatDate(now);
       commit(value);
-    });
+    }, type === 'week' && weekIsDisabled(formatWeek(new Date())));
     button(footer, 'Clear', 'nova-date-time-action', () => commit(''));
     popup.appendChild(footer);
     positionPopup();
     const focusTarget = popup.querySelector('[aria-pressed="true"]:not(:disabled)') ||
+      popup.querySelector('.nova-date-time-week-cell:not(:disabled)') ||
       popup.querySelector('.nova-date-time-wheels [role="listbox"]') ||
       popup.querySelector('button:not(:disabled)');
     if (focusPopup) focusTarget?.focus({ preventScroll: true });
@@ -315,10 +390,13 @@ function installDateTimePopup() {
     popup.dataset.pickerType = input.type;
     popup.setAttribute('role', 'dialog');
     popup.setAttribute('aria-label', `${input.type} picker`);
+    popup.setAttribute('popover', 'manual');
     input.setAttribute('aria-haspopup', 'dialog');
     input.setAttribute('aria-expanded', 'true');
     input.setAttribute('aria-controls', popup.id);
-    document.body.appendChild(popup);
+    const modal = input.closest('dialog[open]');
+    (modal ?? document.body).appendChild(popup);
+    if (typeof popup.showPopover === 'function') popup.showPopover();
     renderPopup();
   }
 
@@ -370,8 +448,10 @@ function installDateTimePopup() {
     if (!cell || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
     const cells = [...popup.querySelectorAll('[data-picker-cell]:not(:disabled)')];
     const index = cells.indexOf(cell);
+    if (activeInput.type === 'week' && !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
     const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 :
-      event.key === 'ArrowUp' ? (activeInput.type === 'month' ? -3 : -7) : (activeInput.type === 'month' ? 3 : 7);
+      event.key === 'ArrowUp' ? (activeInput.type === 'month' ? -3 : activeInput.type === 'week' ? -1 : -7)
+        : (activeInput.type === 'month' ? 3 : activeInput.type === 'week' ? 1 : 7);
     const next = cells[index + step];
     if (next) {
       event.preventDefault();

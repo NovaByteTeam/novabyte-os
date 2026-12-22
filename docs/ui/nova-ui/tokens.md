@@ -78,7 +78,7 @@ work.
 Apps using `os.nova-ui` also get NovaByte's custom popup for native
 `<select>` elements by default. Add `data-nova-native-select` to a select or
 an ancestor to keep the browser's native popup for that control or subtree.
-Native `date`, `time`, `datetime-local` and `month` inputs also use kit-styled
+Native `date`, `time`, `datetime-local`, `month` and `week` inputs also use kit-styled
 pickers by default. Add `data-nova-native-picker` to an input or ancestor to
 keep the browser's native picker. The custom time editor follows the locale's
 `clockFormat` setting (defaulting to 12-hour time), using scrollable value

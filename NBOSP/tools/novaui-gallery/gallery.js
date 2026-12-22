@@ -12,6 +12,10 @@
 // so, so that the gap is visible instead of silently missing.
 (function () {
   const GALLERY_ID = 'dev.novaui.gallery';
+  const DEMO_APP_ID = 'dev.novaui.sample-app';
+  const MAIL_APP_ID = 'dev.novaui.mail-app';
+  const SETTINGS_APP_ID = 'dev.novaui.settings-app';
+  const CALENDAR_APP_ID = 'dev.novaui.calendar-app';
 
   const THEMES = ['nova-dark', 'nova-light', 'nord', 'dracula', 'catppuccin', 'tokyo-night', 'gruvbox'];
   const STYLE_IDS = ['default', 'flat'];
@@ -134,6 +138,16 @@
 .nova-gallery .ng-table-events { min-height: 1.2em; font-size: 0.86em; color: var(--nova-text-2); max-width: 340px; }
 .nova-gallery .ng-interactive-table { height: 200px; width: 340px; }
 .nova-gallery .ng-interactive-table nova-virtual-list { width: 100%; }
+.nova-gallery .ng-edge-cases { display: flex; flex-direction: column; gap: var(--nova-space-5); }
+.nova-gallery .ng-edge-cases > * { min-width: 0; }
+.nova-gallery .ng-edge-row { display: flex; align-items: flex-start; gap: var(--nova-space-5); flex-wrap: wrap; }
+.nova-gallery .ng-edge-row > .ng-cell { flex: 1 1 180px; min-width: min(180px, 100%); overflow-wrap: anywhere; }
+.nova-gallery .ng-edge-row nova-data-table { width: min(100%, 420px); height: 170px; }
+.nova-gallery .ng-edge-row nova-tree { width: min(100%, 240px); }
+.nova-gallery .ng-edge-row nova-tree .nova-tree-row { align-items: flex-start; padding-block: var(--nova-space-2); }
+.nova-gallery .ng-edge-row nova-tree .nova-tree-label { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+.nova-gallery .ng-edge-row nova-card { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }
+.nova-gallery .ng-edge-row nova-card p { margin: 0; overflow-wrap: anywhere; }
 /* Form rows that must share a top edge: nova-row centres its children,
    which staggers labels of different heights. */
 .nova-gallery .ng-fill { display: flex; align-items: flex-start; gap: var(--nova-space-7); flex-wrap: wrap; padding: var(--nova-space-5) var(--nova-space-7); }
@@ -260,6 +274,8 @@
         cell('on and disabled', el('nova-toggle', { checked: '', disabled: '', 'aria-label': 'Gallery toggle on and disabled' })),
         cell('.nova-focus', el('nova-toggle', { class: 'nova-focus', 'aria-label': 'Gallery toggle forced focus' }))),
       state(
+        cell('.nova-hover', el('nova-toggle', { class: 'nova-hover', 'aria-label': 'Gallery toggle forced hover' })),
+        cell('.nova-pressed', el('nova-toggle', { class: 'nova-pressed', 'aria-label': 'Gallery toggle forced pressed' })),
         cell('busy', el('nova-toggle', { busy: '', 'aria-label': 'Gallery toggle busy' })),
         cell('on and busy', el('nova-toggle', { checked: '', busy: '', 'aria-label': 'Gallery toggle on and busy' })),
         cell('beforechange vetoed: never flips', vetoed(el('nova-toggle', { 'aria-label': 'Gallery toggle vetoed' })))));
@@ -307,7 +323,8 @@
         cell('type=date', el('nova-text-field', { type: 'date', 'aria-label': 'Date field' })),
         cell('type=time', el('nova-text-field', { type: 'time', 'aria-label': 'Time field' })),
         cell('type=datetime-local', el('nova-text-field', { type: 'datetime-local', 'aria-label': 'Date and time field' })),
-        cell('type=month', el('nova-text-field', { type: 'month', 'aria-label': 'Month field' }))));
+        cell('type=month', el('nova-text-field', { type: 'month', 'aria-label': 'Month field' })),
+        cell('type=week', el('nova-text-field', { type: 'week', value: '2026-W25', 'aria-label': 'Week field' }))));
   }
 
   function selectsSection() {
@@ -324,6 +341,8 @@
         cell('disabled', el('nova-select', { disabled: '', 'aria-label': 'Disabled interval' },
           el('option', { value: '60', text: '1 hour' }))),
         cell('.nova-focus', el('nova-select', { class: 'nova-focus', 'aria-label': 'Focused interval' },
+          el('option', { value: '60', text: '1 hour' }))),
+        cell('.nova-hover', el('nova-select', { class: 'nova-hover', 'aria-label': 'Hovered interval' },
           el('option', { value: '60', text: '1 hour' })))));
   }
 
@@ -334,10 +353,28 @@
         cell('empty, min=1', el('nova-stepper', { min: '1', max: '32', step: '0.5', 'aria-label': 'Empty quota' })),
         cell('invalid', el('nova-stepper', { invalid: '', value: '40', min: '1', max: '32', 'aria-label': 'Over quota' })),
         cell('disabled', el('nova-stepper', { disabled: '', value: '2', 'aria-label': 'Disabled quota' })),
-        cell('.nova-focus', el('nova-stepper', { class: 'nova-focus', value: '2', 'aria-label': 'Focused quota' }))));
+        cell('.nova-focus', el('nova-stepper', { class: 'nova-focus', value: '2', 'aria-label': 'Focused quota' })),
+        cell('button .nova-hover', el('nova-stepper', {
+          value: '2', 'aria-label': 'Stepper button hover sample', 'data-gallery-force-button': 'nova-hover',
+        })),
+        cell('button .nova-pressed', el('nova-stepper', {
+          value: '2', 'aria-label': 'Stepper button pressed sample', 'data-gallery-force-button': 'nova-pressed',
+        }))));
   }
 
   function fieldsSection() {
+    const emailField = el('nova-field', { label: 'Email', error: 'Add an @ sign to the address.' },
+      el('nova-text-field', { type: 'email', value: 'not-an-address', 'aria-label': 'Field email error' }));
+    const email = emailField.querySelector('nova-text-field');
+    email.addEventListener('input', () => {
+      const value = email.value.trim();
+      let error = null;
+      if (value && !value.includes('@')) error = 'Add an @ sign to the address.';
+      else if (value && !email.validity?.valid) error = 'Enter a complete email address, like name@example.com.';
+      if (error) emailField.setAttribute('error', error);
+      else emailField.removeAttribute('error');
+    });
+
     return group('fields', 'Fields', 'the label wraps the control; hint and error describe it',
       el('div', { class: 'ng-fill' },
         el('nova-field', { label: 'Display name' },
@@ -352,8 +389,7 @@
           el('nova-text-field', { disabled: '', 'aria-label': 'Field disabled' })),
         el('nova-field', { label: 'Email', hint: 'We never share your address.' },
           el('nova-text-field', { type: 'email', placeholder: 'you@example.test', 'aria-label': 'Field email hint' })),
-        el('nova-field', { label: 'Email', error: 'That address has no @ sign.' },
-          el('nova-text-field', { type: 'email', value: 'not-an-address', 'aria-label': 'Field email error' }))));
+        emailField));
   }
 
   function slidersSection() {
@@ -365,7 +401,9 @@
         cell('at maximum', el('nova-slider', { value: '100', min: '0', max: '100', 'aria-label': 'Maximum zoom' }))),
       state(
         cell('disabled', el('nova-slider', { disabled: '', value: '40', min: '0', max: '100', 'aria-label': 'Disabled zoom' })),
-        cell('.nova-focus', el('nova-slider', { class: 'nova-focus', value: '60', min: '0', max: '100', 'aria-label': 'Focused zoom' }))));
+        cell('.nova-focus', el('nova-slider', { class: 'nova-focus', value: '60', min: '0', max: '100', 'aria-label': 'Focused zoom' })),
+        cell('.nova-hover', el('nova-slider', { class: 'nova-hover', value: '60', min: '0', max: '100', 'aria-label': 'Hovered zoom' })),
+        cell('.nova-pressed', el('nova-slider', { class: 'nova-pressed', value: '60', min: '0', max: '100', 'aria-label': 'Pressed zoom' }))));
   }
 
   function spinnersSection() {
@@ -387,6 +425,12 @@
   }
 
   function bannersSection() {
+    const hoverDismiss = el('nova-banner', {
+      dismissible: '', 'data-gallery-dismiss-state': 'nova-hover', text: 'Hover the dismiss action.',
+    });
+    const focusDismiss = el('nova-banner', {
+      dismissible: '', 'data-gallery-dismiss-state': 'nova-focus', text: 'Focus the dismiss action.',
+    });
     return group('banners', 'Banner', 'variants from the token palette; dismiss bubbles',
       state(
         cell('info (default)', el('nova-banner', { text: 'A new version is available.' })),
@@ -394,7 +438,9 @@
         cell('variant="warning"', el('nova-banner', { variant: 'warning', dismissible: '', text: 'Storage is almost full.' })),
         cell('variant="danger"', el('nova-banner', { variant: 'danger', text: 'Sign-in failed.' }))),
       state(
-        cell('dismissible + dismiss-label', el('nova-banner', { dismissible: '', 'dismiss-label': 'Close notice', text: 'Dismiss removes it and fires dismiss.' }))));
+        cell('dismissible + dismiss-label', el('nova-banner', { dismissible: '', 'dismiss-label': 'Close notice', text: 'Dismiss removes it and fires dismiss.' })),
+        cell('dismiss button .nova-hover', hoverDismiss),
+        cell('dismiss button .nova-focus', focusDismiss)));
   }
 
   function avatarsSection() {
@@ -416,7 +462,14 @@
         cell('disabled mid-segment', el('nova-breadcrumb', { 'aria-label': 'All segments muted' },
           el('nova-crumb', { value: 'alpha', text: 'Alpha' }),
           el('nova-crumb', { value: 'bravo', text: 'Bravo', disabled: '' }),
-          el('nova-crumb', { value: 'charlie', text: 'Charlie', current: '' })))));
+          el('nova-crumb', { value: 'charlie', text: 'Charlie', current: '' })))),
+      state(
+        cell('.nova-hover', el('nova-breadcrumb', { 'aria-label': 'Hovered breadcrumb' },
+          el('nova-crumb', { value: '/home', text: 'Home', class: 'nova-hover' }),
+          el('nova-crumb', { value: '/home/documents', text: 'Documents', current: '' }))),
+        cell('.nova-focus', el('nova-breadcrumb', { 'aria-label': 'Focused breadcrumb' },
+          el('nova-crumb', { value: '/home', text: 'Home', class: 'nova-focus' }),
+          el('nova-crumb', { value: '/home/documents', text: 'Documents', current: '' })))));
   }
 
   function cardsSection() {
@@ -512,7 +565,10 @@
           el('nova-tab', { value: 'two', text: 'Two', class: 'nova-focus' }))),
         cell('.nova-hover', el('nova-tabs', { 'aria-label': 'Hovered views' },
           el('nova-tab', { value: 'one', text: 'One', selected: '' }),
-          el('nova-tab', { value: 'two', text: 'Two', class: 'nova-hover' })))));
+          el('nova-tab', { value: 'two', text: 'Two', class: 'nova-hover' }))),
+        cell('.nova-pressed', el('nova-tabs', { 'aria-label': 'Pressed view' },
+          el('nova-tab', { value: 'one', text: 'One', selected: '' }),
+          el('nova-tab', { value: 'two', text: 'Two', class: 'nova-pressed' })))));
   }
 
   function disclosuresSection() {
@@ -572,14 +628,14 @@
   }
 
   function menusSection() {
-    return group('menus', 'Action menu', 'button-triggered dropdown; focus returns to the trigger',
+    return group('menus', 'Action menu', 'click to open; Escape, scrolling or an outside click closes',
       state(
         cell('markup items', el('nova-menu', { label: 'Actions', 'aria-label': 'Actions' },
           el('nova-menu-item', { value: 'rename', text: 'Rename…' }),
           el('nova-menu-item', { value: 'copy', text: 'Copy' }),
           el('nova-menu-item', { value: 'delete', disabled: '', text: 'Delete' }))),
-        cell('opened', (() => {
-          const menu = el('nova-menu', { label: 'Actions', 'aria-label': 'Actions', open: '' });
+        cell('property items; closed until triggered', (() => {
+          const menu = el('nova-menu', { label: 'More actions', 'aria-label': 'More actions' });
           menu.items = [
             { label: 'Rename…', value: 'rename' },
             { label: 'Copy', value: 'copy' },
@@ -599,6 +655,14 @@
         })),
         cell('dragging state', el('nova-file-drop', {
           label: 'Drop a file', hint: 'single file only', 'data-dragging': '', 'aria-label': 'Upload a file',
+        })),
+        cell('.nova-hover', el('nova-file-drop', {
+          label: 'Forced hover', hint: 'Pointer state specimen', class: 'nova-hover',
+          'aria-label': 'Forced hover file drop',
+        })),
+        cell('.nova-focus', el('nova-file-drop', {
+          label: 'Forced focus', hint: 'Keyboard state specimen', class: 'nova-focus',
+          'aria-label': 'Forced focus file drop',
         }))));
   }
 
@@ -609,6 +673,73 @@
         cell('value=80', el('nova-progress', { value: '80' })),
         cell('no value (loading)', el('nova-progress', {})),
         cell('value=120 clamps', el('nova-progress', { value: '120' }))));
+  }
+
+  function edgeCasesSection() {
+    const table = el('nova-data-table', { 'aria-label': 'Boundary values table', 'row-height': '32' });
+    table.columns = [
+      { key: 'name', label: 'Name', sortable: true },
+      { key: 'value', label: 'Value', sortable: true, align: 'right' },
+      { key: 'note', label: 'Notes' },
+    ];
+    table.items = [
+      { name: 'Empty', value: '', note: 'empty string' },
+      { name: 'Zero', value: 0, note: 'zero is a value' },
+      { name: 'Unicode', value: 42, note: '日本語 · العربية · 🪐' },
+      { name: 'Long content', value: Number.MAX_SAFE_INTEGER, note: 'A deliberately long cell value checks truncation and overflow behavior.' },
+    ];
+    const emptyTable = el('nova-data-table', { 'aria-label': 'Empty table', 'row-height': '32' });
+    emptyTable.columns = [{ key: 'name', label: 'Name' }, { key: 'status', label: 'Status' }];
+    emptyTable.items = [];
+    const tree = el('nova-tree', { 'aria-label': 'Deep and empty branches' });
+    tree.items = [
+      { id: 'root', label: 'Long root label '.repeat(5), expanded: true, children: [
+        { id: 'branch', label: 'Branch with a single child', expanded: true, children: [
+          { id: 'leaf', label: 'Deep leaf' },
+        ] },
+        { id: 'empty-branch', label: 'Empty branch', children: [] },
+      ] },
+    ];
+    tree.selectedIds = ['leaf', 'missing-id'];
+
+    return group('edge-cases', 'Edge-case lab', 'boundary values, long content, empty data, narrow layouts and native validation',
+      el('div', { class: 'ng-edge-cases' },
+        el('div', { class: 'ng-edge-row' },
+          cell('long label + busy + disabled', el('nova-button', { busy: '', disabled: '', text: 'Saving an unusually long document title…' })),
+          cell('required + pattern mismatch', el('nova-text-field', {
+            required: '', pattern: '[A-Z]{3}-[0-9]{4}', value: 'bad', invalid: '',
+            'aria-label': 'Pattern boundary example',
+          })),
+          cell('maxlength does not truncate scripted values', el('nova-text-field', {
+            maxlength: '4', value: 'Value longer than maxlength', 'aria-label': 'Long scripted value',
+          })),
+          cell('empty required option', el('nova-select', { required: '', 'aria-label': 'Required empty selection' },
+            el('option', { value: '', text: 'Choose one…' }),
+            el('option', { value: 'only', text: 'Only available option' })))),
+        el('div', { class: 'ng-edge-row' },
+          cell('numeric minimum / maximum / step', el('nova-stepper', {
+            min: '0', max: '1', step: '0.1', value: '1', 'aria-label': 'Fractional upper bound',
+          })),
+          cell('zero-width slider range', el('nova-slider', {
+            min: '50', max: '50', value: '50', 'aria-label': 'Zero-width slider range',
+          })),
+          cell('progress clamps below and above range', el('div', { class: 'ng-edge-cases' },
+            el('nova-progress', { value: '-20', 'aria-label': 'Progress below range' }),
+            el('nova-progress', { value: '140', 'aria-label': 'Progress above range' }))),
+          cell('disabled drop target', el('nova-file-drop', {
+            label: 'Unavailable upload', hint: 'Disabled drop target', accept: '.png', disabled: '',
+            'aria-label': 'Disabled upload',
+          }))),
+        el('div', { class: 'ng-edge-row' },
+          cell('empty result set', emptyTable),
+          cell('empty selection starts unselected', el('nova-list', { 'aria-label': 'Empty list' })),
+          cell('deep tree + stale selected id', tree)),
+        el('div', { class: 'ng-edge-row' },
+          cell('empty, zero, Unicode and extreme values', table),
+          cell('long wrapping content', el('nova-card', {},
+            el('div', { class: 'nova-title', text: 'Long content boundary' }),
+            el('p', { text: 'A long unbroken token that should not force the gallery or its containing card wider than the viewport: ' + 'extraordinary'.repeat(12) }),
+            el('p', { text: 'Mixed direction and Unicode: مرحبا بالعالم · こんにちは · 👩🏽‍🚀' }))))));
   }
 
   function inputsSection() {
@@ -652,7 +783,14 @@
           el('nova-card', { text: 'B4' }), el('nova-card', { text: 'B5' }), el('nova-card', { text: 'B6' }))),
         cell('columns="4" gap="tight"', el('nova-grid', { columns: '4', gap: 'tight', style: 'width: 330px' },
           el('nova-button', { text: '7' }), el('nova-button', { text: '8' }),
-          el('nova-button', { text: '9' }), el('nova-button', { text: '÷' })))));
+          el('nova-button', { text: '9' }), el('nova-button', { text: '÷' })))),
+      state(
+        cell('nova-page max-width centered padding', el('nova-page', {
+          'max-width': '220', centered: '', padding: 'tight',
+        }, el('nova-card', { text: 'Constrained page content' }))),
+        cell('nova-scroll axis="vertical"', el('nova-scroll', {
+          height: '88', axis: 'vertical', padding: 'tight',
+        }, el('nova-vstack', { gap: 'tight' }, ...tiles('One', 'Two', 'Three', 'Four'))))));
   }
 
   function stacksSection() {
@@ -711,7 +849,9 @@
     list.items = Array.from({ length: 1000 }, (_, index) => `Row ${index + 1}`);
     list.renderItem = item => item;
 
-    const table = el('nova-data-table', { 'row-height': '28', 'aria-label': 'Sortable file table' });
+    const table = el('nova-data-table', {
+      'row-height': '28', 'aria-label': 'Sortable file table', 'data-gallery-force-sort': '',
+    });
     table.columns = [
       { key: 'name', label: 'Name', sortable: true },
       { key: 'kind', label: 'Kind', sortable: true },
@@ -732,7 +872,7 @@
     return group('data', 'Data widgets', 'windowed lists, a sortable grid and a tree; all take properties, not markup',
       state(
         cell('nova-virtual-list: 1000 rows, ~20 in the DOM', list),
-        cell('nova-data-table: sortable headers, 200 rows', table),
+        cell('nova-data-table: sortable headers, 200 rows (forced focus style)', table),
         cell('nova-tree: selectedId and expanded', tree)));
   }
 
@@ -752,7 +892,10 @@
       singleReadout.textContent = `change → ${country.value}`;
     });
 
-    const tags = el('nova-combobox', { multiple: '', placeholder: 'Add recipients…', 'aria-label': 'Recipients' });
+    const tags = el('nova-combobox', {
+      multiple: '', placeholder: 'Add recipients…', 'aria-label': 'Recipients',
+      'data-gallery-force-remove': 'nova-focus',
+    });
     tags.items = ['ada@nova.dev', 'grace@nova.dev', 'linus@nova.dev', 'margaret@nova.dev', 'alan@nova.dev']
       .map(entry => ({ value: entry, label: entry }));
     tags.selectedValues = ['ada@nova.dev'];
@@ -767,7 +910,7 @@
     return group('combobox', 'Combobox', 'typeahead filter, keyboard listbox and multi-select pills',
       state(
         cell('single select', el('div', { class: 'ng-combobox-row' }, country, singleReadout)),
-        cell('multiple pills', el('div', { class: 'ng-combobox-row' }, tags, tagReadout)),
+        cell('multiple pills (forced focus style only)', el('div', { class: 'ng-combobox-row' }, tags, tagReadout)),
         cell('disabled', disabled)));
   }
 
@@ -784,10 +927,10 @@
     pinned.addEventListener('click', () => toastKit()?.createNovaToast?.({ message: 'Dismiss me with the ×.', duration: 0 }));
     // A statically rendered toast shows the element itself (and exercises
     // createNovaToast once the kit resolves, so the coverage guard sees it).
-    const spec = el('nova-toast', { variant: 'warning', duration: '0' },
+    const spec = el('nova-toast', {
+      variant: 'warning', duration: '0', 'data-gallery-force-close': 'nova-focus',
+    },
       el('span', { text: 'Storage is almost full.' }));
-    const fillToasts = kit => { kit.createNovaToast({ message: 'Welcome to the gallery.', duration: 0 }); };
-
     // Tooltips: for= anchors the hint to the button; delay is optional.
     const save = el('nova-button', { id: 'ng-tip-save', text: 'Save' });
     const saveTip = el('nova-tooltip', { for: 'ng-tip-save', text: 'Saves the draft to the journal.' });
@@ -799,7 +942,6 @@
         cell('createNovaToast', el('div', { class: 'ng-feedback-row' }, info, success, pinned)),
         cell('nova-toast element (open, duration=0)', spec),
         cell('nova-tooltip on hover or focus', el('div', { class: 'ng-tip-host' }, save, saveTip, undo, undoTip))));
-    node.__fillToasts = fillToasts;
     return node;
   }
 
@@ -1180,6 +1322,43 @@
       el('nova-segment', { value: 'solid', selected: '', text: 'Solid' }),
       el('nova-segment', { value: 'glass', text: 'Glass' }));
     surface.dataset.role = 'surface';
+    const demoStatus = el('span', { class: 'nova-caption', 'aria-live': 'polite', 'data-demo-status': '' });
+    const demoButton = el('nova-button', { text: 'Launch complete app demo' });
+    demoButton.addEventListener('click', () => {
+      try {
+        openDemoApp();
+        demoStatus.textContent = 'Demo app launched.';
+      } catch (error) {
+        demoStatus.textContent = `Demo app could not launch: ${error?.message || error}`;
+      }
+    });
+    const mailButton = el('nova-button', { text: 'Launch mail app', 'data-mail-launch': '' });
+    mailButton.addEventListener('click', () => {
+      try {
+        openMailApp();
+        demoStatus.textContent = 'Mail app launched.';
+      } catch (error) {
+        demoStatus.textContent = `Mail app could not launch: ${error?.message || error}`;
+      }
+    });
+    const settingsButton = el('nova-button', { text: 'Launch settings app', 'data-settings-launch': '' });
+    settingsButton.addEventListener('click', () => {
+      try {
+        openSettingsApp();
+        demoStatus.textContent = 'Settings app launched.';
+      } catch (error) {
+        demoStatus.textContent = `Settings app could not launch: ${error?.message || error}`;
+      }
+    });
+    const calendarButton = el('nova-button', { text: 'Launch calendar app', 'data-calendar-launch': '' });
+    calendarButton.addEventListener('click', () => {
+      try {
+        openCalendarApp();
+        demoStatus.textContent = 'Calendar app launched.';
+      } catch (error) {
+        demoStatus.textContent = `Calendar app could not launch: ${error?.message || error}`;
+      }
+    });
 
     // Follow changes made outside the gallery (the render tool, the shell):
     // the selects show the live setting instead of the build-time value.
@@ -1205,7 +1384,12 @@
         el('label', {}, 'Theme', themeSelect),
         el('label', {}, 'Style', styleSelect),
         el('label', {}, 'Accent', accentInput),
-        surface));
+        surface,
+        demoButton,
+        mailButton,
+        settingsButton,
+        calendarButton,
+        demoStatus));
     return {
       node,
       dispose: () => window.OS?.events?.off?.('settings:changed', followExternal),
@@ -1273,7 +1457,8 @@
     const toolbar = buildToolbar();
     const surface = toolbar.node.querySelector('[data-role="surface"]');
     surface.addEventListener('change', () => {
-      pane.dataset.novaSurface = surface.value === 'glass' ? 'glass' : 'solid';
+      if (surface.value === 'glass') content.dataset.novaSurface = 'glass';
+      else delete content.dataset.novaSurface;
     });
 
     for (const section of [flagGroup, tokensSection(), buttonsSection(), togglesSection(), checkboxesSection(),
@@ -1284,7 +1469,7 @@
       disclosuresSection(), navsSection(), modalsSection(), popoversSection(), feedbackSection(),
       breadcrumbsSection(), cardsSection(), inputsSection(), layoutSection(), stacksSection(),
       layoutWorkletSection(), splitSection(), dataSection(), interactionsSection(), formsSection(),
-      variableListSection(), helpersSection(), paletteSection(), chartsSection(), richTextSection(), iconsSection()]) {
+      edgeCasesSection(), variableListSection(), helpersSection(), paletteSection(), chartsSection(), richTextSection(), iconsSection()]) {
       pane.append(section);
       sections.push(section);
     }
@@ -1344,8 +1529,6 @@
       // toast buttons read it lazily through window.NovaUI so the demos
       // work in both the fixture host and a real app page.
       if (kit) window.NovaUI = kit;
-      const feedback = sections.find(section => section.__fillToasts);
-      if (kit && feedback) feedback.__fillToasts(kit);
       const palette = sections.find(section => section.__fillPalette);
       if (kit && palette) palette.__fillPalette(kit);
     });
@@ -1362,6 +1545,25 @@
 
     content.classList.add('nova-app', 'nova-gallery');
     content.append(toolbar.node, el('nova-split', {}, sidebar, pane));
+    for (const host of pane.querySelectorAll('[data-gallery-force-button]')) {
+      const stateName = host.getAttribute('data-gallery-force-button');
+      host.querySelector('button')?.classList.add(stateName);
+    }
+    for (const host of pane.querySelectorAll('[data-gallery-dismiss-state]')) {
+      const stateName = host.getAttribute('data-gallery-dismiss-state');
+      host.querySelector('button[data-nova-dismiss]')?.classList.add(stateName);
+    }
+    for (const host of pane.querySelectorAll('[data-gallery-force-remove]')) {
+      const stateName = host.getAttribute('data-gallery-force-remove');
+      host.querySelector('.nova-combobox-pill-remove')?.classList.add(stateName);
+    }
+    for (const host of pane.querySelectorAll('[data-gallery-force-close]')) {
+      const stateName = host.getAttribute('data-gallery-force-close');
+      host.querySelector('.nova-toast-close')?.classList.add(stateName);
+    }
+    for (const table of pane.querySelectorAll('nova-data-table[data-gallery-force-sort]')) {
+      queueMicrotask(() => table.querySelector('.nova-table-columnheader button:not(:disabled)')?.classList.add('nova-focus'));
+    }
     windowState?.cleanups?.push(toolbar.dispose);
   }
 
@@ -1387,5 +1589,986 @@
     return window.WM.createWindow(GALLERY_ID);
   }
 
-  window.NovaUIGallery = { id: GALLERY_ID, open, entry };
+  function demoAppInit(content, windowState = {}) {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    const rows = [
+      { title: 'Review onboarding flow', owner: 'Ada', status: 'In progress' },
+      { title: 'Ship responsive dashboard', owner: 'Grace', status: 'Done' },
+      { title: 'Check keyboard navigation', owner: 'Linus', status: 'Todo' },
+    ];
+    let activeFilter = 'all';
+    const filterRows = () => {
+      if (activeFilter === 'assigned') return rows.filter(row => row.owner === 'Ada');
+      if (activeFilter === 'completed') return rows.filter(row => row.status === 'Done');
+      if (activeFilter === 'archived') return [];
+      return rows;
+    };
+    const root = el('nova-vstack', {
+      class: 'nova-app', height: '100%', gap: '0', container: '',
+    });
+    const table = el('nova-data-table', {
+      selectable: '', 'row-height': '36', 'aria-label': 'Demo tasks',
+    });
+    table.columns = [
+      { key: 'title', label: 'Task', sortable: true },
+      { key: 'owner', label: 'Owner', sortable: true },
+      { key: 'status', label: 'Status', sortable: true },
+    ];
+    table.items = rows;
+    const count = el('span', { class: 'nova-title', text: String(rows.length), 'data-task-count': '' });
+    const status = el('span', { class: 'nova-caption', text: 'Ready. Add a task to try validation and live updates.', 'aria-live': 'polite', 'data-app-status': '' });
+    const title = el('nova-text-field', {
+      placeholder: 'Task title', required: '', maxlength: '80', 'aria-label': 'New task title',
+    });
+    const owner = el('nova-select', { 'aria-label': 'Task owner' },
+      el('option', { value: 'Ada', text: 'Ada' }),
+      el('option', { value: 'Grace', text: 'Grace' }),
+      el('option', { value: 'Linus', text: 'Linus' }));
+    const add = el('nova-button', { variant: 'primary', text: 'Add task' });
+    const form = el('form', {},
+      el('nova-vstack', { gap: 'normal' },
+        el('nova-field', { label: 'Task title' }, title),
+        el('nova-field', { label: 'Owner' }, owner),
+        el('nova-hstack', { justify: 'end' }, add)));
+    const addTask = () => {
+      if (!title.checkValidity() || !title.value.trim()) {
+        title.invalid = true;
+        title.reportValidity();
+        status.textContent = 'Enter a task title before adding it.';
+        title.focus();
+        return;
+      }
+      title.invalid = false;
+      rows.unshift({ title: title.value.trim(), owner: owner.value, status: 'Todo' });
+      table.items = [...filterRows()];
+      count.textContent = String(rows.length);
+      status.textContent = `Added "${rows[0].title}" for ${rows[0].owner}.`;
+      title.value = '';
+      title.focus();
+    };
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      addTask();
+    }, { signal });
+    add.addEventListener('click', event => {
+      event.preventDefault();
+      addTask();
+    }, { signal });
+
+    const navItems = [
+      ['all', 'All tasks'],
+      ['assigned', 'Assigned to me'],
+      ['completed', 'Completed'],
+      ['archived', 'Archived'],
+    ].map(([filter, label]) => el('nova-list-item', {
+      text: label,
+      'data-filter': filter,
+      ...(filter === 'all' ? { selected: '' } : {}),
+    }));
+    const emptyState = el('nova-empty-state', { heading: 'Nothing here yet', hint: 'Try another project view.' },
+      el('nova-button', { text: 'Show all tasks' }));
+    emptyState.hidden = true;
+    const selectFilter = filter => {
+      activeFilter = filter;
+      navItems.forEach(item => item.toggleAttribute('selected', item.dataset.filter === filter));
+      const visibleRows = filterRows();
+      table.items = [...visibleRows];
+      table.hidden = visibleRows.length === 0;
+      emptyState.hidden = visibleRows.length !== 0;
+      status.textContent = visibleRows.length
+        ? `Showing ${visibleRows.length} task${visibleRows.length === 1 ? '' : 's'}.`
+        : 'No tasks in this view.';
+    };
+    navItems.forEach(item => {
+      item.addEventListener('click', () => selectFilter(item.dataset.filter), { signal });
+    });
+    emptyState.querySelector('nova-button').addEventListener('click', () => selectFilter('all'), { signal });
+
+    const page = el('nova-page', { 'max-width': '72rem', centered: '' },
+      el('main', { 'aria-label': 'Project overview' },
+        el('nova-vstack', { gap: 'loose' },
+          el('header', {},
+            el('h1', { class: 'nova-title', text: 'Project overview' }),
+            el('p', { class: 'nova-caption', text: 'A complete, responsive app composed without app-specific CSS.' })),
+          el('nova-banner', { variant: 'info', text: 'Three tasks are ready for review.' }),
+          el('nova-grid', { 'min-item-size': '11rem' },
+            el('nova-card', {}, el('nova-vstack', { gap: 'tight' },
+              el('span', { class: 'nova-caption', text: 'All tasks' }), count)),
+            el('nova-card', {}, el('nova-vstack', { gap: 'tight' },
+              el('span', { class: 'nova-caption', text: 'Project health' }), el('nova-progress', { value: '72', 'aria-label': 'Project health 72 percent' }))),
+            el('nova-card', {}, el('nova-vstack', { gap: 'tight' },
+              el('span', { class: 'nova-caption', text: 'Sync' }), el('nova-badge', { variant: 'success', text: 'Up to date' })))),
+          el('nova-card', {}, form),
+          status,
+          emptyState,
+          el('nova-scroll', { height: '220', axis: 'vertical' }, table))));
+    root.append(
+      el('nova-toolbar', {},
+        el('span', { class: 'nova-title', text: 'Project desk' }),
+        el('nova-spacer', {}),
+        el('nova-badge', { text: 'DEMO' })),
+      el('nova-hstack', { expand: '', collapse: '', align: 'stretch' },
+        el('nova-sidebar', { 'aria-label': 'Project navigation' }, ...navItems),
+        el('nova-scroll', { expand: '', axis: 'vertical', padding: 'normal' }, page)));
+    content.append(root);
+    windowState.cleanups?.push(() => controller.abort());
+  }
+
+  function demoEntry() {
+    return {
+      id: DEMO_APP_ID,
+      name: 'NovaUI Project Desk',
+      description: 'A complete responsive app built from NovaUI components without app-specific CSS.',
+      defaultSize: [920, 680],
+      minSize: [360, 420],
+      __novauiDemoApp: true,
+      init: demoAppInit,
+    };
+  }
+
+  function openDemoApp() {
+    if (!window.OS?.apps) throw new Error('OS.apps is unavailable; the gallery needs the shell');
+    if (typeof window.WM?.createWindow !== 'function') throw new Error('Window manager is unavailable');
+    const registered = window.OS.apps[DEMO_APP_ID];
+    if (!registered || registered.__novauiDemoApp !== true) window.OS.apps[DEMO_APP_ID] = demoEntry();
+    const openedWindow = window.WM.createWindow(DEMO_APP_ID);
+    if (!openedWindow) throw new Error('Window manager did not create a demo window');
+    return openedWindow;
+  }
+
+  function mailAppInit(content, windowState = {}) {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    const messages = [
+      {
+        id: 'mira-design-review',
+        from: 'Mira Chen',
+        address: 'mira@example.test',
+        subject: 'Design review',
+        preview: 'The updated dashboard is ready for feedback.',
+        body: 'The updated dashboard is ready for feedback. I have included the revised navigation and responsive states.',
+        time: '9:42 AM',
+        starred: true,
+        unread: true,
+        archived: false,
+        folder: 'inbox',
+      },
+      {
+        id: 'jordan-invoice',
+        from: 'Jordan Lee',
+        address: 'jordan@example.test',
+        subject: 'Invoice question',
+        preview: 'Could you confirm the total for this month?',
+        body: 'Could you confirm the total for this month? I want to make sure the additional support hours are included.',
+        time: '8:15 AM',
+        starred: false,
+        unread: true,
+        archived: false,
+        folder: 'inbox',
+      },
+      {
+        id: 'sam-release-notes',
+        from: 'Sam Rivera',
+        address: 'sam@example.test',
+        subject: 'Release notes',
+        preview: 'The release notes are ready to publish.',
+        body: 'The release notes are ready to publish. The accessibility fixes and keyboard shortcuts are now included.',
+        time: 'Yesterday',
+        starred: false,
+        unread: false,
+        archived: false,
+        folder: 'inbox',
+      },
+      {
+        id: 'alex-weekly-plan',
+        from: 'Alex Morgan',
+        address: 'alex@example.test',
+        subject: 'Weekly plan',
+        preview: 'Here are the priorities for next week.',
+        body: 'Here are the priorities for next week: finish the settings screen, review the inbox layout, and test narrow windows.',
+        time: 'Monday',
+        starred: false,
+        unread: false,
+        archived: false,
+        folder: 'inbox',
+      },
+    ];
+    let activeFolder = 'inbox';
+    let selectedId = messages[0].id;
+    let searchQuery = '';
+
+    const root = el('nova-vstack', {
+      class: 'nova-app', height: '100%', gap: '0', container: '',
+    });
+    const status = el('nova-vstack', {
+      class: 'nova-caption', 'aria-live': 'polite', 'data-mail-status': '', text: 'Inbox is up to date.',
+    });
+    const folderHeading = el('nova-vstack', { class: 'nova-title', text: 'Inbox' });
+    const messageCount = el('nova-badge', { text: String(messages.length), 'data-message-count': '' });
+    const search = el('nova-text-field', {
+      placeholder: 'Search mail', 'aria-label': 'Search mail',
+    });
+    const messageList = el('nova-list', { 'aria-label': 'Messages' });
+    const listEmpty = el('nova-empty-state', {
+      heading: 'No messages found', hint: 'Try another folder or search.',
+    });
+    const readingPane = el('nova-vstack', { gap: 'loose', 'data-reading-pane': '' });
+    const readingEmpty = el('nova-empty-state', {
+      heading: 'No message selected', hint: 'Choose a message to read it.',
+    });
+    const composeTo = el('nova-text-field', { 'aria-label': 'Recipient', placeholder: 'name@example.com' });
+    const composeSubject = el('nova-text-field', { 'aria-label': 'Subject', placeholder: 'Subject' });
+    const composeBody = el('nova-text-field', { 'aria-label': 'Message', placeholder: 'Write a message' });
+    const composeStatus = el('nova-vstack', { class: 'nova-caption', 'aria-live': 'polite' });
+    const composer = el('nova-modal', { heading: 'New message' },
+      el('nova-vstack', { gap: 'normal', padding: 'normal', width: 'min(80vw, 32rem)' },
+        el('nova-field', { label: 'To' }, composeTo),
+        el('nova-field', { label: 'Subject' }, composeSubject),
+        el('nova-field', { label: 'Message' }, composeBody),
+        composeStatus,
+        el('nova-hstack', { justify: 'end', gap: 'normal' },
+          el('nova-button', { text: 'Cancel', 'data-compose-cancel': '' }),
+          el('nova-button', { text: 'Send', variant: 'primary', 'data-compose-send': '' }))));
+
+    const folderItems = [
+      ['inbox', 'Inbox'],
+      ['starred', 'Starred'],
+      ['sent', 'Sent'],
+      ['archive', 'Archive'],
+    ].map(([folder, label]) => el('nova-list-item', {
+      value: folder,
+      text: label,
+      'data-folder': folder,
+      ...(folder === activeFolder ? { selected: '' } : {}),
+    }));
+    const folders = el('nova-sidebar', { 'aria-label': 'Mail folders' }, ...folderItems);
+
+    const visibleMessages = () => {
+      const query = searchQuery.trim().toLocaleLowerCase();
+      return messages.filter(message => {
+        const inFolder = activeFolder === 'archive'
+          ? message.archived
+          : activeFolder === 'starred'
+            ? message.starred && !message.archived
+            : activeFolder === 'sent'
+              ? message.folder === 'sent' && !message.archived
+              : !message.archived && message.folder === 'inbox';
+        const matchesQuery = !query
+          || `${message.from} ${message.subject} ${message.preview} ${message.body}`.toLocaleLowerCase().includes(query);
+        return inFolder && matchesQuery;
+      });
+    };
+
+    const renderReadingPane = () => {
+      const message = messages.find(item => item.id === selectedId);
+      if (!message) {
+        readingPane.replaceChildren(readingEmpty);
+        return;
+      }
+      const starButton = el('nova-button', {
+        text: message.starred ? 'Unstar' : 'Star',
+        'data-mail-action': 'star',
+      });
+      const archiveAction = message.archived ? 'unarchive' : 'archive';
+      const archiveButton = el('nova-button', {
+        text: message.archived ? 'Unarchive' : 'Archive',
+        'data-mail-action': archiveAction,
+      });
+      readingPane.replaceChildren(
+        el('nova-vstack', { class: 'nova-title', text: message.subject }),
+        el('nova-hstack', { align: 'center', justify: 'space-between', gap: 'normal' },
+          el('nova-vstack', { gap: 'tight', align: 'start' },
+            el('nova-vstack', { text: message.from }),
+            el('nova-vstack', { class: 'nova-caption', text: message.address })),
+          starButton,
+          archiveButton),
+        el('nova-card', {},
+          el('nova-vstack', { gap: 'loose' },
+            el('nova-vstack', {
+              class: 'nova-caption',
+              text: `${message.folder === 'sent' ? `To: ${message.address}` : 'To: You'} · ${message.time}`,
+            }),
+            el('nova-vstack', { text: message.body }))));
+    };
+
+    const renderMessages = () => {
+      const visible = visibleMessages();
+      if (!visible.some(message => message.id === selectedId)) selectedId = visible[0]?.id ?? null;
+      messageCount.textContent = String(visible.length);
+      messageList.replaceChildren(...visible.map(message => el('nova-list-item', {
+        value: message.id,
+        'data-message-id': message.id,
+        ...(message.id === selectedId ? { selected: '' } : {}),
+        'aria-label': `${message.from}: ${message.subject}`,
+      },
+      el('nova-vstack', { gap: 'tight', expand: '' },
+        el('nova-hstack', { align: 'center', justify: 'space-between', gap: 'tight' },
+          el('nova-vstack', { align: 'start', text: message.from }),
+          ...(message.unread ? [el('nova-badge', { text: 'New', 'data-unread-badge': '' })] : []),
+          el('nova-vstack', { align: 'end', class: 'nova-caption', text: message.time })),
+        el('nova-vstack', { class: 'nova-title', text: message.subject }),
+        el('nova-vstack', { class: 'nova-caption', text: message.preview })))));
+      listEmpty.hidden = visible.length > 0;
+      renderReadingPane();
+    };
+
+    const updateFolder = folder => {
+      activeFolder = folder;
+      folderItems.forEach(item => item.toggleAttribute('selected', item.dataset.folder === folder));
+      const selectedFolder = folderItems.find(item => item.dataset.folder === folder)?.textContent ?? 'Mail';
+      folderHeading.textContent = selectedFolder;
+      status.textContent = `${selectedFolder} selected.`;
+      renderMessages();
+    };
+
+    const composeButton = el('nova-button', {
+      text: 'Compose', variant: 'primary', 'data-compose-open': '',
+    });
+    composeButton.addEventListener('click', () => {
+      composeStatus.textContent = '';
+      composer.open = true;
+    }, { signal });
+    composer.addEventListener('close', () => { composer.open = false; }, { signal });
+    composer.querySelector('[data-compose-cancel]').addEventListener('click', () => {
+      composer.open = false;
+    }, { signal });
+    composer.querySelector('[data-compose-send]').addEventListener('click', () => {
+      const to = composeTo.value.trim();
+      const subject = composeSubject.value.trim();
+      const body = composeBody.value.trim();
+      if (!to || !subject || !body) {
+        composeStatus.textContent = 'Add a recipient, subject, and message before sending.';
+        return;
+      }
+      const message = {
+        id: `sent-${Date.now()}`,
+        from: 'You',
+        address: to,
+        subject,
+        preview: body,
+        body,
+        time: 'Just now',
+        starred: false,
+        unread: false,
+        archived: false,
+        folder: 'sent',
+      };
+      messages.unshift(message);
+      activeFolder = 'sent';
+      searchQuery = '';
+      search.value = '';
+      folderItems.forEach(item => item.toggleAttribute('selected', item.dataset.folder === activeFolder));
+      folderHeading.textContent = 'Sent';
+      selectedId = message.id;
+      composer.open = false;
+      composeTo.value = '';
+      composeSubject.value = '';
+      composeBody.value = '';
+      status.textContent = 'Message sent.';
+      renderMessages();
+    }, { signal });
+
+    folders.addEventListener('select', event => updateFolder(event.detail.value), { signal });
+    messageList.addEventListener('select', event => {
+      selectedId = event.detail.value;
+      const message = messages.find(item => item.id === selectedId);
+      if (message?.unread) {
+        message.unread = false;
+        event.target.closest('nova-list-item')?.querySelector('[data-unread-badge]')?.remove();
+      }
+      renderReadingPane();
+    }, { signal });
+    search.addEventListener('input', () => {
+      searchQuery = search.value;
+      renderMessages();
+    }, { signal });
+    readingPane.addEventListener('click', event => {
+      const action = event.target.closest('nova-button[data-mail-action]')?.dataset.mailAction;
+      const message = messages.find(item => item.id === selectedId);
+      if (!message) return;
+      if (action === 'star') {
+        message.starred = !message.starred;
+        status.textContent = message.starred ? 'Message starred.' : 'Message unstarred.';
+        renderMessages();
+      } else if (action === 'archive' || action === 'unarchive') {
+        message.archived = action === 'archive';
+        status.textContent = action === 'archive' ? 'Message archived.' : 'Message unarchived.';
+        renderMessages();
+      }
+    }, { signal });
+
+    const messagePane = el('nova-vstack', {
+      gap: 'normal', padding: 'normal', width: '16rem', 'min-width': '14rem', 'data-message-pane': '',
+    },
+      el('nova-hstack', { align: 'center', justify: 'space-between' },
+        folderHeading,
+        messageCount),
+      search,
+      el('nova-scroll', { expand: '', axis: 'vertical' }, messageList, listEmpty));
+    const readingScroll = el('nova-scroll', { expand: '', axis: 'vertical', padding: 'normal' },
+      el('nova-page', { 'max-width': '48rem', centered: '' }, readingPane));
+    root.append(
+      el('nova-toolbar', {},
+        el('nova-vstack', { class: 'nova-title', text: 'Mail' }),
+        el('nova-spacer', {}),
+        composeButton),
+      el('nova-hstack', { expand: '', collapse: '', align: 'stretch' },
+        folders,
+        el('nova-hstack', { expand: '', collapse: '', align: 'stretch' },
+          messagePane,
+          readingScroll)),
+      status,
+      composer);
+    content.append(root);
+    renderMessages();
+    windowState.cleanups?.push(() => controller.abort());
+  }
+
+  function mailEntry() {
+    return {
+      id: MAIL_APP_ID,
+      name: 'NovaUI Mail',
+      description: 'A responsive mail app composed entirely from NovaUI elements and attributes.',
+      defaultSize: [1040, 700],
+      minSize: [360, 420],
+      __novauiMailApp: true,
+      init: mailAppInit,
+    };
+  }
+
+  function openMailApp() {
+    if (!window.OS?.apps) throw new Error('OS.apps is unavailable; the gallery needs the shell');
+    if (typeof window.WM?.createWindow !== 'function') throw new Error('Window manager is unavailable');
+    const registered = window.OS.apps[MAIL_APP_ID];
+    if (!registered || registered.__novauiMailApp !== true) window.OS.apps[MAIL_APP_ID] = mailEntry();
+    const openedWindow = window.WM.createWindow(MAIL_APP_ID);
+    if (!openedWindow) throw new Error('Window manager did not create a mail window');
+    return openedWindow;
+  }
+
+  function settingsAppInit(content, windowState = {}) {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    const settings = window.OS?.settings;
+    const defaults = {
+      theme: 'nova-dark',
+      novaStyle: 'default',
+      accentColor: '#58a6ff',
+      reduceMotion: false,
+      highContrast: false,
+      removeTransparency: false,
+      doNotDisturb: false,
+    };
+    const read = key => settings?.get?.(key) ?? defaults[key];
+    const root = el('nova-vstack', { class: 'nova-app', height: '100%', gap: '0', container: '' });
+    const status = el('nova-vstack', {
+      class: 'nova-caption', 'aria-live': 'polite', 'data-settings-status': '',
+    });
+    const theme = el('nova-select', { 'aria-label': 'Theme' },
+      ...THEMES.map(value => el('option', { value, text: value })));
+    theme.value = THEMES.includes(read('theme')) ? read('theme') : defaults.theme;
+    const style = el('nova-select', { 'aria-label': 'Style' },
+      ...STYLE_IDS.map(value => el('option', {
+        value: value === 'default' ? 'default' : value,
+        text: value === 'default' ? 'Default' : 'Flat',
+      })));
+    style.value = read('novaStyle') === 'flat' ? 'flat' : 'default';
+    const storedAccent = read('accentColor');
+    const accent = el('nova-text-field', {
+      type: 'color',
+      value: typeof storedAccent === 'string' && /^#[\da-f]{6}$/i.test(storedAccent)
+        ? storedAccent
+        : defaults.accentColor,
+      'aria-label': 'Accent color',
+    });
+    const doNotDisturb = el('nova-toggle', {
+      'aria-label': 'Do not disturb',
+      ...(read('doNotDisturb') ? { checked: '' } : {}),
+    });
+    const reduceMotion = el('nova-toggle', {
+      'aria-label': 'Reduce motion',
+      ...(read('reduceMotion') ? { checked: '' } : {}),
+    });
+    const highContrast = el('nova-toggle', {
+      'aria-label': 'High contrast',
+      ...(read('highContrast') ? { checked: '' } : {}),
+    });
+    const removeTransparency = el('nova-toggle', {
+      'aria-label': 'Reduce transparency',
+      ...(read('removeTransparency') ? { checked: '' } : {}),
+    });
+    const preferenceRow = (title, description, control) => el('nova-hstack', {
+      align: 'center', justify: 'space-between', gap: 'normal',
+    },
+    el('nova-vstack', { gap: 'tight', align: 'start' },
+      el('nova-vstack', { class: 'nova-title', text: title }),
+      el('nova-vstack', { class: 'nova-caption', text: description })),
+    control);
+
+    const sections = [
+      {
+        id: 'appearance',
+        label: 'Appearance',
+        panel: el('nova-vstack', { gap: 'loose', 'data-settings-section': 'appearance' },
+          el('nova-vstack', { class: 'nova-title', text: 'Appearance' }),
+          el('nova-field', { label: 'Theme' }, theme),
+          el('nova-field', { label: 'Style' }, style),
+          el('nova-field', { label: 'Accent color' }, accent),
+          el('nova-banner', {
+            variant: 'info',
+            text: 'Appearance changes take effect after you save.',
+          })),
+      },
+      {
+        id: 'notifications',
+        label: 'Notifications',
+        panel: el('nova-vstack', { gap: 'normal', 'data-settings-section': 'notifications' },
+          el('nova-vstack', { class: 'nova-title', text: 'Notifications' }),
+          el('nova-card', {},
+            el('nova-vstack', { gap: 'normal' },
+              preferenceRow('Do not disturb', 'Quiet notifications while this setting is enabled.', doNotDisturb)))),
+      },
+      {
+        id: 'accessibility',
+        label: 'Accessibility',
+        panel: el('nova-vstack', { gap: 'normal', 'data-settings-section': 'accessibility' },
+          el('nova-vstack', { class: 'nova-title', text: 'Accessibility' }),
+          el('nova-card', {},
+            el('nova-vstack', { gap: 'normal' },
+              preferenceRow('Reduce motion', 'Limit interface animation.', reduceMotion),
+              preferenceRow('High contrast', 'Increase contrast between controls and surfaces.', highContrast),
+              preferenceRow('Reduce transparency', 'Use solid surfaces instead of transparency.', removeTransparency)))),
+      },
+    ];
+    const navigationItems = sections.map(section => el('nova-list-item', {
+      value: section.id,
+      text: section.label,
+      ...(section.id === 'appearance' ? { selected: '' } : {}),
+    }));
+    const navigation = el('nova-sidebar', { 'aria-label': 'Settings sections' }, ...navigationItems);
+    const saveButton = el('nova-button', {
+      text: 'Save changes', variant: 'primary', 'data-settings-save': '',
+    });
+    const resetButton = el('nova-button', { text: 'Reset defaults', 'data-settings-reset': '' });
+    const getValues = () => ({
+      theme: theme.value,
+      novaStyle: style.value,
+      accentColor: accent.value,
+      reduceMotion: reduceMotion.checked,
+      highContrast: highContrast.checked,
+      removeTransparency: removeTransparency.checked,
+      doNotDisturb: doNotDisturb.checked,
+    });
+
+    const showSection = selectedId => {
+      sections.forEach(section => { section.panel.hidden = section.id !== selectedId; });
+      status.textContent = '';
+    };
+    navigation.addEventListener('select', event => showSection(event.detail.value), { signal });
+
+    resetButton.addEventListener('click', () => {
+      theme.value = defaults.theme;
+      style.value = defaults.novaStyle;
+      accent.value = defaults.accentColor;
+      doNotDisturb.checked = defaults.doNotDisturb;
+      reduceMotion.checked = defaults.reduceMotion;
+      highContrast.checked = defaults.highContrast;
+      removeTransparency.checked = defaults.removeTransparency;
+      status.textContent = 'Defaults loaded. Save changes to apply them.';
+    }, { signal });
+
+    saveButton.addEventListener('click', () => {
+      if (typeof settings?.set !== 'function') {
+        status.textContent = 'Settings service is unavailable; changes were not saved.';
+        return;
+      }
+      try {
+        const values = getValues();
+        for (const [key, value] of Object.entries(values)) settings.set(key, value);
+        if (values.novaStyle === 'flat') document.documentElement.dataset.novaStyle = 'flat';
+        else delete document.documentElement.dataset.novaStyle;
+        status.textContent = 'Settings saved.';
+      } catch (error) {
+        status.textContent = `Could not save settings: ${error?.message || error}`;
+      }
+    }, { signal });
+
+    sections.forEach(section => {
+      section.panel.hidden = section.id !== 'appearance';
+    });
+    root.append(
+      el('nova-toolbar', {},
+        el('nova-vstack', { class: 'nova-title', text: 'Settings' }),
+        el('nova-spacer', {}),
+        resetButton,
+        saveButton),
+      el('nova-hstack', { expand: '', collapse: '', align: 'stretch' },
+        navigation,
+        el('nova-scroll', { expand: '', axis: 'vertical', padding: 'normal' },
+          el('nova-page', { 'max-width': '52rem', centered: '' },
+            el('nova-vstack', { gap: 'loose' }, ...sections.map(section => section.panel))))),
+      el('nova-hstack', { padding: 'normal' }, status));
+    content.append(root);
+    windowState.cleanups?.push(() => controller.abort());
+  }
+
+  function settingsEntry() {
+    return {
+      id: SETTINGS_APP_ID,
+      name: 'NovaUI Settings',
+      description: 'A settings app composed from NovaUI controls and responsive layout elements.',
+      defaultSize: [920, 680],
+      minSize: [360, 420],
+      __novauiSettingsApp: true,
+      init: settingsAppInit,
+    };
+  }
+
+  function openSettingsApp() {
+    if (!window.OS?.apps) throw new Error('OS.apps is unavailable; the gallery needs the shell');
+    if (typeof window.WM?.createWindow !== 'function') throw new Error('Window manager is unavailable');
+    const registered = window.OS.apps[SETTINGS_APP_ID];
+    if (!registered || registered.__novauiSettingsApp !== true) window.OS.apps[SETTINGS_APP_ID] = settingsEntry();
+    const openedWindow = window.WM.createWindow(SETTINGS_APP_ID);
+    if (!openedWindow) throw new Error('Window manager did not create a settings window');
+    return openedWindow;
+  }
+
+  function calendarAppInit(content, windowState = {}) {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    const formatDate = date => {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    };
+    const parseDate = value => {
+      const [year, month, day] = value.split('-').map(Number);
+      return new Date(year, month - 1, day);
+    };
+    const startOfWeek = date => {
+      const result = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+      result.setDate(result.getDate() - ((result.getDay() + 6) % 7));
+      return result;
+    };
+    const today = new Date();
+    let selectedDate = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    let view = 'month';
+    let editingId = null;
+    let nextEventId = 4;
+    const events = [
+      { id: 'event-1', title: 'Design review', date: formatDate(today), time: '10:00', description: 'Review the latest product updates.' },
+      { id: 'event-2', title: 'Team check-in', date: formatDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)), time: '13:30', description: 'Share progress and priorities.' },
+      { id: 'event-3', title: 'Project planning', date: formatDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 3)), time: '09:00', description: 'Plan the next iteration.' },
+    ];
+
+    const root = el('nova-vstack', { class: 'nova-app', height: '100%', gap: '0', container: '' });
+    const title = el('nova-vstack', { class: 'nova-title', text: 'Calendar' });
+    const viewSelect = el('nova-select', { 'aria-label': 'Calendar view' },
+      ...['month', 'week', 'agenda'].map(value => el('option', { value, text: `${value[0].toUpperCase()}${value.slice(1)}` })));
+    viewSelect.value = view;
+    const periodLabel = el('nova-vstack', { class: 'nova-title', 'data-calendar-period': '' });
+    const dateGrid = el('nova-grid', {
+      columns: '7', gap: 'tight', 'min-item-size': '2.5rem', 'data-calendar-grid': '',
+    });
+    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const eventList = el('nova-list', { 'aria-label': 'Events', 'data-calendar-events': '' });
+    const eventCount = el('nova-badge', { 'data-calendar-event-count': '' });
+    const eventHeading = el('nova-vstack', { class: 'nova-title', 'data-calendar-day-heading': '' });
+    const eventEmpty = el('nova-empty-state', {
+      heading: 'No events', hint: 'Create an event for this day.',
+    });
+    const eventDetail = el('nova-vstack', { gap: 'normal', 'data-calendar-event-detail': '' });
+    const status = el('nova-vstack', {
+      class: 'nova-caption', 'aria-live': 'polite', 'data-calendar-status': '', text: 'Calendar is ready.',
+    });
+    const eventTitle = el('nova-text-field', { 'aria-label': 'Event title', placeholder: 'Event title' });
+    const eventDate = el('nova-text-field', { type: 'date', 'aria-label': 'Event date' });
+    const eventTime = el('nova-text-field', { type: 'time', 'aria-label': 'Event time' });
+    const eventDescription = el('nova-text-field', { 'aria-label': 'Event description', placeholder: 'Add a description' });
+    const formStatus = el('nova-vstack', { class: 'nova-caption', 'aria-live': 'polite' });
+    const editor = el('nova-modal', { heading: 'New event', 'data-calendar-editor': '' },
+      el('nova-vstack', { gap: 'normal', padding: 'normal', width: 'min(80vw, 32rem)' },
+        el('nova-field', { label: 'Title' }, eventTitle),
+        el('nova-field', { label: 'Date' }, eventDate),
+        el('nova-field', { label: 'Time' }, eventTime),
+        el('nova-field', { label: 'Description' }, eventDescription),
+        formStatus,
+        el('nova-hstack', { justify: 'end', gap: 'normal' },
+          el('nova-button', { text: 'Cancel', 'data-calendar-cancel': '' }),
+          el('nova-button', { text: 'Save event', variant: 'primary', 'data-calendar-save': '' }))));
+
+    const selectedEvents = () => events
+      .filter(event => event.date === formatDate(selectedDate))
+      .sort((left, right) => left.time.localeCompare(right.time));
+    const eventsOnDate = date => events.filter(event => event.date === formatDate(date));
+    const renderPeriodLabel = () => {
+      if (view === 'agenda') {
+        periodLabel.textContent = `Agenda from ${new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric', year: 'numeric' }).format(selectedDate)}`;
+      } else if (view === 'week') {
+        const first = startOfWeek(selectedDate);
+        const last = new Date(first.getFullYear(), first.getMonth(), first.getDate() + 6);
+        const formatter = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+        periodLabel.textContent = `${formatter.format(first)} – ${formatter.format(last)}, ${last.getFullYear()}`;
+      } else {
+        periodLabel.textContent = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' })
+          .format(selectedDate);
+      }
+    };
+    const renderDateGrid = () => {
+      dateGrid.hidden = view === 'agenda';
+      if (view === 'agenda') return;
+      const monthStart = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+      const firstVisible = startOfWeek(monthStart);
+      const days = view === 'week'
+        ? Array.from({ length: 7 }, (_, index) => {
+          const date = startOfWeek(selectedDate);
+          date.setDate(date.getDate() + index);
+          return date;
+        })
+        : Array.from({ length: 42 }, (_, index) => {
+          const date = new Date(firstVisible.getFullYear(), firstVisible.getMonth(), firstVisible.getDate() + index);
+          return date;
+        });
+      const headers = weekdays.map(day => el('nova-vstack', {
+        class: 'nova-caption', align: 'center', text: day,
+      }));
+      const cells = days.map(date => {
+        const dateValue = formatDate(date);
+        const isSelected = dateValue === formatDate(selectedDate);
+        const isOutsideMonth = view === 'month' && date.getMonth() !== selectedDate.getMonth();
+        const dayEvents = eventsOnDate(date);
+        return el('nova-vstack', { height: '3rem', 'min-height': '3rem' },
+          el('nova-button', {
+            'data-calendar-day': dateValue,
+            'aria-label': `${new Intl.DateTimeFormat(undefined, {
+              weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
+            }).format(date)}${dayEvents.length ? `, ${dayEvents.length} events` : ''}`,
+            ...(isSelected ? { 'aria-current': 'date', variant: 'primary' } : {}),
+          },
+          el('nova-vstack', { align: 'center', gap: 'tight' },
+            el('nova-vstack', {
+              class: isOutsideMonth ? 'nova-caption' : undefined,
+              text: String(date.getDate()),
+            }),
+            el('nova-vstack', {
+              height: '1.5rem', 'min-height': '1.5rem',
+              align: 'center', justify: 'center', 'aria-hidden': 'true',
+            },
+            ...(dayEvents.length ? [el('nova-badge', {
+              text: String(dayEvents.length),
+              ...(isSelected ? { variant: 'neutral' } : {}),
+            })] : [])))));
+      });
+      dateGrid.replaceChildren(...headers, ...cells);
+    };
+    const renderEvents = () => {
+      const todaysEvents = selectedEvents();
+      eventHeading.textContent = new Intl.DateTimeFormat(undefined, {
+        weekday: 'long', month: 'long', day: 'numeric',
+      }).format(selectedDate);
+      eventCount.textContent = String(todaysEvents.length);
+      eventEmpty.hidden = todaysEvents.length > 0;
+      eventList.replaceChildren(...todaysEvents.map(event => el('nova-list-item', {
+        value: event.id, 'data-calendar-event-id': event.id,
+      },
+      el('nova-vstack', { gap: 'tight' },
+        el('nova-hstack', { align: 'center', justify: 'space-between', gap: 'tight' },
+          el('nova-vstack', { class: 'nova-title', text: event.title }),
+          el('nova-vstack', { class: 'nova-caption', text: event.time })),
+        el('nova-vstack', { class: 'nova-caption', text: event.description || 'No description' })))));
+      eventDetail.replaceChildren();
+    };
+    const renderAgenda = () => {
+      const upcoming = events
+        .filter(event => event.date >= formatDate(selectedDate))
+        .sort((left, right) => left.date.localeCompare(right.date) || left.time.localeCompare(right.time));
+      if (view !== 'agenda') return;
+      eventList.replaceChildren(...upcoming.map(event => el('nova-list-item', {
+        value: event.id, 'data-calendar-event-id': event.id,
+      },
+      el('nova-vstack', { gap: 'tight' },
+        el('nova-hstack', { align: 'center', justify: 'space-between', gap: 'tight' },
+          el('nova-vstack', { class: 'nova-title', text: event.title }),
+          el('nova-vstack', { class: 'nova-caption', text: event.time })),
+        el('nova-vstack', { class: 'nova-caption', text: `${event.date} · ${event.description || 'No description'}` })))));
+      eventHeading.textContent = 'Upcoming events';
+      eventCount.textContent = String(upcoming.length);
+      eventEmpty.hidden = upcoming.length > 0;
+    };
+    const render = () => {
+      renderPeriodLabel();
+      renderDateGrid();
+      renderEvents();
+      renderAgenda();
+      status.textContent = `${view[0].toUpperCase()}${view.slice(1)} view · ${events.length} events`;
+    };
+    const openEditor = event => {
+      editingId = event?.id ?? null;
+      editor.setAttribute('heading', editingId ? 'Edit event' : 'New event');
+      eventTitle.value = event?.title ?? '';
+      eventDate.value = event?.date ?? formatDate(selectedDate);
+      eventTime.value = event?.time ?? '09:00';
+      eventDescription.value = event?.description ?? '';
+      formStatus.textContent = '';
+      editor.open = true;
+    };
+    const shiftMonth = offset => {
+      const currentDay = selectedDate.getDate();
+      const targetMonth = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + offset, 1);
+      const lastDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth() + 1, 0).getDate();
+      targetMonth.setDate(Math.min(currentDay, lastDay));
+      selectedDate = targetMonth;
+      render();
+    };
+
+    const previousButton = el('nova-button', { text: 'Previous', 'aria-label': 'Previous period', 'data-calendar-previous': '' });
+    const nextButton = el('nova-button', { text: 'Next', 'aria-label': 'Next period', 'data-calendar-next': '' });
+    const todayButton = el('nova-button', { text: 'Today', 'data-calendar-today': '' });
+    const addButton = el('nova-button', {
+      text: 'New event', variant: 'primary', 'data-calendar-new': '',
+    });
+    previousButton.addEventListener('click', () => {
+      if (view === 'month') shiftMonth(-1);
+      else selectedDate.setDate(selectedDate.getDate() - (view === 'week' ? 7 : 1));
+      if (view !== 'month') render();
+    }, { signal });
+    nextButton.addEventListener('click', () => {
+      if (view === 'month') shiftMonth(1);
+      else selectedDate.setDate(selectedDate.getDate() + (view === 'week' ? 7 : 1));
+      if (view !== 'month') render();
+    }, { signal });
+    todayButton.addEventListener('click', () => {
+      selectedDate = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      render();
+    }, { signal });
+    addButton.addEventListener('click', () => openEditor(), { signal });
+    viewSelect.addEventListener('change', () => {
+      view = viewSelect.value;
+      render();
+    }, { signal });
+    dateGrid.addEventListener('click', event => {
+      const button = event.target.closest('[data-calendar-day]');
+      if (!button || button.disabled) return;
+      selectedDate = parseDate(button.dataset.calendarDay);
+      render();
+    }, { signal });
+    eventList.addEventListener('select', event => {
+      const selectedEvent = events.find(item => item.id === event.detail.value);
+      if (!selectedEvent) return;
+      selectedDate = parseDate(selectedEvent.date);
+      if (view === 'agenda') viewSelect.value = view;
+      render();
+      const edit = el('nova-button', { text: 'Edit', 'data-calendar-edit': selectedEvent.id });
+      const remove = el('nova-button', { text: 'Delete', 'data-calendar-delete': selectedEvent.id });
+      eventDetail.replaceChildren(
+        el('nova-vstack', { class: 'nova-title', text: selectedEvent.title }),
+        el('nova-vstack', { text: `${selectedEvent.date} · ${selectedEvent.time}` }),
+        el('nova-vstack', { class: 'nova-caption', text: selectedEvent.description || 'No description' }),
+        el('nova-hstack', { gap: 'normal' }, edit, remove));
+    }, { signal });
+    eventDetail.addEventListener('click', event => {
+      const editId = event.target.closest('[data-calendar-edit]')?.dataset.calendarEdit;
+      const deleteId = event.target.closest('[data-calendar-delete]')?.dataset.calendarDelete;
+      if (editId) {
+        const selectedEvent = events.find(item => item.id === editId);
+        if (selectedEvent) openEditor(selectedEvent);
+      } else if (deleteId) {
+        const index = events.findIndex(item => item.id === deleteId);
+        if (index >= 0) events.splice(index, 1);
+        eventDetail.replaceChildren();
+        render();
+        status.textContent = 'Event deleted.';
+      }
+    }, { signal });
+    editor.querySelector('[data-calendar-cancel]').addEventListener('click', () => {
+      editor.open = false;
+    }, { signal });
+    editor.querySelector('[data-calendar-save]').addEventListener('click', () => {
+      const titleText = eventTitle.value.trim();
+      const dateValue = eventDate.value;
+      const timeValue = eventTime.value;
+      if (!titleText || !dateValue || !timeValue) {
+        formStatus.textContent = 'Add a title, date, and time before saving.';
+        return;
+      }
+      const wasEditing = Boolean(editingId);
+      const existing = events.find(item => item.id === editingId);
+      if (existing) {
+        Object.assign(existing, {
+          title: titleText, date: dateValue, time: timeValue, description: eventDescription.value.trim(),
+        });
+      } else {
+        events.push({
+          id: `event-${nextEventId++}`,
+          title: titleText,
+          date: dateValue,
+          time: timeValue,
+          description: eventDescription.value.trim(),
+        });
+      }
+      selectedDate = parseDate(dateValue);
+      editor.open = false;
+      render();
+      status.textContent = wasEditing ? 'Event updated.' : 'Event created.';
+    }, { signal });
+
+    root.append(
+      el('nova-toolbar', {},
+        title,
+        el('nova-spacer', {}),
+        viewSelect,
+        addButton),
+      el('nova-hstack', { align: 'center', justify: 'space-between', padding: 'normal', gap: 'normal' },
+        el('nova-hstack', { align: 'center', gap: 'tight' }, previousButton, todayButton, nextButton),
+        periodLabel),
+      el('nova-hstack', { expand: '', collapse: '', align: 'stretch' },
+        el('nova-scroll', { expand: '', axis: 'vertical', padding: 'normal' },
+          el('nova-vstack', { gap: 'normal' }, dateGrid)),
+        el('nova-scroll', {
+          axis: 'vertical', padding: 'normal', width: '16rem', 'min-width': '15rem',
+          'data-calendar-event-pane': '',
+        },
+          el('nova-vstack', { gap: 'normal' },
+            el('nova-hstack', { align: 'center', justify: 'space-between' }, eventHeading, eventCount),
+            eventList,
+            eventEmpty,
+            eventDetail))),
+      status,
+      editor);
+    content.append(root);
+    render();
+    windowState.cleanups?.push(() => controller.abort());
+  }
+
+  function calendarEntry() {
+    return {
+      id: CALENDAR_APP_ID,
+      name: 'NovaUI Calendar',
+      description: 'A responsive calendar with month, week, and agenda views built from NovaUI.',
+      defaultSize: [1040, 720],
+      minSize: [380, 440],
+      __novauiCalendarApp: true,
+      init: calendarAppInit,
+    };
+  }
+
+  function openCalendarApp() {
+    if (!window.OS?.apps) throw new Error('OS.apps is unavailable; the gallery needs the shell');
+    if (typeof window.WM?.createWindow !== 'function') throw new Error('Window manager is unavailable');
+    const registered = window.OS.apps[CALENDAR_APP_ID];
+    if (!registered || registered.__novauiCalendarApp !== true) window.OS.apps[CALENDAR_APP_ID] = calendarEntry();
+    const openedWindow = window.WM.createWindow(CALENDAR_APP_ID);
+    if (!openedWindow) throw new Error('Window manager did not create a calendar window');
+    return openedWindow;
+  }
+
+  window.NovaUIGallery = {
+    id: GALLERY_ID, open, entry, demoAppId: DEMO_APP_ID, demoEntry, openDemoApp,
+    mailAppId: MAIL_APP_ID, mailEntry, openMailApp,
+    settingsAppId: SETTINGS_APP_ID, settingsEntry, openSettingsApp,
+    calendarAppId: CALENDAR_APP_ID, calendarEntry, openCalendarApp,
+  };
 })();

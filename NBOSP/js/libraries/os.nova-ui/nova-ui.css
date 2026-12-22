@@ -147,6 +147,8 @@
   --nova-blur: none !important;
 }
 
+[hidden] { display: none !important; }
+
 /* The flat style trades depth for structure: no elevation, stronger
    borders, smaller radii. It overrides the kit tokens on whichever root
    carries the attribute, so one block restyles every component on the
@@ -314,6 +316,18 @@ nova-toggle[checked] {
   border-color: transparent;
 }
 nova-toggle[checked]::before { transform: translateX(calc(var(--nova-switch-width) - var(--nova-switch-height))); }
+nova-toggle:hover,
+nova-toggle.nova-hover {
+  background: var(--nova-bg-hover);
+  border-color: var(--nova-border-strong);
+}
+nova-toggle[checked]:hover,
+nova-toggle[checked].nova-hover {
+  background: var(--nova-accent-hover);
+  border-color: transparent;
+}
+nova-toggle:active,
+nova-toggle.nova-pressed { opacity: 0.8; }
 
 nova-toggle[disabled] {
   opacity: var(--nova-disabled-opacity);
@@ -481,6 +495,25 @@ nova-text-field input[type="search"]::-webkit-search-cancel-button {
   appearance: none;
   display: none;
 }
+nova-text-field[type="color"] {
+  width: 3rem;
+  min-width: 3rem;
+  padding: var(--nova-space-2);
+}
+nova-text-field[type="color"] input {
+  width: 100%;
+  min-height: calc(var(--nova-control-height) - var(--nova-space-4));
+  cursor: pointer;
+}
+nova-text-field[type="color"] input::-webkit-color-swatch-wrapper { padding: 0; }
+nova-text-field[type="color"] input::-webkit-color-swatch {
+  border: 0;
+  border-radius: var(--nova-r-sm);
+}
+nova-text-field[type="color"] input::-moz-color-swatch {
+  border: 0;
+  border-radius: var(--nova-r-sm);
+}
 nova-text-field .nova-search-clear {
   display: inline-flex;
   align-items: center;
@@ -535,6 +568,12 @@ nova-select select {
   cursor: default;
   user-select: none;
   -webkit-user-select: none;
+  transition: background var(--nova-t-fast), border-color var(--nova-t-fast);
+}
+nova-select:not([disabled]):hover select,
+nova-select:not([disabled]).nova-hover select {
+  background: var(--nova-bg-hover);
+  border-color: var(--nova-border-strong);
 }
 nova-select:focus-within,
 nova-select.nova-focus {
@@ -609,6 +648,7 @@ nova-select[disabled]::after { opacity: var(--nova-disabled-opacity); }
   position: fixed;
   z-index: 2147483000;
   display: grid;
+  margin: 0;
   gap: var(--nova-space-2);
   box-sizing: border-box;
   overflow-x: hidden;
@@ -650,6 +690,7 @@ nova-select[disabled]::after { opacity: var(--nova-disabled-opacity); }
   text-align: center;
 }
 .nova-date-time-months { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.nova-date-time-weeks { grid-template-columns: minmax(0, 1fr); }
 .nova-date-time-popup button,
 .nova-date-time-wheels select {
   box-sizing: border-box;
@@ -680,6 +721,11 @@ nova-select[disabled]::after { opacity: var(--nova-disabled-opacity); }
   padding: 0;
   border-color: transparent;
   background: transparent;
+}
+.nova-date-time-popup .nova-date-time-week-cell {
+  min-height: var(--nova-control-height);
+  padding: 0 var(--nova-space-5);
+  text-align: left;
 }
 .nova-date-time-popup .nova-date-time-cell.outside-month { color: var(--nova-text-muted); }
 .nova-date-time-popup .nova-date-time-cell[aria-pressed="true"] {
@@ -975,6 +1021,13 @@ nova-file-drop[data-dragging] {
   border-color: var(--nova-accent);
   background: var(--nova-accent-muted);
 }
+nova-file-drop:focus-visible,
+nova-file-drop.nova-focus {
+  border-color: var(--nova-accent);
+  background: var(--nova-accent-muted);
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
+}
 nova-file-drop[data-dragging] { border-style: solid; }
 .nova-file-drop-label { color: var(--nova-text); }
 .nova-file-drop-hint {
@@ -1026,6 +1079,15 @@ nova-slider input::-webkit-slider-thumb {
   background: var(--nova-accent);
   box-shadow: var(--nova-elevation-1);
   margin-top: calc((var(--nova-slider-track) - var(--nova-slider-thumb)) / 2 - var(--nova-border-width));
+  transition: box-shadow var(--nova-t-fast), transform var(--nova-t-fast);
+}
+nova-slider:hover input::-webkit-slider-thumb,
+nova-slider.nova-hover input::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px var(--nova-accent-muted), var(--nova-elevation-1);
+}
+nova-slider:active input::-webkit-slider-thumb,
+nova-slider.nova-pressed input::-webkit-slider-thumb {
+  transform: scale(1.12);
 }
 nova-slider:focus-within,
 nova-slider.nova-focus {
@@ -1119,6 +1181,12 @@ nova-banner > button[data-nova-dismiss] {
 }
 nova-banner > button[data-nova-dismiss]:hover,
 nova-banner > button[data-nova-dismiss].nova-hover { color: var(--nova-accent); }
+nova-banner > button[data-nova-dismiss]:focus-visible,
+nova-banner > button[data-nova-dismiss].nova-focus {
+  color: var(--nova-accent);
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
+}
 .nova-close-icon {
   display: block;
   width: 1em;
@@ -1167,6 +1235,14 @@ nova-crumb {
 }
 nova-crumb:hover,
 nova-crumb.nova-hover { color: var(--nova-text); }
+nova-crumb:focus-visible,
+nova-crumb.nova-focus {
+  color: var(--nova-text);
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
+}
+nova-crumb:active,
+nova-crumb.nova-pressed { opacity: 0.8; }
 nova-crumb[current] {
   color: var(--nova-text);
   font-weight: var(--nova-font-weight-title);
@@ -1232,6 +1308,7 @@ nova-sheet:not([open]) { display: none; }
   outline: 0;
 }
 nova-modal { display: contents; }
+nova-modal:not([open]) > .nova-modal-panel { display: none; }
 .nova-modal-panel::backdrop { background: var(--nova-overlay); }
 .nova-sheet-header {
   display: flex;
@@ -1253,6 +1330,12 @@ nova-modal { display: contents; }
 }
 .nova-sheet-header button:hover,
 .nova-sheet-header button.nova-hover { color: var(--nova-text); }
+.nova-sheet-header button:focus-visible,
+.nova-sheet-header button.nova-focus {
+  color: var(--nova-text);
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
+}
 
 /* Tabs. One selected; the app renders and switches the panels. */
 nova-tabs {
@@ -1488,6 +1571,57 @@ nova-spacer {
   min-height: 0;
 }
 
+/* Shared, attribute-driven sizing and insets for layout elements. */
+:where(nova-vstack, nova-hstack, nova-zstack, nova-grid, nova-center, nova-layout, nova-page, nova-scroll) {
+  --nova-layout-width: initial;
+  --nova-layout-min-width: initial;
+  --nova-layout-max-width: initial;
+  --nova-layout-height: initial;
+  --nova-layout-min-height: initial;
+  --nova-layout-max-height: initial;
+  --nova-layout-padding: initial;
+  --nova-layout-padding-inline: initial;
+  --nova-layout-padding-block: initial;
+  --nova-layout-priority: initial;
+  --nova-stack-gap: initial;
+  --nova-stack-align: initial;
+  --nova-stack-justify: initial;
+  --nova-stack-wrap: initial;
+  --nova-vstack-min-item: initial;
+  --nova-hstack-min-item: initial;
+  --nova-grid-gap: initial;
+  --nova-grid-align: initial;
+  --nova-grid-justify: initial;
+  --nova-grid-min-item: initial;
+  --nova-zstack-align: initial;
+  --nova-zstack-justify: initial;
+  --nova-center-align: initial;
+  --nova-center-justify: initial;
+  --nova-layout-type: initial;
+  --nova-layout-gap: initial;
+  box-sizing: border-box;
+  width: var(--nova-layout-width, auto);
+  min-width: var(--nova-layout-min-width, 0);
+  max-width: var(--nova-layout-max-width, none);
+  height: var(--nova-layout-height, auto);
+  min-height: var(--nova-layout-min-height, 0);
+  max-height: var(--nova-layout-max-height, none);
+  padding: var(--nova-layout-padding, 0);
+  padding-block: var(--nova-layout-padding-block, var(--nova-layout-padding, 0));
+  padding-inline: var(--nova-layout-padding-inline, var(--nova-layout-padding, 0));
+}
+
+nova-page { display: block; }
+nova-page[centered] { margin-inline: auto; }
+
+nova-scroll {
+  display: block;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+nova-scroll[axis="vertical"] { overflow-x: hidden; overflow-y: auto; }
+nova-scroll[axis="horizontal"] { overflow-x: auto; overflow-y: hidden; }
+
 nova-group {
   display: block;
   margin: 0 0 var(--nova-space-8);
@@ -1578,6 +1712,8 @@ nova-segment {
 }
 nova-segment:hover,
 nova-segment.nova-hover { background: var(--nova-bg-hover); }
+nova-segment:active,
+nova-segment.nova-pressed { opacity: 0.8; }
 nova-segment[selected] {
   background: var(--nova-accent);
   color: var(--nova-on-accent);
@@ -1621,11 +1757,7 @@ nova-progress:not([value])::before {
   opacity: var(--nova-progress-idle-opacity);
 }
 
-/* Layout primitives. Gaps come from the spacing scale only. nova-grid is
-   the responsive card grid Files, the launcher and the store need; the
-   columns presets exist for keypad-style layouts (the calculator). The
-   elements are plain custom elements styled by tag — no JavaScript, no
-   states to manage. */
+/* CSS-only layout fallbacks and the legacy column/grid primitives. */
 nova-stack {
   display: flex;
   flex-direction: column;
@@ -1639,7 +1771,7 @@ nova-stack[gap="loose"] { gap: var(--nova-space-8); }
 nova-grid {
   display: grid;
   gap: var(--nova-grid-gap, var(--nova-space-6));
-  grid-template-columns: repeat(auto-fit, minmax(var(--nova-grid-min, 140px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--nova-grid-min-item, var(--nova-grid-min, 140px)), 1fr));
   min-width: 0;
 }
 nova-grid > * { min-width: 0; }
@@ -1650,6 +1782,7 @@ nova-grid[columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 nova-grid[columns="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 nova-grid[columns="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 nova-grid[columns="6"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+nova-grid[columns="7"] { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 
 /* Layout elements. The attributes are mapped onto the custom properties by
    nova-ui.js — apps configure with attributes and never write layout CSS.
@@ -1710,9 +1843,13 @@ nova-hstack[expand],
 nova-zstack[expand],
 nova-center[expand],
 nova-grid[expand],
+nova-layout[expand],
+nova-page[expand],
+nova-scroll[expand],
 nova-spacer[expand] {
   flex-grow: 1;
-  width: 100%;
+  min-width: 0;
+  min-height: 0;
 }
 nova-vstack[fixed],
 nova-hstack[fixed] {
@@ -1723,7 +1860,11 @@ nova-vstack[layout-priority],
 nova-hstack[layout-priority],
 nova-zstack[layout-priority],
 nova-grid[layout-priority],
-nova-center[layout-priority] {
+nova-center[layout-priority],
+nova-layout[layout-priority],
+nova-page[layout-priority],
+nova-scroll[layout-priority],
+nova-spacer[layout-priority] {
   flex-shrink: calc(1 / max(var(--nova-layout-priority), 1));
 }
 
@@ -1734,12 +1875,24 @@ nova-vstack[container],
 nova-hstack[container],
 nova-zstack[container],
 nova-grid[container],
-nova-center[container] { container-type: inline-size; }
+nova-center[container],
+nova-layout[container],
+nova-page[container],
+nova-scroll[container] { container-type: inline-size; }
 @container (max-width: 480px) {
   nova-hstack[collapse] {
     flex-direction: column;
     align-items: var(--nova-stack-align, stretch);
   }
+  nova-hstack[collapse] > nova-sidebar {
+    flex-direction: row;
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: 0;
+    border-bottom: var(--nova-border-width) solid var(--nova-border-subtle);
+  }
+  nova-hstack[collapse] > nova-sidebar > nova-list-item { flex: none; }
 }
 
 /* nova-layout. The fallback is plain CSS: a flow column (or an equal-width
@@ -1848,6 +2001,13 @@ nova-data-table.nova-focus {
 }
 .nova-table-columnheader button:hover,
 .nova-table-columnheader button.nova-hover { background: var(--nova-bg-hover); color: var(--nova-text); }
+.nova-table-columnheader button:focus-visible,
+.nova-table-columnheader button.nova-focus {
+  background: var(--nova-bg-hover);
+  color: var(--nova-text);
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-inset);
+}
 .nova-table-columnheader button:disabled { pointer-events: none; }
 .nova-table-columnheader[aria-sort="ascending"] button,
 .nova-table-columnheader[aria-sort="descending"] button { color: var(--nova-accent); }
@@ -2026,6 +2186,12 @@ nova-combobox .nova-combobox-pill-remove {
 }
 nova-combobox .nova-combobox-pill-remove:hover,
 nova-combobox .nova-combobox-pill-remove.nova-hover { color: var(--nova-danger); }
+nova-combobox .nova-combobox-pill-remove:focus-visible,
+nova-combobox .nova-combobox-pill-remove.nova-focus {
+  color: var(--nova-danger);
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-inset);
+}
 nova-combobox .nova-combobox-popup {
   position: fixed;
   top: 0;
@@ -2098,6 +2264,12 @@ nova-toast .nova-toast-close {
 }
 nova-toast .nova-toast-close:hover,
 nova-toast .nova-toast-close.nova-hover { color: var(--nova-text); }
+nova-toast .nova-toast-close:focus-visible,
+nova-toast .nova-toast-close.nova-focus {
+  color: var(--nova-text);
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
+}
 .nova-prompt-actions {
   display: flex;
   justify-content: flex-end;

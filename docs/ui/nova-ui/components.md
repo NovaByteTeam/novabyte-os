@@ -1,8 +1,8 @@
 # 3. Components
 
 Every component is a custom element named `nova-*`. It renders into the page
-like ordinary markup, so your own CSS can add layout classes to it, and it
-styles itself with the `--nova-*` tokens described in
+like ordinary markup and composes with semantic HTML. It styles itself with
+the `--nova-*` tokens described in
 [2. Design tokens](./tokens.md). Set attributes or properties to configure
 and update a component, and listen for its events to learn what the user did.
 
@@ -18,7 +18,7 @@ the rows of a table, is set as a property from script.
 | [Feedback and status](#feedback-and-status) | `nova-banner`, `nova-toast`, `nova-progress`, `nova-avatar`, `nova-empty-state` |
 | [Navigation](#navigation) | `nova-tabs`, `nova-tab`, `nova-breadcrumb`, `nova-crumb`, `nova-nav`, `nova-nav-item`, `nova-list`, `nova-sidebar`, `nova-list-item`, `nova-disclosure` |
 | [Overlays](#overlays) | `nova-sheet`, `nova-modal`, `nova-popover`, `nova-tooltip` |
-| [Layout](#layout) | `nova-vstack`, `nova-hstack`, `nova-zstack`, `nova-spacer`, `nova-grid`, `nova-center`, `nova-layout`, `nova-split`, `nova-pane` |
+| [Layout](#layout) | `nova-vstack`, `nova-hstack`, `nova-zstack`, `nova-spacer`, `nova-grid`, `nova-center`, `nova-page`, `nova-scroll`, `nova-layout`, `nova-split`, `nova-pane` |
 | [Data](#data) | `nova-virtual-list`, `nova-data-table`, `nova-tree` |
 | [CSS-only primitives](#css-only-primitives) | `nova-spinner`, `nova-badge`, `nova-card`, `nova-stack`, `nova-toolbar`, `nova-group`, `nova-row` |
 | [Lifecycle and contracts](#lifecycle-and-contracts) | how the elements behave when moved, given odd data, or thrown errors |
@@ -101,10 +101,13 @@ With `type="search"` the field shows a clear button while it has text. The
 button is labelled `Clear search`; activating it empties the field and fires
 `input` and `change` in the same way as typing.
 
-`type="date"`, `time`, `datetime-local` and `month` keep the native value
+`type="date"`, `time`, `datetime-local`, `month` and `week` keep the native value
 format. Clicking the field opens NovaByte's calendar and clock instead of
 the browser's picker. To keep the browser's picker, put
 `data-nova-native-picker` on the field or on any ancestor:
+
+Week fields use the native `YYYY-Www` format and ISO Monday-starting weeks;
+`min`, `max` and `step` constrain which weeks can be selected.
 
 ```html
 <nova-text-field id="birthday" type="date" data-nova-native-picker
@@ -414,8 +417,8 @@ The menu has the `menu` role and each item has the `menuitem` role. A
 click or Enter opens the menu and puts the focus on the first enabled
 item; Arrow Down and Arrow Up move through the items, skipping disabled
 ones and wrapping at the ends; Home and End jump to the first and last
-item. Choosing an item, pressing Escape or clicking outside closes the
-menu, and the focus returns to the trigger button.
+item. Choosing an item, pressing Escape, scrolling or clicking outside
+closes the menu, and the focus returns to the trigger button.
 
 The same menu can be built entirely from code:
 
@@ -974,17 +977,30 @@ name is given.
 | Attribute | Elements | Values | Effect |
 |---|---|---|---|
 | `gap` | `nova-vstack`, `nova-hstack`, `nova-grid`, `nova-stack`, `nova-layout` | `tight`, `normal`, `loose`, a number of pixels or any CSS length | Space between children. |
+| `padding`, `padding-inline`, `padding-block` | `nova-vstack`, `nova-hstack`, `nova-zstack`, `nova-grid`, `nova-center`, `nova-layout`, `nova-page`, `nova-scroll` | One to four values for `padding`, one or two for axis attributes; `tight`, `normal`, `loose`, a number of pixels or any CSS length | Insets around the element or along one axis. |
+| `width`, `height`, `min-width`, `max-width`, `min-height`, `max-height` | `nova-vstack`, `nova-hstack`, `nova-zstack`, `nova-grid`, `nova-center`, `nova-layout`, `nova-page`, `nova-scroll` | A CSS length or supported CSS sizing keyword | Size constraints. Bare numbers are pixels. |
 | `align`, `justify` | `nova-vstack`, `nova-hstack`, `nova-zstack`, `nova-grid`, `nova-center` | Any value of `align-items` and `justify-content`, such as `center`, `start`, `end` or `stretch` | Alignment of the children. |
 | `min-item-size` (`minItemSize`) | `nova-vstack`, `nova-hstack`, `nova-grid` | A CSS length | Smallest width of a child before the row wraps. |
 | `wrap` | `nova-hstack` | `nowrap`, `reverse` or absent for `wrap` | Whether children wrap onto several rows. |
-| `collapse` | `nova-hstack` | Boolean | Stacks the children vertically while the nearest `container` element is 480 pixels wide or less. |
-| `columns` | `nova-grid` | `2` to `6` | A fixed number of equal columns. Without it the grid adds columns to fill the width. |
+| `collapse` | `nova-hstack` | Boolean | Stacks the children vertically while an ancestor `container` is 480 pixels wide or less. |
+| `axis` | `nova-scroll` | `vertical`, `horizontal` or absent for both axes | Limits which direction the region scrolls. |
+| `centered` | `nova-page` | Boolean | Centers the page within its available width. |
+| `columns` | `nova-grid` | `2` to `7` | A fixed number of equal columns. Without it the grid adds columns to fill the width. |
 | `fill` | `nova-center` | Boolean | The element takes the full height of its parent. |
 | `type` | `nova-layout` | `flow`, `circular` or `equal-width` | Arrangement of the children. |
-| `expand` | all layout elements | Boolean | The element grows to fill the free space along the main axis. |
+| `expand` | `nova-vstack`, `nova-hstack`, `nova-zstack`, `nova-grid`, `nova-center`, `nova-layout`, `nova-page`, `nova-scroll`, `nova-spacer` | Boolean | The element grows to fill free space when it is a flex child. |
 | `fixed` | `nova-vstack`, `nova-hstack` | Boolean | The element keeps the width of its content and does not shrink. |
-| `container` | all layout elements | Boolean | Makes the element a size container, so `collapse` in its children can react to its width. |
-| `layout-priority` | all layout elements | A positive number | Lower numbers shrink first when space is missing. |
+| `container` | `nova-vstack`, `nova-hstack`, `nova-zstack`, `nova-grid`, `nova-center`, `nova-layout`, `nova-page`, `nova-scroll` | Boolean | Makes the element a size container, so `collapse` in its children can react to its width. |
+| `layout-priority` | Layout containers and `nova-spacer` | A positive number | Lower numbers shrink first when space is missing. |
+
+Layout attributes apply to the element that carries them; nested layout
+elements use their own attributes and defaults.
+
+`nova-page` is a content-width wrapper; combine `max-width`, `centered` and
+padding attributes to get a readable page without custom CSS. `nova-scroll`
+creates a bounded scroll region. Give it a constrained parent (for example
+an expanding stack) so content scrolls inside the app rather than making the
+whole page taller.
 
 ### nova-vstack, nova-hstack, nova-zstack and nova-spacer
 
@@ -1038,6 +1054,47 @@ Centers its content on both axes.
 </nova-center>
 ```
 
+### nova-page and nova-scroll
+
+Use `nova-page` to constrain and center page content. Use `nova-scroll` for
+content that scrolls independently from the rest of the screen.
+
+```html
+<body class="nova-app">
+  <nova-vstack min-height="100dvh" container>
+    <nova-toolbar>
+      <strong>Tasks</strong>
+      <nova-spacer></nova-spacer>
+      <nova-button>Add task</nova-button>
+    </nova-toolbar>
+    <nova-hstack expand collapse>
+      <nova-sidebar aria-label="Task views">
+        <nova-list-item value="inbox" selected>Inbox</nova-list-item>
+        <nova-list-item value="today">Today</nova-list-item>
+      </nova-sidebar>
+      <nova-scroll expand axis="vertical" padding="normal">
+        <nova-page max-width="72rem" centered>
+          <main aria-label="Tasks">
+            <nova-vstack gap="loose">
+              <h1 class="nova-title">Inbox</h1>
+              <nova-grid min-item-size="16rem">
+                <nova-card>Plan the week</nova-card>
+                <nova-card>Review the design</nova-card>
+              </nova-grid>
+            </nova-vstack>
+          </main>
+        </nova-page>
+      </nova-scroll>
+    </nova-hstack>
+  </nova-vstack>
+</body>
+```
+
+This composes a complete responsive screen from kit elements and attributes;
+the application does not need its own layout stylesheet. The `collapse`
+attribute switches the navigation and content to a vertical arrangement
+when their container is narrow.
+
 ### nova-layout
 
 A layout with a named arrangement. `flow` places children one after another,
@@ -1076,15 +1133,17 @@ A split view with two areas separated by a divider that the user can drag.
 | `resize` event | Fires after every change. `event.detail.pixels` is the new size of the first pane. |
 
 ```html
-<nova-split id="mail-split" resizable min="120" max="480" style="height: 320px">
-  <nova-pane id="mail-folders">
-    <nova-list id="mail-list" aria-label="Mailboxes">
-      <nova-list-item value="inbox" selected>Inbox</nova-list-item>
-      <nova-list-item value="sent">Sent</nova-list-item>
-    </nova-list>
-  </nova-pane>
-  <nova-pane id="mail-message">Select a message.</nova-pane>
-</nova-split>
+<nova-vstack height="320">
+  <nova-split id="mail-split" resizable min="120" max="480">
+    <nova-pane id="mail-folders">
+      <nova-list id="mail-list" aria-label="Mailboxes">
+        <nova-list-item value="inbox" selected>Inbox</nova-list-item>
+        <nova-list-item value="sent">Sent</nova-list-item>
+      </nova-list>
+    </nova-pane>
+    <nova-pane id="mail-message">Select a message.</nova-pane>
+  </nova-split>
+</nova-vstack>
 ```
 
 ```js

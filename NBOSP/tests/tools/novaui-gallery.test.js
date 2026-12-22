@@ -11,6 +11,7 @@ import { NovaUI } from '../../js/libraries/os.nova-ui/nova-ui.js';
 // jsdom window against stub OS/WM globals and the real kit elements.
 
 const GALLERY_SOURCE = readFileSync(path.join(process.cwd(), 'tools/novaui-gallery/gallery.js'), 'utf8');
+const LIVE_PAGE_SOURCE = readFileSync(path.join(process.cwd(), 'tools/novaui-gallery/live.html'), 'utf8');
 const GALLERY_ID = 'dev.novaui.gallery';
 
 function bootGallery(settingsData = {}) {
@@ -79,6 +80,13 @@ afterEach(() => {
 });
 
 describe('registration', () => {
+  it('keeps live preview windows from offsetting viewport-fixed popups', () => {
+    const windowRule = LIVE_PAGE_SOURCE.match(/\.live-window\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(windowRule).toMatch(/position:\s*absolute/);
+    expect(windowRule).toMatch(/inset:\s*0/);
+    expect(windowRule).not.toMatch(/transform:/);
+  });
+
   it('registers itself in OS.apps and opens through WM.createWindow', () => {
     const { state } = openGallery();
     const app = globalThis.OS.apps[GALLERY_ID];
@@ -143,6 +151,66 @@ describe('the built surface', () => {
     expect(content.textContent).toContain('invalid styling comes with the text-field component');
   });
 
+  it('updates the email field error as the address is corrected', () => {
+    const { content } = mountedGallery();
+    const email = content.querySelector('[aria-label="Field email error"]');
+    const field = email.closest('nova-field');
+    const input = email.querySelector('input');
+
+    expect(field.getAttribute('error')).toBe('Add an @ sign to the address.');
+    email.value = 'not-an-address@';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(field.getAttribute('error')).toBe('Enter a complete email address, like name@example.com.');
+
+    email.value = 'person@example.test';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(field.hasAttribute('error')).toBe(false);
+    expect(email.hasAttribute('invalid')).toBe(false);
+  });
+
+  it('shows forced interaction states for the audited controls', async () => {
+    const { content } = mountedGallery();
+    await Promise.resolve();
+    for (const selector of [
+      '#ng-toggles nova-toggle.nova-hover',
+      '#ng-toggles nova-toggle.nova-pressed',
+      '#ng-selects nova-select.nova-hover',
+      '#ng-steppers button.nova-hover',
+      '#ng-steppers button.nova-pressed',
+      '#ng-sliders nova-slider.nova-hover',
+      '#ng-sliders nova-slider.nova-pressed',
+      '#ng-filedrop nova-file-drop.nova-focus',
+      '#ng-breadcrumbs nova-crumb.nova-focus',
+      '#ng-banners button[data-nova-dismiss].nova-focus',
+      '#ng-combobox .nova-combobox-pill-remove.nova-focus',
+      '#ng-feedback .nova-toast-close.nova-focus',
+      '#ng-data .nova-table-columnheader button.nova-focus',
+      '#ng-tabs nova-tab.nova-pressed',
+    ]) {
+      expect(content.querySelector(selector), selector).not.toBeNull();
+    }
+    const remove = content.querySelector('#ng-combobox .nova-combobox-pill-remove.nova-focus');
+    expect(remove).not.toBe(document.activeElement);
+    expect(remove.closest('.ng-cell').querySelector(':scope > .nova-caption').textContent)
+      .toContain('forced focus style only');
+    const header = content.querySelector('#ng-data .nova-table-columnheader button.nova-focus');
+    expect(header).not.toBe(document.activeElement);
+    expect(header.closest('.ng-cell').querySelector(':scope > .nova-caption').textContent)
+      .toContain('forced focus style');
+  });
+
+  it('keeps menus and toast notifications closed until the user asks for them', () => {
+    const { content } = mountedGallery();
+    expect(content.querySelectorAll('nova-menu[open]')).toHaveLength(0);
+    expect(document.querySelectorAll('nova-toast[open]')).toHaveLength(0);
+    const menu = content.querySelector('#ng-menus nova-menu[aria-label="More actions"]');
+    menu.querySelector('.nova-menu-trigger').click();
+    expect(menu.open).toBe(true);
+    expect(menu.querySelector('.nova-menu-item')).not.toBeNull();
+    content.querySelector('#ng-menus').dispatchEvent(new Event('scroll', { bubbles: true }));
+    expect(menu.open).toBe(false);
+  });
+
   it('shows token specimens and companion sections', () => {
     const { content } = mountedGallery();
     expect(content.querySelectorAll('#ng-tokens .ng-token-sample').length).toBeGreaterThan(10);
@@ -152,6 +220,296 @@ describe('the built surface', () => {
     expect(content.querySelector('#ng-icons').textContent).toContain('os.lucide not loaded');
     const sheet = content.querySelector('#ng-sheets nova-sheet');
     expect(sheet.hasAttribute('open')).toBe(false);
+  });
+
+  it('includes boundary-value examples for empty, long, invalid and extreme content', () => {
+    const { content } = mountedGallery();
+    const edgeCases = content.querySelector('#ng-edge-cases');
+    expect(edgeCases).not.toBeNull();
+    expect(edgeCases.querySelector('nova-text-field[pattern][required][invalid]')).not.toBeNull();
+    expect(edgeCases.querySelector('nova-text-field[maxlength]')?.value).toBe('Value longer than maxlength');
+    expect(edgeCases.querySelector('nova-select[required] option[value=""]')).not.toBeNull();
+    expect(edgeCases.querySelector('nova-slider[min="50"][max="50"]')).not.toBeNull();
+    expect(edgeCases.querySelector('nova-data-table[aria-label="Empty table"]').items).toEqual([]);
+    expect(edgeCases.querySelector('nova-tree').selectedIds).toEqual(['leaf', 'missing-id']);
+    expect(edgeCases.querySelector('nova-file-drop[disabled]')).not.toBeNull();
+    const styles = document.head.querySelector('style[data-novaui-gallery]').textContent;
+    expect(styles).toMatch(/ng-edge-row nova-card\s*\{[^}]*max-width:\s*100%/);
+    expect(styles).toMatch(/ng-edge-row nova-tree \.nova-tree-label\s*\{[^}]*overflow-wrap:\s*anywhere/);
+  });
+
+  it('opens the complete app demo from the gallery toolbar', () => {
+    const { content } = mountedGallery();
+    content.querySelector('nova-button').click();
+    const entry = globalThis.OS.apps[window.NovaUIGallery.demoAppId];
+    expect(entry.name).toBe('NovaUI Project Desk');
+    expect(globalThis.WM.createWindow).toHaveBeenCalledWith(window.NovaUIGallery.demoAppId);
+    expect(content.querySelector('[data-demo-status]').textContent).toBe('Demo app launched.');
+    const appContent = document.createElement('div');
+    document.body.append(appContent);
+    const windowState = { cleanups: [] };
+    entry.init(appContent, windowState);
+    const app = appContent.querySelector('.nova-app');
+    expect(app.tagName).toBe('NOVA-VSTACK');
+    expect(app.querySelector('nova-hstack[collapse] > nova-sidebar')).not.toBeNull();
+    expect(app.querySelector('nova-scroll[expand] nova-page[centered]')).not.toBeNull();
+    expect([...app.style].every(property => property.startsWith('--nova-'))).toBe(true);
+    const styles = document.head.querySelector('style[data-novaui-gallery]').textContent;
+    expect(styles).not.toContain('.ng-demo-app');
+    windowState.cleanups.forEach(cleanup => cleanup());
+  });
+
+  it('launches a mail app composed from NovaUI elements without app CSS', () => {
+    const { content } = mountedGallery();
+    content.querySelector('[data-mail-launch]').click();
+    const entry = globalThis.OS.apps[window.NovaUIGallery.mailAppId];
+    expect(entry.name).toBe('NovaUI Mail');
+    expect(globalThis.WM.createWindow).toHaveBeenCalledWith(window.NovaUIGallery.mailAppId);
+    expect(content.querySelector('[data-demo-status]').textContent).toBe('Mail app launched.');
+
+    const appContent = document.createElement('div');
+    document.body.append(appContent);
+    const windowState = { cleanups: [] };
+    entry.init(appContent, windowState);
+    const app = appContent.querySelector('.nova-app');
+    expect(app.tagName).toBe('NOVA-VSTACK');
+    expect([...app.children].every(child => child.tagName.startsWith('NOVA-'))).toBe(true);
+    expect(app.querySelector('main, header, form, style')).toBeNull();
+    expect(app.querySelector('nova-hstack[collapse] > nova-sidebar')).not.toBeNull();
+    expect(app.querySelector('nova-scroll[expand] nova-page[centered]')).not.toBeNull();
+    expect(app.querySelector('nova-list[aria-label="Messages"]')).not.toBeNull();
+    expect(app.querySelector('[data-message-pane]').getAttribute('width')).toBe('16rem');
+    expect(app.querySelector('nova-modal[heading="New message"]')).not.toBeNull();
+    expect(app.querySelector('nova-modal').open).toBe(false);
+    expect(entry.init.toString()).not.toMatch(/el\(['"](?:div|main|header|form|input|button|span|p)\b/);
+    const styles = document.head.querySelector('style[data-novaui-gallery]').textContent;
+    expect(styles).not.toContain('.ng-mail');
+    windowState.cleanups.forEach(cleanup => cleanup());
+  });
+
+  it('launches a pure NovaUI settings app and persists supported settings', () => {
+    const { content, settings } = mountedGallery({
+      theme: 'nord', novaStyle: 'flat', accentColor: '#3fbf9f', reduceMotion: true, highContrast: false,
+    });
+    content.querySelector('[data-settings-launch]').click();
+    const entry = globalThis.OS.apps[window.NovaUIGallery.settingsAppId];
+    expect(entry.name).toBe('NovaUI Settings');
+    expect(globalThis.WM.createWindow).toHaveBeenCalledWith(window.NovaUIGallery.settingsAppId);
+    expect(content.querySelector('[data-demo-status]').textContent).toBe('Settings app launched.');
+
+    const appContent = document.createElement('div');
+    document.body.append(appContent);
+    const windowState = { cleanups: [] };
+    entry.init(appContent, windowState);
+    const app = appContent.querySelector('.nova-app');
+    expect(app.tagName).toBe('NOVA-VSTACK');
+    expect([...app.children].every(child => child.tagName.startsWith('NOVA-'))).toBe(true);
+    expect(app.querySelector('main, header, form, style')).toBeNull();
+    expect(entry.init.toString()).not.toMatch(/el\(['"](?:div|main|header|form|input|button|span|p)\b/);
+    expect(app.querySelector('[data-settings-section="appearance"]').hidden).toBe(false);
+    expect(app.querySelector('[aria-label="Theme"]').value).toBe('nord');
+    expect(app.querySelector('[aria-label="Reduce motion"]').parentElement.querySelector('nova-vstack[align="start"]'))
+      .not.toBeNull();
+    expect(app.querySelector('[data-settings-section="accessibility"]').hidden).toBe(true);
+    expect(app.querySelector('[aria-label="Accent color"]').value).toBe('#3fbf9f');
+    app.querySelector('[aria-label="Accent color"]').value = '#123456';
+    app.querySelector('[data-settings-save]').click();
+    expect(settings.set).toHaveBeenCalledWith('theme', 'nord');
+    expect(settings.set).toHaveBeenCalledWith('novaStyle', 'flat');
+    expect(settings.set).toHaveBeenCalledWith('accentColor', '#123456');
+    expect(settings.set).toHaveBeenCalledWith('reduceMotion', true);
+    expect(settings.set).toHaveBeenCalledWith('doNotDisturb', false);
+    expect(app.querySelector('[data-settings-status]').textContent).toBe('Settings saved.');
+    app.querySelector('[value="accessibility"]').click();
+    expect(app.querySelector('[data-settings-section="accessibility"]').hidden).toBe(false);
+    expect(app.querySelector('[data-settings-section="appearance"]').hidden).toBe(true);
+    app.querySelector('[data-settings-reset]').click();
+    expect(app.querySelector('[data-settings-status]').textContent).toContain('Defaults loaded');
+    windowState.cleanups.forEach(cleanup => cleanup());
+  });
+
+  it('launches a NovaUI calendar with selectable views and event create/edit flows', () => {
+    const { content } = mountedGallery();
+    content.querySelector('[data-calendar-launch]').click();
+    const entry = globalThis.OS.apps[window.NovaUIGallery.calendarAppId];
+    expect(entry.name).toBe('NovaUI Calendar');
+    expect(globalThis.WM.createWindow).toHaveBeenCalledWith(window.NovaUIGallery.calendarAppId);
+    expect(content.querySelector('[data-demo-status]').textContent).toBe('Calendar app launched.');
+
+    const appContent = document.createElement('div');
+    document.body.append(appContent);
+    const windowState = { cleanups: [] };
+    entry.init(appContent, windowState);
+    const app = appContent.querySelector('.nova-app');
+    expect(app.tagName).toBe('NOVA-VSTACK');
+    expect([...app.children].every(child => child.tagName.startsWith('NOVA-'))).toBe(true);
+    expect(app.querySelector('main, header, form, style')).toBeNull();
+    expect(entry.init.toString()).not.toMatch(/el\(['"](?:div|main|header|form|input|button|span|p)\b/);
+    expect(app.querySelector('[data-calendar-grid] nova-button[data-calendar-day]')).not.toBeNull();
+    expect(app.querySelector('[data-calendar-grid]').getAttribute('columns')).toBe('7');
+    expect(app.querySelector('[data-calendar-event-pane]').getAttribute('width')).toBe('16rem');
+    expect(app.querySelectorAll('[data-calendar-day] > nova-vstack > nova-vstack[height="1.5rem"][min-height="1.5rem"]'))
+      .toHaveLength(42);
+    expect(app.querySelectorAll('[data-calendar-grid] > nova-vstack[height="3rem"][min-height="3rem"]'))
+      .toHaveLength(42);
+    expect(app.querySelector('[data-calendar-day][aria-current="date"] nova-badge').getAttribute('variant'))
+      .toBe('neutral');
+    expect(app.querySelector('[data-calendar-event-id="event-1"]').textContent).toContain('Design review');
+
+    const editor = app.querySelector('[data-calendar-editor]');
+    app.querySelector('[data-calendar-new]').click();
+    expect(editor.open).toBe(true);
+    app.querySelector('[data-calendar-save]').click();
+    expect(app.querySelector('nova-modal .nova-caption')?.textContent)
+      .toContain('Add a title, date, and time');
+    app.querySelector('[aria-label="Event title"]').value = 'Kit review';
+    app.querySelector('[aria-label="Event time"]').value = '15:00';
+    app.querySelector('[data-calendar-save]').click();
+    expect(editor.open).toBe(false);
+    const createdEvent = app.querySelector('[data-calendar-event-id="event-4"]');
+    expect(createdEvent.textContent).toContain('Kit review');
+    createdEvent.click();
+    app.querySelector('[data-calendar-edit="event-4"]').click();
+    expect(editor.open).toBe(true);
+    app.querySelector('[aria-label="Event title"]').value = 'Kit review updated';
+    app.querySelector('[data-calendar-save]').click();
+    expect(app.querySelector('[data-calendar-event-id="event-4"]').textContent)
+      .toContain('Kit review updated');
+
+    const view = app.querySelector('[aria-label="Calendar view"]');
+    view.value = 'agenda';
+    view.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(app.querySelector('[data-calendar-grid]').hidden).toBe(true);
+    expect(app.querySelector('[data-calendar-period]').textContent).toContain('Agenda from');
+    expect(app.querySelectorAll('[data-calendar-event-id]')).toHaveLength(4);
+    windowState.cleanups.forEach(cleanup => cleanup());
+  });
+
+  it('filters mail, selects messages, and archives from the reading pane', () => {
+    mountedGallery();
+    const content = document.createElement('div');
+    document.body.append(content);
+    const windowState = { cleanups: [] };
+    window.NovaUIGallery.mailEntry().init(content, windowState);
+    const list = content.querySelector('nova-list[aria-label="Messages"]');
+    const readingPane = content.querySelector('[data-reading-pane]');
+    const search = content.querySelector('[aria-label="Search mail"]');
+
+    const jordanItem = list.querySelector('[data-message-id="jordan-invoice"]');
+    jordanItem.click();
+    expect(list.querySelector('[data-message-id="jordan-invoice"]')).toBe(jordanItem);
+    expect(jordanItem.querySelector('[data-unread-badge]')).toBeNull();
+    expect(readingPane.textContent).toContain('Invoice question');
+
+    list.querySelector('[data-message-id="sam-release-notes"]').click();
+    expect(readingPane.textContent).toContain('Release notes');
+
+    search.value = 'invoice';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(list.querySelectorAll('nova-list-item')).toHaveLength(1);
+    expect(list.querySelector('[data-message-id="jordan-invoice"]')).not.toBeNull();
+
+    readingPane.querySelector('[data-mail-action="archive"]').click();
+    expect(list.querySelectorAll('nova-list-item')).toHaveLength(0);
+    expect(content.querySelector('[data-mail-status]').textContent).toBe('Message archived.');
+
+    content.querySelector('[data-folder="archive"]').click();
+    expect(list.querySelectorAll('nova-list-item')).toHaveLength(1);
+    expect(list.querySelector('[data-message-id="jordan-invoice"]')).not.toBeNull();
+
+    const unarchive = readingPane.querySelector('[data-mail-action="unarchive"]');
+    expect(unarchive.textContent).toBe('Unarchive');
+    unarchive.click();
+    expect(list.querySelectorAll('nova-list-item')).toHaveLength(0);
+    expect(content.querySelector('[data-mail-status]').textContent).toBe('Message unarchived.');
+    content.querySelector('[data-folder="inbox"]').click();
+    expect(list.querySelector('[data-message-id="jordan-invoice"]')).not.toBeNull();
+    windowState.cleanups.forEach(cleanup => cleanup());
+  });
+
+  it('sends a composed message into the Sent folder', () => {
+    mountedGallery();
+    const content = document.createElement('div');
+    document.body.append(content);
+    const windowState = { cleanups: [] };
+    window.NovaUIGallery.mailEntry().init(content, windowState);
+    const compose = content.querySelector('[data-compose-open]');
+    const composer = content.querySelector('nova-modal');
+    expect(composer.querySelector('nova-vstack[width]').getAttribute('width'))
+      .toBe('min(80vw, 32rem)');
+
+    compose.click();
+    expect(composer.open).toBe(true);
+    content.querySelector('[data-compose-send]').click();
+    expect(content.querySelector('nova-modal .nova-caption')?.textContent)
+      .toContain('Add a recipient');
+
+    content.querySelector('[aria-label="Recipient"]').value = 'reader@example.test';
+    content.querySelector('[aria-label="Subject"]').value = 'A test message';
+    content.querySelector('[aria-label="Message"]').value = 'Hello from NovaUI Mail.';
+    content.querySelector('[data-compose-send]').click();
+    expect(composer.open).toBe(false);
+    expect(content.querySelector('[data-folder="sent"]').hasAttribute('selected')).toBe(true);
+    expect(content.querySelector('[data-message-id^="sent-"]')).not.toBeNull();
+    expect(content.querySelector('[data-reading-pane]').textContent).toContain('A test message');
+    windowState.cleanups.forEach(cleanup => cleanup());
+  });
+
+  it('does not report a launch when the window manager creates no window', () => {
+    const { content } = mountedGallery();
+    globalThis.WM.createWindow.mockReturnValueOnce(null);
+    content.querySelector('nova-button').click();
+    expect(content.querySelector('[data-demo-status]').textContent)
+      .toContain('Window manager did not create a demo window');
+  });
+
+  it('runs the complete app form flow and exposes validation feedback', () => {
+    mountedGallery();
+    const content = document.createElement('div');
+    document.body.append(content);
+    const windowState = { cleanups: [] };
+    window.NovaUIGallery.demoEntry().init(content, windowState);
+    const title = content.querySelector('[aria-label="New task title"]');
+    const add = content.querySelector('form nova-button');
+    const count = content.querySelector('[data-task-count]');
+    const status = content.querySelector('[data-app-status]');
+    const table = content.querySelector('nova-data-table');
+    const emptyState = content.querySelector('nova-empty-state');
+    expect(emptyState.hidden).toBe(true);
+
+    add.click();
+    expect(count.textContent).toBe('3');
+    expect(status.textContent).toContain('Enter a task title');
+    expect(title.hasAttribute('invalid')).toBe(true);
+
+    title.value = '   ';
+    add.click();
+    expect(count.textContent).toBe('3');
+    expect(status.textContent).toContain('Enter a task title');
+
+    title.value = 'Test empty-state handling';
+    add.click();
+    expect(count.textContent).toBe('4');
+    expect(table.items[0]).toEqual({
+      title: 'Test empty-state handling',
+      owner: 'Ada',
+      status: 'Todo',
+    });
+    expect(status.textContent).toContain('Added "Test empty-state handling"');
+
+    content.querySelector('[data-filter="completed"]').click();
+    expect(table.items).toHaveLength(1);
+    expect(table.items[0].status).toBe('Done');
+    content.querySelector('[data-filter="archived"]').click();
+    expect(table.hidden).toBe(true);
+    expect(emptyState.hidden).toBe(false);
+    emptyState.querySelector('nova-button').click();
+    expect(table.items).toHaveLength(4);
+    expect(content.querySelector('[data-filter="all"]').hasAttribute('selected')).toBe(true);
+    expect(KIT_CSS).toMatch(/\[hidden\]\s*\{\s*display:\s*none\s*!important/);
+
+    windowState.cleanups.forEach(cleanup => cleanup());
+    expect(windowState.cleanups).toHaveLength(1);
   });
 
   it('opens the sheet on request and closes it from its close event', () => {
@@ -295,10 +653,12 @@ describe('appearance controls', () => {
     surface.value = 'glass';
     surface.dispatchEvent(new Event('change', { bubbles: true }));
     const pane = content.querySelector('nova-pane');
-    expect(pane.dataset.novaSurface).toBe('glass');
+    expect(content.dataset.novaSurface).toBe('glass');
+    expect(content.matches('.nova-gallery[data-nova-surface="glass"]')).toBe(true);
+    expect(pane.hasAttribute('data-nova-surface')).toBe(false);
     surface.value = 'solid';
     surface.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(pane.dataset.novaSurface).toBe('solid');
+    expect(content.hasAttribute('data-nova-surface')).toBe(false);
   });
 
   it('navigates sections from the sidebar', () => {
@@ -428,6 +788,8 @@ describe('kit coverage', () => {
     try {
       const { content } = mountedGallery();
       await settle();
+      content.querySelector('#ng-feedback nova-button').click();
+      await settle();
       const promptButton = [...content.querySelectorAll('#ng-helpers nova-button')]
         .find(button => button.textContent === 'Prompt');
       promptButton.click();
@@ -520,6 +882,8 @@ describe('kit coverage', () => {
     for (const type of ['flow', 'circular', 'equal-width']) {
       expect(content.querySelector(`nova-layout[type="${type}"]`), type).not.toBeNull();
     }
+    expect(content.querySelector('#ng-layout nova-page[max-width][centered][padding]')).not.toBeNull();
+    expect(content.querySelector('#ng-layout nova-scroll[axis="vertical"][height]')).not.toBeNull();
     const collapseExamples = stacks.querySelectorAll('nova-vstack[container]');
     expect(collapseExamples[0].style.width).toBe('180px');
     expect(collapseExamples[1].style.width).toBe('520px');

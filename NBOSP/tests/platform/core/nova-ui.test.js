@@ -69,7 +69,7 @@ describe('public surface', () => {
       'nova-stepper', 'nova-slider', 'nova-field', 'nova-empty-state', 'nova-banner', 'nova-breadcrumb',
       'nova-crumb', 'nova-sheet', 'nova-tabs', 'nova-tab', 'nova-disclosure', 'nova-nav', 'nova-nav-item',
       'nova-modal', 'nova-list', 'nova-sidebar', 'nova-list-item', 'nova-segmented', 'nova-segment',
-      'nova-progress']) {
+      'nova-progress', 'nova-page', 'nova-scroll']) {
       expect(customElements.get(name), name).toBeInstanceOf(Function);
     }
   });
@@ -603,6 +603,13 @@ describe('nova-text-field', () => {
     expect(stylesheet).toMatch(/nova-text-field input\s*\{[^}]*border-radius:\s*0;/);
   });
 
+  it('renders color inputs as compact swatches', () => {
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(stylesheet).toMatch(/nova-text-field\[type="color"\]\s*\{[^}]*width:\s*3rem/);
+    expect(stylesheet).toMatch(/nova-text-field\[type="color"\] input::-webkit-color-swatch\s*\{[^}]*border:\s*0/);
+  });
+
   it('is a text input wrapper that mirrors value both ways', () => {
     const [field] = mount('<nova-text-field placeholder="Display name">').children;
     const input = field.querySelector('input');
@@ -663,7 +670,7 @@ describe('nova-text-field', () => {
   });
 
   it('forwards the date and time types to the inner input', () => {
-    for (const type of ['date', 'time', 'datetime-local', 'month']) {
+    for (const type of ['date', 'time', 'datetime-local', 'month', 'week']) {
       const [field] = mount(`<nova-text-field type="${type}">`).children;
       expect(field.querySelector('input').getAttribute('type')).toBe(type);
       expect(field.querySelector('input').value).toBe('');
@@ -941,6 +948,13 @@ describe('nova-breadcrumb and nova-crumb', () => {
       <nova-crumb value="/home/z/Documents" current>Documents</nova-crumb>
     </nova-breadcrumb>`;
 
+  it('keeps the focus ring outside the crumb text', () => {
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8');
+    expect(stylesheet).toMatch(
+      /nova-crumb:focus-visible,\s*nova-crumb\.nova-focus\s*\{[^}]*outline-offset:\s*var\(--nova-focus-ring-offset\)/,
+    );
+  });
+
   it('is a navigation whose current crumb is announced but inert', () => {
     const crumbs = mount(crumbMarkup).querySelectorAll('nova-crumb');
     expect(crumbs[0].closest('nova-breadcrumb').getAttribute('role')).toBe('navigation');
@@ -1146,6 +1160,11 @@ describe('nova-modal (experimental)', () => {
     return `<nova-modal heading="Confirm"${open ? ' open' : ''}><div class="nova-caption">Body</div></nova-modal>`;
   }
 
+  it('hides the panel while the modal is closed', () => {
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8');
+    expect(stylesheet).toMatch(/nova-modal:not\(\[open\]\)\s*>\s*\.nova-modal-panel\s*\{\s*display:\s*none\s*;?\s*\}/);
+  });
+
   it('is a dialog panel inside the element with the heading announced', () => {
     const [modal] = mount(modalMarkup(true)).children;
     const dialog = modal.querySelector('dialog');
@@ -1333,6 +1352,28 @@ describe('NovaUI.createNovaContextMenu (experimental)', () => {
       outside.click();
       expect(menu.open).toBe(false);
       expect(document.activeElement).toBe(outside);
+    });
+
+    it('dismisses on scroll and restores global listeners after reconnecting', () => {
+      const host = document.createElement('div');
+      host.innerHTML = '<nova-menu label="Actions"><nova-menu-item value="open">Open</nova-menu-item></nova-menu>';
+      const menu = host.querySelector('nova-menu');
+      document.body.append(host);
+
+      menu.show();
+      expect(menu.open).toBe(true);
+      host.dispatchEvent(new Event('scroll', { bubbles: true }));
+      expect(menu.open).toBe(false);
+
+      menu.show();
+      host.remove();
+      expect(menu.open).toBe(false);
+
+      document.body.append(host);
+      menu.show();
+      host.dispatchEvent(new Event('scroll', { bubbles: true }));
+      expect(menu.open).toBe(false);
+      host.remove();
     });
   });
 
@@ -1771,6 +1812,26 @@ describe('forced-state classes', () => {
       }
     }
   });
+
+  it('provides interactive state feedback for the audited controls', () => {
+    for (const selector of [
+      /nova-toggle:hover,\s*nova-toggle\.nova-hover/,
+      /nova-toggle:active,\s*nova-toggle\.nova-pressed/,
+      /nova-select:not\(\[disabled\]\):hover select,\s*nova-select:not\(\[disabled\]\)\.nova-hover select/,
+      /nova-file-drop:focus-visible,\s*nova-file-drop\.nova-focus/,
+      /nova-crumb:focus-visible,\s*nova-crumb\.nova-focus/,
+      /nova-banner > button\[data-nova-dismiss\]:focus-visible,\s*nova-banner > button\[data-nova-dismiss\]\.nova-focus/,
+      /\.nova-sheet-header button:focus-visible,\s*\.nova-sheet-header button\.nova-focus/,
+      /\.nova-table-columnheader button:focus-visible,\s*\.nova-table-columnheader button\.nova-focus/,
+      /nova-combobox \.nova-combobox-pill-remove:focus-visible,\s*nova-combobox \.nova-combobox-pill-remove\.nova-focus/,
+      /nova-toast \.nova-toast-close:focus-visible,\s*nova-toast \.nova-toast-close\.nova-focus/,
+      /nova-slider:hover input::-webkit-slider-thumb,\s*nova-slider\.nova-hover input::-webkit-slider-thumb/,
+      /nova-slider:active input::-webkit-slider-thumb,\s*nova-slider\.nova-pressed input::-webkit-slider-thumb/,
+      /nova-segment:active,\s*nova-segment\.nova-pressed/,
+    ]) {
+      expect(stylesheet).toMatch(selector);
+    }
+  });
 });
 
 describe('layout primitives', () => {
@@ -1779,6 +1840,17 @@ describe('layout primitives', () => {
   const primitiveRules = [...stylesheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
     .map(match => ({ selectors: match[1].split(',').map(part => part.trim()), body: match[2] }))
     .filter(rule => rule.selectors.some(selector => selector.startsWith('nova-stack') || selector.startsWith('nova-grid')));
+
+  it('keeps layout attributes local to each element', () => {
+    const sharedRule = stylesheet.match(/:where\(nova-vstack,[^)]*\)\s*\{([^}]*)\}/)?.[1] ?? '';
+    for (const property of [
+      '--nova-layout-width', '--nova-layout-height', '--nova-layout-padding',
+      '--nova-stack-gap', '--nova-stack-align', '--nova-grid-gap', '--nova-grid-min-item',
+      '--nova-zstack-align', '--nova-center-align', '--nova-layout-gap',
+    ]) {
+      expect(sharedRule).toContain(`${property}: initial;`);
+    }
+  });
 
   it('takes every stack and grid gap from the spacing tokens', () => {
     expect(primitiveRules.length).toBeGreaterThan(3);
@@ -1795,7 +1867,7 @@ describe('layout primitives', () => {
   });
 
   it('exposes the grid column presets as fixed repeats', () => {
-    for (const columns of [2, 3, 4, 5, 6]) {
+    for (const columns of [2, 3, 4, 5, 6, 7]) {
       const preset = primitiveRules.find(rule => rule.selectors.includes(`nova-grid[columns="${columns}"]`));
       expect(preset, `columns=${columns}`).toBeTruthy();
       expect(preset.body).toContain(`repeat(${columns}, minmax(0, 1fr))`);
@@ -1816,7 +1888,7 @@ describe('layout elements', () => {
 
   it('registers the layout elements and their property mirrors', () => {
     for (const name of ['nova-vstack', 'nova-hstack', 'nova-zstack', 'nova-spacer', 'nova-grid',
-      'nova-center', 'nova-layout']) {
+      'nova-center', 'nova-layout', 'nova-page', 'nova-scroll']) {
       expect(customElements.get(name), name).toBeInstanceOf(Function);
     }
     const [stack] = mount('<nova-hstack>Row</nova-hstack>').children;
@@ -1846,6 +1918,38 @@ describe('layout elements', () => {
     expect(stack.style.getPropertyValue('--nova-stack-gap')).toBe('');
   });
 
+  it('maps page insets and frame constraints and exposes property mirrors', () => {
+    const [page] = mount(
+      '<nova-page centered padding="normal tight" padding-inline="12" max-width="48rem" min-height="320">Page</nova-page>',
+    ).children;
+    expect(page.centered).toBe(true);
+    expect(page.padding).toBe('normal tight');
+    expect(page.style.getPropertyValue('--nova-layout-padding')).toBe('var(--nova-space-6) var(--nova-space-2)');
+    expect(page.style.getPropertyValue('--nova-layout-padding-inline')).toBe('12px');
+    expect(page.style.getPropertyValue('--nova-layout-max-width')).toBe('48rem');
+    expect(page.style.getPropertyValue('--nova-layout-min-height')).toBe('320px');
+
+    page.centered = false;
+    page.maxWidth = '60rem';
+    expect(page.hasAttribute('centered')).toBe(false);
+    expect(page.getAttribute('max-width')).toBe('60rem');
+    expect(page.style.getPropertyValue('--nova-layout-max-width')).toBe('60rem');
+  });
+
+  it('provides axis-controlled scroll regions and flex expansion without forced width', () => {
+    const [scroll] = mount('<nova-scroll axis="vertical" expand padding="tight">Content</nova-scroll>').children;
+    expect(scroll.axis).toBe('vertical');
+    expect(scroll.expand).toBe(true);
+    expect(scroll.style.getPropertyValue('--nova-layout-padding')).toBe('var(--nova-space-2)');
+    scroll.axis = 'horizontal';
+    expect(scroll.getAttribute('axis')).toBe('horizontal');
+    expect(stylesheet).toMatch(/nova-scroll\[axis="vertical"\]\s*\{[^}]*overflow-x:\s*hidden;[^}]*overflow-y:\s*auto;/);
+    expect(stylesheet).toMatch(/nova-scroll\[axis="horizontal"\]\s*\{[^}]*overflow-x:\s*auto;[^}]*overflow-y:\s*hidden;/);
+    expect(stylesheet).toMatch(/nova-scroll\[expand\][^{]*\{[^}]*flex-grow:\s*1;[^}]*min-width:\s*0;/);
+    const expandRule = stylesheet.match(/nova-vstack\[expand\],[^{]*\{[^}]*\}/)?.[0];
+    expect(expandRule).not.toMatch(/width:\s*100%/);
+  });
+
   it('accepts preset names, bare numbers and wrap keywords', () => {
     const [stack] = mount('<nova-vstack gap="tight">Col</nova-vstack>').children;
     expect(stack.style.getPropertyValue('--nova-stack-gap')).toBe('var(--nova-space-2)');
@@ -1861,7 +1965,7 @@ describe('layout elements', () => {
   it('maps the grid knobs: gap, min-item-size and the fixed column presets stay CSS', () => {
     const [grid] = mount('<nova-grid gap="loose" min-item-size="220px">Cards</nova-grid>').children;
     expect(grid.style.getPropertyValue('--nova-grid-gap')).toBe('var(--nova-space-8)');
-    expect(grid.style.getPropertyValue('--nova-grid-min')).toBe('220px');
+    expect(grid.style.getPropertyValue('--nova-grid-min-item')).toBe('220px');
 
     const [zstack] = mount('<nova-zstack align="start">Layers</nova-zstack>').children;
     expect(zstack.style.getPropertyValue('--nova-zstack-align')).toBe('start');
@@ -1884,6 +1988,11 @@ describe('layout elements', () => {
     expect(stylesheet).toMatch(/nova-vstack\[min-item-size\] > \* \{[^}]*var\(--nova-vstack-min-item, 160px\)/);
     // The kit stylesheet stays unlayered like the rest of the file.
     expect(stylesheet).not.toContain('@layer');
+  });
+
+  it('keeps hidden components hidden and turns collapsed sidebars into horizontal navigation', () => {
+    expect(stylesheet).toMatch(/\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/);
+    expect(stylesheet).toMatch(/@container \(max-width: 480px\)[\s\S]*?nova-hstack\[collapse\] > nova-sidebar\s*\{[^}]*width:\s*100%/);
   });
 
   it('stays on the plain-CSS fallback when the layout worklet is missing', async () => {

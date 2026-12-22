@@ -11,7 +11,49 @@
 <style>
   html, body { margin: 0; height: 100%; background: var(--bg-base); color: var(--text-primary);
     font: var(--font-size, 14px) system-ui, -apple-system, 'Segoe UI', sans-serif; overflow: hidden; }
-  #root { height: 100%; }
+  #root { height: 100%; position: relative; overflow: hidden; }
+  .live-window {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: min(var(--live-window-width, 880px), calc(100% - 24px));
+    height: min(var(--live-window-height, 620px), calc(100% - 24px));
+    max-width: 100%;
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg-base);
+    border: 1px solid var(--border-default);
+    border-radius: 10px;
+    box-shadow: 0 18px 64px rgba(0, 0, 0, .48);
+  }
+  .live-window-titlebar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: none;
+    height: 34px;
+    padding: 0 10px 0 14px;
+    background: var(--bg-elevated);
+    border-bottom: 1px solid var(--border-subtle);
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .live-window-titlebar span { flex: 1; }
+  .live-window-titlebar button {
+    width: 24px;
+    height: 24px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    cursor: pointer;
+  }
+  .live-window-titlebar button:hover { background: var(--bg-hover); color: var(--text-primary); }
+  .live-window-content { flex: 1; min-height: 0; height: auto !important; }
 </style>
 </head>
 <body>
@@ -90,13 +132,38 @@ async function boot() {
     },
     events: { on: (name, fn) => { if (name === 'settings:changed') listeners.add(fn); }, off: (name, fn) => listeners.delete(fn), emit() {} },
   };
+  let nextWindowZIndex = 1;
   window.WM = {
     createWindow(id) {
+      const app = window.OS.apps[id];
+      if (!app || typeof app.init !== 'function') throw new Error(`App is not registered: ${id}`);
+      const frame = document.createElement('section');
+      frame.className = 'live-window';
+      frame.style.zIndex = String(++nextWindowZIndex);
+      if (Array.isArray(app.defaultSize)) {
+        frame.style.setProperty('--live-window-width', `${app.defaultSize[0]}px`);
+        frame.style.setProperty('--live-window-height', `${app.defaultSize[1]}px`);
+      }
+      const titlebar = document.createElement('div');
+      titlebar.className = 'live-window-titlebar';
+      const title = document.createElement('span');
+      title.textContent = app.name || id;
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.setAttribute('aria-label', `Close ${app.name || id}`);
+      close.textContent = '×';
       const content = document.createElement('div');
-      content.style.height = '100%';
-      document.getElementById('root').append(content);
-      window.OS.apps[id].init(content, { cleanups: [] });
-      return { id: 'live-window' };
+      content.className = 'live-window-content';
+      const windowState = { cleanups: [] };
+      close.addEventListener('click', () => {
+        for (const cleanup of windowState.cleanups.reverse()) cleanup();
+        frame.remove();
+      }, { once: true });
+      titlebar.append(title, close);
+      frame.append(titlebar, content);
+      document.getElementById('root').append(frame);
+      app.init(content, windowState, {});
+      return { id, element: frame };
     },
   };
 

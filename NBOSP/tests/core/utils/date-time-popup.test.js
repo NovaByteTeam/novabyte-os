@@ -60,6 +60,94 @@ describe('NovaUI native date and time popups', () => {
     expect(document.querySelector('.nova-date-time-popup')).toBeNull();
   });
 
+  it('promotes the picker over an open modal with the popover top layer', () => {
+    const showPopover = vi.fn();
+    const originalShowPopover = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'showPopover');
+    Object.defineProperty(HTMLElement.prototype, 'showPopover', {
+      configurable: true,
+      value: showPopover,
+    });
+    const modal = document.createElement('dialog');
+    modal.open = true;
+    const input = document.createElement('input');
+    input.type = 'date';
+    input.value = '2026-06-15';
+    modal.append(input);
+    document.body.append(modal);
+
+    try {
+      openPicker(input);
+
+      const popup = document.querySelector('.nova-date-time-popup');
+      expect(popup.parentElement).toBe(modal);
+      expect(popup.getAttribute('popover')).toBe('manual');
+      expect(showPopover).toHaveBeenCalledOnce();
+      popup.querySelector('.nova-date-time-cell').click();
+      expect(document.querySelector('.nova-date-time-popup')).toBeNull();
+    } finally {
+      if (originalShowPopover) Object.defineProperty(HTMLElement.prototype, 'showPopover', originalShowPopover);
+      else delete HTMLElement.prototype.showPopover;
+    }
+  });
+
+  it('selects ISO week values across week-year boundaries', () => {
+    const input = picker('week', '2020-W53');
+    const inputEvent = vi.fn();
+    const changeEvent = vi.fn();
+    input.addEventListener('input', inputEvent);
+    input.addEventListener('change', changeEvent);
+
+    openPicker(input);
+    let popup = document.querySelector('.nova-date-time-popup');
+    const selectedWeek = popup.querySelector('.nova-date-time-week-cell[aria-pressed="true"]');
+    expect(selectedWeek.dataset.value).toBe('2020-W53');
+    expect(selectedWeek.textContent).toContain('Week 53');
+
+    popup.querySelectorAll('.nova-date-time-nav')[1].click();
+    popup = document.querySelector('.nova-date-time-popup');
+    const firstWeek = [...popup.querySelectorAll('.nova-date-time-week-cell')]
+      .find(item => item.dataset.value === '2021-W01');
+    expect(firstWeek).toBeDefined();
+    firstWeek.click();
+
+    expect(input.value).toBe('2021-W01');
+    expect(inputEvent).toHaveBeenCalledOnce();
+    expect(changeEvent).toHaveBeenCalledOnce();
+    expect(document.querySelector('.nova-date-time-popup')).toBeNull();
+
+  });
+
+  it('respects week bounds and step alignment', () => {
+    const input = picker('week', '2021-W01');
+    input.min = '2020-W53';
+    input.max = '2021-W02';
+    input.step = '2';
+    openPicker(input);
+
+    const weeks = new Map([...document.querySelectorAll('.nova-date-time-week-cell')]
+      .map(item => [item.dataset.value, item]));
+    expect(weeks.get('2020-W53').disabled).toBe(false);
+    expect(weeks.get('2021-W01').disabled).toBe(true);
+    expect(weeks.get('2021-W02').disabled).toBe(false);
+    expect(weeks.get('2021-W03').disabled).toBe(true);
+
+    weeks.get('2021-W02').click();
+    expect(input.value).toBe('2021-W02');
+  });
+
+  it('opens the week grid from the keyboard and moves by week', () => {
+    const input = picker('week', '2021-W01');
+    const open = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    input.dispatchEvent(open);
+
+    expect(open.defaultPrevented).toBe(true);
+    expect(document.activeElement.dataset.value).toBe('2021-W01');
+    const down = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+    document.activeElement.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    expect(document.activeElement.dataset.value).toBe('2021-W02');
+  });
+
   it('commits a calendar date and a custom time for datetime-local', () => {
     useClockFormat('24h');
     const input = picker('datetime-local', '2026-06-15T09:15');
