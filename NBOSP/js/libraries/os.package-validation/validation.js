@@ -24,6 +24,29 @@ const { AppPackage, _getNxf } = (typeof window !== 'undefined' ? window : global
   const IPC_ENDPOINT_PATTERN = /^(?:service|provider):[a-z0-9][a-z0-9._-]{0,127}$/;
   const IPC_ACTION_PATTERN = /^[a-z0-9][a-z0-9._:-]{0,127}$/;
 
+  // Bridge namespaces an app may import as "nova:<name>", with the version each
+  // one is at. Every name must exist on window.nova.
+  const LINKABLE = Object.freeze({ files: 1, share: 1, data: 1, appearance: 1 });
+
+  function resolveLinks(link) {
+    const names = [], errors = [];
+    if (link === undefined) return { names, errors };
+    if (!Array.isArray(link)) return { names, errors: ['link must be an array'] };
+    for (const request of link) {
+      const [, name, version] = /^([a-z]+)(?:@(\d+))?$/.exec(typeof request === 'string' ? request : '') || [];
+      if (!name || !Object.hasOwn(LINKABLE, name)) {
+        errors.push(`cannot link "${request}": no such library`);
+      } else if (version !== undefined && Number(version) !== LINKABLE[name]) {
+        errors.push(`cannot link "${request}": only ${name}@${LINKABLE[name]} is available`);
+      } else if (names.includes(name)) {
+        errors.push(`"${name}" is linked twice`);
+      } else {
+        names.push(name);
+      }
+    }
+    return { names, errors };
+  }
+
   function validateManifest(manifest) {
     const errors = [], warnings = [];
     if (!manifest || typeof manifest !== 'object') {
@@ -305,6 +328,7 @@ const { AppPackage, _getNxf } = (typeof window !== 'undefined' ? window : global
     if (manifest.maxSize &&
         (!Array.isArray(manifest.maxSize) || manifest.maxSize.length !== 2))
       errors.push('maxSize must be [width, height]');
+    errors.push(...resolveLinks(manifest.link).errors);
     const nxf = _getNxf();
     if (nxf) {
       const unitCheck = nxf.validateManifest(manifest);
@@ -329,5 +353,7 @@ const { AppPackage, _getNxf } = (typeof window !== 'undefined' ? window : global
 // --- Facade attachment -------------------------------------------------------
 AppPackage.validateManifest = validateManifest;
 AppPackage.validatePackageFiles = validatePackageFiles;
+AppPackage.resolveLinks = resolveLinks;
+AppPackage.LINKABLE = LINKABLE;
 
-export { validateManifest, validatePackageFiles };
+export { validateManifest, validatePackageFiles, resolveLinks };

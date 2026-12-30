@@ -171,6 +171,7 @@ that you control, such as `com.example.notes`.
 | `shareTarget` | MIME types accepted through the OS share sheet. Receiving shares also requires `system:share-target`. |
 | `nxf`, `units` | Optional NXF unit declarations; see [`nxf.md`](./nxf.md). |
 | `uses` | Shared-library dependencies: system libraries (`os.` ids) pin an API version, third-party libraries pin signer and hash; see [`build.md`](./build.md#embed-and-pin-a-library-in-an-app) and [`nova-ui.md`](../ui/nova-ui/index.md). |
+| `link` | OS libraries the app imports as `nova:<name>`, for example `["files@1", "share"]`. Use it for everything that can be linked; direct `window.nova` access to those libraries remains for compatibility only. See [`linking.md`](./linking.md). |
 | `stores` | Uninstall behavior for app files, config, secrets, and alarms; see §10. |
 | `registryScopes` | Optional write scopes for selected registry paths. Declaring this replaces the default HKNU app scope. |
 | `devOnly` | Hide and block launch unless Developer Mode is enabled. |
@@ -264,6 +265,7 @@ errors; exact presentation can vary by install path.
 | App IPC | `ipc.exports` and `ipc.receives` are `string[]` with at most 100 unique names each, matching the endpoint/action patterns in [`api-reference.md`](../reference/index.md) §5.14. |
 | Uninstall retention | `stores` has optional `files`, `secrets`, `alarms`, and `config` entries; each `onUninstall` value must be `keep` or `delete`. |
 | Window sizes and icon | `defaultSize`, `minSize`, and `maxSize`, when provided, must each be `[number, number]`. A data-URI icon is accepted when `manifest.icon.length <= 524,288` JavaScript UTF-16 code units; this is a string-length check, not a byte-size check. |
+| Linking | `link`, when present, must be an array of known `name` or `name@version` strings with no repeats; see [`linking.md`](./linking.md). |
 | NXF | Unit declarations are validated as described in [`nxf.md`](./nxf.md); unit files must be packaged. |
 
 An error such as `Invalid app ID "<id>". Must be reverse domain format.`,
@@ -426,6 +428,9 @@ with relative paths from your HTML:
 <script defer src="./app.js"></script>
 <script defer src="./features/search.js"></script>
 ```
+
+To use OS libraries from your scripts, load them as modules and import what
+you [link](./linking.md).
 
 These are packaged external scripts (separate files, not remote scripts).
 The installer accepts only relative script paths that stay inside the app

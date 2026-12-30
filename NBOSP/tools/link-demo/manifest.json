@@ -1,0 +1,8 @@
+{
+  "id": "com.example.linkdemo",
+  "name": "Link Demo",
+  "version": "1.0.0",
+  "entry": "index.html",
+  "link": ["files@1", "share"],
+  "permissions": []
+}

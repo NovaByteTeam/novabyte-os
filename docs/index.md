@@ -9,6 +9,7 @@ to implementing or auditing NovaByte OS itself.
 | File | Use it for |
 |---|---|
 | [`guide.md`](./app/guide.md) | First app, project layout, manifest, install, runtime and troubleshooting |
+| [`linking.md`](./app/linking.md) | Link OS libraries with `link` and `import`, the recommended way to use them |
 | [`build.md`](./app/build.md) | Build and package `.novaapp`/`.novalib`, configure targets, sign and distribute |
 | [`examples.md`](./app/examples/index.md) | Working recipes for app services and common workflows |
 | [`api-reference.md`](./reference/index.md) | `window.nova` and `window.novaOS` methods, events, channel payloads, limits and errors |
@@ -25,6 +26,7 @@ to implementing or auditing NovaByte OS itself.
 ## Where to start
 
 - Build a first app: [`guide.md`](./app/guide.md) §3, then [`examples.md`](./app/examples/index.md).
+- Use OS libraries the recommended way: [`linking.md`](./app/linking.md).
 - Build, package, or sign an app or library: [`build.md`](./app/build.md).
 - Find a permission and its consent behavior: [`permissions.md`](./app/permissions/index.md).
 - Look up a facade method, payload, limit or error: [`api-reference.md`](./reference/index.md).

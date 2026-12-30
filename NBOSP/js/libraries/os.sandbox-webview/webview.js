@@ -4682,6 +4682,37 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
     return transparentStyle + launchOptionsShim + '\n' + shim + '\n' + libraryBootstrap + '\n' + cspMeta + '\n' + html;
   }
 
+  // Adds one module per linkable namespace to the served files and returns the
+  // import map pointing "nova:<name>" at them. Namespaces the manifest does not
+  // link get a module that throws, so the app sees why its import failed.
+  function buildImportMap(app, files) {
+    if (typeof AppPackage === 'undefined' || typeof AppPackage.resolveLinks !== 'function') {
+      if (app.manifest?.link === undefined) return '';
+      throw new Error('Linker is unavailable');
+    }
+    const { names, errors } = AppPackage.resolveLinks(app.manifest?.link);
+    if (errors.length) throw new Error(errors.join('; '));
+    // Map addresses resolve against the entry document, which may be nested.
+    const root = '../'.repeat(app.entry.split('/').length - 1) || './';
+    const imports = {};
+    for (const name of Object.keys(AppPackage.LINKABLE)) {
+      const linked = names.includes(name);
+      const path = `__nova/${name}.js`;
+      if (Object.hasOwn(files, path)) {
+        if (linked) throw new Error(`${path} is reserved for linking`);
+        continue;
+      }
+      // The default export has to exist even when throwing, or Chromium reports
+      // a missing export before this module ever runs.
+      const source = linked
+        ? `export default window.nova.${name};\n`
+        : `export default null;\nthrow new Error('nova:${name} is not linked: add "${name}" to "link" in manifest.json');\n`;
+      files[path] = encodeBase64Utf8(source);
+      imports[`nova:${name}`] = root + path;
+    }
+    return `<script type="importmap">${safeScriptJson({ imports })}<\/script>\n`;
+  }
+
   // App loading
 
   function navigateInitialWebview(webview, url) {
@@ -4780,7 +4811,8 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         const allowExternalFrames = isExternalFramesPermitted(app);
         const isFrame = webview.tagName === 'IFRAME';
         const frameBootstrap = isFrame ? buildIframeBootstrap(webview.__novaIframeToken) : '';
-        shimmedFiles[app.entry] = encodeBase64Utf8(injectCapabilityShim(rawHtml, app, launchOptions, libraryBootstrap + frameBootstrap));
+        const importMap = buildImportMap(app, shimmedFiles);
+        shimmedFiles[app.entry] = encodeBase64Utf8(injectCapabilityShim(rawHtml, app, launchOptions, importMap + libraryBootstrap + frameBootstrap));
 
         const regRes = await fetch('/api/apps/serve/register', {
           method: 'POST',
