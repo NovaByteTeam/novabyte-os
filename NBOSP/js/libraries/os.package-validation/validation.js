@@ -25,7 +25,8 @@ const { AppPackage, _getNxf } = (typeof window !== 'undefined' ? window : global
   const IPC_ACTION_PATTERN = /^[a-z0-9][a-z0-9._:-]{0,127}$/;
 
   // Bridge namespaces an app may import as "nova:<name>", with the version each
-  // one is at. Every name must exist on window.nova.
+  // one is at. Every name must exist on window.nova, except "os", which is the
+  // whole window.novaOS facade.
   const LINKABLE = Object.freeze({
     ipc: 1,
     files: 1,
@@ -53,6 +54,7 @@ const { AppPackage, _getNxf } = (typeof window !== 'undefined' ? window : global
     admin: 1,
     mail: 1,
     browser: 1,
+    os: 1,
   });
 
   function resolveLinks(link) {

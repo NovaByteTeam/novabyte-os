@@ -40,18 +40,20 @@ document.getElementById('out').textContent =
 ## Why unlinked apps still run
 
 For compatibility, and for no other reason. Apps written before linking call
-`window.nova.files` and friends directly, and removing the global would break
-them. If those apps did not exist, `window.nova` would be removed.
+`window.nova.files`, `window.novaOS` and friends directly, and removing the
+globals would break them. If those apps did not exist, both would be removed.
 Do not treat it as a second supported style, and do not use it in new code.
 
 With linking, the manifest says what the app needs, the OS can check that list
 before the app is installed, and each file names its dependencies at the top.
-Reaching into `window.nova` gives you none of that.
+Reaching into the globals gives you none of that.
 
 ## Libraries you can link
 
-Every member of `window.nova` can be linked. `nova:<name>` is the same object
-or function as `window.nova.<name>`, and [`api-reference.md`](../reference/index.md)
+Every member of `window.nova` can be linked, and so can the `window.novaOS`
+facade. `nova:<name>` is the same object or function as `window.nova.<name>`,
+except `nova:os`, which is `window.novaOS` itself.
+[`api-reference.md`](../reference/index.md)
 describes each one.
 
 | Name | Version |
@@ -82,11 +84,23 @@ describes each one.
 | `admin` | 1 |
 | `mail` | 1 |
 | `browser` | 1 |
+| `os` | 1 |
 
 `browser` exists only for apps that opted into nested webviews. Linking it in
 any other app makes the import fail.
 
-The `window.novaOS` facade cannot be linked.
+`os` is linked as a whole. There are no `nova:` names for its individual
+namespaces, so import the facade and reach into it. Add `"os"` to `link`,
+then:
+
+```text
+import os from 'nova:os';
+
+const theme = await os.storage.get('theme');
+```
+
+`nova:share` and `os.share` are different objects. Linking `share` does not give
+you `os`, and linking `os` does not give you `nova:share`.
 
 `link` is separate from `uses`. `uses` pulls in shared libraries such as
 NovaUI (see [`guide.md`](./guide.md) §4.1). `link` connects your app to the OS

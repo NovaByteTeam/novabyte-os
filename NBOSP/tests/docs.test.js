@@ -1663,7 +1663,8 @@ describe('documented runtime inventories', () => {
     const linkable = [...table.matchAll(/(\w+): \d+/g)].map(match => match[1]);
     const dom = evaluateCapabilityShim(true);
     try {
-      expect(linkable.sort()).toEqual(Object.keys(dom.window.nova).sort());
+      expect(linkable.sort()).toEqual([...Object.keys(dom.window.nova), 'os'].sort());
+      expect(typeof dom.window.novaOS).toBe('object');
     } finally {
       dom.window.close();
     }
