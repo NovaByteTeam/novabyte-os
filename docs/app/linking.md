@@ -41,9 +41,8 @@ document.getElementById('out').textContent =
 
 For compatibility, and for no other reason. Apps written before linking call
 `window.nova.files` and friends directly, and removing the global would break
-them. If those apps did not exist, direct access to a linkable library would be
-removed. Do not treat it as a second supported style, and do not use it in new
-code.
+them. If those apps did not exist, `window.nova` would be removed.
+Do not treat it as a second supported style, and do not use it in new code.
 
 With linking, the manifest says what the app needs, the OS can check that list
 before the app is installed, and each file names its dependencies at the top.
@@ -51,15 +50,43 @@ Reaching into `window.nova` gives you none of that.
 
 ## Libraries you can link
 
-| Name | Version | Same object as | Reference |
-|---|---|---|---|
-| `files` | 1 | `window.nova.files` | [`api-reference.md`](../reference/index.md) |
-| `share` | 1 | `window.nova.share` | [`api-reference.md`](../reference/index.md) |
-| `data` | 1 | `window.nova.data` | [`api-reference.md`](../reference/index.md) |
-| `appearance` | 1 | `window.nova.appearance` | [`api-reference.md`](../reference/index.md) |
+Every member of `window.nova` can be linked. `nova:<name>` is the same object
+or function as `window.nova.<name>`, and [`api-reference.md`](../reference/index.md)
+describes each one.
 
-The rest of `window.nova`, such as `ipc` and `requestPermission`, cannot be
-linked yet. Calling those through the global is correct.
+| Name | Version |
+|---|---|
+| `ipc` | 1 |
+| `files` | 1 |
+| `share` | 1 |
+| `data` | 1 |
+| `appearance` | 1 |
+| `contextMenu` | 1 |
+| `overlay` | 1 |
+| `app` | 1 |
+| `home` | 1 |
+| `wallpaper` | 1 |
+| `vpn` | 1 |
+| `requestPermission` | 1 |
+| `openUrl` | 1 |
+| `openWith` | 1 |
+| `onEvent` | 1 |
+| `onBackgroundWake` | 1 |
+| `backgroundWakeDone` | 1 |
+| `stayAliveInBackground` | 1 |
+| `websocket` | 1 |
+| `getUserMedia` | 1 |
+| `calendar` | 1 |
+| `contacts` | 1 |
+| `apps` | 1 |
+| `admin` | 1 |
+| `mail` | 1 |
+| `browser` | 1 |
+
+`browser` exists only for apps that opted into nested webviews. Linking it in
+any other app makes the import fail.
+
+The `window.novaOS` facade cannot be linked.
 
 `link` is separate from `uses`. `uses` pulls in shared libraries such as
 NovaUI (see [`guide.md`](./guide.md) §4.1). `link` connects your app to the OS
@@ -109,6 +136,7 @@ A working copy of the app on this page is in `NBOSP/tools/link-demo`.
 | What you see | Cause and fix |
 |---|---|
 | `nova:share is not linked: add "share" to "link" in manifest.json` | The app imports a library it did not list. Add it to `link`. |
+| `nova:browser is not available to this app` | The app links `browser` without opting into nested webviews. |
 | `cannot link "usb": no such library` | `link` names something that does not exist. Check the table above. |
 | `cannot link "files@2": only files@1 is available` | The app asks for a version this OS does not provide. |
 | A Content Security Policy error naming a `nova:` script | The app imports a library that does not exist, or runs on an OS build without linking. |

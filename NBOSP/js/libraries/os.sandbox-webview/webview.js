@@ -4705,7 +4705,8 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       // The default export has to exist even when throwing, or Chromium reports
       // a missing export before this module ever runs.
       const source = linked
-        ? `export default window.nova.${name};\n`
+        // Some members, such as browser, exist only for apps that opted in.
+        ? `const api = window.nova.${name};\nif (api === undefined) throw new Error('nova:${name} is not available to this app');\nexport default api;\n`
         : `export default null;\nthrow new Error('nova:${name} is not linked: add "${name}" to "link" in manifest.json');\n`;
       files[path] = encodeBase64Utf8(source);
       imports[`nova:${name}`] = root + path;

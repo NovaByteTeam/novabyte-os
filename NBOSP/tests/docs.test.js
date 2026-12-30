@@ -1654,6 +1654,21 @@ describe('documented runtime inventories', () => {
     }
   });
 
+  it('makes every window.nova member linkable', () => {
+    const validationSource = readFileSync(
+      path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.package-validation', 'validation.js'),
+      'utf8',
+    );
+    const table = validationSource.split('const LINKABLE = Object.freeze({')[1].split('});')[0];
+    const linkable = [...table.matchAll(/(\w+): \d+/g)].map(match => match[1]);
+    const dom = evaluateCapabilityShim(true);
+    try {
+      expect(linkable.sort()).toEqual(Object.keys(dom.window.nova).sort());
+    } finally {
+      dom.window.close();
+    }
+  });
+
   it('documents every live v1 and v2 facade member from the generated capability shim', () => {
     const dom = evaluateCapabilityShim(true);
     try {

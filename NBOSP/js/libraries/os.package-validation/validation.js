@@ -26,14 +26,41 @@ const { AppPackage, _getNxf } = (typeof window !== 'undefined' ? window : global
 
   // Bridge namespaces an app may import as "nova:<name>", with the version each
   // one is at. Every name must exist on window.nova.
-  const LINKABLE = Object.freeze({ files: 1, share: 1, data: 1, appearance: 1 });
+  const LINKABLE = Object.freeze({
+    ipc: 1,
+    files: 1,
+    share: 1,
+    data: 1,
+    appearance: 1,
+    contextMenu: 1,
+    overlay: 1,
+    app: 1,
+    home: 1,
+    wallpaper: 1,
+    vpn: 1,
+    requestPermission: 1,
+    openUrl: 1,
+    openWith: 1,
+    onEvent: 1,
+    onBackgroundWake: 1,
+    backgroundWakeDone: 1,
+    stayAliveInBackground: 1,
+    websocket: 1,
+    getUserMedia: 1,
+    calendar: 1,
+    contacts: 1,
+    apps: 1,
+    admin: 1,
+    mail: 1,
+    browser: 1,
+  });
 
   function resolveLinks(link) {
     const names = [], errors = [];
     if (link === undefined) return { names, errors };
     if (!Array.isArray(link)) return { names, errors: ['link must be an array'] };
     for (const request of link) {
-      const [, name, version] = /^([a-z]+)(?:@(\d+))?$/.exec(typeof request === 'string' ? request : '') || [];
+      const [, name, version] = /^([A-Za-z]+)(?:@(\d+))?$/.exec(typeof request === 'string' ? request : '') || [];
       if (!name || !Object.hasOwn(LINKABLE, name)) {
         errors.push(`cannot link "${request}": no such library`);
       } else if (version !== undefined && Number(version) !== LINKABLE[name]) {
