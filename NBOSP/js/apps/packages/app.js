@@ -1,4 +1,4 @@
-registerApp({
+;(window.__novaLink?.registerApp ?? registerApp)({
   id: 'com.nbosp.packages',
   name: 'Packages',
   version: '3.0.2',

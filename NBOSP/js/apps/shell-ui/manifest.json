@@ -7,6 +7,7 @@
   "version": "3.0.2",
   "entry": "wm.js",
   "unrestrictedEntry": "wm.js",
+  "hostLink": ["AppPermissionManager", "AppSandbox", "DefaultApps", "EventLog", "FS", "Notify", "NovaUserScope", "OS", "RegistryPrefs", "WM", "createEl", "generateId", "svgIcon", "throttleRAF"],
   "system": true,
   "systemService": true,
   "headless": false

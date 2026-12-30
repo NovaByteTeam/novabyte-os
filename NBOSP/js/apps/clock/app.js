@@ -1,4 +1,4 @@
-registerApp({
+;(window.__novaLink?.registerApp ?? registerApp)({
   id: 'com.nbosp.clock',
   name: 'Clock',
   version: '3.0.2',

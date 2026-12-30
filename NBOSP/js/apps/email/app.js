@@ -1,6 +1,6 @@
 (function () {
 'use strict';
-registerApp({
+(window.__novaLink?.registerApp ?? registerApp)({
   id: 'com.nbosp.email',
   name: 'Email',
   icon: window.__novaUnrestrictedPackage?.manifest?.icon || 'assets/icon.svg',

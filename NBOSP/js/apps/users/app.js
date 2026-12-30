@@ -22,7 +22,7 @@
  *              per-user filtering and CSV export.
  */
 
-registerApp({
+;(window.__novaLink?.registerApp ?? registerApp)({
   id: 'com.nbosp.users',
   name: 'Users',
   version: '3.0.2',

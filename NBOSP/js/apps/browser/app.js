@@ -14,7 +14,7 @@
     return osSvgIcon(name, size);
   }
 
-registerApp({
+(window.__novaLink?.registerApp ?? registerApp)({
   id: BROWSER_APP_ID, name: 'Browser', icon: window.__novaUnrestrictedPackage?.manifest?.icon || 'assets/icon.svg',
   version: '3.0.2',
   description: 'Web Browser',

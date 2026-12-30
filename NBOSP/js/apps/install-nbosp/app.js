@@ -103,7 +103,7 @@
     if (cleanupError) throw cleanupError;
   }
 
-  registerApp({
+  (window.__novaLink?.registerApp ?? registerApp)({
     id: APP_ID,
     name: 'Install NovaByte',
     icon: window.__novaUnrestrictedPackage?.manifest?.icon || 'assets/icon.svg',

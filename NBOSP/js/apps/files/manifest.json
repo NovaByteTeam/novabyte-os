@@ -6,6 +6,7 @@
   "description": "Browse, organize, and manage files in NovaByte OS.",
   "entry": "index.html",
   "unrestrictedEntry": "app.js",
+  "hostLink": ["ContextMenu", "FS", "Notify", "NovaUserScope", "OS", "SystemDialogs", "WM", "_t", "createEl", "formatBytes", "registerApp", "showModal", "showPrompt", "svgIcon"],
   "icon": "assets/icon.svg",
   "type": "blank",
   "defaultSize": [

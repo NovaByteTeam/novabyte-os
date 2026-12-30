@@ -1,4 +1,4 @@
-registerApp({
+;(window.__novaLink?.registerApp ?? registerApp)({
   id: 'com.nbosp.devconsole',
   name: 'Console',
   icon: window.__novaUnrestrictedPackage?.manifest?.icon || 'assets/icon.svg',

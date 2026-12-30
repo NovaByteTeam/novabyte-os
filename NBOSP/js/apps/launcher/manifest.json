@@ -6,6 +6,7 @@
   "author": "DirazCoder",
   "entry": "index.html",
   "unrestrictedEntry": "app.js",
+  "hostLink": ["APP_REGISTRY", "AppSandbox", "ContextMenu", "EventLog", "FS", "Notify", "NovaAppBadges", "OS", "WM", "WebAppManager", "buildWebAppEntry", "createEl", "debounce", "openWebApp", "showModal", "showOpenWithDialog", "showPrompt", "svgIcon"],
   "icon": "assets/icon.svg",
   "type": "blank",
   "handles": {

@@ -1,6 +1,6 @@
 (function () {
 'use strict';
-registerApp({
+(window.__novaLink?.registerApp ?? registerApp)({
   id: 'com.nbosp.settings',
   name: 'Settings',
   icon: window.__novaUnrestrictedPackage?.manifest?.icon || 'assets/icon.svg',

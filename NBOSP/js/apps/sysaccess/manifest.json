@@ -6,6 +6,7 @@
   "description": "Inspect network proxy settings and the NovaByte virtual filesystem.",
   "entry": "index.html",
   "unrestrictedEntry": "app.js",
+  "hostLink": ["FS", "Notify", "OS", "SystemDialogs", "_t", "createEl", "registerApp"],
   "icon": "assets/icon.svg",
   "type": "blank",
   "defaultSize": [

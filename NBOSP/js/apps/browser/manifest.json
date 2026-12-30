@@ -6,6 +6,7 @@
   "author": "DirazCoder",
   "entry": "index.html",
   "unrestrictedEntry": "app.js",
+  "hostLink": ["AppDirs", "ContextMenu", "FS", "Notify", "NovaUserScope", "OS", "SystemDialogs", "_t", "createEl", "registerApp", "showModal"],
   "icon": "assets/icon.svg",
   "type": "blank",
   "defaultSize": [900, 600],

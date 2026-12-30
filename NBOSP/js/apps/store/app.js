@@ -719,7 +719,7 @@
     if (typeof rerenderCurrentView === 'function') rerenderCurrentView({ detail: app.id });
   }
 
-  registerApp({
+  (window.__novaLink?.registerApp ?? registerApp)({
     id: STORE_ID,
     name: 'Store',
     version: '3.0.2',

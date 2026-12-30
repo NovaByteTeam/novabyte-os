@@ -1,4 +1,4 @@
-registerApp({
+;(window.__novaLink?.registerApp ?? registerApp)({
   id: 'com.nbosp.permissions',
   name: 'Permissions',
   version: '3.0.2',

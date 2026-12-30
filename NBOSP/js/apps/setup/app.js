@@ -37,7 +37,7 @@
 // offline entirely, which the boot log surfaces loudly.
 var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.NovaI18n?.t ? window.NovaI18n.t(key, vars) : key);
 
-registerApp({
+(window.__novaLink?.registerApp ?? registerApp)({
   id: 'com.nbosp.setup',
   name: 'NovaByte Setup',
   version: '3.0.2',

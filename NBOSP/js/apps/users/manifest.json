@@ -9,6 +9,7 @@
   "categories": ["admin", "system"],
   "entry": "index.html",
   "unrestrictedEntry": "app.js",
+  "hostLink": ["NovaUserScope", "_t", "createEl", "registerApp"],
   "type": "blank",
   "defaultSize": [880, 640],
   "minSize": [560, 420],

@@ -6,6 +6,7 @@
   "description": "View and manage files downloaded through NovaByte OS.",
   "entry": "index.html",
   "unrestrictedEntry": "app.js",
+  "hostLink": ["OS", "_t", "createEl", "registerApp", "svgIcon"],
   "icon": "assets/icon.svg",
   "type": "blank",
   "defaultSize": [

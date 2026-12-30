@@ -1860,7 +1860,8 @@ describe('documented runtime inventories', () => {
       .sort();
     const guide = readDoc('guide.md');
     for (const field of manifestFields) {
-      if (!['entry'].includes(field)) {
+      // hostLink is internal to first-party apps, so it is left out on purpose.
+      if (!['entry', 'hostLink'].includes(field)) {
         expect(guide, `Manifest field missing from guide.md: ${field}`)
           .toContain(field);
       }

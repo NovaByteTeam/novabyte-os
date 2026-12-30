@@ -76,6 +76,30 @@ const { AppPackage, _getNxf } = (typeof window !== 'undefined' ? window : global
     return { names, errors };
   }
 
+  // Host APIs a trusted app (unrestrictedEntry) may list in "hostLink". The host
+  // runs classic scripts, so these arrive on window.__novaLink, not as imports.
+  const HOST_LINKABLE = Object.freeze([
+    'APP_REGISTRY', 'AppDirs', 'AppPermissionManager', 'AppPermissionsMap',
+    'AppSandbox', 'AppSecrets', 'ContextMenu', 'DefaultApps', 'EventLog', 'FS',
+    'FrameSecurity', 'Notify', 'NovaAppBadges', 'NovaAppPackageStore',
+    'NovaUserScope', 'OS', 'RegistryBootState', 'RegistryPrefs', 'SearchIndex',
+    'SessionManager', 'SystemDialogs', 'TrustStore', 'WM', 'WebAppManager',
+    '_t', 'buildNovaAppConfig', 'buildWebAppEntry', 'createEl', 'debounce',
+    'detectBrowser', 'formatBytes', 'generateId', 'getPinSalt', 'lsSave',
+    'openWebApp', 'registerApp', 'showModal', 'showOpenWithDialog',
+    'showPrompt', 'svgIcon', 'throttleRAF',
+  ]);
+
+  function resolveHostLinks(link) {
+    if (link === undefined) return { names: [], errors: [] };
+    if (!Array.isArray(link)) return { names: [], errors: ['hostLink must be an array'] };
+    const errors = link
+      .filter(name => !HOST_LINKABLE.includes(name))
+      .map(name => `cannot host-link "${name}": no such host API`);
+    if (new Set(link).size !== link.length) errors.push('hostLink repeats a name');
+    return { names: errors.length ? [] : link.slice(), errors };
+  }
+
   function validateManifest(manifest) {
     const errors = [], warnings = [];
     if (!manifest || typeof manifest !== 'object') {
@@ -358,6 +382,7 @@ const { AppPackage, _getNxf } = (typeof window !== 'undefined' ? window : global
         (!Array.isArray(manifest.maxSize) || manifest.maxSize.length !== 2))
       errors.push('maxSize must be [width, height]');
     errors.push(...resolveLinks(manifest.link).errors);
+    errors.push(...resolveHostLinks(manifest.hostLink).errors);
     const nxf = _getNxf();
     if (nxf) {
       const unitCheck = nxf.validateManifest(manifest);
@@ -384,5 +409,6 @@ AppPackage.validateManifest = validateManifest;
 AppPackage.validatePackageFiles = validatePackageFiles;
 AppPackage.resolveLinks = resolveLinks;
 AppPackage.LINKABLE = LINKABLE;
+AppPackage.resolveHostLinks = resolveHostLinks;
 
-export { validateManifest, validatePackageFiles, resolveLinks };
+export { validateManifest, validatePackageFiles, resolveLinks, resolveHostLinks };

@@ -1,6 +1,6 @@
 const CONTACTS_PHONE_ICON = '/assets/call.svg';
 
-registerApp({
+(window.__novaLink?.registerApp ?? registerApp)({
   id: 'com.nbosp.contacts', name: 'Contacts', icon: window.__novaUnrestrictedPackage?.manifest?.icon || 'assets/icon.svg',
   version: '3.0.2',
   description: 'Contact Book',

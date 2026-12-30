@@ -1,4 +1,4 @@
-registerApp({
+;(window.__novaLink?.registerApp ?? registerApp)({
   id: 'com.nbosp.perf',
   name: 'Perf Monitor',
   version: '3.0.2',

@@ -6,6 +6,7 @@
   "author": "DirazCoder",
   "entry": "index.html",
   "unrestrictedEntry": "app.js",
+  "hostLink": ["AppPermissionManager", "AppPermissionsMap", "AppSandbox", "AppSecrets", "DefaultApps", "FS", "Notify", "NovaUserScope", "OS", "RegistryBootState", "RegistryPrefs", "SessionManager", "SystemDialogs", "TrustStore", "WM", "_t", "createEl", "detectBrowser", "formatBytes", "getPinSalt", "registerApp", "showModal", "svgIcon"],
   "icon": "assets/icon.svg",
   "type": "blank",
   "defaultSize": [

@@ -1227,7 +1227,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
     // separate incomplete implementation that never carried files/entry
     // through. See the header comment above for the full story.
     window.buildNovaAppConfig = buildNovaAppConfig;
-registerApp({
+(window.__novaLink?.registerApp ?? registerApp)({
   id: APP_MANAGER_ID,
   name: 'App Manager',
   version: '3.0.2',

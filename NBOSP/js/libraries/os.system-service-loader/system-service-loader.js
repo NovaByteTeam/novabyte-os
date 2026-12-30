@@ -142,6 +142,10 @@
       }
     }
     try {
+      const hostLinks = window.AppSandbox?._internal?.buildHostLinks?.(runtimeApp);
+      if (manifest.hostLink && !hostLinks) {
+        throw new Error(`Host linker is unavailable for system service ${service.id}`);
+      }
       for (const scriptEntry of scriptEntries) {
         const script = document.createElement('script');
         script.dataset.novaSystemService = service.id;
@@ -154,12 +158,14 @@
         const previousLibraryApi = window.__novaUnrestrictedLibraries;
         if (libraryApi) window.__novaUnrestrictedLibraries = libraryApi;
         else delete window.__novaUnrestrictedLibraries;
+        if (hostLinks) window.__novaLink = hostLinks;
         window.addEventListener('error', onScriptError, true);
         try {
           document.head.appendChild(script);
         } finally {
           window.removeEventListener('error', onScriptError, true);
           script.remove();
+          delete window.__novaLink;
           if (previousLibraryApi === undefined) delete window.__novaUnrestrictedLibraries;
           else window.__novaUnrestrictedLibraries = previousLibraryApi;
         }

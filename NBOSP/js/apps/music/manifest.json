@@ -6,6 +6,7 @@
   "description": "Play and manage your music in NovaByte OS.",
   "entry": "index.html",
   "unrestrictedEntry": "app.js",
+  "hostLink": ["FS", "Notify", "OS", "_t", "createEl", "lsSave", "registerApp", "svgIcon"],
   "icon": "assets/icon.svg",
   "type": "blank",
   "defaultSize": [

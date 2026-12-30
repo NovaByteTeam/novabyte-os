@@ -164,7 +164,7 @@ function keyInfo(path, resolveAppName) {
   return null;
 }
 
-registerApp({
+(window.__novaLink?.registerApp ?? registerApp)({
   id: 'com.nbosp.novareg',
   name: 'NovaReg',
   icon: window.__novaUnrestrictedPackage?.manifest?.icon || 'assets/icon.svg',

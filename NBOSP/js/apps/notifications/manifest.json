@@ -7,6 +7,7 @@
   "version": "3.0.2",
   "entry": "service.js",
   "unrestrictedEntry": "service.js",
+  "hostLink": ["EventLog", "OS", "RegistryPrefs", "WM", "createEl", "generateId", "svgIcon"],
   "system": true,
   "systemService": true
 }

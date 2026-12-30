@@ -1592,7 +1592,7 @@ function initLinuxTerminal(content, state, options = {}) {
 
 // --- App registration ---------------------------------------------------------
 
-registerApp({
+(window.__novaLink?.registerApp ?? registerApp)({
   id: 'com.nbosp.terminal',
   name: 'Terminal',
   version: '3.0.2',

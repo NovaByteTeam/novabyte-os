@@ -6,6 +6,7 @@
   "author": "DirazCoder",
   "entry": "index.html",
   "unrestrictedEntry": "app.js",
+  "hostLink": ["ContextMenu", "FS", "Notify", "OS", "_t", "createEl", "registerApp"],
   "icon": "assets/icon.svg",
   "type": "blank",
   "defaultSize": [700, 460],

@@ -9,6 +9,7 @@
   "categories": ["system", "utility"],
   "entry": "index.html",
   "unrestrictedEntry": "app.js",
+  "hostLink": ["EventLog", "NovaUserScope", "OS", "SessionManager", "WM", "createEl", "registerApp", "svgIcon"],
   "type": "blank",
   "defaultSize": [920, 640],
   "permissions": [],

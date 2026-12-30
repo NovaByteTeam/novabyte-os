@@ -128,7 +128,7 @@ function initLinuxTextEdit(content, state, options = {}) {
   }
 }
 
-registerApp({
+(window.__novaLink?.registerApp ?? registerApp)({
   id: 'com.nbosp.textedit',
   name: 'TextEdit',
   icon: window.__novaUnrestrictedPackage?.manifest?.icon || 'assets/icon.svg',

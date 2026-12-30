@@ -6,6 +6,7 @@
   "description": "Perform everyday calculations with NovaByte's built-in calculator.",
   "entry": "index.html",
   "unrestrictedEntry": "app.js",
+  "hostLink": ["registerApp"],
   "icon": "assets/icon.svg",
   "type": "blank",
   "defaultSize": [

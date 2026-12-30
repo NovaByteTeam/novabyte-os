@@ -9,5 +9,6 @@
   "systemService": true,
   "headless": true,
   "unrestrictedEntry": "service.js",
+  "hostLink": ["AppPermissionManager", "OS"],
   "permissions": []
 }

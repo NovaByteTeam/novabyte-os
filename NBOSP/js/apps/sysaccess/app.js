@@ -1,4 +1,4 @@
-registerApp({
+;(window.__novaLink?.registerApp ?? registerApp)({
   id: 'com.nbosp.sysaccess',
   name: 'System Access',
   version: '3.0.2',

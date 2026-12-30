@@ -745,6 +745,18 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
   // can see the same host APIs, DOM, WM, FS, Notify, ContextMenu, etc. that
   // its original .js implementation saw. Eligibility is ONLY established by
   // UnrestrictedGate immediately before this function is called.
+  // Builds the object a trusted script reads as window.__novaLink. An API that
+  // is not loaded is left out, so the script's own typeof guards still apply.
+  function buildHostLinks(app) {
+    const declared = manifestForApp(app)?.hostLink;
+    if (declared === undefined) return null;
+    const { names, errors } = AppPackage.resolveHostLinks(declared);
+    if (errors.length) throw new Error(errors.join('; '));
+    return Object.freeze(Object.fromEntries(
+      names.filter(name => window[name] !== undefined).map(name => [name, window[name]]),
+    ));
+  }
+
   async function launchUnrestrictedHostApp(app, container, state, options = {}, reuseEntry = false, libraryOptions = {}) {
     const entryName = app?.unrestrictedEntry || app?.manifest?.unrestrictedEntry;
     if (!reuseEntry && (!entryName || !app?.files?.[entryName])) {
@@ -823,9 +835,11 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       script.type = 'text/javascript';
       script.dataset.novaUnrestrictedApp = String(app.id).replace(/[^a-zA-Z0-9_.-]/g, '_');
       script.textContent = source + `\n//# sourceURL=novaapp:${String(app.id).replace(/[^a-zA-Z0-9_.-]/g, '_')}/${String(entryName)}\n`;
+      const hostLinks = buildHostLinks(app);
       const previousUnrestrictedPackage = window.__novaUnrestrictedPackage;
       const previousUnrestrictedLibraries = window.__novaUnrestrictedLibraries;
       window.__novaUnrestrictedPackage = app;
+      if (hostLinks) window.__novaLink = hostLinks;
       if (libraryApi) window.__novaUnrestrictedLibraries = libraryApi;
       else delete window.__novaUnrestrictedLibraries;
       try {
@@ -836,6 +850,7 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
         restoreNovaLibraries();
         throw error;
       } finally {
+        delete window.__novaLink;
         if (previousUnrestrictedPackage === undefined) {
           delete window.__novaUnrestrictedPackage;
         } else {
@@ -1563,6 +1578,7 @@ const AppSandbox = {
     injectCapabilityShim,
     buildLibraryBootstrap,
     buildUnrestrictedLibraryApi,
+    buildHostLinks,
     launchUnrestrictedHostApp,
     loadAppContent,
     encodeBase64Utf8,

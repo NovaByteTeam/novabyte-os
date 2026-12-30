@@ -6,6 +6,7 @@
   "description": "Search NovaByte OS for apps and available system content.",
   "entry": "index.html",
   "unrestrictedEntry": "app.js",
+  "hostLink": ["FS", "NovaUserScope", "OS", "SearchIndex", "WM", "_t", "createEl", "registerApp", "svgIcon"],
   "icon": "assets/icon.svg",
   "type": "blank",
   "defaultSize": [

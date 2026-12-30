@@ -6,6 +6,7 @@
   "author": "DirazCoder",
   "entry": "index.html",
   "unrestrictedEntry": "app.js",
+  "hostLink": ["APP_REGISTRY", "AppPermissionManager", "AppSandbox", "DefaultApps", "FrameSecurity", "Notify", "OS", "RegistryPrefs", "SystemDialogs", "TrustStore", "WM", "WebAppManager", "_t", "createEl", "registerApp", "showModal"],
   "icon": "assets/icon.svg",
   "type": "blank",
   "permissions": [],
