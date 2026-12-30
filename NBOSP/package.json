@@ -49,8 +49,8 @@
   "dependencies": {
     "@noble/ciphers": "^2.5.0",
     "@noble/hashes": "^2.5.1",
-    "@noble/post-quantum": "^0.8.1",
-    "@peculiar/x509": "^3.1.0",
+    "@noble/post-quantum": "^0.8.2",
+    "@peculiar/x509": "^3.1.1",
     "ast-v8-to-istanbul": "^1.1.1",
     "better-sqlite3": "^13.2.0",
     "better-sqlite3-session-store": "^0.1.0",
@@ -63,20 +63,20 @@
     "express-session": "^1.19.0",
     "helmet": "^9.0.0",
     "i18next": "^27.2.17",
-    "imapflow": "^2.15.2",
+    "imapflow": "^2.15.3",
     "multer": "^2.5.0",
     "node-pop3": "^0.15.5",
     "nodemailer": "^11.4.1",
     "postal-mime": "^4.3.1",
     "reflect-metadata": "^0.2.2",
-    "tar": "^8.2.2",
+    "tar": "^8.2.3",
     "undici": "^8.14.1",
     "uuid": "^14.0.3",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@preact/signals-core": "^1.15.0",
-    "@tanstack/virtual-core": "^3.22.2",
+    "@tanstack/virtual-core": "^3.22.4",
     "@tiptap/core": "^3.35.3",
     "@tiptap/pm": "^3.35.3",
     "@tiptap/starter-kit": "^3.35.3",
@@ -87,7 +87,7 @@
     "html-validate": "^11.30.0",
     "jsdom": "^31.3.0",
     "lit-html": "^3.3.3",
-    "lucide": "^1.96.0",
+    "lucide": "^1.97.0",
     "nitpicky-md": "^0.1.2",
     "nw": "^0.123.0",
     "nw-builder": "^4.28.2",
@@ -106,8 +106,8 @@
     "nw@0.123.0": true
   },
   "overrides": {
-    "@nwutils/getter": "0.2.8",
+    "@nwutils/getter": "0.3.5",
     "tar": "$tar",
-    "ws": "^8.23.1"
+    "ws": "^8.23.4"
   }
 }

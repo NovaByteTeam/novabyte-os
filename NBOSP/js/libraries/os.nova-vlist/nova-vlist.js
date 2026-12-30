@@ -1,6 +1,6 @@
 /*!
  * @license Third-party components; see js/libraries/THIRD-PARTY-NOTICES.md.
- * Bundled: @tanstack/virtual-core 3.22.2, Copyright (c) 2021-present Tanner Linsley
+ * Bundled: @tanstack/virtual-core 3.22.4, Copyright (c) 2021-present Tanner Linsley
  */
 
 
@@ -412,7 +412,6 @@ var observeElementRect = (instance, cb) => {
 var addEventListenerOptions = {
   passive: true
 };
-var supportsScrollend = typeof window == "undefined" ? true : "onscrollend" in window;
 var observeOffset = (instance, cb, readOffset) => {
   const element = instance.scrollElement;
   if (!element) {
@@ -422,7 +421,7 @@ var observeOffset = (instance, cb, readOffset) => {
   if (!targetWindow) {
     return;
   }
-  const registerScrollendEvent = instance.options.useScrollendEvent && supportsScrollend;
+  const registerScrollendEvent = instance.options.useScrollendEvent && "onscrollend" in element;
   let offset = 0;
   const fallback = registerScrollendEvent ? null : debounce(
     targetWindow,
@@ -629,6 +628,12 @@ var Virtualizer = class {
           if (this.options.useAnimationFrameWithResizeObserver) {
             frames.schedule(run);
           } else {
+            queueMicrotask(() => {
+              delivering = true;
+              setTimeout(() => {
+                delivering = false;
+              });
+            });
             delivering = true;
             try {
               run();
@@ -938,7 +943,7 @@ var Virtualizer = class {
             this._reportedOverscroll = offset < 0 || elementMax !== null && offset > elementMax + 1;
             const elementOffset = offset;
             this._lastElementOffset = elementOffset;
-            this._lastSeenOffset = elementOffset;
+            this._lastSeenOffset = this._readElementOffset();
             offset = this._toLayoutOffset(offset);
             const kind = this._classifyScrollEvent(
               offset,
@@ -951,6 +956,7 @@ var Virtualizer = class {
             } else if (kind === "clampedReadBack" && ((_a2 = this.scrollState) == null ? void 0 : _a2.index) != null && // Not `elementMax`: an adapter can report the read-back at rest.
             offset < this.getMaxScrollOffset() - 1.5) {
               this.scrollState.lastTargetOffset = offset;
+              this.scrollState.targetClamped = true;
             } else if (externalRetiresCommand({
               kind,
               offset,
@@ -1034,6 +1040,8 @@ var Virtualizer = class {
         this._scrollToOffset(this.getScrollOffset());
         this._readTrailing(this._elementMaxScrollOffset());
         this.maybeNotify();
+      } else if (!this.isScrolling && this.options.anchorTo !== "end") {
+        this._adoptSilentReset();
       }
       this._noteClampMax();
       const anchor = this.pendingScrollAnchor;
@@ -1114,6 +1122,7 @@ var Virtualizer = class {
       }
       const offset = this.getScrollStateTarget(state);
       state.lastTargetOffset = offset;
+      state.targetClamped = this._isShortOfLayout(state, offset);
       this._clampedAdjustment = null;
       state.phase = initialScrollPhase(
         behavior,
@@ -1133,6 +1142,14 @@ var Virtualizer = class {
         return horizontal ? el.scrollX * (isRtl && -1 || 1) : el.scrollY;
       }
       return null;
+    };
+    this._adoptSilentReset = () => {
+      if ((this._lastSeenOffset ?? 0) <= 1 || this._readElementOffset() !== 0 || (this._elementMaxScrollOffset() ?? 0) <= 0) {
+        return;
+      }
+      this._lastSeenOffset = 0;
+      this.scrollOffset = this._toLayoutOffset(0);
+      this.maybeNotify();
     };
     this._canWriteScroll = () => !(isIOSWebKit() && this._iosGesture.inMotion()) && !this._reportedOverscroll && this._wheelTimer === null;
     this._holdAtTop = () => {
@@ -1848,12 +1865,10 @@ var Virtualizer = class {
     this.isAtEnd = (threshold = this.options.scrollEndThreshold) => {
       return this.getDistanceFromEnd() <= threshold;
     };
-    this.getOffsetForAlignment = (toOffset, align, itemSize = 0) => {
-      if (!this.scrollElement) return 0;
+    this._getAlignedOffset = (toOffset, align, itemSize = 0) => {
       const size = this.getSize();
-      const scrollOffset = this.getScrollOffset();
       if (align === "auto") {
-        align = toOffset >= scrollOffset + size ? "end" : "start";
+        align = toOffset >= this.getScrollOffset() + size ? "end" : "start";
       }
       if (align === "center") {
         toOffset += (itemSize - size) / 2;
@@ -1861,9 +1876,34 @@ var Virtualizer = class {
         toOffset -= size;
       }
       const maxOffset = this.getMaxScrollOffset();
-      return Math.max(Math.min(maxOffset, toOffset), 0);
+      return {
+        offset: Math.max(Math.min(maxOffset, toOffset), 0),
+        natural: toOffset
+      };
     };
-    this.getOffsetForIndex = (index, align = "auto") => this._getOffsetForIndex(index, align);
+    this.getOffsetForAlignment = (toOffset, align, itemSize = 0) => {
+      if (!this.scrollElement) return 0;
+      return this._getAlignedOffset(toOffset, align, itemSize).offset;
+    };
+    this.getOffsetForIndex = (index, align = "auto") => {
+      const target = this._getOffsetForIndex(index, align);
+      return target ? [target.offset, target.align] : void 0;
+    };
+    this._isShortOfLayout = (target, offset) => {
+      if (target.index == null || target.toEnd) return false;
+      if (this._elementMaxScrollOffset() === null) return false;
+      const info = this._getOffsetForIndex(
+        target.index,
+        target.align,
+        target.autoEdge
+      );
+      if (info === void 0) return false;
+      const layoutMax = Math.max(
+        this._getLayoutTotalSize() + this.options.scrollMargin - this.getSize(),
+        0
+      );
+      return offset < Math.min(info.natural, layoutMax) - 1;
+    };
     this.scrollToOffset = (toOffset, {
       align = "start",
       behavior = "auto",
@@ -2057,7 +2097,7 @@ var Virtualizer = class {
       this._followOffsetTarget(delta);
       const state = this.scrollState;
       if ((state == null ? void 0 : state.index) != null && !state.toEnd && this._landedBeforeAnchor(state, delta)) {
-        state.reached = true;
+        state.reached = !state.targetClamped;
         this.scrollState = null;
       }
     };
@@ -2143,8 +2183,10 @@ var Virtualizer = class {
     });
   }
   getScrollStateTarget(state) {
-    const offsetInfo = state.index == null ? void 0 : state.toEnd ? [Math.max(this.getMaxScrollOffset(), 0)] : this._getOffsetForIndex(state.index, state.align, state.autoEdge);
-    return offsetInfo ? offsetInfo[0] : state.lastTargetOffset;
+    var _a;
+    if (state.index == null) return state.lastTargetOffset;
+    if (state.toEnd) return Math.max(this.getMaxScrollOffset(), 0);
+    return ((_a = this._getOffsetForIndex(state.index, state.align, state.autoEdge)) == null ? void 0 : _a.offset) ?? state.lastTargetOffset;
   }
   reconcileScroll() {
     if (!this.scrollState) return;
@@ -2195,6 +2237,10 @@ var Virtualizer = class {
         const distance = Math.abs(targetOffset - this.getScrollOffset());
         const keepSmooth = isSmoothScroll(this.scrollState) && distance > viewport;
         this.scrollState.lastTargetOffset = targetOffset;
+        this.scrollState.targetClamped = this._isShortOfLayout(
+          this.scrollState,
+          targetOffset
+        );
         if (keepSmooth) {
           this.scrollState.phase = "smooth";
         } else if (this.scrollState.phase === "smooth") {
@@ -2235,7 +2281,8 @@ var Virtualizer = class {
     return;
   }
   // `autoEdge`: the edge an in-flight `auto` command brings the item to (see
-  // `ScrollState`), in place of the one the current position gives.
+  // `ScrollState`), in place of the one the current position gives. `natural`
+  // is the alignment target before the sizer clamps it.
   _getOffsetForIndex(index, align, autoEdge = align === "auto" ? this.getAutoEdge(index) : void 0) {
     index = Math.max(0, Math.min(index, this.options.count - 1));
     const size = this.getSize();
@@ -2243,7 +2290,9 @@ var Virtualizer = class {
     const item = this.getMeasurements()[index];
     if (!item) return;
     if (align === "auto") {
-      if (autoEdge === void 0) return [scrollOffset, align];
+      if (autoEdge === void 0) {
+        return { offset: scrollOffset, align, natural: scrollOffset };
+      }
       const fits = size <= 0 || item.size <= size - this.options.scrollPaddingStart - this.options.scrollPaddingEnd;
       align = autoEdge === "end" && fits ? "end" : "start";
     }
@@ -2253,24 +2302,31 @@ var Virtualizer = class {
         lanes,
         paddingEnd,
         scrollMargin,
-        scrollPaddingStart,
-        scrollPaddingEnd
+        scrollPaddingStart: scrollPaddingStart2,
+        scrollPaddingEnd: scrollPaddingEnd2
       } = this.options;
-      const ownEnd = item.end + scrollPaddingEnd - size;
-      let toOffset2 = maxOffset - paddingEnd + scrollPaddingEnd;
-      if (lanes > 1 && Math.min(toOffset2, maxOffset) + scrollPaddingStart > item.start) {
+      const ownEnd = item.end + scrollPaddingEnd2 - size;
+      let toOffset2 = maxOffset - paddingEnd + scrollPaddingEnd2;
+      if (lanes > 1 && Math.min(toOffset2, maxOffset) + scrollPaddingStart2 > item.start) {
         const tallestEnd = this._getLayoutTotalSize() + scrollMargin - paddingEnd;
         toOffset2 = Math.max(toOffset2 - (tallestEnd - item.end), ownEnd);
       }
       toOffset2 = Math.min(toOffset2, maxOffset);
-      if (toOffset2 + scrollPaddingStart >= item.end) toOffset2 = ownEnd;
-      return [Math.max(Math.min(toOffset2, maxOffset), 0), align];
+      if (toOffset2 + scrollPaddingStart2 >= item.end) toOffset2 = ownEnd;
+      return {
+        offset: Math.max(Math.min(toOffset2, maxOffset), 0),
+        align,
+        natural: ownEnd
+      };
     }
-    const toOffset = align === "end" ? item.end + this.options.scrollPaddingEnd : item.start - this.options.scrollPaddingStart;
-    return [
-      this.getOffsetForAlignment(toOffset, align, item.size),
+    const { scrollPaddingStart, scrollPaddingEnd } = this.options;
+    const freeSize = Math.max(size - scrollPaddingStart - scrollPaddingEnd, 0);
+    const toOffset = align === "end" ? item.end + scrollPaddingEnd : align === "center" ? item.start - scrollPaddingStart + (size - freeSize) / 2 : item.start - scrollPaddingStart;
+    if (!this.scrollElement) return { offset: 0, align, natural: 0 };
+    return {
+      ...this._getAlignedOffset(toOffset, align, item.size),
       align
-    ];
+    };
   }
   // Every scroll command starts here: it becomes the in-flight command,
   // writes its first target and leaves reconcile to retarget and retire it.
@@ -2315,6 +2371,7 @@ var Virtualizer = class {
           ...target,
           startedAt: this.now(),
           lastTargetOffset: offset,
+          targetClamped: this._isShortOfLayout(target, offset),
           stableFrames: 0,
           phase: "queued",
           behavior,
@@ -2336,6 +2393,7 @@ var Virtualizer = class {
       ...target,
       startedAt: this.now(),
       lastTargetOffset: offset,
+      targetClamped: this._isShortOfLayout(target, offset),
       stableFrames: 0,
       behavior,
       phase: initialScrollPhase(
