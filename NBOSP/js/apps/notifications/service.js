@@ -358,12 +358,14 @@ const Notify = {
     try {
       const saved = JSON.parse(localStorage.getItem(Notify._storageKey) || '[]');
       if (Array.isArray(saved)) {
-        // A pinned background-task Stop badge is session state: its Stop
-        // action is a function (lost in JSON) and the task registry is
-        // in-memory, so a persisted one is always stale — and being pinned,
-        // it could never be dismissed again.
-        OS.notifications = saved.slice(0, 100)
-          .filter(n => !(n && n.pinned && typeof n.pinId === 'string' && n.pinId.startsWith('pin_task_')));
+        // Pinned rows are live state ("this app is running in the
+        // background", "this task is running"), never history: their
+        // actions are functions, which JSON drops, and the things they
+        // describe do not survive a reload (tasks are in-memory; background
+        // apps are re-pinned by the window manager when they actually
+        // start again). A persisted one is always stale — and being
+        // pinned, it could never be dismissed again.
+        OS.notifications = saved.slice(0, 100).filter(n => !(n && n.pinned));
         OS.notifUnread = OS.notifications.filter(n => !n.read).length;
       }
     } catch (e) {

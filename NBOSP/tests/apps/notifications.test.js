@@ -328,6 +328,19 @@ describe('Notify service (js/apps/notifications)', () => {
     expect(os2.notifUnread).toBe(0);
   });
 
+  it('loadPersisted() drops stale pinned rows, which cannot be dismissed and whose action is gone', async () => {
+    const { window, os } = await load();
+    const saved = [
+      { id: 'bg', title: 'Sync is running in the background', pinned: true, pinId: 'pin_bg_com.sync', actionLabel: 'Terminate', read: false },
+      { id: 'task', title: 'encode task', pinned: true, pinId: 'pin_task_sandbox_1_bt_1', read: false },
+      { id: 'plain', title: 'Welcome', read: true },
+    ];
+    window.localStorage.setItem('novaOS_notifications', JSON.stringify(saved));
+    window.Notify.loadPersisted();
+    expect(os.notifications.map(n => n.id)).toEqual(['plain']);
+    expect(os.notifUnread).toBe(0);
+  });
+
   it('session:changed reloads the account feed and re-renders the panel (sign-in restore)', async () => {
     // Regression for "notifications don't reappear after logging in": the
     // per-user AppDirs remount seeds localStorage with the signed-in
