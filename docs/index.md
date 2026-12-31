@@ -22,6 +22,7 @@ to implementing or auditing NovaByte OS itself.
 | [`nxf.md`](./app/nxf.md) | NXF window, background and push units with per-unit permission limits |
 | [`users-and-sessions.md`](./internal/users-and-sessions.md) | Host-side account and session records, state transitions and per-user storage (implementation reference) |
 | [`iframe-runtime.md`](./internal/iframe-runtime.md) | The opt-in `runtime: "iframe"` path: when the OS uses it, what changes for the app, and troubleshooting |
+| [`api-route-auth.md`](./internal/api-route-auth.md) | Every local `/api/` route and what guards it, and why the session and CSRF token do not separate an app page from the OS UI (implementation reference) |
 
 ## Where to start
 
@@ -36,6 +37,7 @@ to implementing or auditing NovaByte OS itself.
 - Split an app into permission-limited units: [`nxf.md`](./app/nxf.md).
 - Understand the host's account/session implementation: [`users-and-sessions.md`](./internal/users-and-sessions.md).
 - Understand how iframe-runtime apps are isolated and why one can fall back to a webview: [`iframe-runtime.md`](./internal/iframe-runtime.md).
+- Check what guards a local server route and whether an app page can reach it: [`api-route-auth.md`](./internal/api-route-auth.md).
 
 ## Documentation policy
 
@@ -43,6 +45,7 @@ The package format and runtime behavior described here are NovaByte OS app
 contracts. NovaByte Studio is a build tool, not part of an app's runtime.
 Prefer the public facade APIs and documented manifest fields; internal OS
 modules and implementation details are not app contracts. The
-[`users-and-sessions.md`](./internal/users-and-sessions.md) and
-[`iframe-runtime.md`](./internal/iframe-runtime.md) pages are explicitly
+[`users-and-sessions.md`](./internal/users-and-sessions.md),
+[`iframe-runtime.md`](./internal/iframe-runtime.md) and
+[`api-route-auth.md`](./internal/api-route-auth.md) pages are explicitly
 implementation references, not third-party app contracts.

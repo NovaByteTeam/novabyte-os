@@ -877,7 +877,9 @@ describe.skipIf(!E2E_UPSTREAMS)('proxies.js — e2e: frame-check proxy (GET /api
       for (let i = 0; i < 70; i++) {
         const res = await request(app).get('/api/frame-check').query({ url: 'not-a-url' });
         if (res.status === 429) { sawLimit = res; break; }
-        expect(res.status).toBe(400); // validation error while under the limit
+        // Under the limit an unsigned request is refused by the host-trust
+        // gate (the route is OS-UI-only); the limiter still counts it.
+        expect(res.status).toBe(403);
       }
       expect(sawLimit, 'expected to hit the limiter within 70 unsigned requests').not.toBeNull();
       expect(sawLimit.body).toEqual({ error: 'Too many frame-check requests, slow down.' });

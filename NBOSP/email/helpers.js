@@ -2,6 +2,10 @@
 
 // Shared helper functions for email processing
 
+// Server-side only module (crypto). Used to issue the URL-bound grant that
+// GET /api/email-image requires; see server/rate-limit-auth.js.
+const { signEmailImageGrant } = require('../server/rate-limit-auth');
+
 // message shape helper
 
 function getAddress(addr) {
@@ -256,7 +260,11 @@ function sanitizeTagAttrs(tagName, rawTag) {
       // setupEmailImageProxy.
       if (proto === 'http' || proto === 'https') {
         const proxied = '/api/email-image?url=' + encodeURIComponent(v);
-        safe.push(`${attrName}="${escapeAttr(proxied)}"`);
+        // The proxy accepts this URL only with a grant bound to it: the
+        // sanitizer is the one place that decides which remote images the OS
+        // fetches, and an app page cannot mint a grant of its own.
+        const grant = signEmailImageGrant(v);
+        safe.push(`${attrName}="${escapeAttr(grant ? `${proxied}&grant=${grant}` : proxied)}"`);
         continue;
       }
       // unrecognized protocol — drop rather than pass through blind.

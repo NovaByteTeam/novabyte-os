@@ -1,5 +1,5 @@
 const rateLimit = require('express-rate-limit');
-const { isTrustedSystemAppRequest, getTrustedAppProxyId } = require('./rate-limit-auth');
+const { isTrustedSystemAppRequest, getTrustedAppProxyId, requireSystemTrust, hasValidEmailImageGrant } = require('./rate-limit-auth');
 const dns = require('dns');
 const fs = require('fs');
 const net = require('net');
@@ -176,7 +176,10 @@ async function _probeFrameEmbeddable(targetUrl, embedOrigin) {
 }
 
 function setupFrameCheckProxy(app) {
-    app.get('/api/frame-check', frameCheckLimiter, requireSession, async (req, res) => {
+    // Host-only: the Browser asks whether a site may be framed. An app page
+    // shares the OS origin, so requireSystemTrust (not just a session) keeps
+    // it from using the probe for its own network checks.
+    app.get('/api/frame-check', frameCheckLimiter, requireSession, requireSystemTrust, async (req, res) => {
         const raw = req.query.url;
         if (!raw || typeof raw !== 'string') {
             return res.status(400).json({ error: 'url parameter is required' });
@@ -544,7 +547,10 @@ const appProxyLimiter = rateLimit({
 });
 
 function setupAppNetworkProxy(app) {
-    app.post('/api/proxy', appProxyLimiter, requireSession, async (req, res) => {
+    // Host-only: apps reach the outside world through nova:net:fetch, which
+    // checks net:external in the host and then calls this route from the host
+    // page. A direct call here would skip that permission check.
+    app.post('/api/proxy', appProxyLimiter, requireSession, requireSystemTrust, async (req, res) => {
         const { url: rawUrl, method: rawMethod, headers: reqHeaders, body: reqBody, bodyEncoding = 'utf8' } = req.body ?? {};
         let vpnLocalAddress = null;
         try {
@@ -936,10 +942,19 @@ const EMAIL_IMG_FALLBACK = Buffer.from(
 );
 
 function setupEmailImageProxy(app) {
+    // Reached by <img> elements in sanitized email HTML, which cannot carry
+    // the system signature, so requireSystemTrust does not fit here. Instead
+    // the URL must come with a grant the sanitizer issued for exactly that
+    // URL (see hasValidEmailImageGrant), or the request must be signed.
     app.get('/api/email-image', emailImgLimiter, requireSession, async (req, res) => {
         const raw = req.query.url;
         if (!raw || typeof raw !== 'string') {
             return res.status(400).json({ error: 'url parameter is required' });
+        }
+        // A signed request from the host page is accepted without a grant;
+        // anything else (an <img> in an email) needs the URL-bound grant.
+        if (!isTrustedSystemAppRequest(req) && !hasValidEmailImageGrant(raw, req.query.grant)) {
+            return res.status(403).json({ error: 'A grant for this URL is required', code: 'SYSTEM_TRUST_REQUIRED' });
         }
 
         const result = await _fetchEmailImage(raw);
