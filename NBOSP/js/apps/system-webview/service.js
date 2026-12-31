@@ -871,16 +871,22 @@
       };
       child.addEventListener('newwindow', newWindowListener);
       cleanups.push(() => child.removeEventListener('newwindow', newWindowListener));
-      const navigationListener = event => {
-        if (event?.isTopLevel === false) return;
-        const destination = event?.url || event?.targetUrl || event?.validatedURL;
-        if (typeof destination === 'string' && !canNavigate(destination)) {
-          event.preventDefault?.();
-          sendEvent('navigation-blocked', { url: destination, reason: 'Network permission required' });
-        }
+      // Every top-level navigation of the view — link clicks, location changes
+      // and redirects, not only the src the app sets — needs the app's matching
+      // network permission. NW.js gives a <webview> no `will-navigate` event
+      // (that is Electron's), so the check runs on the guest's main-frame
+      // requests: webview.request.onBeforeRequest is blocking, and registered
+      // before the first navigation it covers that navigation too (verified on
+      // NW.js 0.123.0).
+      const navigationListener = details => {
+        if (details?.type !== 'main_frame' || canNavigate(details.url)) return {};
+        sendEvent('navigation-blocked', { url: details.url, reason: 'Network permission required' });
+        return { cancel: true };
       };
-      child.addEventListener('will-navigate', navigationListener);
-      cleanups.push(() => child.removeEventListener('will-navigate', navigationListener));
+      child.request?.onBeforeRequest?.addListener(
+        navigationListener, { urls: ['<all_urls>'] }, ['blocking']
+      );
+      cleanups.push(() => child.request?.onBeforeRequest?.removeListener?.(navigationListener));
       cleanups.push(setupPermissionRequestGate(child));
       parent.style.position ||= 'relative';
       entry = { view: child, cleanups, annotationEnabled: false, annotationOptions: {}, annotationMarker };

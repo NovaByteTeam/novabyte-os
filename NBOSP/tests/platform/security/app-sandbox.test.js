@@ -3772,14 +3772,21 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     }
   });
 
-  it('guards only cancellable top-level navigation, not post-commit or subframe loads', async () => {
+  it('cancels unpermitted top-level navigation of a nested view on the request, not after commit', async () => {
     const eventListeners = new Map();
+    const requestHooks = new Map();
+    let requestHook = null;
     const child = {
       style: {},
       setAttribute: vi.fn(),
       addEventListener: vi.fn((name, callback) => eventListeners.set(name, callback)),
       removeEventListener: vi.fn(),
       stop: vi.fn(),
+      // webview.request: the per-guest blocking request hook NW.js provides.
+      request: { onBeforeRequest: {
+        addListener: vi.fn((hook, filter, extras) => { requestHook = hook; requestHooks.set(JSON.stringify([filter, extras]), hook); }),
+        removeListener: vi.fn(),
+      } },
     };
     const parent = { isConnected: true, style: {}, appendChild: vi.fn() };
     installSystemWebview({ location: { origin: 'https://novabyte.test' } });
@@ -3788,13 +3795,14 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
       isGranted: vi.fn(permission => permission === 'sandbox:nested-webview'),
     });
 
+    const responder = vi.fn();
     try {
       await AppSandbox._internal.handleAPICall(
         'nova:nested-webview',
         { action: 'create', id: 'nvw_navigation' },
         'nested-navigation-create',
         { id: 'third-party.app' },
-        { getAttribute: () => null, __directResponder: vi.fn() },
+        { getAttribute: () => null, __directResponder: responder },
         { nestedWebviewOptedIn: true, state: { content: parent } }
       );
     } finally {
@@ -3808,22 +3816,28 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     });
     expect(child.stop).not.toHaveBeenCalled();
 
-    const preventDefault = vi.fn();
-    eventListeners.get('will-navigate')({
-      isTopLevel: true,
-      url: 'https://www.google.com/search?q=test',
-      preventDefault,
+    // The hook is registered blocking, over every URL, for this guest.
+    expect(child.request.onBeforeRequest.addListener).toHaveBeenCalledOnce();
+    expect([...requestHooks.keys()]).toEqual(['[{"urls":["<all_urls>"]},["blocking"]]']);
+    // The app holds no net:* grant: a top-level navigation anywhere is
+    // cancelled before the request leaves, and reported as before.
+    expect(requestHook({ type: 'main_frame', url: 'https://www.google.com/search?q=test' })).toEqual({ cancel: true });
+    expect(responder.mock.calls.at(-1)[0]).toMatchObject({
+      type: 'nova:nested-webview:event:response',
+      requestId: 'nvw_navigation',
+      error: null,
+      result: {
+        eventName: 'navigation-blocked',
+        proxyId: 'nvw_navigation',
+        url: 'https://www.google.com/search?q=test',
+        reason: 'Network permission required',
+      },
     });
-    expect(preventDefault).toHaveBeenCalledOnce();
     expect(child.stop).not.toHaveBeenCalled();
-
-    const subframePreventDefault = vi.fn();
-    eventListeners.get('will-navigate')({
-      isTopLevel: false,
-      url: 'https://accounts.google.com/',
-      preventDefault: subframePreventDefault,
-    });
-    expect(subframePreventDefault).not.toHaveBeenCalled();
+    // Sub-frames and subresources are not the view's navigation.
+    expect(requestHook({ type: 'sub_frame', url: 'https://accounts.google.com/' })).toEqual({});
+    expect(requestHook({ type: 'image', url: 'https://img.google.com/x.png' })).toEqual({});
+    expect(requestHook({ type: 'main_frame', url: 'javascript:alert(1)' })).toEqual({ cancel: true });
   });
 
   it('clears both app and nested-site partitions for explicit app data removal', async () => {
