@@ -6460,7 +6460,10 @@ const { activeSandboxes } = g.SandboxStateKit;
     try {
       if (grantedFor(app, 'system:schedule')) {
         const alarmState = loadAlarmState();
-        const alarmRecord = alarmState.apps[app.id];
+        // fireAlarm queues under the owner-scoped storage key; reading the
+        // bare app id never found those, so one-shot alarms that fired while
+        // the app was closed stayed queued forever.
+        const alarmRecord = alarmState.apps[resolveAlarmStorageKey(app.id, alarmState)];
         if (alarmRecord && Array.isArray(alarmRecord.queue) && alarmRecord.queue.length) {
           const pending = alarmRecord.queue.splice(0, alarmRecord.queue.length);
           saveAlarmState(alarmState);
