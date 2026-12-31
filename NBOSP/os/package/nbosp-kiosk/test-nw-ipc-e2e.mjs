@@ -55,7 +55,10 @@ const PERMISSIONS_SOURCE_PATH = path.join(
   "os.app-registry-state",
   "state.js",
 );
-const API_REFERENCE_PATH = path.join(REPO_ROOT, "docs", "api-reference.md");
+// The raw channel reference is its own document since the API reference
+// was split into docs/reference/; its channel tables sit under "## 5.x"
+// headings.
+const API_REFERENCE_PATH = path.join(REPO_ROOT, "docs", "reference", "raw-channels.md");
 const FIXTURE_ROOT = path.join(
   NBOSP_DIR,
   "tests",
@@ -403,7 +406,7 @@ function readDocumentedContracts() {
   ]);
   let inChannelReference = false;
   for (const line of fs.readFileSync(API_REFERENCE_PATH, "utf8").split(/\r?\n/)) {
-    if (/^### 5\./.test(line)) inChannelReference = true;
+    if (/^## 5\./.test(line)) inChannelReference = true;
     else if (/^## /.test(line)) inChannelReference = false;
     if (!inChannelReference) continue;
     const channel = line.match(/^\|\s*`(nova:[^`]+)`\s*\|/)?.[1];
