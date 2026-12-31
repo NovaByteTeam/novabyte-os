@@ -673,8 +673,9 @@ describe('SystemDialogs service (js/apps/system-dialogs)', () => {
     await expect(p).resolves.toBe(null);
   });
 
-  it('save mode "New file" creates an empty file with the filter extension and prefills the name', async () => {
-    const { window, document } = await loadDialogs();
+  it('save mode "New file" prefills a filter-extension name and defers the write to the caller', async () => {
+    const notifyCalls = [];
+    const { window, document } = await loadDialogs(notifyCalls);
     const p = window.SystemDialogs.save({ startPath: tmpRoot, accept: '.json' });
     await settle(80);
 
@@ -683,20 +684,17 @@ describe('SystemDialogs service (js/apps/system-dialogs)', () => {
 
     newFileBtn.click();
     await settle(80);
+    // Deferred on purpose: a cancelled Save As must not leave an empty file
+    // behind, so nothing is written until the caller confirms.
     const created = nodePath.join(tmpRoot, 'New file.json');
-    expect(nodeFs.statSync(created).isFile()).toBe(true);
-    expect(nodeFs.statSync(created).size).toBe(0);
+    expect(nodeFs.existsSync(created)).toBe(false);
     expect(nameInput(document).value).toBe('New file.json');
     expect(confirmBtn(document).disabled).toBe(false);
-
-    // Re-query: the first creation re-renders the toolbar.
-    buttons(document).find((b) => b.getAttribute('aria-label') === 'New file').click();
-    await settle(80);
-    expect(nodeFs.statSync(nodePath.join(tmpRoot, 'New file (2).json')).isFile()).toBe(true);
-    expect(nameInput(document).value).toBe('New file (2).json');
+    expect(notifyCalls).toEqual([]);
 
     confirmBtn(document).click();
-    await expect(p).resolves.toEqual({ path: nodePath.join(tmpRoot, 'New file (2).json'), name: 'New file (2).json' });
+    await expect(p).resolves.toEqual({ path: created, name: 'New file.json' });
+    expect(nodeFs.existsSync(created)).toBe(false);
   });
 
   it('open mode hides the "New file" button (save mode only)', async () => {
