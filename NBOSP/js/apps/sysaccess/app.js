@@ -10,14 +10,19 @@
   minSize: [450, 400],
   init(content, state, options) {
     if (!window.AppDirs?.getAppDataPath('com.nbosp.settings', 'files')) {
-      content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      content.innerHTML = '<div style="font-size:32px">⚠️</div><div style="font-size:14px;text-align:center"><b>com.nbosp.settings</b><br>' + _t('apps.sysaccess.guard.appDataMissing') + '<br>' + _t('apps.sysaccess.guard.requiresNovaByte') + '</div>';
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', {
+        heading: 'com.nbosp.settings',
+        hint: _t('apps.sysaccess.guard.appDataMissing') + ' ' + _t('apps.sysaccess.guard.requiresNovaByte'),
+      }));
+      content.appendChild(warn);
       return;
     }
 
     if (!OS.settings.get('devMode')) {
-      content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      content.innerHTML = '<div style="font-size:32px">🔒</div><div style="font-size:14px;text-align:center">' + _t('apps.sysaccess.guard.devModeRequired') + '</div>';
+      const locked = createEl('nova-center', { fill: true });
+      locked.appendChild(createEl('nova-empty-state', { heading: _t('apps.sysaccess.guard.devModeRequired') }));
+      content.appendChild(locked);
       return;
     }
 
@@ -26,13 +31,12 @@
       { id: 'fs',      name: _t('apps.sysaccess.tabs.fs'),      icon: 'folder' },
     ];
 
-    content.style.cssText = 'display:flex;flex-direction:column;height:100%;background:var(--bg-base);color:var(--text-primary);font-family:var(--font-ui,sans-serif);overflow:hidden;';
-
-    const tabBar = createEl('div', { className: 'sysaccess-tabs', style: 'display:flex;border-bottom:1px solid var(--border-subtle);background:var(--bg-elevated);flex-shrink:0;' });
+    const root = createEl('nova-vstack', { height: '100%', gap: '0' });
+    const tabBar = createEl('nova-tabs', { className: 'sysaccess-tabs', 'aria-label': 'System Access' });
     const panels = {};
 
-    // Shared across every listener registered in this app — tab buttons
-    // below and the network tab's Run Test button. state.cleanups.push is
+    // Shared across every listener registered in this app — the tab group
+    // and the network tab's Run Test button. state.cleanups.push is
     // the teardown hook the window manager actually calls on close
     // (confirmed against wm.js); nothing in this file was cleaned up
     // before, so every listener stayed alive past window close.
@@ -41,59 +45,52 @@
     let _networkRendered = false;
     let _fsRendered = false;
 
-    TABS.forEach(tab => {
-      const btn = createEl('button', {
-        className: 'sysaccess-tab',
-        textContent: tab.name,
-        style: 'padding:8px 16px;background:transparent;border:none;color:var(--text-muted);cursor:pointer;font-size:13px;border-bottom:2px solid transparent;transition:all 0.15s;'
-      });
-      btn.addEventListener('click', () => {
-        tabBar.querySelectorAll('.sysaccess-tab').forEach(b => {
-          b.style.color = 'var(--text-muted)';
-          b.style.borderBottomColor = 'transparent';
-          b.style.background = 'transparent';
-        });
-        btn.style.color = 'var(--accent)';
-        btn.style.borderBottomColor = 'var(--accent)';
-        btn.style.background = 'var(--bg-hover)';
-        Object.values(panels).forEach(p => p.style.display = 'none');
-        panels[tab.id].style.display = 'block';
-        if (tab.id === 'network' && !_networkRendered) { renderNetwork(); _networkRendered = true; }
-        if (tab.id === 'fs' && !_fsRendered) { renderFS(); _fsRendered = true; }
-      }, { signal: ac.signal });
-      tabBar.appendChild(btn);
+    function showTab(id) {
+      Object.values(panels).forEach(p => { p.hidden = p !== panels[id]; });
+      if (id === 'network' && !_networkRendered) { renderNetwork(); _networkRendered = true; }
+      if (id === 'fs' && !_fsRendered) { renderFS(); _fsRendered = true; }
+    }
 
-      const panel = createEl('div', {
-        style: 'display:none;flex:1;overflow:auto;padding:16px;font-size:13px;'
+    TABS.forEach((tab, index) => {
+      tabBar.appendChild(createEl('nova-tab', { value: tab.id, selected: index === 0, textContent: tab.name }));
+
+      const panel = createEl('nova-scroll', {
+        className: 'sysaccess-panel',
+        axis: 'vertical',
+        padding: '16',
+        expand: true,
+        hidden: index !== 0,
       });
       panels[tab.id] = panel;
-      content.appendChild(panel);
+      root.appendChild(panel);
     });
 
-    content.insertBefore(tabBar, content.firstChild);
-    tabBar.querySelector('.sysaccess-tab').click();
+    tabBar.addEventListener('select', e => showTab(e.detail.value), { signal: ac.signal });
+    root.insertBefore(tabBar, root.firstChild);
+    content.appendChild(root);
+    showTab(TABS[0].id);
 
     // ── Network tab ────────────────────────────────────────────────────────
     function renderNetwork() {
-      panels.network.innerHTML = '';
+      panels.network.replaceChildren();
 
-      const desc = createEl('div', { style: 'margin-bottom:12px;color:var(--text-muted);font-size:12px;' });
+      const body = createEl('nova-vstack', { gap: '12' });
+      const desc = createEl('p', { className: 'nova-caption sysaccess-desc' });
       desc.textContent = _t('apps.sysaccess.network.desc');
-      panels.network.appendChild(desc);
+      body.appendChild(desc);
 
-      const runBtn = createEl('button', {
+      const actions = createEl('nova-hstack', { gap: '8', wrap: 'nowrap' });
+      const runBtn = createEl('nova-button', {
+        variant: 'primary',
         textContent: _t('apps.sysaccess.network.runTest'),
-        style: 'padding:6px 14px;background:var(--accent);color:var(--text-on-accent);border:none;border-radius:4px;cursor:pointer;font-size:12px;margin-bottom:12px;margin-right:8px;'
       });
-      const exportBtn = createEl('button', {
+      const exportBtn = createEl('nova-button', {
         textContent: _t('apps.sysaccess.network.exportResults'),
-        style: 'padding:6px 14px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:12px;margin-bottom:12px;'
       });
+      actions.append(runBtn, exportBtn);
       let lastRunResults = null; // set after each successful Run Test; convenience handle to the object also pushed into runHistory
 
-      const section = createEl('div', { style: 'display:flex;flex-direction:column;gap:12px;' });
-
-      const statusEl = createEl('div', { style: 'font-size:12px;color:var(--text-muted);margin-bottom:6px;' });
+      const statusEl = createEl('p', { className: 'nova-caption sysaccess-desc' });
       statusEl.textContent = _t('apps.sysaccess.network.clickToProbe');
 
       // Proxy status — these are server-side Express routes (proxies.js,
@@ -105,10 +102,10 @@
       // we probe each real route directly: a 4xx (bad params, no session)
       // still proves the route is mounted and responding; only a network
       // failure means it genuinely isn't reachable.
-      const proxyCard = createEl('div', { style: 'padding:12px;background:var(--bg-elevated);border-radius:6px;border:1px solid var(--border-subtle);' });
-      proxyCard.appendChild(createEl('h4', { textContent: _t('apps.sysaccess.network.proxyConfiguration'), style: 'margin:0 0 8px;font-size:13px;color:var(--accent);' }));
-      proxyCard.appendChild(createEl('div', { textContent: _t('apps.sysaccess.network.waitingForTest'), style: 'font-size:11px;color:var(--text-muted);margin-bottom:6px;' }));
-      section.appendChild(proxyCard);
+      const proxyCard = createEl('nova-card', { className: 'sysaccess-card' });
+      proxyCard.appendChild(createEl('h4', { className: 'nova-title sysaccess-card-title', textContent: _t('apps.sysaccess.network.proxyConfiguration') }));
+      proxyCard.appendChild(createEl('div', { className: 'nova-caption', textContent: _t('apps.sysaccess.network.waitingForTest') }));
+      body.appendChild(proxyCard);
 
       const proxyProbes = [
         { label: _t('apps.sysaccess.network.frameCheckProxy'),  url: '/api/frame-check' },
@@ -122,10 +119,10 @@
       // regardless of what the backend would actually decide. We instead
       // send each test URL through the real App Network Proxy endpoint —
       // a 403 means the server's SSRF guard blocked it for real.
-      const ssrfCard = createEl('div', { style: 'padding:12px;background:var(--bg-elevated);border-radius:6px;border:1px solid var(--border-subtle);' });
-      ssrfCard.appendChild(createEl('h4', { textContent: _t('apps.sysaccess.network.ssrfGuardTest'), style: 'margin:0 0 8px;font-size:13px;color:var(--accent);' }));
-      ssrfCard.appendChild(createEl('div', { textContent: _t('apps.sysaccess.network.waitingForTest'), style: 'font-size:11px;color:var(--text-muted);margin-bottom:6px;' }));
-      section.appendChild(ssrfCard);
+      const ssrfCard = createEl('nova-card', { className: 'sysaccess-card' });
+      ssrfCard.appendChild(createEl('h4', { className: 'nova-title sysaccess-card-title', textContent: _t('apps.sysaccess.network.ssrfGuardTest') }));
+      ssrfCard.appendChild(createEl('div', { className: 'nova-caption', textContent: _t('apps.sysaccess.network.waitingForTest') }));
+      body.appendChild(ssrfCard);
 
       // Run history — lets you compare "it failed 2 minutes ago, now it
       // passes" instead of Run Test silently overwriting the only visible
@@ -134,27 +131,27 @@
       // here beyond FS, which would be the wrong tool for ephemeral UI state).
       const HISTORY_CAP = 20;
       const runHistory = [];
-      const historyCard = createEl('div', { style: 'padding:12px;background:var(--bg-elevated);border-radius:6px;border:1px solid var(--border-subtle);' });
-      historyCard.appendChild(createEl('h4', { textContent: _t('apps.sysaccess.network.runHistory'), style: 'margin:0 0 8px;font-size:13px;color:var(--accent);' }));
-      const historyList = createEl('div', { style: 'display:flex;flex-direction:column;gap:4px;max-height:140px;overflow:auto;' });
+      const historyCard = createEl('nova-card', { className: 'sysaccess-card' });
+      historyCard.appendChild(createEl('h4', { className: 'nova-title sysaccess-card-title', textContent: _t('apps.sysaccess.network.runHistory') }));
+      const historyList = createEl('nova-group', { className: 'sysaccess-history' });
       historyCard.appendChild(historyList);
-      section.appendChild(historyCard);
+      body.appendChild(historyCard);
 
       function renderHistory() {
-        historyList.innerHTML = '';
+        historyList.replaceChildren();
         if (!runHistory.length) {
-          historyList.appendChild(createEl('div', { textContent: _t('apps.sysaccess.network.noRunsYet'), style: 'font-size:11px;color:var(--text-muted);' }));
+          historyList.appendChild(createEl('div', { className: 'nova-caption sysaccess-desc', textContent: _t('apps.sysaccess.network.noRunsYet') }));
           return;
         }
         runHistory.forEach(run => {
-          const row = createEl('div', { style: 'display:flex;justify-content:space-between;padding:3px 6px;background:var(--bg-sunken);border-radius:4px;font-size:11px;font-family:monospace;' });
+          const row = createEl('nova-row', { className: 'sysaccess-mono' });
           const time = new Date(run.timestamp).toLocaleTimeString();
-          row.appendChild(createEl('span', { textContent: time, style: 'color:var(--text-muted);' }));
+          row.appendChild(createEl('span', { className: 'nova-caption', textContent: time }));
           const proxyOk = run.proxyResults.filter(r => r.ok).length;
           const ssrfBlocked = run.ssrfRows.filter(r => r.blocked).length;
           row.appendChild(createEl('span', {
+            className: proxyOk === run.proxyResults.length ? 'sysaccess-ok' : 'sysaccess-fail',
             textContent: _t('apps.sysaccess.network.historySummary', { ok: proxyOk, total: run.proxyResults.length, blocked: ssrfBlocked, ssrfTotal: run.ssrfRows.length }),
-            style: 'color:' + (proxyOk === run.proxyResults.length ? 'var(--text-success)' : 'var(--text-danger)') + ';'
           }));
           historyList.appendChild(row);
         });
@@ -178,12 +175,11 @@
           }
         }));
 
-        proxyCard.innerHTML = '';
-        proxyCard.appendChild(createEl('h4', { textContent: _t('apps.sysaccess.network.proxyConfiguration'), style: 'margin:0 0 8px;font-size:13px;color:var(--accent);' }));
+        proxyCard.replaceChildren(createEl('h4', { className: 'nova-title sysaccess-card-title', textContent: _t('apps.sysaccess.network.proxyConfiguration') }));
         proxyResults.forEach(item => {
-          const row = createEl('div', { style: 'display:flex;justify-content:space-between;padding:4px 0;font-size:12px;' });
-          row.appendChild(createEl('span', { textContent: item.label, style: 'color:var(--text-muted);' }));
-          row.appendChild(createEl('span', { textContent: item.status, style: 'font-family:monospace;color:' + (item.ok ? 'var(--text-success)' : 'var(--text-danger)') + ';' }));
+          const row = createEl('nova-row', { className: 'sysaccess-row' });
+          row.appendChild(createEl('span', { className: 'nova-caption', textContent: item.label }));
+          row.appendChild(createEl('span', { className: 'sysaccess-mono ' + (item.ok ? 'sysaccess-ok' : 'sysaccess-fail'), textContent: item.status }));
           proxyCard.appendChild(row);
         });
 
@@ -201,13 +197,12 @@
           }
         }));
 
-        ssrfCard.innerHTML = '';
-        ssrfCard.appendChild(createEl('h4', { textContent: _t('apps.sysaccess.network.ssrfGuardTest'), style: 'margin:0 0 8px;font-size:13px;color:var(--accent);' }));
+        ssrfCard.replaceChildren(createEl('h4', { className: 'nova-title sysaccess-card-title', textContent: _t('apps.sysaccess.network.ssrfGuardTest') }));
         ssrfRows.forEach(r => {
-          const row = createEl('div', { style: 'display:flex;justify-content:space-between;padding:4px 0;font-size:12px;font-family:monospace;' });
-          row.appendChild(createEl('span', { textContent: r.url, style: 'color:var(--text-muted);' }));
-          const color = r.blocked === null ? 'var(--text-warning)' : (r.blocked ? 'var(--text-danger)' : 'var(--text-success)');
-          row.appendChild(createEl('span', { textContent: r.verdict, style: 'color:' + color + ';' }));
+          const row = createEl('nova-row', { className: 'sysaccess-mono sysaccess-row' });
+          row.appendChild(createEl('span', { className: 'nova-caption', textContent: r.url }));
+          const tone = r.blocked === null ? 'sysaccess-warn' : (r.blocked ? 'sysaccess-fail' : 'sysaccess-ok');
+          row.appendChild(createEl('span', { className: tone, textContent: r.verdict }));
           ssrfCard.appendChild(row);
         });
 
@@ -235,26 +230,24 @@
         }
       }, { signal: ac.signal });
 
-      panels.network.appendChild(runBtn);
-      panels.network.appendChild(exportBtn);
-      panels.network.appendChild(statusEl);
+      body.append(actions, statusEl);
 
       // CORS origins
-      const corsCard = createEl('div', { style: 'padding:12px;background:var(--bg-elevated);border-radius:6px;border:1px solid var(--border-subtle);' });
-      corsCard.appendChild(createEl('h4', { textContent: _t('apps.sysaccess.network.corsSecurity'), style: 'margin:0 0 8px;font-size:13px;color:var(--accent);' }));
-      const corsRow = createEl('div', { style: 'font-size:12px;' });
-      corsRow.appendChild(createEl('span', { textContent: 'CORS_ORIGIN: ', style: 'color:var(--text-muted);' }));
+      const corsCard = createEl('nova-card', { className: 'sysaccess-card' });
+      corsCard.appendChild(createEl('h4', { className: 'nova-title sysaccess-card-title', textContent: _t('apps.sysaccess.network.corsSecurity') }));
+      const corsRow = createEl('div', { className: 'nova-caption sysaccess-row' });
+      corsRow.appendChild(createEl('span', { textContent: 'CORS_ORIGIN: ' }));
       // process.env.CORS_ORIGIN — confirmed safe here: NBOSP/package.json
       // shows this app runs under NW.js (nw: ^0.113.0-sdk, `start: nw .`),
       // which genuinely exposes `process` as a real global in the frontend
       // context (unlike an actual browser). A previous pass flagged this as
       // possibly throwing without a build-time shim — that concern doesn't
       // apply here since there's no browser bundle step involved at all.
-      corsRow.appendChild(createEl('span', { textContent: (typeof process !== 'undefined' && process.env?.CORS_ORIGIN) || 'https://localhost:3003 (default)', style: 'color:var(--text-success);font-family:monospace;' }));
+      corsRow.appendChild(createEl('span', { className: 'sysaccess-mono sysaccess-ok', textContent: (typeof process !== 'undefined' && process.env?.CORS_ORIGIN) || 'https://localhost:3003 (default)' }));
       corsCard.appendChild(corsRow);
-      section.appendChild(corsCard);
+      body.appendChild(corsCard);
 
-      panels.network.appendChild(section);
+      panels.network.appendChild(body);
     }
 
     // ── FS tab ────────────────────────────────────────────────────────────
@@ -268,14 +261,16 @@
     let fsFilterValue = '';
 
     function renderFS() {
-      panels.fs.innerHTML = '';
+      panels.fs.replaceChildren();
 
-      const desc = createEl('div', { style: 'margin-bottom:12px;color:var(--text-muted);font-size:12px;' });
+      const body = createEl('nova-vstack', { gap: '12' });
+      const desc = createEl('p', { className: 'nova-caption sysaccess-desc' });
       desc.textContent = _t('apps.sysaccess.fs.desc');
-      panels.fs.appendChild(desc);
+      body.appendChild(desc);
 
       if (!FS.rootId) {
-        panels.fs.appendChild(createEl('div', { textContent: _t('apps.sysaccess.fs.notInitialized'), style: 'color:var(--text-muted);' }));
+        body.appendChild(createEl('nova-empty-state', { heading: _t('apps.sysaccess.fs.notInitialized') }));
+        panels.fs.appendChild(body);
         return;
       }
 
@@ -284,19 +279,23 @@
         expandedInitialized = true;
       }
 
-      const filterRow = createEl('div', { style: 'margin-bottom:10px;display:flex;gap:8px;align-items:center;' });
-      const filterInput = createEl('input', { placeholder: _t('apps.sysaccess.fs.filterPlaceholder'), value: fsFilterValue, style: 'flex:1;box-sizing:border-box;padding:6px 8px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-family:monospace;font-size:11px;' });
-      const fsExportBtn = createEl('button', { textContent: _t('apps.sysaccess.fs.export'), title: _t('apps.sysaccess.fs.exportTitle'), style: 'padding:6px 12px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:11px;flex-shrink:0;' });
-      filterRow.appendChild(filterInput);
-      filterRow.appendChild(fsExportBtn);
-      panels.fs.appendChild(filterRow);
+      const filterRow = createEl('nova-hstack', { gap: '8', align: 'center', wrap: 'nowrap' });
+      const filterInput = createEl('nova-text-field', {
+        className: 'sysaccess-filter',
+        placeholder: _t('apps.sysaccess.fs.filterPlaceholder'),
+        'aria-label': _t('apps.sysaccess.fs.filterPlaceholder'),
+        value: fsFilterValue,
+      });
+      const fsExportBtn = createEl('nova-button', { textContent: _t('apps.sysaccess.fs.export'), title: _t('apps.sysaccess.fs.exportTitle') });
+      filterRow.append(filterInput, fsExportBtn);
+      body.appendChild(filterRow);
 
-      const layout = createEl('div', { style: 'display:flex;gap:12px;align-items:flex-start;' });
-      const treeWrap = createEl('div', { style: 'font-family:monospace;font-size:12px;flex:1;min-width:0;' });
-      const detailWrap = createEl('div', { style: 'width:320px;flex-shrink:0;' });
-      layout.appendChild(treeWrap);
-      layout.appendChild(detailWrap);
-      panels.fs.appendChild(layout);
+      const layout = createEl('nova-hstack', { gap: '12', align: 'start', wrap: 'nowrap' });
+      const treeWrap = createEl('nova-vstack', { className: 'sysaccess-tree sysaccess-mono', gap: '2', expand: true });
+      const detailWrap = createEl('nova-vstack', { className: 'sysaccess-detail', gap: '8' });
+      layout.append(treeWrap, detailWrap);
+      body.appendChild(layout);
+      panels.fs.appendChild(body);
 
       const q = fsFilterValue.trim().toLowerCase();
 
@@ -366,17 +365,17 @@
       }
 
       function renderDetail() {
-        detailWrap.innerHTML = '';
+        detailWrap.replaceChildren();
         if (!selectedNodeId) {
-          detailWrap.appendChild(createEl('div', { textContent: _t('apps.sysaccess.fs.clickToInspect'), style: 'font-size:11px;color:var(--text-muted);padding:8px;' }));
+          detailWrap.appendChild(createEl('p', { className: 'nova-caption sysaccess-desc', textContent: _t('apps.sysaccess.fs.clickToInspect') }));
           return;
         }
         const node = FS.files.get(selectedNodeId);
         if (!node) {
-          detailWrap.appendChild(createEl('div', { textContent: _t('apps.sysaccess.fs.nodeGone'), style: 'font-size:11px;color:var(--text-muted);padding:8px;' }));
+          detailWrap.appendChild(createEl('p', { className: 'nova-caption sysaccess-desc', textContent: _t('apps.sysaccess.fs.nodeGone') }));
           return;
         }
-        const box = createEl('div', { style: 'padding:10px;background:var(--bg-elevated);border-radius:6px;border:1px solid var(--border-subtle);font-size:11px;' });
+        const box = createEl('nova-card', { className: 'sysaccess-card sysaccess-detail-card' });
         const rows = [
           ['name', node.name],
           ['type', node.type],
@@ -393,9 +392,9 @@
         if (node.modified) rows.push(['modified', new Date(node.modified).toLocaleString()]);
         if (node.accessed) rows.push(['accessed', new Date(node.accessed).toLocaleString()]);
         rows.forEach(([label, val]) => {
-          const row = createEl('div', { style: 'margin-bottom:6px;' });
-          row.appendChild(createEl('div', { textContent: label, style: 'color:var(--text-muted);font-size:10px;' }));
-          row.appendChild(createEl('div', { textContent: String(val), style: 'word-break:break-all;' }));
+          const row = createEl('div', { className: 'sysaccess-field' });
+          row.appendChild(createEl('div', { className: 'nova-caption', textContent: label }));
+          row.appendChild(createEl('div', { className: 'sysaccess-value', textContent: String(val) }));
           box.appendChild(row);
         });
         detailWrap.appendChild(box);
@@ -409,23 +408,23 @@
         // an existing policy this viewer respects rather than adding a
         // wired-up editor nobody asked for.
         if (node.type === 'file') {
-          const contentBox = createEl('div', { style: 'margin-top:8px;padding:10px;background:var(--bg-elevated);border-radius:6px;border:1px solid var(--border-subtle);' });
-          contentBox.appendChild(createEl('div', { textContent: _t('apps.sysaccess.fs.content'), style: 'color:var(--text-muted);font-size:10px;margin-bottom:4px;' }));
+          const contentBox = createEl('nova-card', { className: 'sysaccess-card sysaccess-detail-card' });
+          contentBox.appendChild(createEl('div', { className: 'nova-caption', textContent: _t('apps.sysaccess.fs.content') }));
 
           if (node.content === null || node.content === undefined) {
-            contentBox.appendChild(createEl('div', { textContent: _t('apps.sysaccess.fs.emptyContent'), style: 'font-size:11px;color:var(--text-muted);font-style:italic;' }));
+            contentBox.appendChild(createEl('div', { className: 'nova-caption sysaccess-empty', textContent: _t('apps.sysaccess.fs.emptyContent') }));
           } else if (typeof node.content !== 'string') {
             // Guard against a shape we don't actually expect (e.g. binary
             // blobKey-backed content) rather than silently rendering
             // "[object Object]" or crashing on a non-string.
-            contentBox.appendChild(createEl('div', { textContent: _t('apps.sysaccess.fs.nonTextContent', { type: typeof node.content }), style: 'font-size:11px;color:var(--text-muted);font-style:italic;' }));
+            contentBox.appendChild(createEl('div', { className: 'nova-caption sysaccess-empty', textContent: _t('apps.sysaccess.fs.nonTextContent', { type: typeof node.content }) }));
           } else {
             const MAX_PREVIEW = 20000;
             const truncated = node.content.length > MAX_PREVIEW;
-            const pre = createEl('pre', { textContent: truncated ? node.content.slice(0, MAX_PREVIEW) : node.content, style: 'font-family:monospace;font-size:11px;white-space:pre-wrap;word-break:break-all;max-height:260px;overflow:auto;margin:0;color:var(--text-primary);' });
+            const pre = createEl('pre', { className: 'sysaccess-mono sysaccess-pre', textContent: truncated ? node.content.slice(0, MAX_PREVIEW) : node.content });
             contentBox.appendChild(pre);
             if (truncated) {
-              contentBox.appendChild(createEl('div', { textContent: _t('apps.sysaccess.fs.truncated', { shown: MAX_PREVIEW.toLocaleString(), total: node.content.length.toLocaleString() }), style: 'font-size:10px;color:var(--text-muted);margin-top:4px;' }));
+              contentBox.appendChild(createEl('div', { className: 'nova-caption', textContent: _t('apps.sysaccess.fs.truncated', { shown: MAX_PREVIEW.toLocaleString(), total: node.content.length.toLocaleString() }) }));
             }
           }
           detailWrap.appendChild(contentBox);
@@ -440,7 +439,9 @@
         const isFolder = node.type === 'folder';
         const isOpen = isFolder && (q ? true : expanded.has(id)); // auto-expand everything while filtering, so matches are visible without manual expand
         const row = createEl('div', {
-          style: `padding:2px 4px;cursor:pointer;padding-left:${depth * 16 + 4}px;background:${selectedNodeId === id ? 'var(--bg-hover)' : 'transparent'};border-radius:3px;`
+          className: 'sysaccess-node',
+          'aria-selected': selectedNodeId === id ? 'true' : 'false',
+          style: { paddingLeft: `${depth * 16 + 4}px` },
         });
 
         const caret = isFolder ? (isOpen ? '▾' : '▸') : ' ';
@@ -451,11 +452,11 @@
         // escaping it before an innerHTML string interpolation; building
         // real DOM nodes with textContent removes the need for escaping
         // entirely, since textContent can never be interpreted as markup.
-        row.appendChild(createEl('span', { textContent: caret, style: 'display:inline-block;width:14px;color:var(--text-muted);' }));
+        row.appendChild(createEl('span', { className: 'sysaccess-caret', textContent: caret }));
         row.appendChild(createEl('span', { textContent: icon + ' ' }));
         row.appendChild(createEl('span', { textContent: node.name }));
         if (!isFolder) {
-          row.appendChild(createEl('span', { textContent: ' ' + fmtBytes(node.size || 0), style: 'color:var(--text-muted);' }));
+          row.appendChild(createEl('span', { className: 'nova-caption', textContent: ' ' + fmtBytes(node.size || 0) }));
         }
 
         row.addEventListener('click', () => {
@@ -485,9 +486,9 @@
         fsFilterValue = filterInput.value;
         renderFS();
         // Re-focus and restore cursor position — renderFS() rebuilds the
-        // whole panel including a fresh <input>, which would otherwise
+        // whole panel including a fresh field, which would otherwise
         // steal focus away on every keystroke.
-        const newInput = panels.fs.querySelector('input');
+        const newInput = panels.fs.querySelector('nova-text-field input');
         if (newInput) {
           newInput.focus();
           newInput.selectionStart = newInput.selectionEnd = newInput.value.length;
@@ -496,7 +497,7 @@
     }
 
     function refresh() {
-      if (panels.fs.style.display !== 'none' && !_fsRendered) renderFS();
+      if (!panels.fs.hidden && !_fsRendered) renderFS();
     }
 
     // FS.init() awaits a worker round-trip (OS.workers.fs.call), so FS.rootId
@@ -511,7 +512,7 @@
     // state.cleanups.push(fn) is the teardown hook the window manager
     // actually calls on close (confirmed against wm.js) — content never
     // dispatches a 'close' event anywhere in this codebase, so the old
-    // listener never ran. This also releases the tab button and Run Test
+    // listener never ran. This also releases the tab group and Run Test
     // click listeners registered against `ac` earlier in this function,
     // none of which had any cleanup before.
     state.cleanups.push(() => {

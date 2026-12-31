@@ -1,1 +1,26 @@
-/* System Access: app layout is rendered by the trusted host entry in app.js. */
+/* System Access-only layout; controls and theming come from os.nova-ui. */
+.app-window[data-app-id="com.nbosp.sysaccess"] {
+  .window-content { min-width: 0; min-height: 0; overflow: hidden; }
+  .sysaccess-panel[hidden] { display: none; }
+  .sysaccess-desc { margin: 0; }
+  .sysaccess-card { display: flex; flex-direction: column; gap: var(--nova-space-4); padding: var(--nova-space-6); }
+  .sysaccess-card-title { margin: 0; color: var(--nova-accent); font-size: var(--nova-font-size); }
+  .sysaccess-row { padding: var(--nova-space-2) 0; }
+  .sysaccess-row > .nova-caption { flex: none; }
+  .sysaccess-history { max-height: 140px; overflow: auto; margin: 0; }
+  .sysaccess-mono { font-family: ui-monospace, monospace; font-size: var(--nova-font-size-caption); }
+  .sysaccess-ok { color: var(--nova-success); }
+  .sysaccess-fail { color: var(--nova-danger); }
+  .sysaccess-warn { color: var(--nova-warning); }
+  .sysaccess-filter { flex: 1; }
+  .sysaccess-node { display: flex; align-items: center; gap: var(--nova-space-1); padding: var(--nova-space-1) var(--nova-space-3); border-radius: var(--nova-r-control); cursor: pointer; }
+  .sysaccess-node[aria-selected="true"] { background: var(--nova-accent-muted); }
+  .sysaccess-node > .nova-caption { margin-left: var(--nova-space-3); }
+  .sysaccess-caret { flex: none; width: 14px; color: var(--nova-text-muted); }
+  .sysaccess-detail { flex: none; width: 320px; }
+  .sysaccess-detail-card { gap: var(--nova-space-5); }
+  .sysaccess-field { display: flex; flex-direction: column; gap: var(--nova-space-1); }
+  .sysaccess-value { overflow-wrap: anywhere; }
+  .sysaccess-empty { font-style: italic; }
+  .sysaccess-pre { max-height: 260px; overflow: auto; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+}
