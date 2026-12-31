@@ -2221,7 +2221,7 @@ describe('documented runtime inventories', () => {
     expect(sorted(documentedKeys)).toEqual(sorted(runtimeKeys));
   });
 
-  it('matches the 64 permission names and risk levels in the runtime catalog', () => {
+  it('matches the 65 permission names and risk levels in the runtime catalog', () => {
     const runtime = readFileSync(
       path.join(REPO_ROOT, 'NBOSP', 'js', 'libraries', 'os.app-permission-manager', 'app-permission-manager.js'),
       'utf8',
@@ -2239,8 +2239,9 @@ describe('documented runtime inventories', () => {
     )].map(([, name, risk]) => `${name}:${risk}`);
 
     // NBOSP 3.1 expanded the catalog 53 → 64 (11 new permissions across the
-    // system/device/filesystem categories — see permissions.md §4).
-    expect(runtimePermissions).toHaveLength(64);
+    // system/device/filesystem categories — see permissions.md §4); the
+    // iframe-runtime work added sandbox:iframe as the 65th.
+    expect(runtimePermissions).toHaveLength(65);
     expect(sorted(docPermissions)).toEqual(sorted(runtimePermissions));
   });
 

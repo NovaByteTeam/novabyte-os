@@ -2,7 +2,7 @@
 
 **Goal.** Embed a live webview with the custom element and use the separate same-origin/popup escape opt-ins where needed.
 
-**Permissions.** `sandbox:nested-webview` plus `allowNestedWebview: true`; navigation additionally needs `net:external` or `net:internal`. `sandbox:same-origin` plus `sandbox.allowSameOrigin: true` enables a real origin. `sandbox:escape-popups` plus `allowPopupsToEscapeSandbox: true` enables escaped popup cards. `runtime: "iframe"` in the manifest is unrelated to embedding: it runs the app itself in an iframe, and an app that needs any of the three features above stays on a webview instead.
+**Permissions.** `sandbox:nested-webview` plus `allowNestedWebview: true`; navigation additionally needs `net:external` or `net:internal`. `sandbox:same-origin` plus `sandbox.allowSameOrigin: true` enables a real origin. `sandbox:escape-popups` plus `allowPopupsToEscapeSandbox: true` enables escaped popup cards. `runtime: "iframe"` in the manifest is unrelated to embedding: it runs the app itself in an iframe, and an app that needs any of the three features above stays on a webview instead. To embed an `https:` page in a plain `<iframe>` of the app's own page instead of a nested webview, declare the `sandbox:iframe` permission; it unlocks no channel of its own.
 
 ## Manifest
 

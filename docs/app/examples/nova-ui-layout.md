@@ -45,6 +45,24 @@ picks the shape:
 </nova-layout>
 ```
 
+`nova-page` wraps and centers page content; `nova-scroll` is a region that
+scrolls on its own, with `axis` limiting it to one direction:
+
+```html
+<nova-page centered>
+  <nova-hstack expand collapse>
+    <nova-sidebar aria-label="Views">
+      <nova-list-item value="inbox" selected>Inbox</nova-list-item>
+      <nova-list-item value="today">Today</nova-list-item>
+    </nova-sidebar>
+    <nova-scroll axis="vertical">
+      <nova-list-item value="one">First row</nova-list-item>
+      <nova-list-item value="two">Second row</nova-list-item>
+    </nova-scroll>
+  </nova-hstack>
+</nova-page>
+```
+
 The data widgets take their rows from properties — markup stays empty and
 re-renders happen by themselves:
 

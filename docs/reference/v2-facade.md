@@ -29,10 +29,11 @@ Notable deliberate design points:
 | `registry` | §4.17 | `vpn` | §4.18 |
 
 The sandbox permission names are `sandbox:nested-webview`,
-`sandbox:same-origin`, and `sandbox:escape-popups`.
+`sandbox:same-origin`, `sandbox:escape-popups`, and `sandbox:iframe`.
 Each remains governed by the manifest opt-in and live-grant rules in
-[`permissions.md`](../app/permissions/index.md). The last one adds no API: it only changes
-whether the app runs in an iframe or a webview.
+[`permissions.md`](../app/permissions/index.md). `sandbox:escape-popups` and
+`sandbox:iframe` add no channel of their own: they only change which popups
+and frames the app's own page may create.
 
 ## 4.1 `capabilities`
 

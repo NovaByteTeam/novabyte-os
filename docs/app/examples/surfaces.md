@@ -111,6 +111,7 @@ CORS, before the video has metadata, and for apps behind the VPN boundary.
 
 ```js
 const video = document.querySelector('video');
+const popOutButton = document.querySelector('#pop-out');
 
 // The standard call works. No PictureInPictureWindow object is returned.
 popOutButton.addEventListener('click', () => video.requestPictureInPicture());
