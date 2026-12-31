@@ -782,9 +782,15 @@
 
     function buildSidebar() {
       const brand = createEl('nova-hstack', { className: 'nk-brand' });
-      const settingsIcon = window.__novaUnrestrictedPackage?.manifest?.icon
+      // A packaged icon path ("assets/icon.svg") only resolves from inside
+      // the package; on its own it would ask for a file that does not exist.
+      // The system's own icon is the same artwork.
+      const packagedIcon = window.__novaUnrestrictedPackage?.manifest?.icon
         || OS.apps?.['com.nbosp.settings']?.icon;
-      if (settingsIcon) brand.appendChild(iconEl(settingsIcon, 18));
+      const settingsIcon = typeof packagedIcon === 'string' && !packagedIcon.startsWith('assets/')
+        ? packagedIcon
+        : '/assets/icon.svg';
+      brand.appendChild(iconEl(settingsIcon, 18));
       brand.appendChild(createEl('span', {
         className: 'nova-title',
         textContent: OS.apps?.['com.nbosp.settings']?.name || 'Settings'
