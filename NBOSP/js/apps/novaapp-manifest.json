@@ -311,15 +311,5 @@
     "file": "js/apps/com.nbosp.service.vpn.novaapp",
     "cacheKey": "31df102e66462afb4d0e0a9a475b95faec871dbca942e185c2d7442fc0cfc9d1",
     "systemService": true
-  },
-  {
-    "id": "com.nbosp.demo.autofillform",
-    "file": "js/apps/com.nbosp.demo.autofillform.novaapp",
-    "cacheKey": "2e867018696512fc520f609523354e0938c87622d10225cfc334c71b5cd7bf82"
-  },
-  {
-    "id": "com.nbosp.demo.autofillvault",
-    "file": "js/apps/com.nbosp.demo.autofillvault.novaapp",
-    "cacheKey": "6695cae01538b7a390113bd29bcf4b9ea0e676da8535385033092e588628655e"
   }
 ]
