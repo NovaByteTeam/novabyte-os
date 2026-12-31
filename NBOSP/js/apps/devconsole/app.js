@@ -14,10 +14,10 @@
   // the permission system to begin with. Don't read that as "safe";
   // it's the opposite: nothing in this app can be scoped down further.
   init(content, state, options) {
-    if (!window.AppDirs?.getAppDataPath('com.nbosp.settings', 'files')) {
+    if (!window.AppDirs?.getAppDataPath('com.nbosp.devconsole', 'files')) {
       const warn = createEl('nova-center', { fill: true });
       warn.appendChild(createEl('nova-empty-state', {
-        heading: 'com.nbosp.settings',
+        heading: 'com.nbosp.devconsole',
         hint: _t('apps.devconsole.appDataMissing') + ' ' + _t('apps.devconsole.requiresNovaByte'),
       }));
       content.appendChild(warn);
