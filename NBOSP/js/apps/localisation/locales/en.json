@@ -13,7 +13,9 @@
     "rename": "Rename",
     "refresh": "Refresh",
     "error": "Error",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "confirm": "Confirm",
+    "delete": "Delete"
   },
   "shell": {
     "autofill": {
@@ -2509,6 +2511,7 @@
       "devModeRequired": "Enable Developer Mode in Settings to use NovaReg.",
       "statusReady": "NovaReg ready.",
       "jumpPlaceholder": "Jump to path — e.g. HKNS/shell/wallpaper",
+      "treeLabel": "Registry keys",
       "goBtn": "Go",
       "filterPlaceholder": "Filter keys…",
       "newKeyBtn": "+ Key",
@@ -2526,6 +2529,12 @@
       "importBtn": "Import",
       "importDialogTitle": "Import Registry Data",
       "auditTitle": "Write audit (newest first)",
+      "auditColTime": "Time",
+      "auditColActor": "App",
+      "auditColAction": "Action",
+      "auditColPath": "Path",
+      "auditColBefore": "Before",
+      "auditColAfter": "After",
       "statusBrowsing": "Browsing {{path}}",
       "defaultValueName": "(Default)",
       "valueNotSet": "(value not set)",
@@ -2596,6 +2605,8 @@
       "aclOwnerPlaceholder": "Owner (optional)",
       "aclIdPlaceholder": "app id or *",
       "aclInherit": "Inherit",
+      "aclRead": "Read",
+      "aclWrite": "Write",
       "addEntryBtn": "+ Entry",
       "clearAclBtn": "Clear ACL",
       "statusAclCleared": "ACL cleared on {{path}}",

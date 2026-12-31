@@ -177,14 +177,19 @@ function keyInfo(path, resolveAppName) {
 
   init(content, state, options) {
     if (!window.NovaRegistry || typeof window.NovaRegistry.get !== 'function') {
-      content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      content.innerHTML = '<div style="font-size:14px;text-align:center">' + _t('apps.novareg.engineUnavailable') + '<br>' + _t('apps.novareg.requiresNovaByte') + '</div>';
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', {
+        heading: _t('apps.novareg.engineUnavailable'),
+        hint: _t('apps.novareg.requiresNovaByte'),
+      }));
+      content.appendChild(warn);
       return;
     }
 
     if (!OS.settings.get('devMode')) {
-      content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      content.innerHTML = '<div style="font-size:32px">🔒</div><div style="font-size:14px;text-align:center">' + _t('apps.novareg.devModeRequired') + '</div>';
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', { heading: _t('apps.novareg.devModeRequired') }));
+      content.appendChild(warn);
       return;
     }
 
@@ -208,7 +213,6 @@ function keyInfo(path, resolveAppName) {
     let filterText = '';
     let auditVisible = false;
     let dwordRadix = 10;               // 10 | 16 — editor radix for DWORD/QWORD
-    let activeTransient = null;
 
     // Editor scratch state (favorites, jump history) lives in the HKND dev
     // hive so it survives restarts but never ships in prod builds.
@@ -224,14 +228,15 @@ function keyInfo(path, resolveAppName) {
     let favorites = devLoad('favorites', []);   // [{ path }]
     let jumpHistory = devLoad('history', []);   // [path]
 
-    content.style.cssText = 'display:flex;flex-direction:column;height:100%;background:var(--bg-base);color:var(--text-primary);font-family:var(--font-ui,sans-serif);font-size:12px;box-sizing:border-box;overflow:hidden;';
+    const root = createEl('nova-vstack', { className: 'nova-app novareg-root', height: '100%', gap: '0' });
+    content.appendChild(root);
 
     // ── helpers ────────────────────────────────────────────────────────
-    const el = (tag, style, text) => {
-      const node = document.createElement(tag);
-      if (style) node.style.cssText = style;
-      if (text !== undefined) node.textContent = text;
-      return node;
+    const el = (tag, attrs, text) => createEl(tag, text === undefined ? attrs : { ...attrs, textContent: text });
+    const svg = (name, size) => {
+      const span = createEl('span', { className: 'novareg-icon', 'aria-hidden': 'true' });
+      span.innerHTML = svgIcon(name, size);
+      return span;
     };
 
     function setStatus(message) {
@@ -310,120 +315,153 @@ function keyInfo(path, resolveAppName) {
     }
 
     // ── toolbar ────────────────────────────────────────────────────────
-    const toolbar = el('div', 'display:flex;gap:6px;padding:8px;border-bottom:1px solid var(--border-subtle,#2a2f3a);align-items:center;flex-shrink:0;flex-wrap:wrap;');
+    const toolbar = el('nova-toolbar', { className: 'novareg-toolbar' });
 
-    const historyDatalist = el('datalist');
-    historyDatalist.id = 'novareg-jump-history';
+    const historyDatalist = createEl('datalist', { id: 'novareg-jump-history' });
     function renderHistoryDatalist() {
-      historyDatalist.textContent = '';
-      for (const path of jumpHistory.slice().reverse()) {
-        const opt = document.createElement('option');
-        opt.value = path;
-        historyDatalist.appendChild(opt);
-      }
+      historyDatalist.replaceChildren(...jumpHistory.slice().reverse().map((path) => createEl('option', { value: path })));
     }
 
-    const jumpInput = el('input', 'flex:1;min-width:180px;padding:5px 8px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-family:monospace;font-size:11px;box-sizing:border-box;');
-    jumpInput.placeholder = _t('apps.novareg.jumpPlaceholder');
-    jumpInput.setAttribute('list', historyDatalist.id);
-    const jumpBtn = el('button', btnStyle(true), _t('apps.novareg.goBtn'));
-    const filterInput = el('input', 'width:130px;padding:5px 8px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-size:11px;box-sizing:border-box;');
-    filterInput.placeholder = _t('apps.novareg.filterPlaceholder');
+    const jumpInput = el('nova-text-field', {
+      className: 'novareg-jump novareg-mono',
+      placeholder: _t('apps.novareg.jumpPlaceholder'),
+      'aria-label': _t('apps.novareg.jumpPlaceholder'),
+      autocomplete: 'off',
+      spellcheck: 'false',
+    });
+    // The field offers jump history the way a native input with a datalist
+    // does; the kit has no attribute for the list, so the inner input gets it.
+    const jumpWrap = el('nova-vstack', { expand: true, 'min-width': '14rem' });
+    jumpWrap.append(jumpInput, historyDatalist);
+    jumpInput.querySelector('input')?.setAttribute('list', historyDatalist.id);
+    const jumpBtn = el('nova-button', { variant: 'primary' }, _t('apps.novareg.goBtn'));
+    const filterInput = el('nova-text-field', {
+      className: 'novareg-filter',
+      placeholder: _t('apps.novareg.filterPlaceholder'),
+      'aria-label': _t('apps.novareg.filterPlaceholder'),
+      autocomplete: 'off',
+    });
+    const filterWrap = el('nova-vstack', { width: '9rem' });
+    filterWrap.appendChild(filterInput);
+    const newKeyBtn = el('nova-button', {}, _t('apps.novareg.newKeyBtn'));
+    const newValueBtn = el('nova-button', {}, _t('apps.novareg.newValueBtn'));
+    const newLinkBtn = el('nova-button', {}, _t('apps.novareg.newLinkBtn'));
+    const renameBtn = el('nova-button', {}, _t('common.rename'));
+    const deleteBtn = el('nova-button', { variant: 'danger' }, _t('apps.novareg.deleteBtn'));
+    const copyPathBtn = el('nova-button', {}, _t('apps.novareg.copyPathBtn'));
+    const findBtn = el('nova-button', {}, _t('apps.novareg.findBtn'));
+    const favBtn = el('nova-button', {}, _t('apps.novareg.favBtn'));
+    const favoritesListBtn = el('nova-button', {}, _t('apps.novareg.favoritesListBtn'));
+    const permBtn = el('nova-button', {}, _t('apps.novareg.permBtn'));
+    const snapBtn = el('nova-button', {}, _t('apps.novareg.snapBtn'));
+    const auditBtn = el('nova-button', { 'aria-pressed': 'false' }, _t('apps.novareg.auditBtn'));
+    const exportBtn = el('nova-button', {}, _t('apps.novareg.exportBtn'));
+    const importBtn = el('nova-button', {}, _t('apps.novareg.importBtn'));
 
-    function btnStyle(primary) {
-      return 'padding:5px 10px;' + (primary
-        ? 'background:var(--accent);color:var(--text-on-accent);border:none;'
-        : 'background:transparent;color:var(--text-muted,#9aa4b2);border:1px solid var(--border-subtle,#2a2f3a);') +
-        'border-radius:4px;cursor:pointer;font-size:11px;flex-shrink:0;';
-    }
-    const newKeyBtn = el('button', btnStyle(false), _t('apps.novareg.newKeyBtn'));
-    const newValueBtn = el('button', btnStyle(false), _t('apps.novareg.newValueBtn'));
-    const newLinkBtn = el('button', btnStyle(false), _t('apps.novareg.newLinkBtn'));
-    const renameBtn = el('button', btnStyle(false), _t('common.rename'));
-    const deleteBtn = el('button', btnStyle(false), _t('apps.novareg.deleteBtn'));
-    const copyPathBtn = el('button', btnStyle(false), _t('apps.novareg.copyPathBtn'));
-    const findBtn = el('button', btnStyle(false), _t('apps.novareg.findBtn'));
-    const favBtn = el('button', btnStyle(false), _t('apps.novareg.favBtn'));
-    const favoritesListBtn = el('button', btnStyle(false), _t('apps.novareg.favoritesListBtn'));
-    const permBtn = el('button', btnStyle(false), _t('apps.novareg.permBtn'));
-    const snapBtn = el('button', btnStyle(false), _t('apps.novareg.snapBtn'));
-    const auditBtn = el('button', btnStyle(false), _t('apps.novareg.auditBtn'));
-    const exportBtn = el('button', btnStyle(false), _t('apps.novareg.exportBtn'));
-    const importBtn = el('button', btnStyle(false), _t('apps.novareg.importBtn'));
-
-    toolbar.append(jumpInput, jumpBtn, filterInput, newKeyBtn, newValueBtn, newLinkBtn, renameBtn, deleteBtn, copyPathBtn, findBtn, favBtn, favoritesListBtn, permBtn, snapBtn, auditBtn, exportBtn, importBtn, historyDatalist);
+    toolbar.append(jumpWrap, jumpBtn, filterWrap, newKeyBtn, newValueBtn, newLinkBtn, renameBtn, deleteBtn, copyPathBtn, findBtn, favBtn, favoritesListBtn, permBtn, snapBtn, auditBtn, exportBtn, importBtn);
 
     // ── main split ─────────────────────────────────────────────────────
-    const main = el('div', 'display:flex;flex:1;min-height:0;');
-    const treePane = el('div', 'width:260px;flex-shrink:0;border-right:1px solid var(--border-subtle,#2a2f3a);overflow:auto;padding:6px;');
-    const valuePane = el('div', 'flex:1;display:flex;flex-direction:column;min-width:0;');
+    const main = el('nova-hstack', { className: 'novareg-main', expand: true, wrap: 'nowrap', align: 'stretch' });
+    const treePane = el('nova-sidebar', { className: 'novareg-tree', 'aria-label': _t('apps.novareg.treeLabel') });
+    const treeList = el('nova-list', { 'aria-label': _t('apps.novareg.treeLabel') });
+    treePane.appendChild(treeList);
+    const valuePane = el('nova-vstack', { className: 'novareg-values', expand: true, gap: '0' });
 
-    const valueHeader = el('div', 'padding:8px 10px;border-bottom:1px solid var(--border-subtle,#2a2f3a);color:var(--text-muted,#9aa4b2);font-weight:600;flex-shrink:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
+    const valueHeader = el('nova-toolbar', { className: 'novareg-ellipsis' });
     // Friendly-name strip — what the selected key IS, in plain language.
-    const valueHeaderInfo = el('div', 'display:none;padding:2px 10px 7px;border-bottom:1px solid var(--border-subtle,#2a2f3a);flex-shrink:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
-    const valueTable = el('div', 'flex:1;overflow:auto;padding:4px 10px;');
+    const valueHeaderInfo = el('nova-hstack', {
+      className: 'novareg-info', hidden: true, wrap: 'nowrap', gap: '8', padding: '0 10 6',
+    });
+    const valueTable = el('nova-scroll', { className: 'novareg-table', expand: true, axis: 'vertical', padding: '4 10' });
     valuePane.append(valueHeader, valueHeaderInfo, valueTable);
 
     // Audit panel (bottom pane, toggleable).
-    const auditPane = el('div', 'display:none;flex-direction:column;border-top:1px solid var(--border-subtle,#2a2f3a);height:180px;flex-shrink:0;');
-    const auditHeader = el('div', 'display:flex;align-items:center;gap:8px;padding:4px 10px;color:var(--text-muted,#9aa4b2);font-weight:600;flex-shrink:0;');
-    const auditTable = el('div', 'flex:1;overflow:auto;padding:2px 10px;font-family:monospace;font-size:10px;');
-    auditHeader.appendChild(el('span', null, _t('apps.novareg.auditTitle')));
-    const auditRefreshBtn = el('button', btnStyle(false), _t('common.refresh'));
+    const auditPane = el('nova-vstack', { className: 'novareg-audit', hidden: true, height: '180', gap: '0' });
+    const auditHeader = el('nova-toolbar');
+    const auditTable = el('nova-data-table', { className: 'novareg-mono', 'aria-label': _t('apps.novareg.auditTitle') });
+    auditTable.columns = [
+      { key: 'ts', label: _t('apps.novareg.auditColTime') },
+      { key: 'actor', label: _t('apps.novareg.auditColActor') },
+      { key: 'action', label: _t('apps.novareg.auditColAction'), width: 90 },
+      { key: 'path', label: _t('apps.novareg.auditColPath'), width: 220 },
+      { key: 'before', label: _t('apps.novareg.auditColBefore'), width: 140 },
+      { key: 'after', label: _t('apps.novareg.auditColAfter'), width: 140 },
+    ];
+    auditHeader.append(el('strong', {}, _t('apps.novareg.auditTitle')), createEl('nova-spacer'));
+    const auditRefreshBtn = el('nova-button', {}, _t('common.refresh'));
     auditHeader.appendChild(auditRefreshBtn);
     auditPane.append(auditHeader, auditTable);
 
     main.append(treePane, valuePane);
 
     // ── status bar ─────────────────────────────────────────────────────
-    const statusBar = el('div', 'padding:6px 10px;border-top:1px solid var(--border-subtle,#2a2f3a);color:var(--text-muted,#9aa4b2);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0;');
+    const statusBar = el('div', { className: 'nova-caption novareg-status novareg-ellipsis', role: 'status' });
 
-    content.append(toolbar, main, auditPane, statusBar);
+    root.append(toolbar, main, auditPane, statusBar);
+
+    let activePopover = null;
+    let activeDialog = null;
 
     function dismissTransient(node) {
-      if (activeTransient?.node === node) activeTransient = null;
-      node?.remove();
+      if (!node) return;
+      if (node === activeDialog) closeDialog();
+      else if (node === activePopover) {
+        activePopover = null;
+        node.remove();
+      } else node.remove();
     }
 
-    function prepareTransient(trigger) {
-      if (activeTransient?.trigger === trigger) {
-        dismissTransient(activeTransient.node);
-        return false;
-      }
-      if (activeTransient) dismissTransient(activeTransient.node);
+    // Opening a dialog replaces whatever popover or dialog was open.
+    function prepareTransient() {
+      dismissTransient(activePopover);
+      closeDialog();
       return true;
     }
 
     function trackTransient(trigger, node) {
-      activeTransient = { trigger, node };
+      if (node.localName === 'nova-popover') activePopover = node;
+    }
+
+    function closeDialog() {
+      const dialog = activeDialog;
+      activeDialog = null;
+      dialog?.remove();
     }
 
     // ── tree rendering (lazy: children load on expand) ─────────────────
     function nodeLabel(path) { return path.split('/').pop(); }
 
     function makeKeyRow(path, depth) {
-      const row = el('div', 'display:flex;align-items:center;gap:4px;padding:3px 6px;border-radius:4px;cursor:pointer;white-space:nowrap;');
-      row.style.paddingLeft = (6 + depth * 14) + 'px';
+      const row = el('nova-list-item', { className: 'novareg-key novareg-mono', value: path });
+      row.style.setProperty('--novareg-depth', String(depth));
       const listing = treeCache[path];
       const hasChildren = listing ? (listing.keys.length > 0 || !expanded[path]) : true;
       const isOpen = !!expanded[path];
-      const caret = el('span', 'width:12px;display:inline-block;text-align:center;color:var(--text-muted,#9aa4b2);', hasChildren ? (isOpen ? '▾' : '▸') : '·');
-      const label = el('span', 'font-family:monospace;', nodeLabel(path));
+      const caret = hasChildren ? svg(isOpen ? 'chevron-down' : 'chevron-right', 12) : el('span', { className: 'nova-caption novareg-caret' }, '·');
+      const label = el('span', { className: 'novareg-ellipsis' }, nodeLabel(path));
       row.append(caret, label);
-      if (path === selectedPath) row.style.background = 'var(--accent-muted,rgba(88,166,255,0.15))';
+      if (path === selectedPath) row.setAttribute('selected', '');
       if (isFavorite(path)) {
-        row.appendChild(el('span', 'color:var(--text-warning);margin-left:2px;', '★'));
+        row.appendChild(svg('star', 12));
       }
       const info = infoOf(path);
       row.title = info ? info.label + '\n' + path + (info.description ? '\n' + info.description : '') : path;
+      // A newly chosen row reports itself through the list's select event;
+      // the row that is already selected stays silent, so its own click
+      // toggles it.
       row.addEventListener('click', () => {
-        expanded[path] = !expanded[path];
-        selectedPath = path;
-        selectedValue = null;
-        refresh().then(() => setStatus(_t('apps.novareg.statusBrowsing', { path })));
+        if (path === selectedPath) openKey(path);
       }, { signal: ac.signal });
       return row;
     }
+
+    function openKey(path) {
+      expanded[path] = !expanded[path];
+      selectedPath = path;
+      selectedValue = null;
+      refresh().then(() => setStatus(_t('apps.novareg.statusBrowsing', { path })));
+    }
+    treeList.addEventListener('select', (event) => openKey(event.detail.value), { signal: ac.signal });
 
     function renderTreeNode(path, depth, container) {
       container.appendChild(makeKeyRow(path, depth));
@@ -434,10 +472,10 @@ function keyInfo(path, resolveAppName) {
     }
 
     function renderTree() {
-      treePane.textContent = '';
+      treeList.replaceChildren();
       for (const hive of HIVES) {
         if (filterText && hive.toLowerCase().includes(filterText) === false && !expanded[hive]) continue;
-        renderTreeNode(hive, 0, treePane);
+        renderTreeNode(hive, 0, treeList);
       }
     }
 
@@ -449,19 +487,20 @@ function keyInfo(path, resolveAppName) {
     }
 
     function makeValueRow(name, entry, isDefault) {
-      const row = el('div', 'display:grid;grid-template-columns:1.1fr 0.9fr 2fr auto;gap:8px;padding:5px 6px;border-radius:4px;cursor:pointer;align-items:baseline;');
-      if (selectedValue === name) row.style.background = 'var(--accent-muted,rgba(88,166,255,0.15))';
+      const row = el('nova-list-item', { className: 'novareg-value', value: name });
+      if (selectedValue === name) row.setAttribute('selected', '');
       const displayName = isDefault ? _t('apps.novareg.defaultValueName') : name;
-      const nameSpan = el('span', 'font-family:monospace;color:var(--text-primary);' + (isDefault ? 'font-weight:600;' : ''), displayName);
-      const typeSpan = el('span', 'color:var(--text-muted,#9aa4b2);font-size:10px;', entry ? entry.type : 'REG_SZ');
+      const nameSpan = isDefault ? el('strong', {}, displayName) : el('span', { className: 'novareg-mono novareg-ellipsis' }, displayName);
+      const typeSpan = el('nova-badge', { variant: 'neutral' }, entry ? entry.type : 'REG_SZ');
       let dataText = entry ? preview(entry.data) : _t('apps.novareg.valueNotSet');
       if (entry && entry.type === 'REG_EXPAND_SZ') dataText += '  → ' + preview(Reg.expand(entry.data));
-      const dataSpan = el('span', 'font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:' + (entry ? 'var(--text-primary)' : 'var(--text-muted,#9aa4b2)') + ';', dataText);
-      const modSpan = el('span', 'color:var(--text-muted,#9aa4b2);font-size:10px;', entry && entry.lastModified ? new Date(entry.lastModified).toLocaleTimeString() : '');
+      const dataSpan = el('span', {
+        className: entry ? 'novareg-mono novareg-ellipsis' : 'nova-caption novareg-ellipsis',
+      }, dataText);
+      const modSpan = el('span', { className: 'nova-caption novareg-mod' }, entry && entry.lastModified ? new Date(entry.lastModified).toLocaleTimeString() : '');
       row.append(nameSpan, typeSpan, dataSpan, modSpan);
       row.title = _t('apps.novareg.rowEditHint', { path: selectedPath + '/' + name });
-      row.addEventListener('click', () => { selectedValue = name; renderTree(); refreshValues(); setStatus(_t('apps.novareg.statusSelected', { name: displayName })); }, { signal: ac.signal });
-      row.addEventListener('dblclick', () => openValueEditor(isDefault ? DEFAULT_NAME : name, entry, isDefault, row), { signal: ac.signal });
+        row.addEventListener('dblclick', () => openValueEditor(isDefault ? DEFAULT_NAME : name, entry, isDefault), { signal: ac.signal });
       return row;
     }
 
@@ -469,24 +508,30 @@ function keyInfo(path, resolveAppName) {
       const listing = treeCache[selectedPath];
       const values = listing ? listing.values : {};
       const names = Object.keys(values).filter((n) => n !== DEFAULT_NAME).sort();
-      valueHeader.textContent = selectedPath + '  (' + names.length + ' ' + _t(names.length === 1 ? 'apps.novareg.valueSingular' : 'apps.novareg.valuePlural') + (listing && listing.link ? ' · ' + _t('apps.novareg.linkedTo', { target: listing.link }) : '') + ')';
+      valueHeader.replaceChildren(el('strong', { className: 'novareg-ellipsis' }, selectedPath + '  (' + names.length + ' ' + _t(names.length === 1 ? 'apps.novareg.valueSingular' : 'apps.novareg.valuePlural') + (listing && listing.link ? ' · ' + _t('apps.novareg.linkedTo', { target: listing.link }) : '') + ')'));
       const info = infoOf(selectedPath);
-      valueHeaderInfo.textContent = '';
+      valueHeaderInfo.hidden = !info;
+      valueHeaderInfo.replaceChildren();
       if (info) {
-        valueHeaderInfo.style.display = 'block';
-        valueHeaderInfo.appendChild(el('span', 'color:var(--accent,#58a6ff);font-weight:600;', info.label));
-        if (info.description) valueHeaderInfo.appendChild(el('span', 'color:var(--text-muted,#9aa4b2);margin-left:8px;', info.description));
-      } else {
-        valueHeaderInfo.style.display = 'none';
+        valueHeaderInfo.appendChild(el('strong', {}, info.label));
+        if (info.description) valueHeaderInfo.appendChild(el('span', { className: 'nova-caption novareg-ellipsis' }, info.description));
       }
-      valueTable.textContent = '';
+      valueTable.replaceChildren();
+      const list = el('nova-list', { 'aria-label': selectedPath });
+      list.addEventListener('select', (event) => {
+        selectedValue = event.detail.value;
+        renderTree();
+        refreshValues();
+        setStatus(_t('apps.novareg.statusSelected', { name: selectedValue === DEFAULT_NAME ? _t('apps.novareg.defaultValueName') : selectedValue }));
+      }, { signal: ac.signal });
       // The pinned (Default) row — every key owns one, regedit-style.
-      valueTable.appendChild(makeValueRow(DEFAULT_NAME, values[DEFAULT_NAME] || null, true));
+      list.appendChild(makeValueRow(DEFAULT_NAME, values[DEFAULT_NAME] || null, true));
       if (!names.length) {
-        valueTable.appendChild(el('div', 'color:var(--text-muted,#9aa4b2);padding:8px 0;', _t('apps.novareg.noOtherValues')));
-        return;
+        list.appendChild(el('div', { className: 'nova-caption novareg-note' }, _t('apps.novareg.noOtherValues')));
+      } else {
+        for (const name of names) list.appendChild(makeValueRow(name, values[name], false));
       }
-      for (const name of names) valueTable.appendChild(makeValueRow(name, values[name], false));
+      valueTable.appendChild(list);
     }
 
     // ── data refresh ───────────────────────────────────────────────────
@@ -542,10 +587,10 @@ function keyInfo(path, resolveAppName) {
           expanded[selectedPath + '/' + name] = true;
           refresh().then(() => setStatus(_t('apps.novareg.statusCreatedKey', { path: selectedPath + '/' + name })));
         } catch (err) { setStatus(errorMessage(err)); }
-      }, newKeyBtn);
+      });
     }, { signal: ac.signal });
 
-    newValueBtn.addEventListener('click', () => openValueEditor(null, null, false, newValueBtn), { signal: ac.signal });
+    newValueBtn.addEventListener('click', () => openValueEditor(null, null, false), { signal: ac.signal });
 
     newLinkBtn.addEventListener('click', () => {
       if (HIVES.includes(selectedPath)) { setStatus(_t('apps.novareg.statusHiveNoLink')); return; }
@@ -556,8 +601,8 @@ function keyInfo(path, resolveAppName) {
             expanded[selectedPath] = true;
             refresh().then(() => setStatus(_t('apps.novareg.statusLinked', { path: selectedPath + '/' + name, target })));
           } catch (err) { setStatus(errorMessage(err)); }
-        }, newLinkBtn);
-      }, newLinkBtn);
+        });
+      });
     }, { signal: ac.signal });
 
     renameBtn.addEventListener('click', () => {
@@ -570,7 +615,7 @@ function keyInfo(path, resolveAppName) {
             selectedValue = name;
             refresh().then(() => setStatus(_t('apps.novareg.statusRenamedTo', { path: result.path })));
           } catch (err) { setStatus(errorMessage(err)); }
-        }, renameBtn);
+        });
         return;
       }
       openPromptDialog(_t('apps.novareg.renameKeyTitle', { path: selectedPath }), _t('apps.novareg.newNameLabel'), (name) => {
@@ -580,7 +625,7 @@ function keyInfo(path, resolveAppName) {
           delete expanded[selectedPath];
           refresh().then(() => setStatus(_t('apps.novareg.statusRenamedKeyTo', { path: result.path })));
         } catch (err) { setStatus(errorMessage(err)); }
-      }, renameBtn);
+      });
     }, { signal: ac.signal });
 
     copyPathBtn.addEventListener('click', async () => {
@@ -591,10 +636,10 @@ function keyInfo(path, resolveAppName) {
       } catch (err) { setStatus(_t('apps.novareg.statusClipboardUnavailable', { message: errorMessage(err) })); }
     }, { signal: ac.signal });
 
-    deleteBtn.addEventListener('click', () => {
+    deleteBtn.addEventListener('click', async () => {
       if (selectedValue) {
         const valuePath = selectedPath + '/' + selectedValue;
-        if (!window.confirm(_t('apps.novareg.confirmDeleteValue', { name: selectedValue }))) return;
+        if (!(await confirmDialog(_t('apps.novareg.confirmDeleteValue', { name: selectedValue }), _t('apps.novareg.deleteBtn')))) return;
         try {
           Reg.remove(valuePath, { recursive: false, actor: SELF });
           selectedValue = null;
@@ -603,7 +648,7 @@ function keyInfo(path, resolveAppName) {
         return;
       }
       if (HIVES.includes(selectedPath)) { setStatus(_t('apps.novareg.statusCannotDeleteHive')); return; }
-      if (!window.confirm(_t('apps.novareg.confirmDeleteKey', { path: selectedPath }))) return;
+      if (!(await confirmDialog(_t('apps.novareg.confirmDeleteKey', { path: selectedPath }), _t('apps.novareg.deleteBtn')))) return;
       try {
         Reg.remove(selectedPath, { recursive: true, actor: SELF });
         const parent = keyOf(selectedPath);
@@ -621,33 +666,26 @@ function keyInfo(path, resolveAppName) {
     }, { signal: ac.signal });
 
     // Favorites + Snapshots dropdowns share a tiny popover helper.
+    // A kit popover anchored to its button; the kit closes it on an
+    // outside click, Escape or scroll.
+    let popoverSeq = 0;
     function openPopover(anchor, build) {
-      if (!prepareTransient(anchor)) return null;
-      const pop = el('div', 'position:absolute;background:var(--bg-elevated,#161b22);border:1px solid var(--border-subtle,#2a2f3a);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,0.5);padding:6px;min-width:220px;max-height:260px;overflow:auto;z-index:20;');
-      build(pop);
-      content.style.position = 'relative';
+      const sameOpen = activePopover?.getAttribute('for') === anchor.id;
+      prepareTransient();
+      if (sameOpen) return null;
+      anchor.id ||= 'novareg-popover-' + (++popoverSeq);
+      const pop = el('nova-popover', { for: anchor.id, placement: 'bottom-start' });
+      const list = el('nova-list');
+      build(list, pop);
+      pop.appendChild(list);
       content.appendChild(pop);
       trackTransient(anchor, pop);
-      const rect = anchor.getBoundingClientRect();
-      const hostRect = content.getBoundingClientRect();
-      pop.style.top = Math.min(rect.bottom - hostRect.top + 4, hostRect.height - 80) + 'px';
-      pop.style.left = Math.max(rect.left - hostRect.left, 4) + 'px';
-      setTimeout(() => {
-        document.addEventListener('click', function close(e) {
-          if (pop.contains(e.target) || anchor.contains(e.target)) {
-            document.addEventListener('click', close, { once: true });
-            return;
-          }
-          dismissTransient(pop);
-        }, { once: true });
-      }, 0);
+      pop.show();
       return pop;
     }
 
     function popoverItem(pop, label, onClick, danger) {
-      const item = el('div', 'padding:5px 10px;border-radius:4px;cursor:pointer;white-space:nowrap;color:' + (danger ? 'var(--text-danger)' : 'var(--text-primary)') + ';', label);
-      item.addEventListener('mouseenter', () => { item.style.background = 'var(--accent-muted,rgba(88,166,255,0.15))'; }, { signal: ac.signal });
-      item.addEventListener('mouseleave', () => { item.style.background = 'transparent'; }, { signal: ac.signal });
+      const item = el('nova-list-item', danger ? { className: 'novareg-danger' } : {}, label);
       item.addEventListener('click', () => { dismissTransient(pop); onClick(); }, { signal: ac.signal });
       pop.appendChild(item);
       return item;
@@ -656,7 +694,7 @@ function keyInfo(path, resolveAppName) {
     function renderFavoritesMenu() { /* rebuilt on open */ }
     favoritesListBtn.addEventListener('click', () => {
       openPopover(favoritesListBtn, (pop) => {
-        if (!favorites.length) pop.appendChild(el('div', 'padding:5px 10px;color:var(--text-muted,#9aa4b2);', _t('apps.novareg.noFavorites')));
+        if (!favorites.length) pop.appendChild(el('div', { className: 'nova-caption novareg-note' }, _t('apps.novareg.noFavorites')));
         for (const fav of favorites.slice().reverse()) {
           popoverItem(pop, '★ ' + fav.path, () => {
             jumpInput.value = fav.path;
@@ -671,26 +709,27 @@ function keyInfo(path, resolveAppName) {
 
     snapBtn.addEventListener('click', () => {
       const hive = selectedPath.split('/')[0];
-      openPopover(snapBtn, (pop) => {
-        popoverItem(pop, _t('apps.novareg.takeSnapshotOf', { hive }), () => {
+      openPopover(snapBtn, (list, pop) => {
+        popoverItem(list, _t('apps.novareg.takeSnapshotOf', { hive }), () => {
           openPromptDialog(_t('apps.novareg.snapshotTitle', { hive }), _t('apps.novareg.snapshotLabelOptional'), (label) => {
             try {
               const snap = Reg.saveSnapshot(hive, label, { actor: SELF });
               setStatus(_t('apps.novareg.snapshotSaved', { id: snap.id, hive }));
             } catch (err) { setStatus(errorMessage(err)); }
-          }, snapBtn);
+          });
         });
         let snaps = [];
         try { snaps = Reg.snapshots(hive); } catch (_) { /* ignore */ }
-        if (!snaps.length) pop.appendChild(el('div', 'padding:5px 10px;color:var(--text-muted,#9aa4b2);', _t('apps.novareg.noSnapshotsOf', { hive })));
+        if (!snaps.length) list.appendChild(el('div', { className: 'nova-caption novareg-note' }, _t('apps.novareg.noSnapshotsOf', { hive })));
         for (const snap of snaps.slice().reverse()) {
-          const row = el('div', 'display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:4px;');
-          const label = el('span', 'flex:1;white-space:nowrap;', snap.label + ' · ' + new Date(snap.ts).toLocaleString() + ' · ' + Math.round(snap.bytes / 1024) + ' KB');
-          const restoreB = el('button', btnStyle(false), _t('apps.novareg.restoreBtn'));
-          const delB = el('button', btnStyle(false), '✕');
-          restoreB.addEventListener('click', () => {
+          const row = el('nova-list-item', { className: 'novareg-snapshot' });
+          const label = el('span', { className: 'novareg-ellipsis' }, snap.label + ' · ' + new Date(snap.ts).toLocaleString() + ' · ' + Math.round(snap.bytes / 1024) + ' KB');
+          const restoreB = el('nova-button', {}, _t('apps.novareg.restoreBtn'));
+          const delB = el('nova-button', { 'aria-label': _t('common.delete'), title: _t('common.delete') });
+          delB.innerHTML = svgIcon('x', 14);
+          restoreB.addEventListener('click', async () => {
             dismissTransient(pop);
-            if (!window.confirm(_t('apps.novareg.confirmRestore', { hive, label: snap.label }))) return;
+            if (!(await confirmDialog(_t('apps.novareg.confirmRestore', { hive, label: snap.label }), _t('apps.novareg.restoreBtn')))) return;
             try {
               Reg.restoreSnapshot(hive, snap.id, { actor: SELF });
               refresh().then(() => setStatus(_t('apps.novareg.statusRestoredFrom', { hive, label: snap.label })));
@@ -701,40 +740,34 @@ function keyInfo(path, resolveAppName) {
             try { Reg.deleteSnapshot(hive, snap.id); setStatus(_t('apps.novareg.snapshotDeleted')); }
             catch (err) { setStatus(errorMessage(err)); }
           }, { signal: ac.signal });
-          row.append(label, restoreB, delB);
-          pop.appendChild(row);
+          row.append(label, createEl('nova-spacer'), restoreB, delB);
+          list.appendChild(row);
         }
       });
     }, { signal: ac.signal });
 
     // ── audit panel ────────────────────────────────────────────────────
     function renderAudit() {
-      auditTable.textContent = '';
       let entries = [];
       try { entries = Reg.audit(150); } catch (_) { /* ignore */ }
-      if (!entries.length) {
-        auditTable.appendChild(el('div', 'color:var(--text-muted,#9aa4b2);padding:6px 0;', _t('apps.novareg.noWrites')));
-        return;
-      }
-      for (const entry of entries) {
-        const row = el('div', 'display:grid;grid-template-columns:auto auto auto 1.4fr 1fr 1fr;gap:8px;padding:2px 0;border-bottom:1px solid rgba(255,255,255,0.03);');
-        row.append(
-          el('span', 'color:var(--text-muted,#9aa4b2);', new Date(entry.ts).toLocaleTimeString()),
-          el('span', 'color:var(--accent,#58a6ff);', entry.actor),
-          el('span', 'color:var(--text-link);', entry.action),
-          el('span', 'color:var(--text-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', entry.path),
-          el('span', 'color:var(--text-muted,#9aa4b2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', entry.before === null ? '—' : entry.before),
-          el('span', 'color:var(--text-success);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', entry.after === null ? '—' : entry.after),
-        );
-        row.title = entry.path + '\n' + (entry.before ?? '∅') + ' → ' + (entry.after ?? '∅');
-        auditTable.appendChild(row);
-      }
+      auditTable.items = entries.map((entry) => ({
+        ts: new Date(entry.ts).toLocaleTimeString(),
+        actor: entry.actor,
+        action: entry.action,
+        path: entry.path,
+        before: entry.before === null ? '—' : String(entry.before ?? ''),
+        after: entry.after === null ? '—' : String(entry.after ?? ''),
+      }));
+      auditTable.hidden = !entries.length;
+      auditEmpty.hidden = entries.length > 0;
     }
+    const auditEmpty = el('nova-empty-state', { heading: _t('apps.novareg.noWrites') });
+    auditPane.appendChild(auditEmpty);
     auditRefreshBtn.addEventListener('click', renderAudit, { signal: ac.signal });
     auditBtn.addEventListener('click', () => {
       auditVisible = !auditVisible;
-      auditPane.style.display = auditVisible ? 'flex' : 'none';
-      auditBtn.style.color = auditVisible ? 'var(--accent,#58a6ff)' : '';
+      auditPane.hidden = !auditVisible;
+      auditBtn.setAttribute('aria-pressed', String(auditVisible));
       if (auditVisible) renderAudit();
     }, { signal: ac.signal });
 
@@ -763,52 +796,47 @@ function keyInfo(path, resolveAppName) {
       return results;
     }
 
-    function openFindDialog(trigger = findBtn) {
-      const shell = dialogShell(_t('apps.novareg.findTitle'), trigger);
-      if (!shell) return;
-      const { back, box } = shell;
-      const query = el('input', fieldStyle());
-      query.placeholder = _t('apps.novareg.searchPlaceholder');
-      const scopeRow = el('div', 'display:flex;gap:14px;margin-top:8px;color:var(--text-muted,#9aa4b2);align-items:center;');
-      const scopeSel = el('select', fieldStyle() + 'width:auto;');
+    function openFindDialog() {
+      const { box } = dialogShell(_t('apps.novareg.findTitle'));
+      const query = el('nova-text-field', {
+        placeholder: _t('apps.novareg.searchPlaceholder'),
+        'aria-label': _t('apps.novareg.findTitle'),
+        type: 'search',
+      });
+      const scopeRow = el('nova-hstack', { wrap: 'nowrap', gap: '12' });
+      const scopeSel = el('nova-select', { 'aria-label': _t('apps.novareg.findScopeCurrent') });
       for (const opt of ['Current key subtree', 'All hives']) {
-        const o = document.createElement('option');
-        o.value = opt;
-        o.textContent = opt === 'All hives' ? _t('apps.novareg.findScopeAll') : _t('apps.novareg.findScopeCurrent');
-        scopeSel.appendChild(o);
+        scopeSel.appendChild(el('option', {
+          value: opt,
+          textContent: opt === 'All hives' ? _t('apps.novareg.findScopeAll') : _t('apps.novareg.findScopeCurrent'),
+        }));
       }
-      const mkCheck = (label, checked) => {
-        const wrap = el('label', 'display:flex;gap:4px;align-items:center;cursor:pointer;');
-        const cb = el('input');
-        cb.type = 'checkbox';
-        cb.checked = checked;
-        wrap.append(cb, el('span', null, label));
-        return { wrap, cb };
-      };
-      const keysC = mkCheck(_t('apps.novareg.findKeys'), true);
-      const namesC = mkCheck(_t('apps.novareg.findValueNames'), true);
-      const dataC = mkCheck(_t('apps.novareg.dataLabel'), true);
-      scopeRow.append(scopeSel, keysC.wrap, namesC.wrap, dataC.wrap);
-      const resultsBox = el('div', 'margin-top:10px;max-height:220px;overflow:auto;border:1px solid var(--border-subtle,#2a2f3a);border-radius:4px;');
-      const info = el('div', 'margin-top:6px;color:var(--text-muted,#9aa4b2);font-size:11px;min-height:14px;');
+      const keysC = el('nova-checkbox', { checked: true }, _t('apps.novareg.findKeys'));
+      const namesC = el('nova-checkbox', { checked: true }, _t('apps.novareg.findValueNames'));
+      const dataC = el('nova-checkbox', { checked: true }, _t('apps.novareg.dataLabel'));
+      scopeRow.append(scopeSel, keysC, namesC, dataC);
+      const resultsBox = el('nova-scroll', { className: 'novareg-results', axis: 'vertical', 'max-height': '14rem' });
+      const results = el('nova-list', { 'aria-label': _t('apps.novareg.findTitle') });
+      resultsBox.appendChild(results);
+      const info = el('div', { className: 'nova-caption novareg-info-line', role: 'status' });
       const search = () => {
         const q = query.value.trim();
-        resultsBox.textContent = '';
+        results.replaceChildren();
         if (!q) { info.textContent = _t('apps.novareg.typeSearchText'); return; }
-        const opts = { keys: keysC.cb.checked, valueNames: namesC.cb.checked, data: dataC.cb.checked };
+        const opts = { keys: keysC.checked, valueNames: namesC.checked, data: dataC.checked };
         const scopes = scopeSel.value === 'All hives' ? HIVES : [selectedPath];
-        let results = [];
-        for (const scope of scopes) results = results.concat(searchTree(scope, q, opts));
-        info.textContent = results.length ? _t('apps.novareg.matchCount', { count: results.length }) + (results.length >= 200 ? _t('apps.novareg.matchesCapped') : '') : _t('apps.novareg.noMatches');
-        for (const result of results) {
-          const row = el('div', 'padding:4px 8px;cursor:pointer;border-bottom:1px solid rgba(255,255,255,0.04);display:flex;gap:8px;align-items:baseline;');
-          row.appendChild(el('span', 'color:var(--text-link);font-size:10px;width:70px;flex-shrink:0;', result.kind));
-          row.appendChild(el('span', 'font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', result.path));
+        let found = [];
+        for (const scope of scopes) found = found.concat(searchTree(scope, q, opts));
+        info.textContent = found.length ? _t('apps.novareg.matchCount', { count: found.length }) + (found.length >= 200 ? _t('apps.novareg.matchesCapped') : '') : _t('apps.novareg.noMatches');
+        for (const result of found) {
+          const row = el('nova-list-item', { className: 'novareg-result', value: result.path });
+          row.appendChild(el('span', { className: 'nova-caption novareg-kind' }, result.kind));
+          row.appendChild(el('span', { className: 'novareg-mono novareg-ellipsis' }, result.path));
           const keyPath = result.kind === 'key' ? result.path : keyOf(result.path);
           const finfo = infoOf(keyPath);
           row.title = finfo ? finfo.label + (finfo.description ? ' — ' + finfo.description : '') : keyPath;
           row.addEventListener('click', () => {
-            dismissTransient(back);
+            closeDialog();
             jumpInput.value = result.kind === 'key' ? result.path : keyOf(result.path);
             jump();
             if (result.kind !== 'key') {
@@ -816,18 +844,19 @@ function keyInfo(path, resolveAppName) {
               refreshValues();
             }
           }, { signal: ac.signal });
-          resultsBox.appendChild(row);
+          results.appendChild(row);
         }
       };
       query.addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); }, { signal: ac.signal });
-      [keysC.cb, namesC.cb, dataC.cb, scopeSel].forEach((n) => n.addEventListener('change', search, { signal: ac.signal }));
-      const runBtn = el('button', btnStyle(true), _t('apps.novareg.searchBtn'));
+      [keysC, namesC, dataC, scopeSel].forEach((n) => n.addEventListener('change', search, { signal: ac.signal }));
+      const runBtn = el('nova-button', { variant: 'primary' }, _t('apps.novareg.searchBtn'));
       runBtn.addEventListener('click', search, { signal: ac.signal });
-      box.append(query, scopeRow, runBtn, resultsBox, info);
-      content.appendChild(back);
+      const runRow = el('nova-hstack', { wrap: 'nowrap' });
+      runRow.appendChild(runBtn);
+      box.append(query, scopeRow, runRow, resultsBox, info);
       query.focus();
     }
-    findBtn.addEventListener('click', () => openFindDialog(findBtn), { signal: ac.signal });
+    findBtn.addEventListener('click', () => openFindDialog(), { signal: ac.signal });
     content.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault();
@@ -841,66 +870,58 @@ function keyInfo(path, resolveAppName) {
     // ── permissions dialog (engine ACLs) ───────────────────────────────
     permBtn.addEventListener('click', () => {
       if (HIVES.includes(selectedPath)) { setStatus(_t('apps.novareg.statusAclHiveRoot')); return; }
-      const shell = dialogShell(_t('apps.novareg.permissionsTitle', { path: selectedPath }), permBtn);
-      if (!shell) return;
-      const { back, box } = shell;
+      const { box } = dialogShell(_t('apps.novareg.permissionsTitle', { path: selectedPath }));
 
       let effective = null;
       try { effective = Reg.effectiveAcl(selectedPath); } catch (_) { /* ignore */ }
-      const effWrap = el('div', 'font-size:11px;color:var(--text-muted,#9aa4b2);margin-bottom:8px;max-height:70px;overflow:auto;');
-      const effTitle = el('div', 'font-weight:600;margin-bottom:4px;', _t('apps.novareg.aclEffectiveTitle'));
-      effWrap.appendChild(effTitle);
+      const effWrap = el('nova-vstack', { className: 'novareg-ellipsis', gap: '2' });
+      effWrap.appendChild(el('strong', {}, _t('apps.novareg.aclEffectiveTitle')));
       if (effective && effective.entries.length) {
-        if (effective.owner) effWrap.appendChild(el('div', null, _t('apps.novareg.aclOwner', { owner: effective.owner })));
+        if (effective.owner) effWrap.appendChild(el('div', { className: 'nova-caption' }, _t('apps.novareg.aclOwner', { owner: effective.owner })));
         for (const entry of effective.entries) {
-          effWrap.appendChild(el('div', null, entry.id + ' → ' + (entry.rights.join(', ') || _t('apps.novareg.aclNoRights'))));
+          effWrap.appendChild(el('div', { className: 'nova-caption novareg-ellipsis' }, entry.id + ' → ' + (entry.rights.join(', ') || _t('apps.novareg.aclNoRights'))));
         }
       } else {
-        effWrap.appendChild(el('div', null, _t('apps.novareg.aclNoAcl')));
+        effWrap.appendChild(el('div', { className: 'nova-caption' }, _t('apps.novareg.aclNoAcl')));
       }
 
       const current = Reg.getAcl(selectedPath);
-      const ownerInput = el('input', fieldStyle());
-      ownerInput.value = current?.owner || '';
-      ownerInput.placeholder = _t('apps.novareg.aclOwnerPlaceholder');
-      const rowsWrap = el('div', 'display:flex;flex-direction:column;gap:6px;margin-top:8px;max-height:150px;overflow:auto;');
+      const ownerField = el('nova-field', { label: _t('apps.novareg.aclOwnerPlaceholder') });
+      const ownerInput = el('nova-text-field', { value: current?.owner || '' });
+      ownerField.appendChild(ownerInput);
+      const rowsWrap = el('nova-vstack', { className: 'novareg-rows', gap: '6', 'max-height': '10rem' });
       const entryRows = [];
 
       function addEntryRow(entry) {
-        const row = el('div', 'display:grid;grid-template-columns:1.4fr auto auto auto auto;gap:6px;align-items:center;');
-        const id = el('input', fieldStyle());
-        id.value = entry?.id || '';
-        id.placeholder = _t('apps.novareg.aclIdPlaceholder');
-        const mkCb = (label, checked) => {
-          const wrap = el('label', 'display:flex;gap:3px;align-items:center;cursor:pointer;font-size:10px;color:var(--text-muted,#9aa4b2);');
-          const cb = el('input');
-          cb.type = 'checkbox';
-          cb.checked = !!checked;
-          wrap.append(cb, el('span', null, label));
-          return { wrap, cb };
-        };
-        const read = mkCb('R', entry?.rights?.includes('read'));
-        const write = mkCb('W', entry?.rights?.includes('write'));
-        const inherit = mkCb(_t('apps.novareg.aclInherit'), entry ? entry.inherit !== false : true);
-        const del = el('button', btnStyle(false), '✕');
-        row.append(id, read.wrap, write.wrap, inherit.wrap, del);
-        const record = { id, read: read.cb, write: write.cb, inherit: inherit.cb, row };
+        const row = el('nova-hstack', { wrap: 'nowrap', gap: '6' });
+        const idField = el('nova-field', { label: _t('apps.novareg.aclIdPlaceholder'), expand: true });
+        const id = el('nova-text-field', { value: entry?.id || '' });
+        idField.appendChild(id);
+        const read = el('nova-checkbox', { checked: !!entry?.rights?.includes('read'), 'aria-label': _t('apps.novareg.aclRead') }, 'R');
+        const write = el('nova-checkbox', { checked: !!entry?.rights?.includes('write'), 'aria-label': _t('apps.novareg.aclWrite') }, 'W');
+        const inherit = el('nova-checkbox', { checked: entry ? entry.inherit !== false : true }, _t('apps.novareg.aclInherit'));
+        const del = el('nova-button', { 'aria-label': _t('common.delete'), title: _t('common.delete') });
+        del.innerHTML = svgIcon('x', 14);
+        row.append(idField, read, write, inherit, del);
+        const record = { id, read, write, inherit, row };
         del.addEventListener('click', () => { row.remove(); entryRows.splice(entryRows.indexOf(record), 1); }, { signal: ac.signal });
         rowsWrap.appendChild(row);
         entryRows.push(record);
       }
       for (const entry of current?.entries || []) addEntryRow(entry);
 
-      const addRowBtn = el('button', btnStyle(false), _t('apps.novareg.addEntryBtn'));
+      const addRowBtn = el('nova-button', {}, _t('apps.novareg.addEntryBtn'));
       addRowBtn.addEventListener('click', () => addEntryRow(null), { signal: ac.signal });
-      const errorLine = el('div', 'margin-top:6px;color:var(--text-danger);font-size:11px;min-height:14px;');
-      const clearBtn = el('button', btnStyle(false), _t('apps.novareg.clearAclBtn'));
+      const addRow = el('nova-hstack', { wrap: 'nowrap' });
+      addRow.appendChild(addRowBtn);
+      const errorLine = el('div', { className: 'nova-caption novareg-error', role: 'alert' });
+      const clearBtn = el('nova-button', {}, _t('apps.novareg.clearAclBtn'));
       const { row: btnRow, save } = closeButtonRow(box);
-      btnRow.prepend(clearBtn);
+      btnRow.prepend(clearBtn, createEl('nova-spacer'));
       clearBtn.addEventListener('click', () => {
         try {
           Reg.setAcl(selectedPath, null, { actor: SELF });
-          dismissTransient(back);
+          closeDialog();
           refresh().then(() => setStatus(_t('apps.novareg.statusAclCleared', { path: selectedPath })));
         } catch (err) { errorLine.textContent = errorMessage(err); }
       }, { signal: ac.signal });
@@ -913,13 +934,12 @@ function keyInfo(path, resolveAppName) {
         }).filter((entry) => entry.id);
         try {
           Reg.setAcl(selectedPath, { owner: ownerInput.value.trim() || null, entries }, { actor: SELF });
-          dismissTransient(back);
+          closeDialog();
           refresh().then(() => setStatus(_t('apps.novareg.statusAclSaved', { path: selectedPath, count: entries.length })));
         } catch (err) { errorLine.textContent = errorMessage(err); }
       }, { signal: ac.signal });
 
-      box.append(effWrap, ownerInput, rowsWrap, addRowBtn, errorLine, btnRow);
-      content.appendChild(back);
+      box.append(effWrap, ownerField, rowsWrap, addRow, errorLine, btnRow);
     }, { signal: ac.signal });
 
     // ── export / import (JSON or .nvreg text via window.NovaRegFile) ───
@@ -974,7 +994,7 @@ function keyInfo(path, resolveAppName) {
 
     if (options?.importFile) {
       const file = options.importFile;
-      refresh().then(() => {
+      refresh().then(async () => {
         try {
           const text = typeof file.content === 'string' ? file.content : file.content.toString('utf8');
           const parsed = window.NovaRegFile.parse(text);
@@ -985,7 +1005,7 @@ function keyInfo(path, resolveAppName) {
             throw new Error('The registry file does not declare a valid root path.');
           }
           const prompt = `${_t('apps.novareg.importDialogTitle')}\n${file.name}\n${targetPath}`;
-          if (!window.confirm(prompt)) return;
+          if (!(await confirmDialog(prompt, _t('apps.novareg.importBtn')))) return;
           try { Reg.saveSnapshot(segments[0], 'before-import', { actor: SELF }); } catch (_) {}
           const result = Reg.import(targetPath, parsed.tree, { actor: SELF });
           selectedPath = targetPath;
@@ -1025,53 +1045,66 @@ function keyInfo(path, resolveAppName) {
     }
 
     // ── dialogs (value editor + prompt) ────────────────────────────────
-    function overlay() {
-      const back = el('div', 'position:absolute;inset:0;background:rgba(0,0,0,0.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;z-index:30;');
-      content.style.position = 'relative';
-      return back;
+    function dialogShell(titleText) {
+      prepareTransient();
+      const modal = el('nova-modal', { heading: titleText });
+      const box = el('nova-vstack', { className: 'novareg-dialog', gap: '8' });
+      modal.appendChild(box);
+      modal.addEventListener('close', closeDialog, { signal: ac.signal });
+      activeDialog = modal;
+      content.appendChild(modal);
+      modal.open = true;
+      return { box };
     }
-
-    function dialogShell(titleText, trigger) {
-      if (!prepareTransient(trigger)) return null;
-      const back = overlay();
-      const box = el('div', 'background:var(--bg-elevated,#161b22);border:1px solid var(--border-subtle,#2a2f3a);border-radius:8px;padding:14px;min-width:360px;max-width:560px;box-shadow:0 12px 32px rgba(0,0,0,0.5);max-height:90%;overflow:auto;');
-      box.appendChild(el('div', 'font-weight:600;margin-bottom:10px;color:var(--text-primary);', titleText));
-      back.appendChild(box);
-      trackTransient(trigger, back);
-      return { back, box };
-    }
-
-    function fieldStyle() { return 'width:100%;padding:6px 8px;background:var(--bg-base);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-family:monospace;font-size:11px;box-sizing:border-box;'; }
 
     function closeButtonRow(box, onCancel) {
-      const row = el('div', 'display:flex;gap:8px;justify-content:flex-end;margin-top:12px;');
-      const cancel = el('button', btnStyle(false), _t('common.cancel'));
-      const save = el('button', btnStyle(true), _t('common.save'));
-      cancel.addEventListener('click', () => { backClose(box); onCancel && onCancel(); }, { signal: ac.signal });
+      const row = el('nova-hstack', { wrap: 'nowrap', gap: '8', justify: 'end' });
+      const cancel = el('nova-button', {}, _t('common.cancel'));
+      const save = el('nova-button', { variant: 'primary' }, _t('common.save'));
+      cancel.addEventListener('click', () => { closeDialog(); onCancel && onCancel(); }, { signal: ac.signal });
       row.append(cancel, save);
       return { row, save };
     }
-    function backClose(box) { if (box?.parentNode) dismissTransient(box.parentNode); }
 
-    function openPromptDialog(titleText, labelText, onSubmit, trigger) {
-      const shell = dialogShell(titleText, trigger);
-      if (!shell) return;
-      const { back, box } = shell;
-      const label = el('div', 'margin-bottom:6px;color:var(--text-muted,#9aa4b2);', labelText);
-      const input = el('input', fieldStyle());
-      input.placeholder = _t('apps.novareg.namePlaceholder');
-      box.append(label, input);
+    // A yes/no question in the kit dialog; closing it any other way is "no".
+    function confirmDialog(message, confirmLabel) {
+      return new Promise((resolve) => {
+        const { box } = dialogShell(_t('common.confirm'));
+        const finish = (yes) => { closeDialog(); resolve(yes); };
+        const row = el('nova-hstack', { wrap: 'nowrap', gap: '8', justify: 'end' });
+        const no = el('nova-button', {}, _t('common.cancel'));
+        const yes = el('nova-button', { variant: 'danger' }, confirmLabel);
+        no.addEventListener('click', () => finish(false), { signal: ac.signal });
+        yes.addEventListener('click', () => finish(true), { signal: ac.signal });
+        row.append(no, yes);
+        box.append(el('p', { className: 'novareg-confirm-text' }, message), row);
+      });
+    }
+
+    function openPromptDialog(titleText, labelText, onSubmit) {
+      const { box } = dialogShell(titleText);
+      const input = el('nova-text-field', {
+        className: 'novareg-mono',
+        placeholder: _t('apps.novareg.namePlaceholder'),
+        autocomplete: 'off',
+        spellcheck: 'false',
+      });
+      const field = el('nova-field', { label: labelText });
+      field.appendChild(input);
+      box.append(field);
       const { row, save } = closeButtonRow(box);
       box.appendChild(row);
       const submit = () => {
         const name = input.value.trim();
-        if (!name || /[\/\\]/.test(name) || name === '.' || name === '..') { input.style.borderColor = 'var(--text-danger)'; return; }
-        backClose(box);
+        if (!name || /[\/\\]/.test(name) || name === '.' || name === '..') {
+          field.setAttribute('error', _t('apps.novareg.invalidValueName'));
+          return;
+        }
+        closeDialog();
         onSubmit(name);
       };
       save.addEventListener('click', submit, { signal: ac.signal });
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); }, { signal: ac.signal });
-      content.appendChild(back);
       input.focus();
     }
 
@@ -1092,66 +1125,50 @@ function keyInfo(path, resolveAppName) {
       }
     }
 
-    function openValueEditor(name, entry, isDefaultRow, trigger) {
+    function openValueEditor(name, entry, isDefaultRow) {
       const isNew = !name;
       const title = isNew ? _t('apps.novareg.newValueTitle', { path: selectedPath }) : _t('apps.novareg.editValueTitle', { path: selectedPath + '/' + name });
-      const shell = dialogShell(title, trigger);
-      if (!shell) return;
-      const { back, box } = shell;
+      const { box } = dialogShell(title);
 
-      const nameLabel = el('div', 'margin:6px 0 4px;color:var(--text-muted,#9aa4b2);', isDefaultRow ? _t('apps.novareg.nameDefaultLabel') : _t('apps.novareg.nameLabel'));
-      const nameInput = el('input', fieldStyle());
-      nameInput.value = name === DEFAULT_NAME ? '' : (name || '');
-      nameInput.disabled = !isNew;
+      const nameInput = el('nova-text-field', {
+        className: 'novareg-mono',
+        value: name === DEFAULT_NAME ? '' : (name || ''),
+        disabled: !isNew,
+        autocomplete: 'off',
+        spellcheck: 'false',
+      });
       if (isDefaultRow) nameInput.value = DEFAULT_NAME;
+      const nameField = el('nova-field', { label: isDefaultRow ? _t('apps.novareg.nameDefaultLabel') : _t('apps.novareg.nameLabel') });
+      nameField.appendChild(nameInput);
 
-      const typeLabel = el('div', 'margin:10px 0 4px;color:var(--text-muted,#9aa4b2);', _t('apps.novareg.typeLabel'));
-      const typeSelect = el('select', fieldStyle());
-      for (const t of TYPES) {
-        const opt = document.createElement('option');
-        opt.value = t; opt.textContent = t;
-        typeSelect.appendChild(opt);
-      }
-      const dataLabel = el('div', 'margin:10px 0 4px;color:var(--text-muted,#9aa4b2);', _t('apps.novareg.dataLabel'));
-      const dataInput = el('textarea', fieldStyle() + 'min-height:90px;resize:vertical;');
-      const boolWrap = el('div');
-      const boolSelect = el('select', fieldStyle());
-      for (const b of ['false', 'true']) {
-        const opt = document.createElement('option');
-        opt.value = b; opt.textContent = b;
-        boolSelect.appendChild(opt);
-      }
-      boolWrap.appendChild(boolSelect);
+      const typeSelect = el('nova-select', {});
+      for (const t of TYPES) typeSelect.appendChild(el('option', { value: t, textContent: t }));
+      const typeField = el('nova-field', { label: _t('apps.novareg.typeLabel') });
+      typeField.appendChild(typeSelect);
+      const dataInput = createEl('textarea', { className: 'nova-textarea novareg-data novareg-mono', spellcheck: 'false' });
+      const dataField = el('nova-field', { label: _t('apps.novareg.dataLabel') });
+      const boolWrap = el('nova-select', {});
+      for (const b of ['false', 'true']) boolWrap.appendChild(el('option', { value: b, textContent: b }));
 
       // Radix toggle for DWORD/QWORD (regedit shows hex by default).
-      const radixWrap = el('div', 'display:none;gap:8px;margin-top:6px;align-items:center;color:var(--text-muted,#9aa4b2);font-size:10px;');
-      const decBtn = el('button', btnStyle(false), 'dec');
-      const hexBtn = el('button', btnStyle(false), 'hex');
-      radixWrap.append(el('span', null, _t('apps.novareg.inputRadix')), decBtn, hexBtn);
-      const paintRadix = () => {
-        decBtn.style.color = dwordRadix === 10 ? 'var(--accent,#58a6ff)' : '';
-        hexBtn.style.color = dwordRadix === 16 ? 'var(--accent,#58a6ff)' : '';
-      };
-      decBtn.addEventListener('click', () => {
+      const radixWrap = el('nova-hstack', { wrap: 'nowrap', gap: '8', hidden: true });
+      const radix = el('nova-segmented', { 'aria-label': _t('apps.novareg.inputRadix') });
+      radix.append(el('nova-segment', { value: 'dec' }, 'dec'), el('nova-segment', { value: 'hex' }, 'hex'));
+      radixWrap.append(el('span', { className: 'nova-caption' }, _t('apps.novareg.inputRadix')), radix);
+      radix.addEventListener('change', () => {
+        // Read the value in the radix it was typed in before switching.
         const current = coerceForType(typeSelect.value, dataInput.value);
-        dwordRadix = 10;
-        if (Number.isFinite(current)) dataInput.value = String(current);
-        paintRadix();
-      }, { signal: ac.signal });
-      hexBtn.addEventListener('click', () => {
-        const current = coerceForType(typeSelect.value, dataInput.value);
-        dwordRadix = 16;
-        if (Number.isFinite(current)) dataInput.value = current.toString(16);
-        paintRadix();
+        dwordRadix = radix.value === 'hex' ? 16 : 10;
+        if (Number.isFinite(current)) dataInput.value = dwordRadix === 16 ? current.toString(16) : String(current);
       }, { signal: ac.signal });
 
       // REG_MULTI_SZ: one string per line.
-      const multiHint = el('div', 'display:none;color:var(--text-muted,#9aa4b2);font-size:10px;margin-top:4px;', _t('apps.novareg.oneStringPerLine'));
+      const multiHint = el('div', { className: 'nova-caption', hidden: true }, _t('apps.novareg.oneStringPerLine'));
       // REG_EXPAND_SZ: live expanded preview.
-      const expandHint = el('div', 'display:none;color:var(--text-muted,#9aa4b2);font-size:10px;margin-top:4px;white-space:pre-wrap;');
+      const expandHint = el('div', { className: 'nova-caption novareg-preview', hidden: true });
       const updateExpandHint = () => {
-        if (typeSelect.value !== 'REG_EXPAND_SZ') { expandHint.style.display = 'none'; return; }
-        expandHint.style.display = 'block';
+        expandHint.hidden = typeSelect.value !== 'REG_EXPAND_SZ';
+        if (expandHint.hidden) return;
         let expandedText;
         try { expandedText = Reg.expand(dataInput.value); } catch (_) { expandedText = dataInput.value; }
         expandHint.textContent = _t('apps.novareg.expandedPreview', { text: expandedText });
@@ -1159,17 +1176,26 @@ function keyInfo(path, resolveAppName) {
       dataInput.addEventListener('input', () => { updateExpandHint(); }, { signal: ac.signal });
 
       // REG_BINARY: hex grid viewer + hex edit mode.
-      const binWrap = el('div', 'display:none;flex-direction:column;gap:4px;');
-      const hexGrid = el('pre', 'margin:0;padding:8px;background:var(--bg-base);border:1px solid var(--border-subtle);border-radius:4px;font-family:monospace;font-size:10px;color:var(--text-success);max-height:140px;overflow:auto;white-space:pre;');
-      const binEditBtn = el('button', btnStyle(false), _t('apps.novareg.editAsHex'));
-      binEditBtn.addEventListener('click', () => {
+      const binWrap = el('nova-vstack', { gap: '4', hidden: true });
+      const hexGrid = createEl('pre', { className: 'novareg-hex novareg-mono' });
+      const binEditBtn = el('nova-button', {}, _t('apps.novareg.editAsHex'));
+      binEditBtn.addEventListener('click', async () => {
+        let hexOnly;
         try {
           const bytes = b64ToBytes(dataInput.value.trim() || '');
-          const hexOnly = Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join(' ');
-          const edited = window.prompt(_t('apps.novareg.hexBytesPrompt'), hexOnly);
-          if (edited !== null) dataInput.value = parseHexToB64(edited);
-          paintBinary();
-        } catch (err) { window.alert(_t('apps.novareg.hexParseFailed', { message: errorMessage(err) })); }
+          hexOnly = Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join(' ');
+        } catch (err) {
+          dataField.setAttribute('error', _t('apps.novareg.hexParseFailed', { message: errorMessage(err) }));
+          return;
+        }
+        // The kit prompt when the page has the kit's helpers, the browser's otherwise.
+        const kit = options.novaLibraries ? await options.novaLibraries.import('os.nova-ui').catch(() => null) : null;
+        const prompt = kit?.NovaUI?.createNovaPrompt;
+        const edited = typeof prompt === 'function'
+          ? await prompt({ heading: _t('apps.novareg.editAsHex'), label: _t('apps.novareg.hexBytesPrompt'), initialValue: hexOnly, confirmLabel: _t('common.save') })
+          : window.prompt(_t('apps.novareg.hexBytesPrompt'), hexOnly);
+        if (edited !== null) dataInput.value = parseHexToB64(edited);
+        paintBinary();
       }, { signal: ac.signal });
       function paintBinary() {
         try {
@@ -1181,15 +1207,15 @@ function keyInfo(path, resolveAppName) {
       binWrap.append(hexGrid, binEditBtn);
 
       function syncEditorForType(type) {
-        dataInput.style.display = type === 'REG_BOOL' ? 'none' : 'block';
-        boolWrap.style.display = type === 'REG_BOOL' ? 'block' : 'none';
-        radixWrap.style.display = (type === 'REG_DWORD' || type === 'REG_QWORD') ? 'flex' : 'none';
-        multiHint.style.display = type === 'REG_MULTI_SZ' ? 'block' : 'none';
-        binWrap.style.display = type === 'REG_BINARY' ? 'flex' : 'none';
-        dataLabel.textContent = type === 'REG_JSON' ? _t('apps.novareg.dataJson')
+        dataInput.hidden = type === 'REG_BOOL';
+        boolWrap.hidden = type !== 'REG_BOOL';
+        radixWrap.hidden = !(type === 'REG_DWORD' || type === 'REG_QWORD');
+        multiHint.hidden = type !== 'REG_MULTI_SZ';
+        binWrap.hidden = type !== 'REG_BINARY';
+        dataField.setAttribute('label', type === 'REG_JSON' ? _t('apps.novareg.dataJson')
           : type === 'REG_BINARY' ? _t('apps.novareg.dataBase64')
           : type === 'REG_MULTI_SZ' ? _t('apps.novareg.dataOnePerLine')
-          : _t('apps.novareg.dataLabel');
+          : _t('apps.novareg.dataLabel'));
         if (type === 'REG_BINARY') paintBinary();
         updateExpandHint();
       }
@@ -1208,11 +1234,11 @@ function keyInfo(path, resolveAppName) {
       } else {
         typeSelect.value = 'REG_SZ';
       }
-      paintRadix();
+      radix.value = dwordRadix === 16 ? 'hex' : 'dec';
       syncEditorForType(typeSelect.value);
 
-      const errorLine = el('div', 'margin-top:8px;color:var(--text-danger);font-size:11px;min-height:14px;');
-      box.append(nameLabel, nameInput, typeLabel, typeSelect, dataLabel, dataInput, boolWrap, radixWrap, multiHint, expandHint, binWrap, errorLine);
+      box.append(nameField, typeField, dataField, boolWrap, radixWrap, multiHint, expandHint, binWrap);
+      dataField.append(dataInput);
 
       const { row, save } = closeButtonRow(box);
       box.appendChild(row);
@@ -1220,14 +1246,16 @@ function keyInfo(path, resolveAppName) {
         let valueName = (nameInput.value || '').trim();
         if (isDefaultRow && !valueName) valueName = DEFAULT_NAME;
         if (!valueName || /[\/\\]/.test(valueName) || valueName === '.' || valueName === '..') {
-          errorLine.textContent = _t('apps.novareg.invalidValueName'); return;
+          nameField.setAttribute('error', _t('apps.novareg.invalidValueName')); return;
         }
+        nameField.removeAttribute('error');
         let value;
         try {
-          value = typeSelect.value === 'REG_BOOL' ? (boolSelect.value === 'true') : coerceForType(typeSelect.value, dataInput.value);
+          value = typeSelect.value === 'REG_BOOL' ? (boolWrap.value === 'true') : coerceForType(typeSelect.value, dataInput.value);
         } catch (err) {
-          errorLine.textContent = _t('apps.novareg.invalidDataFor', { type: typeSelect.value, message: errorMessage(err) }); return;
+          dataField.setAttribute('error', _t('apps.novareg.invalidDataFor', { type: typeSelect.value, message: errorMessage(err) })); return;
         }
+        dataField.removeAttribute('error');
         try {
           Reg.set(selectedPath + '/' + valueName, value, { type: typeSelect.value, actor: SELF });
           // Live-apply mapped shell keys exactly like the sandbox handler
@@ -1237,15 +1265,14 @@ function keyInfo(path, resolveAppName) {
           if (settingsKey && typeof OS.settings?.set === 'function') {
             try { OS.settings.set(settingsKey, value); } catch (_) { /* non-fatal */ }
           }
-          backClose(box);
+          closeDialog();
           selectedValue = valueName;
           refresh().then(() => setStatus(_t('apps.novareg.statusSavedValue', { path: selectedPath + '/' + valueName })));
         } catch (err) {
-          errorLine.textContent = errorMessage(err);
+          dataField.setAttribute('error', errorMessage(err));
         }
       }, { signal: ac.signal });
 
-      content.appendChild(back);
       if (isNew) nameInput.focus(); else dataInput.focus();
     }
 

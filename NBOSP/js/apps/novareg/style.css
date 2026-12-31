@@ -1,11 +1,48 @@
-/* NovaReg fallback page styles (the real editor UI is rendered by app.js
-   in the OS page context, styled with the OS design tokens). */
-html, body {
-  margin: 0;
-  padding: 0;
-  width: 100%;
-  height: 100%;
-  background: var(--bg-base);
-  color: var(--text-primary);
-  font-family: var(--font-ui, system-ui, sans-serif);
+/* NovaReg-only layout; controls and theming come from os.nova-ui. */
+.app-window[data-app-id="com.nbosp.novareg"] {
+  .window-content { min-width: 0; min-height: 0; overflow: hidden; }
+  [hidden] { display: none; }
+  .novareg-toolbar { flex-wrap: wrap; }
+  .novareg-ellipsis { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  /* Registry key names and value data are identifiers and bytes; they read
+     best in a monospace face. */
+  .novareg-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .novareg-icon { display: inline-flex; flex: none; color: var(--nova-text-2); }
+  .novareg-key[selected] .novareg-icon { color: inherit; }
+
+  .novareg-tree { --nova-sidebar-width: 16rem; }
+  .novareg-key { padding-inline-start: calc(var(--nova-space-5) + var(--novareg-depth, 0) * var(--nova-space-7)); }
+  .novareg-caret { flex: none; text-align: center; }
+
+  .novareg-info { border-block-end: var(--nova-border-width) solid var(--nova-border-subtle); }
+  /* The kit row is a flex line; a value row lines its four cells up in
+     columns of different weights instead. */
+  .novareg-value { display: grid; grid-template-columns: minmax(8rem, 1.1fr) auto minmax(0, 2fr) auto; }
+  .novareg-note { padding: var(--nova-space-4) 0; }
+
+  .novareg-audit { border-block-start: var(--nova-border-width) solid var(--nova-border-subtle); }
+  .novareg-status {
+    padding: var(--nova-space-3) var(--nova-space-6);
+    border-block-start: var(--nova-border-width) solid var(--nova-border-subtle);
+  }
+
+  .novareg-dialog { min-width: min(22rem, 80vw); }
+  .novareg-confirm-text { white-space: pre-wrap; }
+  .novareg-data { --nova-textarea-min-height: 6rem; }
+  .novareg-hex {
+    margin: 0;
+    padding: var(--nova-space-4);
+    max-height: 9rem;
+    overflow: auto;
+    background: var(--nova-bg-sunken);
+    border: var(--nova-border-width) solid var(--nova-border-subtle);
+    border-radius: var(--nova-r-control);
+    color: var(--nova-success);
+    font-size: var(--nova-font-size-caption);
+  }
+  .novareg-preview { white-space: pre-wrap; }
+  .novareg-error { color: var(--nova-danger); }
+  .novareg-danger { color: var(--nova-danger); }
+  .novareg-kind { flex: none; min-width: 5rem; }
+  .novareg-result { align-items: baseline; }
 }
