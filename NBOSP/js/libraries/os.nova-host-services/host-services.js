@@ -1337,7 +1337,7 @@ const AUTOFILL_FIELDS_MAX = 32;
 const AUTOFILL_VALUE_MAX = 4096;
 const AUTOFILL_QUERY_TIMEOUT_MS = 60 * 1000;
 const autofillProviders = new Map(); // sandboxId -> {appId, types:Set}
-const autofillPending = new Map(); // callId -> {resolve, timer}
+const autofillPending = new Map(); // callId -> {resolve, timer, sandboxId}
 
 function sanitizeAutofillFields(fields) {
   if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return null;
@@ -1378,6 +1378,12 @@ function handleAutofillReply({ payload, requestId, app, webview, sandbox }) {
   }
   const pending = autofillPending.get(callId);
   if (!pending) {
+    return respondError(webview, 'nova:autofill:reply', requestId, 'NOT_FOUND', 'Autofill query is no longer active');
+  }
+  // Only the provider sandbox the query was pushed to may answer it: the
+  // callId identifies a credential hand-off, not a public reply slot.
+  if (pending.sandboxId !== sandboxIdOf(webview, sandbox)
+      || !autofillProviders.has(pending.sandboxId)) {
     return respondError(webview, 'nova:autofill:reply', requestId, 'NOT_FOUND', 'Autofill query is no longer active');
   }
   if (payload?.cancelled === true) {
@@ -1430,7 +1436,7 @@ const NovaAutofillBroker = {
         autofillPending.delete(callId);
         resolve({ cancelled: true, reason: 'timeout' });
       }, AUTOFILL_QUERY_TIMEOUT_MS);
-      autofillPending.set(callId, { resolve, timer });
+      autofillPending.set(callId, { resolve, timer, sandboxId: target.sandboxId });
       respond(sandbox.webview, 'nova:autofill:query', generateRequestId(), {
         callId,
         type,
@@ -1991,11 +1997,20 @@ function ensureSystemEventBridge() {
 // here, pushes stop, pinned badges unpin, and background tasks report
 // taskStopped with the sandbox-closed reason.
 
+function cancelAutofillQueriesFor(sandboxId, reason) {
+  for (const [callId, pending] of [...autofillPending]) {
+    if (pending.sandboxId !== sandboxId) continue;
+    clearTimeout(pending.timer);
+    autofillPending.delete(callId);
+    pending.resolve({ cancelled: true, reason });
+  }
+}
+
 // Called from os.sandbox-lifecycle's handlePermissionRevoked. Host-service
 // state lives in per-sandbox registries and nothing removed it when the
 // permission behind it was revoked: the tray icon kept delivering actions,
-// registered hotkeys, widgets, watches and tasks stayed. The handlers all
-// re-check the grant on the way in; this is the way out.
+// registered hotkeys, widgets, watches, tasks and provider entries stayed. The
+// handlers all re-check the grant on the way in; this is the way out.
 const SURFACE_REVOKERS = Object.freeze({
   'system:tray'(appId) {
     for (const [sandboxId, entry] of [...trayRegistry]) {
@@ -2037,6 +2052,13 @@ const SURFACE_REVOKERS = Object.freeze({
       if (![...tasks.values()].some(entry => entry.appId === appId)) continue;
       for (const task of [...tasks.keys()]) stopTaskInternal(sandboxId, task, 'revoked');
       tasksRegistry.delete(sandboxId);
+    }
+  },
+  'system:autofill'(appId) {
+    for (const [sandboxId, provider] of [...autofillProviders]) {
+      if (provider.appId !== appId) continue;
+      autofillProviders.delete(sandboxId);
+      cancelAutofillQueriesFor(sandboxId, 'provider-not-running');
     }
   },
 });
@@ -2085,14 +2107,8 @@ function teardownSandbox(sandboxRecord) {
     }
     tasksRegistry.delete(sandboxId);
   }
-  // Autofill provider registration + any pending query from it.
-  if (autofillProviders.delete(sandboxId)) {
-    for (const [callId, pending] of autofillPending) {
-      clearTimeout(pending.timer);
-      autofillPending.delete(callId);
-      pending.resolve({ cancelled: true, reason: 'provider-not-running' });
-    }
-  }
+  // Autofill provider registration + only the queries pushed to it.
+  if (autofillProviders.delete(sandboxId)) cancelAutofillQueriesFor(sandboxId, 'provider-not-running');
   clearRateLimits(`widgets:${sandboxRecord.appId}`);
 }
 

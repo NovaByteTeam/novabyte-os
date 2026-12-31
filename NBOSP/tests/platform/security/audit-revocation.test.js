@@ -157,6 +157,22 @@ describe('revocation releases host-service state', () => {
     expect(a.responses[3].error.code).toBe('PERMISSION_DENIED');
   });
 
+  it('system:autofill: the provider deregisters and its pending query is cancelled', async () => {
+    granted(['system:autofill']);
+    const a = openWindow('sandbox_a', app);
+    const stranger = openWindow('sandbox_s', other);
+    await call('nova:autofill:registerProvider', { types: ['password'] }, app, a.webview, a.sandbox);
+    await call('nova:autofill:registerProvider', { types: ['card'] }, other, stranger.webview, stranger.sandbox);
+    expect(HostServices.NovaAutofillBroker.providers('password')).toHaveLength(1);
+    const query = HostServices.NovaAutofillBroker.query({ type: 'password', sandboxId: 'sandbox_a' });
+
+    AppPermissionManager.revoke('system:autofill', app.id);
+
+    await expect(query).resolves.toEqual({ cancelled: true, reason: 'provider-not-running' });
+    expect(HostServices.NovaAutofillBroker.providers('password')).toEqual([]);
+    expect(HostServices.NovaAutofillBroker.providers('card')).toEqual([{ sandboxId: 'sandbox_s', appId: other.id }]);
+  });
+
   it('an unrelated permission leaves the surfaces alone', async () => {
     granted(['system:tray', 'notifications']);
     const a = openWindow('sandbox_a', app);
