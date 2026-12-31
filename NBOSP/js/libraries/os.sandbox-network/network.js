@@ -536,6 +536,24 @@ const { encodeBase64Bytes, generateRequestId, handleEventsSubscribe, log, respon
     return closed;
   }
 
+  // One incoming frame as it crosses the JSON transport: { data, bytes }
+  // for text, { data: base64, encoding: 'base64', bytes } for binary, a
+  // Promise of either for Blob frames, null for anything unrecognized.
+  function wsFrameTransport(data) {
+    if (typeof data === 'string') return { data, bytes: sharedTextEncoder.encode(data).length };
+    if (typeof Blob !== 'undefined' && data instanceof Blob) {
+      return data.arrayBuffer().then(wsFrameTransport);
+    }
+    let bytes = null;
+    if (data instanceof ArrayBuffer) bytes = new Uint8Array(data);
+    else if (ArrayBuffer.isView(data)) bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    else if (typeof Buffer !== 'undefined' && Buffer.isBuffer(data)) bytes = new Uint8Array(data);
+    if (!bytes) return null;
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return { data: g.btoa(binary), encoding: 'base64', bytes: bytes.length };
+  }
+
   async function handleNetWebsocket({ payload, requestId, app, webview, sandbox }) {
     const { url, protocols } = payload ?? {};
     if (!url) {
@@ -580,6 +598,9 @@ const { encodeBase64Bytes, generateRequestId, handleEventsSubscribe, log, respon
       try { disposeVpnSocket?.(); } catch (error) { log('warn', 'VPN WebSocket cleanup failed', error); }
       return respondError(webview, 'nova:net:websocket', requestId, 'INVALID_ARGS', e?.message || 'Unknown error');
     }
+    // Binary frames as ArrayBuffer: they are carried to the guest as base64
+    // (see wsFrameTransport) instead of a Blob the JSON transport drops.
+    try { ws.binaryType = 'arraybuffer'; } catch (_) { /* provider socket without a settable binaryType */ }
     if (!hasWebSocketPermission(app, classified.isInternal)) {
       try { ws.close(1000, 'WebSocket permission revoked'); } catch { /* already closed */ }
       disposeWebSocket({ dispose: disposeVpnSocket });
@@ -631,17 +652,30 @@ const { encodeBase64Bytes, generateRequestId, handleEventsSubscribe, log, respon
         sandbox?.wsConnections?.delete(wsId);
         return;
       }
-      const frameBytes = typeof e.data === 'string'
-        ? sharedTextEncoder.encode(e.data).length
-        : e.data?.byteLength ?? e.data?.size ?? 0;
-      if (frameBytes > APP_WEBSOCKET_MAX_FRAME_BYTES) {
+      // Blob frames (a provider socket, or a runtime ignoring binaryType)
+      // only yield their bytes asynchronously.
+      const frame = wsFrameTransport(e.data);
+      if (frame && typeof frame.then === 'function') {
+        frame.then(deliverFrame);
+        return;
+      }
+      deliverFrame(frame);
+    };
+    const deliverFrame = (frame) => {
+      if (!frame) return;
+      if (frame.bytes > APP_WEBSOCKET_MAX_FRAME_BYTES) {
         try { ws.close(1009, 'Frame exceeds OS limit'); } catch (_) { /* socket will be removed on close */ }
         respond(webview, 'nova:net:ws:error', generateRequestId(), {
           wsId, error: `WebSocket frame exceeds ${APP_WEBSOCKET_MAX_FRAME_BYTES} bytes`,
         });
         return;
       }
-      respond(webview, 'nova:net:ws:message', generateRequestId(), { wsId, data: e.data });
+      // Text frames ride as strings; binary frames as base64 — a Blob or
+      // ArrayBuffer stringifies to {} on this JSON transport and the app
+      // received an empty object where its bytes should be. The shim turns
+      // an `encoding: 'base64'` frame back into the documented Blob.
+      const push = frame.encoding ? { wsId, data: frame.data, encoding: frame.encoding } : { wsId, data: frame.data };
+      respond(webview, 'nova:net:ws:message', generateRequestId(), push);
       // Mirror the push onto the OS event bus so apps subscribed via
       // nova:events:subscribe (window.nova.onEvent / novaOS.events.on) —
       // including apps that opened this socket through the raw channels —
@@ -649,7 +683,7 @@ const { encodeBase64Bytes, generateRequestId, handleEventsSubscribe, log, respon
       // wrapper/facade listeners registered per wsId. The appId in the
       // payload is what handleEventsSubscribe filters on; without it every
       // subscriber to the bus name would hear every app's socket traffic.
-      OS?.events?.emit?.('nova:net:ws:message', { appId: app.id, wsId, data: e.data });
+      OS?.events?.emit?.('nova:net:ws:message', { appId: app.id, ...push });
     };
     ws.onerror = () => {
       if (!hasWebSocketPermission(app, classified.isInternal)) {

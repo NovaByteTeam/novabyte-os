@@ -1874,6 +1874,29 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
   // (StorageLedger.getBudget) — the guest-side constants match the caps the
   // host actually enforces, so an app with a raised budget doesn't fail
   // client-side at the old lower cap.
+  // A WebSocket frame as it reaches the guest: text stays a string, a
+  // base64-transported binary frame (see wsFrameTransport in
+  // os.sandbox-network) comes back as the documented Blob. Embedded verbatim
+  // in the capability shim — hence the ES5-style body and the bare
+  // atob/Blob globals — so this same function is what runs in the guest.
+  function decodeWsFrame(result) {
+    if (!result || typeof result !== 'object' || result.encoding !== 'base64' || typeof result.data !== 'string') return result;
+    try {
+      var binary = atob(result.data);
+      var bytes = new Uint8Array(binary.length);
+      for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      var decoded = {};
+      for (var key in result) {
+        if (key === 'encoding' || key === 'data' || !Object.prototype.hasOwnProperty.call(result, key)) continue;
+        decoded[key] = result[key];
+      }
+      decoded.data = new Blob([bytes]);
+      return decoded;
+    } catch (_) {
+      return result;
+    }
+  }
+
   function buildCapabilityShim(nestedWebviewOptedIn, initialUrl = null, budgets = {}, restrictDirectNetwork = false) {
   return `<script>
 (function() {
@@ -2022,6 +2045,7 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
   // this side — just a listener, and one that trusts its input by
   // construction: only the isolated script ever held a reference to the
   // other end of this port, so nothing else could be the source.
+  ${decodeWsFrame}
   function handleInboxMessage(msg) {
     if (!msg || typeof msg.type !== 'string') return;
 
@@ -2099,16 +2123,19 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
     // Pushed events (unprompted, no requestId round-trip) — dispatched
     // to onEvent listeners registered for this event name.
     if (msg.type === 'nova:events:event:response' && msg.result && msg.result.event) {
+      // A binary frame mirrored onto the bus arrives base64-encoded like
+      // the per-socket push; listeners get the Blob (data: string|Blob).
+      const eventData = msg.result.event === 'nova:net:ws:message' ? decodeWsFrame(msg.result.data) : msg.result.data;
       const listeners = eventListeners[msg.result.event] || [];
       for (let j = 0; j < listeners.length; j++) {
-        try { listeners[j](msg.result.data); } catch (_) {}
+        try { listeners[j](eventData); } catch (_) {}
       }
       // The v2 events facade (novaOS.events.on) keeps its own listener map
       // (declared by the embedded facade source below) — fan out to it too,
       // so v1 and v2 subscribers both receive every push independently.
       const v2EventListeners = novaOSEventListeners[msg.result.event] || [];
       for (let j = 0; j < v2EventListeners.length; j++) {
-        try { v2EventListeners[j](msg.result.data); } catch (_) {}
+        try { v2EventListeners[j](eventData); } catch (_) {}
       }
       return;
     }
@@ -2147,11 +2174,13 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         && msg.result && msg.result.wsId) {
       const kind = msg.type === 'nova:net:ws:message:response' ? 'message'
         : msg.type === 'nova:net:ws:error:response' ? 'error' : 'close';
+      // Binary frames arrive base64-encoded; callbacks receive the Blob.
+      const wsPush = kind === 'message' ? decodeWsFrame(msg.result) : msg.result;
       const wsListeners = wsEventListeners[msg.result.wsId];
       if (wsListeners) {
         const cbs = wsListeners[kind] || [];
         for (let k = 0; k < cbs.length; k++) {
-          try { cbs[k](msg.result); } catch (_) {}
+          try { cbs[k](wsPush); } catch (_) {}
         }
         if (kind === 'close') delete wsEventListeners[msg.result.wsId];
       }
@@ -2162,7 +2191,7 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       if (v2WsListeners) {
         const v2Cbs = v2WsListeners[kind] || [];
         for (let k = 0; k < v2Cbs.length; k++) {
-          try { v2Cbs[k](msg.result); } catch (_) {}
+          try { v2Cbs[k](wsPush); } catch (_) {}
         }
         if (kind === 'close') delete novaOSWsListeners[msg.result.wsId];
       }
@@ -5393,7 +5422,7 @@ function _resetWebviewState() {
 }
 
 const SandboxWebviewKit = {
-  APP_SERVE_APP_ID_PATTERN, APP_SERVE_HEARTBEAT_INTERVAL_MS, BRIDGE_MARKER, LEADING_DOCTYPE_RE, RELAXED_CSP_META, buildCapabilityShim, buildIframeBootstrap, buildIsolatedTransportScript, buildLibraryBootstrap, buildNovaOSFacadeSource, buildPipFrameScript, buildRelaxedCspMeta, buildUnrestrictedLibraryApi, canNestedWebviewNavigate, createDefaultAppShell, deferPackagedScripts, handleNestedWebview, importLibraryModule, injectCapabilityShim, isEscapePopupsOptedIn, isIframeRuntimeOptedIn, isNestedWebviewOptedIn, isIframePermitted, isNestedWebviewPermitted, libraryLoaderScript, loadAppContent, safeScriptJson, sanitizeSandboxAttr, setupErrorHandling, setupPermissionRequestGate, setupSandboxPopupHandler, showErrorPage, stableServeAppId,
+  APP_SERVE_APP_ID_PATTERN, APP_SERVE_HEARTBEAT_INTERVAL_MS, BRIDGE_MARKER, LEADING_DOCTYPE_RE, RELAXED_CSP_META, buildCapabilityShim, decodeWsFrame, buildIframeBootstrap, buildIsolatedTransportScript, buildLibraryBootstrap, buildNovaOSFacadeSource, buildPipFrameScript, buildRelaxedCspMeta, buildUnrestrictedLibraryApi, canNestedWebviewNavigate, createDefaultAppShell, deferPackagedScripts, handleNestedWebview, importLibraryModule, injectCapabilityShim, isEscapePopupsOptedIn, isIframeRuntimeOptedIn, isNestedWebviewOptedIn, isIframePermitted, isNestedWebviewPermitted, libraryLoaderScript, loadAppContent, safeScriptJson, sanitizeSandboxAttr, setupErrorHandling, setupPermissionRequestGate, setupSandboxPopupHandler, showErrorPage, stableServeAppId,
   _resetState: _resetWebviewState,
 };
 g.SandboxWebviewKit = SandboxWebviewKit;
