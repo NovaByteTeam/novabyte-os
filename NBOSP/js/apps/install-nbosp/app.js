@@ -187,7 +187,15 @@
           .replace(/\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1B\\))/g, '')
           .replace(/[\u2580-\u259f]/g, '#')
           .replace(/\r\n?/g, '\n');
-        installOutput = `${installOutput}${readable}`.slice(-16000);
+        // mkfs.ext4 redraws its counters with backspaces even into a pipe. Apply
+        // them to the whole buffer, since a redraw can span two chunks.
+        let merged = `${installOutput}${readable}`;
+        let previous;
+        do {
+          previous = merged;
+          merged = merged.replace(/[^\n\x08]\x08/g, '');
+        } while (merged !== previous);
+        installOutput = merged.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '').slice(-16000);
         const output = body.querySelector('pre');
         if (output) {
           output.textContent = installOutput;
