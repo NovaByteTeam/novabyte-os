@@ -315,7 +315,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-## DOMPurify 3.5.2 (Apache-2.0 option)
+## DOMPurify 3.5.3 (Apache-2.0 option)
 
 Apache License
                            Version 2.0, January 2004

@@ -1,6 +1,6 @@
 /*!
  * @license Third-party components; see js/libraries/THIRD-PARTY-NOTICES.md.
- * Bundled: @tanstack/virtual-core 3.22.4, Copyright (c) 2021-present Tanner Linsley
+ * Bundled: @tanstack/virtual-core 3.22.5, Copyright (c) 2021-present Tanner Linsley
  */
 
 
@@ -345,6 +345,57 @@ var IosGesture = class {
   }
 };
 
+// node_modules/@tanstack/virtual-core/dist/esm/wheel-hold.js
+var WheelHold = class {
+  constructor(host) {
+    this.host = host;
+    this._timerId = null;
+    this._topFrameId = null;
+    this.active = () => this._timerId !== null;
+    this.checkTop = () => {
+      const win = this.host.getWindow();
+      if (win === null || !this.active() || this._topFrameId !== null || !this.host.atTop()) {
+        return;
+      }
+      this._topFrameId = win.requestAnimationFrame(() => {
+        this._topFrameId = win.requestAnimationFrame(() => {
+          this._topFrameId = null;
+          if (this.active() && this.host.atTop()) this._finish();
+        });
+      });
+    };
+    this.end = () => {
+      var _a;
+      if (this._timerId === null) return;
+      (_a = this.host.getWindow()) == null ? void 0 : _a.clearTimeout(this._timerId);
+      this._timerId = null;
+    };
+    this.listen = (target) => {
+      const onWheel = () => {
+        const win = this.host.getWindow();
+        if (win === null) return;
+        this.end();
+        this._timerId = win.setTimeout(this._finish, 150);
+        this.checkTop();
+      };
+      target.addEventListener("wheel", onWheel, { passive: true });
+      return () => {
+        var _a;
+        target.removeEventListener("wheel", onWheel);
+        this.end();
+        if (this._topFrameId !== null) {
+          (_a = this.host.getWindow()) == null ? void 0 : _a.cancelAnimationFrame(this._topFrameId);
+          this._topFrameId = null;
+        }
+      };
+    };
+    this._finish = () => {
+      this.end();
+      this.host.onEnded();
+    };
+  }
+};
+
 // node_modules/@tanstack/virtual-core/dist/esm/index.js
 var getRect = (element) => {
   const { clientWidth, clientHeight } = element;
@@ -474,7 +525,13 @@ var measureElement = (element, entry, instance) => {
       return cachedSize;
     }
   }
-  return element[instance.options.horizontal ? "offsetWidth" : "offsetHeight"];
+  const offsetSize = element[instance.options.horizontal ? "offsetWidth" : "offsetHeight"];
+  if (typeof offsetSize === "number") {
+    return offsetSize;
+  }
+  return Math.round(
+    element.getBoundingClientRect()[instance.options.horizontal ? "width" : "height"]
+  );
 };
 var scrollWithAdjustments = (offset, {
   adjustments = 0,
@@ -543,8 +600,28 @@ var Virtualizer = class {
     this.scrollOffset = null;
     this.scrollDirection = null;
     this._holdOffset = 0;
-    this._wheelTimer = null;
-    this._edgeFlushFrame = null;
+    this._wheelHold = new WheelHold({
+      getWindow: () => this.targetWindow,
+      // A hold shifts the rows and leaves the element where it is, so the
+      // element reaches its top while the layout has `_holdOffset` further to
+      // go (or, for a negative hold, the layout reaches the top first). The
+      // hold does not end before the top: while the element still moves, WebKit applies the write
+      // about two frames after the rows have gone back to layout coordinates,
+      // and they show `_holdOffset` away for those frames (measured with a
+      // 1200px and a one-viewport margin in Playwright WebKit 26.0; not seen in
+      // 27.2, #1400). The list's top is `scrollMargin` down the element, where
+      // held rows would be drawn over what is above the list; the element still
+      // moves there, so those frames are the lesser evil. Past the top (a
+      // bounce) the write waits: the next wheel or scroll event tries again.
+      // The end needs none of this: the total size is exposed short by the
+      // hold, so the element and the layout reach it together.
+      atTop: () => {
+        if (this._holdOffset === 0) return false;
+        const offset = this._readElementOffset();
+        return offset !== null && Math.min(offset, offset + this._holdOffset) < this.options.scrollMargin + 1;
+      },
+      onEnded: () => this._runWaitingWrites("wheelEnded")
+    });
     this._reportedOverscroll = false;
     this._trailing = 0;
     this._drawnListEnd = Infinity;
@@ -575,9 +652,7 @@ var Virtualizer = class {
         if ((state == null ? void 0 : state.phase) === "queued" && flingCaught(state.samples ?? [])) {
           this.scrollState = null;
         }
-        this._flushHoldIfReady(true);
-        this._writeAwaitingCommand();
-        this._retryClampedAdjustment();
+        this._runWaitingWrites("tailClosed");
       }
     });
     this._lastElementOffset = null;
@@ -619,8 +694,7 @@ var Virtualizer = class {
               if (batch.notify) {
                 this.notify(batch.sync);
                 this._noteClampMax();
-                this._flushHoldIfReady(true);
-                this._retryClampedAdjustment();
+                this._runWaitingWrites("resize");
                 this.measureElement(null);
               }
             }
@@ -872,16 +946,6 @@ var Virtualizer = class {
       this.isScrolling = false;
       this.scrollDirection = null;
       this._holdOffset = 0;
-      if (this.targetWindow) {
-        if (this._wheelTimer !== null) {
-          this.targetWindow.clearTimeout(this._wheelTimer);
-        }
-        if (this._edgeFlushFrame !== null) {
-          this.targetWindow.cancelAnimationFrame(this._edgeFlushFrame);
-        }
-      }
-      this._wheelTimer = null;
-      this._edgeFlushFrame = null;
       this._reportedOverscroll = false;
       this._trailing = 0;
       this._clampedAdjustment = null;
@@ -1010,8 +1074,8 @@ var Virtualizer = class {
             ((_d = this.scrollState) == null ? void 0 : _d.phase) === "queued") {
               this.scrollState = null;
             }
-            this._flushHoldIfReady(true);
-            this._flushHoldAtTop();
+            this._runWaitingWrites("scroll");
+            this._wheelHold.checkTop();
             if (this.scrollState) {
               this.scheduleScrollReconcile();
             }
@@ -1021,21 +1085,7 @@ var Virtualizer = class {
         if ("addEventListener" in this.scrollElement) {
           const target = this.scrollElement;
           this.unsubs.push(this._iosGesture.listen(target));
-          if (isWebKit()) {
-            const onWheel = () => {
-              const win = this.targetWindow;
-              if (win === null) return;
-              if (this._wheelTimer !== null) win.clearTimeout(this._wheelTimer);
-              this._wheelTimer = win.setTimeout(() => {
-                this._wheelTimer = null;
-                this._flushHoldIfReady(true);
-                this._retryClampedAdjustment();
-              }, 150);
-              this._flushHoldAtTop();
-            };
-            target.addEventListener("wheel", onWheel, addEventListenerOptions);
-            this.unsubs.push(() => target.removeEventListener("wheel", onWheel));
-          }
+          if (isWebKit()) this.unsubs.push(this._wheelHold.listen(target));
         }
         this._scrollToOffset(this.getScrollOffset());
         this._readTrailing(this._elementMaxScrollOffset());
@@ -1066,8 +1116,7 @@ var Virtualizer = class {
           this.scrollToEnd({ behavior: anchor.behavior, onSettled });
         }
       }
-      this._flushHoldIfReady(false);
-      this._retryClampedAdjustment(true);
+      this._runWaitingWrites("commit");
     };
     this._classifyScrollEvent = (offset, isScrolling, elementMax) => {
       var _a;
@@ -1082,7 +1131,7 @@ var Virtualizer = class {
         ownWriteAt: this._ownWriteAt
       });
     };
-    this._retryClampedAdjustment = (committed = false) => {
+    this._retryClampedAdjustment = (trigger) => {
       if (!this.scrollElement || !this.options.enabled || !this._canWriteScroll()) {
         return;
       }
@@ -1097,7 +1146,7 @@ var Virtualizer = class {
         }
       }
       const target = (clamped == null ? void 0 : clamped.target) ?? this.scrollOffset;
-      if (committed && target !== null && (clamped !== null || target > 0 && this._holdOffset === 0) && this._isUnscrollable()) {
+      if (trigger === "commit" && target !== null && (clamped !== null || target > 0 && this._holdOffset === 0) && this._isUnscrollable()) {
         this._clampedAdjustment = null;
         const moved = this.scrollOffset !== null && this.scrollOffset > 0;
         if (moved) {
@@ -1151,29 +1200,17 @@ var Virtualizer = class {
       this.scrollOffset = this._toLayoutOffset(0);
       this.maybeNotify();
     };
-    this._canWriteScroll = () => !(isIOSWebKit() && this._iosGesture.inMotion()) && !this._reportedOverscroll && this._wheelTimer === null;
-    this._holdAtTop = () => {
-      if (this._holdOffset === 0) return false;
-      const offset = this._readElementOffset();
-      return offset !== null && Math.min(offset, offset + this._holdOffset) < this.options.scrollMargin + 1;
-    };
-    this._flushHoldAtTop = () => {
-      const win = this.targetWindow;
-      if (win === null || this._wheelTimer === null || this._edgeFlushFrame !== null || !this._holdAtTop()) {
-        return;
+    this._canWriteScroll = () => !(isIOSWebKit() && this._iosGesture.inMotion()) && !this._reportedOverscroll && !this._wheelHold.active();
+    this._runWaitingWrites = (trigger) => {
+      this._flushHoldIfReady(trigger);
+      if (trigger === "flingStopped" || trigger === "tailClosed") {
+        this._writeAwaitingCommand();
       }
-      this._edgeFlushFrame = win.requestAnimationFrame(() => {
-        this._edgeFlushFrame = win.requestAnimationFrame(() => {
-          this._edgeFlushFrame = null;
-          if (this._wheelTimer === null || !this._holdAtTop()) return;
-          win.clearTimeout(this._wheelTimer);
-          this._wheelTimer = null;
-          this._flushHoldIfReady(true);
-          this._retryClampedAdjustment();
-        });
-      });
+      if (trigger === "tailClosed" || trigger === "wheelEnded" || trigger === "resize" || trigger === "commit") {
+        this._retryClampedAdjustment(trigger);
+      }
     };
-    this._flushHoldIfReady = (sync) => {
+    this._flushHoldIfReady = (trigger) => {
       var _a;
       if (this._holdOffset === 0) return;
       if (!this.scrollElement || !this.options.enabled) return;
@@ -1183,7 +1220,7 @@ var Virtualizer = class {
       if (this.scrollOffset !== null && this.scrollOffset < 0) {
         this.scrollOffset = 0;
       }
-      this.notify(sync);
+      this.notify(trigger !== "commit");
       const target = this.getCommandWrittenOffset() ?? this.getScrollOffset();
       this._clampedAdjustment = this._clampedBy(target);
       this._scrollToOffset(target);
@@ -1597,7 +1634,8 @@ var Virtualizer = class {
           this._remountedNodes.add(node);
         }
       }
-      if (node.isConnected && (!this.isScrolling || this.scrollState) && this.shouldMeasureDuringScroll(index)) {
+      if (node.isConnected && (!this.isScrolling || this.scrollState) && this.shouldMeasureDuringScroll(index) && // SVG and MathML have no offset size. Let the RO give the first size.
+      (this.options.measureElement !== measureElement || (this.options.horizontal ? "offsetWidth" : "offsetHeight") in node)) {
         this.resizeItem(index, this.options.measureElement(node, void 0, this));
       }
     };
@@ -1710,8 +1748,7 @@ var Virtualizer = class {
         }
         this.notify(adjustedSync);
         this._noteClampMax();
-        this._flushHoldIfReady(true);
-        this._retryClampedAdjustment();
+        this._runWaitingWrites("resize");
       } else if (!this.options.useCachedMeasurements) {
         if (!this.itemSizeCache.has(key)) this.itemSizeCache.set(key, size);
         const laneKey = this.laneKey(index, key);
@@ -1724,10 +1761,13 @@ var Virtualizer = class {
     this.getVirtualItems = memo(
       () => [this.getVirtualIndexes(), this.getMeasurements(), this._holdOffset],
       (indexes, measurements, hold) => {
+        var _a;
+        const lazyItems = (_a = this._singleLaneMeasurements) == null ? void 0 : _a.items;
         const virtualItems = [];
         for (let k = 0, len = indexes.length; k < len; k++) {
           const i = indexes[k];
-          const measurement = measurements[i];
+          const lazyItem = lazyItems == null ? void 0 : lazyItems[i];
+          const measurement = typeof lazyItem === "object" ? lazyItem : measurements[i];
           virtualItems.push(
             hold === 0 ? measurement : {
               ...measurement,
@@ -2066,7 +2106,7 @@ var Virtualizer = class {
     };
     this._scrollToOffset = (offset, {
       adjustments,
-      behavior
+      behavior = "instant"
     } = {}) => {
       const write = {
         target: offset + (adjustments ?? 0),
@@ -2225,7 +2265,7 @@ var Virtualizer = class {
         const state = this.scrollState;
         state.reached = true;
         if (this.getScrollOffset() !== targetOffset) {
-          this._scrollToOffset(targetOffset, { behavior: "auto" });
+          this._scrollToOffset(targetOffset, { behavior: "instant" });
         }
         if (this.scrollState === state) this.scrollState = null;
         return;
@@ -2251,7 +2291,7 @@ var Virtualizer = class {
         }
         this._clampedAdjustment = null;
         this._scrollToOffset(targetOffset, {
-          behavior: keepSmooth ? "smooth" : "auto"
+          behavior: keepSmooth ? "smooth" : "instant"
         });
       } else if (
         // A correction moved the element and not the target: a row in
@@ -2260,7 +2300,7 @@ var Virtualizer = class {
         this.scrollState.index != null && this.scrollState.phase === "instant" && this.pendingWrite === null && this._canWriteScroll()
       ) {
         this._clampedAdjustment = null;
-        this._scrollToOffset(targetOffset, { behavior: "auto" });
+        this._scrollToOffset(targetOffset, { behavior: "instant" });
       }
     }
     this.scheduleScrollReconcile();
@@ -2342,11 +2382,10 @@ var Virtualizer = class {
   // scroll as landed; an offset target never does, so its first scroll
   // event is read as the user's (see the scroll handler in `_willUpdate`).
   _startScroll(target, offset, behavior, kind, onSettled) {
-    if (this._wheelTimer !== null && this.targetWindow) {
-      this.targetWindow.clearTimeout(this._wheelTimer);
-      this._wheelTimer = null;
+    if (this._wheelHold.active()) {
+      this._wheelHold.end();
       this.scrollState = null;
-      this._flushHoldIfReady(true);
+      this._runWaitingWrites("command");
     }
     this.pendingScrollAnchor = null;
     this._clampedAdjustment = null;
@@ -2364,8 +2403,7 @@ var Virtualizer = class {
             return;
           }
           this._iosGesture.end();
-          this._flushHoldIfReady(true);
-          this._writeAwaitingCommand();
+          this._runWaitingWrites("flingStopped");
         });
         this.scrollState = {
           ...target,
@@ -2385,7 +2423,7 @@ var Virtualizer = class {
     }
     if (offset < this._holdOffset && this._canWriteScroll()) {
       this.scrollState = null;
-      this._flushHoldIfReady(true);
+      this._runWaitingWrites("command");
       this._clampedAdjustment = null;
       offset = Math.min(offset, Math.max(this.getMaxScrollOffset(), 0));
     }

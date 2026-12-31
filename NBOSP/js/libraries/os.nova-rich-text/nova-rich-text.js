@@ -1,6 +1,6 @@
 /*!
  * @license Third-party components; see js/libraries/THIRD-PARTY-NOTICES.md.
- * Bundled: @tiptap/core 3.35.3, @tiptap/starter-kit 3.35.3, @tiptap/pm 3.35.3 (ProseMirror), Copyright (c) 2025 Tiptap GmbH / Marijn Haverbeke and others
+ * Bundled: @tiptap/core 3.35.4, @tiptap/starter-kit 3.35.4, @tiptap/pm 3.35.4 (ProseMirror), Copyright (c) 2025 Tiptap GmbH / Marijn Haverbeke and others
  */
 
 
@@ -21486,6 +21486,7 @@ function collectOrderedListItems(lines) {
     const itemContentLines = [content];
     let nextLineIndex = currentLineIndex + 1;
     const itemLines = [line];
+    const contentIndent = line.length - content.length;
     let sawBlankLine = false;
     while (nextLineIndex < lines.length) {
       const nextLine = lines[nextLineIndex];
@@ -21497,7 +21498,6 @@ function collectOrderedListItems(lines) {
         nextLineIndex += 1;
       } else if (nextLine.match(INDENTED_LINE_REGEX)) {
         const leadingWhitespace = nextLine.length - nextLine.trimStart().length;
-        const contentIndent = indentLevel + marker.length + 1;
         itemLines.push(nextLine);
         itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
         nextLineIndex += 1;

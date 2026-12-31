@@ -1,7 +1,7 @@
 {
   "id": "os.nova-vlist",
   "name": "nova-vlist",
-  "version": "3.22.4",
+  "version": "3.22.5",
   "kind": "library",
   "api": 1,
   "systemOnly": false,

@@ -1,7 +1,7 @@
 {
   "id": "os.nova-rich-text",
   "name": "nova-rich-text",
-  "version": "3.35.3",
+  "version": "3.35.4",
   "kind": "library",
   "api": 1,
   "systemOnly": false,
