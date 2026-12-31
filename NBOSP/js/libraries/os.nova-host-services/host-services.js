@@ -405,19 +405,21 @@ function ensureShortcutsDomListener() {
 }
 
 function unregisterNativeShortcut(entry) {
-  if (entry?.native && typeof g.nw !== 'undefined' && g.nw?.App?.unregisterGlobalHotkey) {
-    try { g.nw.App.unregisterGlobalHotkey(entry.native); } catch (_) { /* best-effort */ }
+  // NW.js spells these registerGlobalHotKey/unregisterGlobalHotKey (capital K).
+  if (entry?.native && typeof g.nw !== 'undefined' && g.nw?.App?.unregisterGlobalHotKey) {
+    try { g.nw.App.unregisterGlobalHotKey(entry.native); } catch (_) { /* best-effort */ }
   }
 }
 
 function registerNativeShortcut(app, sandboxId, entry) {
-  if (typeof g.nw === 'undefined' || !g.nw?.App?.registerGlobalHotkey || typeof g.nw?.Shortcut !== 'function') return;
+  if (typeof g.nw === 'undefined' || !g.nw?.App?.registerGlobalHotKey || typeof g.nw?.Shortcut !== 'function') return;
   try {
+    // nw.Shortcut reads the modifiers from the `key` combination only (a
+    // separate `modifiers` option is ignored), so the whole normalized
+    // accelerator ("alt+ctrl+p") is passed as `key`. Without that the bare key
+    // would be grabbed system-wide.
     const shortcut = new g.nw.Shortcut({
-      key: entry.accelerator.split('+').pop().toUpperCase(),
-      modifiers: entry.accelerator.split('+').slice(0, -1)
-        .map(part => part === 'ctrl' ? 'ctrl' : part)
-        .join('+'),
+      key: entry.accelerator,
       active: () => {
         // Same check as the host DOM listener: the owner must still be live
         // and still hold the permission (a revoked app keeps nothing).
@@ -428,8 +430,13 @@ function registerNativeShortcut(app, sandboxId, entry) {
           accelerator: entry.accelerator,
         });
       },
+      failed: (error) => {
+        // The OS refused the hotkey (usually already taken by another app):
+        // the in-shell DOM path still covers it, but it is not machine-wide.
+        log('warn', `Global hotkey ${entry.accelerator} was not registered by the OS for ${app.id}`, error);
+      },
     });
-    g.nw.App.registerGlobalHotkey(shortcut);
+    g.nw.App.registerGlobalHotKey(shortcut);
     entry.native = shortcut;
   } catch (error) {
     log('debug', `Native hotkey registration failed for ${app.id}`, error);

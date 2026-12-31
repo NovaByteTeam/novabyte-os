@@ -80,10 +80,11 @@ describe('revocation releases host-service state', () => {
   it('system:shortcuts:global: native hotkeys are unregistered and a stale hotkey no longer fires', async () => {
     granted(['system:shortcuts:global']);
     const registered = [];
+    // Spelled as NW.js spells them (api_nw_app.js): registerGlobalHotKey.
     const native = {
       App: {
-        registerGlobalHotkey: vi.fn(shortcut => registered.push(shortcut)),
-        unregisterGlobalHotkey: vi.fn(),
+        registerGlobalHotKey: vi.fn(shortcut => registered.push(shortcut)),
+        unregisterGlobalHotKey: vi.fn(),
       },
       Shortcut: class { constructor(opts) { this.opts = opts; } },
     };
@@ -99,7 +100,7 @@ describe('revocation releases host-service state', () => {
 
     AppPermissionManager.revoke('system:shortcuts:global', app.id);
 
-    expect(native.App.unregisterGlobalHotkey).toHaveBeenCalledTimes(2);
+    expect(native.App.unregisterGlobalHotKey).toHaveBeenCalledTimes(2);
     for (const shortcut of registered) shortcut.opts.active();
     expect(a.responses).toHaveLength(1);
     expect(b.responses).toHaveLength(2);
@@ -110,7 +111,7 @@ describe('revocation releases host-service state', () => {
     vi.stubGlobal('AppPermissionManager', { isGranted: () => grantedNow.value });
     const registered = [];
     vi.stubGlobal('nw', {
-      App: { registerGlobalHotkey: vi.fn(shortcut => registered.push(shortcut)), unregisterGlobalHotkey: vi.fn() },
+      App: { registerGlobalHotKey: vi.fn(shortcut => registered.push(shortcut)), unregisterGlobalHotKey: vi.fn() },
       Shortcut: class { constructor(opts) { this.opts = opts; } },
     });
     const a = openWindow('sandbox_a', app);
