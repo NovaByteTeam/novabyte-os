@@ -123,12 +123,6 @@
       const escaped = (base + frameSrc).replace(/"/g, '&quot;');
       return '<meta http-equiv="Content-Security-Policy" content="' + escaped + '">\n';
     }
-    // ── Text sanitisation: avoid innerHTML with user-controlled strings ──
-    function escapeHtml(str) {
-      const el = document.createElement('span');
-      el.textContent = str;
-      return el.innerHTML;
-    }
     // ── System-impersonation gate ─────────────────────────────────────────
 // A package can claim `manifest.system === true` freely — that field is
 // just JSON the installer writes, anyone can set it. What actually makes
@@ -186,203 +180,205 @@ async function isSuspectedSystemImpersonation(pkg, { verified, integrityStatus }
   return !(trustOk && integrityOk);
 }
 
+// ── Install and launch gates ─────────────────────────────────────────────
+// The dialogs below gate the install flow (processFile) and the launch of an
+// installed package (buildNovaAppConfig().init). Each is a kit nova-modal over
+// the page whose promise settles once the user has answered. They are built
+// from kit elements and kit classes only: boot.js launches installed packages
+// through the same init from any window, so nothing here may depend on App
+// Manager's own stylesheet being loaded for the window it opens over.
+
+// A message in a launched app's window when its launch was refused or failed.
+function launchNotice(contentEl, message, { danger = false } = {}) {
+  contentEl.replaceChildren();
+  const center = createEl('nova-center', { fill: true, padding: 'normal' });
+  center.appendChild(createEl('nova-banner', {
+    variant: danger ? 'danger' : null,
+    textContent: message,
+  }));
+  contentEl.appendChild(center);
+}
+
+// Opens a kit modal with a body stack and a button row for the caller to fill.
+function openGate(heading) {
+  const modal = createEl('nova-modal', { heading });
+  const body = createEl('nova-vstack', { gap: 'normal' });
+  const buttons = createEl('nova-hstack', { justify: 'end', gap: 'normal' });
+  modal.append(body, buttons);
+  document.body.appendChild(modal);
+  modal.open = true;
+  return { modal, body, buttons };
+}
+
+// Closes a gate and settles its promise. Every close path (a button, the
+// modal's own close button, Escape, the backdrop) goes through here, so the
+// answer is decided by the caller in one place.
+function closeGate(modal, resolve, answer) {
+  modal.open = false;
+  modal.remove();
+  resolve(answer);
+}
+
+// The first line of a gate: the package name, its id in a muted span and a
+// sentence from the catalogue. The name and id are package data and go in as
+// text; only the catalogue sentence is markup.
+function gateSummary(appData, fallbackNameKey, sentence) {
+  const line = createEl('div');
+  line.appendChild(createEl('b', { textContent: appData?.name || appData?.id || _t(fallbackNameKey) }));
+  if (appData?.id) {
+    line.appendChild(createEl('span', { className: 'nova-caption', textContent: ` (${appData.id})` }));
+  }
+  line.appendChild(createEl('span', { innerHTML: ` ${sentence}` }));
+  return line;
+}
+
+// A tinted notice inside a gate: a short title over a paragraph. The text
+// comes from the locale catalogue, which may carry simple emphasis (<i>); it
+// is never package data, so it is set as markup.
+function gateNotice(variant, title, text) {
+  const banner = createEl('nova-banner', { variant });
+  const stack = createEl('nova-vstack', { gap: '1' });
+  stack.appendChild(createEl('div', { className: 'nova-caption', textContent: title }));
+  stack.appendChild(createEl('div', { innerHTML: text }));
+  banner.appendChild(stack);
+  return banner;
+}
+
+// A card of label/value rows describing the package. A row whose value is
+// null is left out.
+function gateDetails(rows) {
+  const card = createEl('nova-card');
+  card.appendChild(createEl('div', { className: 'nova-caption', textContent: _t('apps.appmanager.packageDetails') }));
+  const group = createEl('nova-vstack', { gap: '0' });
+  for (const [label, value] of rows) {
+    if (value === null) continue;
+    group.appendChild(createEl('nova-row', {}, [
+      createEl('span', { className: 'nova-caption', textContent: label }),
+      createEl('span', { textContent: value }),
+    ]));
+  }
+  card.appendChild(group);
+  return card;
+}
+
+// A kit text field forwards only a fixed set of attributes to its <input>;
+// anything else reaches the input once the field is in the document.
+function gateFieldAttr(field, name, value) {
+  field.setAttribute(name, value);
+  queueMicrotask(() => field.querySelector('input')?.setAttribute(name, value));
+}
+
+// The type-to-confirm field of the tamper gates. The caller enables its
+// install button from isConfirmed() on every input event.
+function gateConfirm(inputId) {
+  const phrase = 'install tampered';
+  const label = _t('apps.appmanager.tamperConfirmLabel', { phrase });
+  const stack = createEl('nova-vstack', { gap: '1' });
+  stack.appendChild(createEl('label', { for: inputId, innerHTML: label }));
+  const input = createEl('nova-text-field', { id: inputId, placeholder: phrase });
+  gateFieldAttr(input, 'aria-label', label.replace(/<[^>]+>/g, ''));
+  gateFieldAttr(input, 'autocomplete', 'off');
+  gateFieldAttr(input, 'spellcheck', 'false');
+  stack.appendChild(input);
+  return {
+    stack,
+    input,
+    isConfirmed: () => input.value.trim().toLowerCase() === phrase,
+  };
+}
+
 function showSystemImpersonationDialog(appData) {
   return new Promise(resolve => {
-    const overlay = document.createElement('div');
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;font-family:var(--font-ui,sans-serif);';
-
-    const backdrop = document.createElement('div');
-    backdrop.style.cssText = 'position:absolute;inset:0;background:rgba(0,0,0,0.8);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:nb-fade-in 180ms ease-out;';
-
-    const box = document.createElement('div');
-    box.style.cssText = 'position:relative;background:var(--bg-elevated,#1e1e1e);border:1px solid color-mix(in srgb,var(--text-danger) 55%,transparent);border-radius:14px;max-width:520px;width:94%;max-height:90vh;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,0.65),0 0 0 1px rgba(255,255,255,0.04) inset,0 0 50px color-mix(in srgb,var(--text-danger) 12%,transparent);animation:nb-slide-up 220ms cubic-bezier(0.16,1,0.3,1);';
-
-    const safeName = escapeHtml(appData?.name || appData?.id || _t('apps.appmanager.fallbackPackageName'));
-    const safeId = escapeHtml(appData?.id || _t('apps.appmanager.idNone'));
-
-    box.innerHTML = `
-      <div style="padding:20px 24px 16px;border-bottom:1px solid var(--border-subtle,rgba(255,255,255,0.06));display:flex;align-items:flex-start;gap:14px;">
-        <div style="width:44px;height:44px;border-radius:12px;background:color-mix(in srgb,var(--text-danger) 14%,transparent);border:1px solid color-mix(in srgb,var(--text-danger) 50%,transparent);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:20px;line-height:1;">\uD83D\uDEAB</div>
-        <div style="flex:1;min-width:0;">
-          <div style="font-size:15px;font-weight:700;color:var(--text-primary,#eee);margin-bottom:5px;letter-spacing:-0.01em;">${_t('apps.appmanager.impersonationTitle')}</div>
-          <div style="font-size:13px;color:var(--text-secondary,#bbb);line-height:1.55;">
-            <b>${safeName}</b> <span style="color:var(--text-muted,#888);">(${safeId})</span> ${_t('apps.appmanager.impersonationBody')}
-          </div>
-        </div>
-      </div>
-      <div style="padding:16px 24px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;overflow-y:auto;">
-        <div style="display:flex;align-items:flex-start;gap:10px;padding:12px;background:color-mix(in srgb,var(--text-danger) 12%,transparent);border:1px solid color-mix(in srgb,var(--text-danger) 40%,transparent);border-radius:8px;">
-          <div style="width:6px;height:6px;border-radius:50%;background:var(--text-danger);flex-shrink:0;margin-top:7px;box-shadow:0 0 6px var(--text-danger);"></div>
-          <div style="font-size:12.5px;color:var(--text-secondary,#ccc);line-height:1.55;">
-            <div style="font-weight:600;margin-bottom:4px;font-size:12px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted,#999);">${_t('apps.appmanager.impersonationWhyTitle')}</div>
-            ${_t('apps.appmanager.impersonationWhyBody')}
-          </div>
-        </div>
-      </div>
-      <div style="padding:12px 24px 16px;border-top:1px solid var(--border-subtle,rgba(255,255,255,0.06));background:var(--bg-sunken,rgba(0,0,0,0.15));display:flex;align-items:center;justify-content:flex-end;">
-        <button id="nb-impersonation-ack-btn" style="background:color-mix(in srgb,var(--text-danger) 15%,transparent);border:1px solid color-mix(in srgb,var(--text-danger) 40%,transparent);color:var(--text-danger);padding:7px 16px;border-radius:7px;font-size:12.5px;cursor:pointer;transition:all 0.12s;font-weight:600;">${_t('apps.appmanager.okayBtn')}</button>
-      </div>
-    `;
-
-    const styleEl = document.createElement('style');
-    styleEl.textContent = `
-      @keyframes nb-fade-in { from { opacity: 0; } to { opacity: 1; } }
-      @keyframes nb-slide-up { from { opacity: 0; transform: translateY(16px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
-      #nb-impersonation-ack-btn:hover { background:color-mix(in srgb,var(--text-danger) 25%,transparent);border-color:color-mix(in srgb,var(--text-danger) 60%,transparent); }
-      #nb-impersonation-ack-btn:active { transform:scale(0.97); }
-    `;
-    document.head.appendChild(styleEl);
-
-    overlay.appendChild(backdrop);
-    overlay.appendChild(box);
-    document.body.appendChild(overlay);
-
-    const cleanup = () => { overlay.remove(); styleEl.remove(); };
-    box.querySelector('#nb-impersonation-ack-btn').addEventListener('click', () => { cleanup(); resolve(false); });
-    backdrop.addEventListener('click', (e) => { if (e.target === backdrop) { cleanup(); resolve(false); } });
+    const { modal, body, buttons } = openGate(_t('apps.appmanager.impersonationTitle'));
+    body.append(
+      gateSummary(appData, 'apps.appmanager.fallbackPackageName', _t('apps.appmanager.impersonationBody')),
+      gateNotice('danger', _t('apps.appmanager.impersonationWhyTitle'), _t('apps.appmanager.impersonationWhyBody')),
+    );
+    const okayBtn = createEl('nova-button', { variant: 'danger', textContent: _t('apps.appmanager.okayBtn') });
+    buttons.appendChild(okayBtn);
+    okayBtn.addEventListener('click', () => closeGate(modal, resolve, false));
+    modal.addEventListener('close', () => closeGate(modal, resolve, false));
   });
 }
 
 function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
-      return new Promise(resolve => {
-        const overlay = document.createElement('div');
-        overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;font-family:var(--font-ui,sans-serif);';
+  return new Promise(resolve => {
+    const safeId = appData.id || '';
+    const safeVersion = appData.version || _t('apps.appmanager.versionUnknown');
+    const isRevoked = !!appData.revoked;
+    const hasSignature = !!appData.signature;
+    const integrityStatus = appData.integrityStatus || 'unavailable';
+    const integrityLabel = integrityStatus === 'ok' ? _t('apps.appmanager.integrityPassed')
+      : integrityStatus === 'failed' ? _t('apps.appmanager.integrityFailed')
+      : _t('apps.appmanager.integrityUnavailable');
 
-        const backdrop = document.createElement('div');
-        backdrop.style.cssText = 'position:absolute;inset:0;background:rgba(0,0,0,0.65);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:nb-fade-in 180ms ease-out;';
-
-        const box = document.createElement('div');
-        box.style.cssText = 'position:relative;background:var(--bg-elevated,#1e1e1e);border:1px solid var(--border,#333);border-radius:14px;max-width:520px;width:94%;max-height:90vh;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,0.5),0 0 0 1px rgba(255,255,255,0.04) inset;animation:nb-slide-up 220ms cubic-bezier(0.16,1,0.3,1);';
-
-        const safeName = escapeHtml(appData.name || appData.id || _t('apps.appmanager.fallbackAppName'));
-        const safeId = escapeHtml(appData.id || '');
-        const safeVersion = escapeHtml(appData.version || _t('apps.appmanager.versionUnknown'));
-        const isRevoked = !!appData.revoked;
-        const hasSignature = !!appData.signature;
-        const integrityStatus = appData.integrityStatus || 'unavailable';
-        const integrityLabel = integrityStatus === 'ok' ? _t('apps.appmanager.integrityPassed')
-          : integrityStatus === 'failed' ? _t('apps.appmanager.integrityFailed')
-          : _t('apps.appmanager.integrityUnavailable');
-        const integrityColor = integrityStatus === 'failed' ? 'var(--text-danger)' : 'var(--text-primary,#eee)';
-
-        let title, summary, cautionText, cautionBorderColor, cautionBgColor, cautionDotColor, cautionTitle, iconEmoji;
-
-        if (isRevoked) {
-          iconEmoji = '\uD83D\uDD34';
-          title = _t('apps.appmanager.untrustedRevokedTitle');
-          summary = `<b>${safeName}</b>${safeId ? ` <span style="color:var(--text-muted,#888);">(${safeId})</span>` : ''} ${_t('apps.appmanager.untrustedRevokedSummary')}`;
-          cautionTitle = _t('apps.appmanager.whySeriousTitle');
-          cautionText = _t('apps.appmanager.untrustedRevokedCaution');
-          cautionBorderColor = 'color-mix(in srgb,var(--text-danger) 35%,transparent)';
-          cautionBgColor = 'color-mix(in srgb,var(--text-danger) 10%,transparent)';
-          cautionDotColor = 'var(--text-danger)';
-        } else if (hasSignature) {
-          iconEmoji = '\u26A0\uFE0F';
-          title = _t('apps.appmanager.untrustedUnknownTitle');
-          summary = `<b>${safeName}</b>${safeId ? ` <span style="color:var(--text-muted,#888);">(${safeId})</span>` : ''} ${_t('apps.appmanager.untrustedUnknownSummary')}`;
-          cautionTitle = _t('apps.appmanager.whatThisMeansTitle');
-          cautionText = _t('apps.appmanager.untrustedUnknownCaution');
-          cautionBorderColor = 'color-mix(in srgb,var(--text-warning) 30%,transparent)';
-          cautionBgColor = 'color-mix(in srgb,var(--text-warning) 8%,transparent)';
-          cautionDotColor = 'var(--text-warning)';
-        } else {
-          iconEmoji = '\u26A0\uFE0F';
-          title = _t('apps.appmanager.untrustedUnsignedTitle');
-          summary = `<b>${safeName}</b>${safeId ? ` <span style="color:var(--text-muted,#888);">(${safeId})</span>` : ''} ${_t('apps.appmanager.untrustedUnsignedSummary')}`;
-          cautionTitle = _t('apps.appmanager.whatThisMeansTitle');
-          cautionText = _t('apps.appmanager.untrustedUnsignedCaution');
-          cautionBorderColor = 'color-mix(in srgb,var(--text-warning) 25%,transparent)';
-          cautionBgColor = 'color-mix(in srgb,var(--text-warning) 6%,transparent)';
-          cautionDotColor = 'var(--text-warning)';
-        }
-
-        box.innerHTML = `
-          <div style="padding:20px 24px 16px;border-bottom:1px solid var(--border-subtle,rgba(255,255,255,0.06));display:flex;align-items:flex-start;gap:14px;">
-            <div style="width:44px;height:44px;border-radius:12px;background:var(--bg-inset,rgba(255,255,255,0.04));border:1px solid ${cautionBorderColor};display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:20px;line-height:1;">${iconEmoji}</div>
-            <div style="flex:1;min-width:0;">
-              <div style="font-size:15px;font-weight:700;color:var(--text-primary,#eee);margin-bottom:5px;letter-spacing:-0.01em;">${title}</div>
-              <div style="font-size:13px;color:var(--text-secondary,#bbb);line-height:1.55;">${summary}</div>
-            </div>
-          </div>
-
-          <div style="padding:16px 24px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;overflow-y:auto;">
-            <div style="display:flex;align-items:flex-start;gap:10px;padding:12px;background:${cautionBgColor};border:1px solid ${cautionBorderColor};border-radius:8px;">
-              <div style="width:6px;height:6px;border-radius:50%;background:${cautionDotColor};flex-shrink:0;margin-top:7px;box-shadow:0 0 6px ${cautionDotColor};"></div>
-              <div style="font-size:12.5px;color:var(--text-secondary,#ccc);line-height:1.55;">
-                <div style="font-weight:600;margin-bottom:4px;font-size:12px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted,#999);">${cautionTitle}</div>
-                ${cautionText}
-              </div>
-            </div>
-
-            <div id="nb-untrusted-more" style="display:none;padding:14px;background:var(--bg-inset,rgba(255,255,255,0.03));border:1px solid var(--border-subtle,rgba(255,255,255,0.06));border-radius:8px;animation:nb-fade-in 150ms ease-out;">
-              <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted,#999);margin-bottom:10px;">${_t('apps.appmanager.packageDetails')}</div>
-              <div style="display:flex;flex-direction:column;gap:7px;font-size:12.5px;color:var(--text-secondary,#bbb);line-height:1.5;">
-                <div style="display:flex;justify-content:space-between;gap:12px;"><span style="color:var(--text-muted,#999);">${_t('apps.appmanager.detailPackageId')}</span><span style="font-weight:500;color:var(--text-primary,#eee);text-align:right;word-break:break-all;">${safeId || _t('apps.appmanager.versionUnknown')}</span></div>
-                <div style="display:flex;justify-content:space-between;gap:12px;"><span style="color:var(--text-muted,#999);">${_t('apps.appmanager.detailVersion')}</span><span style="font-weight:500;color:var(--text-primary,#eee);">${safeVersion}</span></div>
-                <div style="display:flex;justify-content:space-between;gap:12px;"><span style="color:var(--text-muted,#999);">${_t('apps.appmanager.detailSignature')}</span><span style="font-weight:500;color:var(--text-primary,#eee);">${isRevoked ? _t('apps.appmanager.sigRevoked') : hasSignature ? _t('apps.appmanager.sigUnrecognised') : _t('apps.appmanager.sigNone')}</span></div>
-                <div style="display:flex;justify-content:space-between;gap:12px;"><span style="color:var(--text-muted,#999);">${_t('apps.appmanager.detailIntegrity')}</span><span style="font-weight:500;color:${integrityColor};text-align:right;">${integrityLabel}</span></div>
-                ${isRevoked ? `<div style="display:flex;justify-content:space-between;gap:12px;"><span style="color:var(--text-muted,#999);">${_t('apps.appmanager.detailRevocationReason')}</span><span style="font-weight:500;color:var(--text-primary,#eee);text-align:right;">${_t('apps.appmanager.revocationReasonValue')}</span></div>` : ''}
-              </div>
-              <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border-subtle,rgba(255,255,255,0.06));font-size:12px;color:var(--text-muted,#999);line-height:1.6;">
-                ${_t('apps.appmanager.moreInfoTrustNote')}${isRevoked ? ' ' + _t('apps.appmanager.moreInfoRevokedNote') : ''} ${_t('apps.appmanager.moreInfoFooter')}
-              </div>
-            </div>
-          </div>
-
-          <div style="padding:12px 24px 16px;border-top:1px solid var(--border-subtle,rgba(255,255,255,0.06));background:var(--bg-sunken,rgba(0,0,0,0.15));display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-            <button id="nb-untrusted-more-btn" style="background:none;border:1px solid var(--border,#444);color:var(--text-muted,#ccc);padding:7px 14px;border-radius:7px;font-size:12px;cursor:pointer;transition:all 0.12s;font-weight:500;">${_t('apps.appmanager.moreInfoBtn')}</button>
-            <div style="display:flex;gap:8px;">
-              <button id="nb-untrusted-cancel-btn" style="background:none;border:1px solid var(--border-subtle,rgba(255,255,255,0.15));color:var(--text-primary,#eee);padding:7px 16px;border-radius:7px;font-size:12.5px;cursor:pointer;transition:all 0.12s;font-weight:500;">${_t('common.cancel')}</button>
-              <button id="nb-untrusted-launch-btn" style="display:none;background:color-mix(in srgb,var(--text-danger) 10%,transparent);border:1px solid color-mix(in srgb,var(--text-danger) ${isRevoked ? 40 : 30}%,transparent);color:var(--text-danger);padding:7px 16px;border-radius:7px;font-size:12.5px;cursor:pointer;transition:all 0.12s;font-weight:${isRevoked ? 700 : 600};">${isRevoked ? _t('apps.appmanager.installDespiteRevocation') : _t('apps.appmanager.installAnyway')}</button>
-            </div>
-          </div>
-        `;
-
-        const styleEl = document.createElement('style');
-        styleEl.textContent = `
-          @keyframes nb-fade-in { from { opacity: 0; } to { opacity: 1; } }
-          @keyframes nb-slide-up { from { opacity: 0; transform: translateY(16px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
-          #nb-untrusted-more-btn:hover { background:var(--bg-elevated,#2a2a2a);border-color:var(--border,#555); }
-          #nb-untrusted-cancel-btn:hover { background:var(--bg-elevated,#2a2a2a);border-color:var(--border,#555); }
-          #nb-untrusted-launch-btn:hover { background:color-mix(in srgb,var(--text-danger) 25%,transparent);border-color:color-mix(in srgb,var(--text-danger) 50%,transparent);box-shadow:0 0 12px color-mix(in srgb,var(--text-danger) 15%,transparent); }
-          #nb-untrusted-launch-btn:active { transform:scale(0.97); }
-        `;
-        document.head.appendChild(styleEl);
-
-        overlay.appendChild(backdrop);
-        overlay.appendChild(box);
-        document.body.appendChild(overlay);
-
-        const cleanup = () => {
-          overlay.remove();
-          styleEl.remove();
-        };
-
-        box.querySelector('#nb-untrusted-more-btn').addEventListener('click', () => {
-          const panel = box.querySelector('#nb-untrusted-more');
-          const isHidden = panel.style.display === 'none';
-          panel.style.display = isHidden ? 'block' : 'none';
-          box.querySelector('#nb-untrusted-more-btn').textContent = isHidden ? _t('apps.appmanager.lessInfoBtn') : _t('apps.appmanager.moreInfoBtn');
-          box.querySelector('#nb-untrusted-launch-btn').style.display = isHidden ? 'inline-block' : 'none';
-        });
-        box.querySelector('#nb-untrusted-cancel-btn').addEventListener('click', () => {
-          cleanup();
-          resolve(false);
-        });
-        box.querySelector('#nb-untrusted-launch-btn').addEventListener('click', () => {
-          cleanup();
-          if (typeof onLaunchAnyway === 'function') onLaunchAnyway();
-          resolve(true);
-        });
-
-        backdrop.addEventListener('click', (e) => {
-          if (e.target === backdrop) {
-            cleanup();
-            resolve(false);
-          }
-        });
-      });
+    let title, summary, cautionText, variant, cautionTitle;
+    if (isRevoked) {
+      title = _t('apps.appmanager.untrustedRevokedTitle');
+      summary = _t('apps.appmanager.untrustedRevokedSummary');
+      cautionTitle = _t('apps.appmanager.whySeriousTitle');
+      cautionText = _t('apps.appmanager.untrustedRevokedCaution');
+      variant = 'danger';
+    } else if (hasSignature) {
+      title = _t('apps.appmanager.untrustedUnknownTitle');
+      summary = _t('apps.appmanager.untrustedUnknownSummary');
+      cautionTitle = _t('apps.appmanager.whatThisMeansTitle');
+      cautionText = _t('apps.appmanager.untrustedUnknownCaution');
+      variant = 'warning';
+    } else {
+      title = _t('apps.appmanager.untrustedUnsignedTitle');
+      summary = _t('apps.appmanager.untrustedUnsignedSummary');
+      cautionTitle = _t('apps.appmanager.whatThisMeansTitle');
+      cautionText = _t('apps.appmanager.untrustedUnsignedCaution');
+      variant = 'warning';
     }
+
+    const { modal, body, buttons } = openGate(title);
+    body.append(
+      gateSummary(appData, 'apps.appmanager.fallbackAppName', summary),
+      gateNotice(variant, cautionTitle, cautionText),
+    );
+
+    // The package details stay behind "More Info", and the bypass only
+    // appears together with them.
+    const details = gateDetails([
+      [_t('apps.appmanager.detailPackageId'), safeId || _t('apps.appmanager.versionUnknown')],
+      [_t('apps.appmanager.detailVersion'), safeVersion],
+      [_t('apps.appmanager.detailSignature'), isRevoked ? _t('apps.appmanager.sigRevoked')
+        : hasSignature ? _t('apps.appmanager.sigUnrecognised') : _t('apps.appmanager.sigNone')],
+      [_t('apps.appmanager.detailIntegrity'), integrityLabel],
+      [_t('apps.appmanager.detailRevocationReason'), isRevoked ? _t('apps.appmanager.revocationReasonValue') : null],
+    ]);
+    details.appendChild(createEl('div', {
+      className: 'nova-caption',
+      innerHTML: `${_t('apps.appmanager.moreInfoTrustNote')}${isRevoked ? ' ' + _t('apps.appmanager.moreInfoRevokedNote') : ''} ${_t('apps.appmanager.moreInfoFooter')}`,
+    }));
+    details.hidden = true;
+    body.appendChild(details);
+
+    const moreBtn = createEl('nova-button', { textContent: _t('apps.appmanager.moreInfoBtn') });
+    const cancelBtn = createEl('nova-button', { textContent: _t('common.cancel') });
+    const launchBtn = createEl('nova-button', {
+      variant: 'danger',
+      hidden: true,
+      textContent: isRevoked ? _t('apps.appmanager.installDespiteRevocation') : _t('apps.appmanager.installAnyway'),
+    });
+    buttons.append(moreBtn, createEl('nova-spacer'), cancelBtn, launchBtn);
+
+    moreBtn.addEventListener('click', () => {
+      const show = details.hidden;
+      details.hidden = !show;
+      launchBtn.hidden = !show;
+      moreBtn.textContent = show ? _t('apps.appmanager.lessInfoBtn') : _t('apps.appmanager.moreInfoBtn');
+    });
+    cancelBtn.addEventListener('click', () => closeGate(modal, resolve, false));
+    launchBtn.addEventListener('click', () => {
+      if (typeof onLaunchAnyway === 'function') onLaunchAnyway();
+      closeGate(modal, resolve, true);
+    });
+    modal.addEventListener('close', () => closeGate(modal, resolve, false));
+  });
+}
 
     // ── Tamper-detected dialog ────────────────────────────────────────
     // Shown when AppPackage.verifyIntegrity() fails — i.e. the package's
@@ -400,104 +396,41 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
     // one-click "Install Anyway" to match showUntrustedAppDialog's pattern.
     // Proceeding requires typing a confirmation phrase — friction that's
     // proportionate to "this specific file may not be what it claims to be."
+    // Closing the dialog any other way (its close button, Escape, the
+    // backdrop) is the same as cancelling.
     function showTamperDetectedDialog(appData, { mismatchedFiles = [] } = {}) {
       return new Promise(resolve => {
-        const overlay = document.createElement('div');
-        overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;font-family:var(--font-ui,sans-serif);';
-
-        const backdrop = document.createElement('div');
-        backdrop.style.cssText = 'position:absolute;inset:0;background:rgba(0,0,0,0.7);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:nb-fade-in 180ms ease-out;';
-
-        const box = document.createElement('div');
-        box.style.cssText = 'position:relative;background:var(--bg-elevated,#1e1e1e);border:1px solid color-mix(in srgb,var(--text-danger) 40%,transparent);border-radius:14px;max-width:520px;width:94%;max-height:90vh;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,0.55),0 0 0 1px rgba(255,255,255,0.04) inset;animation:nb-slide-up 220ms cubic-bezier(0.16,1,0.3,1);';
-
-        const safeName = escapeHtml(appData.name || appData.id || _t('apps.appmanager.fallbackAppName'));
-        const safeId = escapeHtml(appData.id || '');
-        const safeVersion = escapeHtml(appData.version || _t('apps.appmanager.versionUnknown'));
-        const fileList = mismatchedFiles.slice(0, 8).map(f => escapeHtml(f)).join(', ')
+        const fileList = mismatchedFiles.slice(0, 8).join(', ')
           + (mismatchedFiles.length > 8 ? ', ' + _t('apps.appmanager.andMoreFiles', { count: mismatchedFiles.length - 8 }) : '');
+        const { modal, body, buttons } = openGate(_t('apps.appmanager.tamperTitle'));
+        const details = gateDetails([
+          [_t('apps.appmanager.detailPackageId'), appData.id || _t('apps.appmanager.versionUnknown')],
+          [_t('apps.appmanager.detailVersion'), appData.version || _t('apps.appmanager.versionUnknown')],
+          [_t('apps.appmanager.detailAffectedFiles'), fileList || null],
+        ]);
+        // The failed integrity check is the point of this dialog, so it is a
+        // danger notice of its own rather than a table row.
+        details.appendChild(gateNotice('danger', _t('apps.appmanager.detailIntegrity'), _t('apps.appmanager.integrityFailed')));
+        const confirm = gateConfirm('nb-tamper-confirm-input');
+        body.append(
+          gateSummary(appData, 'apps.appmanager.fallbackAppName', _t('apps.appmanager.tamperSummary')),
+          gateNotice('danger', _t('apps.appmanager.whySeriousTitle'), _t('apps.appmanager.tamperWhyBody')),
+          details,
+          confirm.stack,
+        );
 
-        box.innerHTML = `
-          <div style="padding:20px 24px 16px;border-bottom:1px solid var(--border-subtle,rgba(255,255,255,0.06));display:flex;align-items:flex-start;gap:14px;">
-            <div style="width:44px;height:44px;border-radius:12px;background:color-mix(in srgb,var(--text-danger) 10%,transparent);border:1px solid color-mix(in srgb,var(--text-danger) 40%,transparent);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:20px;line-height:1;">\uD83D\uDD34</div>
-            <div style="flex:1;min-width:0;">
-              <div style="font-size:15px;font-weight:700;color:var(--text-primary,#eee);margin-bottom:5px;letter-spacing:-0.01em;">${_t('apps.appmanager.tamperTitle')}</div>
-              <div style="font-size:13px;color:var(--text-secondary,#bbb);line-height:1.55;">
-                <b>${safeName}</b>${safeId ? ` <span style="color:var(--text-muted,#888);">(${safeId})</span>` : ''} ${_t('apps.appmanager.tamperSummary')}
-              </div>
-            </div>
-          </div>
+        const cancelBtn = createEl('nova-button', { textContent: _t('common.cancel') });
+        const installBtn = createEl('nova-button', { variant: 'danger', disabled: true, textContent: _t('apps.appmanager.installDespiteTampering') });
+        buttons.append(cancelBtn, installBtn);
 
-          <div style="padding:16px 24px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;overflow-y:auto;">
-            <div style="display:flex;align-items:flex-start;gap:10px;padding:12px;background:color-mix(in srgb,var(--text-danger) 10%,transparent);border:1px solid color-mix(in srgb,var(--text-danger) 35%,transparent);border-radius:8px;">
-              <div style="width:6px;height:6px;border-radius:50%;background:var(--text-danger);flex-shrink:0;margin-top:7px;box-shadow:0 0 6px var(--text-danger);"></div>
-              <div style="font-size:12.5px;color:var(--text-secondary,#ccc);line-height:1.55;">
-                <div style="font-weight:600;margin-bottom:4px;font-size:12px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted,#999);">${_t('apps.appmanager.whySeriousTitle')}</div>
-                ${_t('apps.appmanager.tamperWhyBody')}
-              </div>
-            </div>
-
-            <div style="padding:14px;background:var(--bg-inset,rgba(255,255,255,0.03));border:1px solid var(--border-subtle,rgba(255,255,255,0.06));border-radius:8px;">
-              <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted,#999);margin-bottom:10px;">${_t('apps.appmanager.packageDetails')}</div>
-              <div style="display:flex;flex-direction:column;gap:7px;font-size:12.5px;color:var(--text-secondary,#bbb);line-height:1.5;">
-                <div style="display:flex;justify-content:space-between;gap:12px;"><span style="color:var(--text-muted,#999);">${_t('apps.appmanager.detailPackageId')}</span><span style="font-weight:500;color:var(--text-primary,#eee);text-align:right;word-break:break-all;">${safeId || _t('apps.appmanager.versionUnknown')}</span></div>
-                <div style="display:flex;justify-content:space-between;gap:12px;"><span style="color:var(--text-muted,#999);">${_t('apps.appmanager.detailVersion')}</span><span style="font-weight:500;color:var(--text-primary,#eee);">${safeVersion}</span></div>
-                <div style="display:flex;justify-content:space-between;gap:12px;"><span style="color:var(--text-muted);">${_t('apps.appmanager.detailIntegrity')}</span><span style="font-weight:500;color:var(--text-danger);text-align:right;">${_t('apps.appmanager.integrityFailed')}</span></div>
-                ${fileList ? `<div style="display:flex;flex-direction:column;gap:4px;"><span style="color:var(--text-muted,#999);">${_t('apps.appmanager.detailAffectedFiles')}</span><span style="font-weight:500;color:var(--text-primary,#eee);word-break:break-all;">${fileList}</span></div>` : ''}
-              </div>
-            </div>
-
-            <div style="display:flex;flex-direction:column;gap:6px;">
-              <label for="nb-tamper-confirm-input" style="font-size:12px;color:var(--text-muted,#999);">${_t('apps.appmanager.tamperConfirmLabel', { phrase: 'install tampered' })}</label>
-              <input id="nb-tamper-confirm-input" type="text" autocomplete="off" spellcheck="false" style="background:var(--bg-inset,rgba(255,255,255,0.04));border:1px solid var(--border,#444);border-radius:7px;padding:8px 10px;font-size:12.5px;color:var(--text-primary,#eee);font-family:inherit;outline:none;" placeholder="install tampered" />
-            </div>
-          </div>
-
-          <div style="padding:12px 24px 16px;border-top:1px solid var(--border-subtle,rgba(255,255,255,0.06));background:var(--bg-sunken,rgba(0,0,0,0.15));display:flex;align-items:center;justify-content:flex-end;gap:8px;">
-            <button id="nb-tamper-cancel-btn" style="background:none;border:1px solid var(--border-subtle,rgba(255,255,255,0.15));color:var(--text-primary,#eee);padding:7px 16px;border-radius:7px;font-size:12.5px;cursor:pointer;transition:all 0.12s;font-weight:500;">${_t('common.cancel')}</button>
-            <button id="nb-tamper-install-btn" disabled style="background:color-mix(in srgb,var(--text-danger) 10%,transparent);border:1px solid color-mix(in srgb,var(--text-danger) 25%,transparent);color:color-mix(in srgb,var(--text-danger) 50%,transparent);padding:7px 16px;border-radius:7px;font-size:12.5px;cursor:not-allowed;transition:all 0.12s;font-weight:700;">${_t('apps.appmanager.installDespiteTampering')}</button>
-          </div>
-        `;
-
-        const styleEl = document.createElement('style');
-        styleEl.textContent = `
-          @keyframes nb-fade-in { from { opacity: 0; } to { opacity: 1; } }
-          @keyframes nb-slide-up { from { opacity: 0; transform: translateY(16px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
-          #nb-tamper-cancel-btn:hover { background:var(--bg-elevated,#2a2a2a);border-color:var(--border,#555); }
-          #nb-tamper-install-btn:not(:disabled):hover { background:color-mix(in srgb,var(--text-danger) 25%,transparent);border-color:color-mix(in srgb,var(--text-danger) 50%,transparent);box-shadow:0 0 12px color-mix(in srgb,var(--text-danger) 15%,transparent); }
-          #nb-tamper-install-btn:not(:disabled):active { transform:scale(0.97); }
-          #nb-tamper-confirm-input:focus { border-color:color-mix(in srgb,var(--text-danger) 50%,transparent); }
-        `;
-        document.head.appendChild(styleEl);
-
-        overlay.appendChild(backdrop);
-        overlay.appendChild(box);
-        document.body.appendChild(overlay);
-
-        const cleanup = () => {
-          overlay.remove();
-          styleEl.remove();
-        };
-
-        const input = box.querySelector('#nb-tamper-confirm-input');
-        const installBtn = box.querySelector('#nb-tamper-install-btn');
-        input.addEventListener('input', () => {
-          const match = input.value.trim().toLowerCase() === 'install tampered';
-          installBtn.disabled = !match;
-          installBtn.style.cursor = match ? 'pointer' : 'not-allowed';
-          installBtn.style.color = match ? 'var(--text-danger)' : 'color-mix(in srgb,var(--text-danger) 50%,transparent)';
-          installBtn.style.borderColor = match ? 'color-mix(in srgb,var(--text-danger) 40%,transparent)' : 'color-mix(in srgb,var(--text-danger) 25%,transparent)';
-        });
-
-        box.querySelector('#nb-tamper-cancel-btn').addEventListener('click', () => {
-          cleanup();
-          resolve(false);
-        });
+        confirm.input.addEventListener('input', () => { installBtn.disabled = !confirm.isConfirmed(); });
+        cancelBtn.addEventListener('click', () => closeGate(modal, resolve, false));
         installBtn.addEventListener('click', () => {
           if (installBtn.disabled) return;
-          cleanup();
-          resolve(true);
+          closeGate(modal, resolve, true);
         });
+        modal.addEventListener('close', () => closeGate(modal, resolve, false));
+        confirm.input.focus();
       });
     }
 
@@ -515,74 +448,26 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
     // — no path to install anyway.
     function showMaliciousFileDialog(appData, { fileName, reason } = {}) {
       return new Promise(resolve => {
-        const overlay = document.createElement('div');
-        overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;font-family:var(--font-ui,sans-serif);';
+        const safeFile = fileName || _t('apps.appmanager.fallbackFileName');
+        const safeReason = reason || _t('apps.appmanager.maliciousDefaultReason');
+        const { modal, body, buttons } = openGate(_t('apps.appmanager.maliciousTitle'));
+        const found = createEl('nova-banner', { variant: 'danger' });
+        const foundStack = createEl('nova-vstack', { gap: '1' });
+        foundStack.appendChild(createEl('div', { className: 'nova-caption', textContent: _t('apps.appmanager.maliciousFoundTitle') }));
+        const line = createEl('div');
+        line.append(createEl('b', { textContent: safeFile }), document.createTextNode(` — ${safeReason}`));
+        foundStack.appendChild(line);
+        found.appendChild(foundStack);
+        body.append(
+          gateSummary(appData, 'apps.appmanager.fallbackAppName', _t('apps.appmanager.maliciousSummary')),
+          found,
+          createEl('div', { className: 'nova-caption', textContent: _t('apps.appmanager.maliciousHeuristicNote') }),
+        );
 
-        const backdrop = document.createElement('div');
-        backdrop.style.cssText = 'position:absolute;inset:0;background:rgba(0,0,0,0.75);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:nb-fade-in 180ms ease-out;';
-
-        const box = document.createElement('div');
-        box.style.cssText = 'position:relative;background:var(--bg-elevated,#1e1e1e);border:1px solid color-mix(in srgb,var(--text-danger) 50%,transparent);border-radius:14px;max-width:520px;width:94%;max-height:90vh;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,0.6),0 0 0 1px rgba(255,255,255,0.04) inset,0 0 40px color-mix(in srgb,var(--text-danger) 8%,transparent);animation:nb-slide-up 220ms cubic-bezier(0.16,1,0.3,1);';
-
-        const safeName = escapeHtml(appData?.name || appData?.id || _t('apps.appmanager.fallbackAppName'));
-        const safeId = escapeHtml(appData?.id || '');
-        const safeFile = escapeHtml(fileName || _t('apps.appmanager.fallbackFileName'));
-        const safeReason = escapeHtml(reason || _t('apps.appmanager.maliciousDefaultReason'));
-
-        box.innerHTML = `
-          <div style="padding:20px 24px 16px;background:linear-gradient(180deg,color-mix(in srgb,var(--text-danger) 12%,transparent),transparent);border-bottom:1px solid color-mix(in srgb,var(--text-danger) 25%,transparent);display:flex;align-items:flex-start;gap:14px;">
-            <div style="width:44px;height:44px;border-radius:12px;background:color-mix(in srgb,var(--text-danger) 15%,transparent);border:1px solid color-mix(in srgb,var(--text-danger) 50%,transparent);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:20px;line-height:1;">\uD83D\uDD34</div>
-            <div style="flex:1;min-width:0;">
-              <div style="font-size:15px;font-weight:700;color:var(--text-danger);margin-bottom:5px;letter-spacing:-0.01em;">${_t('apps.appmanager.maliciousTitle')}</div>
-              <div style="font-size:13px;color:var(--text-secondary,#bbb);line-height:1.55;">
-                <b>${safeName}</b>${safeId ? ` <span style="color:var(--text-muted,#888);">(${safeId})</span>` : ''} ${_t('apps.appmanager.maliciousSummary')}
-              </div>
-            </div>
-          </div>
-
-          <div style="padding:16px 24px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;overflow-y:auto;">
-            <div style="display:flex;align-items:flex-start;gap:10px;padding:12px;background:color-mix(in srgb,var(--text-danger) 10%,transparent);border:1px solid color-mix(in srgb,var(--text-danger) 35%,transparent);border-radius:8px;">
-              <div style="width:6px;height:6px;border-radius:50%;background:var(--text-danger);flex-shrink:0;margin-top:7px;box-shadow:0 0 6px var(--text-danger);"></div>
-              <div style="font-size:12.5px;color:var(--text-secondary,#ccc);line-height:1.55;">
-                <div style="font-weight:600;margin-bottom:4px;font-size:12px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted,#999);">${_t('apps.appmanager.maliciousFoundTitle')}</div>
-                <span style="color:var(--text-primary,#eee);font-weight:500;">${safeFile}</span> — ${safeReason}
-              </div>
-            </div>
-
-            <div style="padding:14px;background:var(--bg-inset,rgba(255,255,255,0.03));border:1px solid var(--border-subtle,rgba(255,255,255,0.06));border-radius:8px;">
-              <div style="font-size:12.5px;color:var(--text-secondary,#bbb);line-height:1.55;">
-                ${_t('apps.appmanager.maliciousHeuristicNote')}
-              </div>
-            </div>
-          </div>
-
-          <div style="padding:12px 24px 16px;border-top:1px solid var(--border-subtle,rgba(255,255,255,0.06));background:var(--bg-sunken,rgba(0,0,0,0.15));display:flex;align-items:center;justify-content:flex-end;gap:8px;">
-            <button id="nb-malware-ok-btn" style="background:color-mix(in srgb,var(--text-danger) 10%,transparent);border:1px solid color-mix(in srgb,var(--text-danger) 50%,transparent);color:var(--text-danger);padding:7px 18px;border-radius:7px;font-size:12.5px;cursor:pointer;transition:all 0.12s;font-weight:700;">${_t('apps.appmanager.cancelInstallBtn')}</button>
-          </div>
-        `;
-
-        const styleEl = document.createElement('style');
-        styleEl.textContent = `
-          @keyframes nb-fade-in { from { opacity: 0; } to { opacity: 1; } }
-          @keyframes nb-slide-up { from { opacity: 0; transform: translateY(16px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
-          #nb-malware-ok-btn:hover { background:color-mix(in srgb,var(--text-danger) 28%,transparent);border-color:color-mix(in srgb,var(--text-danger) 70%,transparent);box-shadow:0 0 14px color-mix(in srgb,var(--text-danger) 20%,transparent); }
-          #nb-malware-ok-btn:active { transform:scale(0.97); }
-        `;
-        document.head.appendChild(styleEl);
-
-        overlay.appendChild(backdrop);
-        overlay.appendChild(box);
-        document.body.appendChild(overlay);
-
-        const cleanup = () => {
-          overlay.remove();
-          styleEl.remove();
-        };
-
-        box.querySelector('#nb-malware-ok-btn').addEventListener('click', () => {
-          cleanup();
-          resolve();
-        });
+        const cancelBtn = createEl('nova-button', { variant: 'danger', textContent: _t('apps.appmanager.cancelInstallBtn') });
+        buttons.appendChild(cancelBtn);
+        cancelBtn.addEventListener('click', () => closeGate(modal, resolve));
+        modal.addEventListener('close', () => closeGate(modal, resolve));
       });
     }
 
@@ -600,21 +485,9 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
     // since tampering is present in every case this dialog covers.
     function showCombinedTrustIntegrityDialog(appData, { mismatchedFiles = [] } = {}) {
       return new Promise(resolve => {
-        const overlay = document.createElement('div');
-        overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;font-family:var(--font-ui,sans-serif);';
-
-        const backdrop = document.createElement('div');
-        backdrop.style.cssText = 'position:absolute;inset:0;background:rgba(0,0,0,0.7);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:nb-fade-in 180ms ease-out;';
-
-        const box = document.createElement('div');
-        box.style.cssText = 'position:relative;background:var(--bg-elevated,#1e1e1e);border:1px solid color-mix(in srgb,var(--text-danger) 40%,transparent);border-radius:14px;max-width:540px;width:94%;max-height:90vh;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,0.55),0 0 0 1px rgba(255,255,255,0.04) inset;animation:nb-slide-up 220ms cubic-bezier(0.16,1,0.3,1);';
-
-        const safeName = escapeHtml(appData.name || appData.id || _t('apps.appmanager.fallbackAppName'));
-        const safeId = escapeHtml(appData.id || '');
-        const safeVersion = escapeHtml(appData.version || _t('apps.appmanager.versionUnknown'));
         const isRevoked = !!appData.revoked;
         const hasSignature = !!appData.signature;
-        const fileList = mismatchedFiles.slice(0, 8).map(f => escapeHtml(f)).join(', ')
+        const fileList = mismatchedFiles.slice(0, 8).join(', ')
           + (mismatchedFiles.length > 8 ? ', ' + _t('apps.appmanager.andMoreFiles', { count: mismatchedFiles.length - 8 }) : '');
 
         // Same 3-way trust sub-state branch as showUntrustedAppDialog,
@@ -634,105 +507,34 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
           trustSignatureLabel = _t('apps.appmanager.sigNone');
         }
 
-        box.innerHTML = `
-          <div style="padding:20px 24px 16px;border-bottom:1px solid var(--border-subtle,rgba(255,255,255,0.06));display:flex;align-items:flex-start;gap:14px;">
-            <div style="width:44px;height:44px;border-radius:12px;background:color-mix(in srgb,var(--text-danger) 10%,transparent);border:1px solid color-mix(in srgb,var(--text-danger) 40%,transparent);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:20px;line-height:1;">\uD83D\uDD34</div>
-            <div style="flex:1;min-width:0;">
-              <div style="font-size:15px;font-weight:700;color:var(--text-primary,#eee);margin-bottom:5px;letter-spacing:-0.01em;">${escapeHtml(_t('apps.appmanager.twoProblemsTitle', { trust: trustTitle }))}</div>
-              <div style="font-size:13px;color:var(--text-secondary,#bbb);line-height:1.55;">
-                <b>${safeName}</b>${safeId ? ` <span style="color:var(--text-muted,#888);">(${safeId})</span>` : ''} ${_t('apps.appmanager.comboSummary')}
-              </div>
-            </div>
-          </div>
+        const { modal, body, buttons } = openGate(_t('apps.appmanager.twoProblemsTitle', { trust: trustTitle }));
+        const details = gateDetails([
+          [_t('apps.appmanager.detailPackageId'), appData.id || _t('apps.appmanager.versionUnknown')],
+          [_t('apps.appmanager.detailVersion'), appData.version || _t('apps.appmanager.versionUnknown')],
+          [_t('apps.appmanager.detailSignature'), trustSignatureLabel],
+          [_t('apps.appmanager.detailAffectedFiles'), fileList || null],
+        ]);
+        const confirm = gateConfirm('nb-combo-confirm-input');
+        body.append(
+          gateSummary(appData, 'apps.appmanager.fallbackAppName', _t('apps.appmanager.comboSummary')),
+          gateNotice('warning', _t('apps.appmanager.trustIssueLabel', { trust: trustTitle }), trustSummary),
+          gateNotice('danger', _t('apps.appmanager.integrityIssueLabel'), _t('apps.appmanager.comboIntegrityBody')),
+          details,
+          confirm.stack,
+        );
 
-          <div style="padding:16px 24px;display:flex;flex-direction:column;gap:12px;flex:1;min-height:0;overflow-y:auto;">
-            <div style="display:flex;flex-direction:column;gap:6px;">
-              <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted,#999);">${escapeHtml(_t('apps.appmanager.trustIssueLabel', { trust: trustTitle }))}</div>
-              <div style="display:flex;align-items:flex-start;gap:10px;padding:12px;background:color-mix(in srgb,var(--text-warning) 8%,transparent);border:1px solid color-mix(in srgb,var(--text-warning) 30%,transparent);border-radius:8px;">
-                <div style="width:6px;height:6px;border-radius:50%;background:var(--text-warning);flex-shrink:0;margin-top:7px;box-shadow:0 0 6px var(--text-warning);"></div>
-                <div style="font-size:12.5px;color:var(--text-secondary,#ccc);line-height:1.55;">${trustSummary}</div>
-              </div>
-            </div>
+        const cancelBtn = createEl('nova-button', { textContent: _t('common.cancel') });
+        const installBtn = createEl('nova-button', { variant: 'danger', disabled: true, textContent: _t('apps.appmanager.installDespiteBoth') });
+        buttons.append(cancelBtn, installBtn);
 
-            <div style="display:flex;flex-direction:column;gap:6px;">
-              <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted,#999);">${_t('apps.appmanager.integrityIssueLabel')}</div>
-              <div style="display:flex;align-items:flex-start;gap:10px;padding:12px;background:color-mix(in srgb,var(--text-danger) 10%,transparent);border:1px solid color-mix(in srgb,var(--text-danger) 35%,transparent);border-radius:8px;">
-                <div style="width:6px;height:6px;border-radius:50%;background:var(--text-danger);flex-shrink:0;margin-top:7px;box-shadow:0 0 6px var(--text-danger);"></div>
-                <div style="font-size:12.5px;color:var(--text-secondary,#ccc);line-height:1.55;">
-                  ${_t('apps.appmanager.comboIntegrityBody')}
-                </div>
-              </div>
-            </div>
-
-            <div style="padding:14px;background:var(--bg-inset,rgba(255,255,255,0.03));border:1px solid var(--border-subtle,rgba(255,255,255,0.06));border-radius:8px;">
-              <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted,#999);margin-bottom:10px;">${_t('apps.appmanager.packageDetails')}</div>
-              <div style="display:flex;flex-direction:column;gap:7px;font-size:12.5px;color:var(--text-secondary,#bbb);line-height:1.5;">
-                <div style="display:flex;justify-content:space-between;gap:12px;"><span style="color:var(--text-muted,#999);">${_t('apps.appmanager.detailPackageId')}</span><span style="font-weight:500;color:var(--text-primary,#eee);text-align:right;word-break:break-all;">${safeId || _t('apps.appmanager.versionUnknown')}</span></div>
-                <div style="display:flex;justify-content:space-between;gap:12px;"><span style="color:var(--text-muted,#999);">${_t('apps.appmanager.detailVersion')}</span><span style="font-weight:500;color:var(--text-primary,#eee);">${safeVersion}</span></div>
-                <div style="display:flex;justify-content:space-between;gap:12px;"><span style="color:var(--text-muted,#999);">${_t('apps.appmanager.detailSignature')}</span><span style="font-weight:500;color:var(--text-primary,#eee);">${trustSignatureLabel}</span></div>
-                <div style="display:flex;justify-content:space-between;gap:12px;"><span style="color:var(--text-muted);">${_t('apps.appmanager.detailIntegrity')}</span><span style="font-weight:500;color:var(--text-danger);text-align:right;">${_t('apps.appmanager.integrityFailed')}</span></div>
-                ${fileList ? `<div style="display:flex;flex-direction:column;gap:4px;"><span style="color:var(--text-muted,#999);">${_t('apps.appmanager.detailAffectedFiles')}</span><span style="font-weight:500;color:var(--text-primary,#eee);word-break:break-all;">${fileList}</span></div>` : ''}
-              </div>
-            </div>
-
-            <div style="display:flex;flex-direction:column;gap:6px;">
-              <label for="nb-combo-confirm-input" style="font-size:12px;color:var(--text-muted,#999);">${_t('apps.appmanager.tamperConfirmLabel', { phrase: 'install tampered' })}</label>
-              <input id="nb-combo-confirm-input" type="text" autocomplete="off" spellcheck="false" style="background:var(--bg-inset,rgba(255,255,255,0.04));border:1px solid var(--border,#444);border-radius:7px;padding:8px 10px;font-size:12.5px;color:var(--text-primary,#eee);font-family:inherit;outline:none;" placeholder="install tampered" />
-            </div>
-          </div>
-
-          <div style="padding:12px 24px 16px;border-top:1px solid var(--border-subtle,rgba(255,255,255,0.06));background:var(--bg-sunken,rgba(0,0,0,0.15));display:flex;align-items:center;justify-content:flex-end;gap:8px;">
-            <button id="nb-combo-cancel-btn" style="background:none;border:1px solid var(--border-subtle,rgba(255,255,255,0.15));color:var(--text-primary,#eee);padding:7px 16px;border-radius:7px;font-size:12.5px;cursor:pointer;transition:all 0.12s;font-weight:500;">${_t('common.cancel')}</button>
-            <button id="nb-combo-install-btn" disabled style="background:color-mix(in srgb,var(--text-danger) 10%,transparent);border:1px solid color-mix(in srgb,var(--text-danger) 25%,transparent);color:color-mix(in srgb,var(--text-danger) 50%,transparent);padding:7px 16px;border-radius:7px;font-size:12.5px;cursor:not-allowed;transition:all 0.12s;font-weight:700;">${_t('apps.appmanager.installDespiteBoth')}</button>
-          </div>
-        `;
-
-        const styleEl = document.createElement('style');
-        styleEl.textContent = `
-          @keyframes nb-fade-in { from { opacity: 0; } to { opacity: 1; } }
-          @keyframes nb-slide-up { from { opacity: 0; transform: translateY(16px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
-          #nb-combo-cancel-btn:hover { background:var(--bg-elevated,#2a2a2a);border-color:var(--border,#555); }
-          #nb-combo-install-btn:not(:disabled):hover { background:color-mix(in srgb,var(--text-danger) 25%,transparent);border-color:color-mix(in srgb,var(--text-danger) 50%,transparent);box-shadow:0 0 12px color-mix(in srgb,var(--text-danger) 15%,transparent); }
-          #nb-combo-install-btn:not(:disabled):active { transform:scale(0.97); }
-          #nb-combo-confirm-input:focus { border-color:color-mix(in srgb,var(--text-danger) 50%,transparent); }
-        `;
-        document.head.appendChild(styleEl);
-
-        overlay.appendChild(backdrop);
-        overlay.appendChild(box);
-        document.body.appendChild(overlay);
-
-        const cleanup = () => {
-          overlay.remove();
-          styleEl.remove();
-        };
-
-        const input = box.querySelector('#nb-combo-confirm-input');
-        const installBtn = box.querySelector('#nb-combo-install-btn');
-        input.addEventListener('input', () => {
-          const match = input.value.trim().toLowerCase() === 'install tampered';
-          installBtn.disabled = !match;
-          installBtn.style.cursor = match ? 'pointer' : 'not-allowed';
-          installBtn.style.color = match ? 'var(--text-danger)' : 'color-mix(in srgb,var(--text-danger) 50%,transparent)';
-          installBtn.style.borderColor = match ? 'color-mix(in srgb,var(--text-danger) 40%,transparent)' : 'color-mix(in srgb,var(--text-danger) 25%,transparent)';
-        });
-
-        box.querySelector('#nb-combo-cancel-btn').addEventListener('click', () => {
-          cleanup();
-          resolve(false);
-        });
+        confirm.input.addEventListener('input', () => { installBtn.disabled = !confirm.isConfirmed(); });
+        cancelBtn.addEventListener('click', () => closeGate(modal, resolve, false));
         installBtn.addEventListener('click', () => {
           if (installBtn.disabled) return;
-          cleanup();
-          resolve(true);
+          closeGate(modal, resolve, true);
         });
-
-        backdrop.addEventListener('click', (e) => {
-          if (e.target === backdrop) {
-            cleanup();
-            resolve(false);
-          }
-        });
+        modal.addEventListener('close', () => closeGate(modal, resolve, false));
+        confirm.input.focus();
       });
     }
     function buildNovaAppConfig(appData) {
@@ -909,7 +711,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
           const entryB64 = appData.files?.[entryKey];
 
           if (!entryB64) {
-            contentEl.innerHTML = '<div style="padding:24px;color:var(--text-danger);font-family:monospace;">' + _t('apps.appmanager.entryNotFound') + '</div>';
+            launchNotice(contentEl, _t('apps.appmanager.entryNotFound'), { danger: true });
             return;
           }
 
@@ -925,7 +727,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
             //    Obfuscated packages that aren't valid JSON are now rejected outright. ──
             if (appData._wasObfuscated) {
                 if (typeof contentEl?.innerHTML === 'string') {
-                    contentEl.innerHTML = '<div style="padding:24px;color:var(--text-danger);font-family:monospace;">' + _t('apps.appmanager.obfuscatedBlocked') + '</div>';
+                    launchNotice(contentEl, _t('apps.appmanager.obfuscatedBlocked'), { danger: true });
                 }
                 console.warn('[AppManager] Obfuscated package blocked:', appId);
                 return;
@@ -980,12 +782,12 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
 
             if (trustFailed && integrityFailed && !options?.userAllowedUnverified && !options?.userAllowedTampered) {
                 if (typeof contentEl?.innerHTML === 'string') {
-                    contentEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;"></div>';
+                    contentEl.replaceChildren();
                 }
                 const proceeded = await showCombinedTrustIntegrityDialog(appData, { mismatchedFiles: launchMismatchedFiles });
                 if (!proceeded) {
                     if (typeof contentEl?.innerHTML === 'string') {
-                        contentEl.innerHTML = '<div style="padding:24px;color:var(--text-muted);font-family:var(--font-ui,sans-serif);font-size:13px;">' + _t('apps.appmanager.launchCancelled') + '</div>';
+                        launchNotice(contentEl, _t('apps.appmanager.launchCancelled'));
                     }
                     return;
                 }
@@ -1000,12 +802,12 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
             // combo case above already handled that and returned).
             if (trustFailed && !options?.userAllowedUnverified) {
                 if (typeof contentEl?.innerHTML === 'string') {
-                    contentEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;"></div>';
+                    contentEl.replaceChildren();
                 }
                 const proceeded = await showUntrustedAppDialog({ ...appData, integrityStatus: launchIntegrityStatus });
                 if (!proceeded) {
                     if (typeof contentEl?.innerHTML === 'string') {
-                        contentEl.innerHTML = '<div style="padding:24px;color:var(--text-muted);font-family:var(--font-ui,sans-serif);font-size:13px;">' + _t('apps.appmanager.launchCancelled') + '</div>';
+                        launchNotice(contentEl, _t('apps.appmanager.launchCancelled'));
                     }
                     return;
                 }
@@ -1023,12 +825,12 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
             // (both at once), or neither (the common case).
             if (integrityFailed && !options?.userAllowedTampered) {
                 if (typeof contentEl?.innerHTML === 'string') {
-                    contentEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;"></div>';
+                    contentEl.replaceChildren();
                 }
                 const proceeded = await showTamperDetectedDialog(appData, { mismatchedFiles: launchMismatchedFiles });
                 if (!proceeded) {
                     if (typeof contentEl?.innerHTML === 'string') {
-                        contentEl.innerHTML = '<div style="padding:24px;color:var(--text-muted);font-family:var(--font-ui,sans-serif);font-size:13px;">' + _t('apps.appmanager.launchCancelled') + '</div>';
+                        launchNotice(contentEl, _t('apps.appmanager.launchCancelled'));
                     }
                     return;
                 }
@@ -1216,7 +1018,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
             }, { once: true, signal: ac.signal });
 
           } catch (e) {
-            contentEl.innerHTML = '<div style="padding:24px;color:var(--text-danger);font-family:monospace;">' + _t('apps.appmanager.failedToLoadApp', { message: escapeHtml(e.message) }) + '</div>';
+            launchNotice(contentEl, _t('apps.appmanager.failedToLoadApp', { message: e.message }), { danger: true });
           }
         }
       };
@@ -1260,8 +1062,13 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
   async init(content, state, options = {}) {
     // ── NovaByte runtime guard — refuses to launch without AppDirs ──
     if (!window.AppDirs?.getAppDataPath(APP_MANAGER_ID, 'files')) {
-      content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      content.innerHTML = '<div style="font-size:32px">\u26A0\uFE0F</div><div style="font-size:14px;text-align:center"><b>com.nbosp.appmanager</b><br>' + _t('apps.appmanager.appDataMissing') + '<br>' + _t('apps.appmanager.requiresNovaByte') + '</div>';
+      content.replaceChildren();
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', {
+        heading: 'com.nbosp.appmanager',
+        hint: `${_t('apps.appmanager.appDataMissing')} ${_t('apps.appmanager.requiresNovaByte')}`,
+      }));
+      content.appendChild(warn);
       return;
     }
     const appManagementLibrary = options.novaLibraries
@@ -1294,6 +1101,76 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
       app?.systemService === true || app?.headlessSystemService === true ||
       app?.manifest?.systemService === true;
     const isManagedSystemPackage = app => isSystemService(app);
+
+    // svgIcon returns markup, not an element: wrap it so a kit row, button
+    // or chip can hold an icon next to its text.
+    function iconEl(name, size = 16, className = 'am-icon') {
+      return createEl('span', { className, innerHTML: svgIcon(name, size), 'aria-hidden': 'true' });
+    }
+
+    // A kit text field keeps its <input> inside and forwards only a fixed set
+    // of attributes to it; anything else reaches the input once the field is
+    // in the document.
+    function fieldAttr(field, name, value) {
+      field.setAttribute(name, value);
+      queueMicrotask(() => field.querySelector('input')?.setAttribute(name, value));
+    }
+
+    // An app's icon in a bordered box: its package image when it has one,
+    // otherwise the shell's icon for its name (or the placeholder).
+    function appIcon(app, className, size) {
+      const box = createEl('span', { className, 'aria-hidden': 'true' });
+      const iconSrc = resolveIcon(app);
+      if (iconSrc) {
+        const img = createEl('img', { src: iconSrc, draggable: 'false' });
+        img.onerror = () => { box.replaceChildren(iconEl('/assets/no_app_icon.svg', size, 'am-icon-plain')); };
+        box.appendChild(img);
+      } else {
+        box.appendChild(iconEl(app.icon || '/assets/no_app_icon.svg', size, 'am-icon-plain'));
+      }
+      return box;
+    }
+
+    // A centred message inside the list or the detail area. Catalogue
+    // strings may carry simple markup (strong, code, br), so `html` is set
+    // as markup; it comes from the locale catalogue, never from package data.
+    function emptyState({ heading = null, html = null, icon = null, iconSize = 28 }) {
+      const center = createEl('nova-center', { fill: true });
+      const state = createEl('nova-empty-state', { heading });
+      if (icon) state.appendChild(iconEl(icon, iconSize, 'am-empty-icon'));
+      if (html) state.appendChild(createEl('div', { className: 'am-empty-text', innerHTML: html }));
+      center.appendChild(state);
+      return center;
+    }
+
+    // An action of a detail bar: a kit button with an icon and a label.
+    function makeActionBtn(label, iconName, { variant = null, disabled = false, title = null } = {}, onClick) {
+      const btn = createEl('nova-button', { variant, disabled, title });
+      btn.append(iconEl(iconName, 12), createEl('span', { textContent: label }));
+      btn.addEventListener('click', onClick, listenerOpts);
+      return btn;
+    }
+
+    // A detail dialog (permissions, app info): a kit modal owned by this
+    // window. The app owns `open`, so every close path removes it.
+    function makeDetailDialog(title, description) {
+      const dialog = createEl('nova-modal', { heading: title });
+      const dialogBody = createEl('nova-vstack', { className: 'am-dialog-body', gap: 'normal' });
+      if (description) {
+        dialogBody.appendChild(createEl('div', { className: 'nova-caption am-dialog-desc', textContent: description }));
+      }
+      const closeBtn = createEl('nova-button', { textContent: _t('common.close') });
+      const footer = createEl('nova-hstack', { justify: 'end' });
+      footer.appendChild(closeBtn);
+      const close = () => { dialog.open = false; dialog.remove(); };
+      closeBtn.addEventListener('click', close, listenerOpts);
+      dialog.addEventListener('close', close, listenerOpts);
+      dialog.append(dialogBody, footer);
+      root.appendChild(dialog);
+      dialog.open = true;
+      closeBtn.focus();
+      return { dialog, body: dialogBody };
+    }
 
     // Builds the CSP injected into sandboxed app HTML. Only the webapp
     // template needs frame-src — everything else gets none, since no other
@@ -1557,43 +1434,42 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
     let selectedPkgId = null;
 
     // ── Root layout ────────────────────────────────────────────────
-    content.classList.add('app-manager-root');
+    // The window is a column of kit elements: the tab row over the active
+    // panel. The content area is the window's scroll container, so the root
+    // fills it.
+    const root = createEl('nova-vstack', { className: 'nova-app am-root', height: '100%' });
+    content.appendChild(root);
 
     // ── Tab bar ────────────────────────────────────────────────────
-    const tabBar = createEl('div', { className: 'app-manager-tabs' });
-
     const TABS = [
       { id: 'packages', label: _t('apps.appmanager.tabApps'), icon: 'package' },
       { id: 'webapps', label: _t('apps.appmanager.tabWebApps'), icon: 'globe' }
     ];
     const tabBtns = {};
-
-    TABS.forEach(t => {
-      const btn = createEl('button', {
-        className: 'app-manager-tab'
-      });
-      btn.innerHTML = svgIcon(t.icon, 13) + ' ' + t.label;
-      btn.dataset.tab = t.id;
-      btn.addEventListener('click', () => switchTab(t.id), listenerOpts);
-      tabBar.appendChild(btn);
-      tabBtns[t.id] = btn;
-    });
-    content.appendChild(tabBar);
+    const tabBar = createEl('nova-tabs', { className: 'am-tabs', 'aria-label': _t('apps.appmanager.tabsAria') });
+    for (const t of TABS) {
+      const tab = createEl('nova-tab', { value: t.id, selected: t.id === activeTab });
+      tab.append(iconEl(t.icon, 14), createEl('span', { textContent: t.label }));
+      tabBtns[t.id] = tab;
+      tabBar.appendChild(tab);
+    }
+    // One listener serves both tabs: a kit tab reports its value on select.
+    tabBar.addEventListener('select', event => switchTab(event.detail.value), listenerOpts);
+    root.appendChild(tabBar);
 
     function refreshTabStyles() {
-      for (const btn of Object.values(tabBtns)) {
-        const active = btn.dataset.tab === activeTab;
-        btn.classList.toggle('active', active);
+      for (const tab of Object.values(tabBtns)) {
+        tab.toggleAttribute('selected', tab.getAttribute('value') === activeTab);
       }
     }
 
-    const body = createEl('div', { className: 'app-manager-body' });
-    content.appendChild(body);
+    const body = createEl('nova-hstack', { className: 'am-body', expand: true, align: 'stretch' });
+    root.appendChild(body);
 
     function switchTab(id) {
       activeTab = id;
       refreshTabStyles();
-      body.innerHTML = '';
+      body.replaceChildren();
       if (id === 'packages') renderPackagesPanel();
       else renderWebAppsPanel();
     }
@@ -1602,30 +1478,31 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
     // PACKAGES PANEL
     // ══════════════════════════════════════════════════════════════
     function renderPackagesPanel() {
-      const root = createEl('div', { className: 'app-manager-panel app-manager-panel--packages' });
+      // A split view: the sidebar (search, install, the app list) beside
+      // the detail of the selected app.
+      const panel = createEl('nova-hstack', { className: 'am-panel', expand: true, wrap: 'nowrap', align: 'stretch', gap: '0' });
 
       // ── Sidebar ────────────────────────────────────────────────
-      const sidebar = createEl('div', { className: 'app-manager-sidebar' });
+      const sidebar = createEl('nova-sidebar', { className: 'am-sidebar', 'aria-label': _t('apps.appmanager.tabApps') });
 
       // Toolbar: search + install
-      const toolbar = createEl('div', { className: 'app-manager-toolbar' });
-      const searchEl = createEl('input', {
-        type: 'text', id: 'app-installer-search-input', name: 'app-installer-search',
+      const toolbar = createEl('nova-hstack', { className: 'am-toolbar' });
+      const searchEl = createEl('nova-text-field', {
+        type: 'search', id: 'app-installer-search-input', name: 'app-installer-search',
         placeholder: _t('apps.appmanager.searchPlaceholder'),
-        className: 'app-manager-search'
+        className: 'am-search'
       });
-      const installBtn = createEl('button', {
-        className: 'app-manager-primary-action'
-      });
-      installBtn.innerHTML = svgIcon('plus', 12) + ' ' + _t('apps.appmanager.installBtnLabel');
+      fieldAttr(searchEl, 'aria-label', _t('apps.appmanager.searchPlaceholder'));
+      const installBtn = createEl('nova-button', { variant: 'primary' });
+      installBtn.append(iconEl('plus', 12), createEl('span', { textContent: _t('apps.appmanager.installBtnLabel') }));
       toolbar.append(searchEl, installBtn);
       sidebar.appendChild(toolbar);
 
-      const listEl = createEl('div', { className: 'app-manager-list' });
+      const listEl = createEl('nova-scroll', { className: 'am-list', expand: true, axis: 'vertical' });
       sidebar.appendChild(listEl);
 
       // ── Detail panel ───────────────────────────────────────────
-      const detail = createEl('div', { className: 'app-manager-detail' });
+      const detail = createEl('nova-vstack', { className: 'am-detail', expand: true });
 
       // Pick paths only, then read one package at a time in processFile. Returning
       // full file contents here duplicates large package buffers in the UI.
@@ -1647,24 +1524,18 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
       // Registry-backed (HKNU/apps/showHidden) — RegistryPrefs preserves the
       // legacy '1'/'0' encoding and the old nova_show_system_apps default.
       let showHiddenApps = (typeof RegistryPrefs !== 'undefined' && RegistryPrefs.showHiddenApps) ? RegistryPrefs.showHiddenApps() : false;
-      const showHiddenChk = createEl('input', {
-        type: 'checkbox', id: 'app-manager-show-hidden',
-        style: 'width:15px;height:15px;accent-color:var(--accent);cursor:pointer;flex-shrink:0;'
-      });
-      const showHiddenLbl = createEl('label', {
-        'for': 'app-manager-show-hidden',
-        className: 'app-manager-show-hidden-label',
+      const showHiddenChk = createEl('nova-checkbox', {
+        id: 'app-manager-show-hidden',
+        className: 'am-show-hidden',
+        checked: showHiddenApps,
         textContent: _t('apps.appmanager.showHiddenApps')
       });
-      showHiddenChk.checked = showHiddenApps;
       showHiddenChk.addEventListener('change', () => {
         showHiddenApps = showHiddenChk.checked;
         try { if (typeof RegistryPrefs !== 'undefined' && RegistryPrefs.setShowHiddenApps) RegistryPrefs.setShowHiddenApps(showHiddenApps); } catch {}
         renderList();
       }, listenerOpts);
-      const showHiddenWrap = createEl('div', { className: 'app-manager-show-hidden' });
-      showHiddenWrap.append(showHiddenChk, showHiddenLbl);
-      sidebar.appendChild(showHiddenWrap);
+      sidebar.appendChild(showHiddenChk);
       // ── Verification badge ──────────────────────────────────────────────
       // Reads app.verified/app.signer/app.revoked. verified/signer are set
       // once at install time from AppPackage.verifyAgainstTrustStore's
@@ -1678,32 +1549,28 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
       // otherwise a revoked app keeps showing "✓ Verified" forever, which
       // would flatly contradict the revocation warning the user already
       // saw on boot.
-      function verifyBadgeHtml(app, { compact } = {}) {
-        const size = compact ? '9px' : '10px';
-        const pad = compact ? '1px 6px' : '2px 7px';
+      // Returns the kit badges for an app's trust state, in the order the
+      // comment above sets: revoked before verified, tampered independent.
+      function verifyBadges(app) {
         const badges = [];
         const isSystemSigned = app?.verified === true &&
           app?.signer === 'NovaByte System' &&
           app?.manifest?.system === true;
-        // System status is derived from the signed manifest and current trust
-        // state rather than a separately cached boolean.
-        // from the verified signer identity — never read from the package's own
-        // manifest.json, same principle as app.verified/app.signer above. A package
-        // that declares "system": true in its manifest gets no special treatment;
-        // only a package that verifies against the dedicated 'NovaByte System'
-        // trust-store entry does. Shown independent of tampered/revoked state below
-        // since a system app can still be tampered or have its signer revoked.
         if (isSystemSigned) {
-          badges.push(`<span title="${escapeHtml(_t('apps.appmanager.badgeSystemTitle'))}" style="display:inline-flex;align-items:center;gap:3px;font-size:${size};font-weight:600;color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);padding:${pad};border-radius:5px;white-space:nowrap;">${_t('apps.appmanager.badgeSystem')}</span>`);
+          badges.push(createEl('nova-badge', { textContent: _t('apps.appmanager.badgeSystem'), title: _t('apps.appmanager.badgeSystemTitle') }));
         }
         if (app.tampered) {
-          badges.push(`<span title="${escapeHtml(_t('apps.appmanager.badgeTamperedTitle'))}" style="display:inline-flex;align-items:center;gap:3px;font-size:${size};font-weight:700;color:var(--text-danger,#f85149);background:color-mix(in srgb,var(--text-danger) 12%,transparent);padding:${pad};border-radius:5px;white-space:nowrap;">${_t('apps.appmanager.badgeTampered')}</span>`);
+          badges.push(createEl('nova-badge', { variant: 'danger', textContent: _t('apps.appmanager.badgeTampered'), title: _t('apps.appmanager.badgeTamperedTitle') }));
         }
         if (app.revoked) {
-          badges.push(`<span title="${escapeHtml(_t('apps.appmanager.badgeRevokedTitle'))}" style="display:inline-flex;align-items:center;gap:3px;font-size:${size};font-weight:700;color:var(--text-danger,#f85149);background:color-mix(in srgb,var(--text-danger) 12%,transparent);padding:${pad};border-radius:5px;white-space:nowrap;">${_t('apps.appmanager.badgeRevoked')}</span>`);
+          badges.push(createEl('nova-badge', { variant: 'danger', textContent: _t('apps.appmanager.badgeRevoked'), title: _t('apps.appmanager.badgeRevokedTitle') }));
         }
         if (app.verified && !app.revoked) {
-          badges.push(`<span title="${escapeHtml(_t('apps.appmanager.badgeVerifiedTitle', { signer: app.signer || _t('apps.appmanager.badgeVerifiedFallbackSigner') }))}" style="display:inline-flex;align-items:center;gap:3px;font-size:${size};font-weight:600;color:var(--text-success,#3fb950);background:var(--bg-success-muted,color-mix(in srgb,var(--text-success) 12%,transparent));padding:${pad};border-radius:5px;white-space:nowrap;">${_t('apps.appmanager.badgeVerified')}</span>`);
+          badges.push(createEl('nova-badge', {
+            className: 'am-badge-success',
+            textContent: _t('apps.appmanager.badgeVerified'),
+            title: _t('apps.appmanager.badgeVerifiedTitle', { signer: app.signer || _t('apps.appmanager.badgeVerifiedFallbackSigner') }),
+          }));
         } else if (!app.revoked) {
           // Not verified and not revoked (revoked already implies "not a
           // trusted signer" via its own pill above, so don't also stack
@@ -1713,7 +1580,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
           // status, so a tampered+unverified app must show BOTH, and a
           // length-based fallback would never fire once tampered pushed
           // something into the array first.
-          badges.push(`<span title="${escapeHtml(_t('apps.appmanager.badgeUnverifiedTitle'))}" style="display:inline-flex;align-items:center;gap:3px;font-size:${size};font-weight:600;color:var(--text-muted,#999);background:var(--bg-inset,rgba(255,255,255,0.06));padding:${pad};border-radius:5px;white-space:nowrap;">${_t('apps.appmanager.badgeUnverified')}</span>`);
+          badges.push(createEl('nova-badge', { variant: 'neutral', textContent: _t('apps.appmanager.badgeUnverified'), title: _t('apps.appmanager.badgeUnverifiedTitle') }));
         } else {
           // Revoked, and this WAS verified at install time (app.verified
           // is still true underneath — see the comment above this
@@ -1723,13 +1590,20 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
           // history, so a revoked signer shows as Unverified here even
           // though the underlying data still remembers it was once
           // legitimately signed.
-          badges.push(`<span title="${escapeHtml(_t('apps.appmanager.badgeUnverifiedRevokedTitle'))}" style="display:inline-flex;align-items:center;gap:3px;font-size:${size};font-weight:600;color:var(--text-muted,#999);background:var(--bg-inset,rgba(255,255,255,0.06));padding:${pad};border-radius:5px;white-space:nowrap;">${_t('apps.appmanager.badgeUnverified')}</span>`);
+          badges.push(createEl('nova-badge', { variant: 'neutral', textContent: _t('apps.appmanager.badgeUnverified'), title: _t('apps.appmanager.badgeUnverifiedRevokedTitle') }));
         }
-        return badges.join(compact ? '' : ' ');
+        return badges;
       }
 
+      // Selecting a row opens its detail; the kit row reports its value.
+      listEl.addEventListener('select', event => {
+        selectedPkgId = event.detail.value;
+        renderList();
+        renderDetail();
+      }, listenerOpts);
+
       function renderList() {
-        listEl.innerHTML = '';
+        listEl.replaceChildren();
         const q = searchEl.value.trim().toLowerCase();
         const disabledSet = new Set(getDisabled());
         let visible = installedApps.filter(app => {
@@ -1747,13 +1621,13 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
         const sorted = [...visible].sort((a, b) => a.name.localeCompare(b.name));
 
         if (!sorted.length) {
-          const msg = createEl('div', { style: 'padding:24px 12px;text-align:center;color:var(--text-muted);line-height:1.8;' });
-          msg.innerHTML = q
-            ? '<div style="font-size:13px;">' + _t('apps.appmanager.noAppsMatch') + '</div>'
+          // Catalogue strings may carry simple markup (strong, code, br);
+          // they come from the locale catalogue, never from package data.
+          listEl.appendChild(emptyState(q
+            ? { heading: _t('apps.appmanager.noAppsMatch') }
             : showHiddenApps
-              ? '<div style="font-size:32px;margin-bottom:10px;">\uD83D\uDCE6</div><div style="font-size:12px;">' + _t('apps.appmanager.emptyNoPackages') + '<br>' + _t('apps.appmanager.emptyClickInstall') + '</div>'
-              : '<div style="font-size:32px;margin-bottom:10px;">\uD83D\uDCE6</div><div style="font-size:12px;">' + _t('apps.appmanager.emptyHiddenHint') + '</div>';
-          listEl.appendChild(msg);
+              ? { heading: _t('apps.appmanager.emptyNoPackages'), html: _t('apps.appmanager.emptyClickInstall'), icon: 'package', iconSize: 28 }
+              : { html: _t('apps.appmanager.emptyHiddenHint'), icon: 'package', iconSize: 28 }));
           return;
         }
 
@@ -1763,28 +1637,20 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
         sorted.forEach(app => {
           const isSel = app.id === selectedPkgId;
           const isDis = disabledSet.has(app.id);
-          const item = createEl('div', {
-            className: `app-manager-package-item${isSel ? ' selected' : ''}`
+          const item = createEl('nova-list-item', {
+            className: `am-item${isDis ? ' am-item-disabled' : ''}`,
+            value: app.id,
+            selected: isSel,
           });
-          const iconWrap = createEl('div', {
-            className: `app-manager-package-icon${isDis ? ' is-disabled' : ''}`
-          });
-          const iconSrc = resolveIcon(app);
-          if (iconSrc) {
-            const _img = createEl('img', { src: iconSrc, draggable: 'false', style: 'width:100%;height:100%;object-fit:cover;border-radius:8px;pointer-events:none;' });
-            _img.onerror = () => { iconWrap.innerHTML = svgIcon('/assets/no_app_icon.svg', 17); };
-            iconWrap.appendChild(_img);
-          } else {
-            iconWrap.innerHTML = svgIcon(app.icon || '/assets/no_app_icon.svg', 17);
-          }
-          const meta = createEl('div', { className: `app-manager-package-meta${isDis ? ' is-disabled' : ''}` });
-          // SECURITY: Use escapeHtml for user-controlled app.name
-          meta.innerHTML = `<div class="app-manager-package-name">${escapeHtml(app.name)}</div><div class="app-manager-package-subtitle">v${escapeHtml(app.version || '1.0.0')}${isDis ? _t('apps.appmanager.disabledTag') : ''} ${verifyBadgeHtml(app, { compact: true })}</div>`;
-          item.append(iconWrap, meta);
-
-          item.addEventListener('mouseenter', () => { if (!isSel) item.style.background = 'var(--bg-elevated)'; }, listenerOpts);
-          item.addEventListener('mouseleave', () => { if (!isSel) item.style.background = ''; }, listenerOpts);
-          item.addEventListener('click', () => { selectedPkgId = app.id; renderList(); renderDetail(); }, listenerOpts);
+          const meta = createEl('nova-vstack', { className: 'am-item-meta', gap: '2' });
+          const subtitle = createEl('nova-hstack', { className: 'am-item-subtitle nova-caption', wrap: 'wrap' });
+          subtitle.appendChild(createEl('span', {
+            textContent: `v${app.version || '1.0.0'}${isDis ? _t('apps.appmanager.disabledTag') : ''}`,
+          }));
+          subtitle.append(...verifyBadges(app));
+          // The name is package data: it goes in as text.
+          meta.append(createEl('span', { className: 'am-item-name', textContent: app.name }), subtitle);
+          item.append(appIcon(app, 'am-item-icon', 17), meta);
 
           fragment.appendChild(item);
         });
@@ -1798,41 +1664,25 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
         const nextVersion = manifest.version || '1.0.0';
         const isDowngrade = typeof AppPackage !== 'undefined'
           && AppPackage.compareVersions?.(nextVersion, currentVersion) === -1;
-        const body = createEl('div', { className: 'app-manager-update-body' });
-        const icon = createEl('div', { className: 'app-manager-update-icon' });
+        // The system modal shows kit elements: the package icon between the
+        // current and the incoming version, and a warning for a downgrade.
+        // svgIcon sizes its own markup, so no app stylesheet is needed here.
+        const body = createEl('nova-vstack', { gap: 'normal' });
         const iconSrc = resolveIcon({ ...manifest, files: pkg.files });
-        if (iconSrc) {
-          const image = createEl('img', {
-            src: iconSrc,
-            alt: '',
-            draggable: 'false',
-          });
-          image.onerror = () => { icon.innerHTML = svgIcon('package', 28); };
-          icon.appendChild(image);
-        } else {
-          icon.innerHTML = svgIcon(manifest.icon || 'package', 28);
-        }
-
-        const versions = createEl('div', {
-          className: 'app-manager-update-versions',
+        const versions = createEl('nova-hstack', {
+          gap: 'normal',
           'aria-label': `v${currentVersion || '1.0.0'} to v${nextVersion}`,
         });
         versions.append(
-          createEl('span', {
-            className: 'app-manager-update-version app-manager-update-version--current',
-            textContent: `v${currentVersion || '1.0.0'}`,
-          })
+          createEl('span', { 'aria-hidden': 'true', innerHTML: svgIcon(iconSrc || manifest.icon || 'package', 28) }),
+          createEl('nova-badge', { variant: 'neutral', textContent: `v${currentVersion || '1.0.0'}` }),
+          createEl('span', { className: 'nova-caption', 'aria-hidden': 'true', innerHTML: svgIcon('arrow-right', 16) }),
+          createEl('nova-badge', { textContent: `v${nextVersion}` }),
         );
-        const arrow = createEl('span', { className: 'app-manager-update-arrow', 'aria-hidden': 'true' });
-        arrow.innerHTML = svgIcon('arrow-right', 16);
-        versions.append(arrow, createEl('span', {
-          className: 'app-manager-update-version app-manager-update-version--next',
-          textContent: `v${nextVersion}`,
-        }));
-        body.append(icon, versions);
+        body.appendChild(versions);
         if (isDowngrade) {
-          body.appendChild(createEl('p', {
-            className: 'app-manager-update-warning',
+          body.appendChild(createEl('nova-banner', {
+            variant: 'warning',
             textContent: _t('apps.appmanager.downgradeWarning', { current: currentVersion, next: nextVersion }),
           }));
         }
@@ -1859,26 +1709,22 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
       }
 
       function renderDetail() {
-        detail.innerHTML = '';
+        detail.replaceChildren();
         const app = installedApps.find(a => a.id === selectedPkgId);
 
         if (!app) {
-          const drop = createEl('div', { className: 'app-manager-drop-zone' });
-          const dropBox = createEl('div', { className: 'app-manager-drop-icon' });
-          dropBox.innerHTML = svgIcon('package', 44);
-          const dropLabel = createEl('div', { style: 'text-align:center;line-height:1.9;' });
-          dropLabel.innerHTML = '<div style="font-size:16px;font-weight:600;color:var(--text-secondary);">' + _t('apps.appmanager.dropZoneTitle') + '</div><div style="font-size:12px;margin-top:4px;">' + _t('apps.appmanager.dropZoneBody') + '</div>';
-          drop.append(dropBox, dropLabel);
-
+          const drop = emptyState({
+            heading: _t('apps.appmanager.dropZoneTitle'),
+            html: _t('apps.appmanager.dropZoneBody'),
+            icon: 'package',
+            iconSize: 44,
+          });
+          drop.classList.add('am-drop-zone');
           drop.addEventListener('dragover', e => {
             e.preventDefault();
-            dropBox.style.borderColor = 'var(--accent)';
-            dropBox.style.background = 'var(--accent-muted)';
+            drop.classList.add('is-dragover');
           }, listenerOpts);
-          drop.addEventListener('dragleave', () => {
-            dropBox.style.borderColor = 'var(--border-default)';
-            dropBox.style.background = '';
-          }, listenerOpts);
+          drop.addEventListener('dragleave', () => drop.classList.remove('is-dragover'), listenerOpts);
           drop.addEventListener('drop', e => {
             // Intentionally NOT calling processFile here, and NOT stopping
             // propagation: this zone only owns the visual highlight reset.
@@ -1888,8 +1734,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
             // else in the window — goes through the same Scanner check
             // before install, with no risk of firing processFile twice.
             e.preventDefault();
-            dropBox.style.borderColor = 'var(--border-default)';
-            dropBox.style.background = '';
+            drop.classList.remove('is-dragover');
           }, listenerOpts);
 
           detail.appendChild(drop);
@@ -1922,74 +1767,20 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
           (app.optionalPermissions || []).includes('system:autostart');
 
         // ── Header ─────────────────────────────────────────────
-        const header = createEl('div', { className: 'app-manager-detail-header' });
-        const hIcon = createEl('div', {
-          className: `app-manager-detail-icon${isDis ? ' is-disabled' : ''}`
-        });
-        const iconSrc = resolveIcon(app);
-        if (iconSrc) {
-          const _img = createEl('img', { src: iconSrc, draggable: 'false', style: 'width:100%;height:100%;object-fit:cover;border-radius:13px;pointer-events:none;' });
-          _img.onerror = () => { hIcon.innerHTML = svgIcon('/assets/no_app_icon.svg', 28); };
-          hIcon.appendChild(_img);
-        } else {
-          hIcon.innerHTML = svgIcon(app.icon || '/assets/no_app_icon.svg', 28);
-        }
-        const hMeta = createEl('div', { className: 'app-manager-detail-meta' });
-        // SECURITY: escapeHtml for app.name and app.author (user-controlled)
-        hMeta.innerHTML = `<div style="font-size:18px;font-weight:700;color:var(--text-primary);">${escapeHtml(app.name)}</div><div style="font-size:11px;color:var(--text-muted);margin-top:3px;display:flex;align-items:center;gap:7px;">v${escapeHtml(app.version || '1.0.0')} \u00B7 ${escapeHtml(app.author || _t('apps.appmanager.unknownAuthor'))} ${verifyBadgeHtml(app)}</div>`;
+        const header = createEl('nova-hstack', { className: 'am-detail-header' });
+        const hIcon = appIcon(app, `am-detail-icon${isDis ? ' am-item-disabled' : ''}`, 28);
+        const hMeta = createEl('nova-vstack', { className: 'am-detail-meta', gap: '2' });
+        const hSub = createEl('nova-hstack', { className: 'am-detail-subtitle nova-caption', wrap: 'wrap' });
+        hSub.appendChild(createEl('span', {
+          textContent: `v${app.version || '1.0.0'} · ${app.author || _t('apps.appmanager.unknownAuthor')}`,
+        }));
+        hSub.append(...verifyBadges(app));
+        // Name and author are package data: they go in as text.
+        hMeta.append(createEl('div', { className: 'nova-title am-detail-name', textContent: app.name }), hSub);
         header.append(hIcon, hMeta);
         detail.appendChild(header);
 
         // ── Actions ─────────────────────────────────────────────
-        const actionBar = createEl('div', { className: 'app-manager-detail-actions' });
-
-        function makeActionBtn(label, iconName, style, onClick) {
-          const btn = createEl('button', {
-            className: 'app-manager-detail-action',
-            style: `display:flex;align-items:center;gap:6px;padding:6px 13px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;transition:all 0.12s;${style}`
-          });
-          btn.innerHTML = svgIcon(iconName, 12) + ' ' + label;
-          btn.addEventListener('click', onClick, listenerOpts);
-          return btn;
-        }
-
-        function makeDetailDialog(title, description) {
-          const overlay = createEl('div', {
-            role: 'presentation',
-            // backdrop-filter matches the system ModalService overlay
-            // (NBOSP/style.css .modal-overlay) so these in-app dialogs get
-            // the same dimmed-and-blurred treatment instead of a flat scrim.
-            style: 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.62);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:24px;'
-          });
-          const dialog = createEl('section', {
-            role: 'dialog',
-            'aria-modal': 'true',
-            'aria-label': title,
-            style: 'display:flex;flex-direction:column;width:min(620px,100%);max-height:85vh;background:var(--bg-elevated);border:1px solid var(--border-default);border-radius:14px;box-shadow:0 16px 56px rgba(0,0,0,0.55);overflow:hidden;'
-          });
-          const header = createEl('div', { style: 'display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:16px 18px;border-bottom:1px solid var(--border-subtle);' });
-          const titleWrap = createEl('div');
-          titleWrap.appendChild(createEl('div', { textContent: title, style: 'font-size:16px;font-weight:700;color:var(--text-primary);' }));
-          if (description) {
-            titleWrap.appendChild(createEl('div', { textContent: description, style: 'font-size:12px;color:var(--text-muted);margin-top:4px;' }));
-          }
-          const closeBtn = createEl('button', {
-            type: 'button',
-            textContent: _t('common.close'),
-            style: 'padding:5px 10px;background:transparent;border:1px solid var(--border-default);border-radius:7px;color:var(--text-secondary);cursor:pointer;font-size:12px;'
-          });
-          const close = () => overlay.remove();
-          closeBtn.addEventListener('click', close, listenerOpts);
-          overlay.addEventListener('click', event => { if (event.target === overlay) close(); }, listenerOpts);
-          header.append(titleWrap, closeBtn);
-          dialog.appendChild(header);
-          const dialogBody = createEl('div', { style: 'padding:16px 18px;overflow:auto;' });
-          dialog.appendChild(dialogBody);
-          overlay.appendChild(dialog);
-          detail.appendChild(overlay);
-          closeBtn.focus();
-          return { overlay, body: dialogBody };
-        }
 
         function getEffectivePermissions() {
           const manager = typeof AppPermissionManager !== 'undefined' ? AppPermissionManager : null;
@@ -2014,53 +1805,52 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
           const permissions = getEffectivePermissions();
           const { body: dialogBody } = makeDetailDialog(_t('apps.appmanager.permissionsLabel'), _t('apps.appmanager.permissionsDialogDesc', { app: app.name }));
           if (!manager) {
-            dialogBody.appendChild(createEl('div', {
+            dialogBody.appendChild(createEl('nova-banner', {
+              variant: 'warning',
               textContent: _t('apps.appmanager.permissionsManagerUnavailable'),
-              style: 'color:var(--text-warning);font-size:13px;'
             }));
             return;
           }
           if (!permissions.length) {
             dialogBody.appendChild(createEl('div', {
+              className: 'nova-caption',
               textContent: _t('apps.appmanager.noPermissions'),
-              style: 'color:var(--text-muted);font-size:13px;'
             }));
             return;
           }
 
+          // One row per permission: its label and id on the left, a kit
+          // switch on the right. A denied permission shows its switch in the
+          // danger tint so "asked and refused" reads differently from "never
+          // asked".
           const rows = new Map();
-          const list = createEl('div', { style: 'display:flex;flex-direction:column;gap:6px;' });
+          const list = createEl('nova-group', { className: 'am-perm-list' });
           function refreshPermission(permission) {
             const row = rows.get(permission);
             if (!row) return;
             const granted = manager.isGranted(permission, app.id);
             const denied = manager.isDenied(permission, app.id);
-            row.input.checked = granted;
-            row.input.setAttribute('aria-label', _t('apps.appmanager.permissionAria', { permission: manager.permissionLabel ? manager.permissionLabel(permission) : (manager.PERMISSION_CATEGORIES[permission]?.label || permission), app: app.name }));
-            row.slider.style.background = granted ? 'var(--accent)' : denied ? 'color-mix(in srgb,var(--text-danger) 30%,transparent)' : 'var(--bg-sunken)';
-            row.knob.style.left = granted ? '20px' : '2px';
-            row.knob.style.background = granted ? 'var(--text-on-accent)' : 'var(--bg-base)';
+            row.toggle.checked = granted;
+            row.toggle.setAttribute('aria-label', _t('apps.appmanager.permissionAria', { permission: manager.permissionLabel ? manager.permissionLabel(permission) : (manager.PERMISSION_CATEGORIES[permission]?.label || permission), app: app.name }));
+            row.toggle.toggleAttribute('data-denied', denied);
           }
 
           for (const permission of permissions) {
             const metadata = manager.PERMISSION_CATEGORIES[permission];
             const label = manager.permissionLabel ? manager.permissionLabel(permission) : (metadata?.label || permission);
-            const row = createEl('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:14px;padding:9px 10px;background:var(--bg-sunken);border:1px solid var(--border-subtle);border-radius:9px;' });
-            const text = createEl('div', { style: 'min-width:0;' });
-            text.appendChild(createEl('div', { textContent: label, style: 'font-size:12px;font-weight:600;color:var(--text-primary);' }));
-            text.appendChild(createEl('div', { textContent: permission, style: 'font-size:10px;color:var(--text-muted);font-family:monospace;margin-top:3px;overflow-wrap:anywhere;' }));
-            const toggle = createEl('label', { style: 'position:relative;display:inline-block;width:40px;height:22px;flex-shrink:0;cursor:pointer;' });
-            const input = createEl('input', { type: 'checkbox', style: 'opacity:0;position:absolute;inset:0;width:100%;height:100%;cursor:pointer;z-index:2;' });
-            const slider = createEl('span', { style: 'position:absolute;inset:0;border-radius:22px;transition:background 0.2s;background:var(--bg-sunken);border:1px solid var(--border-subtle);' });
-            const knob = createEl('span', { style: 'position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--bg-base);transition:left 0.2s;box-shadow:0 1px 3px rgba(0,0,0,0.3);' });
-            slider.appendChild(knob);
-            toggle.append(input, slider);
-            rows.set(permission, { input, slider, knob });
+            const row = createEl('nova-row', { className: 'am-perm-row' });
+            const text = createEl('nova-vstack', { className: 'am-perm-text', gap: '1' });
+            text.append(
+              createEl('span', { textContent: label }),
+              createEl('span', { className: 'nova-caption', textContent: permission }),
+            );
+            const toggle = createEl('nova-toggle', { className: 'am-perm-toggle' });
+            rows.set(permission, { toggle });
             refreshPermission(permission);
-            input.addEventListener('change', async () => {
-              input.disabled = true;
+            toggle.addEventListener('change', async () => {
+              toggle.busy = true;
               try {
-                if (input.checked) {
+                if (toggle.checked) {
                   if (manager.isDenied(permission, app.id)) await manager.resetPermission(permission, app.id);
                   if (permission === manager.PERMISSION_TYPES.SYSTEM_ROOT) {
                     await manager.requestPermission(permission, app.id, {
@@ -2077,25 +1867,25 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
                 } else {
                   await manager.revokePermission(permission, app.id);
                 }
-                refreshPermission(permission);
               } catch (error) {
-                refreshPermission(permission);
                 Notify.show({ title: _t('apps.appmanager.permissionNotChangedTitle'), body: error?.message || String(error), type: 'error', appName: 'App Manager' });
               } finally {
-                input.disabled = false;
+                // The switch shows the manager's answer, not the user's flip.
+                refreshPermission(permission);
+                toggle.busy = false;
               }
             }, listenerOpts);
             row.append(text, toggle);
             list.appendChild(row);
           }
           dialogBody.appendChild(list);
-          const resetBtn = createEl('button', {
-            type: 'button',
-            textContent: _t('apps.appmanager.resetAllPermissions'),
-            style: 'margin-top:14px;padding:7px 12px;background:var(--bg-elevated);border:1px solid var(--border-default);border-radius:8px;color:var(--text-secondary);cursor:pointer;font-size:12px;font-weight:600;'
-          });
+          const resetBtn = createEl('nova-button', { textContent: _t('apps.appmanager.resetAllPermissions') });
+          // A stack stretches its children; the row keeps the button at its
+          // own width on the left.
+          const resetRow = createEl('nova-hstack');
+          resetRow.appendChild(resetBtn);
           resetBtn.addEventListener('click', async () => {
-            resetBtn.disabled = true;
+            resetBtn.busy = true;
             try {
               await Promise.all(permissions.map(permission => manager.resetPermission(permission, app.id)));
               permissions.forEach(refreshPermission);
@@ -2103,10 +1893,10 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
             } catch (error) {
               Notify.show({ title: _t('apps.appmanager.permissionsNotResetTitle'), body: error?.message || String(error), type: 'error', appName: 'App Manager' });
             } finally {
-              resetBtn.disabled = false;
+              resetBtn.busy = false;
             }
           }, listenerOpts);
-          dialogBody.appendChild(resetBtn);
+          dialogBody.appendChild(resetRow);
         }
 
         function openAppInfoDialog() {
@@ -2155,12 +1945,12 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
             [_t('apps.appmanager.infoDeveloper'), app.author || _t('apps.appmanager.notAvailable')],
             [_t('apps.appmanager.infoDescription'), app.description || _t('apps.appmanager.notAvailable')],
           ];
-          const list = createEl('dl', { style: 'display:grid;grid-template-columns:minmax(120px,0.8fr) minmax(0,1.5fr);gap:10px 16px;margin:0;' });
+          const list = createEl('nova-group', { className: 'am-info-list' });
           for (const [label, value] of details) {
-            list.append(
-              createEl('dt', { textContent: label, style: 'font-size:12px;color:var(--text-muted);' }),
-              createEl('dd', { textContent: String(value), style: 'font-size:12px;color:var(--text-primary);margin:0;overflow-wrap:anywhere;' })
-            );
+            list.appendChild(createEl('nova-row', {}, [
+              createEl('span', { className: 'nova-caption am-info-label', textContent: label }),
+              createEl('span', { className: 'am-info-value', textContent: String(value) }),
+            ]));
           }
           dialogBody.appendChild(list);
         }
@@ -2212,6 +2002,11 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
 
         const managedService = isManagedSystemPackage(app);
         const firstBootOnly = app.id === 'com.nbosp.setup';
+        // Launch is the primary action, and only for an app this window can
+        // open: a managed service, the first-boot setup, the managed home,
+        // App Manager itself and a disabled app all show it disabled.
+        const launchBlocked = managedService || firstBootOnly || app.id === 'com.nbosp.launcher'
+          || app.id === APP_MANAGER_ID || isDis;
         const launchBtn = makeActionBtn(
           managedService
             ? _t('apps.appmanager.managedByOs')
@@ -2221,12 +2016,9 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
               ? _t('apps.appmanager.openManagedHome')
               : (app.id === APP_MANAGER_ID) ? _t('apps.appmanager.alreadyRunning') : (isDis ? _t('apps.appmanager.launchDisabled') : _t('apps.appmanager.launchLabel')),
           'play',
-          (managedService || firstBootOnly || app.id === 'com.nbosp.launcher' || app.id === APP_MANAGER_ID || isDis)
-            ? 'background:var(--bg-elevated);border:1px solid var(--border-default);color:var(--text-muted);cursor:not-allowed;'
-            : 'background:var(--accent);border:1px solid transparent;color:var(--text-on-accent);',
+          { variant: launchBlocked ? null : 'primary', disabled: launchBlocked },
           () => {
-            if (managedService || firstBootOnly || app.id === 'com.nbosp.launcher' ||
-                isDis || app.id === APP_MANAGER_ID) return;
+            if (launchBlocked) return;
             if ((app.devOnly === true || app.manifest?.devOnly === true || DEV_ONLY_APP_IDS.has(app.id)) &&
                 OS.settings.get('devMode') !== true) {
               window.showModal(
@@ -2239,61 +2031,54 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
             WM.createWindow(app.id);
           }
         );
-        if (managedService || firstBootOnly || app.id === 'com.nbosp.launcher') {
-          launchBtn.disabled = true;
-        }
 
+        const toggleBlocked = managedService || app.id === APP_MANAGER_ID;
         const toggleBtn = makeActionBtn(
           managedService ? _t('apps.appmanager.managedByOs') : isDis ? _t('apps.appmanager.enableLabel') : _t('apps.appmanager.disableLabel'),
           isDis ? 'done' : 'no-entry',
-          managedService || app.id === APP_MANAGER_ID
-            ? 'background:var(--bg-elevated);border:1px solid var(--border-default);color:var(--text-muted);cursor:not-allowed;opacity:0.5;'
-            : isDis
-              ? 'background:color-mix(in srgb,var(--text-success) 12%,transparent);border:1px solid color-mix(in srgb,var(--text-success) 35%,transparent);color:var(--text-success);'
-              : 'background:color-mix(in srgb,var(--text-warning) 12%,transparent);border:1px solid color-mix(in srgb,var(--text-warning) 35%,transparent);color:var(--text-warning);',
-          managedService || app.id === APP_MANAGER_ID
-            ? () => {}
-            : () => {
-                const d = getDisabled();
-                setDisabled(isDis ? d.filter(id => id !== app.id) : [...d, app.id]);
-                selectedPkgId = app.id;
-                renderList();
-                renderDetail();
-                Notify.show({
-                  title: isDis ? _t('apps.appmanager.appEnabledTitle') : _t('apps.appmanager.appDisabledTitle'),
-                  body: isDis ? _t('apps.appmanager.appEnabledBody', { app: app.name }) : _t('apps.appmanager.appDisabledBody', { app: app.name }),
-                  type: 'success', appName: 'App Manager'
-                });
-              }
+          { disabled: toggleBlocked },
+          () => {
+            if (toggleBlocked) return;
+            const d = getDisabled();
+            setDisabled(isDis ? d.filter(id => id !== app.id) : [...d, app.id]);
+            selectedPkgId = app.id;
+            renderList();
+            renderDetail();
+            Notify.show({
+              title: isDis ? _t('apps.appmanager.appEnabledTitle') : _t('apps.appmanager.appDisabledTitle'),
+              body: isDis ? _t('apps.appmanager.appEnabledBody', { app: app.name }) : _t('apps.appmanager.appDisabledBody', { app: app.name }),
+              type: 'success', appName: 'App Manager'
+            });
+          }
         );
 
         const uninstBtn = makeActionBtn(
           app.system ? _t('apps.appmanager.systemAppLabel') : _t('apps.appmanager.uninstallLabel'),
           app.system ? 'lock' : 'trash',
-          app.system
-            ? 'background:var(--bg-elevated);border:1px solid var(--border-default);color:var(--text-muted);cursor:not-allowed;'
-            : 'background:color-mix(in srgb,var(--text-danger) 10%,transparent);border:1px solid color-mix(in srgb,var(--text-danger) 30%,transparent);color:var(--text-danger);',
+          {
+            variant: app.system ? null : 'danger',
+            disabled: app.system === true,
+            title: app.system ? _t('apps.appmanager.systemAppNoUninstallTitle') : null,
+          },
           () => doUninstall(app.id)
         );
-        uninstBtn.disabled = app.system === true;
-        if (uninstBtn.disabled) uninstBtn.title = _t('apps.appmanager.systemAppNoUninstallTitle');
 
         const permissionsBtn = makeActionBtn(
           _t('apps.appmanager.permissionsLabel'),
           'shield',
-          'background:var(--bg-elevated);border:1px solid var(--border-default);color:var(--text-secondary);',
+          {},
           openPermissionsDialog
         );
         const appInfoBtn = makeActionBtn(
           _t('apps.appmanager.appInfoTitle'),
           'info',
-          'background:var(--bg-elevated);border:1px solid var(--border-default);color:var(--text-secondary);',
+          {},
           openAppInfoDialog
         );
         const clearDataBtn = makeActionBtn(
           _t('apps.appmanager.clearDataLabel'),
           'trash',
-          'background:color-mix(in srgb,var(--text-warning) 12%,transparent);border:1px solid color-mix(in srgb,var(--text-warning) 35%,transparent);color:var(--text-warning);',
+          { variant: 'danger' },
           async () => {
             try {
               await clearAppData();
@@ -2305,7 +2090,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
         const clearDefaultsBtn = makeActionBtn(
           _t('apps.appmanager.clearDefaultsLabel'),
           'refresh',
-          'background:var(--bg-elevated);border:1px solid var(--border-default);color:var(--text-secondary);',
+          {},
           () => {
             if (typeof DefaultApps === 'undefined' || !DefaultApps.clearDefaultsForApp(app.id)) {
               Notify.show({ title: _t('apps.appmanager.defaultsNotClearedTitle'), body: _t('apps.appmanager.defaultsNotClearedBody'), type: 'error', appName: 'App Manager' });
@@ -2317,7 +2102,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
         const forceStopBtn = makeActionBtn(
           _t('apps.appmanager.forceStopLabel'),
           'no-entry',
-          'background:color-mix(in srgb,var(--text-danger) 10%,transparent);border:1px solid color-mix(in srgb,var(--text-danger) 30%,transparent);color:var(--text-danger);',
+          { variant: 'danger' },
           async () => {
             try {
               await forceStopApp();
@@ -2328,14 +2113,12 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
         );
         if (app.id === APP_MANAGER_ID || managedService) {
           clearDataBtn.disabled = true;
-          clearDataBtn.style.opacity = '0.5';
           clearDataBtn.title = managedService
             ? _t('apps.appmanager.tooltipServiceNoData')
             : _t('apps.appmanager.tooltipCannotClearOwn');
         }
         if (app.id === APP_MANAGER_ID || managedService) {
           forceStopBtn.disabled = true;
-          forceStopBtn.style.opacity = '0.5';
           forceStopBtn.title = managedService
             ? _t('apps.appmanager.tooltipServiceNoStop')
             : _t('apps.appmanager.tooltipCannotStopSelf');
@@ -2344,9 +2127,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
         const bootBtn = makeActionBtn(
           isBoot ? _t('apps.appmanager.startsAtBoot') : _t('apps.appmanager.startAtBoot'),
           isBoot ? 'done' : 'shutdown',
-          isBoot
-            ? 'background:color-mix(in srgb,var(--text-success) 12%,transparent);border:1px solid color-mix(in srgb,var(--text-success) 35%,transparent);color:var(--text-success);'
-            : 'background:var(--bg-elevated);border:1px solid var(--border-default);color:var(--text-secondary);',
+          {},
           async () => {
             if (isBoot) {
               // Turning it off is just a preference change — no permission
@@ -2387,6 +2168,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
           }
         );
 
+        const actionBar = createEl('nova-hstack', { className: 'am-detail-actions', wrap: 'wrap' });
         actionBar.append(
           launchBtn,
           permissionsBtn,
@@ -2401,16 +2183,17 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
         detail.appendChild(actionBar);
 
         // ── Info ────────────────────────────────────────────────
-        const bodyEl = createEl('div', { style: 'flex:1;overflow-y:auto;padding:18px 20px;display:flex;flex-direction:column;gap:12px;' });
+        const bodyEl = createEl('nova-scroll', { className: 'am-detail-body', expand: true, axis: 'vertical', padding: '18 20' });
+        const sections = createEl('nova-vstack', { gap: 'normal' });
         if (app.description) {
-          bodyEl.appendChild(createEl('div', {
-            style: 'color:var(--text-secondary);line-height:1.65;font-size:13px;',
+          sections.appendChild(createEl('div', {
+            className: 'am-detail-text',
             textContent: app.description // textContent — safe, no HTML injection
           }));
         }
         if (managedService) {
-          bodyEl.appendChild(createEl('div', {
-            style: 'color:var(--text-muted);line-height:1.65;font-size:12px;',
+          sections.appendChild(createEl('div', {
+            className: 'nova-caption',
             textContent: _t('apps.appmanager.managedServiceNote')
           }));
         }
@@ -2422,29 +2205,29 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
         ];
 
         if (allPerms.length) {
-          const s = createEl('div');
-          s.innerHTML = '<div style="font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:var(--text-muted);margin-bottom:8px;">' + _t('apps.appmanager.permissionsLabel') + '</div>';
-          const row = createEl('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;' });
+          const section = createEl('nova-vstack', { gap: 'normal' });
+          section.appendChild(createEl('div', {
+            className: 'nova-caption am-section-title',
+            textContent: _t('apps.appmanager.permissionsLabel'),
+          }));
+          const row = createEl('nova-hstack', { gap: 'tight', wrap: 'wrap' });
 
-          function permStyle(p) {
-            if (['fs:access', 'admin:system'].includes(p)) {
-              return 'background:color-mix(in srgb,var(--text-danger) 12%,transparent);border:1px solid color-mix(in srgb,var(--text-danger) 35%,transparent);color:var(--text-danger);';
-            }
-            if (['device:geolocation', 'system:settings'].includes(p)) {
-              return 'background:color-mix(in srgb,var(--text-warning) 12%,transparent);border:1px solid color-mix(in srgb,var(--text-warning) 35%,transparent);color:var(--text-warning);';
-            }
-            return 'background:var(--accent-muted);border:1px solid color-mix(in srgb,var(--accent) 30%,transparent);color:var(--accent);';
+          // A permission chip is tinted by how much it exposes: file-system
+          // and admin access are dangers, location and settings are warnings
+          // and the rest take the accent.
+          function permChip(p, req) {
+            const chip = createEl('nova-badge', { textContent: p + (req ? '' : _t('apps.appmanager.optionalSuffix')) });
+            if (['fs:access', 'admin:system'].includes(p)) chip.setAttribute('variant', 'danger');
+            else if (['device:geolocation', 'system:settings'].includes(p)) chip.classList.add('am-badge-warning');
+            return chip;
           }
 
-          allPerms.forEach(({ p, req }) => {
-            const t = createEl('span', { style: `font-size:11px;padding:3px 9px;border-radius:6px;${permStyle(p)}` });
-            t.textContent = p + (req ? '' : _t('apps.appmanager.optionalSuffix'));
-            row.appendChild(t);
-          });
-          s.appendChild(row);
-          bodyEl.appendChild(s);
+          allPerms.forEach(({ p, req }) => { row.appendChild(permChip(p, req)); });
+          section.appendChild(row);
+          sections.appendChild(section);
         }
 
+        bodyEl.appendChild(sections);
         detail.appendChild(bodyEl);
       }
 
@@ -2807,9 +2590,8 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
       }
 
       async function processFiles(files) {
-        installBtn.disabled = true;
-        installBtn.style.opacity = '0.65';
-        installBtn.style.cursor = 'wait';
+        // The kit's busy state blocks a second click and shows a spinner.
+        installBtn.busy = true;
         let installed = 0;
         let failed = 0;
         let skipped = 0;
@@ -2821,9 +2603,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
             else skipped++;
           }
         } finally {
-          installBtn.disabled = false;
-          installBtn.style.opacity = '';
-          installBtn.style.cursor = '';
+          installBtn.busy = false;
         }
         const parts = [_t('apps.appmanager.batchInstalled', { count: installed })];
         if (failed) parts.push(_t('apps.appmanager.batchFailed', { count: failed }));
@@ -2912,8 +2692,8 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
 
       // ── Debounced search to avoid excessive re-renders ──
       searchEl.addEventListener('input', debounce(renderList, 150), listenerOpts);
-      root.addEventListener('dragover', e => e.preventDefault(), listenerOpts);
-      root.addEventListener('drop', e => {
+      panel.addEventListener('dragover', e => e.preventDefault(), listenerOpts);
+      panel.addEventListener('drop', e => {
         // Intentionally NOT calling processFile here, and NOT stopping
         // propagation — see the matching comment on the empty-state drop
         // zone in renderDetail(). This listener predates that one and was
@@ -2926,8 +2706,8 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
         e.preventDefault();
       }, listenerOpts);
 
-      root.append(sidebar, detail);
-      body.appendChild(root);
+      panel.append(sidebar, detail);
+      body.appendChild(panel);
       renderList();
       renderDetail();
     }
@@ -2940,29 +2720,30 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
 
       function getAllWebApps() { return wam ? wam.getAllApps() : []; }
 
-      const root = createEl('div', { className: 'app-manager-panel app-manager-panel--webapps' });
+      // The same split as the packages tab: the list of web apps beside
+      // the add form or the selected app's detail.
+      const panel = createEl('nova-hstack', { className: 'am-panel', expand: true, wrap: 'nowrap', align: 'stretch', gap: '0' });
 
       // ── Sidebar ──────────────────────────────────────────────────
-      const sidebar = createEl('div', { className: 'app-manager-sidebar' });
+      const sidebar = createEl('nova-sidebar', { className: 'am-sidebar', 'aria-label': _t('apps.appmanager.tabWebApps') });
 
-      const toolbar = createEl('div', { className: 'app-manager-toolbar' });
-      const searchEl = createEl('input', {
-        type: 'text', id: 'notes-tasks-search-input', name: 'notes-tasks-search',
+      const toolbar = createEl('nova-hstack', { className: 'am-toolbar' });
+      const searchEl = createEl('nova-text-field', {
+        type: 'search', id: 'notes-tasks-search-input', name: 'notes-tasks-search',
         placeholder: _t('apps.appmanager.searchPlaceholder'),
-        className: 'app-manager-search'
+        className: 'am-search'
       });
-      const addBtn = createEl('button', {
-        className: 'app-manager-primary-action'
-      });
-      addBtn.innerHTML = svgIcon('plus', 12) + ' ' + _t('apps.appmanager.addLabel');
+      fieldAttr(searchEl, 'aria-label', _t('apps.appmanager.searchPlaceholder'));
+      const addBtn = createEl('nova-button', { variant: 'primary' });
+      addBtn.append(iconEl('plus', 12), createEl('span', { textContent: _t('apps.appmanager.addLabel') }));
       toolbar.append(searchEl, addBtn);
       sidebar.appendChild(toolbar);
 
-      const listEl = createEl('div', { className: 'app-manager-list' });
+      const listEl = createEl('nova-scroll', { className: 'am-list', expand: true, axis: 'vertical' });
       sidebar.appendChild(listEl);
 
       // ── Right panel ──────────────────────────────────────────────
-      const right = createEl('div', { className: 'app-manager-detail' });
+      const right = createEl('nova-vstack', { className: 'am-detail', expand: true });
 
       let selectedWebId = null;
 
@@ -2982,8 +2763,29 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
         WM.createWindow(tempId);
       }
 
+      // A web app's icon: its image when it has a URL or data icon, the
+      // character it stores (an emoji) when it does not, else a globe.
+      function webIcon(wa, className, size) {
+        const box = createEl('span', { className, 'aria-hidden': 'true' });
+        if (wa.icon && /^data:|^https?:\/\//i.test(wa.icon)) {
+          const img = createEl('img', { src: wa.icon, draggable: 'false' });
+          img.onerror = () => { box.replaceChildren(iconEl('globe', size)); };
+          box.appendChild(img);
+        } else {
+          box.appendChild(iconEl(wa.icon || 'globe', size));
+        }
+        return box;
+      }
+
+      // Selecting a row opens its detail; the kit row reports its value.
+      listEl.addEventListener('select', event => {
+        selectedWebId = event.detail.value;
+        renderList();
+        renderDetail();
+      }, listenerOpts);
+
       function renderList() {
-        listEl.innerHTML = '';
+        listEl.replaceChildren();
         const q = searchEl.value.trim().toLowerCase();
         let apps = getAllWebApps();
         if (q) apps = apps.filter(a =>
@@ -2991,11 +2793,11 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
         );
 
         if (!apps.length) {
-          const msg = createEl('div', { style: 'padding:24px 12px;text-align:center;color:var(--text-muted);line-height:1.9;' });
-          msg.innerHTML = q
-            ? '<div style="font-size:13px;">' + _t('apps.appmanager.webNoMatches') + '</div>'
-            : '<div style="font-size:34px;margin-bottom:10px;">\uD83C\uDF10</div><div style="font-size:12px;">' + _t('apps.appmanager.webEmptyHint') + '</div>';
-          listEl.appendChild(msg);
+          listEl.appendChild(emptyState({
+            heading: q ? _t('apps.appmanager.webNoMatches') : null,
+            html: q ? null : _t('apps.appmanager.webEmptyHint'),
+            icon: q ? null : 'globe',
+          }));
           return;
         }
 
@@ -3005,31 +2807,17 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
         apps.forEach(wa => {
           const isSel = wa.id === selectedWebId;
           const host = extractHost(wa.url);
-          const item = createEl('div', {
-            className: `app-manager-package-item app-manager-web-item${isSel ? ' selected' : ''}`
+          const item = createEl('nova-list-item', {
+            className: 'am-item am-web-item',
+            value: wa.id,
+            selected: isSel,
           });
-          const iconEl = createEl('div', {
-            className: 'app-manager-package-icon app-manager-web-icon'
-          });
-          if (wa.icon) {
-            if (/^data:|^https?:\/\//i.test(wa.icon)) {
-              const img = createEl('img', { src: wa.icon, style: 'width:100%;height:100%;object-fit:cover;pointer-events:none;border-radius:9px;', draggable: 'false' });
-              img.onerror = () => { iconEl.innerHTML = svgIcon('globe', 16); };
-              iconEl.appendChild(img);
-            } else {
-              iconEl.textContent = wa.icon;
-            }
-          } else {
-            iconEl.innerHTML = svgIcon('globe', 16);
-          }
-          const meta = createEl('div', { className: 'app-manager-package-meta' });
-          // SECURITY: escapeHtml for user-controlled wa.name
-          meta.innerHTML = `<div class="app-manager-package-name">${escapeHtml(wa.name)}</div><div class="app-manager-package-subtitle">${escapeHtml(host)}</div>`;
-          item.append(iconEl, meta);
-
-          item.addEventListener('mouseenter', () => { if (!isSel) item.style.background = 'var(--bg-elevated)'; }, listenerOpts);
-          item.addEventListener('mouseleave', () => { if (!isSel) item.style.background = ''; }, listenerOpts);
-          item.addEventListener('click', () => { selectedWebId = wa.id; renderList(); renderDetail(); }, listenerOpts);
+          const meta = createEl('nova-vstack', { className: 'am-item-meta', gap: '2' });
+          meta.append(
+            createEl('span', { className: 'am-item-name', textContent: wa.name }),
+            createEl('span', { className: 'am-item-subtitle nova-caption', textContent: host }),
+          );
+          item.append(webIcon(wa, 'am-item-icon', 16), meta);
 
           fragment.appendChild(item);
         });
@@ -3038,38 +2826,29 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
       }
 
       function renderDetail() {
-        right.innerHTML = '';
+        right.replaceChildren();
         const wa = getAllWebApps().find(a => a.id === selectedWebId);
 
         if (!wa) {
           // ── Add form ────────────────────────────────────────────
-          const wrap = createEl('div', { style: 'flex:1;overflow-y:auto;padding:28px;display:flex;align-items:flex-start;justify-content:center;' });
-          const card = createEl('div', { style: 'width:100%;max-width:420px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:14px;overflow:hidden;' });
-          const hdr = createEl('div', { style: 'padding:16px 18px;border-bottom:1px solid var(--border-subtle);background:var(--bg-sunken);' });
-          hdr.innerHTML = `<div style="font-size:14px;font-weight:700;color:var(--text-primary);display:flex;align-items:center;gap:8px;">${svgIcon('plus', 15)} ${_t('apps.appmanager.addWebAppTitle')}</div><div style="font-size:11px;color:var(--text-muted);margin-top:4px;">${_t('apps.appmanager.addWebAppSub')}</div>`;
-          card.appendChild(hdr);
+          const wrap = createEl('nova-scroll', { className: 'am-web-scroll', expand: true, axis: 'vertical', padding: '28' });
+          const card = createEl('nova-card', { className: 'am-web-card' });
+          const form = createEl('nova-vstack', { gap: 'normal' });
+          form.appendChild(createEl('nova-vstack', { gap: '1' }, [
+            createEl('div', { className: 'nova-title', textContent: _t('apps.appmanager.addWebAppTitle') }),
+            createEl('div', { className: 'nova-caption', textContent: _t('apps.appmanager.addWebAppSub') }),
+          ]));
 
-          const cbody = createEl('div', { style: 'padding:16px 18px;display:flex;flex-direction:column;gap:12px;' });
-
-          function mkField(label, type, ph, fieldId, fieldName) {
-            const w = createEl('div', { style: 'display:flex;flex-direction:column;gap:4px;' });
-            const labelEl = createEl('label', {
-              style: 'font-size:11px;font-weight:600;color:var(--text-muted);',
-              textContent: label // textContent — safe
-            });
-            w.appendChild(labelEl);
-            const inp = createEl('input', {
-              type, id: fieldId, name: fieldName, placeholder: ph,
-              style: 'padding:8px 10px;background:var(--bg-sunken);border:1px solid var(--border-default);border-radius:8px;color:var(--text-primary);font-size:13px;outline:none;width:100%;transition:border-color 0.15s;'
-            });
-            inp.addEventListener('focus', () => inp.style.borderColor = 'var(--accent)', listenerOpts);
-            inp.addEventListener('blur', () => inp.style.borderColor = 'var(--border-default)', listenerOpts);
-            w.appendChild(inp);
-            return { w, inp };
-          }
-
-          const { w: wUrl, inp: urlInp } = mkField(_t('apps.appmanager.urlLabel'), 'url', 'https://example.com', 'web-app-url-input', 'web-app-url');
-          const { w: wName, inp: nameInp } = mkField(_t('apps.appmanager.nameLabel'), 'text', _t('apps.appmanager.namePlaceholder'), 'web-app-name-input', 'web-app-name');
+          const urlField = createEl('nova-field', { label: _t('apps.appmanager.urlLabel') });
+          const urlInp = createEl('nova-text-field', {
+            type: 'url', id: 'web-app-url-input', name: 'web-app-url', placeholder: 'https://example.com',
+          });
+          urlField.appendChild(urlInp);
+          const nameField = createEl('nova-field', { label: _t('apps.appmanager.nameLabel') });
+          const nameInp = createEl('nova-text-field', {
+            type: 'text', id: 'web-app-name-input', name: 'web-app-name', placeholder: _t('apps.appmanager.namePlaceholder'),
+          });
+          nameField.appendChild(nameInp);
 
           // ── Custom icon (optional) ──────────────────────────────
           // Icons are stored inline as a data: URL string (see
@@ -3079,36 +2858,20 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
           // favicon lookup automatically.
           let customIconDataUrl = null; // set once a valid image is processed
 
-          const wIcon = createEl('div', { style: 'display:flex;flex-direction:column;gap:4px;' });
-          const iconLabel = createEl('label', {
-            style: 'font-size:11px;font-weight:600;color:var(--text-muted);',
-            textContent: _t('apps.appmanager.iconOptionalLabel')
-          });
-          const iconRow = createEl('div', { style: 'display:flex;align-items:center;gap:10px;' });
-
-          const iconPreview = createEl('div', {
-            style: 'width:40px;height:40px;border-radius:10px;background:var(--bg-sunken);border:1px solid var(--border-default);display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;'
-          });
-          iconPreview.innerHTML = svgIcon('globe', 16);
-
-          const iconPickBtn = createEl('button', {
-            style: 'padding:7px 10px;background:var(--bg-sunken);border:1px solid var(--border-default);border-radius:8px;color:var(--text-primary);cursor:pointer;font-size:12px;'
-          });
-          iconPickBtn.textContent = _t('apps.appmanager.chooseImageBtn');
-          const iconClearBtn = createEl('button', {
-            style: 'padding:7px 10px;background:transparent;border:none;color:var(--text-muted);cursor:pointer;font-size:12px;display:none;'
-          });
-          iconClearBtn.textContent = _t('common.remove');
-
-          const iconErrEl = createEl('div', { style: 'font-size:11px;color:var(--text-danger);min-height:14px;' });
+          const iconField = createEl('nova-field', { label: _t('apps.appmanager.iconOptionalLabel') });
+          const iconRow = createEl('nova-hstack', { gap: 'normal' });
+          const iconPreview = createEl('span', { className: 'am-icon-preview', 'aria-hidden': 'true' });
+          iconPreview.appendChild(iconEl('globe', 16));
+          const iconPickBtn = createEl('nova-button', { textContent: _t('apps.appmanager.chooseImageBtn') });
+          const iconClearBtn = createEl('nova-button', { textContent: _t('common.remove'), hidden: true });
 
           // Downscale + compress an uploaded image into a small square data
           // URL that fits under MAX_ICON_LENGTH. Tries a shrinking sequence
           // of sizes/qualities since source images vary wildly in detail.
           function processIconFile(file) {
-            iconErrEl.textContent = '';
+            iconField.removeAttribute('error');
             if (!file.type.startsWith('image/')) {
-              iconErrEl.textContent = _t('apps.appmanager.iconNotImageError');
+              iconField.setAttribute('error', _t('apps.appmanager.iconNotImageError'));
               return;
             }
             const MAX_ICON_LEN = 2048; // mirrors WebAppManager.LIMITS.MAX_ICON_LENGTH
@@ -3133,18 +2896,16 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
                 if (dataUrl.length <= MAX_ICON_LEN) { result = dataUrl; break; }
               }
               if (!result) {
-                iconErrEl.textContent = _t('apps.appmanager.iconTooComplexError');
+                iconField.setAttribute('error', _t('apps.appmanager.iconTooComplexError'));
                 return;
               }
               customIconDataUrl = result;
-              iconPreview.innerHTML = '';
-              const previewImg = createEl('img', { src: result, style: 'width:100%;height:100%;object-fit:cover;', draggable: 'false' });
-              iconPreview.appendChild(previewImg);
-              iconClearBtn.style.display = '';
+              iconPreview.replaceChildren(createEl('img', { src: result, draggable: 'false' }));
+              iconClearBtn.hidden = false;
             };
             img.onerror = () => {
               URL.revokeObjectURL(objectUrl);
-              iconErrEl.textContent = _t('apps.appmanager.iconUnreadableError');
+              iconField.setAttribute('error', _t('apps.appmanager.iconUnreadableError'));
             };
             img.src = objectUrl;
           }
@@ -3159,25 +2920,23 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
           }, listenerOpts);
           iconClearBtn.addEventListener('click', () => {
             customIconDataUrl = null;
-            iconErrEl.textContent = '';
-            iconPreview.innerHTML = svgIcon('globe', 16);
-            iconClearBtn.style.display = 'none';
+            iconField.removeAttribute('error');
+            iconPreview.replaceChildren(iconEl('globe', 16));
+            iconClearBtn.hidden = true;
           }, listenerOpts);
 
           iconRow.append(iconPreview, iconPickBtn, iconClearBtn);
-          wIcon.append(iconLabel, iconRow, iconErrEl);
+          iconField.appendChild(iconRow);
 
-          const errEl = createEl('div', { style: 'font-size:11px;color:var(--text-danger);min-height:14px;' });
-          const saveBtn = createEl('button', {
-            style: 'padding:10px;background:var(--accent);color:var(--text-on-accent);border:none;border-radius:9px;cursor:pointer;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:7px;'
-          });
-          saveBtn.innerHTML = svgIcon('plus', 13) + ' ' + _t('apps.appmanager.addWebAppTitle');
+          const saveBtn = createEl('nova-button', { variant: 'primary' });
+          saveBtn.append(iconEl('plus', 13), createEl('span', { textContent: _t('apps.appmanager.addWebAppTitle') }));
           saveBtn.addEventListener('click', () => {
             const url = urlInp.value.trim();
             const name = nameInp.value.trim();
-            errEl.textContent = '';
+            urlField.removeAttribute('error');
+            nameField.removeAttribute('error');
 
-            if (!url) { errEl.textContent = _t('apps.appmanager.urlRequiredError'); return; }
+            if (!url) { urlField.setAttribute('error', _t('apps.appmanager.urlRequiredError')); return; }
             // SECURITY (2026-11-15 audit, finding M12): parse alone accepted
             // data:/file:/any-scheme URLs, which become the webview src at
             // launch (only javascript:/vbscript: were blocked downstream).
@@ -3185,12 +2944,12 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
             // too, so the form's error message is the user-facing half of
             // the same gate.
             let parsedUrl;
-            try { parsedUrl = new URL(url); } catch { errEl.textContent = _t('apps.appmanager.invalidUrlError'); return; }
+            try { parsedUrl = new URL(url); } catch { urlField.setAttribute('error', _t('apps.appmanager.invalidUrlError')); return; }
             if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
-              errEl.textContent = _t('apps.appmanager.invalidUrlError');
+              urlField.setAttribute('error', _t('apps.appmanager.invalidUrlError'));
               return;
             }
-            if (!name) { errEl.textContent = _t('apps.appmanager.nameRequiredError'); return; }
+            if (!name) { nameField.setAttribute('error', _t('apps.appmanager.nameRequiredError')); return; }
 
             const addedApp = wam ? wam.addApp({ name, url, icon: customIconDataUrl || undefined }) : null;
             if (addedApp) {
@@ -3201,55 +2960,33 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
             }
           }, listenerOpts);
 
-          cbody.append(wUrl, wName, wIcon, errEl, saveBtn);
-          card.appendChild(cbody);
+          form.append(urlField, nameField, iconField, saveBtn);
+          card.appendChild(form);
           wrap.appendChild(card);
           right.appendChild(wrap);
           return;
         }
 
-        // ── Detail view ─────────────────────────────────────────
+        // ── Detail view ─────────────────────────────────────────────
         const host = extractHost(wa.url);
+        const header = createEl('nova-hstack', { className: 'am-detail-header' });
+        const meta = createEl('nova-vstack', { className: 'am-detail-meta', gap: '2' });
+        meta.append(
+          createEl('div', { className: 'nova-title am-detail-name', textContent: wa.name }),
+          createEl('div', { className: 'nova-caption am-detail-subtitle', textContent: host }),
+        );
+        header.append(webIcon(wa, 'am-detail-icon', 24), meta);
+        right.appendChild(header);
 
-        const hdr = createEl('div', {
-          style: 'padding:14px 18px;border-bottom:1px solid var(--border-subtle);display:flex;align-items:center;gap:12px;flex-shrink:0;background:var(--bg-sunken);'
-        });
-        const hIcon = createEl('div', {
-          style: 'width:48px;height:48px;background:var(--bg-elevated);border:1px solid var(--border-default);border-radius:13px;display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;'
-        });
-        if (wa.icon) {
-          if (/^data:|^https?:\/\//i.test(wa.icon)) {
-            const img = createEl('img', { src: wa.icon, style: 'width:100%;height:100%;object-fit:cover;pointer-events:none;border-radius:13px;', draggable: 'false', crossorigin: 'anonymous' });
-            img.onerror = () => { hIcon.innerHTML = svgIcon('globe', 24); };
-            hIcon.appendChild(img);
-          } else {
-            hIcon.textContent = wa.icon;
-          }
-        } else {
-          hIcon.innerHTML = svgIcon('globe', 24);
-        }
-        const hMeta = createEl('div', { style: 'flex:1;min-width:0;' });
-        // SECURITY: escapeHtml for user-controlled wa.name and host
-        hMeta.innerHTML = `<div style="font-size:16px;font-weight:700;color:var(--text-primary);">${escapeHtml(wa.name)}</div><div style="font-size:11px;color:var(--text-muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(host)}</div>`;
-        hdr.append(hIcon, hMeta);
-        right.appendChild(hdr);
-
-        const abar = createEl('div', {
-          style: 'padding:9px 18px;border-bottom:1px solid var(--border-subtle);display:flex;gap:7px;flex-shrink:0;'
-        });
-
-        function mkBtn(label, icon, sty, fn) {
-          const b = createEl('button', {
-            style: `display:flex;align-items:center;gap:5px;padding:6px 12px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;${sty}`
-          });
-          b.innerHTML = svgIcon(icon, 12) + ' ' + label;
-          b.addEventListener('click', fn, listenerOpts);
-          abar.appendChild(b);
-          return b;
+        const actionBar = createEl('nova-hstack', { className: 'am-detail-actions', wrap: 'wrap' });
+        function mkBtn(label, icon, { variant = null } = {}, fn) {
+          const button = makeActionBtn(label, icon, { variant }, fn);
+          actionBar.appendChild(button);
+          return button;
         }
 
-        mkBtn(_t('common.open'), 'external-link', 'background:var(--accent);border:1px solid transparent;color:var(--text-on-accent);', () => launchWebApp(wa));
-        mkBtn(_t('common.remove'), 'trash', 'background:color-mix(in srgb,var(--text-danger) 8%,transparent);border:1px solid color-mix(in srgb,var(--text-danger) 25%,transparent);color:var(--text-danger);', async () => {
+        mkBtn(_t('common.open'), 'external-link', { variant: 'primary' }, () => launchWebApp(wa));
+        mkBtn(_t('common.remove'), 'trash', { variant: 'danger' }, async () => {
           const removeResult = await showModal(
             _t('apps.appmanager.removeWebAppTitle'),
             _t('apps.appmanager.removeWebAppBody', { name: wa.name }),
@@ -3270,13 +3007,13 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
           Notify.show({ title: _t('apps.appmanager.removedTitle'), body: _t('apps.appmanager.removedBody', { name: wa.name }), type: 'success', appName: 'App Manager' });
         });
 
-        right.appendChild(abar);
+        right.appendChild(actionBar);
       }
 
       addBtn.addEventListener('click', () => { selectedWebId = null; renderList(); renderDetail(); }, listenerOpts);
       searchEl.addEventListener('input', debounce(renderList, 150), listenerOpts);
-      root.append(sidebar, right);
-      body.appendChild(root);
+      panel.append(sidebar, right);
+      body.appendChild(panel);
       renderList();
       renderDetail();
     }

@@ -2841,6 +2841,7 @@
       "requiresNovaByte": "This app requires NovaByte OS.",
       "tabApps": "Apps",
       "tabWebApps": "Web Apps",
+      "tabsAria": "App Manager sections",
       "searchPlaceholder": "Search…",
       "installBtnLabel": "Install",
       "installDialogTitle": "Install .novaapp",
