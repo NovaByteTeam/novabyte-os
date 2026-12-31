@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Autofill Demo Form</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { margin: 0; padding: 20px; font: 14px/1.5 system-ui, sans-serif; }
+    h1 { font-size: 18px; margin: 0 0 6px; }
+    h2 { font-size: 15px; margin: 20px 0 8px; }
+    p { margin: 0 0 8px; opacity: .8; }
+    label { display: block; margin: 10px 0 4px; font-weight: 600; }
+    input { box-sizing: border-box; width: 100%; max-width: 360px; padding: 8px 10px; font: inherit; border-radius: 8px; border: 1px solid rgba(127,127,127,.5); }
+    button { margin-top: 14px; padding: 8px 16px; font: inherit; border-radius: 8px; border: 1px solid rgba(127,127,127,.5); cursor: pointer; }
+    #out { margin-top: 16px; white-space: pre-wrap; font: 12px/1.4 ui-monospace, monospace; opacity: .8; }
+    .spacer { height: 900px; }
+  </style>
+</head>
+<body>
+  <h1>Autofill Demo Form</h1>
+  <p>Focus a field. The OS shows suggestions from any running autofill provider (open <b>Autofill Demo Vault</b> first). Nothing is filled until you click a suggestion or press Enter.</p>
+
+  <h2>Sign in</h2>
+  <form id="login" autocomplete="on" onsubmit="return false">
+    <label for="user">Username</label>
+    <input id="user" name="username" type="text" autocomplete="username">
+    <label for="pass">Password</label>
+    <input id="pass" name="password" type="password" autocomplete="current-password">
+    <br><button type="submit">Sign in</button>
+  </form>
+
+  <h2>Payment</h2>
+  <form id="pay" autocomplete="on" onsubmit="return false">
+    <label for="cc">Card number</label>
+    <input id="cc" name="cc-number" inputmode="numeric" autocomplete="cc-number">
+    <label for="exp">Expiry</label>
+    <input id="exp" name="cc-exp" autocomplete="cc-exp">
+    <label for="csc">Security code</label>
+    <input id="csc" name="cc-csc" autocomplete="cc-csc">
+  </form>
+
+  <h2>Shipping</h2>
+  <form id="ship" autocomplete="on" onsubmit="return false">
+    <label for="name">Name</label>
+    <input id="name" name="name" autocomplete="name">
+    <label for="street">Street</label>
+    <input id="street" name="street-address" autocomplete="street-address">
+    <label for="city">City</label>
+    <input id="city" name="address-level2" autocomplete="address-level2">
+    <label for="zip">Postal code</label>
+    <input id="zip" name="postal-code" autocomplete="postal-code">
+  </form>
+
+  <div id="out" role="status" aria-label="Field values"></div>
+  <div class="spacer" aria-hidden="true"></div>
+  <p>Scrolled down: focusing a field here must still keep the popup on screen.</p>
+  <label for="bottom">Username (bottom of page)</label>
+  <input id="bottom" name="username" type="text" autocomplete="username">
+
+  <script>
+    const out = document.getElementById('out');
+    function show() {
+      out.textContent = [...document.querySelectorAll('input')].map((el) => el.id + '=' + el.value).join('\n');
+    }
+    document.addEventListener('input', show);
+    document.addEventListener('change', show);
+  </script>
+</body>
+</html>
