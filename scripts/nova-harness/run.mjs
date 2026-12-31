@@ -164,6 +164,8 @@ async function main() {
             const expression = /^(?:async\s*)?(?:function\b|\()/.test(source) ? `(${source})` : `({ ${source} }).setup`;
             await page.addInitScript(new Function(`window.__novaHarnessSetupSource = ${JSON.stringify(expression)};`));
           }
+          // route() may answer network requests before the page boots.
+          if (scenario.route) await scenario.route(page);
           const query = new URLSearchParams({ app: appId, folder, scenario: scenarioName, theme });
           if (options.size) query.set('size', options.size);
           await page.goto(`${base}/harness/page.html?${query}`);
