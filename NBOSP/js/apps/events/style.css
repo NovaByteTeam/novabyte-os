@@ -1,1 +1,50 @@
-/* Events: app layout is rendered by the trusted host entry in app.js. */
+/* Events-only layout; controls, rows, badges and theming come from os.nova-ui.
+   Left unlayered: the kit stylesheet is unlayered and would win otherwise.
+   Dialog bodies are the second scope: the host mounts them under
+   #system-modal-root, outside the app window (shell-ui/modals.js). */
+.app-window[data-app-id="com.nbosp.events"],
+.events-dialog {
+  .events-severity-info { color: var(--nova-text-muted); }
+  .events-severity-warn { color: var(--nova-warning); }
+  .events-severity-error { color: var(--nova-danger); }
+  .events-label { text-transform: uppercase; letter-spacing: .05em; }
+}
+
+.app-window[data-app-id="com.nbosp.events"] {
+  .window-content { min-width: 0; min-height: 0; overflow: hidden; }
+  /* Chrome above the list keeps its height; only the list gives way. */
+  .events-toolbar, nova-hstack.nova-caption, .events-detail { flex: none; }
+  .events-search { flex: 1 1 140px; min-width: 140px; }
+  .events-select { min-height: var(--nova-control-height); padding-inline: var(--nova-space-5); }
+  .events-toolbar nova-button[aria-pressed="true"] { color: var(--nova-accent); border-color: var(--nova-accent); }
+  .events-detail { max-height: 180px; overflow: auto; padding: var(--nova-space-5) var(--nova-space-6); font-family: monospace; font-size: 11px; }
+  .events-detail-title { color: var(--nova-accent); font-weight: 600; font-size: 12px; overflow-wrap: anywhere; }
+  .events-related { margin-inline-start: var(--nova-space-5); padding-inline-start: var(--nova-space-6); border-inline-start: 1px solid var(--nova-border-subtle); }
+  .events-payload {
+    margin: 0; padding: var(--nova-space-3) var(--nova-space-5); max-height: 120px; overflow: auto;
+    border: 1px solid var(--nova-border-subtle); border-radius: var(--nova-r-control);
+    color: var(--nova-text-muted); font-size: 10px; white-space: pre-wrap; word-break: break-all;
+  }
+  .events-list { padding: var(--nova-space-1); border: 1px solid var(--nova-border-subtle); border-radius: var(--nova-r-md); background: var(--nova-bg-elevated); }
+  .events-rows { font-family: monospace; font-size: 11px; }
+  /* Log lines are meant to be copied, unlike the kit's navigation rows. */
+  .events-row { align-items: baseline; user-select: text; -webkit-user-select: text; }
+  .events-time { flex: none; white-space: nowrap; color: var(--nova-text-muted); }
+  .events-severity { flex: none; width: 42px; font-weight: 600; }
+  .events-app { flex: none; white-space: nowrap; color: var(--nova-accent); }
+  .events-row > nova-badge { --nova-badge-size: 16px; font-size: 10px; }
+  .events-message { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .events-data { flex: none; font-size: 10px; color: var(--nova-text-muted); }
+  .events-cluster { margin-inline-start: 20px; padding-inline-start: var(--nova-space-5); border-inline-start: 2px solid var(--nova-border-subtle); }
+}
+
+.events-dialog {
+  .events-grow, .events-rule { flex: 1; min-width: 0; }
+  .events-rule { font-family: monospace; font-size: 11px; overflow-wrap: anywhere; }
+  .events-rules { margin-bottom: 0; }
+  .events-section { padding-top: var(--nova-space-5); border-top: 1px solid var(--nova-border-subtle); }
+  .events-diff-col { flex: 1; min-width: 0; }
+  .events-diff-box { display: flex; flex-direction: column; gap: 2px; font-family: monospace; font-size: 10px; border: 1px solid var(--nova-border-subtle); border-radius: var(--nova-r-control); }
+  .events-diff-entry, .events-muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .events-muted { color: var(--nova-text-muted); }
+}
