@@ -4022,9 +4022,9 @@
           );
         } catch { /* wv.request not ready yet */ }
       }
+      // (no `dom-ready`: that is Electron's event; NW.js emits none for a guest)
       wv.addEventListener('contentload', _attachRequestListeners);
       wv.addEventListener('loadcommit', _attachRequestListeners);
-      wv.addEventListener('dom-ready', _attachRequestListeners);
       _attachRequestListeners();
 
       wv.addEventListener('loadstop', () => {
@@ -4620,11 +4620,12 @@
                 finish(err);
               }
             });
+            // NW.js reports a failed load only as `loadabort` (there is no
+            // `loaderror`); ERR_ABORTED is how a navigation that was replaced
+            // ends, not a failure.
             wv.addEventListener('loadabort', event => {
+              if (event.reason === 'ERR_ABORTED') return;
               finish(new Error(_t('apps.browser.notifications.loadClearPageFailed', { reason: event.reason || _t('apps.browser.notifications.navigationAborted') })));
-            });
-            wv.addEventListener('loaderror', event => {
-              finish(new Error(_t('apps.browser.notifications.loadClearPageFailed', { reason: event.errorDescription || _t('apps.browser.notifications.navigationFailed') })));
             });
             viewport.appendChild(wv);
             // This temporary partition primer has no Browser preload registered.

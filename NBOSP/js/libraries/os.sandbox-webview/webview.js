@@ -5410,11 +5410,12 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         // Track the last committed URL so the close line says WHERE the
         // popup died: still on a provider page (closed early — watchdog or
         // user) vs already back on the app callback (relay path reached).
+        // `loadcommit` is the only navigation event NW.js emits for a guest
+        // (`did-navigate`/`did-navigate-in-page` are Electron's), so in-page
+        // URL changes are not tracked.
         let lastPopupUrl = url;
         const trackPopupUrl = e => { if (typeof e?.url === 'string' && e.url) lastPopupUrl = e.url; };
         popupWebview.addEventListener('loadcommit', trackPopupUrl);
-        popupWebview.addEventListener('did-navigate', trackPopupUrl);
-        popupWebview.addEventListener('did-navigate-in-page', trackPopupUrl);
 
         const closePopup = source => () => {
           logPopup(`overlay closed (${source}) lastUrl=${shortUrl(lastPopupUrl)}`);
