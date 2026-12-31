@@ -804,6 +804,8 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
   // keyed by nothing (the host targets this sandbox's pushes precisely),
   // dispatched by the outer inbox poller on the corresponding push type.
   const novaOSProtocolListeners = [];      // nova:app:protocol
+  // The launch protocolIntent replays once, to the first listener (documented).
+  let novaOSLaunchProtocolDelivered = false;
   const novaOSTrayListeners = [];         // nova:tray:action
   const novaOSShortcutListeners = [];    // nova:shortcuts:triggered
   const novaOSWidgetListeners = [];        // nova:widgets:event
@@ -1396,10 +1398,10 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         const options = (typeof window !== 'undefined' && window.__NOVA_APP_OPTIONS__) || {};
         if (options.protocolIntent && options.protocolIntent.scheme) {
           queueMicrotask(function() {
-            if (novaOSProtocolListeners.indexOf(callback) >= 0) {
-              try { callback({ scheme: options.protocolIntent.scheme, url: options.protocolIntent.url }); }
-              catch (error) { console.error('App protocol listener failed:', error); }
-            }
+            if (novaOSLaunchProtocolDelivered || novaOSProtocolListeners.indexOf(callback) < 0) return;
+            novaOSLaunchProtocolDelivered = true;
+            try { callback({ scheme: options.protocolIntent.scheme, url: options.protocolIntent.url }); }
+            catch (error) { console.error('App protocol listener failed:', error); }
           });
         }
         return function() {
@@ -2478,6 +2480,8 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
   // Callbacks registered via nova.app.onProtocol() / novaOS.app.onProtocol()
   // — protocolIntent delivery for custom URL schemes (manifest.handles.protocols).
   const protocolListeners = [];
+  // Same once-to-the-first-listener rule for the v1 facade.
+  let protocolLaunchDelivered = false;
 
   // Callbacks registered via window.nova.onBackgroundWake(). Plain array,
   // not keyed by name — there's exactly one wake channel per sandbox
@@ -2992,10 +2996,10 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         const options = window.__NOVA_APP_OPTIONS__ || {};
         if (options.protocolIntent && options.protocolIntent.scheme) {
           queueMicrotask(() => {
-            if (protocolListeners.includes(callback)) {
-              try { callback({ scheme: options.protocolIntent.scheme, url: options.protocolIntent.url }); }
-              catch (error) { console.error('App protocol listener failed:', error); }
-            }
+            if (protocolLaunchDelivered || !protocolListeners.includes(callback)) return;
+            protocolLaunchDelivered = true;
+            try { callback({ scheme: options.protocolIntent.scheme, url: options.protocolIntent.url }); }
+            catch (error) { console.error('App protocol listener failed:', error); }
           });
         }
         return function() {
