@@ -549,6 +549,7 @@ async function main() {
 
   try {
     serverModule = await startServer(options, log);
+    delete process.env.NBOSP_SYSTEM_API_RATE_LIMIT_SECRET;
     browser = await chromium.launch({ executablePath: executable, headless: true, args: ['--no-sandbox'] });
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     await context.addInitScript(nwStubSource());
