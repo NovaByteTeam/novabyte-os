@@ -25,12 +25,32 @@ const docFiles = [...docFilesMatch[1].matchAll(/'([^']+)'/g)].map(
   (match) => match[1],
 );
 assert.ok(docFiles.length > 0, "Docs-test file inventory is empty");
+// The docs-test inventory names documents, not paths: some are an alias for
+// a file in a subfolder and some are several files joined in order
+// (see readDoc in tests/docs.test.js). Resolve them the same way.
+const layoutMatch = docsTestSource.match(
+  /const DOC_ALIASES = (\{[\s\S]*?\n\});\n+const DOC_CONCATENATIONS = (\{[\s\S]*?\n\});\n/,
+);
+assert.ok(layoutMatch, "Could not locate docs-test document layout");
+const [docAliases, docConcatenations] = layoutMatch
+  .slice(1)
+  .map((literal) => new vm.Script(`(${literal})`, {
+    filename: "docs-test-document-layout.js",
+  }).runInNewContext());
+const readDoc = (name) => {
+  const parts = docConcatenations[name];
+  if (parts) return parts.map(({ file }) => readDoc(file)).join("\n\n");
+  return fs.readFileSync(
+    path.join(docsDir, docAliases[name] ?? name),
+    "utf8",
+  );
+};
 const fencePattern =
   /^[ \t]{0,3}```([^\r\n`]*)\r?\n([\s\S]*?)^[ \t]{0,3}```[ \t]*$/gm;
 const examples = [];
 
 for (const file of docFiles) {
-  const markdown = fs.readFileSync(path.join(docsDir, file), "utf8");
+  const markdown = readDoc(file);
   let exampleNumber = 0;
   for (const match of markdown.matchAll(fencePattern)) {
     if (match[1].trim().toLowerCase() !== "js") continue;
