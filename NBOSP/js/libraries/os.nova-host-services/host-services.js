@@ -132,13 +132,16 @@ function sanitizeTrayMenu(menu) {
 function renderTrayIcon(app, entry) {
   if (typeof document === 'undefined') return null;
   try {
-    const host = hostSurfaceContainer('nova-app-tray-icons');
+    // The real taskbar tray; the body container is only for hosts without one.
+    const tray = document.querySelector?.('.taskbar-tray');
+    const host = tray || hostSurfaceContainer('nova-app-tray-icons');
     if (!host) return null;
-    entry.el?.remove?.();
-    const el = document.createElement('div');
-    el.className = 'nova-app-tray-icon';
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'tray-btn nova-app-tray-icon';
     el.dataset.appId = app.id;
     el.title = entry.tooltip || app.name || app.id;
+    el.setAttribute?.('aria-label', el.title);
     // The icon glyph reuses the notification icon renderer when present; a
     // neutral dot otherwise. App content never flows in here beyond the
     // allowlisted icon id + tooltip text.
@@ -152,7 +155,11 @@ function renderTrayIcon(app, entry) {
       event.stopPropagation();
       showTrayMenu(app, entry, el);
     });
-    host.appendChild(el);
+    // Replace in place so an update doesn't reshuffle the tray.
+    const clock = tray?.querySelector?.('#tray-clock');
+    if (entry.el?.isConnected) entry.el.replaceWith(el);
+    else if (clock) host.insertBefore(el, clock);
+    else host.appendChild(el);
     return el;
   } catch (error) {
     log('debug', 'Tray icon render failed', error);
@@ -167,9 +174,12 @@ function showTrayMenu(app, entry, anchor) {
     existing?.remove?.();
     const menu = document.createElement('div');
     menu.id = 'nova-tray-menu';
+    menu.className = 'tray-menu';
+    menu.popover = 'auto';
     for (const item of entry.menu) {
       const btn = document.createElement('button');
       btn.type = 'button';
+      btn.className = 'tray-menu-item';
       btn.disabled = item.disabled === true;
       btn.textContent = item.label;
       btn.addEventListener('click', (event) => {
@@ -179,21 +189,25 @@ function showTrayMenu(app, entry, anchor) {
       });
       menu.appendChild(btn);
     }
+    menu.addEventListener('toggle', (event) => {
+      if (event.newState === 'closed') menu.remove();
+    });
+    document.body?.appendChild?.(menu);
+    menu.showPopover?.();
+
+    // Measured after showing, because a hidden popover has no width. Opens
+    // away from whichever screen edge the icon is on.
     const rect = anchor.getBoundingClientRect?.();
     if (rect) {
-      menu.style.position = 'fixed';
-      menu.style.left = `${Math.max(0, rect.left)}px`;
-      menu.style.top = `${Math.max(0, rect.bottom)}px`;
-    }
-    document.body?.appendChild?.(menu);
-    setTimeout(() => {
-      if (menu.isConnected) {
-        document.addEventListener('click', function dismiss() {
-          menu.remove();
-          document.removeEventListener('click', dismiss);
-        }, { once: true, capture: true });
+      const maxLeft = window.innerWidth - menu.offsetWidth - 8;
+      menu.style.inset = 'auto';
+      menu.style.left = `${Math.max(8, Math.min(rect.left, maxLeft))}px`;
+      if (rect.top > window.innerHeight / 2) {
+        menu.style.bottom = `${window.innerHeight - rect.top + 8}px`;
+      } else {
+        menu.style.top = `${rect.bottom + 8}px`;
       }
-    }, 0);
+    }
   } catch (error) {
     log('debug', 'Tray menu render failed', error);
   }
@@ -256,7 +270,6 @@ function handleTrayUpdate({ payload, requestId, app, webview, sandbox }) {
     }
     entry.menu = menuResult.menu || [];
   }
-  entry.el?.remove?.();
   entry.el = renderTrayIcon(app, entry);
   return respond(webview, 'nova:tray:update', requestId, { success: true, trayId: entry.trayId });
 }
