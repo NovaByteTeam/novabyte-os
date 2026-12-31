@@ -1354,13 +1354,21 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
     }),
     // autofill.v1 (system:autofill) — register as a credential/passkey
     // provider; queries arrive via onQuery as {callId, type, origin,
-    // formFields}; reply() answers with the filled fields (or cancelled).
+    // formFields}. reply() answers with one set of fields, or cancels the
+    // query when called with null; suggest() answers with a list the OS
+    // shows the user, who picks one — only that one is ever filled.
     autofill: Object.freeze({
       registerProvider: function(types) {
         return ipc('nova:autofill:registerProvider', { types: types });
       },
       reply: function(callId, fields) {
+        if (fields === null || fields === undefined) {
+          return ipc('nova:autofill:reply', { callId: callId, cancelled: true });
+        }
         return ipc('nova:autofill:reply', { callId: callId, fields: fields });
+      },
+      suggest: function(callId, suggestions) {
+        return ipc('nova:autofill:reply', { callId: callId, suggestions: suggestions });
       },
       onQuery: function(callback) {
         if (typeof callback !== 'function') return Promise.reject(new TypeError('callback must be a function'));
@@ -2070,6 +2078,7 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
   ${decodeWsFrame}
   function handleInboxMessage(msg) {
     if (!msg || typeof msg.type !== 'string') return;
+    if (novaAutofillApplyPush && novaAutofillApplyPush(msg)) return;
 
     if (msg.type === 'nova:appearance:changed:event:response' && msg.result) {
       for (const callback of appearanceListeners.slice()) {
@@ -3747,6 +3756,144 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       }
     };
   }
+
+  // Autofill bridge (host-drawn popup; no permission needed on this side)
+  //
+  // When the user focuses a field that an autofill provider could fill, the
+  // OS draws its own suggestion popup over this page. This side only reports
+  // which field has focus (its kind, name and on-screen rectangle) and, when
+  // the user picks a suggestion, writes THAT value into THAT field. The
+  // suggestions themselves never enter this page: they travel provider →
+  // host → popup, and only the one value the user picked comes back here.
+  // Keyboard traffic while the popup is open is forwarded so the OS can
+  // move its highlight; the keystrokes themselves are not interpreted here.
+  //
+  // Set by installAutofillBridge below; handleInboxMessage consults it
+  // first so a fill or state push is applied before any other dispatch.
+  let novaAutofillApplyPush = null;
+  (function installAutofillBridge() {
+    if (typeof document === 'undefined' || !document.addEventListener) return;
+    const PASSWORD_HINT = /(^|\\s)(current-password|new-password)(\\s|$)/i;
+    const CARD_HINT = /(^|\\s)cc-[a-z-]+/i;
+    const ADDRESS_HINT = /(^|\\s)(username|email|name|given-name|family-name|street-address|address-line\\d|address-level\\d|postal-code|country|country-name|tel|tel-national|organization)(\\s|$)/i;
+    const TEXT_TYPES = new Set(['text', 'email', 'password', 'tel', 'search', 'url', 'number']);
+    let active = null;      // { focusId, element, kind, name, focusedAt }
+    let popupOpen = false;
+
+    function kindOf(element) {
+      const type = (element.getAttribute('type') || 'text').toLowerCase();
+      const hint = element.getAttribute('autocomplete') || '';
+      if (type === 'password' || PASSWORD_HINT.test(hint)) return 'password';
+      if (/webauthn/i.test(hint)) return 'passkey';
+      if (CARD_HINT.test(hint)) return 'card';
+      // The other half of a login: a named username/login/email field in a
+      // form that also has a password box. Anything else in that form (a
+      // search box, a checkbox caption) is not something to fill.
+      const form = element.form;
+      const name = String(element.getAttribute('name') || element.getAttribute('id') || '').toLowerCase();
+      const loginName = /(^|\\s)(username|email)(\\s|$)/i.test(hint) || /^(user(name)?|login|logon|email|e-mail|account|acct)$/i.test(name);
+      if (form && loginName && form.querySelector && form.querySelector('input[type="password"]')) return 'password';
+      if (type === 'email' || type === 'tel' || ADDRESS_HINT.test(hint)) return 'address';
+      return null;
+    }
+
+    function describe(element) {
+      const rect = element.getBoundingClientRect();
+      return {
+        focusId: generateId(),
+        kind: kindOf(element),
+        name: String(element.getAttribute('name') || element.getAttribute('id') || element.getAttribute('autocomplete') || '').slice(0, 100),
+        type: String(element.getAttribute('type') || 'text').toLowerCase().slice(0, 32),
+        autocomplete: String(element.getAttribute('autocomplete') || '').slice(0, 100),
+        rect: { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+      };
+    }
+
+    function release() {
+      active = null;
+      popupOpen = false;
+    }
+
+    document.addEventListener('focusin', (event) => {
+      const element = event.target;
+      if (!element || element === active?.element) return;
+      if (typeof element.getAttribute !== 'function') return release();
+      const tag = element.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA') return release();
+      if (element.disabled || element.readOnly) return release();
+      if (!TEXT_TYPES.has((element.getAttribute('type') || 'text').toLowerCase())) return release();
+      const info = describe(element);
+      if (!info.kind) return release();
+      active = { element, focusId: info.focusId, kind: info.kind, name: info.name, focusedAt: Date.now() };
+      ipcFireAndForget('nova:autofill:focus', info);
+    }, true);
+
+    document.addEventListener('focusout', (event) => {
+      if (!active || event.target !== active.element) return;
+      // focusout fires before the next focusin; a tick later the new focus
+      // is known, and a move to another field is simply a new query.
+      const previous = active;
+      setTimeout(() => {
+        if (active !== previous) return;
+        ipcFireAndForget('nova:autofill:blur', { focusId: previous.focusId });
+        release();
+      }, 0);
+    }, true);
+
+    // Scroll and resize move the field under the popup: the OS closes it.
+    // The browser's own scroll-into-view right after focus is not user
+    // scrolling, so the first moments after a focus are ignored.
+    function dismiss(reason) {
+      if (!active) return;
+      if (Date.now() - active.focusedAt < 300) return;
+      ipcFireAndForget('nova:autofill:' + reason, { focusId: active.focusId });
+      release();
+    }
+    window.addEventListener('scroll', () => dismiss('scroll'), true);
+    window.addEventListener('resize', () => dismiss('scroll'), true);
+
+    document.addEventListener('keydown', (event) => {
+      if (!popupOpen || !active || event.target !== active.element || event.defaultPrevented || event.isComposing) return;
+      const key = event.key;
+      if (key === 'ArrowDown' || key === 'ArrowUp') {
+        event.preventDefault();
+        ipcFireAndForget('nova:autofill:key', { focusId: active.focusId, key });
+      } else if (key === 'Enter') {
+        // Keep the form from submitting a half-filled record; the OS either
+        // fills the highlighted suggestion or closes the popup.
+        event.preventDefault();
+        ipcFireAndForget('nova:autofill:key', { focusId: active.focusId, key });
+      } else if (key === 'Escape') {
+        event.preventDefault();
+        popupOpen = false;
+        ipcFireAndForget('nova:autofill:key', { focusId: active.focusId, key });
+      }
+    }, true);
+
+    // Pushes from the OS. Both carry the focusId of the field that asked,
+    // so a stale push for a field the user already left is ignored.
+    const autofillInbox = (msg) => {
+      if (!msg || typeof msg.type !== 'string') return false;
+      if (msg.type === 'nova:autofill:state:response' && msg.result) {
+        if (active && msg.result.focusId === active.focusId) popupOpen = msg.result.open === true;
+        return true;
+      }
+      if (msg.type === 'nova:autofill:fill:response' && msg.result) {
+        const result = msg.result;
+        if (!active || result.focusId !== active.focusId) return true;
+        popupOpen = false;
+        const element = active.element;
+        if (typeof result.value !== 'string' || !element.isConnected || document.activeElement !== element) return true;
+        element.value = result.value;
+        element.dispatchEvent(new Event('input', { bubbles: true }));
+        element.dispatchEvent(new Event('change', { bubbles: true }));
+        return true;
+      }
+      return false;
+    };
+    novaAutofillApplyPush = autofillInbox;
+  })();
 
   // Nested <webview> lockdown
   //

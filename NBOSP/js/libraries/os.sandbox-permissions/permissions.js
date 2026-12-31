@@ -354,6 +354,14 @@ const { activeSandboxes } = g.SandboxStateKit;
       'nova:background:stopTask': ['system:background:task'],
       'nova:autofill:registerProvider': ['system:autofill'],
       'nova:autofill:reply': ['system:autofill'],
+      // Autofill, requesting side: an app reports which of ITS OWN fields has
+      // focus and the OS answers with a popup it draws itself. The app never
+      // receives suggestions — only the single value the user picks — so no
+      // grant applies; the host rate-limits these and ignores stale ids.
+      'nova:autofill:focus': null,
+      'nova:autofill:blur': null,
+      'nova:autofill:scroll': null,
+      'nova:autofill:key': null,
       // Ungated NBOSP 3.1 surfaces (advisory rows, like nova:locale:get):
       // display geometry facts and the user-mediated auth dialog.
       'nova:display:getAll': null,

@@ -6752,6 +6752,10 @@ const { activeSandboxes } = g.SandboxStateKit;
     get 'nova:tray:update'() { return g.SandboxHostServicesKit.handleTrayUpdate; },
     get 'nova:tray:remove'() { return g.SandboxHostServicesKit.handleTrayRemove; },
     // Global shortcuts (system:shortcuts:global — shortcuts.v1).
+    get 'nova:autofill:focus'() { return g.SandboxHostServicesKit.handleAutofillFocus; },
+    get 'nova:autofill:blur'() { return g.SandboxHostServicesKit.handleAutofillBlur; },
+    get 'nova:autofill:scroll'() { return g.SandboxHostServicesKit.handleAutofillDismiss; },
+    get 'nova:autofill:key'() { return g.SandboxHostServicesKit.handleAutofillKey; },
     get 'nova:shortcuts:register'() { return g.SandboxHostServicesKit.handleShortcutsRegister; },
     get 'nova:shortcuts:unregister'() { return g.SandboxHostServicesKit.handleShortcutsUnregister; },
     // Desktop/taskbar widgets (system:widgets — widgets.v1).
