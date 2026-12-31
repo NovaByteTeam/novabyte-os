@@ -1309,6 +1309,10 @@ nova-sheet:not([open]) { display: none; }
 }
 nova-modal { display: contents; }
 nova-modal:not([open]) > .nova-modal-panel { display: none; }
+/* The panel is a modal <dialog>. The browser centres it with margin: auto,
+   which a page reset (* { margin: 0 }) turns into a top-left dialog, so the
+   kit states it itself. */
+.nova-modal-panel { margin: auto; }
 .nova-modal-panel::backdrop { background: var(--nova-overlay); }
 .nova-sheet-header {
   display: flex;
