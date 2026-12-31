@@ -447,7 +447,14 @@
       // time), so reverse a copy for a newest-first display without
       // mutating the manager's internal array.
       let entries = AppPermissionManager.getConsentLog().slice().reverse();
-      if (logCutoff) entries = entries.filter(e => (e.timestamp || 0) >= logCutoff);
+      // The manager stamps entries with ISO strings; the cutoff is epoch
+      // milliseconds, so compare both in milliseconds.
+      if (logCutoff) {
+        entries = entries.filter(e => {
+          const time = typeof e.timestamp === 'number' ? e.timestamp : Date.parse(e.timestamp);
+          return time >= logCutoff;
+        });
+      }
 
       const q = logSearch.trim().toLowerCase();
       if (q) entries = entries.filter(e => (e.appId || '').toLowerCase().includes(q) || (e.permission || '').toLowerCase().includes(q));
