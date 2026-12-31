@@ -18,6 +18,7 @@ const { setupFaviconRoutes, closeFaviconDb } = require('../favicons');
 const usersDb = require('../security/users-db');
 const { setupFrameCheckProxy, setupAppNetworkProxy, setupEmailImageProxy } = require('../proxies');
 const { moduleOverrides } = require('./module-overrides');
+const { isTrustedSystemAppRequest } = require('../rate-limit-auth');
 
 // Global error handlers
 process.on('uncaughtException', (error) => {
@@ -386,6 +387,18 @@ _appServeSweepTimer.unref();
 // header on POST/DELETE; sandboxed guests cannot reach these routes with
 // the OS session cookie anyway (opaque origin + SameSite=lax), and a
 // missing/foreign Origin is now rejected outright.
+//
+// That is not enough on its own, because the premise "sandboxed guests have
+// an opaque origin" does not hold on NW.js: <webview> honours no `sandbox`
+// attribute there, so a sandboxed app page runs AT this origin and its
+// fetch passes both this check and its own connect-src 'self'. It could then
+// re-register an entry, including another app's stable alias
+// (`sandbox_<appId>`), and have its own files served into that app's guest.
+// When a launch secret exists, the host page signs every same-origin /api/
+// fetch it makes (os.system-fetch) with an HMAC that nothing inside a guest
+// can mint, so these routes require that signature too. Without a secret
+// (a server started outside scripts/startup.js, the test harnesses) the
+// same-origin check is all there is.
 function _isSameOriginAppServeRequest(req) {
   const origin = req.headers.origin;
   if (typeof origin === 'string' && origin.length > 0) {
@@ -417,8 +430,15 @@ function requireSameOrigin(req, res, next) {
   next();
 }
 
+function requireTrustedAppServeRequest(req, res, next) {
+  if (process.env.NBOSP_SYSTEM_API_RATE_LIMIT_SECRET && !isTrustedSystemAppRequest(req)) {
+    return res.status(403).json({ error: 'Untrusted app-serve request: a system request signature is required' });
+  }
+  return requireSameOrigin(req, res, next);
+}
+
 // Register app files for serving (called by app-sandbox.js loadAppContent)
-app.post('/api/apps/serve/register', requireSameOrigin, (req, res) => {
+app.post('/api/apps/serve/register', requireTrustedAppServeRequest, (req, res) => {
     const { sandboxId, files, allowExternalFrames, appId, runtime } = req.body || {};
     if (!sandboxId || typeof sandboxId !== 'string' || !files || typeof files !== 'object') {
         return res.status(400).json({ error: 'sandboxId (string) and files (object) are required' });
@@ -450,10 +470,10 @@ app.post('/api/apps/serve/register', requireSameOrigin, (req, res) => {
         }
         // Ownership binding: the session key must embed this app id, so a caller
         // can't accidentally register app A's files under app B's alias. This is
-        // a caller-bug guard, not a security boundary — the endpoint is reachable
-        // only from the trusted host page (sandboxed guests have fetch/XHR routed
-        // through the permission-checked bridge), and a hostile host-context
-        // caller could fabricate a matching pair anyway.
+        // a caller-bug guard, not a security boundary: a hostile host-context
+        // caller could fabricate a matching pair anyway. The boundary in front
+        // of this route is the system request signature (see
+        // requireTrustedAppServeRequest above).
         if (!sandboxId.startsWith(`sandbox_${appId}_`)) {
             return res.status(400).json({ error: 'sandboxId does not belong to appId' });
         }
@@ -500,7 +520,7 @@ app.post('/api/apps/serve/register', requireSameOrigin, (req, res) => {
 // the sandbox exists). Keeps the registry entry past the idle TTL for apps that
 // load their bundle once and then go quiet — see the registry comment above for
 // why the TTL alone breaks long-running redirect flows.
-app.post('/api/apps/serve/heartbeat', requireSameOrigin, (req, res) => {
+app.post('/api/apps/serve/heartbeat', requireTrustedAppServeRequest, (req, res) => {
     const { sandboxId } = req.body || {};
     if (typeof sandboxId !== 'string' || !sandboxId) {
         return res.status(400).json({ error: 'sandboxId (string) is required' });
@@ -514,7 +534,7 @@ app.post('/api/apps/serve/heartbeat', requireSameOrigin, (req, res) => {
 });
 
 // Unregister (called on sandbox destroy)
-app.delete('/api/apps/serve/unregister/:sandboxId', requireSameOrigin, (req, res) => {
+app.delete('/api/apps/serve/unregister/:sandboxId', requireTrustedAppServeRequest, (req, res) => {
     const key = req.params.sandboxId;
     const entry = _appServeRegistry.get(key);
     _appServeRegistry.delete(key);
@@ -555,7 +575,7 @@ const appOrigin = createAppOrigin({
 });
 
 // Lets the client decide up front whether iframe-runtime apps can launch.
-app.get('/api/apps/iframe-origin', requireSameOrigin, (req, res) => {
+app.get('/api/apps/iframe-origin', requireTrustedAppServeRequest, (req, res) => {
     res.json({ available: !!appOrigin.state.origin, origin: appOrigin.state.origin });
 });
 

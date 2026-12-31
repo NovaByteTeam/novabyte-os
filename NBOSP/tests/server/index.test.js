@@ -333,6 +333,63 @@ describe('server/core/index.js — server bootstrap', () => {
       .expect(200);
   });
 
+  it('requires the system request signature on app-serve routes once a launch secret exists', async () => {
+    const mod = await import('../../server/core/index.js');
+    const { app } = mod;
+    trackServerModule(mod);
+    const request = (await import('supertest')).default;
+    const { createHmac } = await import('node:crypto');
+    const secret = 'c'.repeat(64);
+    process.env.NBOSP_SYSTEM_API_RATE_LIMIT_SECRET = secret;
+    const sameOrigin = { Host: 'localhost:3003', Origin: 'https://localhost:3003' };
+    // Exactly what os.system-fetch stamps on the host page's /api/ fetches.
+    const signed = (timestamp = String(Date.now())) => ({
+      'X-Nova-System-App': 'com.nbosp.os-shell',
+      'X-Nova-System-Time': timestamp,
+      'X-Nova-System-Signature': createHmac('sha256', secret).update(`${timestamp}\ncom.nbosp.os-shell`).digest('hex'),
+    });
+    const victim = 'sandbox_local.vaultcraft.app_77777777-7777-4777-8777-777777777777';
+    const files = { 'index.html': btoa('<html>files</html>') };
+
+    try {
+      // A sandboxed app page runs at this very origin on NW.js (<webview>
+      // honours no `sandbox` attribute), so it passes the same-origin check;
+      // it must not be able to replace what an app is served, least of all
+      // another app's stable alias.
+      const unsigned = await request(app).post('/api/apps/serve/register').set(sameOrigin)
+        .send({ sandboxId: victim, appId: 'local.vaultcraft.app', files })
+        .expect(403);
+      expect(JSON.parse(unsigned.text).error).toContain('system request signature');
+      // The registry was left alone: nothing is served for that id or alias.
+      await request(app).get(`/api/apps/serve/${victim}/index.html`).expect(404);
+      await request(app).get('/api/apps/serve/sandbox_local.vaultcraft.app/index.html').expect(404);
+
+      // A stale signature is no signature.
+      await request(app).post('/api/apps/serve/register').set(sameOrigin)
+        .set(signed(String(Date.now() - 60_000)))
+        .send({ sandboxId: victim, files })
+        .expect(403);
+
+      // The host's own signed request is accepted.
+      await request(app).post('/api/apps/serve/register').set(sameOrigin)
+        .set(signed())
+        .send({ sandboxId: victim, appId: 'local.vaultcraft.app', files })
+        .expect(200);
+      await request(app).get(`/api/apps/serve/${victim}/index.html`).expect(200);
+
+      // So are heartbeat, unregister and iframe-origin, and only when signed.
+      await request(app).post('/api/apps/serve/heartbeat').set(sameOrigin).send({ sandboxId: victim }).expect(403);
+      await request(app).post('/api/apps/serve/heartbeat').set(sameOrigin).set(signed()).send({ sandboxId: victim }).expect(200);
+      await request(app).get('/api/apps/iframe-origin').set(sameOrigin).expect(403);
+      await request(app).get('/api/apps/iframe-origin').set(sameOrigin).set(signed()).expect(200);
+      await request(app).delete(`/api/apps/serve/unregister/${victim}`).set(sameOrigin).expect(403);
+      await request(app).delete(`/api/apps/serve/unregister/${victim}`).set(sameOrigin).set(signed()).expect(200);
+      await request(app).get(`/api/apps/serve/${victim}/index.html`).expect(404);
+    } finally {
+      delete process.env.NBOSP_SYSTEM_API_RATE_LIMIT_SECRET;
+    }
+  });
+
   it('mocks are correctly wired for ssl, middleware, routes, and favicons', async () => {
     const ssl = await import('../../server/core/ssl.js');
     const middleware = await import('../../server/middleware.js');
