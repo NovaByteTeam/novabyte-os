@@ -58,6 +58,7 @@ html, body {
   .nvsetup-body { display: flex; flex-direction: column; align-items: center; justify-content: safe center; }
   .nvsetup-card { width: min(560px, 100%); }
   .nvsetup-title { margin: 0; text-align: center; font-size: 24px; font-weight: 600; }
+  .nvsetup-title:focus { outline: none; }
   .nvsetup-sub { text-align: center; line-height: 1.5; color: var(--nova-text-2); }
   .nvsetup-center { text-align: center; }
   .nvsetup-label { color: var(--nova-text-2); font-size: 12px; line-height: 1.35; }

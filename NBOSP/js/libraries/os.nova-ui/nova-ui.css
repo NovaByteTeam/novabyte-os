@@ -1614,8 +1614,15 @@ nova-spacer {
   min-height: var(--nova-layout-min-height, 0);
   max-height: var(--nova-layout-max-height, none);
   padding: var(--nova-layout-padding, 0);
-  padding-block: var(--nova-layout-padding-block, var(--nova-layout-padding, 0));
-  padding-inline: var(--nova-layout-padding-inline, var(--nova-layout-padding, 0));
+}
+
+/* Per-axis insets apply only when asked for. Falling back to the shorthand
+   inside padding-block/inline breaks 3 and 4 value padding (it computes to 0). */
+:where(nova-vstack, nova-hstack, nova-zstack, nova-grid, nova-center, nova-layout, nova-page, nova-scroll):where([padding-block]) {
+  padding-block: var(--nova-layout-padding-block);
+}
+:where(nova-vstack, nova-hstack, nova-zstack, nova-grid, nova-center, nova-layout, nova-page, nova-scroll):where([padding-inline]) {
+  padding-inline: var(--nova-layout-padding-inline);
 }
 
 nova-page { display: block; }

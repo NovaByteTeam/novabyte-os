@@ -232,7 +232,7 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
 
       card.append(title, sub, languageField, layoutField);
       body.replaceChildren(card);
-      setButtons({ next: _t('setup.welcome.start') });
+      setButtons({ next: _t('setup.welcome.start'), back: false });
       title.setAttribute('tabindex', '-1');
       title.focus();
     }
@@ -273,6 +273,7 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
             return;
           } catch (_) { /* fall through */ }
         }
+        if (navigator.onLine) status.className = 'nvsetup-status ok';
         status.textContent = navigator.onLine ? _t('setup.network.connectedNetwork') : _t('setup.network.notConnected');
       }
       check();
