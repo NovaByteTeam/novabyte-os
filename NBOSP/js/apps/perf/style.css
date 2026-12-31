@@ -1,1 +1,28 @@
-/* Perf Monitor: app layout is rendered by the trusted host entry in app.js. */
+/* Perf Monitor-only layout; controls and theming come from os.nova-ui. */
+.app-window[data-app-id="com.nbosp.perf"] {
+  .window-content { min-width: 0; min-height: 0; overflow: hidden; }
+  .perf-toolbar, .perf-stats, .perf-section { margin-block-end: var(--nova-space-6); }
+  .perf-chart { display: block; box-sizing: border-box; width: 100%; background: var(--nova-bg-elevated); border: 1px solid var(--nova-border-subtle); border-radius: var(--nova-r-sm); }
+  .perf-chart-fps { height: 120px; }
+  .perf-chart-small { height: 80px; }
+  .perf-caption { margin: var(--nova-space-1) 0 var(--nova-space-5); }
+  .perf-stat { padding: var(--nova-space-5); }
+  .perf-value { font-size: 13px; }
+  .perf-fps { color: var(--nova-success); font-size: 20px; font-weight: 700; }
+  .perf-section-title { margin: 0; font-size: 13px; color: var(--nova-accent); }
+  .perf-list { margin: 0; font-size: 11px; }
+  .perf-list-tall { max-height: 180px; overflow: auto; }
+  .perf-list-net { max-height: 220px; overflow: auto; }
+  .perf-row { align-items: flex-start; padding-block: var(--nova-space-3); }
+  .perf-row-lines { flex: 1; min-width: 0; }
+  .perf-ellipsis, .perf-url { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .perf-method { flex: none; width: 42px; }
+  .perf-status { flex: none; width: 32px; text-align: right; }
+  .perf-link { cursor: pointer; color: var(--nova-accent); }
+  .perf-body { margin: var(--nova-space-2) 0 0; padding: var(--nova-space-4); border-radius: var(--nova-r-control); background: var(--nova-bg-sunken); max-height: 160px; overflow: auto; white-space: pre-wrap; overflow-wrap: break-word; font-size: 10px; }
+  .perf-mono { font-family: ui-monospace, monospace; }
+  .perf-search { flex: 1; min-width: 100px; }
+  .perf-ok { color: var(--nova-success); }
+  .perf-warn { color: var(--nova-warning); }
+  .perf-bad { color: var(--nova-danger); }
+}

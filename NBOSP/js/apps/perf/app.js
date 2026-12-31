@@ -10,50 +10,56 @@
   minSize: [400, 350],
   init(content, state, options) {
     if (!window.AppDirs?.getAppDataPath('com.nbosp.settings', 'files')) {
-      content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      content.innerHTML = '<div style="font-size:32px">⚠️</div><div style="font-size:14px;text-align:center"><b>com.nbosp.settings</b><br>' + _t('apps.perf.appDataMissing') + '<br>' + _t('apps.perf.requiresNovaByteOS') + '</div>';
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', {
+        heading: 'com.nbosp.settings',
+        hint: _t('apps.perf.appDataMissing') + ' ' + _t('apps.perf.requiresNovaByteOS'),
+      }));
+      content.appendChild(warn);
       return;
     }
 
     if (!OS.settings.get('devMode')) {
-      content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      content.innerHTML = '<div style="font-size:32px">🔒</div><div style="font-size:14px;text-align:center">' + _t('apps.perf.devModeRequired') + '</div>';
+      const locked = createEl('nova-center', { fill: true });
+      locked.appendChild(createEl('nova-empty-state', { heading: _t('apps.perf.devModeRequired') }));
+      content.appendChild(locked);
       return;
     }
 
-    content.style.cssText = 'display:flex;flex-direction:column;height:100%;background:var(--bg-base);color:var(--text-primary);font-family:var(--font-ui,sans-serif);overflow:auto;padding:16px;font-size:13px;';
+    const root = createEl('nova-vstack', { height: '100%', gap: '0' });
+    const body = createEl('nova-scroll', { axis: 'vertical', padding: '16', expand: true });
+    root.appendChild(body);
+    content.appendChild(root);
 
     const ac = new AbortController();
     state.cleanups.push(() => ac.abort());
 
-    const toolbar = createEl('div', { style: 'display:flex;gap:8px;margin-bottom:12px;flex-shrink:0;' });
-    const pauseBtn = createEl('button', { textContent: _t('apps.perf.pause'), style: 'padding:6px 14px;background:var(--bg-elevated);color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:12px;' });
-    const resetBtn = createEl('button', { textContent: _t('apps.perf.reset'), style: 'padding:6px 14px;background:var(--bg-elevated);color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:12px;' });
-    const exportBtn = createEl('button', { textContent: _t('apps.perf.export'), style: 'padding:6px 14px;background:var(--bg-elevated);color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:12px;' });
-    toolbar.appendChild(pauseBtn);
-    toolbar.appendChild(resetBtn);
-    toolbar.appendChild(exportBtn);
-    content.appendChild(toolbar);
+    const toolbar = createEl('nova-hstack', { className: 'perf-toolbar', gap: '8', wrap: 'nowrap' });
+    const pauseBtn = createEl('nova-button', { textContent: _t('apps.perf.pause') });
+    const resetBtn = createEl('nova-button', { textContent: _t('apps.perf.reset') });
+    const exportBtn = createEl('nova-button', { textContent: _t('apps.perf.export') });
+    toolbar.append(pauseBtn, resetBtn, exportBtn);
+    body.appendChild(toolbar);
 
     let paused = false;
 
     const canvas = document.createElement('canvas');
     canvas.id = 'perf-chart-fps';
-    canvas.style.cssText = 'width:100%;height:120px;background:var(--bg-elevated);border-radius:6px;border:1px solid var(--border-subtle);';
-    content.appendChild(canvas);
-    content.appendChild(createEl('div', { textContent: _t('apps.perf.fps'), style: 'font-size:10px;color:var(--text-muted);margin:2px 0 10px;' }));
+    canvas.className = 'perf-chart perf-chart-fps';
+    body.appendChild(canvas);
+    body.appendChild(createEl('div', { className: 'nova-caption perf-caption', textContent: _t('apps.perf.fps') }));
 
     const memCanvas = document.createElement('canvas');
     memCanvas.id = 'perf-chart-mem';
-    memCanvas.style.cssText = 'width:100%;height:80px;background:var(--bg-elevated);border-radius:6px;border:1px solid var(--border-subtle);';
-    content.appendChild(memCanvas);
-    content.appendChild(createEl('div', { textContent: _t('apps.perf.memoryMb'), style: 'font-size:10px;color:var(--text-muted);margin:2px 0 10px;' }));
+    memCanvas.className = 'perf-chart perf-chart-small';
+    body.appendChild(memCanvas);
+    body.appendChild(createEl('div', { className: 'nova-caption perf-caption', textContent: _t('apps.perf.memoryMb') }));
 
     const domCanvas = document.createElement('canvas');
     domCanvas.id = 'perf-chart-dom';
-    domCanvas.style.cssText = 'width:100%;height:80px;background:var(--bg-elevated);border-radius:6px;border:1px solid var(--border-subtle);';
-    content.appendChild(domCanvas);
-    content.appendChild(createEl('div', { textContent: _t('apps.perf.domNodes'), style: 'font-size:10px;color:var(--text-muted);margin:2px 0 10px;' }));
+    domCanvas.className = 'perf-chart perf-chart-small';
+    body.appendChild(domCanvas);
+    body.appendChild(createEl('div', { className: 'nova-caption perf-caption', textContent: _t('apps.perf.domNodes') }));
 
     // Threshold alerts. FPS uses a *sustained* check (N consecutive
     // sub-threshold samples, not one dip) since a single low reading during
@@ -66,27 +72,27 @@
     let fpsBelowThresholdStreak = 0;
     let domBaseline = null;
 
-    const stats = createEl('div', { style: 'margin-top:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;' });
+    const stats = createEl('nova-grid', { className: 'perf-stats', gap: '8', 'min-item-size': '180px' });
     const addStat = (label, valueEl) => {
-      const card = createEl('div', { style: 'padding:10px;background:var(--bg-elevated);border-radius:6px;border:1px solid var(--border-subtle);' });
-      card.appendChild(createEl('div', { textContent: label, style: 'font-size:11px;color:var(--text-muted);margin-bottom:4px;' }));
+      const card = createEl('nova-card', { className: 'perf-stat' });
+      card.appendChild(createEl('div', { className: 'nova-caption', textContent: label }));
       card.appendChild(valueEl);
       stats.appendChild(card);
     };
 
-    const fpsEl = createEl('div', { textContent: '--', style: 'font-size:20px;font-weight:700;color:var(--text-success);font-family:monospace;' });
+    const fpsEl = createEl('div', { className: 'perf-value perf-mono perf-fps', textContent: '--' });
     addStat(_t('apps.perf.fps'), fpsEl);
 
-    const memEl = createEl('div', { textContent: '--', style: 'font-size:13px;font-family:monospace;' });
+    const memEl = createEl('div', { className: 'perf-value perf-mono', textContent: '--' });
     addStat(_t('apps.perf.memory'), memEl);
 
-    const domEl = createEl('div', { textContent: '--', style: 'font-size:13px;font-family:monospace;' });
+    const domEl = createEl('div', { className: 'perf-value perf-mono', textContent: '--' });
     addStat(_t('apps.perf.domNodes'), domEl);
 
-    const longEl = createEl('div', { textContent: '--', style: 'font-size:13px;font-family:monospace;' });
+    const longEl = createEl('div', { className: 'perf-value perf-mono', textContent: '--' });
     addStat(_t('apps.perf.longTasks'), longEl);
 
-    content.appendChild(stats);
+    body.appendChild(stats);
 
     // Per-window DOM node breakdown. state.content (each window's own
     // .window-content div) is stored directly on the OS.windows Map entry
@@ -96,17 +102,17 @@
     // querySelectorAll to each window's content div instead of the whole
     // document tells you *which* window is heavy, which the single global
     // count never could.
-    const perWindowSection = createEl('div', { style: 'margin-top:16px;' });
-    perWindowSection.appendChild(createEl('h4', { textContent: _t('apps.perf.domNodesByWindow'), style: 'margin:0 0 8px;font-size:13px;color:var(--accent);' }));
-    const perWindowList = createEl('div', { style: 'display:flex;flex-direction:column;gap:4px;' });
+    const perWindowSection = createEl('nova-vstack', { className: 'perf-section', gap: '8' });
+    perWindowSection.appendChild(createEl('h4', { className: 'nova-title perf-section-title', textContent: _t('apps.perf.domNodesByWindow') }));
+    const perWindowList = createEl('nova-group', { className: 'perf-list perf-mono' });
     perWindowSection.appendChild(perWindowList);
-    content.appendChild(perWindowSection);
+    body.appendChild(perWindowSection);
 
     function renderPerWindow() {
-      perWindowList.innerHTML = '';
+      perWindowList.replaceChildren();
       const wins = typeof OS !== 'undefined' && OS.windows ? [...OS.windows.values()] : [];
       if (!wins.length) {
-        perWindowList.appendChild(createEl('div', { textContent: _t('apps.perf.noWindowsOpen'), style: 'color:var(--text-muted);font-size:11px;padding:4px;' }));
+        perWindowList.appendChild(createEl('nova-row', { className: 'nova-caption', textContent: _t('apps.perf.noWindowsOpen') }));
         return;
       }
       const rows = wins.map(w => ({
@@ -119,9 +125,9 @@
       })).sort((a, b) => (b.count ?? -1) - (a.count ?? -1));
 
       rows.forEach(r => {
-        const row = createEl('div', { style: 'display:flex;justify-content:space-between;padding:4px 8px;background:var(--bg-elevated);border-radius:4px;font-size:11px;font-family:monospace;' });
+        const row = createEl('nova-row', { className: 'perf-row' });
         row.appendChild(createEl('span', { textContent: r.appId || r.id }));
-        row.appendChild(createEl('span', { textContent: r.count === null ? _t('apps.perf.notAvailableShort') : String(r.count), style: 'color:var(--text-muted);' }));
+        row.appendChild(createEl('span', { className: 'nova-caption', textContent: r.count === null ? _t('apps.perf.notAvailableShort') : String(r.count) }));
         perWindowList.appendChild(row);
       });
     }
@@ -129,35 +135,36 @@
     // Long task detail log — the count in the stat card tells you *that*
     // something blocked the main thread; this tells you *what*. Newest
     // first, capped ring buffer (see LONGTASK_LOG_CAP above).
-    const longTaskSection = createEl('div', { style: 'margin-top:16px;' });
-    longTaskSection.appendChild(createEl('h4', { textContent: _t('apps.perf.longTaskLog'), style: 'margin:0 0 8px;font-size:13px;color:var(--accent);' }));
-    const longTaskList = createEl('div', { style: 'display:flex;flex-direction:column;gap:4px;max-height:180px;overflow:auto;' });
+    const longTaskSection = createEl('nova-vstack', { className: 'perf-section', gap: '8' });
+    longTaskSection.appendChild(createEl('h4', { className: 'nova-title perf-section-title', textContent: _t('apps.perf.longTaskLog') }));
+    const longTaskList = createEl('nova-group', { className: 'perf-list perf-list-tall perf-mono' });
     longTaskSection.appendChild(longTaskList);
-    content.appendChild(longTaskSection);
+    body.appendChild(longTaskSection);
 
     function renderLongTaskLog() {
-      longTaskList.innerHTML = '';
+      longTaskList.replaceChildren();
       if (!longTaskSupported) {
-        longTaskList.appendChild(createEl('div', { textContent: _t('apps.perf.longTaskUnsupported'), style: 'color:var(--text-muted);font-size:11px;padding:4px;' }));
+        longTaskList.appendChild(createEl('nova-row', { className: 'nova-caption', textContent: _t('apps.perf.longTaskUnsupported') }));
         return;
       }
       if (!longTaskLog.length) {
-        longTaskList.appendChild(createEl('div', { textContent: _t('apps.perf.noLongTasks'), style: 'color:var(--text-muted);font-size:11px;padding:4px;' }));
+        longTaskList.appendChild(createEl('nova-row', { className: 'nova-caption', textContent: _t('apps.perf.noLongTasks') }));
         return;
       }
       longTaskLog.forEach(entry => {
-        const row = createEl('div', { style: 'display:flex;flex-direction:column;gap:1px;padding:4px 8px;background:var(--bg-elevated);border-radius:4px;font-size:11px;font-family:monospace;' });
-        const topLine = createEl('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;' });
-        const left = createEl('span', { textContent: entry.detail ? entry.detail.source : _t('apps.perf.noAttribution'), style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:' + (entry.detail ? 'var(--text-primary)' : 'var(--text-muted)') + ';' });
-        const right = createEl('span', { textContent: _t('apps.perf.durationMs', { value: entry.duration }), style: 'flex-shrink:0;color:' + (entry.duration > 200 ? 'var(--text-danger)' : 'var(--text-warning)') + ';' });
-        topLine.appendChild(left);
-        topLine.appendChild(right);
-        row.appendChild(topLine);
+        const row = createEl('nova-row', { className: 'perf-row' });
+        const lines = createEl('nova-vstack', { className: 'perf-row-lines', gap: '1' });
+        const topLine = createEl('nova-hstack', { justify: 'space-between', align: 'center', gap: '8', wrap: 'nowrap' });
+        const left = createEl('span', { className: 'perf-ellipsis ' + (entry.detail ? '' : 'nova-caption'), textContent: entry.detail ? entry.detail.source : _t('apps.perf.noAttribution') });
+        const right = createEl('span', { className: entry.duration > 200 ? 'perf-bad' : 'perf-warn', textContent: _t('apps.perf.durationMs', { value: entry.duration }) });
+        topLine.append(left, right);
+        lines.appendChild(topLine);
         if (entry.focusedWindow) {
           // Correlation, not causation — labeled "likely" since we can only
           // know which window had focus, not which one actually ran the task.
-          row.appendChild(createEl('div', { textContent: _t('apps.perf.longTaskLikely', { window: entry.focusedWindow }), style: 'font-size:10px;color:var(--text-muted);' }));
+          lines.appendChild(createEl('div', { className: 'nova-caption', textContent: _t('apps.perf.longTaskLikely', { window: entry.focusedWindow }) }));
         }
+        row.appendChild(lines);
         longTaskList.appendChild(row);
       });
     }
@@ -181,63 +188,60 @@
     let netFilterSource = 'all'; // 'all' | 'os' | 'browser'
     let netSearch = '';
 
-    const networkSection = createEl('div', { style: 'margin-top:16px;' });
-    const netHeader = createEl('div', { style: 'display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;' });
-    netHeader.appendChild(createEl('h4', { textContent: _t('apps.perf.network'), style: 'margin:0;font-size:13px;color:var(--accent);flex-shrink:0;' }));
-    const netSourceSelect = createEl('select', { style: 'padding:3px 6px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-size:11px;' });
+    const networkSection = createEl('nova-vstack', { className: 'perf-section', gap: '8' });
+    const netHeader = createEl('nova-hstack', { align: 'center', gap: '8', wrap: 'nowrap' });
+    netHeader.appendChild(createEl('h4', { className: 'nova-title perf-section-title', textContent: _t('apps.perf.network') }));
+    const netSourceSelect = createEl('nova-select', { className: 'perf-source', 'aria-label': _t('apps.perf.sourceAll') });
     [['all', _t('apps.perf.sourceAll')], ['os', _t('apps.perf.sourceOsApps')], ['browser', _t('apps.perf.sourceBrowserTabs')]].forEach(([val, label]) => {
       netSourceSelect.appendChild(createEl('option', { value: val, textContent: label }));
     });
-    const netSearchInput = createEl('input', { placeholder: _t('apps.perf.filterByUrl'), style: 'flex:1;min-width:100px;padding:3px 8px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-family:monospace;font-size:11px;' });
-    const netClearBtn = createEl('button', { textContent: _t('apps.perf.clear'), style: 'padding:3px 10px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:11px;flex-shrink:0;' });
-    netHeader.appendChild(netSourceSelect);
-    netHeader.appendChild(netSearchInput);
-    netHeader.appendChild(netClearBtn);
+    const netSearchInput = createEl('nova-text-field', { className: 'perf-search perf-mono', placeholder: _t('apps.perf.filterByUrl'), 'aria-label': _t('apps.perf.filterByUrl') });
+    const netClearBtn = createEl('nova-button', { textContent: _t('apps.perf.clear') });
+    netHeader.append(netSourceSelect, netSearchInput, netClearBtn);
     networkSection.appendChild(netHeader);
 
-    const netList = createEl('div', { style: 'display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto;' });
+    const netList = createEl('nova-group', { className: 'perf-list perf-list-net perf-mono' });
     networkSection.appendChild(netList);
-    content.appendChild(networkSection);
+    body.appendChild(networkSection);
 
     function renderNetworkLog() {
-      netList.innerHTML = '';
+      netList.replaceChildren();
       const q = netSearch.trim().toLowerCase();
       const visible = netLog.filter(e =>
         (netFilterSource === 'all' || e.source === netFilterSource) &&
         (!q || e.url.toLowerCase().includes(q))
       );
       if (!visible.length) {
-        netList.appendChild(createEl('div', { textContent: netLog.length ? _t('apps.perf.noRequestsMatch') : _t('apps.perf.noRequestsRecorded'), style: 'color:var(--text-muted);font-size:11px;padding:4px;' }));
+        netList.appendChild(createEl('nova-row', { className: 'nova-caption', textContent: netLog.length ? _t('apps.perf.noRequestsMatch') : _t('apps.perf.noRequestsRecorded') }));
         return;
       }
       visible.forEach(entry => {
-        const row = createEl('div', { style: 'display:flex;flex-direction:column;gap:1px;padding:4px 8px;background:var(--bg-elevated);border-radius:4px;font-size:11px;font-family:monospace;' });
-        const topLine = createEl('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;' });
-        const methodBadge = createEl('span', { textContent: entry.method || '?', style: 'flex-shrink:0;color:var(--text-muted);width:42px;' });
-        const urlEl = createEl('span', { textContent: entry.url, style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;color:var(--text-primary);' });
-        const statusColor = entry.error ? 'var(--text-danger)' : (entry.status >= 400 ? 'var(--text-danger)' : (entry.status >= 300 ? 'var(--text-warning)' : 'var(--text-success)'));
-        const statusEl = createEl('span', { textContent: entry.error ? _t('apps.perf.statusError') : (entry.status ?? '—'), style: 'flex-shrink:0;color:' + statusColor + ';width:32px;text-align:right;' });
-        topLine.appendChild(methodBadge);
-        topLine.appendChild(urlEl);
-        topLine.appendChild(statusEl);
-        row.appendChild(topLine);
+        const row = createEl('nova-row', { className: 'perf-row' });
+        const lines = createEl('nova-vstack', { className: 'perf-row-lines', gap: '1' });
+        const topLine = createEl('nova-hstack', { justify: 'space-between', align: 'center', gap: '8', wrap: 'nowrap' });
+        const methodBadge = createEl('span', { className: 'nova-caption perf-method', textContent: entry.method || '?' });
+        const urlEl = createEl('span', { className: 'perf-url', textContent: entry.url });
+        const statusClass = entry.error || entry.status >= 400 ? 'perf-bad' : (entry.status >= 300 ? 'perf-warn' : 'perf-ok');
+        const statusEl = createEl('span', { className: 'perf-status ' + statusClass, textContent: entry.error ? _t('apps.perf.statusError') : (entry.status ?? '—') });
+        topLine.append(methodBadge, urlEl, statusEl);
+        lines.appendChild(topLine);
 
-        const metaLine = createEl('div', { style: 'font-size:10px;color:var(--text-muted);display:flex;gap:8px;' });
+        const metaLine = createEl('nova-hstack', { className: 'nova-caption', gap: '8', wrap: 'nowrap' });
         metaLine.appendChild(createEl('span', { textContent: entry.source === 'browser' ? _t('apps.perf.sourceBrowser', { label: entry.label }) : _t('apps.perf.sourceOs', { label: entry.label }) }));
         // Duration is only meaningful for OS-level entries (see comment
         // above the netLog declaration) — omit it entirely for browser
         // entries rather than showing a fabricated or misleading number.
         if (entry.duration != null) metaLine.appendChild(createEl('span', { textContent: _t('apps.perf.durationMs', { value: entry.duration }) }));
-        if (entry.error) metaLine.appendChild(createEl('span', { textContent: entry.error, style: 'color:var(--text-danger);' }));
+        if (entry.error) metaLine.appendChild(createEl('span', { className: 'perf-bad', textContent: entry.error }));
 
         // Only OS-level entries can ever have a body — Browser-tab entries
         // always have body === undefined/null and bodySkipped left unset,
         // so they simply never render this affordance rather than showing
         // a "no body" state that would look like a bug for every row.
         if (entry.body != null) {
-          const bodyToggle = createEl('span', { textContent: _t('apps.perf.showBody'), style: 'cursor:pointer;color:var(--accent);' });
+          const bodyToggle = createEl('span', { className: 'perf-link', role: 'button', textContent: _t('apps.perf.showBody') });
           metaLine.appendChild(bodyToggle);
-          row.appendChild(metaLine);
+          lines.appendChild(metaLine);
 
           let bodyPre = null;
           bodyToggle.addEventListener('click', () => {
@@ -247,20 +251,18 @@
               bodyToggle.textContent = _t('apps.perf.showBody');
               return;
             }
-            bodyPre = createEl('pre', {
-              textContent: entry.body,
-              style: 'margin:4px 0 0;padding:6px;background:var(--bg-base);border-radius:4px;max-height:160px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:10px;'
-            });
-            row.appendChild(bodyPre);
+            bodyPre = createEl('pre', { className: 'perf-body' });
+            bodyPre.textContent = entry.body;
+            lines.appendChild(bodyPre);
             bodyToggle.textContent = _t('apps.perf.hideBody');
           }, { signal: ac.signal });
         } else {
           if (entry.bodySkipped && entry.source === 'os') {
-            metaLine.appendChild(createEl('span', { textContent: _t('apps.perf.bodyNotCaptured', { type: entry.contentType ? ' (' + entry.contentType.split(';')[0] + ')' : '' }), style: 'color:var(--text-muted);' }));
+            metaLine.appendChild(createEl('span', { textContent: _t('apps.perf.bodyNotCaptured', { type: entry.contentType ? ' (' + entry.contentType.split(';')[0] + ')' : '' }) }));
           }
-          row.appendChild(metaLine);
+          lines.appendChild(metaLine);
         }
-
+        row.appendChild(lines);
         netList.appendChild(row);
       });
     }
@@ -568,9 +570,9 @@
 
         frameCount = 0;
         lastFrameTime = now;
-        drawChart(canvas, fpsHistory, themeColor('--text-success', '#00ff00'), 60);
-        drawChart(memCanvas, memHistory, themeColor('--accent', '#67e8f9'), null);
-        drawChart(domCanvas, domHistory, themeColor('--text-warning', '#fbbf24'), null);
+        drawChart(canvas, fpsHistory, themeColor('--nova-success', '#00ff00'), 60);
+        drawChart(memCanvas, memHistory, themeColor('--nova-accent', '#67e8f9'), null);
+        drawChart(domCanvas, domHistory, themeColor('--nova-warning', '#fbbf24'), null);
         updateStats(domCount);
         renderPerWindow();
       }
@@ -600,7 +602,7 @@
       if (referenceY) {
         const yRef = ch - (referenceY / max) * ch;
         ctx.globalAlpha = 0.2;
-        ctx.strokeStyle = themeColor('--text-success', '#00ff00');
+        ctx.strokeStyle = themeColor('--nova-success', '#00ff00');
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(0, yRef);
@@ -641,7 +643,7 @@
         fpsBelowThresholdStreak = 0;
       }
       const fpsAlert = fpsBelowThresholdStreak >= FPS_ALERT_SUSTAIN;
-      fpsEl.style.color = fpsAlert ? 'var(--text-danger)' : 'var(--text-success)';
+      fpsEl.classList.toggle('perf-bad', fpsAlert);
 
       if (performance.memory) {
         const mb = memHistory[memHistory.length - 1] || 0;
@@ -656,11 +658,11 @@
       if (domBaseline === null) domBaseline = domCount;
       const domSpike = domCount - domBaseline >= DOM_SPIKE_DELTA;
       domEl.textContent = String(domCount);
-      domEl.style.color = domSpike ? 'var(--text-danger)' : 'var(--text-primary)';
+      domEl.classList.toggle('perf-bad', domSpike);
 
       if (longTaskSupported) {
         longEl.textContent = longTaskCount > 0 ? _t('apps.perf.longTasksValue', { count: longTaskCount }) : _t('apps.perf.none');
-        longEl.style.color = longTaskCount > 0 ? 'var(--text-warning)' : 'var(--text-primary)';
+        longEl.classList.toggle('perf-warn', longTaskCount > 0);
         longTaskCount = 0; // reset for next window; the observer accumulates continuously
       } else {
         longEl.textContent = _t('apps.perf.notAvailable');
@@ -670,7 +672,7 @@
     pauseBtn.addEventListener('click', () => {
       paused = !paused;
       pauseBtn.textContent = paused ? _t('apps.perf.resume') : _t('apps.perf.pause');
-      pauseBtn.style.color = paused ? 'var(--accent)' : 'var(--text-primary)';
+      pauseBtn.variant = paused ? 'primary' : null;
     }, { signal: ac.signal });
 
     resetBtn.addEventListener('click', () => {
@@ -681,12 +683,12 @@
       longTaskLog.length = 0;
       fpsBelowThresholdStreak = 0;
       domBaseline = null;
-      fpsEl.style.color = 'var(--text-success)';
-      domEl.style.color = 'var(--text-primary)';
-      longEl.style.color = 'var(--text-primary)';
-      drawChart(canvas, fpsHistory, themeColor('--text-success', '#00ff00'), 60);
-      drawChart(memCanvas, memHistory, themeColor('--accent', '#67e8f9'), null);
-      drawChart(domCanvas, domHistory, themeColor('--text-warning', '#fbbf24'), null);
+      fpsEl.classList.remove('perf-bad');
+      domEl.classList.remove('perf-bad');
+      longEl.classList.remove('perf-warn');
+      drawChart(canvas, fpsHistory, themeColor('--nova-success', '#00ff00'), 60);
+      drawChart(memCanvas, memHistory, themeColor('--nova-accent', '#67e8f9'), null);
+      drawChart(domCanvas, domHistory, themeColor('--nova-warning', '#fbbf24'), null);
       renderLongTaskLog();
     }, { signal: ac.signal });
 
