@@ -1,783 +1,116 @@
-.vault-container {
+/* Files-only layout; controls, surfaces and theming come from os.nova-ui. */
+.app-window[data-app-id="com.nbosp.files"] {
+  .window-content { min-width: 0; min-height: 0; overflow: hidden; }
 
-    display: flex;
-    height: 100%;
-  
-}
+  /* Kit elements carry their own display rule, so the UA's [hidden] loses
+     to it; every state hide in the app goes through this. */
+  [hidden] { display: none; }
 
-.vault-sidebar {
+  .vault-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; }
+  .vault-path { flex: 1 1 0; min-width: 0; }
+  .vault-search { flex: 0 1 10rem; min-width: 6rem; }
 
-    width: 200px;
-    background: var(--bg-elevated);
-    border-inline-end: 1px solid var(--border-subtle);
-    padding: 8px;
-    overflow-y: auto;
-    flex-shrink: 0;
-  
-}
+  /* Quick-access sidebar. */
+  .vault-side-header { padding: var(--nova-space-6) var(--nova-space-5) var(--nova-space-2); }
+  .vault-side-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.vault-sidebar-item {
+  /* The status line under the file area. */
+  .vault-statusbar {
+    flex: none;
+    padding: var(--nova-space-2) var(--nova-space-6);
+    border-top: var(--nova-border-width) solid var(--nova-border-subtle);
+  }
 
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 8px;
-    border-radius: var(--r-xs);
-    cursor: pointer;
-    font-size: 13px;
-    color: var(--text-secondary);
-    transition: background var(--t-fast), color var(--t-fast);
-    border: none;
-    background: transparent;
-    width: 100%;
-    text-align: start;
-    min-height: 32px;
-  
-}
-
-.vault-sidebar-item:hover {
-
-    background: var(--bg-hover);
-    color: var(--text-primary);
-  
-}
-
-.vault-sidebar-item.active {
-
-    background: var(--accent-muted);
-    color: var(--accent);
-  
-}
-
-.vault-main {
-
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  
-}
-
-.vault-toolbar {
-
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 12px;
-    border-bottom: 1px solid var(--border-subtle);
-  
-}
-
-.vault-breadcrumb {
-
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    flex: 1;
-    overflow-x: auto;
-  
-}
-
-.vault-breadcrumb-seg {
-
-    font-size: 13px;
-    color: var(--text-secondary);
-    padding: 2px 6px;
-    border-radius: var(--r-xs);
-    cursor: pointer;
-    border: none;
-    background: transparent;
-    white-space: nowrap;
-  
-}
-
-.vault-breadcrumb-seg:hover {
-
-    background: var(--bg-hover);
-    color: var(--text-primary);
-  
-}
-
-.vault-breadcrumb-sep {
-
-    color: var(--text-muted);
-    font-size: 12px;
-  
-}
-
-.vault-files {
-
-    flex: 1;
-    overflow-y: auto;
-    padding: 12px;
+  /* Icon view: the file grid is the app's own canvas (the kit's grid
+     stretches a few items across the whole width); tiles use kit colours. */
+  .vault-files {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
-    gap: 4px;
+    grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+    gap: var(--nova-space-2);
     align-content: start;
-    content-visibility: auto;
-    contain-intrinsic-size: 1px 600px;
-  
-}
-
-.vault-file {
-
+    /* Fill the scroll area so the grid's own focus ring stays on its edge. */
+    min-height: 100%;
+    box-sizing: border-box;
+    padding: var(--nova-space-6);
+  }
+  .vault-file {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: flex-start;
-    padding: 8px 4px;
-    border-radius: var(--r-sm);
-    cursor: pointer;
-    transition: background var(--t-fast);
-    min-height: 44px;
-  
-}
-
-.vault-file:hover {
-
-    background: var(--bg-hover);
-  
-}
-
-.vault-file.selected {
-
-    background: var(--accent-muted);
-    outline: 1px solid var(--accent);
-  
-}
-
-.vault-file-icon {
-
-    width: 40px;
-    height: 40px;
+    padding: var(--nova-space-5) var(--nova-space-3);
+    border-radius: var(--nova-r-md);
+    cursor: default;
+    transition: background var(--nova-t-fast);
+  }
+  .vault-file:hover { background: var(--nova-bg-hover); }
+  .vault-file:focus-visible {
+    outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+    outline-offset: var(--nova-focus-ring-inset);
+  }
+  .vault-file.selected {
+    background: var(--nova-accent-muted);
+    box-shadow: inset 0 0 0 var(--nova-focus-ring-width) var(--nova-accent);
+  }
+  .vault-file-icon {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
-    margin-bottom: 4px;
-    color: var(--text-secondary);
-  
-}
-
-.vault-file-name {
-
-    font-size: 11px;
+    margin-bottom: var(--nova-space-2);
+    color: var(--nova-text-2);
+  }
+  .vault-file-name {
+    max-width: 100%;
     text-align: center;
-    max-width: 80px;
-    word-break: break-word;
+    overflow-wrap: anywhere;
+    font-size: var(--nova-font-size-caption);
+    line-height: 1.3;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
-  
-}
+  }
+  .vault-empty { grid-column: 1 / -1; }
+  .vault-rename { width: 100%; }
 
-.vault-statusbar {
-
-    padding: 4px 12px;
-    border-top: 1px solid var(--border-subtle);
-    font-size: 11px;
-    color: var(--text-muted);
-  
-}
-
-.vault-info-panel {
-
-    position: fixed;
-    inset-inline-end: 0;
-    top: 0;
+  /* A file's tag is a small dot in the corner of its icon. */
+  .vault-tag-dot {
+    position: absolute;
+    right: 0;
     bottom: 0;
-    width: 280px;
-    background: var(--bg-elevated);
-    border-inline-start: 1px solid var(--border-subtle);
-    padding: 16px;
-    overflow-y: auto;
-    z-index: 100;
-    transform: translateX(100%);
-    transition: transform 200ms ease;
-  
-}
-
-/* RTL mirrors the slide-in panel: it anchors to the inline-end (left in
-   RTL) edge, so the closed/off-screen transform must move it LEFT, not
-   right — translateX is a physical property and does not flip with dir. */
-[dir="rtl"] .vault-info-panel {
-
-    transform: translateX(-100%);
-  
-}
-
-.vault-info-panel.open {
-
-    transform: translateX(0);
-  
-}
-
-.vault-info-close {
-
-    position: absolute;
-    top: 12px;
-    inset-inline-end: 12px;
-    background: none;
-    border: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-  
-}
-
-.vault-info-preview {
-
-    width: 100%;
-    height: 180px;
-    background: var(--bg-sunken);
-    border-radius: var(--r-md);
-    margin-bottom: 16px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  
-}
-
-.vault-info-preview img {
-
-    max-width: 100%;
-    max-height: 100%;
-    object-fit: contain;
-  
-}
-
-.vault-info-row {
-
-    margin-bottom: 12px;
-  
-}
-
-.vault-info-label {
-
-    font-size: 11px;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    margin-bottom: 4px;
-  
-}
-
-.vault-info-value {
-
-    font-size: 13px;
-    color: var(--text-primary);
-    word-break: break-word;
-  
-}
-
-.vault-integrity-verified,
-  .vault-integrity-modified {
-
-    display: flex;
-    align-items: center;
-    gap: 4px;
-  
-}
-
-.vault-integrity-verified {
- color: var(--text-success); 
-}
-
-.vault-integrity-modified {
- color: var(--text-danger);  
-}
-
-.vault-column-view {
-
-    display: flex;
-    flex: 1;
-    overflow: hidden;
-  
-}
-
-.vault-column {
-
-    width: 200px;
-    border-inline-end: 1px solid var(--border-subtle);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  
-}
-
-.vault-column:last-child {
-
-    border-inline-end: none;
-  
-}
-
-.vault-column-header {
-
-    padding: 10px 12px;
-    font-weight: 500;
-    font-size: 13px;
-    background: var(--bg-sunken);
-    border-bottom: 1px solid var(--border-subtle);
-  
-}
-
-.vault-column-items {
-
-    flex: 1;
-    overflow-y: auto;
-    padding: 4px;
-  
-}
-
-.vault-column-item {
-
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 10px;
-    border-radius: var(--r-sm);
-    cursor: pointer;
-  
-}
-
-.vault-column-item:hover {
-
-    background: var(--bg-hover);
-  
-}
-
-.vault-column-item.selected {
-
-    background: var(--accent-muted);
-  
-}
-
-.vault-column-item-icon {
-
-    width: 20px;
-    height: 20px;
-    color: var(--text-muted);
-  
-}
-
-.vault-column-item-name {
-
-    flex: 1;
-    font-size: 13px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  
-}
-
-.vault-quick-look {
-
-    position: fixed;
-    inset: 0;
-    background: color-mix(in srgb, var(--bg-base) 85%, transparent);
-    z-index: 1000;
-    display: none;
-    align-items: center;
-    justify-content: center;
-  
-}
-
-.vault-quick-look.visible {
-
-    display: flex;
-  
-}
-
-.vault-quick-look-content {
-
-    max-width: 80%;
-    max-height: 80%;
-    background: var(--bg-elevated);
-    border-radius: var(--r-lg);
-    overflow: hidden;
-    box-shadow: var(--shadow-lg);
-  
-}
-
-.vault-quick-look-preview {
-
-    padding: 20px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  
-}
-
-.vault-quick-look-preview img {
-
-    max-width: 100%;
-    max-height: 60vh;
-    object-fit: contain;
-  
-}
-
-.vault-quick-look-info {
-
-    padding: 16px 20px;
-    border-top: 1px solid var(--border-subtle);
-  
-}
-
-.vault-quick-look-name {
-
-    font-weight: 600;
-    margin-bottom: 4px;
-  
-}
-
-.vault-quick-look-meta {
-
-    font-size: 12px;
-    color: var(--text-muted);
-  
-}
-
-.vault-quick-look-close {
-
-    position: absolute;
-    top: 20px;
-    inset-inline-end: 20px;
-  
-}
-
-.vault-tag {
-
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 8px;
-    border-radius: 10px;
-    font-size: 11px;
-    margin-inline-end: 4px;
-  
-}
-
-.vault-tag-red {
- background: color-mix(in srgb, var(--text-danger) 18%, transparent); color: var(--text-danger);
-}
-
-.vault-tag-orange {
- background: color-mix(in srgb, var(--text-warning) 18%, transparent); color: var(--text-warning);
-}
-
-.vault-tag-yellow {
- background: color-mix(in srgb, var(--text-warning) 14%, transparent); color: var(--text-warning);
-}
-
-.vault-tag-green {
- background: color-mix(in srgb, var(--text-success) 18%, transparent); color: var(--text-success);
-}
-
-.vault-tag-blue {
- background: color-mix(in srgb, var(--text-link) 18%, transparent); color: var(--text-link);
-}
-
-.vault-tag-purple {
- background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent);
-}
-
-.vault-tag-gray {
- background: var(--bg-hover); color: var(--text-secondary);
-}
-
-.vault-tags-row {
-
-    display: flex;
-    gap: 4px;
-    margin-top: 8px;
-    flex-wrap: wrap;
-  
-}
-
-.vault-dual-pane {
-
-    display: flex;
-    flex: 1;
-    overflow: hidden;
-  
-}
-
-.vault-pane {
-
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  
-}
-
-.vault-pane:first-child {
-
-    border-inline-end: 1px solid var(--border-default);
-  
-}
-
-.vault-pane-header {
-
-    padding: 8px 12px;
-    background: var(--bg-sunken);
-    border-bottom: 1px solid var(--border-subtle);
-    font-size: 12px;
-    font-weight: 500;
-  
-}
-
-.vault-pane-content {
-
-    flex: 1;
-    overflow: hidden;
-  
-}
-
-.vault-pane-divider {
-
-    width: 4px;
-    background: var(--border-default);
-    cursor: col-resize;
-  
-}
-
-.vault-pane-divider:hover {
-
-    background: var(--accent);
-  
-}
-
-.vault-path-editable {
-
-    background: transparent;
-    border: 1px solid transparent;
-    padding: 2px 6px;
-    font-size: 13px;
-    color: var(--text-secondary);
-  
-}
-
-.vault-path-editable:hover {
-
-    border-color: var(--border-default);
-  
-}
-
-.vault-path-editable:focus {
-
-    border-color: var(--accent);
-    background: var(--bg-base);
-    color: var(--text-primary);
-    outline: none;
-  
-}
-
-.vault-tabs-bar {
-
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    padding: 4px 8px;
-    background: var(--bg-sunken);
-    border-bottom: 1px solid var(--border-subtle);
-    overflow-x: auto;
-  
-}
-
-.vault-tab {
-
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 12px;
-    background: transparent;
-    border: none;
-    border-radius: var(--r-sm);
-    color: var(--text-secondary);
-    font-size: 12px;
-    cursor: pointer;
-    white-space: nowrap;
-  
-}
-
-.vault-tab:hover {
-
-    background: var(--bg-hover);
-    color: var(--text-primary);
-  
-}
-
-.vault-tab.active {
-
-    background: var(--accent-muted);
-    color: var(--accent);
-  
-}
-
-.vault-tab-close {
-
-    width: 14px;
-    height: 14px;
+    width: var(--nova-space-4);
+    height: var(--nova-space-4);
     border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    opacity: 0.5;
-  
-}
-
-.vault-tab-close:hover {
-
-    opacity: 1;
-    background: var(--bg-hover);
-  
-}
-
-.vault-new-tab-btn {
-
-    width: 24px;
-    height: 24px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--r-sm);
-    color: var(--text-muted);
-    cursor: pointer;
-  
-}
-
-.vault-new-tab-btn:hover {
-
-    background: var(--bg-hover);
-    color: var(--text-primary);
-  
-}
-
-.vault-sort-icon {
-
-    width: 14px;
-    height: 14px;
-    margin-inline-start: 4px;
-  
-}
-
-.vault-sort-asc .vault-sort-icon {
-
-    transform: rotate(180deg);
-  
-}
-
-
-@layer apps {
-  .app-window[data-app-id="com.nbosp.files"] .vault-content { contain: strict; }
-}
-
-/* The Files app is rendered in the trusted host document. Keep its
-   browser-style navigation bar scoped to the Files window: the old
-   stylesheet used .vault-toolbar, while the current markup uses browser-*
-   class names. */
-.vault-app-root .browser-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  min-height: 44px;
-  box-sizing: border-box;
-  background: var(--bg-elevated, rgba(0, 0, 0, 0.14));
-  border-bottom: 1px solid var(--border-subtle);
-  flex-shrink: 0;
-}
-
-.vault-app-root .browser-nav-btn {
-  width: 32px;
-  min-width: 32px;
-  height: 32px;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: background 120ms, color 120ms, transform 80ms;
-}
-
-.vault-app-root .browser-nav-btn:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.vault-app-root .browser-nav-btn:active {
-  transform: scale(0.94);
-}
-
-.vault-app-root .browser-nav-btn:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.vault-app-root .browser-url-bar-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex: 1 1 auto;
-  min-width: 80px;
-  margin: 0 2px;
-}
-
-.vault-app-root .browser-url-bar {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  height: 32px;
-  box-sizing: border-box;
-  padding: 6px 10px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 9px;
-  outline: none;
-  background: var(--bg-sunken, rgba(0, 0, 0, 0.22));
-  color: var(--text-primary);
-  font: 12px var(--font-ui, sans-serif);
-}
-
-.vault-app-root .browser-url-bar-wrap .browser-url-bar {
-  padding-inline-start: 34px;
-}
-
-.vault-app-root .browser-toolbar > .browser-url-bar {
-  flex: 0 1 140px;
-  max-width: 140px;
-}
-
-.vault-app-root .browser-url-bar:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
-}
-
-.vault-app-root .browser-url-icon {
-  position: absolute;
-  inset-inline-start: 11px;
-  display: flex;
-  align-items: center;
-  color: var(--text-muted);
-  pointer-events: none;
-}
-
-.vault-app-root .browser-url-bar-wrap:focus-within .browser-url-icon {
-  color: var(--accent);
-}
-
-@media (max-width: 560px) {
-  .vault-app-root .browser-toolbar {
-    gap: 4px;
-    padding: 6px 8px;
+    background: var(--nova-warning);
   }
+  .vault-tag-danger { background: var(--nova-danger); }
+  .vault-tag-success { background: var(--nova-success); }
+  .vault-tag-accent { background: var(--nova-accent); }
 
-  .vault-app-root .browser-toolbar > .browser-url-bar {
-    flex-basis: 100px;
-    max-width: 100px;
+  /* List view: a header row of sort buttons over kit rows. The columns
+     keep a shared width so cells line up. */
+  .vault-list-header {
+    flex: none;
+    padding: var(--nova-space-1) var(--nova-space-4);
+    border-bottom: var(--nova-border-width) solid var(--nova-border-subtle);
+    background: var(--nova-bg-elevated);
   }
+  .vault-list-header nova-button { justify-content: flex-start; }
+  .vault-list-body { padding: var(--nova-space-1); }
+  .vault-col-name { flex: 1 1 0; min-width: 0; }
+  .vault-col-size { flex: none; width: 5rem; }
+  .vault-col-type { flex: none; width: 8rem; }
+  .vault-col-modified { flex: none; width: 7rem; }
+  .vault-list-name { min-width: 0; }
+  .vault-list-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vault-col-size,
+  .vault-col-type,
+  .vault-col-modified { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Linux disk backend: one list of three columns. */
+  .vault-linux-list { padding: var(--nova-space-1); }
+  .vault-row-name { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vault-row-type { flex: none; width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vault-row-modified { flex: none; width: 10rem; }
 }

@@ -10,11 +10,13 @@
 
   // Tag colour token used for the small status dot on file icons. Anything
   // outside this map falls back to the warning colour.
+  // Tag colour token used for the small status dot on file icons. Anything
+  // outside this map falls back to the warning colour.
   const TAG_COLOR_TOKEN = {
-    red: 'text-danger',
-    green: 'text-success',
+    red: 'danger',
+    green: 'success',
     blue: 'accent',
-    yellow: 'text-warning',
+    yellow: 'warning',
   };
 
   // Characters we refuse in file names. Slashes are path separators; the
@@ -130,6 +132,45 @@
     'apps.files.list.sortByType',
     'apps.files.list.sortByModified',
   ];
+
+  // svgIcon returns markup, not an element: wrap it so a kit row, button
+  // or chip can hold an icon next to its text.
+  function iconEl(name, size = 14) {
+    return createEl('span', { className: 'vault-icon', innerHTML: svgIcon(name, size), 'aria-hidden': 'true' });
+  }
+
+  // An icon-only kit button, named for assistive technology.
+  function iconButton(name, label) {
+    const button = createEl('nova-button', { title: label, 'aria-label': label });
+    button.appendChild(iconEl(name));
+    return button;
+  }
+
+  // A kit text field keeps its <input> inside and forwards only a fixed set
+  // of attributes to it; a name or spellcheck reaches the input once the
+  // field is in the document.
+  function fieldAttr(field, name, value) {
+    field.setAttribute(name, value);
+    queueMicrotask(() => field.querySelector('input')?.setAttribute(name, value));
+  }
+
+  // Section caption and row of the quick-access sidebar.
+  function sideHeader(text) {
+    return createEl('div', { className: 'vault-side-header nova-caption', role: 'presentation', textContent: text });
+  }
+
+  function sideItem(label, icon) {
+    const item = createEl('nova-list-item', { className: 'vault-side-item', 'aria-label': label, 'aria-current': 'false' });
+    item.append(iconEl(icon), createEl('span', { className: 'vault-side-name', textContent: label }));
+    return item;
+  }
+
+  // A centred message inside a scroll area.
+  function emptyState(heading) {
+    const center = createEl('nova-center', { fill: true });
+    center.appendChild(createEl('nova-empty-state', { heading }));
+    return center;
+  }
 
   function isViewOnly() {
     return Boolean(OS?.settings?.get?.('filesViewOnly'));
@@ -519,102 +560,81 @@
     // Built with DOM APIs rather than innerHTML so there's no string-built
     // markup to leak into the page.
     renderMissingRuntimeNotice() {
-      const c = this.content;
-      c.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      c.replaceChildren();
-      const icon = createEl('div', { style: 'font-size:32px', textContent: '⚠️' });
-      const text = createEl('div', { style: 'font-size:14px;text-align:center' });
-      text.append(
-        createEl('b', { textContent: 'com.nbosp.files' }),
-        createEl('br'),
-        document.createTextNode(_t('apps.files.runtime.appDataMissing')),
-        createEl('br'),
-        document.createTextNode(_t('apps.files.runtime.requiresNovaByte'))
-      );
-      c.append(icon, text);
+      this.content.replaceChildren();
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', {
+        heading: 'com.nbosp.files',
+        hint: _t('apps.files.runtime.appDataMissing') + ' ' + _t('apps.files.runtime.requiresNovaByte'),
+      }));
+      this.content.appendChild(warn);
     }
 
     buildUI() {
-      const root = createEl('div', { className: 'vault-app-root', style: 'display:flex;flex-direction:column;height:100%;overflow:hidden;' });
+      const root = createEl('nova-vstack', { className: 'nova-app vault-app-root', height: '100%' });
       this.content.appendChild(root);
       this.root = root;
 
-      // Toolbar: back · up · path bar · search
-      const toolbar = createEl('div', { className: 'browser-toolbar' });
+      // Toolbar: account chip · back · up · path bar · search · empty trash
+      const toolbar = createEl('nova-toolbar', { className: 'vault-toolbar' });
       this.toolbar = toolbar;
+      this.backBtn = iconButton('chevron-left', _t('common.back'));
+      this.upBtn = createEl('nova-button', { title: _t('shell.files.up'), 'aria-label': _t('shell.files.parentFolder') });
+      this.upBtn.appendChild(iconEl('chevron-up'));
 
-      this.backBtn = createEl('button', { className: 'browser-nav-btn', title: _t('common.back'), 'aria-label': _t('common.back') });
-      this.backBtn.innerHTML = svgIcon('chevron-left', 16);
-      this.upBtn = createEl('button', { className: 'browser-nav-btn', title: _t('shell.files.up'), 'aria-label': _t('shell.files.parentFolder') });
-      this.upBtn.innerHTML = svgIcon('chevron-up', 16);
-
-      const pathBarWrap = createEl('div', { className: 'browser-url-bar-wrap' });
-      this.pathBar = createEl('input', {
-        className: 'browser-url-bar',
+      this.pathBar = createEl('nova-text-field', {
+        className: 'vault-path',
         id: 'file-browser-path-input',
         name: 'file-browser-path',
-        'aria-label': _t('apps.files.toolbar.pathAria'),
-        spellcheck: 'false',
-        placeholder: '/',
       });
-      const pathIcon = createEl('span', { className: 'browser-url-icon' });
-      pathIcon.innerHTML = svgIcon('folder', 14);
-      pathBarWrap.append(this.pathBar, pathIcon);
+      fieldAttr(this.pathBar, 'aria-label', _t('apps.files.toolbar.pathAria'));
+      fieldAttr(this.pathBar, 'placeholder', '/');
+      fieldAttr(this.pathBar, 'spellcheck', 'false');
 
-      this.searchInput = createEl('input', {
-        className: 'browser-url-bar',
+      this.searchInput = createEl('nova-text-field', {
+        className: 'vault-search',
         id: 'file-browser-search-input',
         name: 'file-browser-search',
-        style: 'max-width:140px;',
-        placeholder: _t('apps.files.toolbar.searchPlaceholder'),
-        'aria-label': _t('apps.files.toolbar.searchAria'),
+        type: 'search',
       });
+      fieldAttr(this.searchInput, 'placeholder', _t('apps.files.toolbar.searchPlaceholder'));
+      fieldAttr(this.searchInput, 'aria-label', _t('apps.files.toolbar.searchAria'));
 
       // Empty Trash: only shown while browsing the Trash folder itself.
-      this.emptyTrashBtn = createEl('button', {
-        className: 'browser-nav-btn',
-        title: _t('apps.files.toolbar.emptyTrash'),
-        'aria-label': _t('apps.files.toolbar.emptyTrash'),
-        style: 'display:none;',
-      });
-      this.emptyTrashBtn.innerHTML = svgIcon('trash', 16);
+      this.emptyTrashBtn = iconButton('trash', _t('apps.files.toolbar.emptyTrash'));
+      this.emptyTrashBtn.hidden = true;
 
       // Account chip: whose tree is mounted. Multi-user machines show the
       // signed-in account's username beside the navigation, so the app makes
       // it visible which account's filesystem (~/users/<username>/) you are
       // browsing; single-user and guest sessions show nothing.
-      this.accountChip = createEl('span', {
-        className: 'browser-account-chip',
+      this.accountChip = createEl('nova-badge', {
+        className: 'vault-account',
+        variant: 'neutral',
         title: _t('apps.files.toolbar.accountChip'),
-        style: 'display:none;align-self:center;margin:0 6px 0 2px;padding:3px 10px;' +
-          'border-radius:999px;background:var(--bg-sunken,#e8e8ee);color:var(--text-muted,#666);' +
-          'font-size:12px;font-weight:600;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;',
       });
       this.updateAccountChip();
 
-      toolbar.append(this.accountChip, this.backBtn, this.upBtn, pathBarWrap, this.searchInput, this.emptyTrashBtn);
+      toolbar.append(this.accountChip, this.backBtn, this.upBtn, this.pathBar, this.searchInput, this.emptyTrashBtn);
       root.appendChild(toolbar);
 
       // Files area: icon view + list view (only one visible at a time)
-      const filesWrap = createEl('div', { style: 'flex:1;overflow:hidden;display:flex;flex-direction:column;min-height:0;' });
+      const filesWrap = createEl('nova-vstack', { className: 'vault-main', expand: true });
 
+      this.filesScroll = createEl('nova-scroll', { className: 'vault-files-scroll', axis: 'vertical', expand: true });
       this.filesGrid = createEl('div', {
         className: 'vault-files',
         role: 'grid',
         'aria-label': _t('shell.files.filesAria'),
-        style: 'display:grid;',
         tabindex: '0',
       });
+      this.filesScroll.appendChild(this.filesGrid);
 
-      this.listView = createEl('div', { style: 'display:none;flex:1;overflow:auto;flex-direction:column;' });
-      const listHeader = createEl('div', {
-        style: 'display:grid;grid-template-columns:1fr 80px 120px 110px;background:var(--bg-sunken);border-bottom:1px solid var(--border-subtle);flex-shrink:0;position:sticky;top:0;z-index:1;',
-        role: 'row',
-      });
+      this.listView = createEl('nova-vstack', { className: 'vault-list', expand: true, hidden: true });
+      const listHeader = createEl('nova-hstack', { className: 'vault-list-header', role: 'row', wrap: 'nowrap' });
       LIST_HEADER_LABELS.forEach((label, i) => {
         const key = LIST_HEADER_SORT_KEYS[i];
-        const th = createEl('button', {
-          style: 'padding:6px 12px;text-align:start;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);background:none;border:none;cursor:pointer;',
+        const th = createEl('nova-button', {
+          className: 'vault-col-' + key,
           textContent: _t(LIST_HEADER_I18N[i]),
           'aria-label': _t(LIST_HEADER_SORT_I18N[i]),
         });
@@ -626,27 +646,36 @@
         }, { signal: this.signal });
         listHeader.appendChild(th);
       });
-      this.listBody = createEl('div', { style: 'flex:1;overflow-y:auto;' });
+      this.listBody = createEl('nova-scroll', {
+        className: 'vault-list-body',
+        axis: 'vertical',
+        expand: true,
+        role: 'listbox',
+      });
       this.listView.append(listHeader, this.listBody);
 
-      filesWrap.append(this.filesGrid, this.listView);
+      filesWrap.append(this.filesScroll, this.listView);
 
-      // Windows-Explorer body row: quick-access sidebar (same design as the
-      // system file dialog) + the file area. The sidebar is host-global
-      // chrome — the dialog's class set is reused verbatim so both surfaces
-      // stay visually identical.
-      this.sidebar = createEl('nav', {
-        className: 'system-file-dialog-sidebar',
+      // Windows-Explorer body row: quick-access sidebar + the file area.
+      this.sidebar = createEl('nova-sidebar', {
+        className: 'vault-sidebar',
         'aria-label': _t('apps.sysdialog.quickAccess'),
-        style: 'flex:0 0 auto;min-height:0;',
       });
-      const bodyRow = createEl('div', { style: 'flex:1;min-height:0;display:flex;align-items:stretch;overflow:hidden;' });
+      const bodyRow = createEl('nova-hstack', {
+        className: 'vault-body',
+        wrap: 'nowrap',
+        align: 'stretch',
+        gap: '0',
+        expand: true,
+      });
       bodyRow.append(this.sidebar, filesWrap);
       root.appendChild(bodyRow);
 
       // Status bar — implicit aria-live polite via role="status".
-      this.statusBar = createEl('div', { className: 'vault-statusbar', role: 'status' });
-      root.appendChild(this.statusBar);
+      const statusBar = createEl('nova-hstack', { className: 'vault-statusbar', wrap: 'nowrap' });
+      this.statusBar = createEl('span', { className: 'nova-caption', role: 'status' });
+      statusBar.appendChild(this.statusBar);
+      root.appendChild(statusBar);
 
       this.buildQuickAccess();
     }
@@ -658,20 +687,10 @@
     buildQuickAccess() {
       this.sidebar.replaceChildren();
       this.sideTargets = [];
-      const header = createEl('div', { className: 'system-file-dialog-side-header', textContent: _t('apps.sysdialog.quickAccess') });
-      this.sidebar.appendChild(header);
+      this.sidebar.appendChild(sideHeader(_t('apps.sysdialog.quickAccess')));
       const push = (label, folderId, icon, pinned = false) => {
         if (!folderId) return;
-        const btn = createEl('button', {
-          type: 'button',
-          className: 'system-file-dialog-side-item',
-          'aria-label': label,
-          'aria-current': 'false',
-        });
-        const iconWrap = createEl('span', { className: 'system-file-dialog-side-icon' });
-        iconWrap.innerHTML = svgIcon(icon, 16);
-        const nameEl = createEl('span', { className: 'system-file-dialog-side-name', textContent: label });
-        btn.append(iconWrap, nameEl);
+        const btn = sideItem(label, icon);
         btn.addEventListener('click', () => {
           if (this.nav.cwd !== folderId) this.navigateTo(folderId);
         }, { signal: this.signal });
@@ -704,10 +723,7 @@
         return node?.type === 'folder' && !this.sideTargets.some(target => target.id === id);
       });
       if (pinnedFolderIds.length) {
-        this.sidebar.appendChild(createEl('div', {
-          className: 'system-file-dialog-side-header',
-          textContent: _t('apps.sysdialog.pinned'),
-        }));
+        this.sidebar.appendChild(sideHeader(_t('apps.sysdialog.pinned')));
         for (const id of pinnedFolderIds) {
           const node = FS.files.get(id);
           push(node.name, id, 'folder', true);
@@ -748,7 +764,7 @@
     updateSidebarActive() {
       for (const { el, id } of this.sideTargets || []) {
         const on = id === this.nav.cwd;
-        el.classList.toggle('active', on);
+        el.toggleAttribute('selected', on);
         el.setAttribute('aria-current', on ? 'true' : 'false');
       }
     }
@@ -762,9 +778,13 @@
       this.backBtn.setAttribute('aria-label', _t('common.back'));
       this.upBtn.title = _t('shell.files.up');
       this.upBtn.setAttribute('aria-label', _t('shell.files.parentFolder'));
-      this.pathBar.setAttribute('aria-label', _t('apps.files.toolbar.pathAria'));
-      this.searchInput.placeholder = _t('apps.files.toolbar.searchPlaceholder');
-      this.searchInput.setAttribute('aria-label', _t('apps.files.toolbar.searchAria'));
+      fieldAttr(this.pathBar, 'aria-label', _t('apps.files.toolbar.pathAria'));
+      fieldAttr(this.searchInput, 'placeholder', _t('apps.files.toolbar.searchPlaceholder'));
+      fieldAttr(this.searchInput, 'aria-label', _t('apps.files.toolbar.searchAria'));
+      this.backBtn.title = _t('common.back');
+      this.backBtn.setAttribute('aria-label', _t('common.back'));
+      this.upBtn.title = _t('shell.files.up');
+      this.upBtn.setAttribute('aria-label', _t('shell.files.parentFolder'));
       this.emptyTrashBtn.title = _t('apps.files.toolbar.emptyTrash');
       this.emptyTrashBtn.setAttribute('aria-label', _t('apps.files.toolbar.emptyTrash'));
       this.filesGrid.setAttribute('aria-label', _t('shell.files.filesAria'));
@@ -793,8 +813,8 @@
           if (node) {
             this.navigateTo(node.id);
           } else {
-            this.pathBar.style.color = 'var(--text-danger)';
-            this.later(() => { this.pathBar.style.color = ''; }, PATH_ERROR_FLASH_MS);
+            this.pathBar.invalid = true;
+            this.later(() => { this.pathBar.invalid = false; }, PATH_ERROR_FLASH_MS);
           }
           this.filesGrid.focus();
         } else if (e.key === 'Escape') {
@@ -858,7 +878,7 @@
 
     updatePathBar() {
       // Don't clobber the user's in-progress input.
-      if (document.activeElement !== this.pathBar) {
+      if (!this.pathBar.contains(document.activeElement)) {
         this.pathBar.value = FS.getPath(this.nav.cwd);
       }
     }
@@ -872,12 +892,12 @@
       const uname = scope && typeof scope.activeUsername === 'function'
         ? String(scope.activeUsername() || '') : '';
       if (!uname) {
-        this.accountChip.style.display = 'none';
+        this.accountChip.hidden = true;
         return;
       }
       this.accountChip.textContent = uname;
       this.accountChip.title = _t('apps.files.toolbar.accountChipTitle', { username: uname });
-      this.accountChip.style.display = 'inline-block';
+      this.accountChip.hidden = false;
     }
 
     // Ensure the canonical system folders exist at the root. Best-effort:
@@ -923,13 +943,13 @@
       this.isRenaming = true;
 
       const oldName = fileNode.name;
-      const input = createEl('input', {
+      const input = createEl('nova-text-field', {
+        className: 'vault-rename',
         id: 'file-rename-input',
         name: 'file-rename',
-        value: oldName,
-        style: 'width:100%;background:var(--bg-base);border:1px solid var(--accent);border-radius:4px;padding:1px 4px;font-size:11px;color:var(--text-primary);outline:none;',
         'aria-label': _t('apps.files.list.renameAria'),
       });
+      input.value = oldName;
 
       nameEl.replaceChildren(input);
       input.focus();
@@ -988,11 +1008,7 @@
         for (const row of this.listBody.children) {
           const node = row._fileNode;
           if (!node) continue;
-          const isSel = this.selectedIds.has(node.id);
-          // Toggle a class for state queries (e.g. ".vault-list-row.selected")
-          // AND set the inline background so the visual is byte-identical.
-          row.classList.toggle('selected', isSel);
-          row.style.background = isSel ? 'var(--accent-muted)' : '';
+          row.toggleAttribute('selected', this.selectedIds.has(node.id));
         }
       }
 
@@ -1065,10 +1081,8 @@
     renderFileList(files) {
       this.filesGrid.replaceChildren();
       if (!files.length) {
-        const empty = createEl('div', {
-          style: 'grid-column:1/-1;text-align:center;color:var(--text-muted);padding:40px;font-size:13px;',
-          textContent: _t('apps.files.status.folderEmpty'),
-        });
+        const empty = emptyState(_t('apps.files.status.folderEmpty'));
+        empty.classList.add('vault-empty');
         this.filesGrid.appendChild(empty);
         this.statusBar.textContent = _t('apps.files.status.empty');
         return;
@@ -1083,13 +1097,14 @@
         });
         item._fileNode = f;
 
-        const iconDiv = createEl('div', { className: 'vault-file-icon', style: 'position:relative;' });
-        iconDiv.innerHTML = svgIcon(f.type === 'folder' ? 'folder' : this.resolveFileIcon(f), 36);
+        const iconDiv = createEl('div', { className: 'vault-file-icon' });
+        iconDiv.appendChild(iconEl(f.type === 'folder' ? 'folder' : this.resolveFileIcon(f), 36));
         const tag = f.tags?.[0];
         if (tag) {
-          const token = TAG_COLOR_TOKEN[tag] || 'text-warning';
-          const dot = createEl('div', { style: `position:absolute;bottom:2px;right:2px;width:8px;height:8px;border-radius:50%;background:var(--${token});` });
-          iconDiv.appendChild(dot);
+          iconDiv.appendChild(createEl('span', {
+            className: 'vault-tag-dot vault-tag-' + (TAG_COLOR_TOKEN[tag] || 'warning'),
+            'aria-hidden': 'true',
+          }));
         }
 
         const nameDiv = createEl('div', { className: 'vault-file-name', textContent: f.name });
@@ -1100,44 +1115,32 @@
       this.updateSelectionVisuals();
     }
 
-    // List view
+    // List view. The kit's data table virtualises its rows and sorts them
+    // its own way, which does not fit folders-first sorting, multi-selection
+    // by row click or the inline rename; the rows are kit list items whose
+    // selection this app sets itself.
     renderListView(files) {
       this.listBody.replaceChildren();
       const fragment = document.createDocumentFragment();
       for (const f of files) {
-        const row = createEl('div', {
-          // vault-list-row is a stable hook for delegation/hover; the inline
-          // styles still own the visuals so the rendered look is unchanged.
-          className: 'vault-list-row',
-          style: 'display:grid;grid-template-columns:1fr 80px 120px 110px;align-items:center;border-bottom:1px solid var(--border-subtle);cursor:pointer;transition:background var(--t-fast);',
-          role: 'row',
-        });
+        const row = createEl('nova-list-item', { className: 'vault-list-row' });
         row._fileNode = f;
 
-        const nameCell = createEl('div', { style: 'display:flex;align-items:center;gap:8px;padding:6px 12px;min-width:0;' });
-        const ic = createEl('span', { style: 'flex-shrink:0;color:var(--text-muted);' });
-        ic.innerHTML = svgIcon(f.type === 'folder' ? 'folder' : this.resolveFileIcon(f), 16);
-        const nm = createEl('span', {
-          className: 'vault-list-row-name',
-          style: 'font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;',
-          textContent: f.name,
+        const nameCell = createEl('nova-hstack', { className: 'vault-col-name vault-list-name', wrap: 'nowrap', gap: 'normal' });
+        nameCell.append(
+          iconEl(f.type === 'folder' ? 'folder' : this.resolveFileIcon(f)),
+          createEl('span', { className: 'vault-list-row-name', textContent: f.name }),
+        );
+        const cell = (column, text) => createEl('span', {
+          className: `nova-caption vault-col-${column}`,
+          textContent: text,
         });
-        nameCell.append(ic, nm);
-
-        const sizeCell = createEl('div', {
-          style: 'padding:6px 12px;font-size:12px;color:var(--text-secondary);',
-          textContent: f.type === 'folder' ? '—' : formatBytes(f.size || 0),
-        });
-        const typeCell = createEl('div', {
-          style: 'padding:6px 12px;font-size:12px;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;',
-          textContent: f.type === 'folder' ? _t('apps.files.list.folder') : mimeToTypeLabel(f.mimeType),
-        });
-        const dateCell = createEl('div', {
-          style: 'padding:6px 12px;font-size:12px;color:var(--text-secondary);',
-          textContent: formatModifiedDate(f.modified),
-        });
-
-        row.append(nameCell, sizeCell, typeCell, dateCell);
+        row.append(
+          nameCell,
+          cell('size', f.type === 'folder' ? '—' : formatBytes(f.size || 0)),
+          cell('type', f.type === 'folder' ? _t('apps.files.list.folder') : mimeToTypeLabel(f.mimeType)),
+          cell('modified', formatModifiedDate(f.modified)),
+        );
         fragment.appendChild(row);
       }
       this.listBody.appendChild(fragment);
@@ -1148,21 +1151,6 @@
       // Single delegated handler set per parent, torn down via AbortController.
       this.attachDelegatedHandlers(this.filesGrid);
       this.attachDelegatedHandlers(this.listBody);
-
-      // Hover highlight in list view. CSS would be cleaner but the original
-      // used inline styles, so we keep the same visual path.
-      this.listBody.addEventListener('mouseenter', (e) => {
-        const row = e.target.closest?.('.vault-list-row');
-        if (row?._fileNode && !this.selectedIds.has(row._fileNode.id)) {
-          row.style.background = 'var(--bg-hover)';
-        }
-      }, { capture: true, signal: this.signal });
-      this.listBody.addEventListener('mouseleave', (e) => {
-        const row = e.target.closest?.('.vault-list-row');
-        if (row?._fileNode && !this.selectedIds.has(row._fileNode.id)) {
-          row.style.background = '';
-        }
-      }, { capture: true, signal: this.signal });
 
       // Empty-area (background) context menu — only when the click lands on
       // the grid itself, not on a file item.
@@ -1227,11 +1215,11 @@
       this.currentFilesCache = this.sortFiles(files);
 
       const inTrash = this.nav.cwd === FS.specialFolders.trash;
-      this.emptyTrashBtn.style.display = inTrash ? '' : 'none';
+      this.emptyTrashBtn.hidden = !inTrash;
       if (inTrash) this.emptyTrashBtn.disabled = FS.listDir(this.nav.cwd).length === 0;
 
-      this.filesGrid.style.display = this.viewMode === 'icon' ? 'grid' : 'none';
-      this.listView.style.display = this.viewMode === 'list' ? 'flex' : 'none';
+      this.filesScroll.hidden = this.viewMode !== 'icon';
+      this.listView.hidden = this.viewMode !== 'list';
 
       if (this.viewMode === 'icon') this.renderFileList(this.currentFilesCache);
       else this.renderListView(this.currentFilesCache);
@@ -1335,7 +1323,7 @@
         const nameEl = item.querySelector('.vault-file-name');
         return nameEl ? { node: item._fileNode, nameEl } : null;
       }
-      const row = this.listBody.querySelector('.vault-list-row.selected');
+      const row = this.listBody.querySelector('.vault-list-row[selected]');
       if (!row?._fileNode) return null;
       const nameEl = row.querySelector('.vault-list-row-name');
       return nameEl ? { node: row._fileNode, nameEl } : null;
@@ -1706,7 +1694,7 @@
         // Only handle if focus is inside this Files window's content.
         if (!this.content.contains(document.activeElement)) return;
         const ae = document.activeElement;
-        if (ae === this.pathBar || ae === this.searchInput) return;
+        if (this.pathBar.contains(ae) || this.searchInput.contains(ae)) return;
         if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable)) return;
 
         if ((e.key === 'Backspace' && !e.altKey) || (e.key === 'ArrowLeft' && e.altKey)) {
@@ -1973,20 +1961,14 @@
 
     mount() {
       this.content.replaceChildren();
-      this.content.style.cssText = 'padding:0;height:100%;overflow:hidden;';
-      const root = createEl('div', {
-        style: 'height:100%;display:flex;flex-direction:column;min-height:0;color:var(--text-primary);'
-      });
+      const root = createEl('nova-vstack', { className: 'nova-app vault-app-root', height: '100%' });
       this.root = root;
-      const toolbar = createEl('div', {
-        style: 'display:flex;gap:6px;align-items:center;padding:8px;border-bottom:1px solid var(--border-subtle);'
-      });
+      const toolbar = createEl('nova-toolbar', { className: 'vault-toolbar' });
       const button = (labelKey, titleKey, action) => {
-        const el = createEl('button', {
-          className: 'btn btn-sm',
+        const el = createEl('nova-button', {
           textContent: _t(labelKey),
           title: _t(titleKey),
-          'aria-label': _t(titleKey)
+          'aria-label': _t(titleKey),
         });
         el.addEventListener('click', action, { signal: this.controller.signal });
         // Recorded so the live re-localisation pass can re-label these
@@ -2002,45 +1984,49 @@
         button('apps.files.linux.newFile', 'apps.files.linux.createFile', () => this.createEntry(false)),
         button('common.refresh', 'apps.files.linux.refreshFolder', () => this.render())
       );
-      this.pathInput = createEl('input', {
-        className: 'input',
+      this.pathInput = createEl('nova-text-field', {
+        className: 'vault-path',
         value: this.currentPath,
         'aria-label': _t('apps.files.linux.pathAria'),
-        style: 'flex:1;min-width:80px;'
       });
       this.pathInput.addEventListener('keydown', event => {
         if (event.key !== 'Enter') return;
         this.navigate(this.pathInput.value);
       }, { signal: this.controller.signal });
-      this.searchInput = createEl('input', {
-        className: 'input',
-        placeholder: _t('apps.files.linux.searchThisFolder'),
+      this.searchInput = createEl('nova-text-field', {
+        className: 'vault-search',
+        type: 'search',
         'aria-label': _t('apps.files.toolbar.searchAria'),
-        style: 'width:180px;'
       });
+      fieldAttr(this.searchInput, 'placeholder', _t('apps.files.linux.searchThisFolder'));
       this.searchInput.addEventListener('input', () => this.render(), { signal: this.controller.signal });
       toolbar.append(this.pathInput, this.searchInput);
 
-      this.list = createEl('div', {
+      this.list = createEl('nova-scroll', {
+        className: 'vault-linux-list',
         role: 'listbox',
         'aria-label': _t('apps.files.linux.listAria'),
         tabIndex: 0,
-        style: 'flex:1;min-height:0;overflow:auto;padding:8px;'
+        axis: 'vertical',
+        expand: true,
       });
-      this.status = createEl('div', {
-        role: 'status',
-        style: 'padding:5px 10px;border-top:1px solid var(--border-subtle);color:var(--text-muted);font-size:11px;'
-      });
-      // Windows-Explorer body row: quick-access sidebar (the system file
-      // dialog's class set, reused verbatim) + the file listing.
-      this.sidebar = createEl('nav', {
-        className: 'system-file-dialog-sidebar',
+      const statusBar = createEl('nova-hstack', { className: 'vault-statusbar', wrap: 'nowrap' });
+      this.status = createEl('span', { className: 'nova-caption', role: 'status' });
+      statusBar.appendChild(this.status);
+      // Windows-Explorer body row: quick-access sidebar + the file listing.
+      this.sidebar = createEl('nova-sidebar', {
+        className: 'vault-sidebar',
         'aria-label': _t('apps.sysdialog.quickAccess'),
-        style: 'flex:0 0 auto;min-height:0;',
       });
-      const bodyRow = createEl('div', { style: 'flex:1;min-height:0;display:flex;align-items:stretch;overflow:hidden;' });
+      const bodyRow = createEl('nova-hstack', {
+        className: 'vault-body',
+        wrap: 'nowrap',
+        align: 'stretch',
+        gap: '0',
+        expand: true,
+      });
       bodyRow.append(this.sidebar, this.list);
-      root.append(toolbar, bodyRow, this.status);
+      root.append(toolbar, bodyRow, statusBar);
       this.content.appendChild(root);
       this.buildQuickAccess();
 
@@ -2105,10 +2091,7 @@
 
     updateSelection() {
       for (const row of this.list.querySelectorAll('[data-path]')) {
-        const selected = this.selectedPaths.has(row.dataset.path);
-        row.setAttribute('aria-selected', String(selected));
-        row.style.background = selected ? 'var(--accent-muted)' : 'transparent';
-        row.style.userSelect = 'none';
+        row.toggleAttribute('selected', this.selectedPaths.has(row.dataset.path));
       }
     }
 
@@ -2138,10 +2121,7 @@
       const version = ++this.renderVersion;
       this.pathInput.value = this.currentPath;
       this.updateSidebarActive();
-      this.list.replaceChildren(createEl('div', {
-        textContent: _t('apps.files.linux.loading'),
-        style: 'padding:12px;color:var(--text-muted);'
-      }));
+      this.list.replaceChildren(emptyState(_t('apps.files.linux.loading')));
       try {
         this.assertBrowsablePath(this.currentPath);
         const entries = await this.fs.readdir(this.currentPath, { withFileTypes: true });
@@ -2180,35 +2160,38 @@
         rows.sort((a, b) => Number(b.isDirectory) - Number(a.isDirectory) || a.name.localeCompare(b.name));
         const fragment = document.createDocumentFragment();
         for (const entry of rows) {
-          const row = createEl('button', {
-            type: 'button',
-            role: 'option',
+          const kind = entry.isDirectory ? 'folder'
+            : isNovaPackage(entry.name) ? 'archive'
+              : entry.executable ? 'settings' : 'file';
+          const row = createEl('nova-list-item', {
+            className: 'vault-row',
             'data-path': entry.path,
-            'aria-selected': String(this.selectedPaths.has(entry.path)),
-            style: `width:100%;display:grid;grid-template-columns:minmax(0,1fr) 100px 170px;gap:10px;text-align:start;padding:8px;border:0;border-radius:6px;background:${this.selectedPaths.has(entry.path) ? 'var(--accent-muted)' : 'transparent'};color:inherit;cursor:pointer;user-select:none;`
+            selected: this.selectedPaths.has(entry.path),
           });
           row._entry = entry;
           row.append(
-            createEl('span', { textContent: `${entry.isDirectory ? '📁' : isNovaPackage(entry.name) ? '📦' : entry.executable ? '⚙' : '📄'}  ${entry.name}` }),
-            createEl('span', { textContent: linuxFileTypeLabel(entry), style: 'color:var(--text-secondary);' }),
-            createEl('span', { textContent: entry.modified, style: 'color:var(--text-muted);font-size:11px;' })
+            iconEl(kind),
+            createEl('span', { className: 'vault-row-name', textContent: entry.name }),
+            createEl('span', { className: 'nova-caption vault-row-type', textContent: linuxFileTypeLabel(entry) }),
+            createEl('span', { className: 'nova-caption vault-row-modified', textContent: entry.modified })
           );
           fragment.appendChild(row);
         }
         this.list.replaceChildren(fragment);
-        if (!rows.length) this.list.appendChild(createEl('div', {
-          textContent: _t('apps.files.linux.folderEmpty'),
-          style: 'padding:16px;color:var(--text-muted);'
-        }));
+        if (!rows.length) this.list.appendChild(emptyState(_t('apps.files.linux.folderEmpty')));
         this.status.textContent = rows.length === 1
           ? _t('apps.files.status.linuxItemOne', { count: rows.length, path: this.currentPath })
           : _t('apps.files.status.linuxItems', { count: rows.length, path: this.currentPath });
       } catch (error) {
         if (version !== this.renderVersion) return;
-        this.list.replaceChildren(createEl('div', {
+        const banner = createEl('nova-banner', {
+          variant: 'danger',
+          role: 'alert',
           textContent: _t('apps.files.linux.cannotReadFolder', { message: fsErrorMessage(error) }),
-          style: 'padding:16px;color:var(--text-danger);'
-        }));
+        });
+        const center = createEl('nova-center', { fill: true });
+        center.appendChild(banner);
+        this.list.replaceChildren(center);
         this.status.textContent = this.currentPath;
       }
     }
@@ -2223,9 +2206,9 @@
         el.title = _t(titleKey);
         el.setAttribute('aria-label', _t(titleKey));
       }
-      this.pathInput.setAttribute('aria-label', _t('apps.files.linux.pathAria'));
-      this.searchInput.placeholder = _t('apps.files.linux.searchThisFolder');
-      this.searchInput.setAttribute('aria-label', _t('apps.files.toolbar.searchAria'));
+      fieldAttr(this.pathInput, 'aria-label', _t('apps.files.linux.pathAria'));
+      fieldAttr(this.searchInput, 'placeholder', _t('apps.files.linux.searchThisFolder'));
+      fieldAttr(this.searchInput, 'aria-label', _t('apps.files.toolbar.searchAria'));
       this.list.setAttribute('aria-label', _t('apps.files.linux.listAria'));
       // The sidebar carries localized chrome (Quick access header, Home) —
       // a rebuild re-reads them through the live catalogue.
@@ -2240,19 +2223,9 @@
       const fsSync = require('fs');
       this.sidebar.replaceChildren();
       this.sideTargets = [];
-      const header = createEl('div', { className: 'system-file-dialog-side-header', textContent: _t('apps.sysdialog.quickAccess') });
-      this.sidebar.appendChild(header);
+      this.sidebar.appendChild(sideHeader(_t('apps.sysdialog.quickAccess')));
       const push = (label, target, icon, pinned = false) => {
-        const btn = createEl('button', {
-          type: 'button',
-          className: 'system-file-dialog-side-item',
-          'aria-label': label,
-          'aria-current': 'false',
-        });
-        const iconWrap = createEl('span', { className: 'system-file-dialog-side-icon' });
-        iconWrap.innerHTML = svgIcon(icon, 16);
-        const nameEl = createEl('span', { className: 'system-file-dialog-side-name', textContent: label });
-        btn.append(iconWrap, nameEl);
+        const btn = sideItem(label, icon);
         btn.addEventListener('click', () => {
           if (this.path.resolve(target) === this.path.resolve(this.currentPath)) return;
           this.navigate(target);
@@ -2289,10 +2262,7 @@
         } catch { return false; }
       });
       if (pinnedPaths.length) {
-        this.sidebar.appendChild(createEl('div', {
-          className: 'system-file-dialog-side-header',
-          textContent: _t('apps.sysdialog.pinned'),
-        }));
+        this.sidebar.appendChild(sideHeader(_t('apps.sysdialog.pinned')));
         for (const target of pinnedPaths) {
           push(this.path.basename(target) || target, target, 'folder', true);
         }
@@ -2311,10 +2281,7 @@
         mountedPaths.add(target);
         return true;
       });
-      this.sidebar.appendChild(createEl('div', {
-        className: 'system-file-dialog-side-header',
-        textContent: _t('apps.sysdialog.mounts'),
-      }));
+      this.sidebar.appendChild(sideHeader(_t('apps.sysdialog.mounts')));
       for (const volume of uniqueMounts) push(volume.label, volume.path, 'hard-drive');
       this.updateSidebarActive();
     }
@@ -2364,7 +2331,7 @@
       const current = this.path.resolve(this.currentPath);
       for (const { el, target } of this.sideTargets || []) {
         const on = target === current;
-        el.classList.toggle('active', on);
+        el.toggleAttribute('selected', on);
         el.setAttribute('aria-current', on ? 'true' : 'false');
       }
     }
