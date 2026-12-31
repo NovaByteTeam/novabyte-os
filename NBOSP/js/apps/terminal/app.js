@@ -463,6 +463,12 @@ function resolveNodePath(cwd, arg) {
   return node;
 }
 
+// The native filesystem hands back bytes, the other backends hand back strings.
+function textOf(node) {
+  const content = node?.content;
+  return ArrayBuffer.isView(content) ? new TextDecoder().decode(content) : (content || '');
+}
+
 function nodeFromArg(tab, arg) {
   const id = resolveNodePath(tab.cwd, arg);
   return id === false ? null : (FS.files.get(id) || null);
@@ -666,7 +672,7 @@ const COMMANDS = {
     } else {
       const fname = positional[0];
       const file = fname ? nodeFromArg(tab, fname) : null;
-      src = file ? (file.content || '') : positional.join(' ');
+      src = file ? textOf(file) : positional.join(' ');
     }
     if (args.includes('-d') || args.includes('--decode')) {
       try { return decodeBase64(src); } catch { return 'base64: invalid input'; }
@@ -943,9 +949,9 @@ const COMMANDS = {
       if (!t) return `cat: ${n}: No such file or directory`;
       if (t.type === 'folder') return `cat: ${n}: Is a directory`;
       if (args.includes('-n')) {
-        results.push((t.content || '').split('\n').map((l, i) => `${String(i + 1).padStart(6)}\t${l}`).join('\n'));
+        results.push(textOf(t).split('\n').map((l, i) => `${String(i + 1).padStart(6)}\t${l}`).join('\n'));
       } else {
-        results.push(t.content || '');
+        results.push(textOf(t));
       }
     }
     return results.join('\n');
@@ -955,7 +961,7 @@ const COMMANDS = {
     const fname = args.find(a => !a.startsWith('-'));
     const nFlag = args.find(a => a.startsWith('-'))?.slice(1);
     const n = nFlag && !isNaN(nFlag) ? parseInt(nFlag, 10) : 10;
-    const text = pipeIn || (fname ? nodeFromArg(tab, fname)?.content : '') || '';
+    const text = pipeIn || (fname ? textOf(nodeFromArg(tab, fname)) : '');
     return text.split('\n').slice(0, n).join('\n');
   },
 
@@ -963,13 +969,13 @@ const COMMANDS = {
     const fname = args.find(a => !a.startsWith('-'));
     const nFlag = args.find(a => a.startsWith('-'))?.slice(1);
     const n = nFlag && !isNaN(nFlag) ? parseInt(nFlag, 10) : 10;
-    const text = pipeIn || (fname ? nodeFromArg(tab, fname)?.content : '') || '';
+    const text = pipeIn || (fname ? textOf(nodeFromArg(tab, fname)) : '');
     return text.split('\n').slice(-n).join('\n');
   },
 
   wc(tab, args, pipeIn) {
     const fname = args.find(a => !a.startsWith('-'));
-    const text = pipeIn || (fname ? nodeFromArg(tab, fname)?.content : '') || '';
+    const text = pipeIn || (fname ? textOf(nodeFromArg(tab, fname)) : '');
     if (args.includes('-l')) return String(text.split('\n').length);
     if (args.includes('-w')) return String(text.split(/\s+/).filter(Boolean).length);
     if (args.includes('-c')) return String(new TextEncoder().encode(text).length);
@@ -985,7 +991,7 @@ const COMMANDS = {
     const patternIdx = args.indexOf(patternArg);
     const fileArg = args.find((a, i) => !a.startsWith('-') && i !== patternIdx);
     if (!pipeIn && fileArg && !nodeFromArg(tab, fileArg)) return `grep: ${fileArg}: No such file or directory`;
-    const text = pipeIn || (fileArg ? nodeFromArg(tab, fileArg)?.content : '') || '';
+    const text = pipeIn || (fileArg ? textOf(nodeFromArg(tab, fileArg)) : '');
     const flags = (args.includes('-i') ? 'i' : '') + (args.includes('-m') ? 'm' : '');
     const invert = args.includes('-v');
     const count = args.includes('-c');
@@ -1004,7 +1010,7 @@ const COMMANDS = {
 
   sort(tab, args, pipeIn) {
     const fname = args.find(a => !a.startsWith('-'));
-    const text = pipeIn || (fname ? nodeFromArg(tab, fname)?.content : '') || '';
+    const text = pipeIn || (fname ? textOf(nodeFromArg(tab, fname)) : '');
     let lines = text.split('\n');
     const rev = args.includes('-r');
     const num = args.includes('-n');
@@ -1074,8 +1080,8 @@ const COMMANDS = {
     const f2 = nodeFromArg(tab, a2);
     if (!f1) return `diff: ${a1}: No such file or directory`;
     if (!f2) return `diff: ${a2}: No such file or directory`;
-    const L1 = (f1.content || '').split('\n');
-    const L2 = (f2.content || '').split('\n');
+    const L1 = textOf(f1).split('\n');
+    const L2 = textOf(f2).split('\n');
     const max = Math.max(L1.length, L2.length);
     let out = '';
     let hasDiff = false;
@@ -1139,13 +1145,13 @@ const COMMANDS = {
       `  <span class="shell-blue shell-bold">  ╔══╗  </span>  <span class="shell-bold shell-green">${escapeHtml(OS.username)}</span><span class="shell-dim">@</span><span class="shell-bold">novabyte</span>\n` +
       `  <span class="shell-blue shell-bold">  ║NB║  </span>  <span class="shell-dim">────────────────────────</span>\n` +
       `  <span class="shell-blue shell-bold">  ╚══╝  </span>  <span class="shell-blue">OS:</span>      NovaByte <span class="shell-bold">${escapeHtml(OS.version)}</span>\n` +
-      `          <span class="shell-blue">Shell:</span>   Terminal\n` +
-      `          <span class="shell-blue">CPU:</span>     ${cores} cores (logical)\n` +
-      `          <span class="shell-blue">RAM:</span>     ${escapeHtml(ram)}\n` +
-      `          <span class="shell-blue">Engine:</span>  ${escapeHtml(engine)}\n` +
-      `          <span class="shell-blue">Screen:</span>  ${screen.width}×${screen.height}@${window.devicePixelRatio}x\n` +
-      `          <span class="shell-blue">Theme:</span>   NovaDark (default)\n` +
-      `          <span class="shell-blue">User:</span>    ${escapeHtml(OS.username)}`);
+      `            <span class="shell-blue">Shell:</span>   Terminal\n` +
+      `            <span class="shell-blue">CPU:</span>     ${cores} ${cores === 1 ? 'core' : 'cores'} (logical)\n` +
+      `            <span class="shell-blue">RAM:</span>     ${escapeHtml(ram)}\n` +
+      `            <span class="shell-blue">Engine:</span>  ${escapeHtml(engine)}\n` +
+      `            <span class="shell-blue">Screen:</span>  ${screen.width}×${screen.height}@${window.devicePixelRatio}x\n` +
+      `            <span class="shell-blue">Theme:</span>   NovaDark (default)\n` +
+      `            <span class="shell-blue">User:</span>    ${escapeHtml(OS.username)}`);
     return '';
   }
 };
