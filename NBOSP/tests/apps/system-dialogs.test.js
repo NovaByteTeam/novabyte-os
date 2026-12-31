@@ -432,6 +432,22 @@ describe('SystemDialogs service (js/apps/system-dialogs)', () => {
     await expect(p).resolves.toBe(null);
   });
 
+  it('an AbortSignal cancels the dialog like a user cancel', async () => {
+    const { window, document } = await loadDialogs();
+    const controller = new AbortController();
+    const pending = window.SystemDialogs.save({ title: 'Save As', suggestedName: 'a.txt', signal: controller.signal });
+    await settle(60);
+    expect(document.querySelector('.system-file-dialog')).not.toBe(null);
+    controller.abort();
+    await expect(pending).resolves.toBeNull();
+    expect(document.querySelector('.system-file-dialog')).toBe(null);
+    // Already aborted: the dialog never opens.
+    const gone = new AbortController();
+    gone.abort();
+    await expect(window.SystemDialogs.save({ title: 'Save As', suggestedName: 'b.txt', signal: gone.signal })).resolves.toBeNull();
+    expect(document.querySelector('.system-file-dialog')).toBe(null);
+  });
+
   it('Escape and backdrop clicks cancel; Enter in the name input confirms (save mode)', async () => {
     const { window, document } = await loadDialogs();
     const p = window.SystemDialogs.open({ startPath: tmpRoot });

@@ -10,10 +10,11 @@ const { default: AppSandbox } = await import('../../../js/platform/security/app-
 
 const app = { id: 'com.example.downloader', name: 'Downloader' };
 
-async function call(payload) {
+async function call(payload, sandbox = { sandboxId: 'sandbox_dl', appId: app.id }) {
   const responses = [];
   const webview = { __directResponder: message => responses.push(message) };
-  await AppSandbox._internal.handleAPICall('nova:download', payload, 'download:1', app, webview, { sandboxId: 'sandbox_dl', appId: app.id });
+  sandbox.webview = webview;
+  await AppSandbox._internal.handleAPICall('nova:download', payload, 'download:1', app, webview, sandbox);
   return responses[0];
 }
 
@@ -67,6 +68,34 @@ describe('nova:download', () => {
     expect(spy.mock.calls[1][1].toString()).toBe('x');
     await call({ filename: 'c.txt', base64Data: 'eHk=' });
     expect(spy.mock.calls[2][1].toString()).toBe('xy');
+  });
+
+  it('cancels the pending save dialog when the app closes, and writes nothing', async () => {
+    // A dialog that honours the AbortSignal the handler passes in.
+    vi.stubGlobal('SystemDialogs', {
+      save: vi.fn(options => new Promise((resolve) => {
+        options.signal?.addEventListener('abort', () => resolve(null), { once: true });
+      })),
+    });
+    const spy = vi.spyOn(fs.promises, 'writeFile').mockResolvedValue(undefined);
+    const sandbox = { sandboxId: 'sandbox_dl', appId: app.id };
+    const pending = call({ filename: 'gone.bin', base64Data: 'aGVsbG8=' }, sandbox);
+    await Promise.resolve();
+    expect(sandbox.dialogAborts).toHaveLength(1);
+
+    AppSandbox._internal.cleanupSandboxRecord(sandbox);
+
+    expect(sandbox.dialogAborts).toEqual([]);
+    expect((await pending).result).toEqual({ success: false, cancelled: true });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('forgets the dialog controller once the dialog settles', async () => {
+    const writeFile = stubDialog();
+    vi.spyOn(writeFile, 'writeFile').mockResolvedValue(undefined);
+    const sandbox = { sandboxId: 'sandbox_dl', appId: app.id };
+    await call({ filename: 'kept.bin', base64Data: 'aGVsbG8=' }, sandbox);
+    expect(sandbox.dialogAborts).toEqual([]);
   });
 
   it('reports a cancelled dialog and a write failure', async () => {

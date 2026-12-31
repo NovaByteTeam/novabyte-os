@@ -1721,7 +1721,7 @@ const { activeSandboxes } = g.SandboxStateKit;
     return base.slice(0, 255); // filesystem-safe length cap
   }
 
-  async function handleDownload({ payload, requestId, app, webview }) {
+  async function handleDownload({ payload, requestId, app, webview, sandbox }) {
     const { filename, mimeType, base64Data } = payload ?? {};
     if (typeof base64Data !== 'string' || !base64Data) {
       return respondError(webview, 'nova:download', requestId, 'INVALID_ARGS', 'base64Data is required');
@@ -1749,6 +1749,14 @@ const { activeSandboxes } = g.SandboxStateKit;
       return respondError(webview, 'nova:download', requestId, 'UNAVAILABLE', `Could not load fs module: ${e?.message || e}`);
     }
 
+    // The dialog belongs to this sandbox: closing the app while it is up
+    // cancels it (cleanupSandboxRecord aborts the tracked controllers),
+    // instead of leaving a modal save dialog on screen for an app that is gone.
+    const dialogAbort = typeof AbortController === 'function' ? new AbortController() : null;
+    if (dialogAbort && sandbox) {
+      if (!Array.isArray(sandbox.dialogAborts)) sandbox.dialogAborts = [];
+      sandbox.dialogAborts.push(dialogAbort);
+    }
     // Cap how long we wait for the save dialog — if the user walks away
     // without dismissing it, the IPC call would otherwise hang forever.
     let timer;
@@ -1756,10 +1764,17 @@ const { activeSandboxes } = g.SandboxStateKit;
       timer = setTimeout(() => resolve('timeout'), DOWNLOAD_DIALOG_TIMEOUT_MS);
     });
     const picked = await Promise.race([
-      window.SystemDialogs.save({ title: 'Save Download', suggestedName: safeName }),
+      window.SystemDialogs.save({ title: 'Save Download', suggestedName: safeName, ...(dialogAbort ? { signal: dialogAbort.signal } : {}) }),
       timeout,
     ]).catch((e) => ({ error: e }));
     clearTimeout(timer);
+    if (dialogAbort && sandbox) {
+      const tracked = sandbox.dialogAborts;
+      if (Array.isArray(tracked)) {
+        const index = tracked.indexOf(dialogAbort);
+        if (index >= 0) tracked.splice(index, 1);
+      }
+    }
 
     if (picked === 'timeout') {
       return respondError(webview, 'nova:download', requestId, 'TIMEOUT', 'Save dialog timed out');

@@ -1199,7 +1199,15 @@ const SystemDialogs = (() => {
 
       function cleanup() {
         overlay.removeEventListener('keydown', onKeydown);
+        if (opts.signal) opts.signal.removeEventListener('abort', onAbort);
         overlay.remove();
+      }
+      // A caller that goes away while the dialog is open (an app closing
+      // with its download dialog up) cancels through an AbortSignal.
+      const onAbort = () => finish(null);
+      if (opts.signal) {
+        if (opts.signal.aborted) { finish(null); return; }
+        opts.signal.addEventListener('abort', onAbort, { once: true });
       }
 
       // ── Init ─────────────────────────────────────────────────────────

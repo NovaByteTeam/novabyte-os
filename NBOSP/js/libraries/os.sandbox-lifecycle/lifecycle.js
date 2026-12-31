@@ -727,6 +727,11 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
     // sandboxId — release it with the sandbox exactly like the other surfaces
     // above.
     try { g.SandboxHostServicesKit?.teardownSandbox?.(sandboxRecord); } catch (e) { log('debug', 'host-service teardown threw', e); }
+    // Host save dialogs the app opened (nova:download) close with the app.
+    for (const controller of sandboxRecord.dialogAborts || []) {
+      try { controller.abort(); } catch (_) { /* already settled */ }
+    }
+    sandboxRecord.dialogAborts = [];
     for (const fn of teardownFns) {
       try { fn(); } catch (e) { log('debug', 'sandbox cleanup step threw', e); }
     }
