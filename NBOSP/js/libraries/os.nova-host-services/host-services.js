@@ -1125,7 +1125,9 @@ function handleGeoWatch({ payload, requestId, app, webview, sandbox }) {
   if (!sandboxId) {
     return respondError(webview, 'nova:device:geolocation:watch', requestId, 'UNAVAILABLE', 'App sandbox is not active');
   }
-  if (geoWatches.has(sandboxId)) {
+  // One watch per app (limits.md), across all of its windows. It was counted
+  // per sandbox, so every window of a multi-window app could poll location.
+  if ([...geoWatches.values()].some(watch => watch.appId === app.id)) {
     return respondError(webview, 'nova:device:geolocation:watch', requestId, 'RESOURCE_LIMIT', 'An app may have at most 1 active geolocation watch');
   }
   const options = payload?.options && typeof payload.options === 'object' && !Array.isArray(payload.options) ? payload.options : {};
@@ -1157,12 +1159,13 @@ function handleGeoUnwatch({ payload, requestId, app, webview, sandbox }) {
   if (!grantedFor(app, 'device:geolocation:background')) {
     return respondError(webview, 'nova:device:geolocation:unwatch', requestId, 'PERMISSION_DENIED', 'device:geolocation:background permission required');
   }
-  const sandboxId = sandboxIdOf(webview, sandbox);
-  const watch = sandboxId ? geoWatches.get(sandboxId) : null;
+  // The watch is the app's, whichever of its windows started it.
+  const watchEntry = [...geoWatches.entries()].find(([, watch]) => watch.appId === app.id) || null;
+  const watch = watchEntry ? watchEntry[1] : null;
   if (payload?.watchId !== undefined && (!watch || payload.watchId !== watch.watchId)) {
     return respond(webview, 'nova:device:geolocation:unwatch', requestId, { success: true, cleared: false });
   }
-  const cleared = sandboxId ? stopGeoWatch(sandboxId) : false;
+  const cleared = watchEntry ? stopGeoWatch(watchEntry[0]) : false;
   return respond(webview, 'nova:device:geolocation:unwatch', requestId, { success: true, cleared: !!cleared });
 }
 
