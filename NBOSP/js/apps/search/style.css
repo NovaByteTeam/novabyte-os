@@ -1,4 +1,10 @@
-/* Search uses shared UI primitives; keep its content area constrained. */
+/* Search-only layout; controls and theming come from os.nova-ui. */
 @layer apps {
-  .app-window[data-app-id="com.nbosp.search"] .window-content { min-width: 0; min-height: 0; overflow: hidden; }
+  .app-window[data-app-id="com.nbosp.search"] {
+    .window-content { min-width: 0; min-height: 0; overflow: hidden; }
+    .search-section-title { padding: var(--nova-space-4) var(--nova-space-5) var(--nova-space-2); }
+    .search-row-icon { flex: none; color: var(--nova-accent); }
+    .search-row-text { flex: 1; min-width: 0; }
+    .search-row-text > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  }
 }

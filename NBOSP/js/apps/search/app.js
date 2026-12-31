@@ -11,20 +11,12 @@
 
     // ── Guard: require app data directory ─────────────────────────────────────
     if (!window.AppDirs?.getAppDataPath('com.nbosp.search', 'files')) {
-      content.style.cssText = [
-        'display:flex', 'align-items:center', 'justify-content:center',
-        'height:100%', 'flex-direction:column', 'gap:12px',
-        'font-family:var(--font-ui,sans-serif)', 'color:var(--text-muted,#888)',
-      ].join(';');
-      const warn = createEl('div');
-      warn.textContent = '⚠️';
-      warn.style.cssText = 'font-size:32px';
-      const msg = createEl('div');
-      msg.style.cssText = 'font-size:14px;text-align:center';
-      const bold = createEl('b');
-      bold.textContent = 'com.nbosp.search';
-      msg.append(bold, document.createTextNode('\n' + _t('apps.search.appDataMissing') + '\n' + _t('apps.search.requiresNovaByte')));
-      content.append(warn, msg);
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', {
+        heading: 'com.nbosp.search',
+        hint: _t('apps.search.appDataMissing') + ' ' + _t('apps.search.requiresNovaByte'),
+      }));
+      content.appendChild(warn);
       return;
     }
     if (!window.SearchIndex || typeof window.Downloads?.getAll !== 'function') {
@@ -258,114 +250,41 @@
       return parseDDGResponse(JSON.parse(text));
     }
 
-    // ════════════════════════════════════════════════════════════════════════
-    // LAYOUT
-    // ════════════════════════════════════════════════════════════════════════
-
-    const root = createEl('div', {
-      style: 'display:flex;flex-direction:column;height:100%;overflow:hidden;',
-    });
-
-    const barWrap = createEl('div', {
-      style: 'padding:12px;border-bottom:1px solid var(--border-subtle);flex-shrink:0;background:var(--bg-elevated);',
-    });
-    const bar = createEl('div', {
-      role: 'search',
-      style: 'display:flex;align-items:center;gap:8px;background:var(--bg-sunken);border:1px solid var(--border-default);border-radius:8px;padding:7px 10px;transition:border-color 0.15s;',
-    });
-
-    const barIco = createEl('span', { style: 'color:var(--text-muted);flex-shrink:0;', 'aria-hidden': 'true' });
-    barIco.innerHTML = svgIcon('search', 16);
-
-    const inp = createEl('input', {
-      type: 'text',
+    const root = createEl('nova-vstack', { height: '100%', gap: '0' });
+    const bar = createEl('nova-vstack', { role: 'search', padding: '12' });
+    const inp = createEl('nova-text-field', {
+      type: 'search',
       placeholder: _t('apps.search.placeholder'),
-      style: 'flex:1;background:none;border:none;outline:none;font-size:14px;color:var(--text-primary);',
-      'aria-label': _t('apps.search.searchLabel'),
       autocomplete: 'off',
       spellcheck: 'false',
     });
-
-    const clearX = createEl('button', {
-      type: 'button',
-      style: 'background:none;border:none;color:var(--text-muted);cursor:pointer;display:none;padding:2px;',
-      'aria-label': _t('apps.search.clearSearchAria'),
-    });
-    clearX.innerHTML = svgIcon('x', 14);
-
-    bar.append(barIco, inp, clearX);
-    barWrap.appendChild(bar);
-    root.appendChild(barWrap);
-
-    inp.addEventListener('focus', () => { bar.style.borderColor = 'var(--accent)'; });
-    inp.addEventListener('blur',  () => { bar.style.borderColor = 'var(--border-default)'; });
-
-    const results = createEl('div', {
+    const results = createEl('nova-scroll', {
       id: 'nbosp-search-results',
       role: 'region',
       'aria-label': _t('apps.search.resultsAria'),
       'aria-live': 'polite',
-      style: 'flex:1;overflow-y:auto;padding:8px;',
+      axis: 'vertical',
+      padding: '8',
+      expand: true,
     });
-    root.appendChild(results);
+    bar.appendChild(inp);
+    root.append(bar, results);
     content.appendChild(root);
 
-    // ════════════════════════════════════════════════════════════════════════
-    // LIVE ROW REGISTRY
-    // Maintained at render time — avoids querySelectorAll on every keydown.
-    // ════════════════════════════════════════════════════════════════════════
-
-    let liveRows = [];
-
-    // ════════════════════════════════════════════════════════════════════════
-    // EVENT DELEGATION — hover + keyboard, on the container not on each row
-    // ════════════════════════════════════════════════════════════════════════
-
-    results.addEventListener('mouseover', (e) => {
-      const row = e.target.closest('[data-result-row]');
-      if (row) row.style.background = 'var(--bg-hover)';
-    });
-    results.addEventListener('mouseout', (e) => {
-      const row = e.target.closest('[data-result-row]');
-      if (row) row.style.background = '';
-    });
-
-    // Delegated focus ring — no per-row focus/blur listeners needed
-    results.addEventListener('focusin', (e) => {
-      const row = e.target.closest('[data-result-row]');
-      if (row) row.style.boxShadow = '0 0 0 2px var(--accent)';
-    });
-    results.addEventListener('focusout', (e) => {
-      const row = e.target.closest('[data-result-row]');
-      if (row) row.style.boxShadow = '';
-    });
-
-    results.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Enter') return;
-      if (!liveRows.length) return;
-      if (e.key === 'Enter') {
-        const idx = liveRows.indexOf(document.activeElement);
-        if (idx !== -1) liveRows[idx].click();
-        return;
-      }
-      e.preventDefault();
-      const idx = liveRows.indexOf(document.activeElement);
-      const next = e.key === 'ArrowDown'
-        ? liveRows[idx + 1] ?? liveRows[0]
-        : liveRows[idx - 1] ?? liveRows[liveRows.length - 1];
-      next.focus();
-    });
+    // nova-text-field has no API for naming its inner input or translating the
+    // clear button, so reach into its children rather than change the shared kit.
+    function labelSearchField() {
+      inp.querySelector('input')?.setAttribute('aria-label', _t('apps.search.searchLabel'));
+      inp.querySelector('.nova-search-clear')?.setAttribute('aria-label', _t('apps.search.clearSearchAria'));
+    }
+    labelSearchField();
 
     inp.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        liveRows[0]?.focus();
+        results.querySelector('nova-list-item')?.focus();
       }
     });
-
-    // ════════════════════════════════════════════════════════════════════════
-    // DOM HELPERS
-    // ════════════════════════════════════════════════════════════════════════
 
     function iconForMime(mime) {
       if (!mime) return 'file';
@@ -382,69 +301,45 @@
       return f.mimeType || '';
     }
 
-    /** Builds a result row and registers it in liveRows. */
     function buildRow(icon, primary, secondary, onActivate) {
-      const row = createEl('div', {
-        role: 'button',
-        tabindex: '0',
-        'data-result-row': '',
-        style: 'display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:6px;cursor:pointer;transition:background 0.1s;outline:none;',
-      });
+      const row = createEl('nova-list-item');
+      // Not the list's `select` event: it stays silent on an already-selected row.
       row.addEventListener('click', onActivate);
-      liveRows.push(row);
 
-      const ico = createEl('span', { style: 'color:var(--accent);flex-shrink:0;', 'aria-hidden': 'true' });
+      const ico = createEl('span', { className: 'search-row-icon', 'aria-hidden': 'true' });
       ico.innerHTML = svgIcon(icon, 16);
 
-      const textWrap = createEl('div', { style: 'min-width:0;flex:1;' });
-      const pri = createEl('div', { style: 'font-size:13px;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' });
-      pri.textContent = primary;
-      const sec = createEl('div', { style: 'font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' });
-      sec.textContent = secondary;
+      const text = createEl('span', { className: 'search-row-text' });
+      text.append(
+        createEl('span', { textContent: primary }),
+        createEl('span', { className: 'nova-caption', textContent: secondary }),
+      );
 
-      textWrap.append(pri, sec);
-      row.append(ico, textWrap);
+      row.append(ico, text);
       return row;
     }
 
-    /** Builds a labelled section from items using renderFn, appended to a fragment. */
     function buildSection(title, items, renderFn) {
       if (!items.length) return null;
-      const frag = document.createDocumentFragment();
-      const wrap = createEl('div', { style: 'margin-bottom:12px;' });
-      const hdr  = createEl('div', {
-        style: 'font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.1em;padding:6px 8px 4px;',
-      });
-      hdr.textContent = title;
-      wrap.appendChild(hdr);
-      for (const item of items.slice(0, 12)) {
-        const row = renderFn(item);
-        if (row) wrap.appendChild(row);
-      }
-      frag.appendChild(wrap);
-      return frag;
+      const section = createEl('div', { role: 'group', 'aria-label': title });
+      section.appendChild(createEl('div', {
+        className: 'search-section-title nova-caption',
+        textContent: title,
+        'aria-hidden': 'true',
+      }));
+      for (const item of items.slice(0, 12)) section.appendChild(renderFn(item));
+      return section;
     }
 
     function showHint() {
-      liveRows = [];
       results.textContent = '';
-      const hint = createEl('div', {
-        style: 'display:flex;flex-direction:column;align-items:center;justify-content:center;height:80%;color:var(--text-muted);gap:8px;',
-      });
-      const ico = createEl('span', { 'aria-hidden': 'true' });
-      ico.innerHTML = svgIcon('search', 36);
-      const lbl = createEl('div', { style: 'font-size:13px;margin-top:10px;' });
-      lbl.textContent = _t('apps.search.typeToSearch');
-      hint.append(ico, lbl);
-      results.appendChild(hint);
+      const center = createEl('nova-center', { fill: true });
+      center.appendChild(createEl('nova-empty-state', { heading: _t('apps.search.typeToSearch') }));
+      results.appendChild(center);
     }
 
     function showEmpty(q) {
-      const msg = createEl('div', {
-        style: 'padding:24px 8px;text-align:center;color:var(--text-muted);font-size:13px;',
-      });
-      msg.textContent = _t('apps.search.noResults', { query: q });
-      results.appendChild(msg);
+      results.appendChild(createEl('nova-empty-state', { heading: _t('apps.search.noResults', { query: q }) }));
     }
 
     // ════════════════════════════════════════════════════════════════════════
@@ -461,14 +356,14 @@
       const q  = rawQuery;
       const lq = q.trim().toLowerCase();
 
-      // Reset live row registry and clear results DOM in one shot
-      liveRows = [];
       results.textContent = '';
 
       if (!q.trim()) { showHint(); return; }
 
       // ── Local results — trigram index lookups (effectively O(1)) ────────────
-      let hasAnyLocal = false;
+      // One list for every section, so arrow keys move across them.
+      const list = createEl('nova-list', { 'aria-label': _t('apps.search.resultsAria') });
+      results.appendChild(list);
 
       buildFileIndex();
       const fileHits = searchFiles(lq);
@@ -486,7 +381,7 @@
           }
         });
       });
-      if (filesSec) { results.appendChild(filesSec); hasAnyLocal = true; }
+      if (filesSec) list.appendChild(filesSec);
 
       const contactHits = localCache.searchContacts(lq);
       const contactsSec = buildSection(_t('apps.search.contactsSection'), contactHits, (c) =>
@@ -494,7 +389,7 @@
           WM.createWindow('com.nbosp.contacts', { contactId: c.id })
         )
       );
-      if (contactsSec) { results.appendChild(contactsSec); hasAnyLocal = true; }
+      if (contactsSec) list.appendChild(contactsSec);
 
       const dlHits = localCache.searchDownloads(lq);
       const dlSec = buildSection(_t('apps.search.downloadsSection'), dlHits, (d) =>
@@ -502,14 +397,19 @@
           WM.createWindow('com.nbosp.downloads', { itemId: d.id })
         )
       );
-      if (dlSec) { results.appendChild(dlSec); hasAnyLocal = true; }
+      if (dlSec) list.appendChild(dlSec);
+
+      const hasAnyLocal = list.childElementCount > 0;
 
       // ── Web results — cache-first, then fetch ────────────────────────────────
       let webHits = getCachedWeb(q);
 
       if (webHits === null) {
-        const loadingEl = createEl('div', { style: 'padding:8px;color:var(--text-muted);font-size:12px;' });
-        loadingEl.textContent = _t('apps.search.fetchingWeb');
+        const loadingEl = createEl('nova-hstack', { gap: '8', align: 'center', padding: '8' });
+        loadingEl.append(
+          createEl('nova-spinner'),
+          createEl('span', { className: 'nova-caption', textContent: _t('apps.search.fetchingWeb') }),
+        );
         results.appendChild(loadingEl);
 
         webHits = [];
@@ -530,7 +430,7 @@
             WM.createWindow('com.nbosp.browser', { url: r.href })
           )
         );
-        if (webSec) results.appendChild(webSec);
+        if (webSec) list.appendChild(webSec);
       } else {
         const fallback = buildRow(
           'globe',
@@ -540,7 +440,7 @@
             url: 'https://search.brave.com/search?' + new URLSearchParams({ q }),
           })
         );
-        results.appendChild(fallback);
+        list.appendChild(fallback);
       }
 
       if (!hasAnyLocal && !webHits.length) showEmpty(q);
@@ -555,7 +455,6 @@
 
     inp.addEventListener('input', () => {
       const val = inp.value;
-      clearX.style.display = val ? '' : 'none';
       clearTimeout(debounceId);
 
       if (val.trim().length >= 3 && val !== lastPrefetchQ && !getCachedWeb(val)) {
@@ -568,28 +467,18 @@
       debounceId = setTimeout(() => doSearch(val), 80);
     });
 
-    clearX.addEventListener('click', () => {
-      inp.value = '';
-      clearX.style.display = 'none';
-      fetchController?.abort();
-      doSearch('');
-      inp.focus();
-    });
-
     // ════════════════════════════════════════════════════════════════════════
     // LIVE RE-LOCALISATION
     // doSearch(inp.value) re-derives the whole results surface (sections,
-    // empty state, web fallback) from the current query; row interactions go
-    // through delegation on `results`, so no listeners are re-attached. The
+    // empty state, web fallback) from the current query. The
     // query text lives in inp.value and is passed straight back in, so
     // nothing the user typed is lost — only the labels change language.
     // ════════════════════════════════════════════════════════════════════════
     const localeHandler = () => {
       try {
         window.NovaI18n?.applyStaticDom?.(content);
-        inp.placeholder = _t('apps.search.placeholder');
-        inp.setAttribute('aria-label', _t('apps.search.searchLabel'));
-        clearX.setAttribute('aria-label', _t('apps.search.clearSearchAria'));
+        inp.setAttribute('placeholder', _t('apps.search.placeholder'));
+        labelSearchField();
         results.setAttribute('aria-label', _t('apps.search.resultsAria'));
         doSearch(inp.value);
       } catch (error) {
