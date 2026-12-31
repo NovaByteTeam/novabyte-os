@@ -400,7 +400,7 @@ function initLinuxTextEdit(content, state, options = {}) {
           const lineStart = val.lastIndexOf('\n', s - 1) + 1;
           const lead = val.slice(lineStart, s).match(/^( {1,2})/)?.[1].length ?? 0;
           if (!lead) return;
-          textarea.setRangeText('', lineStart, lineStart + lead, 'ignore');
+          textarea.setRangeText('', lineStart, lineStart + lead, 'preserve');
           textarea.selectionStart = textarea.selectionEnd = s - lead;
         } else {
           textarea.setRangeText('  ', s, s, 'end');
@@ -426,7 +426,7 @@ function initLinuxTextEdit(content, state, options = {}) {
           return '  ' + ln;
         });
 
-        textarea.setRangeText(newLines.join('\n'), lineStart, e, 'ignore');
+        textarea.setRangeText(newLines.join('\n'), lineStart, e, 'preserve');
         textarea.selectionStart = Math.max(lineStart, s + firstDiff);
         textarea.selectionEnd = Math.max(textarea.selectionStart, e + totalDiff);
       }
