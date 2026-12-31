@@ -1141,6 +1141,17 @@ const AppPermissionManager = (() => {
 
   // Grant / revoke
 
+  // Consent log (in-memory, oldest first). It grew unboundedly for the OS
+  // lifetime (2026-11-15 audit, finding L3): prompt-heavy apps can push
+  // thousands of full grant objects into a long-lived host session, so it is
+  // capped like every other in-memory audit surface, oldest entries first.
+  function recordConsent(grant, nowIso) {
+    consentLog.push({ ...grant, timestamp: nowIso });
+    if (consentLog.length > CONSENT_LOG_MAX) {
+      consentLog.splice(0, consentLog.length - CONSENT_LOG_MAX);
+    }
+  }
+
   async function persistGrant(permission, appId, options = {}) {
     const key   = makeAppScopedKey(appId, permission);
     const nowIso = new Date().toISOString();
@@ -1160,14 +1171,7 @@ const AppPermissionManager = (() => {
     };
     permissionGrants.set(key, grant);
     await saveToStorage();
-    // BUG (2026-11-15 audit, finding L3): consentLog grew unboundedly for
-    // the OS lifetime (prompt-heavy apps can push thousands of full grant
-    // objects into a long-lived host session). Cap it like every other
-    // in-memory audit surface — oldest entries evicted first.
-    consentLog.push({ ...grant, timestamp: nowIso });
-    if (consentLog.length > CONSENT_LOG_MAX) {
-      consentLog.splice(0, consentLog.length - CONSENT_LOG_MAX);
-    }
+    recordConsent(grant, nowIso);
     console.log(`[AppPermissionManager] Granted ${permission} → ${appId}`);
     if (typeof EventLog !== 'undefined') {
       EventLog.log({ app: 'Permissions', category: 'permissions', severity: 'info', message: `Granted ${permission} → ${appId}`, data: { appId, permission, action: 'grant' } });
@@ -1191,6 +1195,7 @@ const AppPermissionManager = (() => {
     };
     permissionGrants.set(key, grant);
     await saveToStorage();
+    recordConsent(grant, nowIso);
     console.log(`[AppPermissionManager] Denied ${permission} → ${appId}`);
     if (typeof EventLog !== 'undefined') {
       EventLog.log({ app: 'Permissions', category: 'permissions', severity: 'warn', message: `Denied ${permission} → ${appId}`, data: { appId, permission, action: 'deny' } });
