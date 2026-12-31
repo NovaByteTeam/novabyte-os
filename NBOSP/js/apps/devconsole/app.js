@@ -15,18 +15,23 @@
   // it's the opposite: nothing in this app can be scoped down further.
   init(content, state, options) {
     if (!window.AppDirs?.getAppDataPath('com.nbosp.settings', 'files')) {
-      content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      content.innerHTML = '<div style="font-size:32px">⚠️</div><div style="font-size:14px;text-align:center"><b>com.nbosp.settings</b><br>' + _t('apps.devconsole.appDataMissing') + '<br>' + _t('apps.devconsole.requiresNovaByte') + '</div>';
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', {
+        heading: 'com.nbosp.settings',
+        hint: _t('apps.devconsole.appDataMissing') + ' ' + _t('apps.devconsole.requiresNovaByte'),
+      }));
+      content.appendChild(warn);
       return;
     }
 
     if (!OS.settings.get('devMode')) {
-      content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      content.innerHTML = '<div style="font-size:32px">🔒</div><div style="font-size:14px;text-align:center">' + _t('apps.devconsole.devModeRequired') + '</div>';
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', { heading: _t('apps.devconsole.devModeRequired') }));
+      content.appendChild(warn);
       return;
     }
 
-    content.style.cssText = 'display:flex;flex-direction:column;height:100%;background:var(--bg-base);color:var(--text-primary);font-family:var(--font-ui,sans-serif);overflow:hidden;padding:16px;font-size:13px;box-sizing:border-box;';
+    const root = createEl('nova-vstack', { height: '100%', padding: '16', gap: '8' });
 
     // Declared up front, not near the bottom where it originally lived —
     // several listeners registered earlier in this function (search,
@@ -35,27 +40,28 @@
     // just silently reads undefined.
     const ac = new AbortController();
 
-    const outputToolbar = createEl('div', { style: 'display:flex;gap:8px;margin-bottom:8px;flex-shrink:0;' });
-    const searchInput = createEl('input', {
+    const outputToolbar = createEl('nova-hstack', { gap: '8', wrap: 'nowrap' });
+    const searchInput = createEl('nova-text-field', {
+      className: 'devconsole-filter',
       placeholder: _t('apps.devconsole.filterPlaceholder'),
-      style: 'flex:1;padding:5px 8px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-family:monospace;font-size:11px;box-sizing:border-box;'
     });
-    const clearBtn = createEl('button', { textContent: _t('apps.devconsole.clear'), title: _t('apps.devconsole.clearTitle'), style: 'padding:5px 10px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:11px;flex-shrink:0;' });
-    const exportBtn = createEl('button', { textContent: _t('apps.devconsole.export'), title: _t('apps.devconsole.exportTitle'), style: 'padding:5px 10px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:11px;flex-shrink:0;' });
+    const clearBtn = createEl('nova-button', { textContent: _t('apps.devconsole.clear'), title: _t('apps.devconsole.clearTitle') });
+    const exportBtn = createEl('nova-button', { textContent: _t('apps.devconsole.export'), title: _t('apps.devconsole.exportTitle') });
     outputToolbar.appendChild(searchInput);
     outputToolbar.appendChild(clearBtn);
     outputToolbar.appendChild(exportBtn);
 
-    const inputRow = createEl('div', { style: 'display:flex;gap:8px;margin-bottom:12px;align-items:flex-start;flex-shrink:0;' });
+    const inputRow = createEl('nova-hstack', { gap: '8', align: 'start', wrap: 'nowrap' });
     // textarea instead of <input> so Shift+Enter can insert a newline for
     // multi-line snippets (e.g. a small for-loop). Enter alone still runs.
+    // It stays a native element: it is the editor itself.
     const input = createEl('textarea', {
+      className: 'nova-textarea devconsole-input',
       placeholder: _t('apps.devconsole.inputPlaceholder'),
       rows: '2',
-      style: 'flex:1;padding:8px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-family:monospace;font-size:12px;resize:vertical;min-height:36px;max-height:160px;'
     });
-    const runBtn = createEl('button', { textContent: _t('apps.devconsole.run'), style: 'padding:8px 16px;background:var(--accent);color:var(--text-on-accent);border:none;border-radius:4px;cursor:pointer;flex-shrink:0;' });
-    const output = createEl('pre', { textContent: _t('apps.devconsole.readyMessage') + '\n', style: 'flex:1;padding:12px;background:var(--bg-elevated);border-radius:6px;border:1px solid var(--border-subtle);overflow:auto;font-size:12px;color:var(--text-muted);margin:0;white-space:pre-wrap;word-break:break-word;' });
+    const runBtn = createEl('nova-button', { variant: 'primary', textContent: _t('apps.devconsole.run') });
+    const output = createEl('pre', { className: 'devconsole-output', textContent: _t('apps.devconsole.readyMessage') + '\n' });
 
     let hasRun = false;
     let outputSearch = '';
@@ -255,7 +261,7 @@
       if (!code) return;
       if (!hasRun) {
         entries.length = 0;
-        output.style.color = 'var(--text-primary)';
+        output.style.color = 'var(--nova-text)';
         hasRun = true;
       }
       // `reg ...` lines route to the Registry CLI (reg.exe flavor) instead
@@ -339,8 +345,11 @@
       return matches.length ? { base, lastDot, prefix, matches } : null;
     }
 
+    // Appended to document.body, so outside the app's scoped stylesheet: the
+    // box is styled inline from kit tokens and holds kit rows.
     const acBox = createEl('div', {
-      style: 'position:absolute;display:none;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;font-family:monospace;font-size:11px;z-index:20;max-height:160px;overflow:auto;box-shadow:0 4px 12px rgba(0,0,0,0.3);'
+      role: 'listbox',
+      style: 'position:absolute;display:none;z-index:20;max-height:160px;overflow:auto;padding:var(--nova-space-1) 0;background:var(--nova-bg-elevated);backdrop-filter:var(--nova-blur);border:var(--nova-border-width) solid var(--nova-border);border-radius:var(--nova-r-md);box-shadow:var(--nova-elevation-2);font-family:monospace;font-size:11px;'
     });
     document.body.appendChild(acBox);
     state.cleanups.push(() => acBox.remove());
@@ -364,18 +373,15 @@
       if (!acState) { acBox.style.display = 'none'; return; }
       acBox.innerHTML = '';
       acState.matches.forEach((name, i) => {
-        const item = createEl('div', {
-          textContent: name,
-          style: 'padding:4px 10px;cursor:pointer;color:var(--text-primary);' + (i === acState.selected ? 'background:var(--accent);color:var(--text-on-accent);' : '')
-        });
+        const item = createEl('nova-list-item', { textContent: name, selected: i === acState.selected });
         item.addEventListener('mousedown', (e) => { e.preventDefault(); applyCompletion(name); }, { signal: ac.signal });
         acBox.appendChild(item);
       });
       const rect = input.getBoundingClientRect();
       acBox.style.left = rect.left + 'px';
-      acBox.style.top = (rect.top - Math.min(acState.matches.length, 6) * 22 - 8) + 'px'; // above the input, textarea can grow downward into the output pane
       acBox.style.width = Math.min(rect.width, 260) + 'px';
       acBox.style.display = 'block';
+      acBox.style.top = (rect.top - acBox.offsetHeight - 8) + 'px'; // above the input, textarea can grow downward into the output pane
     }
 
     function updateCompletions() {
@@ -470,7 +476,7 @@
     const localeHandler = () => {
       try {
         window.NovaI18n?.applyStaticDom?.(content);
-        searchInput.placeholder = _t('apps.devconsole.filterPlaceholder');
+        searchInput.setAttribute('placeholder', _t('apps.devconsole.filterPlaceholder'));
         clearBtn.textContent = _t('apps.devconsole.clear');
         clearBtn.title = _t('apps.devconsole.clearTitle');
         exportBtn.textContent = _t('apps.devconsole.export');
@@ -493,8 +499,9 @@
 
     inputRow.appendChild(input);
     inputRow.appendChild(runBtn);
-    content.appendChild(outputToolbar);
-    content.appendChild(inputRow);
-    content.appendChild(output);
+    root.appendChild(outputToolbar);
+    root.appendChild(inputRow);
+    root.appendChild(output);
+    content.appendChild(root);
   }
 });
