@@ -11,14 +11,12 @@ const CONTACTS_PHONE_ICON = '/assets/call.svg';
     const APP_ID = 'com.nbosp.contacts';
     const DB_FILE = 'contacts.json';
     if (!window.AppDirs?.getAppDataPath(APP_ID, 'files')) {
-      content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      const warn = createEl('div', { style: 'font-size:32px;' });
-      warn.textContent = '⚠️';
-      const msg = createEl('div', { style: 'font-size:14px;text-align:center;' });
-      const b = createEl('b');
-      b.textContent = APP_ID;
-      msg.append(b, document.createTextNode('\n' + _t('apps.contacts.appDataMissing') + '\n' + _t('apps.contacts.requiresNovaByte')));
-      content.append(warn, msg);
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', {
+        heading: APP_ID,
+        hint: _t('apps.contacts.appDataMissing') + ' ' + _t('apps.contacts.requiresNovaByte'),
+      }));
+      content.appendChild(warn);
       return;
     }
 
@@ -99,8 +97,11 @@ const CONTACTS_PHONE_ICON = '/assets/call.svg';
     let selectedId = null;   // track by id, not reference, so mutations stay clean
     let editMode  = false;
     let searchQ   = '';
+    // A new contact stays out of `contacts` until saved, so no save can persist a blank one.
+    let draft     = null;
 
     function getSelected() {
+      if (draft && draft.id === selectedId) return draft;
       /* v8 ignore start */
       // Defensive dead branch: every mutation keeps selectedId pointing at a
       // live contact (or nulls it), so find() cannot miss while it is truthy.
@@ -109,210 +110,110 @@ const CONTACTS_PHONE_ICON = '/assets/call.svg';
     }
 
     // ── DOM scaffolding (built once, never torn down) ────────────────────────
-    const root = createEl('div', { style: 'display:flex;height:100%;overflow:hidden;' });
-    content.appendChild(root);
+    const root = createEl('nova-hstack', { height: '100%', gap: '0', wrap: 'nowrap', align: 'stretch' });
 
-    // Left panel
-    const leftPanel = createEl('div', {
-      style: 'width:220px;flex-shrink:0;display:flex;flex-direction:column;border-right:1px solid var(--border-subtle);background:var(--bg-sidebar);',
+    const leftPanel = createEl('nova-vstack', { className: 'contacts-sidebar', gap: '0' });
+    const listToolbar = createEl('nova-vstack', { padding: '8', gap: '8' });
+    const searchInp = createEl('nova-text-field', {
+      type: 'search', placeholder: _t('apps.contacts.searchPlaceholder'),
     });
-    const listToolbar = createEl('div', {
-      style: 'padding:8px;border-bottom:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:6px;flex-shrink:0;',
-    });
-    const searchInp = createEl('input', {
-      type: 'text', placeholder: _t('apps.contacts.searchPlaceholder'),
-      style: 'width:100%;background:var(--bg-sunken);border:1px solid var(--border-subtle);border-radius:6px;padding:5px 8px;font-size:12px;color:var(--text-primary);outline:none;',
-    });
-    const addBtn = createEl('button', {
-      className: 'btn btn-sm btn-primary',
-      style: 'display:flex;align-items:center;gap:4px;justify-content:center;',
-    });
-    // Safe: svgIcon returns trusted runtime SVG; text node for label
-    addBtn.appendChild(createEl('span', {}));  // icon slot, set below
-    addBtn.querySelector('span').innerHTML = svgIcon('plus', 12);
-    addBtn.appendChild(document.createTextNode(' ' + _t('apps.contacts.newContact')));
+    const addBtn = createEl('nova-button', { variant: 'primary' });
+    const addIcon = createEl('span', { 'aria-hidden': 'true' });
+    addIcon.innerHTML = svgIcon('plus', 12);
+    const addLabel = createEl('span', { textContent: _t('apps.contacts.newContact') });
+    addBtn.append(addIcon, addLabel);
     listToolbar.append(searchInp, addBtn);
 
-    const contactList = createEl('div', { style: 'flex:1;overflow-y:auto;' });
-    leftPanel.append(listToolbar, contactList);
+    const listScroll = createEl('nova-scroll', { axis: 'vertical', padding: '4', expand: true });
+    const contactList = createEl('nova-list', { 'aria-label': 'Contacts' });
+    leftPanel.append(listToolbar, listScroll);
 
-    // Right panel
-    const rightPanel = createEl('div', { style: 'flex:1;display:flex;flex-direction:column;overflow:hidden;' });
-    const detailArea = createEl('div', { style: 'flex:1;overflow-y:auto;padding:20px;' });
-    const actionBar  = createEl('div', {
-      style: 'display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--border-subtle);flex-shrink:0;background:var(--bg-elevated);',
-    });
+    const rightPanel = createEl('nova-vstack', { className: 'contacts-main', gap: '0', expand: true });
+    const detailArea = createEl('nova-scroll', { axis: 'vertical', padding: '20', expand: true });
+    const actionBar  = createEl('nova-toolbar', { className: 'contacts-actions' });
     rightPanel.append(detailArea, actionBar);
     root.append(leftPanel, rightPanel);
+    content.appendChild(root);
 
     // ── Render helpers ───────────────────────────────────────────────────────
 
-    // Clear a node's children without innerHTML to avoid listener-leak warnings
-    function clearChildren(node) {
-      while (node.firstChild) node.removeChild(node.firstChild);
+    function buildAvatar(name) {
+      return createEl('nova-avatar', { textContent: initials(name), 'aria-hidden': 'true' });
     }
 
-    // ── List render (event-delegated — no per-row listeners) ─────────────────
-    //
-    // Hover state is handled with a CSS class set on contactList via delegation
-    // rather than per-row mouseenter/mouseleave listeners.
-    //
-    // We track a single "hovered" data-id so the CSS variable assignment
-    // happens in one place.
-
     function renderList() {
-      clearChildren(contactList);
+      contactList.replaceChildren();
+      listScroll.replaceChildren(contactList);
 
       const q        = searchQ.toLowerCase();
-      const filtered = contacts
+      const filtered = (draft ? [...contacts, draft] : contacts)
         .filter(c => !q ||
           c.name.toLowerCase().includes(q) ||
           c.email.toLowerCase().includes(q))
         .sort((a, b) => a.name.localeCompare(b.name));
 
       if (!filtered.length) {
-        const empty = createEl('div', { style: 'padding:20px;text-align:center;color:var(--text-muted);font-size:12px;' });
-        empty.textContent = searchQ ? _t('apps.contacts.noMatches') : _t('apps.contacts.noContactsYet');
-        contactList.appendChild(empty);
+        listScroll.appendChild(createEl('nova-empty-state', {
+          heading: searchQ ? _t('apps.contacts.noMatches') : _t('apps.contacts.noContactsYet'),
+        }));
         return;
       }
 
-      // Build all rows into a fragment — one DOM write
-      const frag = document.createDocumentFragment();
       for (const c of filtered) {
-        const isActive = c.id === selectedId;
-        const row = createEl('div', {
-          style: 'display:flex;align-items:center;gap:9px;padding:8px 10px;cursor:pointer;transition:background 0.1s;border-bottom:1px solid var(--border-subtle);' +
-                 (isActive ? 'background:var(--accent-muted);' : ''),
-          'data-id': c.id,
-        });
-
-        const avatar = createEl('div', {
-          style: 'width:32px;height:32px;border-radius:50%;background:var(--accent-muted);color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0;',
-        });
-        avatar.textContent = initials(c.name);
-
-        const info   = createEl('div', { style: 'min-width:0;' });
-        const nameEl = createEl('div', {
-          style: 'font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;',
-        });
-        nameEl.textContent = c.name || _t('apps.contacts.noName');
-        const subEl = createEl('div', {
-          style: 'font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;',
-        });
-        subEl.textContent = c.email || c.phone || '';
-        info.append(nameEl, subEl);
-        row.append(avatar, info);
-        frag.appendChild(row);
+        const row = createEl('nova-list-item', { value: c.id, selected: c.id === selectedId });
+        const info = createEl('span', { className: 'contacts-row-text' });
+        info.append(
+          createEl('span', { textContent: c.name || _t('apps.contacts.noName') }),
+          createEl('span', { className: 'nova-caption', textContent: c.email || c.phone || '' }),
+        );
+        row.append(buildAvatar(c.name), info);
+        contactList.appendChild(row);
       }
-      contactList.appendChild(frag);
     }
 
-    // Delegated pointer/click handlers on contactList (attached once below)
-    function onListPointerOver(e) {
-      const row = e.target.closest('[data-id]');
-      if (!row) return;
-      if (row.dataset.id !== selectedId) row.style.background = 'var(--bg-hover)';
-    }
-    function onListPointerOut(e) {
-      const row = e.target.closest('[data-id]');
-      if (!row) return;
-      if (row.dataset.id !== selectedId) row.style.background = '';
-    }
-    function onListClick(e) {
-      const row = e.target.closest('[data-id]');
-      if (!row) return;
-      selectContact(row.dataset.id);
-    }
-    contactList.addEventListener('pointerover',  onListPointerOver);
-    contactList.addEventListener('pointerout',   onListPointerOut);
-    contactList.addEventListener('click',        onListClick);
+    contactList.addEventListener('select', e => selectContact(e.detail.value));
 
     // ── Detail / edit render ─────────────────────────────────────────────────
-    //
-    // actionBar buttons are also built fresh each render but the total number
-    // is tiny (2–3). No delegation needed there; clearing them is cheap.
-    // The key fix is that detailArea/actionBar innerHTML = '' is replaced
-    // with clearChildren() so any future sub-node cleanup hooks can fire.
 
     function renderDetail() {
-      clearChildren(detailArea);
-      clearChildren(actionBar);
+      detailArea.replaceChildren();
+      actionBar.replaceChildren();
 
       const selected = getSelected();
+      actionBar.hidden = !selected;
 
       if (!selected) {
-        const empty = createEl('div', {
-          style: 'display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--text-muted);gap:8px;',
-        });
-        const ico = createEl('span', {});
-        ico.innerHTML = svgIcon('users', 36);   // trusted runtime value
-        const lbl = createEl('div', { style: 'font-size:13px;margin-top:10px;' });
-        lbl.textContent = _t('apps.contacts.selectContact');
-        empty.append(ico, lbl);
-        detailArea.appendChild(empty);
+        const center = createEl('nova-center', { fill: true });
+        center.appendChild(createEl('nova-empty-state', { heading: _t('apps.contacts.selectContact') }));
+        detailArea.appendChild(center);
         return;
       }
 
       if (editMode) {
-        // ── Edit form ──────────────────────────────────────────────────────
-        const form = createEl('div', { style: 'display:flex;flex-direction:column;gap:12px;max-width:360px;' });
+        const form = createEl('nova-vstack', { gap: '12', 'max-width': '360' });
 
         // Unique prefix per instance avoids duplicate id collisions when the
         // app is opened multiple times simultaneously.
         const uid = selected.id;
 
-        function buildField(labelText, key, inputType) {
-          const inputId = `nbosp-contacts-${uid}-${key}`;
-          const wrap = createEl('div', { style: 'display:flex;flex-direction:column;gap:4px;' });
-          const lbl  = createEl('label', {
-            htmlFor: inputId,
-            style: 'font-size:11px;color:var(--text-muted);font-weight:600;letter-spacing:0.05em;text-transform:uppercase;',
-          });
-          lbl.textContent = labelText;
-          const inp  = createEl('input', {
-            id: inputId, type: inputType || 'text',
-            style: 'background:var(--bg-sunken);border:1px solid var(--border-default);border-radius:6px;padding:7px 10px;font-size:13px;color:var(--text-primary);outline:none;width:100%;',
-          });
-          inp.value = selected[key] || '';
-          inp.addEventListener('focus', () => { inp.style.borderColor = 'var(--accent)'; });
-          inp.addEventListener('blur',  () => { inp.style.borderColor = 'var(--border-default)'; });
-          wrap.append(lbl, inp);
-          form.appendChild(wrap);
-          return inp;
+        function addField(labelText, key, control) {
+          control.id = `nbosp-contacts-${uid}-${key}`;
+          const field = createEl('nova-field', { label: labelText });
+          field.appendChild(control);
+          form.appendChild(field);
+          return control;
         }
+        const textInput = (key, type) => createEl('nova-text-field', { type, value: selected[key] });
 
-        const nameInp  = buildField(_t('apps.contacts.name'),  'name');
-        const emailInp = buildField(_t('apps.contacts.email'), 'email', 'email');
-        const phoneInp = buildField(_t('apps.contacts.phone'), 'phone', 'tel');
-
-        // Notes textarea
-        const notesId   = `nbosp-contacts-${uid}-notes`;
-        const notesWrap = createEl('div', { style: 'display:flex;flex-direction:column;gap:4px;' });
-        const notesLbl  = createEl('label', {
-          htmlFor: notesId,
-          style: 'font-size:11px;color:var(--text-muted);font-weight:600;letter-spacing:0.05em;text-transform:uppercase;',
-        });
-        notesLbl.textContent = _t('apps.contacts.notes');
-        const notesInp = createEl('textarea', {
-          id: notesId,
-          style: 'background:var(--bg-sunken);border:1px solid var(--border-default);border-radius:6px;padding:7px 10px;font-size:13px;color:var(--text-primary);outline:none;width:100%;min-height:80px;resize:vertical;',
-        });
-        notesInp.value = selected.notes || '';
-        notesInp.addEventListener('focus', () => { notesInp.style.borderColor = 'var(--accent)'; });
-        notesInp.addEventListener('blur',  () => { notesInp.style.borderColor = 'var(--border-default)'; });
-        notesWrap.append(notesLbl, notesInp);
-        form.appendChild(notesWrap);
+        const nameInp  = addField(_t('apps.contacts.name'),  'name',  textInput('name', 'text'));
+        const emailInp = addField(_t('apps.contacts.email'), 'email', textInput('email', 'email'));
+        const phoneInp = addField(_t('apps.contacts.phone'), 'phone', textInput('phone', 'tel'));
+        const notesInp = addField(_t('apps.contacts.notes'), 'notes', createEl('textarea', { className: 'nova-textarea' }));
+        notesInp.value = selected.notes;
         detailArea.appendChild(form);
 
-        // Snapshot of the original values for cancel — prevents mutating state
-        // before the user commits, which was the original cancel-edit bug.
-        const snapshot = { name: selected.name, email: selected.email, phone: selected.phone, notes: selected.notes };
-
-        const saveBtn   = createEl('button', { className: 'btn btn-primary btn-sm' });
-        saveBtn.textContent = _t('common.save');
-        const cancelBtn = createEl('button', { className: 'btn btn-sm' });
-        cancelBtn.textContent = _t('common.cancel');
+        const saveBtn   = createEl('nova-button', { variant: 'primary', textContent: _t('common.save') });
+        const cancelBtn = createEl('nova-button', { textContent: _t('common.cancel') });
         actionBar.append(saveBtn, cancelBtn);
 
         saveBtn.addEventListener('click', () => {
@@ -320,23 +221,21 @@ const CONTACTS_PHONE_ICON = '/assets/call.svg';
           selected.email = emailInp.value.trim();
           selected.phone = phoneInp.value.trim();
           selected.notes = notesInp.value.trim();
-          if (!save(contacts)) return;
+          const isNew = selected === draft;
+          if (!save(isNew ? [...contacts, selected] : contacts)) return;
+          if (isNew) {
+            contacts.push(selected);
+            draft = null;
+          }
           editMode = false;
           renderList();
           renderDetail();
         });
 
         cancelBtn.addEventListener('click', () => {
-          // New unsaved contact (snapshot name is empty string) → discard entirely
-          if (!snapshot.name) {
-            contacts = contacts.filter(c => c.id !== selectedId);
+          if (selected === draft) {
+            draft = null;
             selectedId = null;
-          } else {
-            // Restore original values — do not mutate selected before save
-            selected.name  = snapshot.name;
-            selected.email = snapshot.email;
-            selected.phone = snapshot.phone;
-            selected.notes = snapshot.notes;
           }
           editMode = false;
           renderList();
@@ -344,27 +243,17 @@ const CONTACTS_PHONE_ICON = '/assets/call.svg';
         });
 
       } else {
-        // ── View mode ────────────────────────────────────────────────────────
-        const avatar = createEl('div', {
-          style: 'width:56px;height:56px;border-radius:50%;background:var(--accent-muted);color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;margin-bottom:14px;flex-shrink:0;',
-        });
-        avatar.textContent = initials(selected.name);
-
-        const nameEl = createEl('div', { style: 'font-size:17px;font-weight:700;margin-bottom:16px;' });
-        nameEl.textContent = selected.name || _t('apps.contacts.noName');
-        detailArea.append(avatar, nameEl);
+        const avatar = buildAvatar(selected.name);
+        avatar.classList.add('contacts-detail-avatar');
+        detailArea.append(avatar, createEl('h2', {
+          className: 'nova-title', textContent: selected.name || _t('apps.contacts.noName'),
+        }));
 
         function buildInfoRow(iconName, labelText, value, clickFn, iconSrc) {
           if (!value) return;
-          const row = createEl('div', {
-            style: 'display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px solid var(--border-subtle);cursor:' + (clickFn ? 'pointer' : 'default') + ';',
-          });
-          if (clickFn) {
-            row.addEventListener('mouseenter', () => { row.style.background = 'var(--bg-hover)'; });
-            row.addEventListener('mouseleave', () => { row.style.background = ''; });
-            row.addEventListener('click', clickFn);
-          }
-          const ico = createEl('span', { style: 'color:var(--text-muted);flex-shrink:0;margin-top:1px;' });
+          const row = createEl(clickFn ? 'nova-button' : 'div', { className: 'contacts-info' });
+          if (clickFn) row.addEventListener('click', clickFn);
+          const ico = createEl('span', { className: 'contacts-info-icon', 'aria-hidden': 'true' });
           if (iconSrc) {
             // SECURITY (2026-11-12 audit, finding L5): iconSrc reaches an
             // innerHTML attribute concat — build the <img> through the DOM
@@ -375,7 +264,6 @@ const CONTACTS_PHONE_ICON = '/assets/call.svg';
             img.src = iconSrc;
             img.width = 15;
             img.height = 15;
-            img.style.cssText = 'display:inline-block;vertical-align:middle;object-fit:contain;pointer-events:none;';
             img.draggable = false;
             img.alt = '';
             img.addEventListener('error', () => { img.style.visibility = 'hidden'; });
@@ -383,29 +271,25 @@ const CONTACTS_PHONE_ICON = '/assets/call.svg';
           } else {
             ico.innerHTML = svgIcon(iconName, 15);
           }
-          const wrap = createEl('div', { style: 'min-width:0;' });
-          const lbl  = createEl('div', { style: 'font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em;' });
-          lbl.textContent = labelText;
-          const val  = createEl('div', { style: 'font-size:13px;color:' + (clickFn ? 'var(--text-link)' : 'var(--text-primary)') + ';word-break:break-all;' });
-          val.textContent = value;
-          wrap.append(lbl, val);
-          row.append(ico, wrap);
+          const text = createEl('span', { className: 'contacts-info-text' });
+          text.append(
+            createEl('span', { className: 'nova-caption', textContent: labelText }),
+            createEl('span', { textContent: value }),
+          );
+          row.append(ico, text);
           detailArea.appendChild(row);
         }
 
-        buildInfoRow('mail', _t('apps.contacts.email'), selected.email, selected.email ? () => {
-          navigator.clipboard.writeText(selected.email).then(() => Notify.show({ title: _t('apps.contacts.copied'), body: selected.email, type: 'info', appName: 'Contacts' }));
-        } : null);
-        buildInfoRow('phone', _t('apps.contacts.phone'), selected.phone, selected.phone ? () => {
-          navigator.clipboard.writeText(selected.phone).then(() => Notify.show({ title: _t('apps.contacts.copied'), body: selected.phone, type: 'info', appName: 'Contacts' }));
-        } : null, CONTACTS_PHONE_ICON);
+        const copy = value => value ? () => {
+          navigator.clipboard.writeText(value).then(() => Notify.show({ title: _t('apps.contacts.copied'), body: value, type: 'info', appName: 'Contacts' }));
+        } : null;
+        buildInfoRow('mail', _t('apps.contacts.email'), selected.email, copy(selected.email));
+        buildInfoRow('phone', _t('apps.contacts.phone'), selected.phone, copy(selected.phone), CONTACTS_PHONE_ICON);
         buildInfoRow('file',  _t('apps.contacts.notes'), selected.notes, null);
 
-        const editBtn = createEl('button', { className: 'btn btn-sm btn-primary' });
-        editBtn.textContent = _t('apps.contacts.edit');
-        const delBtn = createEl('button', { className: 'btn btn-sm btn-danger' });
-        delBtn.textContent = _t('apps.contacts.delete');
-        actionBar.append(editBtn, delBtn, createEl('span', { style: 'flex:1;' }));
+        const editBtn = createEl('nova-button', { variant: 'primary', textContent: _t('apps.contacts.edit') });
+        const delBtn = createEl('nova-button', { variant: 'danger', textContent: _t('apps.contacts.delete') });
+        actionBar.append(editBtn, delBtn);
 
         editBtn.addEventListener('click', () => { editMode = true; renderDetail(); });
         delBtn.addEventListener('click',  () => {
@@ -420,18 +304,21 @@ const CONTACTS_PHONE_ICON = '/assets/call.svg';
     }
 
     // ── Contact selection ────────────────────────────────────────────────────
+    // The list marks the chosen row itself; rebuilding it here would drop keyboard focus.
     function selectContact(id) {
+      if (draft && draft.id !== id) {
+        contactList.querySelector(`nova-list-item[value="${draft.id}"]`)?.remove();
+        draft = null;
+      }
       selectedId = id;
       editMode   = false;
-      renderList();
       renderDetail();
     }
 
     // ── Add new contact ──────────────────────────────────────────────────────
     addBtn.addEventListener('click', () => {
-      const c = { id: genId(), name: '', email: '', phone: '', notes: '' };
-      contacts.push(c);
-      selectedId = c.id;
+      draft = { id: genId(), name: '', email: '', phone: '', notes: '' };
+      selectedId = draft.id;
       editMode   = true;
       renderList();
       renderDetail();
@@ -446,7 +333,10 @@ const CONTACTS_PHONE_ICON = '/assets/call.svg';
     if (typeof OS !== 'undefined' && OS.events?.on) {
       const onContactsUpdated = () => {
         contacts = load();
-        if (selectedId && !contacts.some(contact => contact.id === selectedId)) selectedId = null;
+        if (selectedId && !contacts.some(contact => contact.id === selectedId)) {
+          selectedId = null;
+          draft = null;
+        }
         renderList();
         renderDetail();
       };
@@ -457,7 +347,7 @@ const CONTACTS_PHONE_ICON = '/assets/call.svg';
 
     // ── Live re-localisation ────────────────────────────────────────────────
     // renderList()/renderDetail() re-derive the whole surface from app state
-    // through event delegation on contactList, so a re-render is idempotent
+    // and the select listener sits on contactList, so a re-render is idempotent
     // and leak-free. Any half-typed edit-form draft is snapshotted from the
     // DOM first and written back after the rebuild — a language switch must
     // never cost the user their input. The search query lives in searchInp
@@ -466,8 +356,8 @@ const CONTACTS_PHONE_ICON = '/assets/call.svg';
       const localeHandler = () => {
         try {
           window.NovaI18n?.applyStaticDom?.(content);
-          searchInp.placeholder = _t('apps.contacts.searchPlaceholder');
-          addBtn.lastChild.textContent = ' ' + _t('apps.contacts.newContact');
+          searchInp.setAttribute('placeholder', _t('apps.contacts.searchPlaceholder'));
+          addLabel.textContent = _t('apps.contacts.newContact');
 
           const editing = editMode ? getSelected() : null;
           const draft = {};

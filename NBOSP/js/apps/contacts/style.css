@@ -1,4 +1,20 @@
-/* Contacts uses the shared OS theme and component layers. */
-@layer apps {
-  .app-window[data-app-id="com.nbosp.contacts"] .window-content { min-width: 0; min-height: 0; overflow: hidden; }
+/* Contacts-only layout. Left unlayered: the kit stylesheet is unlayered and would win otherwise. */
+.app-window[data-app-id="com.nbosp.contacts"] {
+  .window-content { min-width: 0; min-height: 0; overflow: hidden; }
+  .contacts-sidebar { flex: none; width: 220px; border-inline-end: 1px solid var(--nova-border-subtle); }
+  .contacts-main { min-width: 0; }
+  .contacts-actions { border-block-start: 1px solid var(--nova-border-subtle); border-block-end: 0; }
+  h2.nova-title { margin-block: var(--nova-space-5) var(--nova-space-6); }
+  .contacts-actions[hidden] { display: none; }
+  .contacts-row-text, .contacts-info-text { flex: 1; min-width: 0; text-align: start; }
+  .contacts-row-text > span, .contacts-info-text > span { display: block; }
+  .contacts-row-text > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .contacts-info-text > span { overflow-wrap: anywhere; }
+  .contacts-detail-avatar { --nova-avatar-size: 56px; }
+  .contacts-info {
+    display: flex; align-items: center; justify-content: flex-start; gap: var(--nova-space-5);
+    box-sizing: border-box; width: 100%; max-width: 360px; height: auto;
+    padding: var(--nova-space-3) var(--nova-space-5); margin-block-end: var(--nova-space-3);
+  }
+  .contacts-info-icon { flex: none; color: var(--nova-text-2); }
 }
