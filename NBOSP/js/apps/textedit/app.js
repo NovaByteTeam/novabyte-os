@@ -12,8 +12,8 @@ function initLinuxTextEdit(content, state, options = {}) {
   let currentPath = options.path || options.filePath
     || (typeof options.fileId === 'string' && options.fileId.startsWith('/') ? options.fileId : null);
   let modified = false;
-  const root = createEl('div', { style: 'position:absolute;inset:0;display:flex;flex-direction:column;min-height:0;overflow:hidden;' });
-  const toolbar = createEl('div', { style: 'display:flex;gap:8px;padding:8px;border-bottom:1px solid var(--border-subtle);flex-shrink:0;' });
+  const root = createEl('nova-vstack', { gap: '0', style: 'position:absolute;inset:0;overflow:hidden;' });
+  const toolbar = createEl('nova-toolbar');
   const editor = createEl('textarea', {
     className: 'quill-textarea',
     'aria-label': _t('apps.textedit.editorAria'),
@@ -22,7 +22,7 @@ function initLinuxTextEdit(content, state, options = {}) {
     // layout below; here it sits in a flex column, so undo that or it covers the toolbar.
     style: 'flex:1;resize:none;min-height:0;width:100%;box-sizing:border-box;position:static;height:auto;z-index:auto;padding-left:12px;'
   });
-  const status = createEl('div', { role: 'status', style: 'padding:5px 10px;border-top:1px solid var(--border-subtle);font-size:11px;color:var(--text-muted);flex-shrink:0;' });
+  const status = createEl('div', { className: 'quill-statusbar', role: 'status' });
   const setStatus = () => {
     const name = currentPath ? path.basename(currentPath) : _t('apps.textedit.untitled');
     status.textContent = `${name}${modified ? _t('apps.textedit.modifiedIndicator') : ''}`;
@@ -32,7 +32,7 @@ function initLinuxTextEdit(content, state, options = {}) {
   // document — is never re-rendered or touched by the relabel pass.
   const toolbarButtons = [];
   const addButton = (key, action) => {
-    const button = createEl('button', { className: 'btn btn-sm', textContent: _t(key) });
+    const button = createEl('nova-button', { textContent: _t(key) });
     button.addEventListener('click', action, { signal: controller.signal });
     toolbar.appendChild(button);
     toolbarButtons.push({ button, key });
@@ -153,29 +153,12 @@ function initLinuxTextEdit(content, state, options = {}) {
     };
 
     if (!window.AppDirs?.getAppDataPath('com.nbosp.textedit', 'files')) {
-      Object.assign(content.style, {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        height: '100%',
-        flexDirection: 'column',
-        gap: '12px',
-        fontFamily: 'var(--font-ui, sans-serif)',
-        color: 'var(--text-muted, #888)'
-      });
-
-      const icon = createEl('div', { style: 'font-size:32px', textContent: '⚠️' });
-      const msg = createEl('div', { style: 'font-size:14px;text-align:center' });
-      const bold = createEl('b', { textContent: 'com.nbosp.textedit' });
-
-      msg.append(
-        bold,
-        document.createElement('br'),
-        _t('apps.textedit.guard.appDataMissing'),
-        document.createElement('br'),
-        _t('apps.textedit.guard.requiresOs')
-      );
-      content.append(icon, msg);
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', {
+        heading: 'com.nbosp.textedit',
+        hint: _t('apps.textedit.guard.appDataMissing') + ' ' + _t('apps.textedit.guard.requiresOs'),
+      }));
+      content.appendChild(warn);
       return;
     }
 
@@ -189,19 +172,19 @@ function initLinuxTextEdit(content, state, options = {}) {
 
     const file = { id: null, name: 'untitled.txt', content: '', modified: false };
 
-    const container = createEl('div', { className: 'quill-container' });
-    const toolbar = createEl('div', { className: 'quill-toolbar' });
-    const saveBtn = createEl('button', {
-      className: 'btn btn-sm btn-primary', textContent: _t('common.save'), title: _t('apps.textedit.saveButtonTitle')
+    const container = createEl('nova-vstack', { className: 'quill-container', height: '100%', gap: '0' });
+    const toolbar = createEl('nova-toolbar', { className: 'quill-toolbar' });
+    const saveBtn = createEl('nova-button', {
+      variant: 'primary', textContent: _t('common.save'), title: _t('apps.textedit.saveButtonTitle')
     });
-    const saveAsBtn = createEl('button', {
-      className: 'btn btn-sm', textContent: _t('apps.textedit.saveAsButton'), title: _t('apps.textedit.saveAsButtonTitle')
+    const saveAsBtn = createEl('nova-button', {
+      textContent: _t('apps.textedit.saveAsButton'), title: _t('apps.textedit.saveAsButtonTitle')
     });
-    const openBtn = createEl('button', {
-      className: 'btn btn-sm', textContent: _t('apps.textedit.openButton'), title: _t('apps.textedit.openButtonTitle')
+    const openBtn = createEl('nova-button', {
+      textContent: _t('apps.textedit.openButton'), title: _t('apps.textedit.openButtonTitle')
     });
-    const wrapBtn = createEl('button', {
-      className: 'btn btn-sm', textContent: _t('apps.textedit.wordWrap'), title: _t('apps.textedit.wordWrapTitle')
+    const wrapBtn = createEl('nova-button', {
+      textContent: _t('apps.textedit.wordWrap'), title: _t('apps.textedit.wordWrapTitle')
     });
     const editorWrap = createEl('div', { className: 'quill-editor-wrap' });
     const gutter = createEl('div', { className: 'quill-gutter', 'aria-hidden': 'true' });
@@ -243,7 +226,9 @@ function initLinuxTextEdit(content, state, options = {}) {
       textarea.wrap = wordWrapEnabled ? 'soft' : 'off';
       textarea.classList.toggle('is-wrapped', wordWrapEnabled);
       wrapBtn.setAttribute('aria-pressed', String(wordWrapEnabled));
-      wrapBtn.classList.toggle('btn-primary', wordWrapEnabled);
+      // nova-button has no pressed state; the primary fill stands in for it.
+      if (wordWrapEnabled) wrapBtn.setAttribute('variant', 'primary');
+      else wrapBtn.removeAttribute('variant');
       syncGutter();
       scheduleUpdate();
     }

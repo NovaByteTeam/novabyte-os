@@ -1,90 +1,39 @@
-.quill-container {
-
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-  
-}
-
-.quill-tabs {
-
-    display: flex;
-    align-items: center;
-    background: var(--bg-elevated);
-    border-bottom: 1px solid var(--border-subtle);
-    overflow-x: auto;
-    flex-shrink: 0;
-  
-}
-
-.quill-tab {
-
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 14px;
-    font-size: 12px;
-    color: var(--text-secondary);
-    cursor: pointer;
-    border: none;
-    background: transparent;
-    border-bottom: 2px solid transparent;
-    white-space: nowrap;
-    transition: color var(--t-fast);
-    min-height: 36px;
-  
-}
-
-.quill-tab.active {
-
-    color: var(--text-primary);
-    border-bottom-color: var(--accent);
-  
-}
-
-.quill-tab:hover {
-
-    color: var(--text-primary);
-  
-}
-
-.quill-editor-wrap {
-
+/* TextEdit-only layout of the editor surface; controls and theming come from os.nova-ui.
+   Left unlayered: the kit stylesheet is unlayered and would win otherwise. */
+.app-window[data-app-id="com.nbosp.textedit"] {
+  .quill-editor-wrap {
     flex: 1;
     display: flex;
     overflow: hidden;
     position: relative;
-  
-}
+    contain: strict;
+  }
 
-.quill-gutter {
-
+  .quill-gutter {
     position: absolute;
     top: 0;
     bottom: 0;
     left: 0;
     width: var(--quill-gutter-width, 58px);
     flex-shrink: 0;
-    background: var(--bg-sunken);
-    border-right: 1px solid var(--border-subtle);
+    background: var(--nova-bg-sunken);
+    border-right: 1px solid var(--nova-border-subtle);
     overflow: hidden;
     font-family: var(--font-mono);
     font-size: 13px;
     line-height: 1.6;
     padding-top: 8px;
     padding-right: 8px;
-    color: var(--text-secondary);
+    color: var(--nova-text-2);
     text-align: right;
     direction: ltr;
     user-select: none;
     white-space: pre;
     pointer-events: none;
     z-index: 11;
-  
-}
+  }
 
-.quill-wrap-measure {
-
+  .quill-wrap-measure {
     position: absolute;
     top: 0;
     left: 0;
@@ -92,50 +41,11 @@
     visibility: hidden;
     pointer-events: none;
     z-index: -1;
-  
-}
+  }
 
-.quill-editor {
-
-    flex: 1;
-    font-family: var(--font-mono);
-    font-size: 13px;
-    line-height: 1.6;
-    padding: 8px 12px;
-    color: var(--text-primary);
-    background: transparent;
-    border: none;
-    outline: none;
-    resize: none;
-    overflow-y: auto;
-    white-space: pre;
-    tab-size: 2;
-    caret-color: var(--accent);
-    width: 100%;
-  
-}
-
-.quill-overlay {
-
-    position: absolute;
-    inset: 0;
-    font-family: var(--font-mono);
-    font-size: 13px;
-    line-height: 1.6;
-    padding: 8px 12px;
-    padding-inline-start: 58px;
-    color: transparent;
-    background: transparent;
-    pointer-events: none;
-    overflow-y: auto;
-    white-space: pre;
-    tab-size: 2;
-    z-index: 1;
-  
-}
-
-.quill-textarea {
-
+  /* The document itself: a monospace pane, not a form field, so it keeps its
+     own metrics and only takes its colours from the kit. */
+  .quill-textarea {
     position: absolute;
     top: 0;
     left: 0;
@@ -148,85 +58,34 @@
     padding-left: var(--quill-gutter-width, 58px);
     direction: ltr;
     text-align: left;
-    color: var(--text-primary);
-    background: var(--bg-sunken);
+    color: var(--nova-text);
+    background: var(--nova-bg-sunken);
     border: none;
     outline: none;
     resize: none;
     overflow-y: auto;
     white-space: pre;
     tab-size: 2;
-    caret-color: var(--accent);
+    caret-color: var(--nova-accent);
     opacity: 1;
     z-index: 10;
     pointer-events: auto;
-  
-}
+  }
 
-.quill-textarea.is-wrapped {
-
+  .quill-textarea.is-wrapped {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     word-break: normal;
-  
-}
+  }
 
-.quill-cursors {
-
-    position: absolute;
-    top: 0;
-    left: 50px;
-    right: 0;
-    bottom: 0;
-    pointer-events: none;
-    z-index: 2;
-  
-}
-
-.quill-cursor {
-
-    position: absolute;
-    width: 2px;
-    height: 18px;
-    background: var(--accent);
-    animation: blink 1s infinite;
-  
-}
-
-.quill-minimap {
-
-    position: absolute;
-    right: 0;
-    top: 0;
-    bottom: 0;
-    width: 80px;
-    background: var(--bg-elevated);
-    border-left: 1px solid var(--border-subtle);
-    display: none;
-    cursor: pointer;
-  
-}
-
-.quill-editor-wrap.with-minimap {
-
-    padding-inline-end: 80px;
-  
-}
-
-.quill-statusbar {
-
+  .quill-statusbar {
     display: flex;
     align-items: center;
-    gap: 16px;
-    padding: 4px 12px;
-    border-top: 1px solid var(--border-subtle);
+    gap: var(--nova-space-8);
+    padding: var(--nova-space-2) var(--nova-space-6);
+    border-top: 1px solid var(--nova-border-subtle);
     font-size: 11px;
-    color: var(--text-muted);
-    background: var(--bg-elevated);
-  
-}
-
-
-@layer apps {
-  .app-window[data-app-id="com.nbosp.textedit"] .quill-editor-wrap { contain: strict; }
+    color: var(--nova-text-muted);
+    background: var(--nova-bg-elevated);
+  }
 }
