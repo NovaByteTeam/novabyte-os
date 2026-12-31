@@ -144,6 +144,58 @@ describe('server/core/index.js — server bootstrap', () => {
     expect(nestedScriptResponse.text).toBe('window.helper = true;');
   });
 
+  it('gives webview-runtime documents an opaque origin with the default sandbox tokens', async () => {
+    const mod = await import('../../server/core/index.js');
+    const { app } = mod;
+    trackServerModule(mod);
+    const request = (await import('supertest')).default;
+    const sandboxId = 'sandbox_local.opaque.app_6f0f6a1e-3f5f-4c1f-9d3e-2a2c7d1f0b11';
+    const register = (body) => request(app)
+      .post('/api/apps/serve/register').set('Host', 'localhost:3003').set('Origin', 'https://localhost:3003')
+      .send({ sandboxId, files: { 'index.html': btoa('<!doctype html><title>App</title>'), 'data.json': btoa('{}') }, ...body })
+      .expect(200);
+
+    // No token set named: the documented default set, and no allow-same-origin.
+    await register({});
+    let response = await request(app).get(`/api/apps/serve/${sandboxId}/index.html`).expect(200);
+    expect(response.headers['content-security-policy']).toMatch(
+      /^sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads; default-src 'self' blob: data: 'unsafe-inline'; /,
+    );
+
+    // The host's token set is honoured, filtered to the known tokens.
+    await register({ sandbox: 'allow-scripts allow-same-origin allow-modals allow-unknown-token allow-scripts' });
+    response = await request(app).get(`/api/apps/serve/${sandboxId}/index.html`).expect(200);
+    expect(response.headers['content-security-policy']).toMatch(/^sandbox allow-scripts allow-same-origin allow-modals; /);
+
+    // Unrestricted packages (host only) keep the real origin: no sandbox directive.
+    await register({ sandbox: '' });
+    response = await request(app).get(`/api/apps/serve/${sandboxId}/index.html`).expect(200);
+    expect(response.headers['content-security-policy']).not.toMatch(/\bsandbox\b/);
+    expect(response.headers['content-security-policy']).toMatch(/^default-src 'self'/);
+  });
+
+  it('answers Origin: null on the serve route so an opaque-origin page can load its own files in CORS mode', async () => {
+    const mod = await import('../../server/core/index.js');
+    const { app } = mod;
+    trackServerModule(mod);
+    const request = (await import('supertest')).default;
+    const sandboxId = 'sandbox_local.opaque.app_0c1a5f3b-7e2d-4c8e-9f6a-3b5d8e7c2a19';
+    await request(app)
+      .post('/api/apps/serve/register').set('Host', 'localhost:3003').set('Origin', 'https://localhost:3003')
+      .send({ sandboxId, files: { 'index.html': btoa('<!doctype html><title>App</title>'), 'lib.mjs': btoa('export default 1;') } })
+      .expect(200);
+
+    for (const file of ['index.html', 'lib.mjs']) {
+      const opaque = await request(app).get(`/api/apps/serve/${sandboxId}/${file}`).set('Origin', 'null').expect(200);
+      expect(opaque.headers['access-control-allow-origin']).toBe('null');
+      // The grant is specific to the opaque requester: other origins keep whatever
+      // the general CORS configuration gives them, and a request without an Origin
+      // header never receives it.
+      const anonymous = await request(app).get(`/api/apps/serve/${sandboxId}/${file}`).expect(200);
+      expect(anonymous.headers['access-control-allow-origin']).not.toBe('null');
+    }
+  });
+
   it('serves the same files at the stable sandbox_<appId> alias and reports both base URLs', async () => {
     const mod = await import('../../server/core/index.js');
     const { app } = mod;
