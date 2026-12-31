@@ -9,10 +9,10 @@
   defaultSize: [700, 520],
   minSize: [420, 320],
   init(content, state, options) {
-    if (!window.AppDirs?.getAppDataPath('com.nbosp.settings', 'files')) {
+    if (!window.AppDirs?.getAppDataPath('com.nbosp.events', 'files')) {
       const warn = createEl('nova-center', { fill: true });
       warn.appendChild(createEl('nova-empty-state', {
-        heading: 'com.nbosp.settings',
+        heading: 'com.nbosp.events',
         hint: _t('apps.events.gate.appDataMissing') + ' ' + _t('apps.events.gate.requiresOs'),
       }));
       content.appendChild(warn);

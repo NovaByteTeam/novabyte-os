@@ -13,10 +13,10 @@
   // settings-level trust, same as before. The form fields here are local
   // to this window only; nothing is persisted or sent anywhere on submit.
   init(content, state, options) {
-    if (!window.AppDirs?.getAppDataPath('com.nbosp.settings', 'files')) {
+    if (!window.AppDirs?.getAppDataPath('com.nbosp.packages', 'files')) {
       const warn = createEl('nova-center', { fill: true });
       warn.appendChild(createEl('nova-empty-state', {
-        heading: 'com.nbosp.settings',
+        heading: 'com.nbosp.packages',
         hint: _t('apps.packages.appDataMissing') + ' ' + _t('apps.packages.requiresNovaByte'),
       }));
       content.appendChild(warn);

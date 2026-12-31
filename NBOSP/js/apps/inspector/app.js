@@ -9,10 +9,10 @@
   defaultSize: [700, 550],
   minSize: [420, 350],
   init(content, state, options) {
-    if (!window.AppDirs?.getAppDataPath('com.nbosp.settings', 'files')) {
+    if (!window.AppDirs?.getAppDataPath('com.nbosp.inspector', 'files')) {
       const warn = createEl('nova-center', { fill: true });
       warn.appendChild(createEl('nova-empty-state', {
-        heading: 'com.nbosp.settings',
+        heading: 'com.nbosp.inspector',
         hint: _t('apps.inspector.appDataMissing') + ' ' + _t('apps.inspector.requiresNovaByteOS'),
       }));
       content.appendChild(warn);

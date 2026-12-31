@@ -9,10 +9,10 @@
   defaultSize: [600, 500],
   minSize: [400, 350],
   init(content, state, options) {
-    if (!window.AppDirs?.getAppDataPath('com.nbosp.settings', 'files')) {
+    if (!window.AppDirs?.getAppDataPath('com.nbosp.perf', 'files')) {
       const warn = createEl('nova-center', { fill: true });
       warn.appendChild(createEl('nova-empty-state', {
-        heading: 'com.nbosp.settings',
+        heading: 'com.nbosp.perf',
         hint: _t('apps.perf.appDataMissing') + ' ' + _t('apps.perf.requiresNovaByteOS'),
       }));
       content.appendChild(warn);

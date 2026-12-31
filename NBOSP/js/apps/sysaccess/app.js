@@ -9,10 +9,10 @@
   defaultSize: [750, 600],
   minSize: [450, 400],
   init(content, state, options) {
-    if (!window.AppDirs?.getAppDataPath('com.nbosp.settings', 'files')) {
+    if (!window.AppDirs?.getAppDataPath('com.nbosp.sysaccess', 'files')) {
       const warn = createEl('nova-center', { fill: true });
       warn.appendChild(createEl('nova-empty-state', {
-        heading: 'com.nbosp.settings',
+        heading: 'com.nbosp.sysaccess',
         hint: _t('apps.sysaccess.guard.appDataMissing') + ' ' + _t('apps.sysaccess.guard.requiresNovaByte'),
       }));
       content.appendChild(warn);

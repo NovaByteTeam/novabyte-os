@@ -9,10 +9,10 @@
   defaultSize: [720, 600],
   minSize: [480, 400],
   init(content, state, options) {
-    if (!window.AppDirs?.getAppDataPath('com.nbosp.settings', 'files')) {
+    if (!window.AppDirs?.getAppDataPath('com.nbosp.permissions', 'files')) {
       const warn = createEl('nova-center', { fill: true });
       warn.appendChild(createEl('nova-empty-state', {
-        heading: 'com.nbosp.settings',
+        heading: 'com.nbosp.permissions',
         hint: _t('apps.permissions.guard.appDataMissing') + ' ' + _t('apps.permissions.guard.requiresNovaByte'),
       }));
       content.appendChild(warn);
