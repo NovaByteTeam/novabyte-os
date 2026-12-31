@@ -56,6 +56,12 @@ origin, no Node, and no way to reach the OS page's DOM. Network requests from
 app code are limited to its own packaged files; anything else goes through the
 IPC bridge and its permission checks, exactly like a webview app.
 
+The webview `permissionrequest` gate does not exist for this runtime, so the
+app origin also answers every document with
+`Permissions-Policy: camera=(), microphone=(), geolocation=(), display-capture=()`.
+Chromium itself then refuses direct `getUserMedia()`, `getDisplayMedia()` and
+`navigator.geolocation` calls, whatever the runtime would otherwise grant.
+
 If the app origin port is taken, set `NOVA_APP_ORIGIN_PORT`. Until it binds,
 every iframe app runs in a webview.
 

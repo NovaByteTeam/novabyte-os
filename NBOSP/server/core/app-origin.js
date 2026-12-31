@@ -66,6 +66,11 @@ function createAppOrigin({ registry, normalizePath, mime, getHostOrigin }) {
     res.writeHead(200, {
       'Content-Type': mime[ext] || 'application/octet-stream',
       'Content-Security-Policy': buildAppCsp(getHostOrigin()),
+      // No <webview> permissionrequest gate covers this runtime, and NW.js grants
+      // its own pages device access by default, so let Chromium enforce the
+      // documented rule: device APIs are not available in the iframe runtime
+      // (apps that hold a device permission run in a webview instead).
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), display-capture=()',
       // A sandboxed document has origin "null", so module scripts and fetch() of
       // its own files are cross-origin and need this.
       'Access-Control-Allow-Origin': '*',
