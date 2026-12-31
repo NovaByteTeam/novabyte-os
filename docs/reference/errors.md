@@ -700,6 +700,7 @@ The table below is the complete app-reachable `respondError` message set, groupe
 | `nova:autofill:reply` | `PERMISSION_DENIED` | `system:autofill permission required` |
 | `nova:autofill:reply` | `INVALID_ARGS` | `callId is required` |
 | `nova:autofill:reply` | `INVALID_ARGS` | `fields must be an object of at most 32 string values of at most 4096 characters` |
+| `nova:autofill:reply` | `INVALID_ARGS` | `suggestions must be an array of 1 to 16 items of {id?, title?, subtitle?, fields}` |
 | `nova:autofill:reply` | `NOT_FOUND` | `Autofill query is no longer active` |
 | `nova:window:setAlwaysOnTop` | `INVALID_ARGS` | `alwaysOnTop must be a boolean` |
 | `nova:window:setPointerLock` | `INVALID_ARGS` | `locked must be a boolean` |

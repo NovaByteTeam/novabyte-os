@@ -2,7 +2,7 @@
 
 The NBOSP 3.1 expansion: multi-window/display/auth/protocol surfaces are ungated; the rest need their own permissions (see [`permissions.md`](../permissions/index.md)). Raw channel contracts: [`api-reference.md`](../../reference/index.md) §5.30; pushed events: §6.
 
-The raw channels behind this section's facades: `nova:window:create`, `nova:window:setPosition`, `nova:display:getAll`, `nova:auth:verify`, `nova:tray:create`, `nova:tray:update`, `nova:tray:remove`, `nova:shortcuts:register`, `nova:shortcuts:unregister`, `nova:widgets:update`, `nova:widgets:remove`, `nova:media:getDisplayMedia`, `nova:media:getSystemAudio`, `nova:fs:retainHandle`, `nova:fs:listHandles`, `nova:fs:releaseHandle`, `nova:fs:trash:list`, `nova:fs:trash:restore`, `nova:fs:trash:empty`, `nova:device:geolocation:watch`, `nova:device:geolocation:unwatch`, `nova:device:geolocation:addGeofence`, `nova:device:geolocation:removeGeofence`, `nova:background:startTask`, `nova:background:stopTask`, `nova:autofill:registerProvider`, `nova:autofill:reply`.
+The raw channels behind this section's facades: `nova:window:create`, `nova:window:setPosition`, `nova:display:getAll`, `nova:auth:verify`, `nova:tray:create`, `nova:tray:update`, `nova:tray:remove`, `nova:shortcuts:register`, `nova:shortcuts:unregister`, `nova:widgets:update`, `nova:widgets:remove`, `nova:media:getDisplayMedia`, `nova:media:getSystemAudio`, `nova:fs:retainHandle`, `nova:fs:listHandles`, `nova:fs:releaseHandle`, `nova:fs:trash:list`, `nova:fs:trash:restore`, `nova:fs:trash:empty`, `nova:device:geolocation:watch`, `nova:device:geolocation:unwatch`, `nova:device:geolocation:addGeofence`, `nova:device:geolocation:removeGeofence`, `nova:background:startTask`, `nova:background:stopTask`, `nova:autofill:registerProvider`, `nova:autofill:reply`; the OS page shim itself sends `nova:autofill:focus`, `nova:autofill:blur`, `nova:autofill:scroll` and `nova:autofill:key` — apps never call those.
 
 ## 40.1 Multi-window and displays (window.multi.v1 / display.v1 — no permission)
 
@@ -215,18 +215,29 @@ While a task runs, the scheduler re-arms the 10 s wake deadline (30-minute hard 
 
 ## 40.15 Autofill provider (system:autofill — autofill.v1)
 
+When the user focuses a password, passkey, card or address field in any app,
+the OS asks every registered provider for that kind of field and shows the
+answers in a popup of its own, drawn over the app. The user picks one with a
+click or the arrow keys and Enter; the OS then writes **only the matching
+value** of that one record into **only the field that had focus**. The
+requesting app never sees the list — it receives a single field value, as if
+the user had typed it.
+
 ```js
 await novaOS.autofill.registerProvider(['password', 'passkey']);
 const off = novaOS.autofill.onQuery(async (query) => {
-  // query: { callId, type, origin, formFields: [{ name, type }] }
-  const entry = await vaultLookup(query.origin);
-  if (!entry) return novaOS.autofill.reply(query.callId, null);
-  await novaOS.autofill.reply(query.callId, {
-    username: entry.user, password: entry.secret,
-  });
+  // query: { callId, type, origin, formFields: [{ name, type }], requester: { appId, name } }
+  const entries = await vaultLookup(query.requester?.appId ?? query.origin);
+  if (!entries.length) return novaOS.autofill.reply(query.callId, null); // cancel
+  await novaOS.autofill.suggest(query.callId, entries.map((entry) => ({
+    title: entry.user,                 // shown as the main line
+    fields: { username: entry.user, password: entry.secret },
+  })));
 });
 ```
 
-Only the trusted host broker starts queries; credentials flow provider → broker → trusted requesting surface, never through a requesting app's sandbox. Replies carry at most 32 fields of 4096 characters and must arrive within 60 s.
+Prefer `suggest()` with a list; `reply(callId, fields)` is the single-record form and shows as one suggestion. Each suggestion carries at most 32 fields of 4096 characters, and a query expires after 60 s or as soon as the user leaves the field (a late reply gets `NOT_FOUND`). Secrets are masked in the popup; the provider's registered app name is shown next to every suggestion so the user can see where it comes from.
+
+Only the trusted host broker starts queries; credentials flow provider → broker → the OS popup → the picked field, never through a requesting app's page. The requesting app does report that one of *its own* fields has focus (`nova:autofill:focus`), so it can ask for the popup at a field of its choosing — the user still has to pick, exactly as in any browser's autofill.
 
 ---

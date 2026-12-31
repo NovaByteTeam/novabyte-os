@@ -390,7 +390,7 @@
 
 ## `system:autofill` — Risk: critical — Category: system
 - **User-visible label:** "Provide autofill credentials"
-- **What it unlocks:** the host credential/passkey autofill broker — `nova:autofill:registerProvider`, `nova:autofill:reply` — facades `novaOS.autofill.{registerProvider(types), reply(callId, fields), onQuery(cb)}`. The app registers as a provider for a subset of `password`, `passkey`, `card`, `address`; when a trusted host surface asks, the broker pushes `nova:autofill:query` with `{callId, type, origin, formFields}`; the provider replies with the filled fields (or cancels).
+- **What it unlocks:** the host credential/passkey autofill broker — `nova:autofill:registerProvider`, `nova:autofill:reply` — facades `novaOS.autofill.{registerProvider(types), reply(callId, fields), onQuery(cb)}`. The app registers as a provider for a subset of `password`, `passkey`, `card`, `address`; when a trusted host surface asks, the broker pushes `nova:autofill:query` with `{callId, type, origin, formFields}`; the provider replies with a list of suggestions (`novaOS.autofill.suggest`) or one filled record (`reply`), or cancels. The OS shows the list in its own popup over the app that asked; only the record the user picks is filled, into the focused field only.
 - **Extra gates:** credentials only flow provider → the trusted host broker → the requesting host surface — the requesting app's sandbox never sees them. A query expires after **60 s**; the trusted host popup is the only thing that can start a query.
 - **How to request:** manifest and/or runtime (critical tier).
 - **Working example:**
