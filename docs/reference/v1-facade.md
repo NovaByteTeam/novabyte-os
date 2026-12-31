@@ -294,6 +294,7 @@ Methods:
 | `on(type, listener)` | subscribe to the CustomEvents listed above |
 | `destroy` | tear the view down (`destroy` event emitted) |
 
+`crash` is emitted from Chromium's `exit` event when the guest process crashed or exited abnormally (`reason` is `crash` or `abnormal`); a normal exit or a `terminate()` (`reason` `kill`) is not a crash.
 Navigation requires the matching `net:internal` or `net:external` permission for its destination and rejects URLs containing credentials.
 `navigate(url)` rejects with `TypeError` for a missing or blank URL and with
 `Error` if called after the view is destroyed. `executeScript(code)` rejects

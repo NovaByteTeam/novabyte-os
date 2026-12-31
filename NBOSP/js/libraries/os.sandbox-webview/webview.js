@@ -91,12 +91,13 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
     // consolemessage proxies console output from the webview's separate
     // renderer process. We can't attach to contentWindow directly due to
     // process isolation, so this is the only surface for runtime visibility.
+    // Chromium's event is {message, level, line, sourceId} with level
+    // -1 (verbose) .. 0 (info) .. 1 (warning) .. 2 (error): describeGuestConsole
+    // maps it. Debug stays console-only; every other level reaches the mirror.
     const consoleHandler = (event) => {
-      // Chromium console levels: 0=verbose, 1=info, 2=warning, 3=error.
-      if (event.level >= 2) {
-        const level = event.level >= 3 ? 'error' : 'warn';
-        log(level, `${app.name}:`, event.message,
-          event.sourceId ? `(${event.sourceId}:${event.line})` : '');
+      const entry = describeGuestConsole(event);
+      if (entry && entry.level !== 'debug') {
+        log(entry.level, `guest console app=${app?.id || app?.name || 'unknown'}${entry.text}`);
       }
     };
     webview.addEventListener('consolemessage', consoleHandler);
@@ -107,6 +108,25 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         try { fn(); } catch (e) { log('debug', 'error-handling teardown step threw', e); }
       }
     };
+  }
+
+  // Chromium's <webview> 'consolemessage' event is {message, level, line,
+  // sourceId} with level -1 (verbose) .. 0 (info) .. 2 (error). Returns null
+  // for a line that carries nothing worth mirroring.
+  function describeGuestConsole(event) {
+    if (!event || typeof event.message !== 'string' || !event.message) return null;
+    const chromiumLevels = { '-1': 'debug', 0: 'info', 1: 'warn', 2: 'error' };
+    let level = Number.isInteger(event.level)
+      ? (chromiumLevels[event.level] ?? (event.level >= 2 ? 'error' : 'debug'))
+      : (typeof event.level === 'string' ? event.level : 'info');
+    if (level !== 'debug' && level !== 'info' && level !== 'warn' && level !== 'error') level = 'info';
+    let srcLine = '';
+    if (typeof event.sourceId === 'string' && event.sourceId) {
+      const base = event.sourceId.split('/').pop();
+      const line = Number.isInteger(event.line) ? event.line : (Number.isFinite(event.lineNumber) ? event.lineNumber : null);
+      srcLine = ` [${base}${line !== null && line !== undefined ? ':' + line : ''}]`;
+    }
+    return { level, text: `${srcLine} ${event.message}` };
   }
 
   // Permission request gate (webview-level device permissions)
@@ -4080,7 +4100,13 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
           this._emit('navigation-error', this._navigationDetail(event));
         };
         this._onClose = event => this._emit('close', this._navigationDetail(event));
-        this._onCrash = event => this._emit('crash', this._navigationDetail(event));
+        // Chromium reports a dead guest with 'exit' and its reason ('crash',
+        // 'abnormal', 'kill', 'normal'); <webview> has no 'crashed' event.
+        this._onExit = event => {
+          if (event?.reason !== 'crash' && event?.reason !== 'abnormal') return;
+          this.loading = false;
+          this._emit('crash', this._navigationDetail(event));
+        };
         this._onNewWindow = event => {
           const popup = event.window;
           this._emit('new-window', {
@@ -4132,9 +4158,8 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         element.addEventListener('loadcommit', this._onLoadCommit);
         element.addEventListener('loadstop', this._onLoadStop);
         element.addEventListener('loadabort', this._onLoadError);
-        element.addEventListener('loaderror', this._onLoadError);
         element.addEventListener('close', this._onClose);
-        element.addEventListener('crashed', this._onCrash);
+        element.addEventListener('exit', this._onExit);
         element.addEventListener('newwindow', this._onNewWindow);
         element.addEventListener('permissionrequest', this._onPermissionRequest);
         element.addEventListener('contextmenu', this._onContextMenu);
@@ -4272,9 +4297,8 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         this.element.removeEventListener('loadcommit', this._onLoadCommit);
         this.element.removeEventListener('loadstop', this._onLoadStop);
         this.element.removeEventListener('loadabort', this._onLoadError);
-        this.element.removeEventListener('loaderror', this._onLoadError);
         this.element.removeEventListener('close', this._onClose);
-        this.element.removeEventListener('crashed', this._onCrash);
+        this.element.removeEventListener('exit', this._onExit);
         this.element.removeEventListener('newwindow', this._onNewWindow);
         this.element.removeEventListener('permissionrequest', this._onPermissionRequest);
         this.element.removeEventListener('contextmenu', this._onContextMenu);
@@ -5397,18 +5421,10 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         // relay posted") surface only if this webview's console reaches
         // serial. Prefix distinguishes popup lines from app-window lines;
         // share the same throttle budget (see createSandbox).
-        popupWebview.addEventListener('console-message', e => {
-          if (!e || typeof e.message !== 'string' || !e.message) return;
-          let level = typeof e.level === 'number'
-            ? (['debug', 'info', 'warn', 'error'][e.level] || 'info')
-            : (typeof e.level === 'string' ? e.level : 'info');
-          if (level !== 'debug' && level !== 'info' && level !== 'warn' && level !== 'error') level = 'info';
-          let srcLine = '';
-          if (typeof e.sourceId === 'string' && e.sourceId) {
-            const base = e.sourceId.split('/').pop();
-            srcLine = ` [${base}${Number.isFinite(e.lineNumber) ? ':' + e.lineNumber : ''}]`;
-          }
-          log(level === 'debug' ? 'debug' : level, `popup console app=${appId}${srcLine} ${e.message}`);
+        // Chromium names this event 'consolemessage' (no hyphen).
+        popupWebview.addEventListener('consolemessage', e => {
+          const entry = describeGuestConsole(e);
+          if (entry) log(entry.level, `popup console app=${appId}${entry.text}`);
         });
 
         openPopupOverlays.add(backdrop);
@@ -5448,7 +5464,7 @@ function _resetWebviewState() {
 }
 
 const SandboxWebviewKit = {
-  APP_SERVE_APP_ID_PATTERN, APP_SERVE_HEARTBEAT_INTERVAL_MS, BRIDGE_MARKER, LEADING_DOCTYPE_RE, RELAXED_CSP_META, buildCapabilityShim, decodeWsFrame, buildIframeBootstrap, buildIsolatedTransportScript, buildLibraryBootstrap, buildNovaOSFacadeSource, buildPipFrameScript, buildRelaxedCspMeta, buildUnrestrictedLibraryApi, canNestedWebviewNavigate, createDefaultAppShell, deferPackagedScripts, handleNestedWebview, importLibraryModule, injectCapabilityShim, isEscapePopupsOptedIn, isIframeRuntimeOptedIn, isNestedWebviewOptedIn, isIframePermitted, isNestedWebviewPermitted, libraryLoaderScript, loadAppContent, safeScriptJson, sanitizeSandboxAttr, setupErrorHandling, setupPermissionRequestGate, setupSandboxPopupHandler, showErrorPage, stableServeAppId,
+  APP_SERVE_APP_ID_PATTERN, APP_SERVE_HEARTBEAT_INTERVAL_MS, BRIDGE_MARKER, describeGuestConsole, LEADING_DOCTYPE_RE, RELAXED_CSP_META, buildCapabilityShim, decodeWsFrame, buildIframeBootstrap, buildIsolatedTransportScript, buildLibraryBootstrap, buildNovaOSFacadeSource, buildPipFrameScript, buildRelaxedCspMeta, buildUnrestrictedLibraryApi, canNestedWebviewNavigate, createDefaultAppShell, deferPackagedScripts, handleNestedWebview, importLibraryModule, injectCapabilityShim, isEscapePopupsOptedIn, isIframeRuntimeOptedIn, isNestedWebviewOptedIn, isIframePermitted, isNestedWebviewPermitted, libraryLoaderScript, loadAppContent, safeScriptJson, sanitizeSandboxAttr, setupErrorHandling, setupPermissionRequestGate, setupSandboxPopupHandler, showErrorPage, stableServeAppId,
   _resetState: _resetWebviewState,
 };
 g.SandboxWebviewKit = SandboxWebviewKit;

@@ -141,33 +141,10 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       webview.setAttribute('partition', `persist:${partitionId}`);
     }
 
-    // Guest console mirror. The serial mirror above carries every decision
-    // THIS module makes, but a guest-side flow has a second half that used
-    // to be invisible: the app's own console — the token exchange result,
-    // a relay message arriving or never arriving, a state-mismatch branch.
-    // A serial capture could show the full popup round-trip completing
-    // (authorize → provider → callback → window.close) and still not say
-    // whether the app accepted the code or died inside its own fetch.
-    // The <webview> console-message event carries every guest console line
-    // host-side, so route them through the same mirror. Levels map from
-    // Chromium's numeric scheme (0=debug..3=error) when the embedder sends
-    // numbers; debug stays console-only, matching this module's own rule
-    // that debug never reaches serial. Guest noise shares serialMirror's
-    // 40-lines/5s budget with OS-side lines by design — diagnostics must
-    // never flood the channel they diagnose.
-    webview.addEventListener('console-message', e => {
-      if (!e || typeof e.message !== 'string' || !e.message) return;
-      let level = typeof e.level === 'number'
-        ? (['debug', 'info', 'warn', 'error'][e.level] || 'info')
-        : (typeof e.level === 'string' ? e.level : 'info');
-      if (level !== 'debug' && level !== 'info' && level !== 'warn' && level !== 'error') level = 'info';
-      let srcLine = '';
-      if (typeof e.sourceId === 'string' && e.sourceId) {
-        const base = e.sourceId.split('/').pop();
-        srcLine = ` [${base}${Number.isFinite(e.lineNumber) ? ':' + e.lineNumber : ''}]`;
-      }
-      log(level === 'debug' ? 'debug' : level, `guest console app=${app?.id || app?.name || 'unknown'}${srcLine} ${e.message}`);
-    });
+    // The app's own console reaches the serial mirror through the
+    // consolemessage listener setupAPIBridge installs on this webview (a
+    // second listener here listened for Electron's 'console-message', which
+    // NW.js never emits).
 
     const sandboxAttr = sanitizeSandboxAttr(app.sandbox, app.id, isFullyUnrestricted(app) && !forceSandbox, app);
     if (sandboxAttr) {
