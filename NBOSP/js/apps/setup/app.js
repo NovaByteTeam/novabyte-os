@@ -55,59 +55,7 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
     state.cleanups?.push(() => ac.abort());
     void options;
 
-    content.style.cssText = 'display:flex;flex-direction:column;height:100%;background:var(--bg-base);color:var(--text-primary);font-family:var(--font-ui,system-ui,sans-serif);overflow:hidden;';
-
-    const css = document.createElement('style');
-    css.textContent = `
-      .nvsetup-root { display:flex;flex-direction:column;height:100%;overflow:hidden; }
-      .nvsetup-top { flex-shrink:0;padding:22px 34px 12px;display:flex;align-items:center;justify-content:space-between; }
-      .nvsetup-brand { display:flex;align-items:center;gap:10px;font-weight:600;font-size:14px;color:var(--text-secondary); }
-      .nvsetup-brand .nvsetup-logo { width:22px;height:22px; }
-      .nvsetup-progress { display:flex;gap:6px;align-items:center; }
-      .nvsetup-dot { width:8px;height:8px;border-radius:50%;background:var(--bg-overlay);border:1px solid var(--border-default);transition:background .2s; }
-      .nvsetup-dot.on { background:var(--accent);border-color:var(--accent); }
-      .nvsetup-body { flex:1;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px 40px 28px; }
-      .nvsetup-card { width:min(560px,100%);display:flex;flex-direction:column;gap:14px; }
-      .nvsetup-title { font-size:24px;font-weight:600;margin:0;text-align:center; }
-      .nvsetup-sub { font-size:13px;color:var(--text-muted);text-align:center;line-height:1.5;margin:-4px 0 4px; }
-      .nvsetup-label { display:block;font-size:12px;color:var(--text-secondary,var(--text-muted));line-height:1.35;margin:0 0 6px; }
-      .nvsetup-input { padding:11px 14px;border-radius:10px;border:1px solid var(--border-default);background:var(--bg-overlay);color:var(--text-primary);font-size:14px;outline:none;width:100%;box-sizing:border-box; }
-      .nvsetup-input:focus { border-color:var(--accent); }
-      .nvsetup-input.bad { border-color:var(--text-danger); }
-      .nvsetup-select { -webkit-appearance:none;appearance:none;padding-right:40px;color-scheme:var(--color-scheme,dark);background-image:linear-gradient(45deg,transparent 50%,var(--text-secondary) 50%),linear-gradient(135deg,var(--text-secondary) 50%,transparent 50%);background-position:calc(100% - 19px) 50%,calc(100% - 14px) 50%;background-size:5px 5px,5px 5px;background-repeat:no-repeat; }
-      .nvsetup-select option { background:var(--bg-base);color:var(--text-primary); }
-      .nvsetup-grid2 { display:grid;grid-template-columns:1fr 1fr;gap:12px; }
-      .nvsetup-row { display:flex;align-items:center;gap:10px;padding:11px 14px;border:1px solid var(--border-default);border-radius:10px;background:var(--bg-overlay);font-size:13px;cursor:pointer; }
-      .nvsetup-row .nvsetup-row-text { flex:1; }
-      .nvsetup-row b { font-weight:600;display:block; }
-      .nvsetup-row small { color:var(--text-muted); }
-      .nvsetup-theme-options .nvsetup-row[aria-pressed="true"] { border-color:var(--accent);background:var(--accent-muted);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent); }
-      .nvsetup-theme-options .nvsetup-row[aria-pressed="true"]::after { content:'✓';font-size:15px;font-weight:700; }
-      .nvsetup-switch { width:38px;height:20px;border-radius:999px;background:var(--bg-overlay);border:1px solid var(--border-default);position:relative;flex-shrink:0;transition:background .2s; }
-      .nvsetup-switch::after { content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--text-muted);transition:transform .2s,background .2s; }
-      .nvsetup-row[aria-pressed="true"] .nvsetup-switch { background:var(--accent-muted);border-color:var(--accent); }
-      .nvsetup-row[aria-pressed="true"] .nvsetup-switch::after { transform:translateX(18px);background:var(--accent); }
-      .nvsetup-layout { width:100%; }
-      .nvsetup-status { min-height:18px;font-size:12px;color:var(--text-danger);text-align:center; }
-      .nvsetup-status.ok { color:var(--text-success); }
-      .nvsetup-neticon { font-size:34px;text-align:center;margin:0; }
-      .nvsetup-note { font-size:12px;color:var(--text-muted);line-height:1.55;background:var(--bg-overlay);border:1px solid var(--border-subtle);border-radius:10px;padding:12px 14px; }
-      .nvsetup-note b { color:var(--text-secondary); }
-      .nvsetup-bottom { flex-shrink:0;display:flex;justify-content:space-between;gap:10px;padding:16px 34px 22px;border-top:1px solid var(--border-subtle); }
-      .nvsetup-btn { padding:10px 22px;border-radius:10px;border:1px solid var(--border-default);background:var(--bg-elevated);color:var(--text-primary);font-size:13px;cursor:pointer; }
-      .nvsetup-btn.ghost { background:transparent;border-color:transparent;color:var(--text-muted); }
-      .nvsetup-btn.primary { border-color:var(--accent);background:var(--accent);color:var(--text-on-accent);font-weight:600; }
-      .nvsetup-btn.primary:disabled { opacity:.5;cursor:default; }
-      .nvsetup-swatches { display:flex;gap:10px;justify-content:center;flex-wrap:wrap; }
-      .nvsetup-swatch { width:34px;height:34px;border-radius:50%;border:2px solid transparent;cursor:pointer; }
-      .nvsetup-swatch.on { border-color:var(--text-primary);transform:scale(1.1); }
-      .nvsetup-center { text-align:center; }
-      .nvsetup-big { font-size:44px;margin:8px 0; }
-      .nvsetup-done { width:min(430px,100%);display:flex;flex-direction:column;gap:12px;align-items:center; }
-    `;
-    content.appendChild(css);
-
-    const root = createEl('div', { className: 'nvsetup-root' });
+    const root = createEl('nova-vstack', { className: 'nvsetup-root', height: '100%', gap: '0' });
     content.appendChild(root);
 
     // ── Shared helpers ────────────────────────────────────────────────────
@@ -198,27 +146,27 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
     let step = 0;
     const LAST_STEP = 6;
 
-    const top = createEl('div', { className: 'nvsetup-top' });
-    const brand = createEl('div', { className: 'nvsetup-brand' });
+    const top = createEl('nova-hstack', { className: 'nvsetup-top', gap: '10', align: 'center', justify: 'space-between', wrap: 'nowrap', padding: '22px 34px 12px' });
+    const brand = createEl('nova-hstack', { className: 'nvsetup-brand', gap: '10', wrap: 'nowrap' });
     const logo = createEl('span', { className: 'nvsetup-logo', 'aria-hidden': 'true' });
     const setupIcon = window.__novaUnrestrictedPackage?.manifest?.icon
       || OS.apps?.['com.nbosp.setup']?.icon;
     if (setupIcon) logo.innerHTML = svgIcon(setupIcon, 22);
     brand.append(logo, createEl('span', { textContent: 'NovaByte Setup' }));
-    const dots = createEl('div', { className: 'nvsetup-progress', role: 'progressbar', 'aria-label': _t('setup.progressAria') });
+    const dots = createEl('nova-hstack', { className: 'nvsetup-progress', gap: '6', wrap: 'nowrap', role: 'progressbar', 'aria-label': _t('setup.progressAria') });
     for (let i = 0; i <= LAST_STEP; i++) {
       dots.appendChild(createEl('div', { className: 'nvsetup-dot' }));
     }
     top.append(brand, dots);
     root.appendChild(top);
 
-    const body = createEl('div', { className: 'nvsetup-body' });
+    const body = createEl('nova-scroll', { className: 'nvsetup-body', axis: 'vertical', padding: '20px 40px 28px', expand: true });
     root.appendChild(body);
 
-    const bottom = createEl('div', { className: 'nvsetup-bottom' });
-    const backBtn = createEl('button', { className: 'nvsetup-btn ghost', textContent: _t('setup.back'), 'aria-label': _t('setup.backAria') });
-    const skipBtn = createEl('button', { className: 'nvsetup-btn ghost', textContent: _t('setup.skip'), 'aria-label': _t('setup.skipAria') });
-    const nextBtn = createEl('button', { className: 'nvsetup-btn primary', textContent: _t('setup.next'), 'aria-label': _t('setup.nextAria') });
+    const bottom = createEl('nova-hstack', { className: 'nvsetup-bottom', gap: '10', align: 'center', justify: 'space-between', wrap: 'nowrap' });
+    const backBtn = createEl('nova-button', { textContent: _t('setup.back'), 'aria-label': _t('setup.backAria') });
+    const skipBtn = createEl('nova-button', { textContent: _t('setup.skip'), 'aria-label': _t('setup.skipAria') });
+    const nextBtn = createEl('nova-button', { variant: 'primary', textContent: _t('setup.next'), 'aria-label': _t('setup.nextAria') });
     bottom.append(backBtn, skipBtn, nextBtn);
     root.appendChild(bottom);
 
@@ -235,7 +183,7 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
 
     // ── Step 1: Welcome ───────────────────────────────────────────────────
     function stepWelcome() {
-      const card = createEl('div', { className: 'nvsetup-card' });
+      const card = createEl('nova-vstack', { className: 'nvsetup-card', gap: '14' });
       const title = createEl('h1', { className: 'nvsetup-title', textContent: _t('setup.welcome.title') });
       const sub = createEl('div', { className: 'nvsetup-sub', textContent: _t('setup.welcome.sub') });
 
@@ -243,10 +191,9 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
       // (and every other shell surface) through NovaI18n.changeLanguage.
       // persist:false because the owner's registry hive is not mounted
       // yet — finish() writes the final choice with the other preferences.
-      const languageLabel = createEl('label', { className: 'nvsetup-label', htmlFor: 'nvsetup-language', textContent: _t('setup.welcome.language') });
-      const languageSelect = createEl('select', {
+      const languageField = createEl('nova-field', { className: 'nvsetup-layout', label: _t('setup.welcome.language') });
+      const languageSelect = createEl('nova-select', {
         id: 'nvsetup-language',
-        className: 'nvsetup-input nvsetup-layout nvsetup-select',
         'aria-label': _t('setup.welcome.languageAria'),
       });
       const languages = (typeof window.NovaI18n?.getLanguages === 'function')
@@ -266,11 +213,11 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
             .catch(err => console.warn('[NovaByteSetup] Language switch failed:', err));
         }
       });
+      languageField.appendChild(languageSelect);
 
-      const layoutLabel = createEl('label', { className: 'nvsetup-label', htmlFor: 'nvsetup-keyboard-layout', textContent: _t('setup.welcome.keyboardLayout') });
-      const layoutSelect = createEl('select', {
+      const layoutField = createEl('nova-field', { className: 'nvsetup-layout', label: _t('setup.welcome.keyboardLayout') });
+      const layoutSelect = createEl('nova-select', {
         id: 'nvsetup-keyboard-layout',
-        className: 'nvsetup-input nvsetup-layout nvsetup-select',
         'aria-label': _t('setup.welcome.keyboardAria'),
       });
       for (const layout of KEYBOARD_LAYOUTS) {
@@ -281,8 +228,9 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
       }
       layoutSelect.value = pending.keyboardLayout;
       layoutSelect.addEventListener('change', () => { pending.keyboardLayout = layoutSelect.value; });
+      layoutField.appendChild(layoutSelect);
 
-      card.append(title, sub, languageLabel, languageSelect, layoutLabel, layoutSelect);
+      card.append(title, sub, languageField, layoutField);
       body.replaceChildren(card);
       setButtons({ next: _t('setup.welcome.start') });
       title.setAttribute('tabindex', '-1');
@@ -291,13 +239,13 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
 
     // ── Step 2: Network ──────────────────────────────────────────────────
     function stepNetwork() {
-      const card = createEl('div', { className: 'nvsetup-card nvsetup-center' });
+      const card = createEl('nova-vstack', { className: 'nvsetup-card nvsetup-center', gap: '14', align: 'center' });
       const icon = createEl('div', { className: 'nvsetup-neticon', textContent: '🌐', 'aria-hidden': 'true' });
       const title = createEl('h1', { className: 'nvsetup-title', textContent: _t('setup.network.title') });
       const sub = createEl('div', { className: 'nvsetup-sub', textContent: _t('setup.network.sub') });
       const status = createEl('div', { className: 'nvsetup-status', role: 'status', 'aria-live': 'polite' });
 
-      const refresh = createEl('button', { className: 'nvsetup-btn', textContent: _t('setup.network.checkAgain'), 'aria-label': _t('setup.network.checkAgainAria') });
+      const refresh = createEl('nova-button', { textContent: _t('setup.network.checkAgain'), 'aria-label': _t('setup.network.checkAgainAria') });
       refresh.addEventListener('click', () => check());
 
       card.append(icon, title, sub, status, refresh);
@@ -332,13 +280,12 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
 
     // ── Step 3: Date and Region ───────────────────────────────────────────
     function stepDateAndRegion() {
-      const card = createEl('div', { className: 'nvsetup-card' });
+      const card = createEl('nova-vstack', { className: 'nvsetup-card', gap: '14' });
       const title = createEl('h1', { className: 'nvsetup-title', textContent: _t('setup.region.title') });
       const sub = createEl('div', { className: 'nvsetup-sub', textContent: _t('setup.region.sub') });
-      const regionLabel = createEl('label', { className: 'nvsetup-label', htmlFor: 'nvsetup-region', textContent: _t('setup.region.regionFormat') });
-      const regionSelect = createEl('select', {
+      const regionField = createEl('nova-field', { className: 'nvsetup-layout', label: _t('setup.region.regionFormat') });
+      const regionSelect = createEl('nova-select', {
         id: 'nvsetup-region',
-        className: 'nvsetup-input nvsetup-layout nvsetup-select',
         'aria-label': _t('setup.region.regionFormatAria'),
       });
       const regions = [...REGIONS];
@@ -350,11 +297,11 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
       }
       regionSelect.value = pending.region;
       regionSelect.addEventListener('change', () => { pending.region = regionSelect.value; });
+      regionField.appendChild(regionSelect);
 
-      const timezoneLabel = createEl('label', { className: 'nvsetup-label', htmlFor: 'nvsetup-timezone', textContent: _t('setup.region.timezone') });
-      const timezoneSelect = createEl('select', {
+      const timezoneField = createEl('nova-field', { className: 'nvsetup-layout', label: _t('setup.region.timezone') });
+      const timezoneSelect = createEl('nova-select', {
         id: 'nvsetup-timezone',
-        className: 'nvsetup-input nvsetup-layout nvsetup-select',
         'aria-label': _t('setup.region.timezone'),
       });
       for (const timezone of TIMEZONES) {
@@ -362,8 +309,9 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
       }
       timezoneSelect.value = pending.timezone;
       timezoneSelect.addEventListener('change', () => { pending.timezone = timezoneSelect.value; });
+      timezoneField.appendChild(timezoneSelect);
 
-      card.append(title, sub, regionLabel, regionSelect, timezoneLabel, timezoneSelect);
+      card.append(title, sub, regionField, timezoneField);
       body.replaceChildren(card);
       setButtons({ next: _t('setup.next') });
       title.setAttribute('tabindex', '-1');
@@ -372,29 +320,26 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
 
     // ── Step 4: Data & privacy ────────────────────────────────────────────
     function stepPrivacy() {
-      const card = createEl('div', { className: 'nvsetup-card' });
+      const card = createEl('nova-vstack', { className: 'nvsetup-card', gap: '14' });
       const title = createEl('h1', { className: 'nvsetup-title', textContent: _t('setup.privacy.title') });
       const sub = createEl('div', { className: 'nvsetup-sub', textContent: _t('setup.privacy.sub') });
 
-      const note = createEl('div', { className: 'nvsetup-note' });
-      note.innerHTML = '';
-      note.appendChild(createEl('div', { textContent: _t('setup.privacy.note') }));
+      const note = createEl('nova-banner', { textContent: _t('setup.privacy.note') });
 
       const mkRow = (heading, small, value, key, onToggle) => {
-        const row = createEl('button', { className: 'nvsetup-row', type: 'button', 'aria-pressed': String(value) });
-        const text = createEl('span', { className: 'nvsetup-row-text' });
+        const row = createEl('nova-hstack', { className: 'nvsetup-row', gap: '10', wrap: 'nowrap' });
+        const text = createEl('nova-vstack', { className: 'nvsetup-row-text', gap: '2' });
         text.append(
-          Object.assign(createEl('b'), { textContent: heading }),
-          Object.assign(createEl('small'), { textContent: small }),
+          createEl('b', { textContent: heading }),
+          createEl('small', { textContent: small }),
         );
-        const sw = createEl('span', { className: 'nvsetup-switch', 'aria-hidden': 'true' });
-        row.append(text, sw);
-        row.addEventListener('click', () => {
-          const now = row.getAttribute('aria-pressed') !== 'true';
-          row.setAttribute('aria-pressed', String(now));
-          pending[key] = now;
-          onToggle?.(now);
+        const sw = createEl('nova-toggle', { checked: value, 'aria-label': heading });
+        text.addEventListener('click', () => sw.click());
+        sw.addEventListener('change', () => {
+          pending[key] = sw.checked;
+          onToggle?.(sw.checked);
         });
+        row.append(text, sw);
         return row;
       };
       const guestRow = mkRow(_t('setup.privacy.guestAccess'), _t('setup.privacy.guestAccessSub'), pending.guestAccess, 'guestAccess');
@@ -408,37 +353,28 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
 
     // ── Step 5: Owner account ────────────────────────────────────────────
     function stepAccount() {
-      const card = createEl('div', { className: 'nvsetup-card' });
+      const card = createEl('nova-vstack', { className: 'nvsetup-card', gap: '14' });
       const title = createEl('h1', { className: 'nvsetup-title', textContent: _t('setup.account.title') });
       const sub = createEl('div', { className: 'nvsetup-sub', textContent: _t('setup.account.sub') });
 
-      const display = createEl('input', { className: 'nvsetup-input', type: 'text', placeholder: _t('setup.account.namePlaceholder'), autocomplete: 'name', maxLength: 64 });
-      const username = createEl('input', { className: 'nvsetup-input', type: 'text', placeholder: _t('setup.account.usernamePlaceholder'), autocomplete: 'username', maxLength: 32, spellcheck: 'false' });
-      const pin = createEl('input', { className: 'nvsetup-input', type: 'password', placeholder: _t('setup.account.pinPlaceholder'), inputMode: 'numeric', pattern: '[0-9]*', maxLength: 6, autocomplete: 'new-password' });
-      const pin2 = createEl('input', { className: 'nvsetup-input', type: 'password', placeholder: _t('setup.account.confirmPinPlaceholder'), inputMode: 'numeric', pattern: '[0-9]*', maxLength: 6, autocomplete: 'new-password' });
-      const pass = createEl('input', { className: 'nvsetup-input', type: 'password', placeholder: _t('setup.account.passphrasePlaceholder'), autocomplete: 'new-password' });
+      const display = createEl('input', { className: 'nova-input nvsetup-input', type: 'text', placeholder: _t('setup.account.namePlaceholder'), autocomplete: 'name', maxLength: 64 });
+      const username = createEl('input', { className: 'nova-input nvsetup-input', type: 'text', placeholder: _t('setup.account.usernamePlaceholder'), autocomplete: 'username', maxLength: 32, spellcheck: 'false' });
+      const pin = createEl('input', { className: 'nova-input nvsetup-input', type: 'password', placeholder: _t('setup.account.pinPlaceholder'), inputMode: 'numeric', pattern: '[0-9]*', maxLength: 6, autocomplete: 'new-password' });
+      const pin2 = createEl('input', { className: 'nova-input nvsetup-input', type: 'password', placeholder: _t('setup.account.confirmPinPlaceholder'), inputMode: 'numeric', pattern: '[0-9]*', maxLength: 6, autocomplete: 'new-password' });
+      const pass = createEl('input', { className: 'nova-input nvsetup-input', type: 'password', placeholder: _t('setup.account.passphrasePlaceholder'), autocomplete: 'new-password' });
 
-      const nameRow = createEl('div');
-      nameRow.append(
-        Object.assign(createEl('div', { className: 'nvsetup-label', textContent: _t('setup.account.yourName') })),
-        display,
-      );
-      const userRow = createEl('div');
-      userRow.append(
-        Object.assign(createEl('div', { className: 'nvsetup-label', textContent: _t('setup.account.usernameLabel') })),
-        username,
-      );
-      const credsGrid = createEl('div', { className: 'nvsetup-grid2' });
-      const pinBox = createEl('div');
-      pinBox.append(Object.assign(createEl('div', { className: 'nvsetup-label', textContent: _t('setup.account.pin') })), pin);
-      const pin2Box = createEl('div');
-      pin2Box.append(Object.assign(createEl('div', { className: 'nvsetup-label', textContent: _t('setup.account.confirmPin') })), pin2);
-      credsGrid.append(pinBox, pin2Box);
-      const passRow = createEl('div');
-      passRow.append(
-        Object.assign(createEl('div', { className: 'nvsetup-label', textContent: _t('setup.account.passphraseLabel') })),
-        pass,
-      );
+      const nameField = createEl('nova-field', { label: _t('setup.account.yourName') });
+      nameField.appendChild(display);
+      const userField = createEl('nova-field', { label: _t('setup.account.usernameLabel') });
+      userField.appendChild(username);
+      const credsGrid = createEl('nova-grid', { className: 'nvsetup-grid2', columns: '2', gap: '12' });
+      const pinField = createEl('nova-field', { label: _t('setup.account.pin') });
+      pinField.appendChild(pin);
+      const pin2Field = createEl('nova-field', { label: _t('setup.account.confirmPin') });
+      pin2Field.appendChild(pin2);
+      credsGrid.append(pinField, pin2Field);
+      const passField = createEl('nova-field', { label: _t('setup.account.passphraseLabel') });
+      passField.appendChild(pass);
 
       const status = createEl('div', { className: 'nvsetup-status', role: 'status', 'aria-live': 'polite' });
 
@@ -448,7 +384,7 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
         pending.pin = pin.value;
         pending.passphrase = pass.value;
         let ok = true;
-        username.classList.toggle('bad', !!pending.username && !USERNAME_RE.test(pending.username));
+        username.toggleAttribute('aria-invalid', !!pending.username && !USERNAME_RE.test(pending.username));
         if (!pending.displayName) { ok = false; }
         if (!USERNAME_RE.test(pending.username)) { ok = false; }
         if (!/^\d{4,6}$/.test(pending.pin)) { ok = false; }
@@ -461,7 +397,7 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
         input.addEventListener('input', () => { status.textContent = ''; validate(); });
       }
 
-      card.append(title, sub, nameRow, userRow, credsGrid, passRow, status);
+      card.append(title, sub, nameField, userField, credsGrid, passField, status);
       body.replaceChildren(card);
       setButtons({ next: _t('setup.account.createAccount'), nextDisabled: true });
       validate();
@@ -491,17 +427,14 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
 
     // ── Step 6: Appearance ────────────────────────────────────────────────
     function stepAppearance() {
-      const card = createEl('div', { className: 'nvsetup-card' });
+      const card = createEl('nova-vstack', { className: 'nvsetup-card', gap: '14' });
       const title = createEl('h1', { className: 'nvsetup-title', textContent: _t('setup.appearance.title') });
       const sub = createEl('div', { className: 'nvsetup-sub', textContent: _t('setup.appearance.sub') });
 
       const themeLabel = createEl('div', { className: 'nvsetup-label', textContent: _t('setup.appearance.theme') });
-      const themeRows = createEl('div', { className: 'nvsetup-grid2 nvsetup-theme-options' });
+      const themeRows = createEl('nova-grid', { className: 'nvsetup-theme-options', columns: '2', gap: '12' });
       for (const theme of THEMES) {
-        const btn = createEl('button', { className: 'nvsetup-row', type: 'button', 'aria-pressed': String(pending.theme === theme.id) });
-        const text = createEl('span', { className: 'nvsetup-row-text' });
-        text.append(Object.assign(createEl('b'), { textContent: theme.label }));
-        btn.appendChild(text);
+        const btn = createEl('nova-button', { className: 'nvsetup-theme', 'aria-pressed': String(pending.theme === theme.id), textContent: theme.label });
         btn.addEventListener('click', () => {
           pending.theme = theme.id;
           OS.settings.set('theme', theme.id);
@@ -512,7 +445,7 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
       }
 
       const accentLabel = createEl('div', { className: 'nvsetup-label', textContent: _t('setup.appearance.accent') });
-      const swatches = createEl('div', { className: 'nvsetup-swatches', role: 'radiogroup', 'aria-label': _t('setup.appearance.accentAria') });
+      const swatches = createEl('nova-hstack', { className: 'nvsetup-swatches', gap: '10', justify: 'center', role: 'radiogroup', 'aria-label': _t('setup.appearance.accentAria') });
       for (const accent of ACCENTS) {
         const sw = createEl('button', {
           className: 'nvsetup-swatch' + (accent === pending.accent ? ' on' : ''),
@@ -539,7 +472,7 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
 
     // ── Step 7: All set ───────────────────────────────────────────────────
     function stepDone() {
-      const card = createEl('div', { className: 'nvsetup-done' });
+      const card = createEl('nova-vstack', { className: 'nvsetup-done', gap: '12', align: 'center' });
       const big = createEl('div', { className: 'nvsetup-big', textContent: '\u2705', 'aria-hidden': 'true' });
       const title = createEl('h1', { className: 'nvsetup-title', textContent: _t('setup.done.title') });
       const sub = createEl('div', { className: 'nvsetup-sub', textContent: _t('setup.done.sub', {
@@ -600,8 +533,8 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
     // ── Completed state (launched after setup already ran) ────────────────
     async function renderCompleted() {
       root.replaceChildren();
-      const wrap = createEl('div', { className: 'nvsetup-body' });
-      const card = createEl('div', { className: 'nvsetup-done' });
+      const wrap = createEl('nova-scroll', { className: 'nvsetup-body', axis: 'vertical', padding: '20px 40px 28px', expand: true });
+      const card = createEl('nova-vstack', { className: 'nvsetup-done', gap: '12', align: 'center' });
       card.append(
         Object.assign(createEl('div', { className: 'nvsetup-big', textContent: '\uD83D\uDD27', 'aria-hidden': 'true' })),
         Object.assign(createEl('h1', { className: 'nvsetup-title', textContent: _t('setup.completed.title') })),
@@ -609,8 +542,8 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
       );
       wrap.appendChild(card);
       root.appendChild(wrap);
-      const bar = createEl('div', { className: 'nvsetup-bottom' });
-      const close = createEl('button', { className: 'nvsetup-btn primary', textContent: _t('setup.completed.close'), 'aria-label': _t('setup.completed.closeAria') });
+      const bar = createEl('nova-hstack', { className: 'nvsetup-bottom', gap: '10', align: 'center', justify: 'flex-end', wrap: 'nowrap' });
+      const close = createEl('nova-button', { variant: 'primary', textContent: _t('setup.completed.close'), 'aria-label': _t('setup.completed.closeAria') });
       close.addEventListener('click', () => {
         if (typeof WM !== 'undefined' && typeof WM.closeWindow === 'function') WM.closeWindow(state.id);
       });

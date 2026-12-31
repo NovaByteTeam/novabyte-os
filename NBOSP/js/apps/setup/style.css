@@ -1,7 +1,7 @@
 /* com.nbosp.setup — sandboxed fallback document styles.
-   The wizard itself renders in the trusted host and carries its own
-   inline styles (see app.js); this sheet only styles the fallback page
-   that shows when the trusted launch path is unavailable. */
+   The wizard itself renders in the trusted host (see app.js); this sheet
+   styles the fallback page that shows when the trusted launch path is
+   unavailable, then the wizard's own layout inside its window. */
 
 html, body {
   margin: 0;
@@ -46,4 +46,35 @@ html, body {
 .setup-fallback-hint {
   color: var(--text-muted);
   font-size: 12px;
+}
+
+/* Wizard layout; controls and theming come from os.nova-ui. */
+.app-window[data-app-id="com.nbosp.setup"] {
+  .window-content { min-width: 0; min-height: 0; overflow: hidden; }
+  .nvsetup-brand { font-weight: 600; font-size: 14px; color: var(--nova-text-2); }
+  .nvsetup-logo { width: 22px; height: 22px; }
+  .nvsetup-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--nova-bg-elevated); border: 1px solid var(--nova-border); transition: background .2s; }
+  .nvsetup-dot.on { background: var(--nova-accent); border-color: var(--nova-accent); }
+  .nvsetup-body { display: flex; flex-direction: column; align-items: center; justify-content: safe center; }
+  .nvsetup-card { width: min(560px, 100%); }
+  .nvsetup-title { margin: 0; text-align: center; font-size: 24px; font-weight: 600; }
+  .nvsetup-sub { text-align: center; line-height: 1.5; color: var(--nova-text-2); }
+  .nvsetup-center { text-align: center; }
+  .nvsetup-label { color: var(--nova-text-2); font-size: 12px; line-height: 1.35; }
+  .nvsetup-layout, .nvsetup-grid2, .nvsetup-theme-options { width: 100%; }
+  .nvsetup-input { width: 100%; }
+  .nvsetup-row { padding: 11px 14px; border: 1px solid var(--nova-border); border-radius: var(--nova-r-md); background: var(--nova-bg-elevated); font-size: 13px; cursor: pointer; }
+  .nvsetup-row-text { flex: 1; }
+  .nvsetup-row b { font-weight: 600; }
+  .nvsetup-row small { color: var(--nova-text-muted); }
+  .nvsetup-theme[aria-pressed="true"] { border-color: var(--nova-accent); background: var(--nova-accent-muted); color: var(--nova-accent); box-shadow: inset 0 0 0 1px var(--nova-accent); }
+  .nvsetup-theme[aria-pressed="true"]::after { content: '✓'; font-size: 15px; font-weight: 700; }
+  .nvsetup-status { min-height: 18px; font-size: 12px; color: var(--nova-danger); text-align: center; }
+  .nvsetup-status.ok { color: var(--nova-success); }
+  .nvsetup-neticon { font-size: 34px; text-align: center; margin: 0; }
+  .nvsetup-bottom { flex: none; padding: 16px 34px 22px; border-top: 1px solid var(--nova-border-subtle); }
+  .nvsetup-swatch { width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+  .nvsetup-swatch.on { border-color: var(--nova-text); transform: scale(1.1); }
+  .nvsetup-big { font-size: 44px; margin: 8px 0; }
+  .nvsetup-done { width: min(430px, 100%); }
 }
