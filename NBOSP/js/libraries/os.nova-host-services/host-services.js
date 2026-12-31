@@ -1861,18 +1861,27 @@ async function handleWindowSetPointerLock({ payload, requestId, app, webview, sa
 }
 
 async function handleDisplayGetAll({ payload, requestId, app, webview }) {
+  // NW.js names the fields scaleFactor / work_area, and GetAllDisplays()
+  // orders by display id, so the first entry is not reliably the primary. The
+  // arrangement is laid out from the origin display, which is the primary.
   let displays = [];
-  if (typeof g.nw !== 'undefined' && g.nw?.Screen?.screens?.length) {
-    displays = g.nw.Screen.screens.map((screen, index) => ({
-      id: `display-${index}`,
-      index,
-      x: screen.bounds?.x ?? 0,
-      y: screen.bounds?.y ?? 0,
-      width: screen.bounds?.width ?? 0,
-      height: screen.bounds?.height ?? 0,
-      scaleFactor: screen.display_scale || screen.scaleFactor || 1,
-      isPrimary: index === 0,
-    }));
+  const screens = typeof g.nw !== 'undefined' && g.nw?.Screen?.screens;
+  if (screens?.length) {
+    const primary = screens.find(screen => (screen.bounds?.x ?? 0) === 0 && (screen.bounds?.y ?? 0) === 0) || screens[0];
+    displays = screens.map((screen, index) => {
+      const bounds = screen.bounds || {};
+      return {
+        id: `display-${index}`,
+        index,
+        x: bounds.x ?? 0,
+        y: bounds.y ?? 0,
+        width: bounds.width ?? 0,
+        height: bounds.height ?? 0,
+        scaleFactor: screen.scaleFactor || 1,
+        isPrimary: screen === primary,
+        workArea: screen.work_area ?? null,
+      };
+    });
   } else if (typeof screen !== 'undefined' && screen) {
     displays = [{
       id: 'display-0',
@@ -1883,13 +1892,25 @@ async function handleDisplayGetAll({ payload, requestId, app, webview }) {
       height: screen.height || (g.innerHeight || 0),
       scaleFactor: (g.devicePixelRatio || 1),
       isPrimary: true,
+      workArea: null,
     }];
+  }
+  // With one screen the shell's own window sits on it, so the area the window
+  // manager actually keeps windows in (the screen minus the taskbar) is the
+  // work area to report. WM's rectangle is in CSS pixels, like NW's bounds.
+  if (displays.length === 1 && typeof g.WM?.getWorkArea === 'function') {
+    let area = null;
+    try { area = g.WM.getWorkArea(); } catch (_) { /* geometry below falls back to the bounds */ }
+    if (area && [area.left, area.top, area.width, area.height].every(Number.isFinite)) {
+      const only = displays[0];
+      only.workArea = { x: only.x + area.left, y: only.y + area.top, width: area.width, height: area.height };
+    }
   }
   return respond(webview, 'nova:display:getAll', requestId, {
     success: true,
     displays: displays.map(display => ({
       ...display,
-      workArea: { x: display.x, y: display.y, width: display.width, height: display.height },
+      workArea: display.workArea ?? { x: display.x, y: display.y, width: display.width, height: display.height },
     })),
   });
 }
