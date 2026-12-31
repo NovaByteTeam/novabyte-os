@@ -3621,11 +3621,17 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         if (!wsId) throw new Error('nova:net:websocket resolved without a wsId');
         readyState = 1; // OPEN
         wsEventListeners[wsId] = {
-          message: [function(data) { listeners.message.forEach(function(h) { h.call(self, { data: data }); }); }],
+          // Native MessageEvent shape: event.data is the frame itself (a
+          // string, or a Blob for binary frames), never the host push
+          // envelope {wsId,data} that the handle-style APIs hand out.
+          message: [function(info) { listeners.message.forEach(function(h) { h.call(self, { data: info && info.data }); }); }],
           error: [function() { listeners.error.forEach(function(h) { h.call(self, {}); }); }],
           close: [function(info) {
             readyState = 3; // CLOSED
-            listeners.close.forEach(function(h) { h.call(self, info || {}); });
+            // Native CloseEvent: code/reason plus wasClean (from the push clean flag).
+            listeners.close.forEach(function(h) { h.call(self, {
+              code: info && info.code, reason: info && info.reason, wasClean: !!(info && info.clean),
+            }); });
             delete wsEventListeners[wsId];
           }]
         };
