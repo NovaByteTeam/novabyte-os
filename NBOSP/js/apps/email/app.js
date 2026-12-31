@@ -177,7 +177,7 @@
     let messages = [];
     let page = 1;
     let pages = 1;
-    let activeMsgUid = null;
+    let activeMsgKey = null;
     // Reader re-render context for live re-localisation: the last render
     // mode plus the fetched message, so a language switch re-renders the
     // open message in place without refetching it from the server.
@@ -186,7 +186,7 @@
     let loading = false;
     let searchQ = '';
     const selectedMessages = new Map();
-    let selectedMsgUid = null;
+    let selectedMsgKey = null;
     const unreadMap = Object.create(null); // "acctId|folder" → count
     const syncTimers = Object.create(null); // acctId → interval id
     const emailBg = window.__NBOSP_BG?.email || null;
@@ -833,7 +833,7 @@
       loadController?.abort();
       loadController = new AbortController();
       const { signal } = loadController;
-      selectedMsgUid = null;
+      selectedMsgKey = null;
 
       if (!accounts.length) return;
 
@@ -911,7 +911,7 @@
     function renderMsgList() {
       msgListEl.replaceChildren();
       updateBatchBar();
-      if (!messages.some(msg => msg.uid === selectedMsgUid)) selectedMsgUid = null;
+      if (!messages.some(msg => selectionKey(msg) === selectedMsgKey)) selectedMsgKey = null;
 
       if (loading) {
         const w = createEl('nova-center', { fill: true, className: 'em-loading' });
@@ -938,7 +938,7 @@
 
       const fragment = document.createDocumentFragment();
       messages.forEach(msg => {
-        const isSelected = msg.uid === selectedMsgUid;
+        const isSelected = selectionKey(msg) === selectedMsgKey;
         const fromText = msg.from || _t('apps.email.message.unknownSender');
         const subjectText = msg.subject || _t('apps.email.message.noSubject');
         const row = createEl('nova-hstack', {
@@ -951,6 +951,7 @@
           'aria-label': `${fromText}: ${subjectText}`,
         });
         row.dataset.uid = String(msg.uid);
+        row.dataset.key = selectionKey(msg);
 
         const cb = createEl('nova-checkbox', {
           className: 'em-msg-check',
@@ -1137,14 +1138,14 @@
     }
 
     function selectMsg(msg) {
-      selectedMsgUid = msg.uid;
+      selectedMsgKey = selectionKey(msg);
       msgListEl.querySelectorAll('.em-msg-row').forEach(row => {
-        row.classList.toggle('selected', row.dataset.uid === String(msg.uid));
+        row.classList.toggle('selected', row.dataset.key === selectionKey(msg));
       });
     }
 
     async function openMsg(msg) {
-      activeMsgUid = msg.uid;
+      activeMsgKey = selectionKey(msg);
       selectMsg(msg);
       readerMode = 'loading';
       readerMsgCtx = null;
@@ -1168,7 +1169,7 @@
         msg.seen = true;
         // CSS.escape prevents a malformed UID from breaking the attribute
         // selector or enabling selector injection.
-        msgListEl.querySelector('.em-msg-row[data-uid="' + CSS.escape(String(msg.uid)) + '"]')
+        msgListEl.querySelector('.em-msg-row[data-key="' + CSS.escape(selectionKey(msg)) + '"]')
           ?.classList.remove('unread');
         renderReader(full, msg, acct);
       } catch (e) {
@@ -1225,7 +1226,7 @@
       };
       fwdBtn.addEventListener('click', () => openCompose(fwdPrefill, acct), { signal: appSignal });
 
-      const rowEl = msgListEl.querySelector('.em-msg-row[data-uid="' + CSS.escape(String(msg.uid)) + '"]');
+      const rowEl = msgListEl.querySelector('.em-msg-row[data-key="' + CSS.escape(selectionKey(msg)) + '"]');
       delBtn.addEventListener('click', () => doDeleteMsg(msg, rowEl), { signal: appSignal });
 
       // Body — render HTML inside a sandboxed iframe (no scripts, no
@@ -1244,7 +1245,7 @@
         });
         iframe.srcdoc = hasDoc
           ? sanitized
-          : '<!DOCTYPE html><html><head><meta charset="utf-8"><style>*{box-sizing:border-box}body{margin:0;padding:0;word-wrap:break-word}</style></head><body>' + sanitized + '</body></html>';
+          : '<!DOCTYPE html><html><head><meta charset="utf-8"><style>*{box-sizing:border-box}body{margin:0;padding:16px;font:14px/1.5 system-ui,sans-serif;overflow-wrap:break-word}</style></head><body>' + sanitized + '</body></html>';
         bodyEl.appendChild(iframe);
         readerEl.appendChild(bodyEl);
       } else {
@@ -1305,9 +1306,9 @@
         await ensureConnected(acct);
         await api('POST', '/batch', { op: 'delete', uids: [msg.uid], folder: activeFolder });
         animateRowRemoval(rowEl, 40);
-        messages = messages.filter(m => m.uid !== msg.uid);
-        if (activeMsgUid === msg.uid) {
-          activeMsgUid = null;
+        messages = messages.filter(m => selectionKey(m) !== selectionKey(msg));
+        if (activeMsgKey === selectionKey(msg)) {
+          activeMsgKey = null;
           showEmpty();
         }
         notify(_t('apps.email.notify.deleted'));
@@ -1323,7 +1324,7 @@
         await ensureConnected(acct);
         await api('POST', '/batch', { op: 'move', uids: [msg.uid], folder: activeFolder, dest: 'Archive' });
         animateRowRemoval(rowEl, -40);
-        messages = messages.filter(m => m.uid !== msg.uid);
+        messages = messages.filter(m => selectionKey(m) !== selectionKey(msg));
         notify(_t('apps.email.notify.archived'));
       } catch (e) {
         notify(e.message, 'error');
