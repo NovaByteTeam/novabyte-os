@@ -35,7 +35,7 @@
 // lifecycle.js through teardownSandbox() (see cleanupSandboxRecord).
 
 const g = (typeof window !== 'undefined' ? window : globalThis);
-const { grantedFor, t } = g.SandboxPermissionsKit;
+const { grantedFor, recordMediaLease, t } = g.SandboxPermissionsKit;
 const { activeSandboxes } = g.SandboxStateKit;
 const { log, respond, respondError, generateRequestId, getNativeGeolocation } = g.SandboxIpcKit;
 
@@ -700,6 +700,10 @@ function handleMediaGetDisplayMedia({ payload, requestId, app, webview }) {
     if (outcome.cancelled) {
       return respond(webview, 'nova:media:getDisplayMedia', requestId, { cancelled: true });
     }
+    // The facade turns the stream id into a stream with getUserMedia, which
+    // raises the generic 'media' request: lease this kind so the webview gate
+    // asks for device:screen-capture, not camera+microphone.
+    recordMediaLease(app.id, 'screen');
     return respond(webview, 'nova:media:getDisplayMedia', requestId, {
       success: true,
       streamId: outcome.streamId,
@@ -749,6 +753,7 @@ function handleMediaGetSystemAudio({ payload, requestId, app, webview }) {
       if (outcome.cancelled) {
         return respond(webview, 'nova:media:getSystemAudio', requestId, { cancelled: true });
       }
+      recordMediaLease(app.id, 'system-audio');
       return respond(webview, 'nova:media:getSystemAudio', requestId, {
         success: true,
         streamId: outcome.streamId,

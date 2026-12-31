@@ -265,7 +265,14 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
         }
         if (!kinds.length) kinds = liveMediaLeaseKinds(app?.id);
         if (!kinds.length) kinds = ['camera', 'microphone'];
-        const mediaOk = kinds.every(k => grantedFor(app, k === 'camera' ? 'device:camera' : 'device:microphone'));
+        // 'screen' / 'system-audio' leases come from nova:media:getDisplayMedia
+        // and getSystemAudio, whose streams are desktop captures gated by
+        // their own permissions.
+        const MEDIA_KIND_PERMISSIONS = {
+          camera: 'device:camera', microphone: 'device:microphone',
+          screen: 'device:screen-capture', 'system-audio': 'device:audio-loopback',
+        };
+        const mediaOk = kinds.every(k => grantedFor(app, MEDIA_KIND_PERMISSIONS[k]));
         if (!mediaOk) {
           decide(e, false);
           return;

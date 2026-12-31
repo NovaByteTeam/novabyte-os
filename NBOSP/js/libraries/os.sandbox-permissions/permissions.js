@@ -801,11 +801,16 @@ const { activeSandboxes } = g.SandboxStateKit;
   // the webview gate can allow exactly the devices the app was authorised for
   // instead of demanding BOTH grants (which denied every mic-only or
   // camera-only app even though the user had allowed it).
+  // 'screen' and 'system-audio' are the desktop-capture streams behind
+  // nova:media:getDisplayMedia / getSystemAudio: the trusted host picker runs
+  // first and the facade then calls getUserMedia with the chosen stream id,
+  // which raises the same generic 'media' request.
   const MEDIA_LEASE_TTL_MS = 8000;
-  const mediaLeases = new Map(); // appId -> { camera: expiresAt, microphone: expiresAt }
+  const MEDIA_LEASE_KINDS = ['camera', 'microphone', 'screen', 'system-audio'];
+  const mediaLeases = new Map(); // appId -> { camera|microphone|screen|system-audio: expiresAt }
 
   function recordMediaLease(appId, kind) {
-    if (!appId || (kind !== 'camera' && kind !== 'microphone')) return;
+    if (!appId || !MEDIA_LEASE_KINDS.includes(kind)) return;
     const lease = mediaLeases.get(appId) || {};
     lease[kind] = Date.now() + MEDIA_LEASE_TTL_MS;
     mediaLeases.set(appId, lease);
@@ -816,7 +821,7 @@ const { activeSandboxes } = g.SandboxStateKit;
     const lease = mediaLeases.get(appId);
     if (!lease) return [];
     const now = Date.now();
-    const kinds = ['camera', 'microphone'].filter(k => lease[k] > now);
+    const kinds = MEDIA_LEASE_KINDS.filter(k => lease[k] > now);
     if (!kinds.length) mediaLeases.delete(appId);
     return kinds;
   }
