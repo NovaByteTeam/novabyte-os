@@ -121,57 +121,44 @@
         content.textContent = _t('apps.install.guard.ownerOnly');
         return;
       }
-      Object.assign(content.style, {
-        boxSizing: 'border-box',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 'clamp(8px, 2vh, 18px)',
-        padding: 'clamp(12px, 4vw, 28px)',
+      const root = createEl('nova-vstack', {
         height: '100%',
-        minWidth: '0',
-        color: 'var(--text-primary)',
-        fontFamily: 'var(--font-ui, sans-serif)'
+        gap: 'clamp(8px, 2vh, 18px)',
+        padding: 'clamp(12px, 4vw, 28px)'
       });
-
-      const header = createEl('div', { style: 'display:flex;flex-direction:column;gap:8px' });
-      const title = createEl('h1', {
-        textContent: _t('apps.install.header.title'),
-        style: 'font-size:24px;margin:0'
-      });
+      const header = createEl('nova-vstack', { gap: '8' });
+      const title = createEl('h1', { className: 'nova-title', textContent: _t('apps.install.header.title') });
       const description = createEl('p', {
-        textContent: _t('apps.install.header.description'),
-        style: 'margin:0;line-height:1.5;color:var(--text-secondary)'
+        className: 'nova-caption',
+        textContent: _t('apps.install.header.description')
       });
       header.append(title, description);
 
-      const progressLabel = createEl('div', {
-        style: 'font-size:13px;color:var(--text-secondary);font-weight:600'
-      });
-      const progressTrack = createEl('div', {
-        style: 'display:flex;gap:6px'
-      });
+      const stages = [_t('apps.install.stages.chooseDisk'), _t('apps.install.stages.reviewConfirm'), _t('apps.install.stages.installing'), _t('apps.install.stages.complete')];
+      const progressLabel = createEl('div', { className: 'nova-caption nbosp-installer-progress-label' });
+      const progressBar = createEl('nova-progress', { max: stages.length });
       let disks = [];
       let selectedDevice = '';
       let step = 0;
       let installOutput = '';
       let running = false;
       let installationFailed = false;
-      const stages = [_t('apps.install.stages.chooseDisk'), _t('apps.install.stages.reviewConfirm'), _t('apps.install.stages.installing'), _t('apps.install.stages.complete')];
-      const body = createEl('div', {
+      const body = createEl('nova-vstack', {
         className: 'nbosp-installer-body',
-        style: 'display:flex;flex:1;min-height:0;min-width:0;flex-direction:column;gap:12px;overflow-y:auto;overscroll-behavior:contain'
+        gap: '12',
+        expand: true
       });
-      const footer = createEl('div', {
+      const footer = createEl('nova-hstack', {
         className: 'nbosp-installer-footer',
-        style: 'display:flex;flex:0 0 auto;flex-wrap:wrap;align-items:stretch;gap:12px;margin-top:auto'
+        gap: '12',
+        align: 'stretch'
       });
-      const backButton = createEl('button', {
-        textContent: _t('common.back'),
-        style: 'box-sizing:border-box;flex:1 1 150px;min-width:0;padding:10px 16px;border:1px solid var(--border);border-radius:7px;background:transparent;color:var(--text-primary);white-space:normal;line-height:1.35;cursor:pointer'
+      const backButton = createEl('nova-button', {
+        textContent: _t('common.back')
       });
-      const nextButton = createEl('button', {
-        textContent: _t('apps.install.buttons.continue'),
-        style: 'box-sizing:border-box;flex:1 1 150px;min-width:0;padding:10px 18px;border:0;border-radius:7px;background:var(--accent);color:var(--text-on-accent);font-weight:600;white-space:normal;line-height:1.35;cursor:pointer'
+      const nextButton = createEl('nova-button', {
+        variant: 'primary',
+        textContent: _t('apps.install.buttons.continue')
       });
       const refreshDisks = () => {
         try {
@@ -204,13 +191,8 @@
       };
       const renderProgress = () => {
         progressLabel.textContent = _t('apps.install.progress.step', { current: Math.min(step + 1, stages.length), total: stages.length, stage: stages[step] });
-        progressTrack.replaceChildren();
-        stages.forEach((label, index) => {
-          progressTrack.appendChild(createEl('div', {
-            'aria-label': label,
-            style: `height:4px;flex:1;border-radius:4px;background:${index <= step ? 'var(--accent)' : 'var(--border)'}`
-          }));
-        });
+        progressBar.setAttribute('value', Math.min(step + 1, stages.length));
+        progressBar.setAttribute('aria-label', progressLabel.textContent);
       };
       const renderStep = () => {
         renderProgress();
@@ -221,12 +203,11 @@
 
         if (step === 0) {
           const explanation = createEl('p', {
-            textContent: _t('apps.install.steps.choose.explanation'),
-            style: 'line-height:1.55;color:var(--text-secondary)'
+            className: 'nova-caption',
+            textContent: _t('apps.install.steps.choose.explanation')
           });
-          const diskSelect = createEl('select', {
-            'aria-label': _t('apps.install.steps.choose.diskAria'),
-            style: 'box-sizing:border-box;width:100%;min-width:0;padding:10px 12px;border:1px solid var(--border);border-radius:7px;background:var(--bg-secondary);color:var(--text-primary);font:inherit'
+          const diskSelect = createEl('nova-select', {
+            'aria-label': _t('apps.install.steps.choose.diskAria')
           });
           const placeholder = document.createElement('option');
           placeholder.value = '';
@@ -244,18 +225,17 @@
             selectedDevice = diskSelect.value;
             nextButton.disabled = !selectedDisk();
           });
-          const refreshButton = createEl('button', {
-            textContent: _t('apps.install.steps.choose.refresh'),
-            style: 'align-self:flex-start;padding:8px 12px;border:1px solid var(--border);border-radius:7px;background:transparent;color:var(--text-primary);cursor:pointer'
+          const refreshButton = createEl('nova-button', {
+            textContent: _t('apps.install.steps.choose.refresh')
           });
           refreshButton.addEventListener('click', () => {
             refreshDisks();
             if (!selectedDisk()) selectedDevice = '';
             renderStep();
           });
-          const safety = createEl('div', {
-            textContent: _t('apps.install.steps.choose.safety'),
-            style: 'padding:14px;border:1px solid var(--text-warning,#d29922);border-radius:8px;color:var(--text-warning,#d29922);line-height:1.5'
+          const safety = createEl('nova-banner', {
+            variant: 'warning',
+            textContent: _t('apps.install.steps.choose.safety')
           });
           body.append(explanation, diskSelect, refreshButton, safety);
           nextButton.textContent = _t('apps.install.steps.choose.reviewDisk');
@@ -266,58 +246,48 @@
             renderStep();
             return;
           }
-          const warning = createEl('div', {
-            textContent: _t('apps.install.steps.confirm.warning'),
-            style: 'padding:16px;border:1px solid var(--text-danger,#f85149);border-radius:8px;color:var(--text-danger,#f85149);font-weight:700;line-height:1.5'
+          const warning = createEl('nova-banner', {
+            variant: 'danger',
+            textContent: _t('apps.install.steps.confirm.warning')
           });
-          const summary = createEl('div', {
-            textContent: `${disk.device}${disk.model ? ` — ${disk.model}` : ''}\n${formatSize(disk.size)}`,
-            style: 'padding:16px;border-radius:8px;background:var(--bg-secondary);white-space:pre-line;line-height:1.6;font-family:var(--font-mono,monospace)'
+          const summary = createEl('nova-card', {
+            className: 'nbosp-installer-summary',
+            textContent: `${disk.device}${disk.model ? ` — ${disk.model}` : ''}\n${formatSize(disk.size)}`
           });
           const prompt = createEl('p', {
-            textContent: _t('apps.install.steps.confirm.prompt', { device: disk.device }),
-            style: 'line-height:1.5;color:var(--text-secondary)'
+            className: 'nova-caption',
+            textContent: _t('apps.install.steps.confirm.prompt', { device: disk.device })
           });
-          const confirmation = document.createElement('input');
-          confirmation.type = 'text';
-          confirmation.autocomplete = 'off';
-          confirmation.spellcheck = false;
-          confirmation.setAttribute('aria-label', _t('apps.install.steps.confirm.confirmAria', { device: disk.device }));
-          confirmation.placeholder = `ERASE ${disk.device}`;
-          Object.assign(confirmation.style, {
-            boxSizing: 'border-box',
-            width: '100%',
-            padding: '12px',
-            color: 'var(--text-primary)',
-            background: 'var(--bg-secondary)',
-            border: '1px solid var(--border)',
-            borderRadius: '7px',
-            font: 'inherit'
-          });
+          const confirmation = createEl('nova-text-field', { placeholder: `ERASE ${disk.device}` });
           confirmation.addEventListener('input', () => {
             nextButton.disabled = confirmation.value.trim() !== `ERASE ${disk.device}`;
           });
           body.append(warning, summary, prompt, confirmation);
+          // nova-text-field does not pass these on to its inner input.
+          const confirmationInput = confirmation.querySelector('input');
+          confirmationInput.setAttribute('aria-label', _t('apps.install.steps.confirm.confirmAria', { device: disk.device }));
+          confirmationInput.autocomplete = 'off';
+          confirmationInput.spellcheck = false;
           nextButton.textContent = _t('apps.install.steps.confirm.eraseAndInstall');
           nextButton.disabled = true;
         } else if (step === 2) {
           const status = createEl('div', {
-            textContent: _t('apps.install.steps.installing.status', { device: selectedDevice }),
-            style: 'font-weight:600;line-height:1.5'
+            className: 'nbosp-installer-status',
+            textContent: _t('apps.install.steps.installing.status', { device: selectedDevice })
           });
           const output = createEl('pre', {
-            textContent: installOutput || _t('apps.install.steps.installing.starting'),
-            style: 'box-sizing:border-box;flex:1;min-height:100px;overflow:auto;margin:0;padding:14px;border-radius:8px;background:var(--bg-secondary);white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 var(--font-mono,monospace)'
+            className: 'nbosp-installer-output',
+            textContent: installOutput || _t('apps.install.steps.installing.starting')
           });
           body.append(status, output);
           nextButton.hidden = true;
           startInstallation(status);
         } else {
           body.append(
-            createEl('div', { textContent: _t('apps.install.steps.done.title'), style: 'font-size:20px;font-weight:700' }),
+            createEl('h2', { className: 'nova-title', textContent: _t('apps.install.steps.done.title') }),
             createEl('p', {
-              textContent: _t('apps.install.steps.done.body', { device: selectedDevice }),
-              style: 'line-height:1.6;color:var(--text-secondary)'
+              className: 'nova-caption',
+              textContent: _t('apps.install.steps.done.body', { device: selectedDevice })
             })
           );
           nextButton.hidden = true;
@@ -416,7 +386,7 @@
           step = 1;
           renderStep();
         } else if (step === 1 && selectedDisk()) {
-          const confirmation = body.querySelector('input');
+          const confirmation = body.querySelector('nova-text-field');
           if (confirmation?.value.trim() === `ERASE ${selectedDevice}`) {
             step = 2;
             renderStep();
@@ -424,7 +394,8 @@
         }
       });
       footer.append(backButton, nextButton);
-      content.append(header, progressLabel, progressTrack, body, footer);
+      root.append(header, progressLabel, progressBar, body, footer);
+      content.append(root);
       refreshDisks();
       renderStep();
     }

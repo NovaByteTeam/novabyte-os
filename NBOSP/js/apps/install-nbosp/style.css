@@ -1,0 +1,26 @@
+/* Installer-only layout; controls and theming come from os.nova-ui. Left unlayered: the kit stylesheet is unlayered and would win otherwise. */
+.app-window[data-app-id="com.nbosp.install"] {
+  h1, h2, p { margin: 0; }
+  .nbosp-installer-progress-label, .nbosp-installer-status { font-weight: 600; line-height: 1.5; }
+  /* A flex column rather than nova-scroll: the output pane flexes to the body's height and scrolls itself. */
+  .nbosp-installer-body { overflow-y: auto; overscroll-behavior: contain; }
+  .nbosp-installer-body > nova-button { align-self: flex-start; }
+  .nbosp-installer-footer { flex: none; }
+  .nbosp-installer-footer > nova-button { flex: 1 1 150px; min-width: 0; }
+  .nbosp-installer-summary { line-height: 1.6; white-space: pre-line; font-family: var(--font-mono, monospace); }
+  /* The installer's own output stays plain text; only its colours come from the kit. */
+  .nbosp-installer-output {
+    box-sizing: border-box;
+    flex: 1;
+    min-height: 100px;
+    margin: 0;
+    padding: var(--nova-space-7);
+    border-radius: var(--nova-r-md);
+    background: var(--nova-bg-sunken);
+    color: var(--nova-text);
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: 12px/1.5 var(--font-mono, monospace);
+  }
+}
