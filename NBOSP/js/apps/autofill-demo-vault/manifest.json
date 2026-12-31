@@ -1,0 +1,17 @@
+{
+  "id": "com.nbosp.demo.autofillvault",
+  "name": "Autofill Demo Vault",
+  "version": "1.0.0",
+  "author": "NovaByte",
+  "description": "Test app: a tiny autofill provider with a few demo records. Focus a field in Autofill Demo Form to see the OS suggestion popup.",
+  "entry": "index.html",
+  "icon": "assets/icon.svg",
+  "permissions": ["system:autofill"],
+  "permissionReasons": {
+    "system:autofill": "Offer the demo records below when you focus a login or card field in another app."
+  },
+  "defaultSize": [520, 560],
+  "minSize": [360, 400],
+  "system": true,
+  "categories": ["developer"]
+}

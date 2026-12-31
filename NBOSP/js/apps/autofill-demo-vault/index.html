@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Autofill Demo Vault</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { margin: 0; padding: 20px; font: 14px/1.5 system-ui, sans-serif; }
+    h1 { font-size: 18px; margin: 0 0 6px; }
+    p { margin: 0 0 14px; opacity: .8; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: start; padding: 6px 8px; border-bottom: 1px solid rgba(127,127,127,.3); }
+    #status { margin-top: 14px; font-weight: 600; }
+    #log { white-space: pre-wrap; font: 12px/1.4 ui-monospace, monospace; opacity: .8; }
+  </style>
+</head>
+<body>
+  <h1>Autofill Demo Vault</h1>
+  <p>These records are offered to the OS autofill popup. Open <b>Autofill Demo Form</b> and focus its username or password field.</p>
+  <table aria-label="Demo records">
+    <thead><tr><th>Record</th><th>Username</th><th>Secret</th></tr></thead>
+    <tbody>
+      <tr><td>Example Mail</td><td>ada@example.mail</td><td>••••••••</td></tr>
+      <tr><td>Example Mail</td><td>grace@example.mail</td><td>••••••••</td></tr>
+      <tr><td>Demo Card</td><td>4242 4242 4242 4242</td><td>•••</td></tr>
+    </tbody>
+  </table>
+  <div id="status" role="status">Registering…</div>
+  <div id="log" aria-label="Query log"></div>
+  <script>
+    (async () => {
+      const status = document.getElementById('status');
+      const log = document.getElementById('log');
+      const records = {
+        password: [
+          { title: 'ada@example.mail', fields: { username: 'ada@example.mail', password: 'correct-horse-battery' } },
+          { title: 'grace@example.mail', fields: { username: 'grace@example.mail', password: 'staple-battery-horse' } },
+        ],
+        passkey: [
+          { title: 'ada@example.mail', fields: { username: 'ada@example.mail', passkey: 'demo-passkey-ada' } },
+        ],
+        card: [
+          { title: 'Demo Card', subtitle: '•••• 4242', fields: { 'cc-number': '4242424242424242', 'cc-exp': '12/30', 'cc-csc': '123', 'cc-name': 'ADA LOVELACE' } },
+        ],
+        address: [
+          { title: 'Ada Lovelace', fields: { name: 'Ada Lovelace', 'street-address': '12 Analytical Way', 'address-level2': 'London', 'postal-code': 'EC1 1AA', 'country-name': 'United Kingdom', email: 'ada@example.mail', tel: '+44 20 0000 0000' } },
+        ],
+      };
+      try {
+        await novaOS.autofill.registerProvider(['password', 'passkey', 'card', 'address']);
+        status.textContent = 'Registered as an autofill provider for password, passkey, card and address fields.';
+      } catch (error) {
+        status.textContent = 'Not registered: ' + (error && error.code ? error.code + ' — ' : '') + (error && error.message);
+        return;
+      }
+      novaOS.autofill.onQuery((query) => {
+        const list = records[query.type] || [];
+        log.textContent += 'query ' + query.type + ' for ' + (query.requester && query.requester.name || 'unknown') + '\n';
+        if (!list.length) return novaOS.autofill.reply(query.callId, null);
+        return novaOS.autofill.suggest(query.callId, list);
+      });
+    })();
+  </script>
+</body>
+</html>

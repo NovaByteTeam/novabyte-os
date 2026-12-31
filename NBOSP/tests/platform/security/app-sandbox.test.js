@@ -553,7 +553,7 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     expect(Object.keys(api.tray).sort()).toEqual(['create', 'onAction', 'remove', 'update']);
     expect(Object.keys(api.shortcuts).sort()).toEqual(['onTriggered', 'registerGlobal', 'unregisterGlobal']);
     expect(Object.keys(api.widgets).sort()).toEqual(['onAction', 'remove', 'update']);
-    expect(Object.keys(api.autofill).sort()).toEqual(['onQuery', 'registerProvider', 'reply']);
+    expect(Object.keys(api.autofill).sort()).toEqual(['onQuery', 'registerProvider', 'reply', 'suggest']);
     expect(Object.keys(api.fs).sort()).toEqual(['appdata', 'list', 'listHandles', 'mkdir', 'move', 'read', 'releaseHandle', 'remove', 'rename', 'retainHandle', 'shared', 'stat', 'trash', 'unwatch', 'watch', 'write']);
     expect(Object.keys(api.app).sort()).toEqual(['info', 'launch', 'list', 'onProtocol', 'openUrl', 'openWith', 'share']);
   });

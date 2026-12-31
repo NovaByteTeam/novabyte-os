@@ -29,7 +29,9 @@ Raw pushed messages carry the payloads shown below. Callback values are not alwa
 | `nova:device:geolocation:geofence` | `{geofenceId:string,name:string|null,type:'enter'\|'exit',latitude:number,longitude:number,at:string}`; `at` is ISO 8601 | `novaOS.geolocation.onGeofence(cb)` receives the object | A tracked geofence transitions enter/exit (re-armed after the position clears the boundary) |
 | `nova:device:geolocation:unwatched` | `{watchId:string,reason:'revoked'}` | `novaOS.geolocation` watch callbacks are cleared; the notice is informational | The watch's grant was revoked mid-watch; delivery stops at the next poll |
 | `nova:background:taskStopped` | `{taskId:string,name:string|null,reason:string,at:string}`; `at` is ISO 8601 | `novaOS.background.onTaskStopped(cb)` receives the object | A background task stops (app `stopTask`, the pinned Stop badge) |
-| `nova:autofill:query` | `{callId:string,type:string,origin:string|null,formFields:{name:string,type:string}[]}` | `novaOS.autofill.onQuery(cb)` receives the object | The trusted host autofill broker asks this provider to fill a form |
+| `nova:autofill:query` | `{callId:string,type:string,origin:string|null,formFields:{name:string,type:string}[],requester:{appId:string,name:string}|null}` | `novaOS.autofill.onQuery(cb)` receives the object | The trusted host autofill broker asks this provider to fill a form. Answer with `suggest()` (a list the user picks from) or `reply()` (one record), or cancel with `reply(callId, null)` |
+| `nova:autofill:state` | `{focusId:string,open:boolean}` | the OS page shim; not app-visible | The OS autofill popup opened or closed over the field that asked |
+| `nova:autofill:fill` | `{focusId:string,value:string}` | the OS page shim; not app-visible | The user picked a suggestion; the shim writes `value` into the focused field that asked and fires `input`/`change` |
 
 Remove listeners when no longer needed. APIs that provide an `off` callback
 can use it to stop receiving events.
