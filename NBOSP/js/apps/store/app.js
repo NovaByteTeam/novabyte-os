@@ -650,7 +650,7 @@
     card.className = 'app-card';
     card.dataset.id = app.id;
 
-    const openButton = document.createElement('button');
+    const openButton = document.createElement('button'); // the card surface itself
     openButton.type = 'button';
     openButton.className = 'app-card-open';
     openButton.setAttribute('aria-label', _t('apps.store.viewDetailsAria', { app: app.name }));
@@ -700,15 +700,16 @@
 
     const actions = document.createElement('div');
     actions.className = 'app-actions';
-    const btn = document.createElement('button');
+    const btn = document.createElement('nova-button');
     btn.type = 'button';
     btn.className = 'app-btn';
     bindInstallButton(app, btn);
     actions.appendChild(btn);
     if (hasUpdate(app)) {
-      const updateButton = document.createElement('button');
+      const updateButton = document.createElement('nova-button');
       updateButton.type = 'button';
       updateButton.className = 'app-btn btn-update';
+      updateButton.variant = 'primary';
       updateButton.textContent = _t('apps.store.update');
       updateButton.setAttribute('aria-label', _t('apps.store.updateToVersionAria', { app: app.name, version: app.version }));
       updateButton.addEventListener('click', () => installApp(app, updateButton, { updating: true }));
@@ -730,6 +731,7 @@
     const installed = isInstalled(app.id);
     button.classList.toggle('btn-uninstall', installed);
     button.classList.toggle('btn-install', !installed);
+    button.variant = installed ? 'danger' : 'primary';
     button.textContent = installed ? _t('apps.store.uninstall') : _t('apps.store.get');
     button.onclick = () => installed
       ? uninstallApp(app, button)
@@ -773,7 +775,7 @@
       const brand = document.createElement('div');
       brand.className = 'store-brand';
       brand.innerHTML = '<span class="store-brand-mark" aria-hidden="true">N</span><span><span class="store-title">NovaByte</span><span class="store-brand-subtitle">Store</span></span>';
-      const settingsButton = document.createElement('button');
+      const settingsButton = document.createElement('nova-button');
       settingsButton.type = 'button';
       settingsButton.className = 'store-settings-button';
       settingsButton.textContent = _t('apps.store.settings');
@@ -787,13 +789,14 @@
       const searchWrap = document.createElement('label');
       searchWrap.className = 'store-search-wrap';
       searchWrap.setAttribute('aria-label', _t('apps.store.searchAppsAria'));
-      searchWrap.innerHTML = '<span class="store-search-icon" aria-hidden="true">⌕</span>';
-      const search = document.createElement('input');
+      const search = document.createElement('nova-text-field');
       search.type = 'search';
-      search.placeholder = _t('apps.store.searchPlaceholder');
       search.className = 'store-search';
-      search.autocomplete = 'off';
       searchWrap.appendChild(search);
+      // nova-text-field has no API for its placeholder or the clear button's name.
+      search.setAttribute('placeholder', _t('apps.store.searchPlaceholder'));
+      search.querySelector('input')?.setAttribute('autocomplete', 'off');
+
       headerActions.append(searchWrap, settingsButton);
       header.append(brand, headerActions);
 
@@ -818,10 +821,11 @@
           allApps.filter(app => app.categories?.includes(category)).length,
         ])];
         for (const [id, label, count] of entries) {
-          const button = document.createElement('button');
+          const button = document.createElement('nova-button');
           button.type = 'button';
           button.className = `category-button${activeCategory === id ? ' is-active' : ''}`;
           button.setAttribute('aria-pressed', String(activeCategory === id));
+          if (activeCategory === id) button.variant = 'primary';
           button.textContent = label;
           const countNode = document.createElement('span');
           countNode.className = 'category-count';
@@ -855,7 +859,7 @@
         settingsButton.setAttribute('aria-pressed', 'true');
         page.replaceChildren();
 
-        const back = document.createElement('button');
+        const back = document.createElement('nova-button');
         back.type = 'button';
         back.className = 'back-button';
         back.innerHTML = '<span aria-hidden="true">←</span> ' + _t('apps.store.backToStore');
@@ -876,7 +880,7 @@
         label.className = 'store-settings-field';
         label.htmlFor = 'store-update-interval';
         label.textContent = _t('apps.store.checkEveryLabel');
-        const interval = document.createElement('select');
+        const interval = document.createElement('nova-select');
         interval.id = 'store-update-interval';
         interval.className = 'store-update-interval';
         const currentInterval = window.StoreUpdateService?.getIntervalMinutes?.()
@@ -900,9 +904,10 @@
         }
         const controls = document.createElement('div');
         controls.className = 'store-settings-controls';
-        const checkButton = document.createElement('button');
+        const checkButton = document.createElement('nova-button');
         checkButton.type = 'button';
         checkButton.className = 'app-btn btn-install';
+        checkButton.variant = 'primary';
         checkButton.textContent = _t('apps.store.checkNow');
         const status = document.createElement('p');
         status.className = 'store-settings-status';
@@ -913,7 +918,7 @@
               throw new Error(_t('apps.store.updateServiceUnavailable'));
             }
             service.setIntervalMinutes(interval.value);
-            status.textContent = _t('apps.store.updateChecksSetTo', { interval: interval.options[interval.selectedIndex].text.toLowerCase() });
+            status.textContent = _t('apps.store.updateChecksSetTo', { interval: interval.querySelector('option:checked').textContent.toLowerCase() });
           } catch (error) {
             status.textContent = error.message || String(error);
             console.error('[AppStore] Could not save update interval:', error);
@@ -1022,9 +1027,10 @@
             .join(' · ');
           const actions = document.createElement('div');
           actions.className = 'featured-actions';
-          const detailsButton = document.createElement('button');
+          const detailsButton = document.createElement('nova-button');
           detailsButton.type = 'button';
           detailsButton.className = 'app-btn btn-install';
+          detailsButton.variant = 'primary';
           detailsButton.textContent = _t('apps.store.viewApp');
           detailsButton.addEventListener('click', () => showDetails(featured));
           const featuredIcon = document.createElement('div');
@@ -1058,7 +1064,7 @@
         searchWrap.hidden = true;
         page.replaceChildren();
 
-        const back = document.createElement('button');
+        const back = document.createElement('nova-button');
         back.type = 'button';
         back.className = 'back-button';
         back.innerHTML = '<span aria-hidden="true">←</span> ' + _t('apps.store.allApps');
@@ -1097,7 +1103,7 @@
         });
         identity.append(titleRow, author, categories);
 
-        const action = document.createElement('button');
+        const action = document.createElement('nova-button');
         action.type = 'button';
         action.className = 'app-btn detail-install';
         bindInstallButton(app, action);
@@ -1105,9 +1111,10 @@
         actions.className = 'detail-actions';
         actions.appendChild(action);
         if (hasUpdate(app)) {
-          const updateButton = document.createElement('button');
+          const updateButton = document.createElement('nova-button');
           updateButton.type = 'button';
           updateButton.className = 'app-btn btn-update detail-install';
+          updateButton.variant = 'primary';
           updateButton.textContent = _t('apps.store.update');
           updateButton.setAttribute('aria-label', _t('apps.store.updateToVersionAria', { app: app.name, version: app.version }));
           updateButton.addEventListener('click', () => installApp(app, updateButton, { updating: true }));
@@ -1202,9 +1209,10 @@
         title.textContent = _t('apps.store.couldNotLoadCatalog');
         const message = document.createElement('p');
         message.textContent = loadError?.message || '';
-        const retry = document.createElement('button');
+        const retry = document.createElement('nova-button');
         retry.type = 'button';
         retry.className = 'app-btn btn-install';
+        retry.variant = 'primary';
         retry.textContent = _t('apps.store.tryAgain');
         retry.addEventListener('click', async () => {
           retry.disabled = true;
