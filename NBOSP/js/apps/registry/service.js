@@ -197,7 +197,24 @@ const APP_REGISTRY = [];
         if (typeof renderDesktopIcons === 'function') renderDesktopIcons();
       }
 
+      // ── Custom scheme routing — manifest.handles.protocols ─────────────
+      // The protocol router (os.nova-host-services) is complete on the
+      // delivery side — it launches the handler with a protocolIntent or
+      // pushes nova:app:protocol to a running sandbox — but nothing in the
+      // shell ever handed it a URL, so the documented flow (guide.md:
+      // "opening a URL with one of your declared schemes routes to the saved
+      // default") had no producer. Every shell URL intake funnels custom
+      // schemes through here, exactly like mailto: goes to OS.openMailto;
+      // mailto keeps its own opener (compose prefill).
+      function openCustomProtocolUrl(url) {
+        const router = typeof SandboxHostServicesKit !== 'undefined' ? SandboxHostServicesKit?.NovaProtocolRouter : null;
+        if (typeof router?.route !== 'function') return null;
+        return Promise.resolve(router.route(url)).then(outcome => (outcome?.success ? outcome : null));
+      }
+
       // ── Global URL opener — routes links through the user's OS default ──
+      // http(s): the default browser window. Other schemes: the host
+      // protocol router (null when no app declares the scheme).
       OS.openUrl = function (rawUrl) {
         if (typeof rawUrl !== 'string' || !rawUrl.trim()) return null;
         let url;
@@ -206,7 +223,11 @@ const APP_REGISTRY = [];
         } catch {
           return null;
         }
-        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null;
+        if (url.username || url.password) return null;
+        if (!['http:', 'https:'].includes(url.protocol)) {
+          if (url.protocol === 'mailto:') return null;
+          return openCustomProtocolUrl(url.href);
+        }
         // Block localhost / private / loopback addresses at the OS level too.
         if (typeof isLocalAddress === 'function' && isLocalAddress(url.href)) return null;
 
@@ -254,6 +275,11 @@ const APP_REGISTRY = [];
           e.preventDefault();
           e.stopPropagation();
           OS.openMailto(href);
+        } else if (/^[a-z][a-z0-9+.-]*:/i.test(href.trim())) {
+          // A declared custom scheme (manifest.handles.protocols).
+          e.preventDefault();
+          e.stopPropagation();
+          OS.openUrl(href);
         }
       }, true);
 
@@ -266,6 +292,10 @@ const APP_REGISTRY = [];
           } else if (/^mailto:/i.test(url)) {
             policy.ignore();
             OS.openMailto(url);
+          } else if (/^[a-z][a-z0-9+.-]*:/i.test(url)) {
+            // A declared custom scheme (manifest.handles.protocols).
+            policy.ignore();
+            OS.openUrl(url);
           }
         });
       }

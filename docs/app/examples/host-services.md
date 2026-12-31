@@ -61,7 +61,7 @@ const off = nova.app.onProtocol((intent) => {
 // Later opens of myapp://... arrive live as the same callbacks.
 ```
 
-The host protocol router prefers the saved per-scheme default, launches the handler with a `protocolIntent`, and pushes to an already-running sandbox instead of opening a second window. (For `http(s)` links keep `novaOS.app.openUrl`; protocols are a selection declaration, not a permission.)
+The host protocol router prefers the saved per-scheme default, launches the handler with a `protocolIntent`, and pushes to an already-running sandbox instead of opening a second window. Custom-scheme URLs reach it whenever the shell opens a URL — a link clicked in an OS page, the host's global URL opener, or a popup the shell intercepts — and a scheme no app declares opens nothing. (For `http(s)` links keep `novaOS.app.openUrl`; protocols are a selection declaration, not a permission.)
 
 ## 40.5 Tray icon (system:tray — tray.v1)
 

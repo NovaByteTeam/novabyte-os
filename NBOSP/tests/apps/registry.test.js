@@ -319,6 +319,55 @@ describe('Registry service (js/apps/registry/service.js)', () => {
     expect(wm.created).toHaveLength(1);
   });
 
+  it('OS.openUrl routes declared custom schemes through the host protocol router', async () => {
+    const route = vi.fn(async () => ({ success: true, appId: 'app.notes', delivered: 'live' }));
+    const { os, wm } = await boot({ SandboxHostServicesKit: { NovaProtocolRouter: { route } } });
+
+    await expect(os.openUrl('notesapp://open/note-42')).resolves.toEqual({ success: true, appId: 'app.notes', delivered: 'live' });
+    expect(route).toHaveBeenCalledWith('notesapp://open/note-42');
+    expect(wm.created).toHaveLength(0);
+
+    // No handler for the scheme: nothing opens.
+    route.mockResolvedValue({ cancelled: true, reason: 'no-protocol-handlers' });
+    await expect(os.openUrl('ftp://files.example.com')).resolves.toBeNull();
+    // mailto keeps its compose opener; embedded credentials are refused.
+    expect(os.openUrl('mailto:ada@example.com')).toBeNull();
+    expect(os.openUrl('notesapp://user:pw@host/x')).toBeNull();
+    expect(route).toHaveBeenCalledTimes(2);
+    expect(wm.created).toHaveLength(0);
+    // http(s) still opens the browser the same way.
+    expect(os.openUrl('https://example.com/page').id).toBe('win-1');
+    expect(wm.created[0]).toEqual({ appId: 'com.nbosp.browser', opts: { url: 'https://example.com/page' } });
+  });
+
+  it('OS.openUrl leaves custom schemes alone when the protocol router is not loaded', async () => {
+    const { os, wm } = await boot();
+    expect(os.openUrl('notesapp://open/1')).toBeNull();
+    expect(wm.created).toHaveLength(0);
+  });
+
+  it('routes custom-scheme link clicks like http(s) and mailto links', async () => {
+    const route = vi.fn(async () => ({ success: true, appId: 'app.notes' }));
+    const { window, os, wm } = await boot({ SandboxHostServicesKit: { NovaProtocolRouter: { route } } });
+    const { document } = window;
+    os.openMailto = vi.fn();
+    const click = (href) => {
+      const a = document.createElement('a');
+      a.setAttribute('href', href);
+      document.body.appendChild(a);
+      a.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
+      a.remove();
+    };
+    click('notesapp://open/7');
+    click('mailto:b@example.com');
+    click('https://example.com/page');
+    click('javascript:alert(1)');
+    await Promise.resolve();
+    expect(route).toHaveBeenCalledWith('notesapp://open/7');
+    expect(os.openMailto).toHaveBeenCalledWith('mailto:b@example.com');
+    expect(wm.created).toEqual([{ appId: 'com.nbosp.browser', opts: { url: 'https://example.com/page' } }]);
+  });
+
   it('OS.openMailto parses mailto URIs into compose options for the email app', async () => {
     const { os, wm } = await boot();
     os.openMailto('mailto:ada@example.com?subject=Hello%20There&body=Line%20one&cc=b@x.com');
