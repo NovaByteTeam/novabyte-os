@@ -14,22 +14,27 @@
   // net:internal + system:settings, not just system:info.
   init(content, state, options) {
     if (!window.AppDirs?.getAppDataPath('com.nbosp.modules', 'files')) {
-      content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      content.innerHTML = '<div style="font-size:32px">⚠️</div><div style="font-size:14px;text-align:center"><b>com.nbosp.modules</b><br>' + _t('apps.modules.guard.appDataMissing') + '<br>' + _t('apps.modules.guard.requiresNovaByte') + '</div>';
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', {
+        heading: 'com.nbosp.modules',
+        hint: _t('apps.modules.guard.appDataMissing') + ' ' + _t('apps.modules.guard.requiresNovaByte'),
+      }));
+      content.appendChild(warn);
       return;
     }
 
     if (!OS.settings.get('devMode')) {
-      content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      content.innerHTML = '<div style="font-size:32px">🔒</div><div style="font-size:14px;text-align:center">' + _t('apps.modules.guard.devModeRequired') + '</div>';
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', { heading: _t('apps.modules.guard.devModeRequired') }));
+      content.appendChild(warn);
       return;
     }
 
-    content.style.cssText = 'display:flex;flex-direction:column;height:100%;background:var(--bg-base);color:var(--text-primary);font-family:var(--font-ui,sans-serif);overflow:hidden;padding:16px;font-size:13px;box-sizing:border-box;';
+    const root = createEl('nova-vstack', { className: 'nova-app', height: '100%', gap: 'normal', padding: '16' });
+    content.appendChild(root);
 
-    const desc = createEl('div', { style: 'margin-bottom:12px;color:var(--text-muted);font-size:12px;flex-shrink:0;' });
-    desc.textContent = _t('apps.modules.desc');
-    content.appendChild(desc);
+    const desc = createEl('p', { className: 'nova-caption', textContent: _t('apps.modules.desc') });
+    root.appendChild(desc);
 
     // Defaults kept as a starting point, but the list is now editable and
     // persisted — the original hardcoded array meant any module outside
@@ -273,37 +278,59 @@
     const ac = new AbortController();
     state.cleanups.push(() => ac.abort());
 
-    const toolbar = createEl('div', { style: 'display:flex;gap:8px;margin-bottom:12px;flex-shrink:0;align-items:center;' });
-    const reloadAllBtn = createEl('button', { textContent: _t('apps.modules.toolbar.reloadAll'), style: 'padding:6px 12px;background:var(--bg-elevated);color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:12px;flex-shrink:0;' });
-    const filterInput = createEl('input', { placeholder: _t('apps.modules.toolbar.filterPlaceholder'), style: 'flex:1;padding:6px 8px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-family:monospace;font-size:12px;' });
-    toolbar.appendChild(reloadAllBtn);
-    toolbar.appendChild(filterInput);
-    content.appendChild(toolbar);
+    const toolbar = createEl('nova-hstack', { wrap: 'nowrap', gap: '8' });
+    const reloadAllBtn = createEl('nova-button', { textContent: _t('apps.modules.toolbar.reloadAll') });
+    const filterInput = createEl('nova-text-field', {
+      placeholder: _t('apps.modules.toolbar.filterPlaceholder'),
+      'aria-label': _t('apps.modules.toolbar.filterPlaceholder'),
+      autocomplete: 'off',
+      spellcheck: 'false',
+    });
+    // A stack grows where a control alone cannot; the field fills it.
+    const filterWrap = createEl('nova-vstack', { expand: true });
+    filterWrap.appendChild(filterInput);
+    toolbar.append(reloadAllBtn, filterWrap);
+    root.appendChild(toolbar);
 
-    const reloadSummaryEl = createEl('div', { style: 'font-size:11px;color:var(--text-muted);margin-bottom:8px;flex-shrink:0;min-height:14px;' });
-    content.appendChild(reloadSummaryEl);
+    const reloadSummaryEl = createEl('div', { className: 'nova-caption modules-status', role: 'status' });
+    root.appendChild(reloadSummaryEl);
+    function setTone(element, tone) {
+      if (tone) element.dataset.tone = tone;
+      else delete element.dataset.tone;
+    }
 
-    const list = createEl('div', { style: 'display:flex;flex-direction:column;gap:6px;overflow:auto;flex:1;' });
-    content.appendChild(list);
+    const list = createEl('nova-scroll', { className: 'modules-list', axis: 'vertical', expand: true });
+    root.appendChild(list);
 
-    const addRow = createEl('div', { style: 'display:flex;gap:8px;margin-top:12px;flex-shrink:0;' });
-    const idInput = createEl('input', { placeholder: _t('apps.modules.form.idPlaceholder'), style: 'width:140px;padding:6px 8px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-family:monospace;font-size:11px;' });
-    const pathInput = createEl('input', { placeholder: _t('apps.modules.form.pathPlaceholder'), style: 'flex:1;padding:6px 8px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-family:monospace;font-size:11px;' });
-    const addBtn = createEl('button', { textContent: _t('apps.modules.form.add'), style: 'padding:6px 14px;background:var(--accent);color:var(--text-on-accent);border:none;border-radius:4px;cursor:pointer;font-size:12px;' });
-    addRow.appendChild(idInput);
-    addRow.appendChild(pathInput);
-    addRow.appendChild(addBtn);
-    content.appendChild(addRow);
+    const addRow = createEl('nova-hstack', { wrap: 'nowrap', className: 'modules-add', gap: '8' });
+    const idInput = createEl('nova-text-field', {
+      placeholder: _t('apps.modules.form.idPlaceholder'),
+      'aria-label': _t('apps.modules.form.idPlaceholder'),
+      autocomplete: 'off',
+      spellcheck: 'false',
+    });
+    const idWrap = createEl('nova-vstack', { width: '12rem' });
+    idWrap.appendChild(idInput);
+    const pathInput = createEl('nova-text-field', {
+      placeholder: _t('apps.modules.form.pathPlaceholder'),
+      'aria-label': _t('apps.modules.form.pathPlaceholder'),
+      autocomplete: 'off',
+      spellcheck: 'false',
+    });
+    const pathWrap = createEl('nova-vstack', { expand: true });
+    pathWrap.appendChild(pathInput);
+    const addBtn = createEl('nova-button', { variant: 'primary', textContent: _t('apps.modules.form.add') });
+    addRow.append(idWrap, pathWrap, addBtn);
+    root.appendChild(addRow);
 
     // Export/import only the module list ({id, path}[]) — not safety
     // overrides or reload history, which are per-installation debugging
     // state. Both directions use the in-OS file dialogs.
-    const ioRow = createEl('div', { style: 'display:flex;gap:8px;margin-top:8px;flex-shrink:0;' });
-    const exportBtn = createEl('button', { textContent: _t('apps.modules.io.exportList'), style: 'padding:5px 10px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:11px;' });
-    const importBtn = createEl('button', { textContent: _t('apps.modules.io.importList'), style: 'padding:5px 10px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:11px;' });
-    ioRow.appendChild(exportBtn);
-    ioRow.appendChild(importBtn);
-    content.appendChild(ioRow);
+    const ioRow = createEl('nova-hstack', { wrap: 'nowrap', className: 'modules-io', gap: '8' });
+    const exportBtn = createEl('nova-button', { textContent: _t('apps.modules.io.exportList') });
+    const importBtn = createEl('nova-button', { textContent: _t('apps.modules.io.importList') });
+    ioRow.append(exportBtn, importBtn);
+    root.appendChild(ioRow);
 
     exportBtn.addEventListener('click', async () => {
       try {
@@ -312,11 +339,14 @@
           suggestedName: 'nbosp-modules-list-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json',
           accept: '.json',
         }, JSON.stringify(modules, null, 2));
-        if (destination) reloadSummaryEl.textContent = destination.path;
+        if (destination) {
+          reloadSummaryEl.textContent = destination.path;
+          setTone(reloadSummaryEl, null);
+        }
       } catch (error) {
         console.error('[Modules] Export failed:', error);
         reloadSummaryEl.textContent = error.message;
-        reloadSummaryEl.style.color = 'var(--text-danger)';
+        setTone(reloadSummaryEl, 'danger');
       }
     }, { signal: ac.signal });
 
@@ -350,7 +380,7 @@
         // Inline error next to the buttons rather than a blocking alert —
         // consistent with the rest of this app's no-modal-dialogs approach.
         reloadSummaryEl.textContent = _t('apps.modules.io.importFailed', { message: e.message });
-        reloadSummaryEl.style.color = 'var(--text-danger)';
+        setTone(reloadSummaryEl, 'danger');
       }
     }, { signal: ac.signal });
 
@@ -408,9 +438,9 @@
       editorEl?.remove();
       editorEl = null;
       editorState = null;
-      list.style.display = '';
-      addRow.style.display = '';
-      ioRow.style.display = '';
+      list.hidden = false;
+      addRow.hidden = false;
+      ioRow.hidden = false;
       render();
     }
 
@@ -423,33 +453,34 @@
         code = await res.text();
       } catch (e) {
         reloadSummaryEl.textContent = e.message;
-        reloadSummaryEl.style.color = 'var(--text-danger)';
+        setTone(reloadSummaryEl, 'danger');
         return;
       }
 
-      list.style.display = 'none';
-      addRow.style.display = 'none';
-      ioRow.style.display = 'none';
+      list.hidden = true;
+      addRow.hidden = true;
+      ioRow.hidden = true;
 
-      editorEl = createEl('div', { style: 'display:flex;flex-direction:column;flex:1;min-height:0;gap:8px;' });
+      editorEl = createEl('nova-vstack', { className: 'modules-editor', expand: true, gap: '8' });
       editorEl.dataset.moduleEditor = mod.path;
 
-      const head = createEl('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;' });
-      const titleWrap = createEl('div', { style: 'min-width:0;' });
-      titleWrap.appendChild(createEl('div', { textContent: _t('apps.modules.editor.title', { id: mod.id }), style: 'font-weight:600;font-size:13px;' }));
-      titleWrap.appendChild(createEl('div', { textContent: mod.path, style: 'font-size:11px;color:var(--text-muted);font-family:monospace;' }));
-      const metaEl = createEl('span', { style: 'font-size:11px;color:var(--text-muted);' });
-      const backBtn = createEl('button', { textContent: _t('apps.modules.editor.back'), style: 'padding:4px 10px;background:transparent;color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:12px;' });
+      const head = createEl('nova-hstack', { wrap: 'nowrap', gap: '8' });
+      const titleWrap = createEl('nova-vstack', { gap: '2', 'min-width': '0' });
+      titleWrap.appendChild(createEl('strong', { textContent: _t('apps.modules.editor.title', { id: mod.id }) }));
+      titleWrap.appendChild(createEl('div', { className: 'nova-caption modules-path', textContent: mod.path }));
+      const metaEl = createEl('span', { className: 'nova-caption' });
+      const backBtn = createEl('nova-button', { textContent: _t('apps.modules.editor.back') });
       backBtn.addEventListener('click', closeEditor, { signal: ac.signal });
-      head.append(titleWrap, metaEl, backBtn);
+      head.append(titleWrap, createEl('nova-spacer'), metaEl, backBtn);
       editorEl.appendChild(head);
 
       const textarea = createEl('textarea', {
         spellcheck: 'false',
         'aria-label': _t('apps.modules.editor.title', { id: mod.id }),
       });
+      // The code is the editor's own content; only the frame around it is the kit's.
+      textarea.classList.add('nova-textarea', 'modules-editor-code');
       textarea.value = code;
-      textarea.style.cssText = 'flex:1;min-height:0;resize:none;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.5;padding:10px;background:var(--bg-base);color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:6px;tab-size:2;white-space:pre;overflow:auto;';
       // Tab inserts two spaces instead of leaving the editor — editing with
       // a keyboard shouldn't cost you focus.
       textarea.addEventListener('keydown', (event) => {
@@ -460,35 +491,35 @@
       }, { signal: ac.signal });
       editorEl.appendChild(textarea);
 
-      const statusEl = createEl('div', { role: 'status', style: 'font-size:11px;color:var(--text-muted);min-height:14px;' });
+      const statusEl = createEl('div', { className: 'nova-caption modules-status', role: 'status' });
       const refreshMeta = () => {
         const lines = textarea.value.split('\n').length;
         const dirty = textarea.value !== editorState.loadedCode;
         metaEl.textContent = dirty ? _t('apps.modules.editor.unsaved') : '';
         statusEl.textContent = _t('apps.modules.editor.lines', { count: lines });
-        statusEl.style.color = 'var(--text-muted)';
+        setTone(statusEl, null);
       };
       textarea.addEventListener('input', refreshMeta, { signal: ac.signal });
 
-      const btnRow = createEl('div', { style: 'display:flex;gap:8px;flex-shrink:0;' });
-      const saveBtn = createEl('button', {
+      const btnRow = createEl('nova-hstack', { wrap: 'nowrap', gap: '8' });
+      const saveBtn = createEl('nova-button', {
+        variant: 'primary',
         textContent: _t('apps.modules.editor.save'),
         'aria-label': _t('apps.modules.editor.save'),
-        style: 'padding:6px 16px;background:var(--accent);color:var(--text-on-accent);border:none;border-radius:4px;cursor:pointer;font-size:12px;',
       });
       saveBtn.dataset.role = 'save';
       saveBtn.addEventListener('click', async () => {
         const editedCode = textarea.value;
         if (!editedCode.trim()) {
           statusEl.textContent = _t('apps.modules.editor.emptyRefused');
-          statusEl.style.color = 'var(--text-danger)';
+          setTone(statusEl, 'danger');
           return;
         }
         try {
           writeModuleFile(mod, editedCode);
         } catch (e) {
           statusEl.textContent = _t('apps.modules.editor.saveFailed', { message: e.message });
-          statusEl.style.color = 'var(--text-danger)';
+          setTone(statusEl, 'danger');
           return;
         }
         // Re-fetch + re-import through the standard reload pipeline: the
@@ -500,10 +531,10 @@
           editorState.loadedCode = editedCode;
           refreshMeta();
           statusEl.textContent = _t('apps.modules.editor.saved');
-          statusEl.style.color = 'var(--text-success)';
+          setTone(statusEl, 'success');
         } else if (!result.cancelled) {
           statusEl.textContent = _t('apps.modules.editor.saveFailed', { message: result.error || '' });
-          statusEl.style.color = 'var(--text-danger)';
+          setTone(statusEl, 'danger');
         }
       }, { signal: ac.signal });
       btnRow.appendChild(saveBtn);
@@ -511,36 +542,32 @@
       editorEl.appendChild(statusEl);
 
       // Insert where the list sat so the editor owns the main column.
-      content.insertBefore(editorEl, addRow);
+      root.insertBefore(editorEl, addRow);
       editorState = { mod, textarea, status: statusEl, loadedCode: code };
       refreshMeta();
       textarea.focus();
     }
 
-    // confirmDanger: small inline confirm, not a blocking window.confirm()
-    // (which the rest of this app avoids — modals.js exists for real
-    // dialogs, but a lightweight inline yes/no keeps this consistent with
-    // the rest of the row-based UI and doesn't block the whole OS thread).
+    // The kit dialog asks the question; closing it any other way than
+    // "Reload anyway" counts as cancelling.
     function confirmDanger(mod) {
       return new Promise((resolve) => {
-        const overlay = createEl('div', { style: 'position:fixed;inset:0;background:rgba(0,0,0,0.5);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;z-index:9999;' });
-        // The box is translucent, so it blurs what's behind it too; otherwise the editor text shows through the copy.
-        const box = createEl('div', { style: 'background:var(--bg-elevated,#1a1c22);backdrop-filter:var(--window-blur,blur(24px) saturate(160%));border:1px solid var(--border-subtle);border-radius:8px;padding:20px;max-width:360px;font-size:13px;' });
-        box.appendChild(createEl('div', { textContent: _t('apps.modules.confirm.title', { id: mod.id }), style: 'font-weight:600;margin-bottom:8px;font-size:14px;' }));
-        box.appendChild(createEl('div', {
-          textContent: _t('apps.modules.confirm.body'),
-          style: 'color:var(--text-muted);margin-bottom:14px;line-height:1.4;'
-        }));
-        const btnRow = createEl('div', { style: 'display:flex;gap:8px;justify-content:flex-end;' });
-        const cancelBtn = createEl('button', { textContent: _t('common.cancel'), style: 'padding:6px 12px;background:transparent;color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;' });
-        const proceedBtn = createEl('button', { textContent: _t('apps.modules.confirm.reloadAnyway'), style: 'padding:6px 12px;background:var(--text-danger);color:var(--bg-base);border:none;border-radius:4px;cursor:pointer;' });
-        cancelBtn.addEventListener('click', () => { overlay.remove(); resolve(false); });
-        proceedBtn.addEventListener('click', () => { overlay.remove(); resolve(true); });
-        btnRow.appendChild(cancelBtn);
-        btnRow.appendChild(proceedBtn);
-        box.appendChild(btnRow);
-        overlay.appendChild(box);
-        content.appendChild(overlay);
+        const modal = createEl('nova-modal', { heading: _t('apps.modules.confirm.title', { id: mod.id }) });
+        const finish = (proceed) => {
+          modal.open = false;
+          modal.remove();
+          resolve(proceed);
+        };
+        const btnRow = createEl('nova-hstack', { wrap: 'nowrap', gap: '8', justify: 'end' });
+        const cancelBtn = createEl('nova-button', { textContent: _t('common.cancel') });
+        const proceedBtn = createEl('nova-button', { variant: 'danger', textContent: _t('apps.modules.confirm.reloadAnyway') });
+        cancelBtn.addEventListener('click', () => finish(false), { signal: ac.signal });
+        proceedBtn.addEventListener('click', () => finish(true), { signal: ac.signal });
+        modal.addEventListener('close', () => finish(false), { signal: ac.signal });
+        btnRow.append(cancelBtn, proceedBtn);
+        modal.append(createEl('p', { textContent: _t('apps.modules.confirm.body') }), btnRow);
+        content.appendChild(modal);
+        modal.open = true;
       });
     }
 
@@ -548,15 +575,8 @@
     // re-importing code the user already had running isn't a new risk
     // decision, it's reverting one they already made.
     async function reloadOne(mod, btn, { skipDangerCheck = false, codeOverride = null } = {}) {
-      btn.disabled = true;
-      // No generic :disabled styling exists in style.css (only a
-      // browser-nav-btn-specific rule), so the attribute alone wouldn't
-      // give any visual feedback that the button is mid-reload — set
-      // opacity directly instead.
-      btn.style.opacity = '0.6';
       const prevText = btn.textContent;
-      const prevBg = btn.style.background;
-      btn.textContent = '…';
+      btn.setAttribute('busy', '');
       try {
         let code;
         if (codeOverride !== null) {
@@ -571,10 +591,7 @@
         if (!skipDangerCheck && isDangerous(mod, code)) {
           const proceed = await confirmDanger(mod);
           if (!proceed) {
-            btn.textContent = prevText;
-            btn.style.background = prevBg;
-            btn.style.opacity = '';
-            btn.disabled = false;
+            btn.removeAttribute('busy');
             return { ok: false, cancelled: true };
           }
         }
@@ -627,14 +644,15 @@
           if (typeof WM !== 'undefined' && WM.updateTaskbar) WM.updateTaskbar();
         } catch { /* best-effort refresh, not a reload failure */ }
 
+        btn.removeAttribute('busy');
         btn.textContent = '✓';
-        btn.style.background = 'var(--text-success)';
         btn.title = '';
         render(); // refresh row to show/update the diff + undo affordances
         return { ok: true };
       } catch (e) {
+        btn.removeAttribute('busy');
         btn.textContent = '✗';
-        btn.style.background = 'var(--text-danger)';
+        btn.invalid = true;
         // Surface the actual error instead of just a red X — hovering
         // shows what broke (bad path, syntax error, import failure, etc),
         // which the original silently discarded.
@@ -642,11 +660,10 @@
         return { ok: false, error: e.message };
       } finally {
         setTimeout(() => {
-          if (btn.textContent === '…') return; // render() may have replaced this row already
+          // render() may have replaced this row already; putting a detached
+          // button back is harmless.
           btn.textContent = prevText;
-          btn.style.background = prevBg;
-          btn.style.opacity = '';
-          btn.disabled = false;
+          btn.invalid = false;
         }, 1500);
       }
     }
@@ -672,7 +689,7 @@
     let filterValue = '';
 
     function render() {
-      list.innerHTML = '';
+      list.replaceChildren();
       const q = filterValue.trim().toLowerCase();
       // Filter by real index (not filtered position) so removeBtn's
       // modules.splice(idx, 1) below still targets the correct underlying
@@ -681,14 +698,17 @@
         .map((mod, idx) => ({ mod, idx }))
         .filter(({ mod }) => !q || mod.id.toLowerCase().includes(q) || mod.path.toLowerCase().includes(q));
 
+      const group = createEl('nova-group', { className: 'modules-rows' });
       visible.forEach(({ mod, idx }) => {
-        const row = createEl('div', { style: 'display:flex;flex-direction:column;padding:8px;background:var(--bg-elevated);border-radius:6px;border:1px solid var(--border-subtle);gap:6px;' });
+        const row = createEl('nova-row', { className: 'modules-row' });
         row.dataset.modPath = mod.path;
-
-        const topLine = createEl('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;' });
-        const info = createEl('div', { style: 'min-width:0;overflow:hidden;' });
-        const idLine = createEl('div', { style: 'font-weight:600;font-size:13px;display:flex;align-items:center;gap:6px;' });
-        idLine.appendChild(createEl('span', { textContent: mod.id }));
+        // One column per row: the identity and actions on top, the reload
+        // history underneath across the whole row.
+        const body = createEl('nova-vstack', { className: 'modules-body', expand: true, gap: '4' });
+        const topLine = createEl('nova-hstack', { wrap: 'nowrap', gap: '8' });
+        const info = createEl('nova-vstack', { className: 'modules-info', gap: '2', expand: true });
+        const idLine = createEl('nova-hstack', { wrap: 'nowrap', gap: '6' });
+        idLine.appendChild(createEl('strong', { textContent: mod.id }));
 
         // Safety badge — reflects the manual override if set, otherwise
         // the auto-detected guess against whatever content we last saw
@@ -697,30 +717,39 @@
         const knownCode = reloadHistory[mod.path]?.newCode ?? null;
         const override = safety[mod.path];
         const dangerGuess = override ? override === 'unsafe' : (knownCode !== null ? autoDetectDangerous(knownCode) : null);
-        const badge = createEl('span', {
+        // The badge has three looks and the kit colours only danger and
+        // neutral; the safe tint is the app's, from the success token.
+        const badge = createEl('nova-badge', {
+          className: dangerGuess === false ? 'modules-badge-safe' : null,
+          variant: dangerGuess === null ? 'neutral' : dangerGuess ? 'danger' : null,
+          role: 'button',
+          tabindex: '0',
           textContent: dangerGuess === null ? _t('apps.modules.badge.unknown') : (dangerGuess ? _t('apps.modules.badge.stateful') : _t('apps.modules.badge.safe')),
           title: override
             ? _t('apps.modules.badge.manuallyMarked', { state: override })
             : (dangerGuess === null ? _t('apps.modules.badge.notYetFetched') : _t('apps.modules.badge.autoDetected')),
-          style: 'font-size:10px;padding:1px 6px;border-radius:3px;cursor:pointer;user-select:none;' +
-            (dangerGuess === null ? 'background:var(--bg-base);color:var(--text-muted);' :
-             dangerGuess ? 'background:color-mix(in srgb,var(--text-danger) 15%,transparent);color:var(--text-danger);' : 'background:color-mix(in srgb,var(--text-success) 15%,transparent);color:var(--text-success);')
         });
-        badge.addEventListener('click', () => {
+        const cycleSafety = () => {
           // Cycle: auto -> forced-safe -> forced-unsafe -> auto
           if (!override) safety[mod.path] = 'safe';
           else if (override === 'safe') safety[mod.path] = 'unsafe';
           else delete safety[mod.path];
           saveSafety();
           render();
+        };
+        badge.addEventListener('click', cycleSafety, { signal: ac.signal });
+        badge.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            cycleSafety();
+          }
         }, { signal: ac.signal });
         idLine.appendChild(badge);
         info.appendChild(idLine);
-        info.appendChild(createEl('div', { textContent: mod.path, style: 'font-size:11px;color:var(--text-muted);font-family:monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' }));
-        topLine.appendChild(info);
+        info.appendChild(createEl('div', { className: 'nova-caption modules-path', textContent: mod.path }));
 
-        const btns = createEl('div', { style: 'display:flex;gap:6px;flex-shrink:0;' });
-        const btn = createEl('button', { textContent: _t('apps.modules.row.reload'), style: 'padding:4px 12px;background:var(--accent);color:var(--text-on-accent);border:none;border-radius:4px;cursor:pointer;font-size:12px;' });
+        const btns = createEl('nova-hstack', { className: 'modules-actions', fixed: true, gap: '6' });
+        const btn = createEl('nova-button', { variant: 'primary', textContent: _t('apps.modules.row.reload') });
         btn.dataset.role = 'reload';
         btn.addEventListener('click', () => reloadOne(mod, btn), { signal: ac.signal });
         btns.appendChild(btn);
@@ -728,17 +757,17 @@
         // Live editing — only offered on hosts that can write the source
         // tree (NW.js trusted host); the web build keeps the reload-only UI.
         if (hostCanEditModuleFiles()) {
-          const editBtn = createEl('button', {
+          const editBtn = createEl('nova-button', {
             textContent: _t('apps.modules.editor.open'),
             title: _t('apps.modules.editor.openTitle'),
-            style: 'padding:4px 12px;background:transparent;color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:12px;',
           });
           editBtn.dataset.role = 'edit';
           editBtn.addEventListener('click', () => openEditor(mod), { signal: ac.signal });
           btns.appendChild(editBtn);
         }
 
-        const removeBtn = createEl('button', { textContent: '✕', title: _t('apps.modules.row.removeTitle'), style: 'padding:4px 8px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:12px;' });
+        const removeBtn = createEl('nova-button', { 'aria-label': _t('apps.modules.row.removeTitle'), title: _t('apps.modules.row.removeTitle') });
+        removeBtn.innerHTML = svgIcon('x', 14);
         removeBtn.addEventListener('click', () => {
           modules.splice(idx, 1);
           saveModules();
@@ -746,47 +775,51 @@
         }, { signal: ac.signal });
         btns.appendChild(removeBtn);
 
-        topLine.appendChild(btns);
-        row.appendChild(topLine);
+        topLine.append(info, btns);
+        body.appendChild(topLine);
 
         // Diff + undo row — only shown once we have a reload on record
         // for this path.
         const hist = reloadHistory[mod.path];
         if (hist) {
-          const metaLine = createEl('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:var(--text-muted);' });
+          const metaLine = createEl('nova-hstack', { wrap: 'nowrap', className: 'modules-history', gap: '6', align: 'start' });
           const summary = diffSummary(hist.prevCode, hist.newCode);
-          metaLine.appendChild(createEl('span', { textContent: summary ? _t('apps.modules.row.lastReload', { summary, time: new Date(hist.ts).toLocaleTimeString() }) : _t('apps.modules.row.reloaded', { time: new Date(hist.ts).toLocaleTimeString() }) }));
+          metaLine.appendChild(createEl('span', {
+            className: 'nova-caption',
+            textContent: summary ? _t('apps.modules.row.lastReload', { summary, time: new Date(hist.ts).toLocaleTimeString() }) : _t('apps.modules.row.reloaded', { time: new Date(hist.ts).toLocaleTimeString() }),
+          }));
 
           if (hist.prevCode !== null && hist.prevCode !== undefined && hist.prevCode !== hist.newCode) {
-            const undoRow = createEl('div', { style: 'display:flex;gap:6px;' });
-            const undoBtn = createEl('button', {
+            const undoRow = createEl('nova-hstack', { fixed: true, gap: '6' });
+            const undoBtn = createEl('nova-button', {
               textContent: _t('apps.modules.row.undo'),
               title: _t('apps.modules.row.undoTitle'),
-              style: 'padding:2px 8px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:10px;'
             });
             undoBtn.addEventListener('click', () => {
               reloadOne(mod, btn, { skipDangerCheck: true, codeOverride: hist.prevCode });
             }, { signal: ac.signal });
             undoRow.appendChild(undoBtn);
 
-            const fullReloadBtn = createEl('button', {
+            const fullReloadBtn = createEl('nova-button', {
               textContent: _t('apps.modules.row.fullReload'),
               title: _t('apps.modules.row.fullReloadTitle'),
-              style: 'padding:2px 8px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:10px;'
             });
             fullReloadBtn.addEventListener('click', () => location.reload(), { signal: ac.signal });
             undoRow.appendChild(fullReloadBtn);
 
-            metaLine.appendChild(undoRow);
+            metaLine.append(createEl('nova-spacer'), undoRow);
           }
-          row.appendChild(metaLine);
+          body.appendChild(metaLine);
         }
 
-        list.appendChild(row);
+        row.appendChild(body);
+        group.appendChild(row);
       });
 
       if (!visible.length) {
-        list.appendChild(createEl('div', { textContent: modules.length ? _t('apps.modules.list.noMatch') : _t('apps.modules.list.empty'), style: 'color:var(--text-muted);padding:8px;' }));
+        list.appendChild(createEl('nova-empty-state', { heading: modules.length ? _t('apps.modules.list.noMatch') : _t('apps.modules.list.empty') }));
+      } else {
+        list.appendChild(group);
       }
     }
 
@@ -811,7 +844,7 @@
     }, { signal: ac.signal });
 
     reloadAllBtn.addEventListener('click', async () => {
-      reloadAllBtn.disabled = true;
+      reloadAllBtn.setAttribute('busy', '');
       const origText = reloadAllBtn.textContent;
       reloadAllBtn.textContent = _t('apps.modules.toolbar.reloading');
 
@@ -834,7 +867,7 @@
       const cancelledCount = results.filter(r => r.cancelled).length;
       const failCount = results.length - okCount - cancelledCount;
       reloadAllBtn.textContent = origText;
-      reloadAllBtn.disabled = false;
+      reloadAllBtn.removeAttribute('busy');
 
       // Brief inline summary next to the button rather than a modal —
       // consistent with the rest of this app avoiding blocking dialogs.
@@ -842,7 +875,7 @@
         (cancelledCount ? _t('apps.modules.summary.cancelled', { count: cancelledCount }) : '') +
         (failCount ? _t('apps.modules.summary.failed', { count: failCount }) : '') +
         _t('apps.modules.summary.total', { count: results.length });
-      reloadSummaryEl.style.color = failCount ? 'var(--text-danger)' : (cancelledCount ? 'var(--text-warning)' : 'var(--text-success)');
+      setTone(reloadSummaryEl, failCount ? 'danger' : cancelledCount ? 'warning' : 'success');
     }, { signal: ac.signal });
 
     render();
