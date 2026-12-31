@@ -7,8 +7,11 @@ contract.
 
 NW.js does not apply the `sandbox` attribute to a `<webview>` (verified on
 0.123.0), so an app page is served from the OS UI's own origin
-(`https://localhost:3003`). From the server's point of view an app's
-`fetch('/api/...')` and the shell's look the same:
+(`https://localhost:3003`). The page's *document* is given an opaque origin
+by the CSP `sandbox` directive on the serve route, which stops it from using
+that origin's storage. It does not stop requests: a `fetch()` the page makes
+on its own still reaches this server (as a cross-origin request with
+`Origin: null`), so every gate below is still needed:
 
 | Check | Why an app page passes it |
 |---|---|

@@ -2333,7 +2333,7 @@ describe('external developer behavior contracts', () => {
       '`new Notification()`',
       '`alert()`, `confirm()`, `prompt()`',
       "Mediated `fetch` does not send the OS host's session cookies",
-      'the `sandbox` attribute does not give the page an opaque origin',
+      'the opaque origin comes from the Content Security Policy that serves the page',
       'sandbox:escape-popups',
       '`novaOS.app.openUrl(url)`',
     ]) expect(guide).toContain(phrase);

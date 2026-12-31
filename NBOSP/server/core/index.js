@@ -357,6 +357,36 @@ const _APP_SERVE_TTL = 30 * 60 * 1000; // 30 min idle
 // key can't be confused with a per-session key or another app's key.
 const _APP_SERVE_APP_ID_PATTERN = /^(?:webapp_[a-z0-9._-]{1,112}|[a-z][a-z0-9]*(?:\.[a-z0-9]+)+)$/;
 
+// Sandbox tokens for documents served to webview-runtime guests.
+//
+// NW.js ignores the `sandbox` attribute on a <webview>, so on its own a guest
+// page ran at this server's origin: the same origin as the OS UI, with that
+// origin's view of every /api/ route. A CSP `sandbox` directive in the
+// response is honoured for any document, including the guest's top-level one.
+// Without `allow-same-origin` Chromium gives the document an opaque origin,
+// which is what makes "the app page is not the OS UI" true at the browser
+// level. The host sends the token set it computed for the webview attribute
+// (sanitizeSandboxAttr: the documented default set below, `allow-same-origin`
+// only for the manifest opt-in plus the sandbox:same-origin grant, the popup
+// escape token for its own opt-in). A registration that names no valid token
+// set gets the default set, so nothing served here is unsandboxed unless the
+// host says so explicitly with `sandbox: ''` — which it does only for a
+// package approved for unrestricted host execution.
+const APP_SERVE_SANDBOX_TOKENS = [
+    'allow-scripts', 'allow-forms', 'allow-popups', 'allow-popups-to-escape-sandbox',
+    'allow-modals', 'allow-downloads', 'allow-same-origin',
+];
+const APP_SERVE_DEFAULT_SANDBOX = ['allow-scripts', 'allow-forms', 'allow-popups', 'allow-modals', 'allow-downloads'];
+
+function _appServeSandboxTokens(value) {
+    if (value === '') return []; // unrestricted: the document keeps its real origin
+    const tokens = typeof value === 'string'
+        ? value.split(/\s+/).filter(t => APP_SERVE_SANDBOX_TOKENS.includes(t))
+        : [];
+    // Deduplicate while keeping the order the caller gave.
+    return (tokens.length ? [...new Set(tokens)] : [...APP_SERVE_DEFAULT_SANDBOX]);
+}
+
 function _normalizeAppServePath(filePath) {
     return String(filePath).replace(/\\/g, '/').replace(/^(?:\.\/)+/, '');
 }
@@ -502,7 +532,9 @@ app.post('/api/apps/serve/register', requireTrustedAppServeRequest, (req, res) =
         // heartbeat as the lookup key).
         registeredBy: sandboxId,
         aliasKey,
-        runtime: wantsIframe ? 'iframe' : 'webview'
+        runtime: wantsIframe ? 'iframe' : 'webview',
+        // CSP sandbox tokens for every HTML document of this entry ('' = none).
+        sandbox: _appServeSandboxTokens(req.body?.sandbox).join(' ')
     };
     _appServeRegistry.set(sandboxId, entry);
     if (aliasKey) _appServeRegistry.set(aliasKey, entry);
@@ -629,16 +661,29 @@ app.get('/api/apps/serve/:sandboxId/{*file}', (req, res) => { // <-- Valid stabl
     // takes effect for WASM apps; the app-sandbox.js copy exists so the
     // policy is also correct/consistent for any path that isn't served
     // through here. Update both together.
+    // A sandboxed document has origin "null", so loading its own files in CORS
+    // mode (import-map module scripts, fonts, fetch() of a sibling file) is a
+    // cross-origin request. Answer exactly that requester. The files are the
+    // app's own bundle, already readable by the page through plain <script>,
+    // <img> and <link> tags, so this exposes nothing new, and the cors()
+    // middleware never allows "null" for any other route.
+    if (req.headers.origin === 'null' && (req.method === 'GET' || req.method === 'HEAD')) {
+        res.setHeader('Access-Control-Allow-Origin', 'null');
+        res.setHeader('Vary', 'Origin');
+    }
     const isHtml = ext === 'html';
     if (isHtml) {
-        const policy = [
+        const policy = [];
+        // The opaque origin for webview-runtime pages (see APP_SERVE_SANDBOX_TOKENS).
+        if (entry.sandbox !== '') policy.push(`sandbox ${entry.sandbox}`);
+        policy.push(
             "default-src 'self' blob: data: 'unsafe-inline'",
             "script-src 'self' blob: 'unsafe-inline' 'wasm-unsafe-eval'",
             "style-src 'self' 'unsafe-inline' blob: data:",
             "img-src 'self' blob: data: https:",
             "font-src 'self' blob: data:",
             "connect-src 'self' blob:"
-        ];
+        );
         if (entry.allowExternalFrames) policy.push(`frame-src ${entry.allowExternalFrames}`);
         res.setHeader('Content-Security-Policy', policy.join('; '));
         // Serial-visible proof of the effective COOP policy per document. This
@@ -647,7 +692,7 @@ app.get('/api/apps/serve/:sandboxId/{*file}', (req, res) => { // <-- Valid stabl
         // so the header value here decides whether window.opener survives;
         // one line per document load puts that value directly into the next
         // serial capture instead of leaving it to be inferred from commits.
-        process.stdout.write(`[serve] doc=${req.params.sandboxId}/${filePath} coop=${res.getHeader('Cross-Origin-Opener-Policy') || 'none'}\n`);
+        process.stdout.write(`[serve] doc=${req.params.sandboxId}/${filePath} coop=${res.getHeader('Cross-Origin-Opener-Policy') || 'none'} sandbox=${entry.sandbox || '(none)'}\n`);
     }
     res.setHeader('Content-Type', APP_SERVE_MIME[ext] || 'application/octet-stream');
     res.setHeader('Cache-Control', 'no-store');

@@ -156,6 +156,11 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
     // NW.js never emits).
 
     const sandboxAttr = sanitizeSandboxAttr(app.sandbox, app.id, isFullyUnrestricted(app) && !forceSandbox, app);
+    // NW.js ignores the attribute, so the same token set is also sent with the
+    // serve registration and comes back as a CSP `sandbox` directive on every
+    // HTML document this guest loads — that is what actually gives a
+    // webview-runtime page an opaque origin ('' = unrestricted, real origin).
+    webview.__novaSandboxPolicy = sandboxAttr;
     if (sandboxAttr) {
       webview.setAttribute('sandbox', sandboxAttr);
     } else if (isFullyUnrestricted(app) && !forceSandbox) {
