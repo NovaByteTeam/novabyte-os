@@ -1,112 +1,62 @@
-@layer apps {
-  /* ---- Shell (terminal) ------------------------------------------------- */
+/* Terminal-only: the scrollback, the command line and the input row around
+   them. Controls and theming come from os.nova-ui. Left unlayered: the kit
+   stylesheet is unlayered and would win otherwise. */
+.app-window[data-app-id="com.nbosp.terminal"] {
+  .window-content { min-width: 0; min-height: 0; overflow: hidden; }
   .shell-container {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    background: var(--bg-base);
+    background: var(--nova-bg);
+    color: var(--nova-text);
+    /* A terminal reads in a monospace face; the kit has no token for one. */
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: var(--nova-font-size);
   }
-  .shell-tabs {
-    display: flex;
-    align-items: center;
-    background: var(--bg-elevated);
-    border-bottom: 1px solid var(--border-subtle);
-    flex-shrink: 0;
-  }
-  .shell-tab {
-    padding: 6px 14px;
-    font-size: 12px;
-    color: var(--text-secondary);
-    cursor: pointer;
-    border: none;
-    background: transparent;
-    border-bottom: 2px solid transparent;
-    font-family: var(--font-mono);
-    min-height: 36px;
-  }
-  .shell-tab.active {
-    color: var(--text-primary);
-    border-bottom-color: var(--accent);
-  }
+  .shell-main, .shell-pane { overflow: hidden; }
   .shell-output {
     flex: 1;
-    overflow-y: auto;
-    padding: 8px 12px;
-    font-family: var(--font-mono);
-    font-size: 13px;
+    margin: 0;
+    padding: var(--nova-space-6);
+    font-size: var(--nova-font-size);
     line-height: 1.5;
-    color: var(--text-primary);
     white-space: pre-wrap;
-    word-break: break-all;
+    overflow-wrap: anywhere;
+    overflow: auto;
     user-select: text;
     -webkit-user-select: text;
     content-visibility: auto;
-    contain-intrinsic-size: 1px 600px;
+    contain: strict;
+    contain-intrinsic-size: auto 600px;
   }
-  .shell-input-line {
-    display: flex;
-    align-items: center;
-    padding: 4px 12px 8px;
-  }
-  .shell-prompt {
-    color: var(--text-success);
-    font-family: var(--font-mono);
-    font-size: 13px;
-    flex-shrink: 0;
-    margin-inline-end: 6px;
-  }
+  .shell-input-line { border-block-start: var(--nova-border-width) solid var(--nova-border-subtle); }
+  .shell-prompt { flex: none; color: var(--nova-success); white-space: nowrap; }
+  .shell-linux .shell-prompt { color: var(--nova-accent); }
   .shell-input {
     flex: 1;
-    background: transparent;
-    border: none;
-    outline: none;
-    color: var(--text-primary);
-    font-family: var(--font-mono);
-    font-size: 13px;
-    caret-color: var(--accent);
-  }
-  .shell-container.shell-split {
-    display: flex;
-    flex-direction: row;
-  }
-  .shell-pane {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
     min-width: 0;
-  }
-  .shell-pane-left {
-    border-right: 1px solid var(--border-subtle);
-  }
-  .shell-divider {
-    width: 4px;
-    background: var(--border-subtle);
-    cursor: col-resize;
-    flex-shrink: 0;
-  }
-  .shell-divider:hover {
-    background: var(--accent);
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    outline: none;
+    color: inherit;
+    font: inherit;
+    caret-color: var(--nova-accent);
   }
 
-  /* ANSI-like colour classes emitted by the shell's syntax highlighter. */
-  .shell-green   { color: var(--text-success); }
-  .shell-blue    { color: var(--text-link); }
-  .shell-red     { color: var(--text-danger); }
-  .shell-yellow  { color: var(--text-warning); }
-  .shell-cyan    { color: var(--text-link); }
-  .shell-magenta { color: var(--accent); }
+  /* Colours the shell's own commands emit into the scrollback. */
+  .shell-green   { color: var(--nova-success); }
+  .shell-blue    { color: var(--nova-accent); }
+  .shell-red     { color: var(--nova-danger); }
+  .shell-yellow  { color: var(--nova-warning); }
+  .shell-cyan    { color: var(--nova-accent); }
+  .shell-magenta { color: var(--nova-accent); }
   .shell-bold    { font-weight: 700; }
   .shell-dim     { opacity: 0.6; }
-  .shell-cmd     { color: var(--accent); font-weight: 600; }
-  .shell-flag    { color: var(--text-warning); }
-  .shell-string  { color: var(--text-success); }
-  .shell-var     { color: var(--text-danger); }
-  .shell-pipe    { color: var(--text-danger); font-weight: 700; }
-  .shell-operator{ color: var(--text-danger); font-weight: 700; }
-  .shell-path    { color: var(--text-link); }
-  .shell-number  { color: var(--text-link); }
-}
-
-@layer windows {
-  .shell-output { contain: strict; }
+  .shell-cmd     { color: var(--nova-accent); font-weight: 600; }
+  .shell-flag    { color: var(--nova-warning); }
+  .shell-string  { color: var(--nova-success); }
+  .shell-var     { color: var(--nova-danger); }
+  .shell-pipe    { color: var(--nova-danger); font-weight: 700; }
+  .shell-operator{ color: var(--nova-danger); font-weight: 700; }
+  .shell-path    { color: var(--nova-accent); }
+  .shell-number  { color: var(--nova-accent); }
 }

@@ -1388,8 +1388,12 @@ function setupInput(tab, signal) {
 // --- Missing-OS guard ---------------------------------------------------------
 
 function showMissingOSMessage(content) {
-  content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-  content.innerHTML = '<div style="font-size:32px">⚠️</div><div style="font-size:14px;text-align:center"><b>com.nbosp.terminal</b><br>' + _t('apps.terminal.appDataMissing') + '<br>' + _t('apps.terminal.requiresNovaByteOS') + '</div>';
+  const warn = createEl('nova-center', { fill: true });
+  warn.appendChild(createEl('nova-empty-state', {
+    heading: 'com.nbosp.terminal',
+    hint: _t('apps.terminal.appDataMissing') + ' ' + _t('apps.terminal.requiresNovaByteOS'),
+  }));
+  content.appendChild(warn);
 }
 
 // --- Selection helper (replaces deprecated document.execCommand) --------------
@@ -1420,26 +1424,25 @@ function initLinuxTerminal(content, state, options = {}) {
   const usersRoot = path.join(path.resolve(os.homedir()), 'users');
   const sharedRoot = FS?.specialFolders?.shared;
   const controller = new AbortController();
-  const root = createEl('div', { style: 'height:100%;display:flex;flex-direction:column;background:var(--bg-base);color:var(--text-primary);font:13px monospace;' });
+  // The scrollback and the command line are the terminal itself; the
+  // stacks and the input row around them are the kit's.
+  const root = createEl('nova-vstack', { className: 'shell-container shell-linux', height: '100%', gap: '0' });
   const output = createEl('pre', {
-    className: 'shell-output',
+    className: 'shell-output shell-output-linux',
     role: 'log',
     'aria-label': _t('apps.terminal.outputAria'),
-    style: 'flex:1;overflow:auto;margin:0;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;'
   });
-  const inputRow = createEl('div', { style: 'display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--border-subtle);' });
-  const prompt = createEl('span', { textContent: `${os.userInfo().username}@novabyte:$`, style: 'color:var(--accent);white-space:nowrap;' });
+  const inputRow = createEl('nova-hstack', { className: 'shell-input-line', wrap: 'nowrap', gap: '8', padding: '8 12' });
+  const prompt = createEl('span', { className: 'shell-prompt', textContent: `${os.userInfo().username}@novabyte:$` });
   const input = createEl('input', {
     className: 'shell-input',
     'aria-label': _t('apps.terminal.shellCommandAria'),
     autocomplete: 'off',
     spellcheck: 'false',
-    style: 'flex:1;background:transparent;border:0;outline:none;color:inherit;font:inherit;'
   });
   inputRow.append(prompt, input);
   root.append(output, inputRow);
   content.replaceChildren(root);
-  content.style.cssText = 'padding:0;height:100%;overflow:hidden;';
 
   const MAX_LOG_CHARS = 200000;
   const prefix = `${os.userInfo().username}@novabyte:$`;
@@ -1619,10 +1622,10 @@ function initLinuxTerminal(content, state, options = {}) {
     state.cleanups = state.cleanups || [];
     state.cleanups.push(() => ac.abort());
 
-    const root = createEl('div', { className: 'shell-container' });
+    const root = createEl('nova-vstack', { className: 'shell-container', height: '100%', gap: '0' });
     content.appendChild(root);
 
-    const mainArea = createEl('div', { style: 'flex:1;display:flex;flex-direction:column;overflow:hidden;min-height:0;' });
+    const mainArea = createEl('nova-vstack', { className: 'shell-main', expand: true, gap: '0' });
     root.appendChild(mainArea);
 
     const tabs = [];
@@ -1644,9 +1647,9 @@ function initLinuxTerminal(content, state, options = {}) {
         btnEl: { classList: { toggle() {} } }  // stub for legacy API compat
       };
 
-      const pane = createEl('div', { style: 'flex:1;display:flex;flex-direction:column;overflow:hidden;' });
+      const pane = createEl('nova-vstack', { className: 'shell-pane', expand: true, gap: '0' });
       const output = createEl('div', { className: 'shell-output', role: 'log', 'aria-label': _t('apps.terminal.outputAria') });
-      const inputLine = createEl('div', { className: 'shell-input-line' });
+      const inputLine = createEl('nova-hstack', { className: 'shell-input-line', wrap: 'nowrap', gap: '6', padding: '4 12 8' });
       const promptEl = createEl('span', { className: 'shell-prompt' });
       const inputEl = createEl('input', {
         className: 'shell-input',
@@ -1689,8 +1692,7 @@ function initLinuxTerminal(content, state, options = {}) {
       activeTabIdx = idx;
       const tab = tabs[idx];
       if (!tab) return;
-      mainArea.innerHTML = '';
-      mainArea.appendChild(tab.element);
+      mainArea.replaceChildren(tab.element);
       tab.input.focus();
       updatePrompt(tab);
     }
