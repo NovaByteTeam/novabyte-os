@@ -1726,12 +1726,15 @@ const { activeSandboxes } = g.SandboxStateKit;
     if (typeof base64Data !== 'string' || !base64Data) {
       return respondError(webview, 'nova:download', requestId, 'INVALID_ARGS', 'base64Data is required');
     }
-    let buffer;
-    try {
-      buffer = Buffer.from(base64Data, 'base64');
-    } catch {
+    // Buffer's base64 decoder is lenient: it never throws, so corrupt input
+    // decoded to garbage bytes and was reported as success. Validate the
+    // alphabet and padding (ASCII line wrapping is fine) and answer the
+    // documented INVALID_ARGS instead.
+    const normalizedBase64 = base64Data.replace(/[\t\n\f\r ]/g, '');
+    if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(normalizedBase64)) {
       return respondError(webview, 'nova:download', requestId, 'INVALID_ARGS', 'base64Data is not valid base64');
     }
+    const buffer = Buffer.from(normalizedBase64, 'base64');
 
     const safeName = sanitizeDownloadFilename(filename);
 
