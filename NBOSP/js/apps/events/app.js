@@ -77,6 +77,7 @@
       try { localStorage.setItem(legacyKey, JSON.stringify(value)); } catch {}
     }
     let currentSessionId = null;
+    let currentSessionStartedAt = NaN;
 
     loadViews();
     loadAlerts();
@@ -231,6 +232,14 @@
       }
     }
 
+    // Session ids read session_YYYY-MM-DD_HHMM. They are not a format
+    // Date parses, so take the time the session was recorded at and only
+    // fall back to reading the id itself.
+    function sessionStartFromId(id) {
+      const parts = /^session_(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})$/.exec(id || '');
+      return parts ? new Date(+parts[1], +parts[2] - 1, +parts[3], +parts[4], +parts[5]).getTime() : NaN;
+    }
+
     function getCurrentSessionId() {
       if (!currentSessionId) {
         const today = new Date();
@@ -317,10 +326,7 @@
         if (timeRange === '5m') cutoff = now - 5 * 60 * 1000;
         else if (timeRange === '15m') cutoff = now - 15 * 60 * 1000;
         else if (timeRange === '1h') cutoff = now - 60 * 60 * 1000;
-        else if (timeRange === 'session') {
-          const sid = getCurrentSessionId();
-          cutoff = new Date(sid.replace('session_', '').slice(0, 13)).getTime();
-        }
+        else if (timeRange === 'session') cutoff = currentSessionStartedAt;
         if (cutoff && ts < cutoff) return false;
       }
       if (searchQuery) {
@@ -728,11 +734,15 @@
     function recordSessionStart() {
       const sid = getCurrentSessionId();
       currentSessionId = sid;
+      currentSessionStartedAt = sessionStartFromId(sid);
       try {
         const sessions = readDevJson(SESSION_REG_PATH, SESSION_STORAGE_KEY, []);
         const existing = sessions.find(s => s.id === sid);
-        if (!existing) {
-          sessions.push({ id: sid, startedAt: Date.now(), eventCount: 0 });
+        if (existing) {
+          currentSessionStartedAt = existing.startedAt;
+        } else {
+          currentSessionStartedAt = Date.now();
+          sessions.push({ id: sid, startedAt: currentSessionStartedAt, eventCount: 0 });
           writeDevJson(SESSION_REG_PATH, SESSION_STORAGE_KEY, sessions.slice(-20));
         }
       } catch {}
@@ -778,14 +788,9 @@
       }
 
       async function showDiff(other) {
-        const otherEvents = EventLog.getAll().filter(e => {
-          const sessionTime = new Date(other.id.replace('session_', '')).getTime();
-          return e.timestamp >= sessionTime && e.timestamp < sessionTime + 24 * 60 * 60 * 1000;
-        });
-        const currentEvents = EventLog.getAll().filter(e => {
-          const sessionTime = new Date(currentSessionId.replace('session_', '')).getTime();
-          return e.timestamp >= sessionTime && e.timestamp < sessionTime + 24 * 60 * 60 * 1000;
-        });
+        const withinSession = (e, startedAt) => e.timestamp >= startedAt && e.timestamp < startedAt + 24 * 60 * 60 * 1000;
+        const otherEvents = EventLog.getAll().filter(e => withinSession(e, other.startedAt ?? sessionStartFromId(other.id)));
+        const currentEvents = EventLog.getAll().filter(e => withinSession(e, currentSessionStartedAt));
         const onlyInOther = otherEvents.filter(e => !currentEvents.some(c => c.id === e.id));
         const onlyInCurrent = currentEvents.filter(e => !otherEvents.some(o => o.id === e.id));
 
