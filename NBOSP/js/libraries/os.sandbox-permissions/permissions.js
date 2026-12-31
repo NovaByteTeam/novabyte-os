@@ -189,6 +189,13 @@ const { activeSandboxes } = g.SandboxStateKit;
       'nova:app:install': ['system:apps'],
       'nova:app:uninstall': ['system:apps'],
       'nova:app:openDefaultAppsSettings': ['system:apps'],
+      // nova:app:requestDefault is user-mediated and ungated by design
+      // (documented: "OS confirmation (no permission)"): the handler only
+      // ever proposes the calling app for a category it declares support
+      // for, and the OS confirmation dialog is the boundary. Without a
+      // row the MAC front door default-denied the channel for every
+      // sandboxed app before the handler could run.
+      'nova:app:requestDefault': null,
       // nova:home:apps:launch and nova:home:openDefaultAppsSettings are
       // context-dependent, NOT context-free permission gates: both are
       // restricted to the currently selected Home app (isActiveHomeCaller),
