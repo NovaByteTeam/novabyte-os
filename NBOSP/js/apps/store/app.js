@@ -42,6 +42,14 @@
     return Boolean(getInstalledApp(appId));
   }
 
+  // The catalog carries the package size either as bytes or already
+  // formatted; only the byte counts are formatted here.
+  function sizeLabel(size) {
+    if (!size) return '';
+    if (typeof size !== 'number' && !/^\d+$/.test(String(size))) return String(size);
+    return typeof formatBytes === 'function' ? formatBytes(Number(size)) : String(size);
+  }
+
   function getInstalledApp(appId) {
     return getInstalledApps().find(app => app.id === appId) || null;
   }
@@ -673,7 +681,7 @@
 
     const meta = document.createElement('div');
     meta.className = 'app-meta';
-    meta.textContent = [app.author, app.version ? `v${app.version}` : '', app.size || '']
+    meta.textContent = [app.author, app.version ? `v${app.version}` : '', sizeLabel(app.size)]
       .filter(Boolean)
       .join(' · ');
 
@@ -1145,7 +1153,7 @@
           [_t('apps.store.version'), app.version || '—'],
           [_t('apps.store.publisher'), app.author || '—'],
           [_t('apps.store.package'), '.novaapp'],
-          [_t('apps.store.downloadSize'), app.size || _t('apps.store.sizeDuringDownload')],
+          [_t('apps.store.downloadSize'), sizeLabel(app.size) || _t('apps.store.sizeDuringDownload')],
         ];
         if (app.updatedAt) facts.push([_t('apps.store.updated'), app.updatedAt]);
         if (app.license) facts.push([_t('apps.store.license'), app.license]);
