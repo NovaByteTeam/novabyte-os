@@ -44,11 +44,22 @@ function checkSource(source, filename = 'sheet.css') {
   } catch (error) {
     return [`validator crashed: ${error.message}`];
   }
-  return errors.map(error => {
-    const line = error.line ?? error.loc?.line ?? '?';
-    const column = error.column ?? error.loc?.column ?? '?';
-    return `L${line}:${column} ${error.message}`;
-  });
+  const sourceLines = source.split(/\r?\n/);
+  return errors
+    // csstree's value grammar predates the CSS Layout API: `display:
+    // layout(<ident>)` is valid in Chromium (behind its flag) but unknown
+    // to the dictionary. Don't report that one value; everything else
+    // about the declaration (property name, placement) is still checked.
+    .filter(error => {
+      if (error.message !== 'Invalid value for `display` property') return true;
+      const line = sourceLines[(error.line ?? error.loc?.line ?? 0) - 1] || '';
+      return !/display\s*:\s*layout\(/.test(line);
+    })
+    .map(error => {
+      const line = error.line ?? error.loc?.line ?? '?';
+      const column = error.column ?? error.loc?.column ?? '?';
+      return `L${line}:${column} ${error.message}`;
+    });
 }
 
 /**

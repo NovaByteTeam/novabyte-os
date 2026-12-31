@@ -160,6 +160,12 @@ describe('css-syntax.js (csstree-validator for every stylesheet)', () => {
     expect(errors.length).toBeGreaterThan(0);
   });
 
+  it('accepts the CSS Layout API display value and still reports other bad display values', () => {
+    expect(cssSyntax.checkSource('a { display: layout(nova-layout); }', 'layout.css')).toEqual([]);
+    expect(cssSyntax.checkSource('a { display: bogus; }', 'bogus.css')).not.toEqual([]);
+    expect(cssSyntax.checkSource('a { displayy: layout(x); }', 'typo.css')).not.toEqual([]);
+  });
+
   it('scans every stylesheet in the repository and they all validate', () => {
     const result = cssSyntax.run();
     expect(result.failed).toBe(0);
