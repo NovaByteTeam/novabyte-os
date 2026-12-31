@@ -189,6 +189,23 @@
       });
     }
 
+    // A page the Browser commits itself after a load failed (see
+    // showGuestDocument) is a data: document shown under the URL that failed.
+    const LOCAL_PAGE_URL = 'data:text/html;charset=utf-8,';
+    const isLocalPageUrl = (url) => typeof url === 'string' && url.startsWith(LOCAL_PAGE_URL);
+
+    // webview.reload() would only re-render such a page: Reload retries the
+    // URL that failed instead. Every guest reload goes through here.
+    function reloadWebview(wv) {
+      if (!wv?._nbLocalPageFor) {
+        wv?.reload();
+        return;
+      }
+      const failedUrl = wv._nbLocalPageFor;
+      wv._nbLocalPageFor = null;
+      navigateWebview(wv, failedUrl);
+    }
+
     function cancelPendingWebviewNavigation(wv) {
       window.NovaSystemWebview?.cancelInitialNavigation?.(wv);
       if (wv._nbInitialNavigationTimer) {
@@ -1111,7 +1128,7 @@
             };
             wv.addEventListener('loadstop', onMobileLoad);
           }
-          try { wv.reload(); } catch { /* ignore */ }
+          try { reloadWebview(wv); } catch { /* ignore */ }
         }
       }
     }
@@ -1202,7 +1219,7 @@
         }
       } else {
         const wv = tabWebviews.get(tabId);
-        if (wv) { try { wv.reload(); } catch { /* ignore */ } return; }
+        if (wv) { try { reloadWebview(wv); } catch { /* ignore */ } return; }
       }
       // No element yet (never-rendered background tab) — load it now.
       if (tabId !== activeTabId) switchToTab(tabId);
@@ -2646,8 +2663,13 @@
           wv._nbGuestReady = false;
           applyBrowserColorScheme(wv);
           installGuestBlobHook(wv);
+          // Chromium commits its own error document at the failed URL first and
+          // the Browser's page for it second; from that commit on, the failed
+          // URL is the one Reload retries (reloadWebview).
+          wv._nbLocalPageFor = isLocalPageUrl(e.url) ? (wv._nbPendingLocalPageFor || null) : null;
         }
-        if (e.isTopLevel && e.url) syncUrlForTab(e.url, tabId, 'loadcommit');
+        // The Browser's own page keeps the failed URL in the address bar.
+        if (e.isTopLevel && e.url && !isLocalPageUrl(e.url)) syncUrlForTab(e.url, tabId, 'loadcommit');
       });
 
       wv.addEventListener('loadstop', () => {
@@ -2709,17 +2731,58 @@
         }
       });
 
-      // Network / certificate error handling — render a custom error page
-      // inside the webview instead of leaving the user staring at a blank box.
-      // NW.js/Chromium report a failed top-level load only as `loadabort` with
-      // {url, isTopLevel, code, reason}: `code` is the net error and `reason`
-      // its short string (WebViewGuest::LoadAbort). Network, certificate and
-      // DNS failures get this page; a navigation Chromium refused gets the
-      // "navigation blocked" page below.
+      // Network / certificate error handling — show a custom error page in
+      // the guest instead of Chromium's generic one. NW.js/Chromium report a
+      // failed top-level load only as `loadabort` with {url, isTopLevel, code,
+      // reason}: `code` is the net error and `reason` its short string
+      // (WebViewGuest::LoadAbort). Network, certificate and DNS failures get
+      // the error page; a navigation Chromium refused gets the "navigation
+      // blocked" page. Both are committed as documents (showGuestDocument).
       const themeValue = (name, fallback) => {
         const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
         return /^(#[\da-f]{3,8}|rgba?\([\d.%\s,]+\))$/i.test(value) ? value : fallback;
       };
+      // Both pages share the escape helpers and the active theme.
+      const escapeHtml = (s) =>
+        s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      // JSON.stringify does not escape "</script>" or U+2028/2029 —
+      // escape them so the embedded value cannot terminate the inline
+      // script and hand live markup to the guest page (2026-11-12 audit,
+      // finding M4).
+      const jsonForScript = (v) =>
+        JSON.stringify(v)
+          .replace(/</g, '\\u003c')
+          .replace(/\u2028/g, '\\u2028')
+          .replace(/\u2029/g, '\\u2029');
+      const errorTheme = {
+        bg: themeValue('--bg-base', '#0d1117'),
+        surface: themeValue('--bg-elevated', '#161b22'),
+        sunken: themeValue('--bg-sunken', '#0d1117'),
+        border: themeValue('--border-default', '#30363d'),
+        text: themeValue('--text-primary', '#c9d1d9'),
+        secondary: themeValue('--text-secondary', '#8b949e'),
+        link: themeValue('--text-link', '#58a6ff'),
+        warning: themeValue('--text-warning', '#e3b341'),
+        danger: themeValue('--text-danger', '#e05d44'),
+        accent: themeValue('--accent', '#238636'),
+        accentText: themeValue('--text-on-accent', '#ffffff'),
+      };
+
+      // After a failed load NW.js does not let the embedder script the guest at
+      // all: executeScript answers "The tab was closed" at loadabort, loadcommit
+      // and loadstop alike (verified on NW.js 0.123.0), so a page cannot be
+      // injected into Chromium's error document. It is committed as a document
+      // of its own under the URL that failed:
+      // loadDataWithBaseUrl(dataUrl, baseUrl, virtualUrl). The page keeps that
+      // URL (address bar, relative links), its inline script runs, the guest
+      // gets no Node, and the page becomes the current history entry.
+      const showGuestDocument = (html, pageUrl) => {
+        wv._nbPendingLocalPageFor = pageUrl || null;
+        try {
+          wv.loadDataWithBaseUrl(LOCAL_PAGE_URL + encodeURIComponent(html), pageUrl, pageUrl);
+        } catch { /* Chromium's own error page stays visible */ }
+      };
+
       const showLoadErrorPage = (failedUrl, code, desc) => {
 
         let titleText, message, hint, showBypass = false;
@@ -2753,34 +2816,8 @@
         // addEventListener (no inline handlers — CSP-safe). All user-
         // controlled strings (failedUrl, hint) are HTML-escaped before
         // being interpolated into the markup.
-        const escapeHtml = (s) =>
-          s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
         const safeHint = escapeHtml(hint);
         const safeUrl  = escapeHtml(failedUrl);
-        // JSON.stringify does not escape "</script>" or U+2028/2029 —
-        // escape them so the embedded value cannot terminate the inline
-        // script and hand live markup to the guest page (2026-11-12 audit,
-        // finding M4).
-        const jsonForScript = (v) =>
-          JSON.stringify(v)
-            .replace(/</g, '\\u003c')
-            .replace(/\u2028/g, '\\u2028')
-            .replace(/\u2029/g, '\\u2029');
-
-        const errorTheme = {
-          bg: themeValue('--bg-base', '#0d1117'),
-          surface: themeValue('--bg-elevated', '#161b22'),
-          sunken: themeValue('--bg-sunken', '#0d1117'),
-          border: themeValue('--border-default', '#30363d'),
-          text: themeValue('--text-primary', '#c9d1d9'),
-          secondary: themeValue('--text-secondary', '#8b949e'),
-          link: themeValue('--text-link', '#58a6ff'),
-          warning: themeValue('--text-warning', '#e3b341'),
-          danger: themeValue('--text-danger', '#e05d44'),
-          accent: themeValue('--accent', '#238636'),
-          accentText: themeValue('--text-on-accent', '#ffffff'),
-        };
         const dangerChannels = errorTheme.danger.match(/^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i);
         const dangerLuminance = dangerChannels
           ? dangerChannels.slice(1).map(value => parseInt(value, 16) / 255)
@@ -2830,51 +2867,42 @@
 </script>
 </body></html>`;
 
-        try {
-          // JSON.stringify the whole HTML string so it survives being
-          // embedded inside a JS template literal executed via executeScript.
-          const htmlStr = JSON.stringify(errorHtml);
-          wv.executeScript({
-            code: `requestAnimationFrame(() => { document.documentElement.innerHTML = ${htmlStr}; });`
-          }, () => {});
-        } catch { /* ignore */ }
+        showGuestDocument(errorHtml, failedUrl);
       };
 
-      const showBlockedPage = (reason) => {
-        const reasonJson = JSON.stringify(reason || _t('apps.browser.error.unknownReason'))
-          .replace(/</g, '\\u003c')
-          .replace(/\u2028/g, '\\u2028')
-          .replace(/\u2029/g, '\\u2029');
-        const navTitleJson = JSON.stringify(_t('apps.browser.error.navigationBlocked'))
-          .replace(/</g, '\\u003c')
-          .replace(/\u2028/g, '\\u2028')
-          .replace(/\u2029/g, '\\u2029');
-        const goBackJson = JSON.stringify(_t('apps.browser.error.goBack'))
-          .replace(/</g, '\\u003c')
-          .replace(/\u2028/g, '\\u2028')
-          .replace(/\u2029/g, '\\u2029');
-        try {
-          wv.executeScript({ code: `
-            (function() {
-              const reason = ${reasonJson};
-              const navTitle = ${navTitleJson};
-              const goBackLabel = ${goBackJson};
-              const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
-              const reasonText = esc(reason);
-              const style = ${JSON.stringify(`body{background:${themeValue('--bg-base', '#0d1117')};color:${themeValue('--text-primary', '#c9d1d9')}}button{background:${themeValue('--accent', '#238636')};color:${themeValue('--text-on-accent', '#ffffff')}}`)};
-              const html = '<html><head><style>' + style + '</style></head><body style="font-family:system-ui;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0">' +
-                '<div style="text-align:center;max-width:400px">' +
-                '<div style="font-size:32px;margin-bottom:12px">🚫</div>' +
-                '<div style="font-size:16px;font-weight:700;margin-bottom:8px">' + esc(navTitle) + '</div>' +
-                '<div style="font-size:12px;color:${themeValue('--text-secondary', '#8b949e')};margin-bottom:16px">' + reasonText + '</div>' +
-                '<button id="__nb_back" style="border:none;padding:8px 18px;border-radius:6px;cursor:pointer">' + esc(goBackLabel) + '</button>' +
-                '</div></body></html>';
-              document.documentElement.innerHTML = html;
-              const b = document.getElementById('__nb_back');
-              if (b) b.addEventListener('click', () => history.back());
-            })();
-          ` }, () => {});
-        } catch { /* ignore */ }
+      const showBlockedPage = (pageUrl, reason) => {
+        const navTitle = _t('apps.browser.error.navigationBlocked');
+        const goBackLabel = _t('apps.browser.error.goBack');
+        const reasonText = escapeHtml(reason || _t('apps.browser.error.unknownReason'));
+        const blockedHtml = `<!DOCTYPE html><html><head><meta charset="utf-8">
+<title>${navTitle}</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,-apple-system,sans-serif;background:${errorTheme.bg};color:${errorTheme.text};
+       display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px}
+  .card{max-width:420px;width:100%;background:${errorTheme.surface};border:1px solid ${errorTheme.border};
+        border-radius:12px;padding:32px 36px;text-align:center}
+  .icon{font-size:32px;margin-bottom:12px}
+  h1{font-size:16px;font-weight:700;margin-bottom:8px}
+  p{font-size:12px;color:${errorTheme.secondary};line-height:1.6;margin-bottom:16px;word-break:break-all}
+  button{background:${errorTheme.accent};color:${errorTheme.accentText};border:none;padding:8px 18px;border-radius:6px;
+         cursor:pointer;font-size:13px}
+</style></head><body>
+<div class="card">
+  <div class="icon">🚫</div>
+  <h1>${navTitle}</h1>
+  <p>${reasonText}</p>
+  <button id="__nb_back">${goBackLabel}</button>
+</div>
+<script>
+  (function() {
+    const b = document.getElementById('__nb_back');
+    if (b) b.addEventListener('click', () => history.back());
+  })();
+</script>
+</body></html>`;
+
+        showGuestDocument(blockedHtml, pageUrl);
       };
 
       const BLOCKED_LOAD_REASONS = new Set([
@@ -2887,7 +2915,7 @@
         if (!e.url || e.url === 'about:blank' || e.url === 'about:newtab') return;
         if (e.reason === 'ERR_ABORTED') return;
         const reason = typeof e.reason === 'string' ? e.reason : '';
-        if (BLOCKED_LOAD_REASONS.has(reason)) showBlockedPage(reason);
+        if (BLOCKED_LOAD_REASONS.has(reason)) showBlockedPage(e.url, reason);
         else showLoadErrorPage(e.url, Number.isInteger(e.code) ? e.code : 0, reason);
       });
 
@@ -3513,7 +3541,7 @@
         const tab = tabs.find(item => item.id === tabId);
         applySitePermissionStates(wv, tab?.url || '');
         if (/^https?:\/\//i.test(tab?.url || '')) {
-          try { wv.reload(); }
+          try { reloadWebview(wv); }
           catch (err) { console.warn('[NB Browser] Could not reload a page after changing location access:', err); }
         }
       }
@@ -3523,7 +3551,7 @@
       for (const [tabId, wv] of tabWebviews) {
         const tab = tabs.find(item => item.id === tabId);
         if (/^https?:\/\//i.test(tab?.url || '')) {
-          try { wv.reload(); }
+          try { reloadWebview(wv); }
           catch (err) { console.warn('[NB Browser] Could not reload a page after updating media access:', err); }
         }
       }
@@ -4387,7 +4415,7 @@
         // Page navigation (always present)
         items.push({ label: _t('common.back'),    action: () => { try { wv.back();    } catch { /* ignore */ } } });
         items.push({ label: _t('apps.browser.navigation.forward'), action: () => { try { wv.forward(); } catch { /* ignore */ } } });
-        items.push({ label: _t('apps.browser.menu.reload'),  action: () => { try { wv.reload();  } catch { /* ignore */ } } });
+        items.push({ label: _t('apps.browser.menu.reload'),  action: () => { try { reloadWebview(wv); } catch { /* ignore */ } } });
         items.push({ separator: true });
         if (pageUrl && /^https?:/i.test(pageUrl)) {
           items.push({ label: _t('apps.browser.contextMenu.copyPageUrl'), action: () => _ctxCopyText(pageUrl) });
@@ -5624,7 +5652,7 @@
         }
       } else {
         const wv = tabWebviews.get(activeTabId);
-        if (wv) try { wv.reload(); } catch { /* ignore */ }
+        if (wv) try { reloadWebview(wv); } catch { /* ignore */ }
         else if (currentUrl) navigate(currentUrl);
       }
     });

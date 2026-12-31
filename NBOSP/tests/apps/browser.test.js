@@ -69,6 +69,28 @@ function loadAbort(window, webview, url, code, reason) {
   webview.dispatchEvent(event);
 }
 
+// A top-level `loadcommit` for `url`.
+function loadCommit(window, webview, url) {
+  const event = new window.Event('loadcommit');
+  Object.defineProperties(event, {
+    isTopLevel: { value: true },
+    url: { value: url },
+  });
+  webview.dispatchEvent(event);
+}
+
+// After a failed load the guest cannot be scripted, so the Browser commits
+// its page through loadDataWithBaseUrl(dataUrl, baseUrl, virtualUrl). Record
+// the documents it asks for (the data URL is percent-encoded HTML).
+const LOCAL_PAGE_URL = 'data:text/html;charset=utf-8,';
+function captureLocalPages(webview) {
+  const pages = [];
+  webview.loadDataWithBaseUrl = (dataUrl, baseUrl, virtualUrl) => {
+    pages.push({ html: decodeURIComponent(dataUrl.slice(LOCAL_PAGE_URL.length)), baseUrl, virtualUrl });
+  };
+  return pages;
+}
+
 describe('Browser app (js/apps/browser)', () => {
   beforeEach(() => resetTestStorage());
 
@@ -151,15 +173,15 @@ describe('Browser app (js/apps/browser)', () => {
     urlBar.value = 'https://example.test/';
     enter(window, urlBar);
     const webview = content.querySelector('webview');
-    let injectedCode = '';
-    webview.executeScript = ({ code }) => { injectedCode = code; };
+    const pages = captureLocalPages(webview);
     // NW.js/Chromium report a failed load as `loadabort` with the net error
     // in `code` and its short string in `reason`; there is no `loaderror`.
     loadAbort(window, webview, 'https://example.test/', -105, 'ERR_NAME_NOT_RESOLVED');
 
-    expect(injectedCode).toContain('background:#ffffff;color:#24292f');
-    expect(injectedCode).toContain('background:#f6f8fa');
-    expect(injectedCode).toContain('color:#0969da');
+    expect(pages).toHaveLength(1);
+    expect(pages[0].html).toContain('background:#ffffff;color:#24292f');
+    expect(pages[0].html).toContain('background:#f6f8fa');
+    expect(pages[0].html).toContain('color:#0969da');
   });
 
   it('shows the specific error page for network failures and the blocked page for refused navigations', async () => {
@@ -170,8 +192,7 @@ describe('Browser app (js/apps/browser)', () => {
     urlBar.value = 'https://example.test/';
     enter(window, urlBar);
     const webview = content.querySelector('webview');
-    const pages = [];
-    webview.executeScript = ({ code }) => pages.push(code);
+    const pages = captureLocalPages(webview);
 
     loadAbort(window, webview, 'https://example.test', -200, 'ERR_CERT_DATE_INVALID');
     loadAbort(window, webview, 'https://example.test:8443/', -102, 'ERR_CONNECTION_REFUSED');
@@ -179,16 +200,60 @@ describe('Browser app (js/apps/browser)', () => {
     loadAbort(window, webview, 'https://example.test', -3, 'ERR_ABORTED');
 
     expect(pages).toHaveLength(3);
-    // The page HTML travels inside a JSON string literal, so look for markers.
     // Certificate failure: the certificate page with its "Proceed anyway" button.
-    expect(pages[0]).toContain('id=\\"__nb_bypass\\"');
+    expect(pages[0].html).toContain('id="__nb_bypass"');
     // A refused connection: the refused-connection page, without a bypass button.
-    expect(pages[1]).not.toContain('id=\\"__nb_bypass\\"');
-    expect(pages[1]).toContain('__nb_retry');
+    expect(pages[1].html).not.toContain('id="__nb_bypass"');
+    expect(pages[1].html).toContain('__nb_retry');
     // A navigation Chromium refused: the "navigation blocked" page with Go back.
-    expect(pages[2]).toContain('__nb_back');
-    expect(pages[2]).toContain('ERR_BLOCKED_BY_CLIENT');
-    expect(pages[2]).not.toContain('__nb_retry');
+    expect(pages[2].html).toContain('__nb_back');
+    expect(pages[2].html).toContain('ERR_BLOCKED_BY_CLIENT');
+    expect(pages[2].html).not.toContain('__nb_retry');
+    // Each page is committed as a document shown under the URL that failed, so
+    // the address bar keeps that URL and relative links resolve against it.
+    expect(pages.map(p => p.virtualUrl)).toEqual(['https://example.test', 'https://example.test:8443/', 'https://blocked.test/']);
+    expect(pages.map(p => p.baseUrl)).toEqual(['https://example.test', 'https://example.test:8443/', 'https://blocked.test/']);
+    // The retry button carries the URL only as an escaped JSON string literal.
+    expect(pages[1].html).toMatch(/const u = "https:\/\/example\.test:8443\/";/);
+
+    app.onClose(state);
+  });
+
+  it('keeps the failed URL in the address bar and retries it on Reload', async () => {
+    const { app, window } = await loadWindowApp('browser', { stubs: browserStubs() });
+    const state = { cleanups: [] };
+    const content = initApp(app, { window, state });
+    const urlBar = content.querySelector('#browser-url-bar');
+    urlBar.value = 'https://down.test/page';
+    enter(window, urlBar);
+    const webview = content.querySelector('webview');
+    const pages = captureLocalPages(webview);
+    let reloads = 0;
+    webview.reload = () => { reloads += 1; };
+
+    loadAbort(window, webview, 'https://down.test/page', -102, 'ERR_CONNECTION_REFUSED');
+    expect(pages).toHaveLength(1);
+    // Chromium commits its own error document at the failed URL, then the
+    // Browser's page (whose commit carries the data URL).
+    loadCommit(window, webview, 'https://down.test/page');
+    loadCommit(window, webview, LOCAL_PAGE_URL + '%3C!DOCTYPE');
+    // (the bar shows the URL without its https:// scheme)
+    expect(urlBar.value).toBe('down.test/page');
+    expect(urlBar.title).toBe('https://down.test/page');
+
+    const refreshBtn = [...content.querySelectorAll('.browser-nav-btn')]
+      .find(b => /refresh|reload/i.test(b.getAttribute('aria-label') || ''));
+    expect(refreshBtn).toBeTruthy();
+    webview.src = '';
+    refreshBtn.click();
+    // The page would only be re-rendered by reload(): the failed URL is loaded again.
+    expect(reloads).toBe(0);
+    expect(webview.src).toBe('https://down.test/page');
+
+    // Once a real document commits, Reload is a plain reload again.
+    loadCommit(window, webview, 'https://down.test/page');
+    refreshBtn.click();
+    expect(reloads).toBe(1);
 
     app.onClose(state);
   });
