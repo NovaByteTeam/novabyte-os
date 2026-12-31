@@ -384,9 +384,7 @@ _appServeSweepTimer.unref();
 // a file map and have it served at the OS's own origin under the relaxed
 // app CSP. Enforce same-origin Origin/Referer on these verbs — the trusted
 // host page (and anything in its origin) always sends a matching Origin
-// header on POST/DELETE; sandboxed guests cannot reach these routes with
-// the OS session cookie anyway (opaque origin + SameSite=lax), and a
-// missing/foreign Origin is now rejected outright.
+// header on POST/DELETE; a missing or foreign Origin is rejected outright.
 //
 // That is not enough on its own, because the premise "sandboxed guests have
 // an opaque origin" does not hold on NW.js: <webview> honours no `sandbox`

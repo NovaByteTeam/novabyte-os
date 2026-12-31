@@ -5107,6 +5107,16 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
   // Sandboxed apps must explicitly opt in via allowSameOrigin and hold the
   // separate sandbox:same-origin grant. Packages approved for unrestricted
   // host execution return before this function is needed.
+  //
+  // Runtime fact (2026-12 audit, verified on NW.js 0.123.0): NW.js does not
+  // apply `sandbox` to a <webview> at all — it reads only allowtransparency,
+  // allowscaling, autosize (+ width/height), name, partition, src and
+  // allownw. A guest therefore runs at its app-serving origin with working DOM
+  // storage whether or not `allow-same-origin` is in this string, and a guest
+  // page shares the OS UI's origin (https://localhost:3003). The gates below
+  // only describe intent until an opaque origin is enforced for webview
+  // guests (a CSP `sandbox` directive on the registry serve route) — that is
+  // an open product decision, because it changes what app pages can load.
   function sanitizeSandboxAttr(sandboxConfig, appId, fullyUnrestricted = false, app = null) {
     if (fullyUnrestricted) return '';
     const isExplicitOptIn = sandboxConfig && typeof sandboxConfig === 'object' && sandboxConfig.allowSameOrigin === true;
