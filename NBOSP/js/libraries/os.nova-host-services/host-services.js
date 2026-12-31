@@ -576,8 +576,10 @@ function renderWidget(app, entry) {
 }
 
 function deliverWidgetEvent(app, entry, detail) {
-  const sandbox = [...activeSandboxes.values()].find(candidate =>
-    candidate.appId === app.id && widgetsRegistry.has(candidate.sandboxId));
+  // Keyed by the sandbox that created the widget. Looking up "the first
+  // sandbox of this app with any widget" sent an interaction on one
+  // window's widget to a sibling window of the same app.
+  const sandbox = entry.sandboxId ? activeSandboxes.get(entry.sandboxId) : null;
   const webview = sandbox?.webview;
   if (!webview) return;
   respond(webview, 'nova:widgets:event', generateRequestId(), {
@@ -628,7 +630,7 @@ function handleWidgetsUpdate({ payload, requestId, app, webview, sandbox }) {
     return respondError(webview, 'nova:widgets:update', requestId, 'RESOURCE_LIMIT', 'An app may have at most 4 widgets');
   }
   const widgetId = `wdg_${generateRequestId().slice(4)}`;
-  entry = { widgetId, appId: app.id, html, css, el: null };
+  entry = { widgetId, appId: app.id, sandboxId, html, css, el: null };
   widgets.set(widgetId, entry);
   entry.el = renderWidget(app, entry);
   return respond(webview, 'nova:widgets:update', requestId, { success: true, widgetId });
