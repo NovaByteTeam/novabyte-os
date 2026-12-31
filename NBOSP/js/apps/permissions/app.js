@@ -103,6 +103,15 @@
     const scroll = createEl('nova-scroll', { axis: 'vertical', padding: '16', expand: true });
     root.appendChild(scroll);
 
+    // A view re-renders its results after every keystroke in its filter.
+    // The filter stays in the page for that: taking it out, even to put it
+    // straight back, blurs it.
+    function keepOnly(parent, keep) {
+      for (const child of [...parent.children]) {
+        if (child !== keep) child.remove();
+      }
+    }
+
     function riskBadge(permission) {
       const cat = managerAvailable ? AppPermissionManager.PERMISSION_CATEGORIES[permission] : null;
       const risk = cat?.risk ?? 'low';
@@ -144,26 +153,24 @@
     }
 
     function renderList() {
-      scroll.innerHTML = '';
+      let searchInput = scroll.querySelector('.perm-list-filter');
+      if (!searchInput) {
+        searchInput = createEl('nova-text-field', {
+          className: 'perm-filter perm-list-filter',
+          placeholder: _t('apps.permissions.list.filterPlaceholder'),
+          value: listSearch,
+        });
+        searchInput.addEventListener('input', () => { listSearch = searchInput.value; renderList(); }, { signal: ac.signal });
+        scroll.replaceChildren(searchInput);
+      }
+      keepOnly(scroll, searchInput);
+
       const allApps = Array.isArray(window.APP_REGISTRY) ? window.APP_REGISTRY : [];
 
       if (!allApps.length) {
         scroll.appendChild(createEl('nova-empty-state', { heading: _t('apps.permissions.list.noAppsRegistered') }));
         return;
       }
-
-      const searchInput = createEl('nova-text-field', {
-        className: 'perm-filter perm-list-filter',
-        placeholder: _t('apps.permissions.list.filterPlaceholder'),
-        value: listSearch,
-      });
-      // Re-render on every keystroke is fine here — apps list is small
-      // (tens, not thousands) and renderList() rebuilds a lightweight
-      // table, not a heavy DOM tree. Cursor position is lost on
-      // innerHTML reset like the rest of this app's re-render pattern
-      // (same tradeoff modules.js and console.js already make).
-      searchInput.addEventListener('input', () => { listSearch = searchInput.value; render(); }, { signal: ac.signal });
-      scroll.appendChild(searchInput);
 
       const q = listSearch.trim().toLowerCase();
       const apps = q ? allApps.filter(a => (a.name || '').toLowerCase().includes(q) || a.id.toLowerCase().includes(q)) : allApps;
@@ -403,20 +410,27 @@
     }
 
     function renderLog() {
-      scroll.innerHTML = '';
       if (!managerAvailable) {
-        scroll.appendChild(createEl('nova-empty-state', { heading: _t('apps.permissions.log.managerUnavailable') }));
+        scroll.replaceChildren(createEl('nova-empty-state', { heading: _t('apps.permissions.log.managerUnavailable') }));
         return;
       }
 
-      const toolbar = createEl('nova-hstack', { className: 'perm-log-toolbar', gap: '8' });
-      const searchInput = createEl('nova-text-field', {
-        className: 'perm-filter',
-        placeholder: _t('apps.permissions.log.filterPlaceholder'),
-        value: logSearch,
-      });
-      searchInput.addEventListener('input', () => { logSearch = searchInput.value; render(); }, { signal: ac.signal });
-      toolbar.appendChild(searchInput);
+      // The toolbar holds the filter, so it survives re-renders too; only
+      // the buttons after the field are rebuilt.
+      let toolbar = scroll.querySelector('.perm-log-toolbar');
+      if (!toolbar) {
+        toolbar = createEl('nova-hstack', { className: 'perm-log-toolbar', gap: '8' });
+        const searchInput = createEl('nova-text-field', {
+          className: 'perm-filter',
+          placeholder: _t('apps.permissions.log.filterPlaceholder'),
+          value: logSearch,
+        });
+        searchInput.addEventListener('input', () => { logSearch = searchInput.value; renderLog(); }, { signal: ac.signal });
+        toolbar.appendChild(searchInput);
+        scroll.replaceChildren(toolbar);
+      }
+      keepOnly(toolbar, toolbar.firstElementChild);
+      keepOnly(scroll, toolbar);
 
       const clearBtn = createEl('nova-button', {
         textContent: _t('apps.permissions.log.clearView'),
@@ -441,7 +455,6 @@
         }, { signal: ac.signal });
         toolbar.appendChild(resetBtn);
       }
-      scroll.appendChild(toolbar);
 
       // getConsentLog() appends chronologically (oldest pushed last in
       // time), so reverse a copy for a newest-first display without
