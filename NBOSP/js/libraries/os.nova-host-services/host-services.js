@@ -809,6 +809,17 @@ function safeSignerTag(signer) {
   }
 }
 
+// Uninstall: retained handles are keyed per (uid, appId, signer); without
+// this a reinstalled app inherited the previous install's retained ids.
+function clearPersistedHandles(appId, signer) {
+  try {
+    g.localStorage?.removeItem?.(persistHandlesStorageKey(appId, signer));
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 function loadPersistedHandles(appId, signer) {
   try {
     const raw = g.localStorage?.getItem?.(persistHandlesStorageKey(appId, signer));
@@ -2176,7 +2187,7 @@ const SandboxHostServicesKit = {
   handleWindowSetFullscreen, handleWindowSetAlwaysOnTop, handleWindowSetPictureInPicture, handleWindowFocus, handleWindowSetPointerLock,
   notifyWindowChanged,
   // lifecycle integration (called from os.sandbox-lifecycle)
-  rehydratePersistedHandles, teardownSandbox, revokeSandboxSurfaces,
+  rehydratePersistedHandles, clearPersistedHandles, teardownSandbox, revokeSandboxSurfaces,
   // scheduler integration (called from os.app-scheduler)
   hasActiveBackgroundTasks, wakeDeadlineExtensionMs,
   // boot integration (called from os.sandbox-ipc setupAPIBridge)

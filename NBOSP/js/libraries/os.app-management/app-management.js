@@ -95,6 +95,21 @@ export async function uninstallApp(appId) {
   }
   await cleanupTask(errors, appId, 'permissions', () => window.AppPermissionManager?.revokeAllPermissions?.(appId));
   await cleanupTask(errors, appId, 'notifications', () => window.Notify?.removeAllAppState?.(appId));
+  // Sandbox-side per-app state that outlives the registry entry: the push
+  // registration and queued messages, the inbound share queue, and the
+  // retained file handles (otherwise inherited by a reinstall).
+  await cleanupTask(errors, appId, 'push registration', () => {
+    if (typeof window.SandboxIpcKit?.clearPushStateForApp !== 'function') throw new Error('Push state cleanup is unavailable');
+    return window.SandboxIpcKit.clearPushStateForApp(appId);
+  });
+  await cleanupTask(errors, appId, 'inbound share queue', () => {
+    if (typeof window.SandboxIpcKit?.clearShareQueueForApp !== 'function') throw new Error('Share queue cleanup is unavailable');
+    return window.SandboxIpcKit.clearShareQueueForApp(appId);
+  });
+  await cleanupTask(errors, appId, 'retained file handles', () => {
+    if (typeof window.SandboxHostServicesKit?.clearPersistedHandles !== 'function') throw new Error('Retained handle cleanup is unavailable');
+    return window.SandboxHostServicesKit.clearPersistedHandles(appId, app.signer);
+  });
 
   await cleanupTask(errors, appId, 'pinned app settings', () => {
     const settings = window.OS?.settings;

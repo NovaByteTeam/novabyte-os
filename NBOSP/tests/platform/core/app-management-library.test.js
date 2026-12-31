@@ -31,6 +31,8 @@ describe('os.app-management', () => {
     window.AppSecrets = { removeApp: vi.fn(() => ({ removed: true, persisted: true })) };
     window.AppPermissionManager = { revokeAllPermissions: vi.fn() };
     window.Notify = { removeAllAppState: vi.fn() };
+    window.SandboxIpcKit = { clearPushStateForApp: vi.fn(), clearShareQueueForApp: vi.fn() };
+    window.SandboxHostServicesKit = { clearPersistedHandles: vi.fn(() => true) };
     window.OS = {
       settings: {
         get: vi.fn(key => settings[key]),
@@ -68,6 +70,9 @@ describe('os.app-management', () => {
     expect(window.AppDirs.removeAppData).toHaveBeenCalledWith(app.id);
     expect(window.AppSecrets.removeApp).toHaveBeenCalledWith(app.id);
     expect(window.AppPermissionManager.revokeAllPermissions).toHaveBeenCalledWith(app.id);
+    expect(window.SandboxIpcKit.clearPushStateForApp).toHaveBeenCalledWith(app.id);
+    expect(window.SandboxIpcKit.clearShareQueueForApp).toHaveBeenCalledWith(app.id);
+    expect(window.SandboxHostServicesKit.clearPersistedHandles).toHaveBeenCalledWith(app.id, undefined);
     expect(window.FS.permanentDelete).toHaveBeenCalledWith('shortcut-1');
     expect(window.OS.settings.set).toHaveBeenCalledWith('pinnedApps', ['com.example.other']);
     expect(window.RegistryPrefs.setDisabledApps).toHaveBeenCalledWith(['com.example.other']);
@@ -103,6 +108,35 @@ describe('os.app-management', () => {
       { step: 'app data', message: 'data store unavailable' },
     ]);
     expect(window.AppPermissionManager.revokeAllPermissions).toHaveBeenCalledWith(app.id);
+  });
+
+  it('clears only the uninstalled app\'s push state, share queue and retained handles', async () => {
+    await import('../../../js/platform/security/app-sandbox.js');
+    const Ipc = globalThis.SandboxIpcKit;
+    const Host = globalThis.SandboxHostServicesKit;
+    const crypto = await import('node:crypto');
+    const tag = signer => crypto.createHash('sha256').update(signer).digest('hex').slice(0, 16);
+    localStorage.setItem(Ipc.PUSH_STORAGE_KEY, JSON.stringify({
+      version: 1, tokens: { 'com.example.notes': 'nps_a', 'com.example.other': 'nps_b' },
+      queue: { 'com.example.notes': [{ id: 'm1' }], 'com.example.other': [{ id: 'm2' }] },
+    }));
+    localStorage.setItem(Ipc.SHARE_TARGET_QUEUE_KEY, JSON.stringify({ version: 1, apps: { 'com.example.notes': [{ id: 's1' }], 'com.example.other': [{ id: 's2' }] } }));
+    localStorage.setItem(`novabyte:persist-handles::com.example.notes:${tag('unsigned')}`, JSON.stringify([{ id: 'h1' }]));
+    localStorage.setItem(`novabyte:persist-handles::com.example.other:${tag('unsigned')}`, JSON.stringify([{ id: 'h2' }]));
+
+    expect(Ipc.clearPushStateForApp('com.example.notes')).toEqual({ token: true, queue: true });
+    expect(Ipc.clearShareQueueForApp('com.example.notes')).toBe(true);
+    expect(Host.clearPersistedHandles('com.example.notes', 'unsigned')).toBe(true);
+
+    const push = JSON.parse(localStorage.getItem(Ipc.PUSH_STORAGE_KEY));
+    expect(push.tokens).toEqual({ 'com.example.other': 'nps_b' });
+    expect(push.queue).toEqual({ 'com.example.other': [{ id: 'm2' }] });
+    expect(JSON.parse(localStorage.getItem(Ipc.SHARE_TARGET_QUEUE_KEY)).apps).toEqual({ 'com.example.other': [{ id: 's2' }] });
+    expect(localStorage.getItem(`novabyte:persist-handles::com.example.notes:${tag('unsigned')}`)).toBeNull();
+    expect(localStorage.getItem(`novabyte:persist-handles::com.example.other:${tag('unsigned')}`)).toBe('[{"id":"h2"}]');
+    // Idempotent for an app with nothing stored.
+    expect(Ipc.clearPushStateForApp('com.example.none')).toEqual({ token: false, queue: false });
+    expect(Ipc.clearShareQueueForApp('com.example.none')).toBe(false);
   });
 
   it('applies declared keep policies only to their named stores', async () => {
