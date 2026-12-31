@@ -5620,16 +5620,20 @@ const { activeSandboxes } = g.SandboxStateKit;
     const now = Date.now();
     const app = (typeof AppRegistry !== 'undefined' && AppRegistry.getApp?.(appId))
       || (typeof OS !== 'undefined' && OS.apps?.[appId]);
-    const sandbox = app && g.SandboxLifecycleKit.AppSandbox.getAllSandboxes().find(candidate =>
+    // The docs promise alarms "fire in live sandboxes": every live sandbox of
+    // the app that holds system:schedule hears it. Delivering to the first
+    // match made it depend on window order — a second window's onAlarm
+    // listener never ran.
+    const sandboxes = app ? g.SandboxLifecycleKit.AppSandbox.getAllSandboxes().filter(candidate =>
       candidate.appId === appId && candidate.webview
-      && grantedForSandbox(appId, candidate.unit, 'system:schedule'));
+      && grantedForSandbox(appId, candidate.unit, 'system:schedule')) : [];
     let delivered = false;
-    if (sandbox) {
+    for (const sandbox of sandboxes) {
       delivered = pushAlarmToSandbox(sandbox, {
         name: name,
         alarm: { name: name, when: alarm.when ?? null, periodMinutes: alarm.periodMinutes ?? null, scheduledTime: alarm.nextFire },
         firedAt: new Date(now).toISOString(),
-      });
+      }) || delivered;
     }
 
     if (alarm.periodMinutes) {

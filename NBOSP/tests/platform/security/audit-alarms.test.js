@@ -34,6 +34,63 @@ afterEach(() => {
   activeSandboxes.clear();
 });
 
+describe('alarm firing across windows', () => {
+  const storageKey = 'com.example.multi/tok1';
+
+  function seed(alarms) {
+    localStorage.setItem(Ipc.ALARMS_STORAGE_KEY, JSON.stringify({ version: 1, apps: { [storageKey]: { alarms, queue: [] } } }));
+  }
+
+  function live(sandboxId, appId = 'com.example.multi') {
+    const responses = [];
+    const sandbox = { sandboxId, appId, unit: null, webview: { __directResponder: message => responses.push(message) } };
+    activeSandboxes.set(sandboxId, sandbox);
+    return { sandbox, responses };
+  }
+
+  afterEach(() => {
+    localStorage.removeItem(Ipc.ALARMS_STORAGE_KEY);
+  });
+
+  it('fires a one-shot in every live window of the app that holds the grant, consuming it once', () => {
+    vi.stubGlobal('AppOwnership', { ownerIdForAppId: () => 'owner-1', ownerToken: () => 'tok1', legacyOwnerIdForAppId: () => 'owner-1' });
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => true });
+    vi.stubGlobal('OS', { apps: { 'com.example.multi': { id: 'com.example.multi' }, 'com.example.other': { id: 'com.example.other' } } });
+    const when = Date.now() - 5000;
+    seed({ pill: { when, nextFire: when } });
+    const first = live('sandbox_m_a');
+    const second = live('sandbox_m_b');
+    const other = live('sandbox_other', 'com.example.other');
+
+    Ipc.fireAlarm('com.example.multi', 'pill', storageKey);
+
+    const alarmOf = ({ responses }) => responses.find(message => message.type === 'nova:background:alarm:response')?.result;
+    expect(alarmOf(first)).toMatchObject({ name: 'pill', alarm: { name: 'pill', when, periodMinutes: null, scheduledTime: when } });
+    expect(alarmOf(second)).toMatchObject({ name: 'pill' });
+    expect(Number.isFinite(Date.parse(alarmOf(first).firedAt))).toBe(true);
+    expect(other.responses).toHaveLength(0);
+    // Delivered, so the one-shot is consumed and not queued for the next launch.
+    const record = JSON.parse(localStorage.getItem(Ipc.ALARMS_STORAGE_KEY)).apps[storageKey];
+    expect(record.alarms).toEqual({});
+    expect(record.queue).toEqual([]);
+  });
+
+  it('queues a one-shot only when no live window holds the grant', () => {
+    vi.stubGlobal('AppOwnership', { ownerIdForAppId: () => 'owner-1', ownerToken: () => 'tok1', legacyOwnerIdForAppId: () => 'owner-1' });
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => false });
+    vi.stubGlobal('OS', { apps: { 'com.example.multi': { id: 'com.example.multi' } } });
+    const when = Date.now() - 5000;
+    seed({ pill: { when, nextFire: when } });
+    const window = live('sandbox_m_a');
+
+    Ipc.fireAlarm('com.example.multi', 'pill', storageKey);
+
+    expect(window.responses).toHaveLength(0);
+    expect(JSON.parse(localStorage.getItem(Ipc.ALARMS_STORAGE_KEY)).apps[storageKey].queue)
+      .toEqual([expect.objectContaining({ name: 'pill' })]);
+  });
+});
+
 describe('nova:ready — queued one-shot alarms', () => {
   it('delivers alarms stored under the owner-scoped key the alarm handlers use', async () => {
     vi.stubGlobal('AppOwnership', {
