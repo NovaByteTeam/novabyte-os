@@ -232,6 +232,9 @@ nova-button {
   font: inherit;
   font-family: var(--nova-font);
   font-size: var(--nova-font-size);
+  /* A label never folds onto a second line: a squeezed button keeps its
+     width and the row around it gives way instead. */
+  white-space: nowrap;
   cursor: default;
   user-select: none;
   -webkit-user-select: none;
