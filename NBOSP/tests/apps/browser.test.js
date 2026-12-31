@@ -57,6 +57,18 @@ function enter(window, input) {
   }));
 }
 
+// A top-level load failure exactly as WebViewGuest::LoadAbort dispatches it.
+function loadAbort(window, webview, url, code, reason) {
+  const event = new window.Event('loadabort');
+  Object.defineProperties(event, {
+    isTopLevel: { value: true },
+    url: { value: url },
+    code: { value: code },
+    reason: { value: reason },
+  });
+  webview.dispatchEvent(event);
+}
+
 describe('Browser app (js/apps/browser)', () => {
   beforeEach(() => resetTestStorage());
 
@@ -141,18 +153,70 @@ describe('Browser app (js/apps/browser)', () => {
     const webview = content.querySelector('webview');
     let injectedCode = '';
     webview.executeScript = ({ code }) => { injectedCode = code; };
-    const error = new window.Event('loaderror');
-    Object.defineProperties(error, {
-      isTopLevel: { value: true },
-      validatedURL: { value: 'https://example.test/' },
-      errorCode: { value: -105 },
-      errorDescription: { value: 'NAME_NOT_RESOLVED' },
-    });
-    webview.dispatchEvent(error);
+    // NW.js/Chromium report a failed load as `loadabort` with the net error
+    // in `code` and its short string in `reason`; there is no `loaderror`.
+    loadAbort(window, webview, 'https://example.test/', -105, 'ERR_NAME_NOT_RESOLVED');
 
     expect(injectedCode).toContain('background:#ffffff;color:#24292f');
     expect(injectedCode).toContain('background:#f6f8fa');
     expect(injectedCode).toContain('color:#0969da');
+  });
+
+  it('shows the specific error page for network failures and the blocked page for refused navigations', async () => {
+    const { app, window } = await loadWindowApp('browser', { stubs: browserStubs() });
+    const state = { cleanups: [] };
+    const content = initApp(app, { window, state });
+    const urlBar = content.querySelector('#browser-url-bar');
+    urlBar.value = 'https://example.test/';
+    enter(window, urlBar);
+    const webview = content.querySelector('webview');
+    const pages = [];
+    webview.executeScript = ({ code }) => pages.push(code);
+
+    loadAbort(window, webview, 'https://example.test', -200, 'ERR_CERT_DATE_INVALID');
+    loadAbort(window, webview, 'https://example.test:8443/', -102, 'ERR_CONNECTION_REFUSED');
+    loadAbort(window, webview, 'https://blocked.test/', -20, 'ERR_BLOCKED_BY_CLIENT');
+    loadAbort(window, webview, 'https://example.test', -3, 'ERR_ABORTED');
+
+    expect(pages).toHaveLength(3);
+    // The page HTML travels inside a JSON string literal, so look for markers.
+    // Certificate failure: the certificate page with its "Proceed anyway" button.
+    expect(pages[0]).toContain('id=\\"__nb_bypass\\"');
+    // A refused connection: the refused-connection page, without a bypass button.
+    expect(pages[1]).not.toContain('id=\\"__nb_bypass\\"');
+    expect(pages[1]).toContain('__nb_retry');
+    // A navigation Chromium refused: the "navigation blocked" page with Go back.
+    expect(pages[2]).toContain('__nb_back');
+    expect(pages[2]).toContain('ERR_BLOCKED_BY_CLIENT');
+    expect(pages[2]).not.toContain('__nb_retry');
+
+    app.onClose(state);
+  });
+
+  it('allows a guest fullscreen request instead of denying it', async () => {
+    const { app, window } = await loadWindowApp('browser', { stubs: browserStubs() });
+    const state = { cleanups: [] };
+    const content = initApp(app, { window, state });
+    const urlBar = content.querySelector('#browser-url-bar');
+    urlBar.value = 'https://video.example.test/';
+    enter(window, urlBar);
+    const webview = content.querySelector('webview');
+    const request = { url: 'https://video.example.test/watch', allow: vi.fn(), deny: vi.fn() };
+    const permission = new window.Event('permissionrequest', { cancelable: true });
+    Object.defineProperties(permission, {
+      permission: { value: 'fullscreen' },
+      request: { value: request },
+    });
+
+    webview.dispatchEvent(permission);
+    await settle();
+
+    // Allowing is what makes Chromium put the <webview> element into fullscreen.
+    expect(permission.defaultPrevented).toBe(true);
+    expect(request.allow).toHaveBeenCalledOnce();
+    expect(request.deny).not.toHaveBeenCalled();
+
+    app.onClose(state);
   });
 
   it('starts local-file navigation without waiting for Chromium debugger setup', async () => {

@@ -2711,11 +2711,16 @@
 
       // Network / certificate error handling — render a custom error page
       // inside the webview instead of leaving the user staring at a blank box.
-      wv.addEventListener('loaderror', e => {
-        if (!e.isTopLevel) return;
-        const failedUrl = e.validatedURL || currentUrl || '';
-        const code = e.errorCode || 0;
-        const desc = e.errorDescription || '';
+      // NW.js/Chromium report a failed top-level load only as `loadabort` with
+      // {url, isTopLevel, code, reason}: `code` is the net error and `reason`
+      // its short string (WebViewGuest::LoadAbort). Network, certificate and
+      // DNS failures get this page; a navigation Chromium refused gets the
+      // "navigation blocked" page below.
+      const themeValue = (name, fallback) => {
+        const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+        return /^(#[\da-f]{3,8}|rgba?\([\d.%\s,]+\))$/i.test(value) ? value : fallback;
+      };
+      const showLoadErrorPage = (failedUrl, code, desc) => {
 
         let titleText, message, hint, showBypass = false;
         if (desc.includes('CERT') || desc.includes('SSL') || desc.includes('HTTPS') ||
@@ -2763,10 +2768,6 @@
             .replace(/\u2028/g, '\\u2028')
             .replace(/\u2029/g, '\\u2029');
 
-        const themeValue = (name, fallback) => {
-          const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-          return /^(#[\da-f]{3,8}|rgba?\([\d.%\s,]+\))$/i.test(value) ? value : fallback;
-        };
         const errorTheme = {
           bg: themeValue('--bg-base', '#0d1117'),
           surface: themeValue('--bg-elevated', '#161b22'),
@@ -2837,13 +2838,10 @@
             code: `requestAnimationFrame(() => { document.documentElement.innerHTML = ${htmlStr}; });`
           }, () => {});
         } catch { /* ignore */ }
-      });
+      };
 
-      wv.addEventListener('loadabort', e => {
-        if (!e.isTopLevel) return;
-        if (!e.url || e.url === 'about:blank' || e.url === 'about:newtab') return;
-        if (e.reason === 'ERR_ABORTED') return;
-        const reasonJson = JSON.stringify(e.reason || _t('apps.browser.error.unknownReason'))
+      const showBlockedPage = (reason) => {
+        const reasonJson = JSON.stringify(reason || _t('apps.browser.error.unknownReason'))
           .replace(/</g, '\\u003c')
           .replace(/\u2028/g, '\\u2028')
           .replace(/\u2029/g, '\\u2029');
@@ -2877,49 +2875,28 @@
             })();
           ` }, () => {});
         } catch { /* ignore */ }
+      };
+
+      const BLOCKED_LOAD_REASONS = new Set([
+        'ERR_ACCESS_DENIED', 'ERR_DISALLOWED_URL_SCHEME', 'ERR_INVALID_URL',
+        'ERR_UNKNOWN_URL_SCHEME', 'ERR_BLOCKED_BY_CLIENT', 'ERR_BLOCKED_BY_ADMINISTRATOR',
+        'ERR_BLOCKED_BY_RESPONSE',
+      ]);
+      wv.addEventListener('loadabort', e => {
+        if (!e.isTopLevel) return;
+        if (!e.url || e.url === 'about:blank' || e.url === 'about:newtab') return;
+        if (e.reason === 'ERR_ABORTED') return;
+        const reason = typeof e.reason === 'string' ? e.reason : '';
+        if (BLOCKED_LOAD_REASONS.has(reason)) showBlockedPage(reason);
+        else showLoadErrorPage(e.url, Number.isInteger(e.code) ? e.code : 0, reason);
       });
 
-      // Fullscreen support for web content — when a page requests
-      // element fullscreen, expand the webview to cover the whole OS
-      // window and ask the OS shell to enter fullscreen too.
-      wv.addEventListener('enter-html-full-screen', () => {
-        wv.style.position = 'fixed';
-        wv.style.inset = '0';
-        wv.style.zIndex = '2147483647';
-        wv.style.width = '100vw';
-        wv.style.height = '100vh';
-        wv.style.visibility = 'visible';
-        wv.style.pointerEvents = 'auto';
-        document.body.style.overflow = 'hidden';
-
-        if (document.documentElement.requestFullscreen) {
-          document.documentElement.requestFullscreen().catch(() => {});
-        } else if (document.documentElement.webkitRequestFullscreen) {
-          document.documentElement.webkitRequestFullscreen();
-        }
-        if (typeof nw !== 'undefined' && nw.Window) {
-          try { nw.Window.get().enterFullscreen(); } catch { /* ignore */ }
-        }
-      });
-
-      wv.addEventListener('leave-html-full-screen', () => {
-        wv.style.position = 'absolute';
-        wv.style.inset = 'auto';
-        wv.style.zIndex = '1';
-        wv.style.width = '100%';
-        wv.style.height = '100%';
-        document.body.style.overflow = '';
-
-        if (document.fullscreenElement && document.exitFullscreen) {
-          document.exitFullscreen().catch(() => {});
-        } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
-          document.webkitExitFullscreen();
-        }
-        if (typeof nw !== 'undefined' && nw.Window) {
-          try { nw.Window.get().leaveFullscreen(); } catch { /* ignore */ }
-        }
-      });
-
+      // Fullscreen support for web content: a page's fullscreen request
+      // arrives as a `permissionrequest` with permission 'fullscreen' (allowed
+      // in applyWebviewSettings). Chromium then makes this <webview> element
+      // itself fullscreen — it covers the whole OS window — and cancels the
+      // embedder's fullscreen when the guest leaves, so document's
+      // `fullscreenchange` is the one place to react.
       const _onFsChange = () => {
         if (!document.fullscreenElement) {
           wv.style.position = 'absolute';
@@ -3842,6 +3819,9 @@
           }
           askSite('media');
         } else if (e.permission === 'pointerLock') {
+          decide(true);
+        } else if (e.permission === 'fullscreen') {
+          // Allowing makes Chromium put the <webview> element into fullscreen.
           decide(true);
         } else if (e.permission === 'download') {
           const downloadUrl = e.request?.url || e.url;
