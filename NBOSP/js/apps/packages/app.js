@@ -14,18 +14,24 @@
   // to this window only; nothing is persisted or sent anywhere on submit.
   init(content, state, options) {
     if (!window.AppDirs?.getAppDataPath('com.nbosp.settings', 'files')) {
-      content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      content.innerHTML = '<div style="font-size:32px">⚠️</div><div style="font-size:14px;text-align:center"><b>com.nbosp.settings</b><br>' + _t('apps.packages.appDataMissing') + '<br>' + _t('apps.packages.requiresNovaByte') + '</div>';
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', {
+        heading: 'com.nbosp.settings',
+        hint: _t('apps.packages.appDataMissing') + ' ' + _t('apps.packages.requiresNovaByte'),
+      }));
+      content.appendChild(warn);
       return;
     }
 
     if (!OS.settings.get('devMode')) {
-      content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      content.innerHTML = '<div style="font-size:32px">🔒</div><div style="font-size:14px;text-align:center">' + _t('apps.packages.devModeRequired') + '</div>';
+      const locked = createEl('nova-center', { fill: true });
+      locked.appendChild(createEl('nova-empty-state', { heading: _t('apps.packages.devModeRequired') }));
+      content.appendChild(locked);
       return;
     }
 
-    content.style.cssText = 'display:flex;flex-direction:column;height:100%;background:var(--bg-base);color:var(--text-primary);font-family:var(--font-ui,sans-serif);overflow:hidden;font-size:13px;';
+    const root = createEl('nova-vstack', { height: '100%', gap: '0' });
+    content.appendChild(root);
 
     // All listeners in this app (tab buttons, form submits) are torn down
     // together via this controller. The original file registered no
@@ -44,34 +50,24 @@
       { id: 'install', name: _t('apps.packages.tabInstall') },
     ];
 
-    const tabBar = createEl('div', { style: 'display:flex;border-bottom:1px solid var(--border-subtle);background:var(--bg-elevated);flex-shrink:0;' });
+    const tabBar = createEl('nova-tabs', { 'aria-label': 'Packages' });
     const panels = {};
-    const scroll = createEl('div', { style: 'flex:1;overflow:auto;padding:16px;' });
+    const scroll = createEl('nova-scroll', { axis: 'vertical', padding: '16', expand: true });
+
+    function showTab(id) {
+      Object.values(panels).forEach(p => { p.hidden = p !== panels[id]; });
+    }
 
     TABS.forEach((tab, i) => {
-      const btn = createEl('button', {
-        textContent: tab.name,
-        style: 'padding:8px 16px;background:transparent;border:none;color:var(--text-muted);cursor:pointer;font-size:13px;border-bottom:2px solid transparent;'
-      });
-      btn.addEventListener('click', () => {
-        tabBar.querySelectorAll('button').forEach(b => {
-          b.style.color = 'var(--text-muted)';
-          b.style.borderBottomColor = 'transparent';
-        });
-        btn.style.color = 'var(--accent)';
-        btn.style.borderBottomColor = 'var(--accent)';
-        Object.values(panels).forEach(p => p.style.display = 'none');
-        panels[tab.id].style.display = 'block';
-      }, { signal: ac.signal });
-      tabBar.appendChild(btn);
+      tabBar.appendChild(createEl('nova-tab', { value: tab.id, selected: i === 0, textContent: tab.name }));
 
-      const panel = createEl('div', { style: 'display:none;' });
+      const panel = createEl('nova-vstack', { className: 'packages-panel', gap: '10', hidden: i !== 0 });
       panels[tab.id] = panel;
       scroll.appendChild(panel);
     });
 
-    content.appendChild(tabBar);
-    content.appendChild(scroll);
+    tabBar.addEventListener('select', e => showTab(e.detail.value), { signal: ac.signal });
+    root.append(tabBar, scroll);
 
     // Last package produced by Sign / successfully parsed by Verify — lets
     // Install tab work with either directly instead of requiring a manual
@@ -80,20 +76,20 @@
     let lastVerifiedPackage = null;
 
     function field(label, placeholder, value) {
-      const wrap = createEl('div', { style: 'margin-bottom:10px;' });
-      wrap.appendChild(createEl('label', { textContent: label, style: 'display:block;font-size:11px;color:var(--text-muted);margin-bottom:4px;' }));
-      const input = createEl('input', { placeholder, value: value || '', style: 'width:100%;box-sizing:border-box;padding:7px 8px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-family:monospace;font-size:12px;' });
+      const wrap = createEl('nova-field', { label });
+      const input = createEl('nova-text-field', { className: 'packages-mono', placeholder, value: value || '' });
       wrap.appendChild(input);
       return { wrap, input };
     }
 
     function resultBox() {
-      return createEl('pre', { style: 'padding:12px;background:var(--bg-elevated);border-radius:6px;border:1px solid var(--border-subtle);font-size:11px;overflow:auto;white-space:pre-wrap;word-break:break-all;margin-top:12px;display:none;' });
+      return createEl('pre', { className: 'packages-result', hidden: true });
     }
 
     function showResult(box, ok, obj) {
-      box.style.display = 'block';
-      box.style.borderColor = ok ? 'var(--text-success)' : 'var(--text-danger)';
+      box.hidden = false;
+      box.classList.toggle('ok', ok);
+      box.classList.toggle('bad', !ok);
       box.textContent = JSON.stringify(obj, null, 2);
     }
 
@@ -104,9 +100,9 @@
     // nothing to export yet, which both handlers treat as a no-op rather
     // than exporting "undefined".
     function exportButtons(getPkg, filenamePrefix, suffix = '.novaapp.json') {
-      const row = createEl('div', { style: 'display:flex;gap:8px;margin-top:8px;' });
-      const copyBtn = createEl('button', { textContent: _t('apps.packages.copyBtn'), style: 'padding:5px 10px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:11px;' });
-      const downloadBtn = createEl('button', { textContent: _t('apps.packages.downloadBtn'), style: 'padding:5px 10px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:11px;' });
+      const row = createEl('nova-hstack', { className: 'packages-actions', gap: '8', wrap: 'nowrap' });
+      const copyBtn = createEl('nova-button', { textContent: _t('apps.packages.copyBtn') });
+      const downloadBtn = createEl('nova-button', { textContent: _t('apps.packages.downloadBtn') });
 
       copyBtn.addEventListener('click', async () => {
         const pkg = getPkg();
@@ -159,9 +155,8 @@
       const methods = AppPackage.listSigningMethods ? AppPackage.listSigningMethods() : [{ id: 'ed25519', label: 'Ed25519' }];
       const integrityMethods = AppPackage.listIntegrityMethods ? AppPackage.listIntegrityMethods() : [{ id: 'blake3', label: 'BLAKE3' }, { id: 'sha256', label: 'SHA-256' }, { id: 'sha512', label: 'SHA-512' }, { id: 'none', label: 'None' }];
 
-      const methodRow = createEl('div', { style: 'display:flex;gap:8px;align-items:center;margin-bottom:8px;' });
-      methodRow.appendChild(createEl('label', { textContent: _t('apps.packages.signingMethodLabel'), style: 'font-size:11px;color:var(--text-muted);' }));
-      const methodSelect = createEl('select', { style: 'padding:4px 8px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-size:11px;' });
+      const methodRow = createEl('nova-field', { label: _t('apps.packages.signingMethodLabel') });
+      const methodSelect = createEl('nova-select');
       methods.forEach(m => {
         const opt = createEl('option', { value: m.id, textContent: m.label + (m.experimental ? _t('apps.packages.experimentalSuffix') : ''), selected: m.id === 'ed25519' });
         methodSelect.appendChild(opt);
@@ -169,9 +164,8 @@
       methodRow.appendChild(methodSelect);
       panel.appendChild(methodRow);
 
-      const integrityRow = createEl('div', { style: 'display:flex;gap:8px;align-items:center;margin-bottom:8px;' });
-      integrityRow.appendChild(createEl('label', { textContent: _t('apps.packages.integrityLabel'), style: 'font-size:11px;color:var(--text-muted);' }));
-      const integritySelect = createEl('select', { style: 'padding:4px 8px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-size:11px;' });
+      const integrityRow = createEl('nova-field', { label: _t('apps.packages.integrityLabel') });
+      const integritySelect = createEl('nova-select');
       integrityMethods.forEach(m => {
         const opt = createEl('option', { value: m.id, textContent: m.label, selected: m.id === 'blake3' });
         integritySelect.appendChild(opt);
@@ -180,23 +174,19 @@
       panel.appendChild(integrityRow);
 
       let devKeyPair = null;
-      const keyNote = createEl('div', { style: 'font-size:11px;color:var(--text-muted);margin:4px 0 10px;' , textContent: _t('apps.packages.generatingKeypair') });
+      const keyNote = createEl('p', { className: 'nova-caption packages-note', textContent: _t('apps.packages.generatingKeypair') });
       panel.appendChild(keyNote);
 
-      const customKeyWrap = createEl('div', { style: 'margin-bottom:10px;' });
-      customKeyWrap.classList.add('hidden');
-      const customKeyLabel = createEl('label', { textContent: _t('apps.packages.customKeyLabel'), style: 'display:block;font-size:11px;color:var(--text-muted);margin-bottom:4px;' });
-      const customKeyArea = createEl('textarea', { placeholder: _t('apps.packages.customKeyPlaceholder'), style: 'width:100%;box-sizing:border-box;height:60px;padding:6px 8px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-family:monospace;font-size:11px;resize:vertical;' });
-      customKeyWrap.appendChild(customKeyLabel);
+      const customKeyWrap = createEl('nova-field', { className: 'hidden', label: _t('apps.packages.customKeyLabel') });
+      const customKeyArea = createEl('textarea', { className: 'nova-textarea packages-mono packages-key', placeholder: _t('apps.packages.customKeyPlaceholder') });
       customKeyWrap.appendChild(customKeyArea);
       panel.appendChild(customKeyWrap);
 
-      const pubKeyWrap = createEl('div', { style: 'margin-bottom:10px;' });
-      pubKeyWrap.classList.add('hidden');
-      const pubKeyLabel = createEl('div', { textContent: _t('apps.packages.generatedPubKeyLabel'), style: 'font-size:11px;color:var(--text-muted);margin-bottom:4px;' });
-      const pubKeyArea = createEl('textarea', { readonly: true, rows: 3, style: 'width:100%;box-sizing:border-box;padding:6px 8px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-family:monospace;font-size:11px;' });
-      pubKeyWrap.appendChild(pubKeyLabel);
-      pubKeyWrap.appendChild(pubKeyArea);
+      const pubKeyWrap = createEl('nova-vstack', { className: 'hidden', gap: '6' });
+      const pubKeyField = createEl('nova-field', { label: _t('apps.packages.generatedPubKeyLabel') });
+      const pubKeyArea = createEl('textarea', { className: 'nova-textarea packages-mono packages-key', readonly: true, rows: 3 });
+      pubKeyField.appendChild(pubKeyArea);
+      pubKeyWrap.appendChild(pubKeyField);
 
       // Local-only, human-clicked trust action. This never runs automatically
       // and is never invoked from inside a package's own code — it's a
@@ -206,11 +196,8 @@
       // not persisted to disk here, so a restart clears it). It never
       // touches any other clone/fork/machine — packages signed with this
       // key still show as Unverified everywhere else, as they should.
-      const trustLocalBtn = createEl('button', {
-        textContent: _t('apps.packages.trustLocalBtn'),
-        style: 'padding:5px 10px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:11px;margin-top:6px;'
-      });
-      const trustLocalNote = createEl('div', { style: 'font-size:10px;color:var(--text-muted);margin-top:4px;' });
+      const trustLocalBtn = createEl('nova-button', { textContent: _t('apps.packages.trustLocalBtn') });
+      const trustLocalNote = createEl('div', { className: 'nova-caption' });
       trustLocalBtn.addEventListener('click', () => {
         if (!devKeyPair || typeof TrustStore === 'undefined' || !TrustStore.add) {
           trustLocalNote.textContent = _t('apps.packages.trustStoreUnavailable');
@@ -261,30 +248,30 @@
       (async () => { await refreshKeypair(); })();
 
       // Files to package
-      panel.appendChild(createEl('label', { textContent: _t('apps.packages.filesLabel'), style: 'display:block;font-size:11px;color:var(--text-muted);margin-bottom:4px;margin-top:4px;' }));
-      const filesWrap = createEl('div', { style: 'display:flex;flex-direction:column;gap:8px;margin-bottom:10px;' });
+      panel.appendChild(createEl('div', { className: 'packages-section-title', textContent: _t('apps.packages.filesLabel') }));
+      const filesWrap = createEl('nova-vstack', { className: 'packages-files', gap: '8' });
       panel.appendChild(filesWrap);
 
       function addFileRow(path, content) {
-        const row = createEl('div', { style: 'padding:8px;background:var(--bg-elevated);border-radius:4px;border:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:6px;' });
-        const pathLine = createEl('div', { style: 'display:flex;gap:6px;align-items:center;' });
-        const pathInput = createEl('input', { placeholder: _t('apps.packages.pathPlaceholder'), value: path || '', style: 'flex:1;padding:6px 8px;background:var(--bg-base);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-family:monospace;font-size:11px;' });
-        const removeBtn = createEl('button', { textContent: '✕', title: _t('apps.packages.removeFileTitle'), style: 'padding:4px 8px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:11px;flex-shrink:0;' });
+        const row = createEl('nova-card', { className: 'packages-file', 'data-role': 'file-row' });
+        const pathLine = createEl('nova-hstack', { gap: '6', align: 'center', wrap: 'nowrap' });
+        const pathInput = createEl('nova-text-field', { className: 'packages-mono', placeholder: _t('apps.packages.pathPlaceholder'), value: path || '' });
+        const removeBtn = createEl('nova-button', { className: 'packages-file-remove', textContent: '✕', title: _t('apps.packages.removeFileTitle'), 'aria-label': _t('apps.packages.removeFileTitle') });
         removeBtn.addEventListener('click', () => {
           if (filesWrap.children.length > 1) row.remove();
         }, { signal: ac.signal });
         pathLine.appendChild(pathInput);
         pathLine.appendChild(removeBtn);
         row.appendChild(pathLine);
-        const contentArea = createEl('textarea', { placeholder: _t('apps.packages.fileContentPlaceholder'), value: content || '', style: 'width:100%;box-sizing:border-box;height:70px;padding:6px 8px;background:var(--bg-base);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-family:monospace;font-size:11px;resize:vertical;' });
+        const contentArea = createEl('textarea', { className: 'nova-textarea packages-mono packages-file-content', placeholder: _t('apps.packages.fileContentPlaceholder') });
+        contentArea.value = content || '';
         row.appendChild(contentArea);
-        row.dataset.role = 'file-row';
         filesWrap.appendChild(row);
       }
       addFileRow('index.html', '<h1>Hello</h1>');
 
-      const fileBtnRow = createEl('div', { style: 'display:flex;gap:8px;margin-bottom:10px;' });
-      const addFileBtn = createEl('button', { textContent: _t('apps.packages.addFileBtn'), style: 'padding:5px 12px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:11px;' });
+      const fileBtnRow = createEl('nova-hstack', { className: 'packages-actions', gap: '8', wrap: 'nowrap' });
+      const addFileBtn = createEl('nova-button', { textContent: _t('apps.packages.addFileBtn') });
       addFileBtn.addEventListener('click', () => addFileRow('', ''), { signal: ac.signal });
       fileBtnRow.appendChild(addFileBtn);
 
@@ -294,7 +281,7 @@
       // Flat multi-select, file.name as the path. Text files only,
       // matching what the file-row textareas can hold; binary files
       // aren't representable here.
-      const importBtn = createEl('button', { textContent: _t('apps.packages.importFilesBtn'), style: 'padding:5px 12px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:11px;' });
+      const importBtn = createEl('nova-button', { textContent: _t('apps.packages.importFilesBtn') });
       importBtn.addEventListener('click', async () => {
         const fileList = await SystemDialogs.open({ title: _t('apps.packages.importFilesTitle'), multiple: true });
         if (!fileList?.length) return;
@@ -319,7 +306,7 @@
       fileBtnRow.appendChild(importBtn);
       panel.appendChild(fileBtnRow);
 
-      const signBtn = createEl('button', { textContent: _t('apps.packages.createSignBtn'), style: 'padding:7px 16px;background:var(--accent);color:var(--text-on-accent);border:none;border-radius:4px;cursor:pointer;font-size:12px;' });
+      const signBtn = createEl('nova-button', { className: 'packages-primary', variant: 'primary', textContent: _t('apps.packages.createSignBtn') });
       const box = resultBox();
 
       signBtn.addEventListener('click', async () => {
@@ -425,26 +412,26 @@
       // dev-controlled and spoofable). This panel only ever reads/writes
       // this session's local TrustStore; it has no effect on any other
       // clone or fork.
-      const trustPanel = createEl('div', { style: 'margin-bottom:14px;padding:10px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;' });
-      const trustHeader = createEl('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;' });
-      trustHeader.appendChild(createEl('div', { textContent: _t('apps.packages.trustedSignersLabel'), style: 'font-size:11px;color:var(--text-muted);font-weight:600;' }));
-      const refreshTrustBtn = createEl('button', { textContent: _t('apps.packages.refreshTrustBtn'), style: 'padding:3px 8px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:10px;' });
+      const trustPanel = createEl('nova-vstack', { className: 'packages-block', gap: '6' });
+      const trustHeader = createEl('nova-hstack', { justify: 'space-between', align: 'center', wrap: 'nowrap' });
+      trustHeader.appendChild(createEl('div', { className: 'packages-section-title', textContent: _t('apps.packages.trustedSignersLabel') }));
+      const refreshTrustBtn = createEl('nova-button', { textContent: _t('apps.packages.refreshTrustBtn') });
       trustHeader.appendChild(refreshTrustBtn);
       trustPanel.appendChild(trustHeader);
-      const trustList = createEl('div', { style: 'font-size:11px;font-family:monospace;color:var(--text-primary);display:flex;flex-direction:column;gap:4px;' });
+      const trustList = createEl('nova-group', { className: 'packages-mono packages-list' });
       trustPanel.appendChild(trustList);
 
       function renderTrustList() {
         trustList.innerHTML = '';
         const entries = (typeof TrustStore !== 'undefined' && TrustStore.list) ? TrustStore.list() : [];
         if (!entries.length) {
-          trustList.appendChild(createEl('div', { textContent: _t('apps.packages.trustNone'), style: 'color:var(--text-muted);' }));
+          trustList.appendChild(createEl('nova-row', { className: 'nova-caption', textContent: _t('apps.packages.trustNone') }));
           return;
         }
         entries.forEach(e => {
-          const row = createEl('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;' });
+          const row = createEl('nova-row');
           row.appendChild(createEl('span', { textContent: `${e.name || e.id}`, title: JSON.stringify(e.publicKey) }));
-          row.appendChild(createEl('span', { textContent: e.id === 'novabyte-trusted-signing-v1' ? _t('apps.packages.builtInTag') : '', style: 'color:var(--text-muted);font-size:10px;' }));
+          row.appendChild(createEl('span', { className: 'nova-caption', textContent: e.id === 'novabyte-trusted-signing-v1' ? _t('apps.packages.builtInTag') : '' }));
           trustList.appendChild(row);
         });
       }
@@ -458,16 +445,19 @@
       // bad actor could reuse). This does NOT touch the signer's key —
       // every other package signed with that key remains trusted, which
       // is the intended narrow scope (see revoke() doc comment).
-      const revokePanel = createEl('div', { style: 'margin-bottom:14px;padding:10px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;' });
-      revokePanel.appendChild(createEl('div', { textContent: _t('apps.packages.revokePanelTitle'), style: 'font-size:11px;color:var(--text-muted);font-weight:600;margin-bottom:6px;' }));
-      const sigInput = createEl('input', { placeholder: _t('apps.packages.revokeSigPlaceholder'), style: 'width:100%;box-sizing:border-box;padding:6px 8px;background:var(--bg-base);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-family:monospace;font-size:11px;margin-bottom:6px;' });
-      const reasonInput = createEl('input', { placeholder: _t('apps.packages.revokeReasonPlaceholder'), style: 'width:100%;box-sizing:border-box;padding:6px 8px;background:var(--bg-base);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-size:11px;margin-bottom:6px;' });
-      revokePanel.appendChild(sigInput);
-      revokePanel.appendChild(reasonInput);
-      const revokeRow = createEl('div', { style: 'display:flex;gap:8px;align-items:center;' });
-      const revokeBtn = createEl('button', { textContent: _t('apps.packages.revokeBtn'), style: 'padding:5px 10px;background:transparent;color:var(--text-danger);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:11px;' });
-      const unrevokeBtn = createEl('button', { textContent: _t('apps.packages.unrevokeBtn'), style: 'padding:5px 10px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:11px;' });
-      const revokeNote = createEl('span', { style: 'font-size:10px;color:var(--text-muted);' });
+      const revokePanel = createEl('nova-card', { className: 'packages-card' });
+      revokePanel.appendChild(createEl('div', { className: 'packages-section-title', textContent: _t('apps.packages.revokePanelTitle') }));
+      const sigField = createEl('nova-field');
+      const sigInput = createEl('nova-text-field', { className: 'packages-mono', placeholder: _t('apps.packages.revokeSigPlaceholder') });
+      sigField.appendChild(sigInput);
+      const reasonField = createEl('nova-field');
+      const reasonInput = createEl('nova-text-field', { placeholder: _t('apps.packages.revokeReasonPlaceholder') });
+      reasonField.appendChild(reasonInput);
+      revokePanel.append(sigField, reasonField);
+      const revokeRow = createEl('nova-hstack', { gap: '8', align: 'center', wrap: 'nowrap' });
+      const revokeBtn = createEl('nova-button', { variant: 'danger', textContent: _t('apps.packages.revokeBtn') });
+      const unrevokeBtn = createEl('nova-button', { textContent: _t('apps.packages.unrevokeBtn') });
+      const revokeNote = createEl('span', { className: 'nova-caption' });
       revokeBtn.addEventListener('click', () => {
         const sig = sigInput.value.trim();
         if (!sig) { revokeNote.textContent = _t('apps.packages.pasteSignatureFirst'); return; }
@@ -490,23 +480,17 @@
       revokePanel.appendChild(revokeRow);
       panel.appendChild(revokePanel);
 
-      panel.appendChild(createEl('label', { textContent: _t('apps.packages.packageJsonLabel'), style: 'display:block;font-size:11px;color:var(--text-muted);margin-bottom:4px;' }));
-      const textarea = createEl('textarea', {
-        placeholder: _t('apps.packages.verifyPlaceholder'),
-        style: 'width:100%;box-sizing:border-box;height:160px;padding:8px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-family:monospace;font-size:11px;resize:vertical;'
-      });
-      panel.appendChild(textarea);
+      const jsonField = createEl('nova-field', { label: _t('apps.packages.packageJsonLabel') });
+      const textarea = createEl('textarea', { className: 'nova-textarea packages-mono packages-code', placeholder: _t('apps.packages.verifyPlaceholder') });
+      jsonField.appendChild(textarea);
+      panel.appendChild(jsonField);
 
       const keyF = field(_t('apps.packages.publicKeyLabel'), '{"kty":"OKP","crv":"Ed25519",...}', '');
       panel.appendChild(keyF.wrap);
-      panel.appendChild(createEl('div', {
-        style: 'font-size:11px;color:var(--text-muted);margin:-4px 0 8px;',
-        textContent: _t('apps.packages.verificationNote'),
-      }));
+      panel.appendChild(createEl('p', { className: 'nova-caption packages-note', textContent: _t('apps.packages.verificationNote') }));
 
-      const methodRow = createEl('div', { style: 'display:flex;gap:8px;align-items:center;margin-bottom:8px;' });
-      methodRow.appendChild(createEl('label', { textContent: _t('apps.packages.signingMethodLabel'), style: 'font-size:11px;color:var(--text-muted);' }));
-      const methodSelect = createEl('select', { style: 'padding:4px 8px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-size:11px;' });
+      const methodRow = createEl('nova-field', { label: _t('apps.packages.signingMethodLabel') });
+      const methodSelect = createEl('nova-select');
       const methods = AppPackage.listSigningMethods ? AppPackage.listSigningMethods() : [{ id: 'ed25519', label: 'Ed25519' }];
       methods.forEach(m => {
         const opt = createEl('option', { value: m.id, textContent: m.label + (m.experimental ? _t('apps.packages.experimentalSuffix') : ''), selected: m.id === 'ed25519' });
@@ -515,7 +499,7 @@
       methodRow.appendChild(methodSelect);
       panel.appendChild(methodRow);
 
-      const verifyBtn = createEl('button', { textContent: _t('apps.packages.validateVerifyBtn'), style: 'padding:7px 16px;background:var(--accent);color:var(--text-on-accent);border:none;border-radius:4px;cursor:pointer;font-size:12px;margin-top:6px;' });
+      const verifyBtn = createEl('nova-button', { className: 'packages-primary', variant: 'primary', textContent: _t('apps.packages.validateVerifyBtn') });
       const box = resultBox();
 
       verifyBtn.addEventListener('click', async () => {
@@ -578,8 +562,8 @@
             try {
               const extracted = AppPackage.extractPackage(pkg);
               Object.entries(extracted).forEach(([path, bytes]) => {
-                const fileBox = createEl('div', { style: 'margin-bottom:8px;' });
-                fileBox.appendChild(createEl('div', { textContent: path, style: 'font-size:11px;color:var(--text-muted);font-family:monospace;margin-bottom:2px;' }));
+                const fileBox = createEl('nova-vstack', { className: 'packages-file-preview', gap: '2' });
+                fileBox.appendChild(createEl('div', { className: 'nova-caption packages-mono', textContent: path }));
                 let text;
                 try {
                   text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -589,13 +573,13 @@
                 const MAX_PREVIEW = 5000;
                 const truncated = text.length > MAX_PREVIEW;
                 fileBox.appendChild(createEl('pre', {
+                  className: 'packages-preview packages-mono',
                   textContent: truncated ? text.slice(0, MAX_PREVIEW) + '\n' + _t('apps.packages.truncatedSuffix') : text,
-                  style: 'margin:0;padding:8px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;font-size:10px;white-space:pre-wrap;word-break:break-all;max-height:140px;overflow:auto;'
                 }));
                 filesPreview.appendChild(fileBox);
               });
             } catch (e) {
-              filesPreview.appendChild(createEl('div', { textContent: _t('apps.packages.errExtractFiles', { message: e.message }), style: 'font-size:11px;color:var(--text-danger);' }));
+              filesPreview.appendChild(createEl('div', { className: 'packages-error', textContent: _t('apps.packages.errExtractFiles', { message: e.message }) }));
             }
           }
 
@@ -609,7 +593,7 @@
       panel.appendChild(box);
       panel.appendChild(exportButtons(() => lastVerifiedPackage, 'verified'));
 
-      const filesPreview = createEl('div', { style: 'margin-top:12px;' });
+      const filesPreview = createEl('nova-vstack', { className: 'packages-block', gap: '8' });
       panel.appendChild(filesPreview);
     })();
 
@@ -620,24 +604,19 @@
     // actually install one, which is the actual point of a packaging tool.
     (function buildInstallTab() {
       const panel = panels.install;
-      panel.appendChild(createEl('div', {
-        textContent: _t('apps.packages.installTabNote'),
-        style: 'font-size:11px;color:var(--text-muted);margin-bottom:10px;line-height:1.4;'
-      }));
+      panel.appendChild(createEl('p', { className: 'nova-caption packages-note', textContent: _t('apps.packages.installTabNote') }));
 
-      const sourceRow = createEl('div', { style: 'display:flex;gap:8px;margin-bottom:10px;' });
-      const useSignedBtn = createEl('button', { textContent: _t('apps.packages.useSignedBtn'), style: 'padding:5px 10px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:11px;' });
-      const useVerifiedBtn = createEl('button', { textContent: _t('apps.packages.useVerifiedBtn'), style: 'padding:5px 10px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:11px;' });
+      const sourceRow = createEl('nova-hstack', { className: 'packages-actions', gap: '8', wrap: 'nowrap' });
+      const useSignedBtn = createEl('nova-button', { textContent: _t('apps.packages.useSignedBtn') });
+      const useVerifiedBtn = createEl('nova-button', { textContent: _t('apps.packages.useVerifiedBtn') });
       sourceRow.appendChild(useSignedBtn);
       sourceRow.appendChild(useVerifiedBtn);
       panel.appendChild(sourceRow);
 
-      panel.appendChild(createEl('label', { textContent: _t('apps.packages.packageJsonLabel'), style: 'display:block;font-size:11px;color:var(--text-muted);margin-bottom:4px;' }));
-      const textarea = createEl('textarea', {
-        placeholder: _t('apps.packages.installPlaceholder'),
-        style: 'width:100%;box-sizing:border-box;height:140px;padding:8px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-family:monospace;font-size:11px;resize:vertical;'
-      });
-      panel.appendChild(textarea);
+      const jsonField = createEl('nova-field', { label: _t('apps.packages.packageJsonLabel') });
+      const textarea = createEl('textarea', { className: 'nova-textarea packages-mono packages-code packages-code-short', placeholder: _t('apps.packages.installPlaceholder') });
+      jsonField.appendChild(textarea);
+      panel.appendChild(jsonField);
 
       useSignedBtn.addEventListener('click', () => {
         if (!lastSignedPackage) return;
@@ -653,27 +632,16 @@
       // public key in TrustStore (the same list NBOSP itself ships), so a
       // package either matches a trusted signer or it doesn't. There's
       // nothing to type in here.
-      const optRow = createEl('div', { style: 'display:flex;flex-direction:column;gap:4px;margin-bottom:10px;font-size:11px;' });
-      const skipVerifyLabel = createEl('label', { style: 'display:flex;align-items:center;gap:6px;cursor:pointer;' });
-      const skipVerifyCb = createEl('input', { type: 'checkbox' });
-      skipVerifyLabel.appendChild(skipVerifyCb);
-      skipVerifyLabel.appendChild(createEl('span', { textContent: _t('apps.packages.skipVerifyLabel') }));
-      optRow.appendChild(skipVerifyLabel);
-
-      const allowUnverifiedLabel = createEl('label', { style: 'display:flex;align-items:center;gap:6px;cursor:pointer;' });
-      const allowUnverifiedCb = createEl('input', { type: 'checkbox' });
-      allowUnverifiedLabel.appendChild(allowUnverifiedCb);
-      allowUnverifiedLabel.appendChild(createEl('span', { textContent: _t('apps.packages.allowUnverifiedLabel') }));
-      optRow.appendChild(allowUnverifiedLabel);
-
-      const forceLabel = createEl('label', { style: 'display:flex;align-items:center;gap:6px;cursor:pointer;' });
-      const forceCb = createEl('input', { type: 'checkbox' });
-      forceLabel.appendChild(forceCb);
-      forceLabel.appendChild(createEl('span', { textContent: _t('apps.packages.forceOverwriteLabel') }));
-      optRow.appendChild(forceLabel);
+      const optRow = createEl('nova-vstack', { className: 'packages-options', gap: '4' });
+      const skipVerifyCb = createEl('nova-checkbox', { textContent: _t('apps.packages.skipVerifyLabel') });
+      optRow.appendChild(skipVerifyCb);
+      const allowUnverifiedCb = createEl('nova-checkbox', { textContent: _t('apps.packages.allowUnverifiedLabel') });
+      optRow.appendChild(allowUnverifiedCb);
+      const forceCb = createEl('nova-checkbox', { textContent: _t('apps.packages.forceOverwriteLabel') });
+      optRow.appendChild(forceCb);
       panel.appendChild(optRow);
 
-      const installBtn = createEl('button', { textContent: _t('apps.packages.installPackageBtn'), style: 'padding:7px 16px;background:var(--accent);color:var(--text-on-accent);border:none;border-radius:4px;cursor:pointer;font-size:12px;' });
+      const installBtn = createEl('nova-button', { className: 'packages-primary', variant: 'primary', textContent: _t('apps.packages.installPackageBtn') });
       const box = resultBox();
 
       installBtn.addEventListener('click', async () => {
@@ -821,13 +789,6 @@
       panel.appendChild(box);
     })();
 
-    // Activate the first tab only now — both panels are built and attached
-    // to the live DOM at this point. Doing this during the TABS.forEach
-    // loop above (the original approach) fired the click before
-    // buildSignTab() had added any content and before `scroll` was even
-    // attached to `content`, which is what caused the reported bug: the
-    // Sign tab showed blank on first launch and only rendered correctly
-    // after switching tabs forced a fresh display toggle + reflow.
-    tabBar.querySelector('button').click();
+    showTab(TABS[0].id);
   }
 });
