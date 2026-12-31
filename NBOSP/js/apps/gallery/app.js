@@ -186,6 +186,24 @@
       lbNext.disabled = lbIdx >= images.length - 1;
     }
 
+    // The stylesheet only caps the picture. Size it here so a small one is
+    // scaled up to fill the viewer as well, and its frame keeps the picture's
+    // own shape instead of the whole viewer area.
+    function fitLbImage() {
+      const { naturalWidth: w, naturalHeight: h } = lbImg;
+      const box = lb.getBoundingClientRect();
+      if (!w || !h || !box.width || !box.height) {
+        lbImg.style.width = lbImg.style.height = '';
+        return;
+      }
+      const scale = Math.min(box.width * 0.88 / w, box.height * 0.82 / h);
+      lbImg.style.width = `${Math.round(w * scale)}px`;
+      lbImg.style.height = `${Math.round(h * scale)}px`;
+    }
+    lbImg.addEventListener('load', fitLbImage);
+    const lbResize = new ResizeObserver(fitLbImage);
+    lbResize.observe(lb);
+
     async function openLb(idx) {
       if (!images.length) return;
       lbIdx = Math.max(0, Math.min(idx, images.length - 1));
@@ -354,6 +372,7 @@
       });
     }
     state.cleanups.push(() => {
+      lbResize.disconnect();
       content.removeEventListener('keydown', onKey);
       for (const url of blobCache.values()) URL.revokeObjectURL(url);
       blobCache.clear();
