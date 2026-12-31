@@ -10,18 +10,21 @@
   minSize: [420, 350],
   init(content, state, options) {
     if (!window.AppDirs?.getAppDataPath('com.nbosp.settings', 'files')) {
-      content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      content.innerHTML = '<div style="font-size:32px">⚠️</div><div style="font-size:14px;text-align:center"><b>com.nbosp.settings</b><br>' + _t('apps.inspector.appDataMissing') + '<br>' + _t('apps.inspector.requiresNovaByteOS') + '</div>';
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', {
+        heading: 'com.nbosp.settings',
+        hint: _t('apps.inspector.appDataMissing') + ' ' + _t('apps.inspector.requiresNovaByteOS'),
+      }));
+      content.appendChild(warn);
       return;
     }
 
     if (!OS.settings.get('devMode')) {
-      content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      content.innerHTML = '<div style="font-size:32px">🔒</div><div style="font-size:14px;text-align:center">' + _t('apps.inspector.devModeRequired') + '</div>';
+      const locked = createEl('nova-center', { fill: true });
+      locked.appendChild(createEl('nova-empty-state', { heading: _t('apps.inspector.devModeRequired') }));
+      content.appendChild(locked);
       return;
     }
-
-    content.style.cssText = 'display:flex;flex-direction:column;height:100%;background:var(--bg-base);color:var(--text-primary);font-family:var(--font-ui,sans-serif);overflow:hidden;padding:16px;font-size:13px;box-sizing:border-box;';
 
     // AbortController covers the filter input and every per-row
     // focus/close button rebound on each render(). state.cleanups.push is
@@ -30,15 +33,18 @@
     const ac = new AbortController();
     state.cleanups.push(() => ac.abort());
 
-    const filterRow = createEl('div', { style: 'margin-bottom:12px;flex-shrink:0;display:flex;gap:8px;' });
-    const filterInput = createEl('input', { placeholder: _t('apps.inspector.filterPlaceholder'), style: 'flex:1;box-sizing:border-box;padding:7px 8px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-family:monospace;font-size:12px;' });
-    const exportBtn = createEl('button', { textContent: _t('apps.inspector.export'), title: _t('apps.inspector.exportTitle'), style: 'padding:6px 12px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:12px;flex-shrink:0;' });
-    filterRow.appendChild(filterInput);
-    filterRow.appendChild(exportBtn);
-    content.appendChild(filterRow);
-
-    const scroll = createEl('div', { style: 'flex:1;overflow:auto;' });
-    content.appendChild(scroll);
+    const root = createEl('nova-vstack', { height: '100%', padding: '16', gap: '12' });
+    const filterRow = createEl('nova-hstack', { gap: '8', align: 'center', wrap: 'nowrap' });
+    const filterInput = createEl('nova-text-field', {
+      className: 'inspector-filter',
+      placeholder: _t('apps.inspector.filterPlaceholder'),
+      'aria-label': _t('apps.inspector.filterPlaceholder'),
+    });
+    const exportBtn = createEl('nova-button', { textContent: _t('apps.inspector.export'), title: _t('apps.inspector.exportTitle') });
+    filterRow.append(filterInput, exportBtn);
+    const scroll = createEl('nova-scroll', { axis: 'vertical', expand: true });
+    root.append(filterRow, scroll);
+    content.appendChild(root);
 
     const expandedApps = new Set(); // app ids currently showing detail panel
     const expandedWins = new Set(); // window ids currently showing detail panel
@@ -56,23 +62,26 @@
       const filteredApps = q ? apps.filter(a => (a.id || '').toLowerCase().includes(q) || (a.name || '').toLowerCase().includes(q)) : apps;
       const filteredWins = q ? wins.filter(w => (w.appId || '').toLowerCase().includes(q) || (w.id || '').toLowerCase().includes(q)) : wins;
 
-      scroll.innerHTML = '';
+      scroll.replaceChildren();
+      const sections = createEl('nova-vstack', { gap: '24' });
 
-      const appsSection = createEl('div', { style: 'margin-bottom:24px;' });
-      appsSection.appendChild(createEl('h3', { textContent: _t('apps.inspector.registeredApps', { count: filteredApps.length }), style: 'margin:0 0 8px;font-size:14px;color:var(--accent);' }));
-      const appsList = createEl('div', { style: 'display:flex;flex-direction:column;gap:6px;' });
+      const appsSection = createEl('nova-vstack', { gap: '8' });
+      appsSection.appendChild(createEl('h3', { className: 'nova-title inspector-heading', textContent: _t('apps.inspector.registeredApps', { count: filteredApps.length }) }));
+      const appsList = createEl('nova-vstack', { gap: '6' });
 
       filteredApps.forEach(app => {
-        const row = createEl('div', { style: 'padding:8px;background:var(--bg-elevated);border-radius:6px;border:1px solid var(--border-subtle);' });
-        const header = createEl('div', { style: 'display:flex;justify-content:space-between;align-items:center;cursor:pointer;' });
-        const titleWrap = createEl('div', { style: 'display:flex;align-items:center;gap:6px;' });
-        titleWrap.appendChild(createEl('span', { textContent: expandedApps.has(app.id) ? '▾' : '▸', style: 'color:var(--text-muted);font-size:10px;width:10px;display:inline-block;' }));
-        titleWrap.appendChild(createEl('strong', { textContent: app.name || app.id }));
+        const row = createEl('nova-card', { className: 'inspector-card' });
+        const header = createEl('nova-hstack', { className: 'inspector-row-header', gap: '8', justify: 'space-between', wrap: 'nowrap' });
+        const titleWrap = createEl('nova-hstack', { gap: '6', wrap: 'nowrap' });
+        titleWrap.append(
+          createEl('span', { className: 'inspector-chevron', textContent: expandedApps.has(app.id) ? '▾' : '▸' }),
+          createEl('strong', { textContent: app.name || app.id }),
+        );
         header.appendChild(titleWrap);
-        const badges = [];
-        if (app.verified) badges.push(createEl('span', { textContent: _t('apps.inspector.verifiedBadge'), style: 'font-size:11px;color:var(--text-success);' }));
-        if (app.permissions?.length) badges.push(createEl('span', { textContent: _t('apps.inspector.permsCount', { count: app.permissions.length }), style: 'font-size:11px;color:var(--text-muted);' }));
-        badges.forEach(b => header.appendChild(b));
+        const badges = createEl('nova-hstack', { gap: '6', wrap: 'nowrap' });
+        if (app.verified) badges.appendChild(createEl('nova-badge', { textContent: _t('apps.inspector.verifiedBadge') }));
+        if (app.permissions?.length) badges.appendChild(createEl('nova-badge', { variant: 'neutral', textContent: _t('apps.inspector.permsCount', { count: app.permissions.length }) }));
+        header.appendChild(badges);
         header.addEventListener('click', () => {
           if (expandedApps.has(app.id)) expandedApps.delete(app.id); else expandedApps.add(app.id);
           render();
@@ -87,9 +96,9 @@
         // app's windows regardless of what the filter box currently shows.
         const appWinIds = wins.filter(w => w.appId === app.id).map(w => w.id);
         if (appWinIds.length) {
-          const closeAllBtn = createEl('button', {
+          const closeAllBtn = createEl('nova-button', {
+            variant: 'danger',
             textContent: _t('apps.inspector.closeAll', { count: appWinIds.length }),
-            style: 'padding:2px 8px;background:transparent;color:var(--text-danger);border:1px solid var(--text-danger);border-radius:4px;cursor:pointer;font-size:10px;margin-top:6px;'
           });
           closeAllBtn.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -98,13 +107,13 @@
           row.appendChild(closeAllBtn);
         }
 
-        const meta = createEl('div', { style: 'font-size:11px;color:var(--text-muted);margin-top:4px;font-family:monospace;' });
+        const meta = createEl('div', { className: 'nova-caption inspector-mono' });
         meta.textContent = _t('apps.inspector.appMeta', { id: app.id, version: app.version || '?', launchCount: app.launchCount || 0 });
         row.appendChild(meta);
 
         if (app.permissions?.length) {
           const permStr = app.permissions.map(p => typeof p === 'string' ? p : p.permission || p).join(', ');
-          row.appendChild(createEl('div', { textContent: _t('apps.inspector.permissionsLine', { permissions: permStr }), style: 'font-size:11px;color:var(--text-muted);margin-top:4px;' }));
+          row.appendChild(createEl('div', { className: 'nova-caption', textContent: _t('apps.inspector.permissionsLine', { permissions: permStr }) }));
         }
 
         // Detail panel — fields that exist on every registerApp() call in
@@ -113,7 +122,7 @@
         // minSize are all real declared fields) but weren't surfaced here
         // before, only id/name/permissions/verified/launchCount were.
         if (expandedApps.has(app.id)) {
-          const detail = createEl('div', { style: 'margin-top:8px;padding:8px;background:var(--bg-base);border-radius:4px;font-size:11px;font-family:monospace;display:flex;flex-direction:column;gap:4px;' });
+          const detail = createEl('nova-group', { className: 'inspector-detail' });
           const rows = [
             ['description', app.description || _t('apps.inspector.noneValue')],
             ['category', app.category || _t('apps.inspector.noneValue')],
@@ -123,16 +132,22 @@
             ['minSize', app.minSize ? app.minSize.join(' x ') : _t('apps.inspector.noneValue')],
           ];
           rows.forEach(([label, val]) => {
-            const r = createEl('div', { style: 'display:flex;gap:8px;' });
-            r.appendChild(createEl('span', { textContent: label, style: 'color:var(--text-muted);width:90px;flex-shrink:0;' }));
-            r.appendChild(createEl('span', { textContent: String(val), style: 'word-break:break-all;' }));
+            const r = createEl('nova-row', { className: 'inspector-detail-row' });
+            r.append(
+              createEl('span', { className: 'nova-caption inspector-detail-label', textContent: label }),
+              createEl('span', { className: 'inspector-detail-value', textContent: String(val) }),
+            );
             detail.appendChild(r);
           });
           if (app.permissions?.length) {
-            const rawLabel = createEl('div', { textContent: _t('apps.inspector.rawPermissions'), style: 'color:var(--text-muted);margin-top:2px;' });
-            detail.appendChild(rawLabel);
-            const rawBox = createEl('div', { textContent: JSON.stringify(app.permissions, null, 2), style: 'white-space:pre-wrap;word-break:break-all;font-size:10px;' });
-            detail.appendChild(rawBox);
+            const raw = createEl('nova-row', { className: 'inspector-detail-row' });
+            const rawText = createEl('nova-vstack', { gap: '4' });
+            rawText.append(
+              createEl('span', { className: 'nova-caption', textContent: _t('apps.inspector.rawPermissions') }),
+              createEl('span', { className: 'nova-caption inspector-mono inspector-raw', textContent: JSON.stringify(app.permissions, null, 2) }),
+            );
+            raw.appendChild(rawText);
+            detail.appendChild(raw);
           }
           row.appendChild(detail);
         }
@@ -141,26 +156,28 @@
       });
 
       if (!filteredApps.length) {
-        appsList.appendChild(createEl('div', { textContent: apps.length ? _t('apps.inspector.noAppsMatch') : _t('apps.inspector.noAppsRegistered'), style: 'color:var(--text-muted);padding:8px;' }));
+        appsList.appendChild(createEl('nova-empty-state', { heading: apps.length ? _t('apps.inspector.noAppsMatch') : _t('apps.inspector.noAppsRegistered') }));
       }
       appsSection.appendChild(appsList);
-      scroll.appendChild(appsSection);
+      sections.appendChild(appsSection);
 
       // Windows section
-      const winsSection = createEl('div');
-      winsSection.appendChild(createEl('h3', { textContent: _t('apps.inspector.openWindows', { count: filteredWins.length }), style: 'margin:0 0 8px;font-size:14px;color:var(--accent);' }));
-      const winsList = createEl('div', { style: 'display:flex;flex-direction:column;gap:6px;' });
+      const winsSection = createEl('nova-vstack', { gap: '8' });
+      winsSection.appendChild(createEl('h3', { className: 'nova-title inspector-heading', textContent: _t('apps.inspector.openWindows', { count: filteredWins.length }) }));
+      const winsList = createEl('nova-vstack', { gap: '6' });
 
       filteredWins.forEach(win => {
-        const row = createEl('div', { style: 'padding:8px;background:var(--bg-elevated);border-radius:6px;border:1px solid var(--border-subtle);' });
-        const header = createEl('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;' });
-        const titleWrap = createEl('div', { style: 'min-width:0;overflow:hidden;display:flex;align-items:center;gap:8px;' });
-        titleWrap.appendChild(createEl('span', { textContent: expandedWins.has(win.id) ? '▾' : '▸', style: 'color:var(--text-muted);font-size:10px;width:10px;display:inline-block;flex-shrink:0;' }));
-        titleWrap.appendChild(createEl('strong', { textContent: appNameById.get(win.appId) || win.appId || _t('apps.inspector.unknownApp') }));
-        titleWrap.appendChild(createEl('span', { textContent: win.appId, style: 'font-size:10px;color:var(--text-muted);opacity:0.7;' }));
-        titleWrap.appendChild(createEl('span', { textContent: win.id, style: 'font-size:11px;color:var(--text-muted);font-family:monospace;' }));
+        const row = createEl('nova-card', { className: 'inspector-card' });
+        const header = createEl('nova-hstack', { className: 'inspector-row-header', gap: '8', justify: 'space-between', wrap: 'nowrap' });
+        const titleWrap = createEl('nova-hstack', { className: 'inspector-title', gap: '8', wrap: 'nowrap' });
+        titleWrap.append(
+          createEl('span', { className: 'inspector-chevron', textContent: expandedWins.has(win.id) ? '▾' : '▸' }),
+          createEl('strong', { textContent: appNameById.get(win.appId) || win.appId || _t('apps.inspector.unknownApp') }),
+          createEl('span', { className: 'nova-caption', textContent: win.appId }),
+          createEl('span', { className: 'nova-caption inspector-mono', textContent: win.id }),
+        );
         if (OS.focusedWindowId === win.id) {
-          titleWrap.appendChild(createEl('span', { textContent: _t('apps.inspector.focusedBadge'), style: 'font-size:10px;color:var(--accent);border:1px solid var(--accent);border-radius:3px;padding:1px 5px;' }));
+          titleWrap.appendChild(createEl('nova-badge', { textContent: _t('apps.inspector.focusedBadge') }));
         }
         header.appendChild(titleWrap);
         // Clicking the row toggles detail, but the Focus/Close buttons
@@ -182,28 +199,27 @@
         // the handler, not captured via closure over `win` — this makes it
         // impossible for the id to go stale regardless of how often/when
         // render() re-runs relative to when the click actually fires.
-        const btns = createEl('div', { style: 'display:flex;gap:6px;flex-shrink:0;' });
-        const focusBtn = createEl('button', { textContent: _t('apps.inspector.focus'), style: 'padding:3px 10px;background:var(--accent);color:var(--text-on-accent);border:none;border-radius:4px;cursor:pointer;font-size:11px;' });
+        const btns = createEl('nova-hstack', { gap: '6', wrap: 'nowrap', fixed: true });
+        const focusBtn = createEl('nova-button', { variant: 'primary', textContent: _t('apps.inspector.focus') });
         focusBtn.dataset.windowId = win.id;
         focusBtn.addEventListener('click', (e) => {
           e.stopPropagation(); // don't also toggle the detail panel
           window.WM?.focusWindow?.(e.currentTarget.dataset.windowId);
         }, { signal: ac.signal });
-        const closeBtn = createEl('button', { textContent: _t('common.close'), style: 'padding:3px 10px;background:transparent;color:var(--text-danger);border:1px solid var(--text-danger);border-radius:4px;cursor:pointer;font-size:11px;' });
+        const closeBtn = createEl('nova-button', { variant: 'danger', textContent: _t('common.close') });
         closeBtn.dataset.windowId = win.id;
         closeBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           window.WM?.closeWindow?.(e.currentTarget.dataset.windowId);
         }, { signal: ac.signal });
-        btns.appendChild(focusBtn);
-        btns.appendChild(closeBtn);
+        btns.append(focusBtn, closeBtn);
         header.appendChild(btns);
         row.appendChild(header);
 
         // Confirmed against wm.js: x/y/width/height/minimized/maximized are
         // flat on the state object itself (OS.windows.set(id, state)), not
         // nested under a .state property.
-        row.appendChild(createEl('div', { textContent: `${win.x || 0},${win.y || 0} ${win.width || '?'}x${win.height || '?'}${win.minimized ? ' [min]' : ''}${win.maximized ? ' [max]' : ''}`, style: 'font-size:11px;color:var(--text-muted);margin-top:4px;font-family:monospace;' }));
+        row.appendChild(createEl('div', { className: 'nova-caption inspector-mono', textContent: `${win.x || 0},${win.y || 0} ${win.width || '?'}x${win.height || '?'}${win.minimized ? ' [min]' : ''}${win.maximized ? ' [max]' : ''}` }));
 
         // Detail panel — the confirmed-real fields above plus a generic
         // dump of any other own-enumerable keys on the state object. Not
@@ -214,12 +230,10 @@
         // generically rather than guessed at by name. `content` (a DOM
         // node) is excluded since it isn't meaningfully displayable as text.
         if (expandedWins.has(win.id)) {
-          const detail = createEl('div', { style: 'margin-top:8px;padding:8px;background:var(--bg-base);border-radius:4px;font-size:11px;font-family:monospace;display:flex;flex-direction:column;gap:4px;' });
+          const detail = createEl('nova-group', { className: 'inspector-detail' });
           const known = new Set(['appId', 'id', 'x', 'y', 'width', 'height', 'minimized', 'maximized', 'content', 'cleanups']);
           const otherKeys = Object.keys(win).filter(k => !known.has(k));
           if (otherKeys.length) {
-            const rawLabel = createEl('div', { textContent: _t('apps.inspector.otherFields'), style: 'color:var(--text-muted);' });
-            detail.appendChild(rawLabel);
             otherKeys.forEach(k => {
               let val;
               try {
@@ -227,16 +241,18 @@
               } catch {
                 val = _t('apps.inspector.unserializable');
               }
-              const r = createEl('div', { style: 'display:flex;gap:8px;' });
-              r.appendChild(createEl('span', { textContent: k, style: 'color:var(--text-muted);width:90px;flex-shrink:0;' }));
-              r.appendChild(createEl('span', { textContent: val, style: 'word-break:break-all;' }));
+              const r = createEl('nova-row', { className: 'inspector-detail-row' });
+              r.append(
+                createEl('span', { className: 'nova-caption inspector-detail-label inspector-mono', textContent: k }),
+                createEl('span', { className: 'inspector-detail-value', textContent: val }),
+              );
               detail.appendChild(r);
             });
           } else {
-            detail.appendChild(createEl('div', { textContent: _t('apps.inspector.noAdditionalFields'), style: 'color:var(--text-muted);' }));
+            detail.appendChild(createEl('nova-row', { className: 'nova-caption', textContent: _t('apps.inspector.noAdditionalFields') }));
           }
           if (Array.isArray(win.cleanups)) {
-            detail.appendChild(createEl('div', { textContent: _t('apps.inspector.cleanupsRegistered', { count: win.cleanups.length }), style: 'color:var(--text-muted);margin-top:2px;' }));
+            detail.appendChild(createEl('nova-row', { className: 'nova-caption', textContent: _t('apps.inspector.cleanupsRegistered', { count: win.cleanups.length }) }));
           }
           row.appendChild(detail);
         }
@@ -245,10 +261,11 @@
       });
 
       if (!filteredWins.length) {
-        winsList.appendChild(createEl('div', { textContent: wins.length ? _t('apps.inspector.noWindowsMatch') : _t('apps.inspector.noWindowsOpen'), style: 'color:var(--text-muted);padding:8px;' }));
+        winsList.appendChild(createEl('nova-empty-state', { heading: wins.length ? _t('apps.inspector.noWindowsMatch') : _t('apps.inspector.noWindowsOpen') }));
       }
       winsSection.appendChild(winsList);
-      scroll.appendChild(winsSection);
+      sections.appendChild(winsSection);
+      scroll.appendChild(sections);
     }
 
     filterInput.addEventListener('input', render, { signal: ac.signal });

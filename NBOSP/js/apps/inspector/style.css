@@ -1,1 +1,17 @@
-/* Inspector: app layout is rendered by the trusted host entry in app.js. */
+/* Inspector-only layout; controls and theming come from os.nova-ui. */
+.app-window[data-app-id="com.nbosp.inspector"] {
+  .window-content { min-width: 0; min-height: 0; overflow: hidden; }
+  .inspector-filter { flex: 1; }
+  .inspector-heading { margin: 0; color: var(--nova-accent); }
+  .inspector-card { display: flex; flex-direction: column; gap: var(--nova-space-4); padding: var(--nova-space-5); }
+  .inspector-card > nova-button { align-self: flex-start; }
+  .inspector-row-header { cursor: pointer; }
+  .inspector-chevron { flex: none; width: 10px; color: var(--nova-text-muted); font-size: 10px; }
+  .inspector-title { overflow: hidden; white-space: nowrap; }
+  .inspector-mono { font-family: ui-monospace, monospace; }
+  .inspector-detail { margin: 0; }
+  .inspector-detail-row { justify-content: flex-start; padding: var(--nova-space-2) var(--nova-space-5); }
+  .inspector-detail-label { flex: none; width: 90px; }
+  .inspector-detail-value { overflow-wrap: anywhere; }
+  .inspector-raw { white-space: pre-wrap; overflow-wrap: anywhere; }
+}
