@@ -3965,6 +3965,16 @@ const ready = (async () => {
   // this element self-wires CSS anchor positioning: `for` names the anchor
   // element, `placement` is the position-area. show/hide/toggle fall back to
   // the open attribute where the platform API is missing (jsdom).
+  // Corner placements are named side-start / side-end; position-area spells
+  // the same placement "side span-start", and rejects the shorter form.
+  function popoverPositionArea(placement) {
+    const [side, align] = String(placement ?? 'bottom').split('-');
+    if (!align) return side;
+    const along = side === 'left' || side === 'right';
+    const span = along ? (align === 'start' ? 'top' : 'bottom') : (align === 'start' ? 'left' : 'right');
+    return `${side} span-${span}`;
+  }
+
   class NovaPopover extends HTMLElement {
     static get observedAttributes() { return ['for', 'placement']; }
 
@@ -4006,7 +4016,7 @@ const ready = (async () => {
       this.__anchor = anchor;
       this.__ident = ident;
       this.style.setProperty('position-anchor', ident);
-      this.style.setProperty('position-area', this.getAttribute('placement') ?? 'bottom');
+      this.style.setProperty('position-area', popoverPositionArea(this.getAttribute('placement')));
     }
 
     __releaseAnchor() {
