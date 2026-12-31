@@ -378,6 +378,7 @@
         if (!audio.duration) return;
         scrubSlider.value = String(audio.currentTime);
         timeCur.textContent = fmtTime(audio.currentTime);
+        trackSub.textContent = fmtTime(audio.currentTime);
         syncScrubAria();
       });
       on(audio, 'loadedmetadata', () => {
