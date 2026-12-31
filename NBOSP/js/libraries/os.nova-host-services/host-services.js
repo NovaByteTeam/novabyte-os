@@ -176,24 +176,38 @@ function showTrayMenu(app, entry, anchor) {
     menu.id = 'nova-tray-menu';
     menu.className = 'tray-menu';
     menu.popover = 'auto';
+    menu.setAttribute?.('role', 'menu');
+    // Keyboard reachability: the menu is appended at the end of <body>, so
+    // without moving focus into it a keyboard user has to tab through the
+    // rest of the shell to reach it. Focus the first enabled item; focus
+    // returns to the icon when the menu closes from inside it.
+    const restoreFocus = () => {
+      if (menu.contains(document.activeElement)) anchor.focus?.();
+    };
     for (const item of entry.menu) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'tray-menu-item';
+      btn.setAttribute?.('role', 'menuitem');
       btn.disabled = item.disabled === true;
       btn.textContent = item.label;
       btn.addEventListener('click', (event) => {
         event.stopPropagation();
+        restoreFocus();
         menu.remove();
         deliverTrayAction(app, entry, item.id);
       });
       menu.appendChild(btn);
     }
     menu.addEventListener('toggle', (event) => {
-      if (event.newState === 'closed') menu.remove();
+      if (event.newState === 'closed') {
+        restoreFocus();
+        menu.remove();
+      }
     });
     document.body?.appendChild?.(menu);
     menu.showPopover?.();
+    menu.querySelector?.('.tray-menu-item:not([disabled])')?.focus?.();
 
     // Measured after showing, because a hidden popover has no width. Opens
     // away from whichever screen edge the icon is on.

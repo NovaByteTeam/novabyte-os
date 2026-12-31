@@ -12,6 +12,7 @@ const activeSandboxes = AppSandbox._internal._activeSandboxes;
 
 function openWindow(sandboxId, appId) {
   const responses = [];
+  openWindowResponses.set(sandboxId, responses);
   const webview = { __directResponder: message => responses.push(message) };
   const sandbox = { sandboxId, appId, unit: null, webview };
   activeSandboxes.set(sandboxId, sandbox);
@@ -24,6 +25,8 @@ async function call(channel, payload, app, webview, sandbox) {
     app, webview, sandbox,
   );
 }
+
+const openWindowResponses = new Map();
 
 function trayIcons() {
   return [...document.querySelectorAll('.nova-app-tray-icon')];
@@ -87,6 +90,29 @@ describe('nova:tray:* — one icon per app, delivered to the owning window', () 
     expect(later.responses).toHaveLength(0);
     // The menu closes after a choice, and the click never dismisses anything else.
     expect(document.getElementById('nova-tray-menu')).toBeNull();
+  });
+
+  it('opens the menu with focus on its first item (keyboard reachable) and returns focus to the icon after a choice', async () => {
+    const { sandbox, webview } = openWindow('sandbox_tray_a', app.id);
+    await call('nova:tray:create', { tooltip: 'one', menu: [{ id: 'first', label: 'First', disabled: true }, { id: 'go', label: 'Go' }] }, app, webview, sandbox);
+    const icon = trayIcons()[0];
+    icon.focus();
+
+    // Enter on the focused tray icon is a click.
+    icon.click();
+
+    const menu = document.getElementById('nova-tray-menu');
+    expect(menu.getAttribute('role')).toBe('menu');
+    const items = [...menu.querySelectorAll('.tray-menu-item')];
+    expect(items.map(item => item.getAttribute('role'))).toEqual(['menuitem', 'menuitem']);
+    expect(document.activeElement).toBe(items[1]);
+    expect(document.activeElement.textContent).toBe('Go');
+
+    // Enter on the focused item chooses it; focus comes back to the icon.
+    document.activeElement.click();
+    expect(document.getElementById('nova-tray-menu')).toBeNull();
+    expect(document.activeElement).toBe(icon);
+    expect(openWindowResponses.get('sandbox_tray_a').at(-1).result).toEqual({ trayId: 'tray_com_example_tray2', actionId: 'go' });
   });
 
   it('lets any window of the app update/remove the app icon and frees the slot on owner close', async () => {
