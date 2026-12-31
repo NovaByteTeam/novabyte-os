@@ -684,6 +684,10 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       cleanup: null,
     };
     activeSandboxes.set(sandboxId, sandboxRecord);
+    // fs:persist-handles rehydration (no-op without the grant) — the iframe
+    // runtime skipped it, so a retained handle listed fine but every read or
+    // write through it was denied as an unpicked file.
+    g.SandboxHostServicesKit?.rehydratePersistedHandles?.(sandboxRecord, app);
     if (state?.content && getComputedStyle(state.content).position === 'static') {
       state.content.style.position = 'relative';
     }
@@ -1682,7 +1686,7 @@ if (typeof window !== 'undefined') {
 }
 
 const SandboxLifecycleKit = {
-  CLEAR_PARTITION_TIMEOUT_MS, appPartitionNames, cleanupSandboxRecord, clearIframeBlock, clearAppExecutionPartition, clearAppPartition, clearAppPartitions, clearAppPartitionsByName, createSandbox, destroy, detachToBackground, dispatchBackgroundWake, ensureExecutionPartitionClean, getAllSandboxes, getSandbox, handlePermissionRevoked, launch, launchHome, launchRootApp, launchUnrestrictedHostApp, liveSandboxForApp, partitionCleanupPromises, partitionCleanupRequired, queueExecutionPartitionCleanup, reattachFromBackground, terminateBackground, uninstallThroughAppManagement,
+  CLEAR_PARTITION_TIMEOUT_MS, appPartitionNames, cleanupSandboxRecord, clearIframeBlock, clearAppExecutionPartition, clearAppPartition, clearAppPartitions, clearAppPartitionsByName, createIframeSandbox, createSandbox, destroy, detachToBackground, dispatchBackgroundWake, ensureExecutionPartitionClean, getAllSandboxes, getSandbox, handlePermissionRevoked, launch, launchHome, launchRootApp, launchUnrestrictedHostApp, liveSandboxForApp, partitionCleanupPromises, partitionCleanupRequired, queueExecutionPartitionCleanup, reattachFromBackground, terminateBackground, uninstallThroughAppManagement,
   AppSandbox,
 };
 g.SandboxLifecycleKit = SandboxLifecycleKit;
