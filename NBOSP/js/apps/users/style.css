@@ -1,0 +1,42 @@
+/* Users-only layout; controls and theming come from os.nova-ui. */
+.app-window[data-app-id="com.nbosp.users"] {
+  .window-content { min-width: 0; min-height: 0; overflow: hidden; }
+  .nbusers-toolbar, .nbusers-banner { margin-block-end: var(--nova-space-6); }
+  .nbusers-banner { flex-wrap: wrap; gap: var(--nova-space-4); }
+  .nbusers-banner-text { flex: 1; min-width: 220px; }
+  .nbusers-add-btn { gap: var(--nova-space-3); }
+  .nbusers-heading { margin: 0 0 var(--nova-space-1); font-size: 14px; }
+  .nbusers-subtitle { margin: 0 0 var(--nova-space-6); max-width: 460px; }
+  .nbusers-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .nbusers-table th { text-align: start; color: var(--nova-text-muted); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; padding: var(--nova-space-4) var(--nova-space-5); border-bottom: 1px solid var(--nova-border-subtle); }
+  .nbusers-table td { padding: var(--nova-space-5); border-bottom: 1px solid var(--nova-border-subtle); vertical-align: middle; }
+  .nbusers-account-info { display: flex; align-items: center; gap: var(--nova-space-5); }
+  .nbusers-account-name { font-weight: 600; }
+  .nbusers-locked-note { color: var(--nova-danger); }
+  .nbusers-chip { margin-inline-end: var(--nova-space-2); }
+  .nbusers-quota { width: 120px; height: 6px; border-radius: var(--nova-r-control); background: var(--nova-bg-elevated); overflow: hidden; }
+  .nbusers-quota > div { height: 100%; background: var(--nova-accent); }
+  .nbusers-quota.over > div { background: var(--nova-danger); }
+  .nbusers-quota-text { margin-block-start: var(--nova-space-1); }
+  .nbusers-rowactions { flex-wrap: wrap; }
+  .nbusers-form { max-width: 460px; }
+  .nbusers-policy-text { flex: 1; }
+  .nbusers-actions { margin-block-start: var(--nova-space-4); }
+  .nbusers-primary { margin-block-start: var(--nova-space-4); }
+  .nbusers-delete-modes { max-width: 460px; }
+  .nbusers-delete-card { cursor: pointer; }
+  .nbusers-delete-card.selected { border-color: var(--nova-accent); }
+  .nbusers-delete-title { font-weight: 600; font-size: 13px; }
+  .nbusers-delete-desc { margin-block-start: var(--nova-space-2); }
+  .nbusers-pin-card { display: inline-block; padding: 18px 26px; border-radius: var(--nova-r-md); border: 1px dashed var(--nova-accent); font-size: 26px; letter-spacing: 6px; font-weight: 700; color: var(--nova-accent); background: var(--nova-bg-elevated); user-select: all; }
+  .nbusers-event { margin-block-end: var(--nova-space-3); padding: var(--nova-space-5) var(--nova-space-5); border-inline-start: 3px solid var(--nova-border); border-radius: var(--nova-r-sm); background: var(--nova-bg-elevated); font-size: 12px; }
+  .nbusers-event.info { border-inline-start-color: var(--nova-accent); }
+  .nbusers-event.warn { border-inline-start-color: var(--nova-warning); }
+  .nbusers-event.error { border-inline-start-color: var(--nova-danger); }
+  .nbusers-event-action { font-weight: 600; }
+  .nbusers-event-detail { white-space: pre-wrap; }
+  .nbusers-status { min-height: 18px; font-size: 12px; color: var(--nova-danger); margin-block-start: var(--nova-space-5); }
+  .nbusers-status.nbusers-ok { color: var(--nova-text-muted); }
+  .nbusers-toast { position: sticky; bottom: 10px; align-self: center; padding: 10px 16px; border-radius: var(--nova-r-md); border: 1px solid var(--nova-accent); background: var(--nova-bg-elevated); color: var(--nova-accent); font-size: 12px; z-index: 5; pointer-events: none; }
+  .nbusers-toast.error { border-color: var(--nova-danger); color: var(--nova-danger); }
+}

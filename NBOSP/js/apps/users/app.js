@@ -39,48 +39,7 @@
     state.cleanups?.push(() => ac.abort());
     const { signal } = ac;
 
-    content.style.cssText = 'display:flex;flex-direction:column;height:100%;background:var(--bg-base);color:var(--text-primary);font-family:var(--font-ui,sans-serif);overflow:hidden;';
-
-    const css = document.createElement('style');
-    css.textContent = `
-      .nbusers-root { display:flex;flex-direction:column;height:100%;overflow:hidden; }
-      .nbusers-tabs { display:flex;border-bottom:1px solid var(--border-subtle);background:var(--bg-elevated);flex-shrink:0; }
-      .nbusers-tab { padding:9px 18px;background:transparent;border:none;color:var(--text-muted);cursor:pointer;font-size:13px;border-bottom:2px solid transparent; }
-      .nbusers-tab.active { color:var(--accent);border-bottom-color:var(--accent);background:var(--bg-hover); }
-      .nbusers-body { flex:1;overflow:auto;padding:18px; }
-      .nbusers-toolbar { display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap; }
-      .nbusers-btn { padding:8px 14px;border-radius:9px;border:1px solid var(--border-default);background:var(--bg-elevated);color:var(--text-primary);font-size:12px;cursor:pointer; }
-      .nbusers-btn.primary { border-color:var(--accent);background:var(--accent-muted);color:var(--accent);font-weight:600; }
-      .nbusers-btn.danger { border-color:var(--text-danger);color:var(--text-danger); }
-      .nbusers-btn.ghost { background:transparent;color:var(--text-muted); }
-      .nbusers-add-btn { display:inline-flex;align-items:center;gap:6px; }
-      .nbusers-table { width:100%;border-collapse:collapse;font-size:13px; }
-      .nbusers-table th { text-align:start;color:var(--text-muted);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:8px 10px;border-bottom:1px solid var(--border-subtle); }
-      .nbusers-table td { padding:9px 10px;border-bottom:1px solid var(--border-subtle);vertical-align:middle; }
-      .nbusers-account-info { display:flex;align-items:center;gap:10px; }
-      .nbusers-avatar { width:34px;height:34px;border-radius:50%;background:var(--accent-muted);color:var(--accent);display:inline-flex;align-items:center;justify-content:center;font-size:14px;font-weight:600; }
-      .nbusers-chip { display:inline-block;font-size:10px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid var(--border-default);color:var(--text-muted);margin-right:4px; }
-      .nbusers-chip.owner, .nbusers-chip.admin { color:var(--accent);border-color:var(--accent); }
-      .nbusers-chip.disabled, .nbusers-chip.locked { color:var(--text-danger);border-color:var(--text-danger); }
-      .nbusers-quota { width:120px;height:6px;border-radius:4px;background:var(--bg-overlay);overflow:hidden; }
-      .nbusers-quota > div { height:100%;background:var(--accent); }
-      .nbusers-quota.over > div { background:var(--text-danger); }
-      .nbusers-rowactions { display:flex;gap:6px;flex-wrap:wrap; }
-      .nbusers-empty { text-align:center;color:var(--text-muted);padding:48px 12px;font-size:13px; }
-      .nbusers-form { display:flex;flex-direction:column;gap:10px;max-width:460px; }
-      .nbusers-form label { font-size:11px;color:var(--text-muted); }
-      .nbusers-form input, .nbusers-form select { padding:9px 12px;border-radius:9px;border:1px solid var(--border-default);background:var(--bg-overlay);color:var(--text-primary);font-size:13px;outline:none; }
-      .nbusers-event { padding:8px 10px;border-left:3px solid var(--border-default);margin-bottom:6px;background:var(--bg-overlay);border-radius:6px;font-size:12px; }
-      .nbusers-event.info { border-left-color:var(--accent); }
-      .nbusers-event.warn { border-left-color:var(--text-warning); }
-      .nbusers-event.error { border-left-color:var(--text-danger); }
-      .nbusers-status { min-height:18px;font-size:12px;color:var(--text-danger);margin-top:10px; }
-      .nbusers-ok { color:var(--text-muted); }
-      .nbusers-banner { display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;margin-bottom:14px;border:1px solid var(--text-warning);border-radius:9px;background:var(--bg-elevated);color:var(--text-warning);font-size:12px; }
-    `;
-    content.appendChild(css);
-
-    const root = createEl('div', { className: 'nbusers-root' });
+    const root = createEl('nova-vstack', { className: 'nbusers-root', height: '100%', gap: '0' });
     content.appendChild(root);
 
     // ── Admin API transport ───────────────────────────────────────────────
@@ -165,22 +124,19 @@
 
     // ── Splash when the session is not an admin ────────────────────────────
     function roleDeniedSplash(message) {
-      root.innerHTML = '';
-      const splash = createEl('div', {
-        className: 'nbusers-empty',
-        style: 'display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:10px;',
-      });
-      splash.appendChild(createEl('div', { style: 'font-size:34px', textContent: '🔒' }));
-      splash.appendChild(createEl('div', { style: 'font-size:15px;font-weight:600', textContent: /multi-user is off/i.test(message || '') ? _t('apps.users.splash.multiUserOff') : _t('apps.users.splash.adminRequired') }));
-      splash.appendChild(createEl('div', { style: 'font-size:12px;max-width:380px;text-align:center', textContent: message || _t('apps.users.splash.deniedBody') }));
+      root.replaceChildren();
+      const splash = createEl('nova-center', { fill: true });
+      splash.appendChild(createEl('nova-empty-state', {
+        heading: /multi-user is off/i.test(message || '') ? _t('apps.users.splash.multiUserOff') : _t('apps.users.splash.adminRequired'),
+        hint: message || _t('apps.users.splash.deniedBody'),
+      }));
       root.appendChild(splash);
     }
 
     // ── Shell: tabs ───────────────────────────────────────────────────────
-    const tabBar = createEl('div', { className: 'nbusers-tabs' });
-    const body = createEl('div', { className: 'nbusers-body' });
-    root.appendChild(tabBar);
-    root.appendChild(body);
+    const tabBar = createEl('nova-tabs', { 'aria-label': 'Users' });
+    const body = createEl('nova-scroll', { className: 'nbusers-body', axis: 'vertical', padding: '18', expand: true });
+    root.append(tabBar, body);
 
     const TABS = [
       { id: 'users', name: _t('apps.users.tabs.users') },
@@ -193,13 +149,13 @@
     function selectTab(id) {
       activeTab = id;
       for (const [tid, btn] of Object.entries(tabButtons)) {
-        btn.classList.toggle('active', tid === id);
+        btn.toggleAttribute('selected', tid === id);
       }
       return renderTab();
     }
 
     for (const tab of TABS) {
-      const btn = createEl('button', { className: 'nbusers-tab', textContent: tab.name });
+      const btn = createEl('nova-tab', { className: 'nbusers-tab', value: tab.id, textContent: tab.name });
       btn.addEventListener('click', () => selectTab(tab.id), { signal });
       tabButtons[tab.id] = btn;
       tabBar.appendChild(btn);
@@ -254,14 +210,14 @@
 
     /** Inline banner above the list when the last refresh failed. */
     function buildListProblemBanner() {
-      const banner = createEl('div', { className: 'nbusers-banner', role: 'alert' });
+      const banner = createEl('nova-banner', { className: 'nbusers-banner', variant: 'warning', role: 'alert' });
       const text = listProblem.kind === 'session'
         ? _t('apps.users.sessionExpired')
         : (listProblem.message && listProblem.message !== _t('apps.users.degradedRefresh')
           ? `${_t('apps.users.degradedRefresh')} (${listProblem.message})`
           : _t('apps.users.degradedRefresh'));
-      banner.appendChild(createEl('span', { style: 'flex:1;min-width:220px;', textContent: text }));
-      const action = createEl('button', { className: 'nbusers-btn' });
+      banner.appendChild(createEl('span', { className: 'nbusers-banner-text', textContent: text }));
+      const action = createEl('nova-button');
       if (listProblem.kind === 'session') {
         action.textContent = _t('shell.lock.signIn');
         action.setAttribute('aria-label', _t('shell.lock.signIn'));
@@ -292,9 +248,9 @@
       body.innerHTML = '';
       if (listProblem) body.appendChild(buildListProblemBanner());
       const currentUid = window.SessionManager?.state?.()?.uid ?? null;
-      const toolbar = createEl('div', { className: 'nbusers-toolbar' });
-      toolbar.appendChild(createEl('div', { style: 'font-size:14px;font-weight:600', textContent: _t('apps.users.accountsCount', { count: usersCache.length }) }));
-      const addBtn = createEl('button', { className: 'nbusers-btn primary nbusers-add-btn' });
+      const toolbar = createEl('nova-hstack', { className: 'nbusers-toolbar', justify: 'space-between', align: 'center', wrap: 'nowrap' });
+      toolbar.appendChild(createEl('h2', { className: 'nova-title nbusers-heading', textContent: _t('apps.users.accountsCount', { count: usersCache.length }) }));
+      const addBtn = createEl('nova-button', { className: 'nbusers-add-btn', variant: 'primary' });
       addBtn.setAttribute('aria-label', _t('apps.users.addAccount'));
       const addIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       addIcon.setAttribute('viewBox', '0 0 24 24');
@@ -315,7 +271,7 @@
       body.appendChild(toolbar);
 
       if (!usersCache.length) {
-        body.appendChild(createEl('div', { className: 'nbusers-empty', textContent: _t('apps.users.noAccounts') }));
+        body.appendChild(createEl('nova-empty-state', { heading: _t('apps.users.noAccounts') }));
         return;
       }
 
@@ -339,21 +295,21 @@
 
         const cellAccount = createEl('td');
         const accountInfo = createEl('div', { className: 'nbusers-account-info' });
-        accountInfo.appendChild(createEl('span', { className: 'nbusers-avatar', textContent: avatarText(user) }));
-        const nameWrap = createEl('div');
-        nameWrap.appendChild(createEl('div', { style: 'font-weight:600', textContent: user.displayName || user.username }));
-        if (user.locked) nameWrap.appendChild(createEl('div', { style: 'font-size:10px;color:var(--text-danger)', textContent: _t('apps.users.lockedNeedsUnlock') }));
+        accountInfo.appendChild(createEl('nova-avatar', { className: 'nbusers-avatar', textContent: avatarText(user) }));
+        const nameWrap = createEl('nova-vstack', { gap: '1' });
+        nameWrap.appendChild(createEl('div', { className: 'nbusers-account-name', textContent: user.displayName || user.username }));
+        if (user.locked) nameWrap.appendChild(createEl('div', { className: 'nova-caption nbusers-locked-note', textContent: _t('apps.users.lockedNeedsUnlock') }));
         accountInfo.appendChild(nameWrap);
         cellAccount.appendChild(accountInfo);
         row.appendChild(cellAccount);
 
         row.appendChild(createEl('td', { textContent: user.username }));
         row.appendChild(createEl('td', null, [
-          createEl('span', { className: `nbusers-chip ${user.role}`, textContent: user.roleLabel || user.role }),
+          createEl('nova-badge', { className: `nbusers-chip ${user.role}`, variant: user.role === 'standard' ? 'neutral' : null, textContent: user.roleLabel || user.role }),
         ]));
         row.appendChild(createEl('td', null, [
-          createEl('span', { className: `nbusers-chip ${user.status}`, textContent: user.status }),
-          user.locked ? createEl('span', { className: 'nbusers-chip locked', textContent: _t('apps.users.lockedChip') }) : null,
+          createEl('nova-badge', { className: `nbusers-chip ${user.status}`, variant: user.status === 'active' ? 'neutral' : 'danger', textContent: user.status }),
+          user.locked ? createEl('nova-badge', { className: 'nbusers-chip locked', variant: 'danger', textContent: _t('apps.users.lockedChip') }) : null,
         ]));
         row.appendChild(createEl('td', { textContent: fmtDate(user.lastLoginAt) }));
 
@@ -361,14 +317,14 @@
         const bar = createEl('div', { className: `nbusers-quota${pct >= 90 ? ' over' : ''}` });
         bar.appendChild(createEl('div', { style: `width:${pct}%` }));
         cellQuota.appendChild(bar);
-        cellQuota.appendChild(createEl('div', { style: 'font-size:10px;color:var(--text-muted);margin-top:3px', textContent: `${fmtBytes(used)} / ${fmtBytes(quota)}` }));
+        cellQuota.appendChild(createEl('div', { className: 'nova-caption nbusers-quota-text', textContent: `${fmtBytes(used)} / ${fmtBytes(quota)}` }));
         row.appendChild(cellQuota);
 
         const cellActions = createEl('td');
-        const actions = createEl('div', { className: 'nbusers-rowactions' });
+        const actions = createEl('nova-hstack', { className: 'nbusers-rowactions' });
 
         const mkBtn = (label, className, handler, title) => {
-          const btn = createEl('button', { className: `nbusers-btn ${className || ''}`, textContent: label });
+          const btn = createEl('nova-button', { className, variant: className === 'danger' ? 'danger' : null, textContent: label });
           if (title) btn.title = title;
           btn.addEventListener('click', handler, { signal });
           return btn;
@@ -416,27 +372,22 @@
     function toast(message, isError) {
       let el = root.querySelector('.nbusers-toast');
       if (!el) {
-        el = createEl('div', {
-          className: 'nbusers-toast',
-          style: 'position:sticky;bottom:10px;align-self:center;padding:10px 16px;border-radius:10px;font-size:12px;z-index:5;pointer-events:none;',
-        });
+        el = createEl('div', { className: 'nbusers-toast' });
         root.appendChild(el);
       }
       el.textContent = message;
-      el.style.border = `1px solid ${isError ? 'var(--text-danger)' : 'var(--accent)'}`;
-      el.style.color = isError ? 'var(--text-danger)' : 'var(--accent)';
-      el.style.background = 'var(--bg-elevated)';
+      el.classList.toggle('error', !!isError);
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => el.remove(), 5000);
     }
 
     // Add-user wizard (Table 9): account → credentials → review.
     function renderAddUser() {
-      body.innerHTML = '';
-      body.appendChild(createEl('div', { style: 'font-size:14px;font-weight:600;margin-bottom:4px', textContent: _t('apps.users.addAccount') }));
-      body.appendChild(createEl('div', { style: 'font-size:12px;color:var(--text-muted);margin-bottom:16px', textContent: _t('apps.users.add.subtitle') }));
+      body.replaceChildren();
+      body.appendChild(createEl('h2', { className: 'nova-title nbusers-heading', textContent: _t('apps.users.addAccount') }));
+      body.appendChild(createEl('p', { className: 'nova-caption nbusers-subtitle', textContent: _t('apps.users.add.subtitle') }));
 
-      const form = createEl('div', { className: 'nbusers-form' });
+      const form = createEl('nova-vstack', { className: 'nbusers-form', gap: '10' });
       const fields = [
         { id: 'nu-display', label: _t('apps.users.fields.displayName'), type: 'text', placeholder: _t('apps.users.fields.displayNamePlaceholder') },
         { id: 'nu-username', label: _t('apps.users.fields.usernameLabel'), type: 'text', placeholder: _t('apps.users.fields.usernamePlaceholder') },
@@ -448,22 +399,21 @@
       ];
       const inputs = {};
       for (const f of fields) {
-        form.appendChild(createEl('label', { htmlFor: f.id, textContent: f.label }));
+        const field = createEl('nova-field', { label: f.label });
         let input;
         if (f.type === 'select') {
-          input = createEl('select');
+          input = createEl('nova-select', { id: f.id });
           for (const [value, label] of f.options) {
             input.appendChild(createEl('option', { value, textContent: label }));
           }
         } else {
-          input = createEl('input', { id: f.id, type: f.type, placeholder: f.placeholder || '' });
-          if (f.maxlength) input.setAttribute('maxlength', f.maxlength);
-          if (f.min) input.setAttribute('min', f.min);
-          if (f.max) input.setAttribute('max', f.max);
-          if (f.step) input.setAttribute('step', f.step);
+          input = createEl('nova-text-field', {
+            id: f.id, type: f.type, placeholder: f.placeholder || '',
+            maxlength: f.maxlength, min: f.min, max: f.max, step: f.step,
+          });
         }
-        input.style.width = '100%';
-        form.appendChild(input);
+        field.appendChild(input);
+        form.appendChild(field);
         inputs[f.id] = input;
       }
       body.appendChild(form);
@@ -471,10 +421,10 @@
       const status = createEl('div', { className: 'nbusers-status' });
       body.appendChild(status);
 
-      const row = createEl('div', { style: 'display:flex;gap:10px;margin-top:6px' });
-      const cancel = createEl('button', { className: 'nbusers-btn ghost', textContent: _t('common.cancel') });
+      const row = createEl('nova-hstack', { className: 'nbusers-actions', gap: '10', wrap: 'nowrap' });
+      const cancel = createEl('nova-button', { textContent: _t('common.cancel') });
       cancel.addEventListener('click', () => { selectTab('users'); }, { signal });
-      const create = createEl('button', { className: 'nbusers-btn primary', textContent: _t('apps.users.createAccount') });
+      const create = createEl('nova-button', { variant: 'primary', textContent: _t('apps.users.createAccount') });
       create.addEventListener('click', async () => {
         const displayName = inputs['nu-display'].value.trim();
         const username = inputs['nu-username'].value.trim().toLowerCase();
@@ -512,13 +462,13 @@
     }
 
     function renderEditUser(user) {
-      body.innerHTML = '';
-      body.appendChild(createEl('div', { style: 'font-size:14px;font-weight:600;margin-bottom:4px', textContent: _t('apps.users.editTitle', { name: user.displayName || user.username }) }));
-      body.appendChild(createEl('div', { style: 'font-size:12px;color:var(--text-muted);margin-bottom:16px', textContent: _t('apps.users.edit.subtitle') }));
+      body.replaceChildren();
+      body.appendChild(createEl('h2', { className: 'nova-title nbusers-heading', textContent: _t('apps.users.editTitle', { name: user.displayName || user.username }) }));
+      body.appendChild(createEl('p', { className: 'nova-caption nbusers-subtitle', textContent: _t('apps.users.edit.subtitle') }));
 
-      const form = createEl('div', { className: 'nbusers-form' });
-      const displayNameInput = createEl('input', { type: 'text', value: user.displayName || '' });
-      const roleSelect = createEl('select');
+      const form = createEl('nova-vstack', { className: 'nbusers-form', gap: '10' });
+      const displayNameInput = createEl('nova-text-field', { type: 'text', value: user.displayName || '' });
+      const roleSelect = createEl('nova-select');
       roleSelect.appendChild(createEl('option', { value: 'standard', textContent: _t('apps.users.roles.standard') }));
       roleSelect.appendChild(createEl('option', { value: 'admin', textContent: _t('apps.users.roles.admin') }));
       roleSelect.value = user.role === 'admin' ? 'admin' : 'standard';
@@ -526,26 +476,26 @@
         roleSelect.value = 'admin';
         roleSelect.disabled = true;
       }
-      const quotaInput = createEl('input', { type: 'number', min: '1', max: '32', step: '0.5', value: (user.quotaBytes ? +(user.quotaBytes / (1024 ** 3)).toFixed(1) : 2) });
-      quotaInput.style.width = '100%';
-      displayNameInput.style.width = '100%';
+      const quotaInput = createEl('nova-text-field', { type: 'number', min: '1', max: '32', step: '0.5', value: (user.quotaBytes ? +(user.quotaBytes / (1024 ** 3)).toFixed(1) : 2) });
 
-      form.appendChild(createEl('label', { textContent: _t('apps.users.fields.displayName') }));
-      form.appendChild(displayNameInput);
-      form.appendChild(createEl('label', { textContent: _t('apps.users.fields.role') }));
-      form.appendChild(roleSelect);
-      if (user.role !== 'owner') { /* role editing allowed */ }
-      form.appendChild(createEl('label', { textContent: _t('apps.users.fields.storageQuota') }));
-      form.appendChild(quotaInput);
+      for (const [label, control] of [
+        [_t('apps.users.fields.displayName'), displayNameInput],
+        [_t('apps.users.fields.role'), roleSelect],
+        [_t('apps.users.fields.storageQuota'), quotaInput],
+      ]) {
+        const field = createEl('nova-field', { label });
+        field.appendChild(control);
+        form.appendChild(field);
+      }
       body.appendChild(form);
 
       const status = createEl('div', { className: 'nbusers-status' });
       body.appendChild(status);
 
-      const row = createEl('div', { style: 'display:flex;gap:10px;margin-top:6px' });
-      const back = createEl('button', { className: 'nbusers-btn ghost', textContent: _t('common.back') });
+      const row = createEl('nova-hstack', { className: 'nbusers-actions', gap: '10', wrap: 'nowrap' });
+      const back = createEl('nova-button', { textContent: _t('common.back') });
       back.addEventListener('click', () => selectTab('users'), { signal });
-      const save = createEl('button', { className: 'nbusers-btn primary', textContent: _t('common.save') });
+      const save = createEl('nova-button', { variant: 'primary', textContent: _t('common.save') });
       save.addEventListener('click', async () => {
         const patch = { displayName: displayNameInput.value.trim() || user.username };
         if (user.role !== 'owner') patch.role = roleSelect.value;
@@ -572,16 +522,13 @@
     /** Confirmation view for resetting the CURRENT account's PIN. */
     function confirmResetPinSelf(user) {
       return new Promise((resolve) => {
-        body.innerHTML = '';
-        body.appendChild(createEl('div', { style: 'font-size:14px;font-weight:600;margin-bottom:4px', textContent: _t('apps.users.resetPinSelfWarning', { name: user.displayName || user.username }) }));
-        body.appendChild(createEl('div', {
-          style: 'font-size:12px;color:var(--text-warning);margin-bottom:16px;max-width:460px',
-          textContent: _t('apps.users.resetPinSelfWarningBody'),
-        }));
-        const row = createEl('div', { style: 'display:flex;gap:10px;margin-top:6px' });
-        const cancel = createEl('button', { className: 'nbusers-btn ghost', textContent: _t('common.cancel') });
+        body.replaceChildren();
+        body.appendChild(createEl('h2', { className: 'nova-title nbusers-heading', textContent: _t('apps.users.resetPinSelfWarning', { name: user.displayName || user.username }) }));
+        body.appendChild(createEl('nova-banner', { className: 'nbusers-subtitle', variant: 'warning', textContent: _t('apps.users.resetPinSelfWarningBody') }));
+        const row = createEl('nova-hstack', { className: 'nbusers-actions', gap: '10', wrap: 'nowrap' });
+        const cancel = createEl('nova-button', { textContent: _t('common.cancel') });
         cancel.addEventListener('click', () => { resolve(false); }, { signal });
-        const confirm = createEl('button', { className: 'nbusers-btn danger', textContent: _t('apps.users.resetPinSelfWarningConfirm') });
+        const confirm = createEl('nova-button', { variant: 'danger', textContent: _t('apps.users.resetPinSelfWarningConfirm') });
         confirm.addEventListener('click', () => { resolve(true); }, { signal });
         row.appendChild(cancel);
         row.appendChild(confirm);
@@ -615,16 +562,12 @@
         toast(_t('apps.users.resetFailed'), true);
         return;
       }
-      body.innerHTML = '';
-      body.appendChild(createEl('div', { style: 'font-size:14px;font-weight:600;margin-bottom:4px', textContent: _t('apps.users.temporaryPinTitle', { name: user.displayName || user.username }) }));
-      body.appendChild(createEl('div', { style: 'font-size:12px;color:var(--text-muted);margin-bottom:16px;max-width:460px', textContent: _t('apps.users.temporaryPinInstructions') }));
-      const pinCard = createEl('div', {
-        style: 'display:inline-block;padding:18px 26px;border-radius:12px;border:1px dashed var(--accent);font-size:26px;letter-spacing:6px;font-weight:700;color:var(--accent);background:var(--bg-overlay);user-select:all;',
-        textContent: temporaryPin,
-      });
-      body.appendChild(pinCard);
-      const actions = createEl('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:16px' });
-      const copy = createEl('button', { className: 'nbusers-btn ghost', textContent: _t('apps.users.copyTemporaryPin') });
+      body.replaceChildren();
+      body.appendChild(createEl('h2', { className: 'nova-title nbusers-heading', textContent: _t('apps.users.temporaryPinTitle', { name: user.displayName || user.username }) }));
+      body.appendChild(createEl('p', { className: 'nova-caption nbusers-subtitle', textContent: _t('apps.users.temporaryPinInstructions') }));
+      body.appendChild(createEl('div', { className: 'nbusers-pin-card', textContent: temporaryPin }));
+      const actions = createEl('nova-hstack', { className: 'nbusers-actions', gap: '8' });
+      const copy = createEl('nova-button', { textContent: _t('apps.users.copyTemporaryPin') });
       copy.addEventListener('click', async () => {
         try {
           const clipboard = window.navigator?.clipboard;
@@ -635,7 +578,7 @@
           toast(_t('apps.users.temporaryPinCopyFailed'), true);
         }
       }, { signal });
-      const signIn = createEl('button', { className: 'nbusers-btn primary', textContent: _t('apps.users.continueToSignIn') });
+      const signIn = createEl('nova-button', { variant: 'primary', textContent: _t('apps.users.continueToSignIn') });
       signIn.addEventListener('click', () => {
         const transition = window.LockScreenService?.switchUser?.();
         if (!transition || typeof transition.then !== 'function') {
@@ -652,19 +595,19 @@
     }
 
     function renderDeleteUser(user) {
-      body.innerHTML = '';
-      body.appendChild(createEl('div', { style: 'font-size:14px;font-weight:600;margin-bottom:4px', textContent: _t('apps.users.deleteTitle', { name: user.displayName || user.username }) }));
-      body.appendChild(createEl('div', { style: 'font-size:12px;color:var(--text-muted);margin-bottom:16px', textContent: _t('apps.users.delete.subtitle') }));
+      body.replaceChildren();
+      body.appendChild(createEl('h2', { className: 'nova-title nbusers-heading', textContent: _t('apps.users.deleteTitle', { name: user.displayName || user.username }) }));
+      body.appendChild(createEl('p', { className: 'nova-caption nbusers-subtitle', textContent: _t('apps.users.delete.subtitle') }));
 
       const status = createEl('div', { className: 'nbusers-status' });
-      const row = createEl('div', { style: 'display:flex;flex-direction:column;gap:10px;max-width:460px' });
+      const row = createEl('nova-vstack', { className: 'nbusers-delete-modes', gap: '10' });
 
       const mk = (title, description, mode, className) => {
-        const card = createEl('div', { style: 'padding:14px;border-radius:10px;border:1px solid var(--border-default);cursor:pointer;' });
-        card.appendChild(createEl('div', { style: 'font-weight:600;font-size:13px', textContent: title }));
-        card.appendChild(createEl('div', { style: 'font-size:12px;color:var(--text-muted);margin-top:4px', textContent: description }));
+        const card = createEl('nova-card', { className: 'nbusers-delete-card', role: 'button' });
+        card.appendChild(createEl('div', { className: 'nbusers-delete-title', textContent: title }));
+        card.appendChild(createEl('div', { className: 'nova-caption nbusers-delete-desc', textContent: description }));
         card.addEventListener('click', async () => {
-          card.style.borderColor = 'var(--accent)';
+          card.classList.add('selected');
           status.textContent = '';
           const result = await adminUsers('accounts.delete', { uid: user.uid, mode });
           if (result?.success) {
@@ -681,7 +624,7 @@
 
       row.appendChild(mk(_t('apps.users.deleteMode.archive'), _t('apps.users.deleteMode.archiveBody'), 'archive'));
       row.appendChild(mk(_t('apps.users.deleteMode.wipe'), _t('apps.users.deleteMode.wipeBody'), 'wipe'));
-      const back = createEl('button', { className: 'nbusers-btn ghost', textContent: _t('common.cancel') });
+      const back = createEl('nova-button', { textContent: _t('common.cancel') });
       back.addEventListener('click', () => selectTab('users'), { signal });
       row.appendChild(back);
       body.appendChild(row);
@@ -699,41 +642,37 @@
     }
 
     function renderPolicies() {
-      body.innerHTML = '';
+      body.replaceChildren();
       if (!policiesCache) {
-        body.appendChild(createEl('div', { className: 'nbusers-empty', textContent: _t('apps.users.policiesUnavailable') }));
+        body.appendChild(createEl('nova-empty-state', { heading: _t('apps.users.policiesUnavailable') }));
         return;
       }
-      body.appendChild(createEl('div', { style: 'font-size:14px;font-weight:600;margin-bottom:4px', textContent: _t('apps.users.policies.title') }));
-      body.appendChild(createEl('div', { style: 'font-size:12px;color:var(--text-muted);margin-bottom:16px', textContent: _t('apps.users.policies.subtitle') }));
+      body.appendChild(createEl('h2', { className: 'nova-title nbusers-heading', textContent: _t('apps.users.policies.title') }));
+      body.appendChild(createEl('p', { className: 'nova-caption nbusers-subtitle', textContent: _t('apps.users.policies.subtitle') }));
 
       const p = policiesCache;
-      const form = createEl('div', { className: 'nbusers-form' });
+      const form = createEl('nova-vstack', { className: 'nbusers-form', gap: '12' });
 
       const mkToggle = (key, label, hint) => {
-        const wrap = createEl('label', { style: 'display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;' });
-        const input = createEl('input', { type: 'checkbox' });
+        const wrap = createEl('nova-hstack', { align: 'center', gap: '10', wrap: 'nowrap' });
+        const input = createEl('nova-toggle', { 'aria-label': label });
         input.checked = p[key] === true;
-        wrap.appendChild(input);
-        const text = createEl('span', {});
+        const text = createEl('nova-vstack', { className: 'nbusers-policy-text', gap: '2' });
         text.appendChild(createEl('div', { textContent: label }));
-        if (hint) text.appendChild(createEl('div', { style: 'font-size:11px;color:var(--text-muted)', textContent: hint }));
-        wrap.appendChild(text);
+        if (hint) text.appendChild(createEl('div', { className: 'nova-caption', textContent: hint }));
+        wrap.append(text, input);
         input.dataset.policyKey = key;
         form.appendChild(wrap);
-        form.appendChild(createEl('div', { style: 'height:6px' }));
       };
 
       const mkNumber = (key, label, hint, min, max, step) => {
-        form.appendChild(createEl('label', { textContent: label }));
-        const input = createEl('input', { type: 'number', min: String(min), max: String(max), step: String(step) });
+        const field = createEl('nova-field', { label, hint });
+        const input = createEl('nova-text-field', { type: 'number', min: String(min), max: String(max), step: String(step) });
         const value = p[key];
         input.value = typeof value === 'number' ? value : '';
-        input.style.width = '100%';
         input.dataset.policyKey = key;
-        form.appendChild(input);
-        if (hint) form.appendChild(createEl('div', { style: 'font-size:11px;color:var(--text-muted)', textContent: hint }));
-        form.appendChild(createEl('div', { style: 'height:6px' }));
+        field.appendChild(input);
+        form.appendChild(field);
       };
 
       mkToggle('guestAccess', _t('apps.users.policies.guestAccess'), _t('apps.users.policies.guestAccessHint'));
@@ -747,12 +686,12 @@
       body.appendChild(form);
       const status = createEl('div', { className: 'nbusers-status' });
       body.appendChild(status);
-      const save = createEl('button', { className: 'nbusers-btn primary', textContent: _t('apps.users.savePolicies') });
+      const save = createEl('nova-button', { className: 'nbusers-primary', variant: 'primary', textContent: _t('apps.users.savePolicies') });
       save.addEventListener('click', async () => {
         const patch = {};
         for (const input of form.querySelectorAll('[data-policy-key]')) {
           const key = input.dataset.policyKey;
-          patch[key] = input.type === 'checkbox' ? input.checked : Number(input.value);
+          patch[key] = input.tagName === 'NOVA-TOGGLE' ? input.checked : Number(input.value);
         }
         const result = await adminUsers('policies.set', { policies: patch });
         if (result?.success) {
@@ -771,12 +710,12 @@
     let auditFilterUid = '';
 
     async function renderAudit() {
-      body.innerHTML = '';
-      body.appendChild(createEl('div', { style: 'font-size:14px;font-weight:600;margin-bottom:4px', textContent: _t('apps.users.audit.title') }));
-      body.appendChild(createEl('div', { style: 'font-size:12px;color:var(--text-muted);margin-bottom:14px', textContent: _t('apps.users.audit.subtitle') }));
+      body.replaceChildren();
+      body.appendChild(createEl('h2', { className: 'nova-title nbusers-heading', textContent: _t('apps.users.audit.title') }));
+      body.appendChild(createEl('p', { className: 'nova-caption nbusers-subtitle', textContent: _t('apps.users.audit.subtitle') }));
 
-      const toolbar = createEl('div', { className: 'nbusers-toolbar' });
-      const filter = createEl('select');
+      const toolbar = createEl('nova-hstack', { className: 'nbusers-toolbar', gap: '10', align: 'center', wrap: 'nowrap' });
+      const filter = createEl('nova-select', { className: 'nbusers-filter', 'aria-label': _t('apps.users.audit.allAccounts') });
       filter.appendChild(createEl('option', { value: '', textContent: _t('apps.users.audit.allAccounts') }));
       for (const user of usersCache) {
         filter.appendChild(createEl('option', { value: user.uid, textContent: user.displayName || user.username }));
@@ -784,7 +723,7 @@
       filter.value = auditFilterUid;
       filter.addEventListener('change', () => { auditFilterUid = filter.value; renderAudit(); }, { signal });
       toolbar.appendChild(filter);
-      const exportBtn = createEl('button', { className: 'nbusers-btn', textContent: _t('apps.users.audit.exportCsv') });
+      const exportBtn = createEl('nova-button', { textContent: _t('apps.users.audit.exportCsv') });
       exportBtn.addEventListener('click', exportAuditCsv, { signal });
       toolbar.appendChild(exportBtn);
       body.appendChild(toolbar);
@@ -792,21 +731,19 @@
       const result = await adminUsers('events.list', { limit: 200, ...(auditFilterUid ? { uid: auditFilterUid } : {}) });
       const events = result?.data?.events || result?.events || [];
       if (!events.length) {
-        body.appendChild(createEl('div', { className: 'nbusers-empty', textContent: _t('apps.users.audit.noEvents') }));
+        body.appendChild(createEl('nova-empty-state', { heading: _t('apps.users.audit.noEvents') }));
         return;
       }
       for (const event of events) {
         const el = createEl('div', { className: `nbusers-event ${event.severity || 'info'}` });
-        el.appendChild(createEl('div', {
-          style: 'display:flex;justify-content:space-between;gap:10px;color:var(--text-muted);font-size:11px;',
-        }, [
+        el.appendChild(createEl('nova-hstack', { className: 'nova-caption nbusers-event-meta', justify: 'space-between', wrap: 'nowrap' }, [
           createEl('span', { textContent: fmtDate(event.ts) }),
           createEl('span', { textContent: event.actor || '' }),
         ]));
-        el.appendChild(createEl('div', { style: 'font-weight:600', textContent: event.action }));
-        if (event.target) el.appendChild(createEl('div', { style: 'color:var(--text-muted)', textContent: _t('apps.users.audit.target', { target: event.target }) }));
+        el.appendChild(createEl('div', { className: 'nbusers-event-action', textContent: event.action }));
+        if (event.target) el.appendChild(createEl('div', { className: 'nova-caption', textContent: _t('apps.users.audit.target', { target: event.target }) }));
         if (event.detail && typeof event.detail === 'object') {
-          el.appendChild(createEl('div', { style: 'color:var(--text-muted);font-size:11px;white-space:pre-wrap;', textContent: JSON.stringify(event.detail) }));
+          el.appendChild(createEl('div', { className: 'nova-caption nbusers-event-detail', textContent: JSON.stringify(event.detail) }));
         }
         body.appendChild(el);
       }
