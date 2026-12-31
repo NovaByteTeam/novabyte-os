@@ -356,9 +356,11 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
     details.hidden = true;
     body.appendChild(details);
 
-    const moreBtn = createEl('nova-button', { textContent: _t('apps.appmanager.moreInfoBtn') });
+    // The two ids are stable hooks for the tests.
+    const moreBtn = createEl('nova-button', { id: 'nb-untrusted-more-btn', textContent: _t('apps.appmanager.moreInfoBtn') });
     const cancelBtn = createEl('nova-button', { textContent: _t('common.cancel') });
     const launchBtn = createEl('nova-button', {
+      id: 'nb-untrusted-launch-btn',
       variant: 'danger',
       hidden: true,
       textContent: isRevoked ? _t('apps.appmanager.installDespiteRevocation') : _t('apps.appmanager.installAnyway'),

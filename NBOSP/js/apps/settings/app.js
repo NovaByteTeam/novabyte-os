@@ -100,8 +100,8 @@
     }
 
     // A kit push button. `pressed` marks it as a toggle button.
-    function kitButton(label, { variant = null, disabled = false, title = null, pressed = null, ariaLabel = null, onClick } = {}) {
-      const button = createEl('nova-button', { variant, disabled, title });
+    function kitButton(label, { id = null, variant = null, disabled = false, title = null, pressed = null, ariaLabel = null, onClick } = {}) {
+      const button = createEl('nova-button', { id, variant, disabled, title });
       if (ariaLabel) button.setAttribute('aria-label', ariaLabel);
       if (pressed !== null) button.setAttribute('aria-pressed', String(pressed));
       button.textContent = label;
@@ -1931,6 +1931,8 @@
       });
 
       const wallpaperBtn = kitButton(_t('settings.desktop.chooseImage'), {
+        id: 'wallpaper-upload',
+
         onClick: async () => {
           const file = await SystemDialogs.open({
             title: _t('settings.desktop.chooseWallpaper'),
@@ -2405,6 +2407,7 @@
 
       // Vault
       const vaultGroup = settingsGroup(_t('settings.autofill.vaultTitle'), { className: 'nk-autofill-vault' });
+      vaultGroup.setAttribute('data-autofill-vault', '');
       vaultGroup.appendChild(hint(_t('settings.autofill.vaultHint')));
       const search = kitField({
         type: 'search', placeholder: _t('settings.autofill.search'), ariaLabel: _t('settings.autofill.search'), autocomplete: 'off',
@@ -2496,6 +2499,7 @@
 
       // App providers
       const providerGroup = settingsGroup(_t('settings.autofill.providersTitle'), { className: 'nk-autofill-providers' });
+      providerGroup.setAttribute('data-autofill-providers', '');
       providerGroup.appendChild(hint(_t('settings.autofill.providersHint')));
       let providers = [];
       try { providers = vault.providers(); } catch { providers = []; }
