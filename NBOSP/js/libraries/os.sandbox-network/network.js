@@ -374,6 +374,20 @@ const { encodeBase64Bytes, generateRequestId, handleEventsSubscribe, log, respon
         return respondError(webview, 'nova:net:fetch', requestId, 'PERMISSION_DENIED',
           'Direct access to host API routes is not available to apps — use the nova IPC bridge instead');
       }
+      // Apps register files for their own previews through this relay (App
+      // Manager). Those documents get the same opaque origin as every other
+      // webview-runtime page: the server applies its default sandbox tokens
+      // when a registration names none, and honours `sandbox: ''` only from
+      // the host, so an app's own value never travels with the relayed body.
+      if (sameOriginApiPath === '/api/apps/serve/register' && safeMethod === 'POST' && typeof requestBody === 'string') {
+        try {
+          const parsed = JSON.parse(requestBody);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && 'sandbox' in parsed) {
+            delete parsed.sandbox;
+            requestBody = JSON.stringify(parsed);
+          }
+        } catch { /* not a JSON body: the server rejects it as-is */ }
+      }
     }
     g.SandboxStorageKit.StorageLedger.noteRequest(app.id);
     // Normalize headers to a plain object — apps can pass a Headers instance,

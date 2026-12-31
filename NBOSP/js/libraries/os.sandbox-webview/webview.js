@@ -697,7 +697,12 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
     // Transfer port2 to the shim. This is a structured-clone transfer, not
     // a copy — after this call, this script no longer holds any reference
     // to port2, and neither does anything else that isn't the recipient.
-    event.source.postMessage({ __novaBridge: BRIDGE_MARKER, kind: 'claim-port-ack' }, event.origin, [channel.port2]);
+    // A webview-runtime page has an opaque origin (CSP sandbox on the serve
+    // route), which serialises as the string "null" — not a valid target
+    // origin, so postMessage would throw and no IPC would ever flow. The
+    // message carries no data and event.source is already this same window
+    // (checked above), so "*" loses nothing here.
+    event.source.postMessage({ __novaBridge: BRIDGE_MARKER, kind: 'claim-port-ack' }, event.origin === 'null' ? '*' : event.origin, [channel.port2]);
   });
 })();`;
     return _isolatedTransportScriptCache;
@@ -3290,6 +3295,11 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
   // round-trip or host-side lookup to tell the two apart.
   const ownSandboxPrefixMatch = /^(\\/api\\/apps\\/serve\\/[^/]+\\/)/.exec(window.location.pathname);
   const ownSandboxPrefix = ownSandboxPrefixMatch ? ownSandboxPrefixMatch[1] : null;
+  // The origin of the page's URL, from the URL itself. With an opaque origin
+  // (CSP sandbox) window.location.origin is the string "null" while the
+  // page's files are still served from the URL's origin, so the self-fetch
+  // check below must compare against this value.
+  const ownDocumentOrigin = (() => { try { return new URL(window.location.href).origin; } catch { return null; } })();
 
   // Override fetch — route through the IPC bridge.
   const novaFetchImpl = function(input, init) {
@@ -3316,7 +3326,7 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       try { resolvedForSelfCheck = new URL(url, window.location.href); } catch { resolvedForSelfCheck = null; }
       if (
         resolvedForSelfCheck &&
-        resolvedForSelfCheck.origin === window.location.origin &&
+        resolvedForSelfCheck.origin === ownDocumentOrigin &&
         resolvedForSelfCheck.pathname.indexOf(ownSandboxPrefix) === 0
       ) {
         return nativeFetchForDownloads(input, init);
@@ -4966,6 +4976,16 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
   // Load app content into a sandbox. For webapps (external URLs), validates
   // the protocol before assigning to webview.src — without this, a malicious
   // manifest could specify javascript: or file: URLs.
+  // Sandbox tokens for the documents served to this guest. The lifecycle
+  // stores the webview's token set on the element when it creates the
+  // webview; the server turns it into a CSP `sandbox` directive, which —
+  // unlike the attribute on NW.js — gives the page an opaque origin unless
+  // the app holds the sandbox:same-origin opt-in. A webview created without
+  // it sends nothing and the server applies its default (sandboxed) set.
+  function servingSandboxPolicy(webview) {
+    return typeof webview.__novaSandboxPolicy === 'string' ? { sandbox: webview.__novaSandboxPolicy } : {};
+  }
+
   async function loadAppContent(webview, app, state, launchOptions = {}) {
     if (app.type === 'webapp' && app.url) {
       const rejectWebapp = (message, logMessage) => {
@@ -5057,7 +5077,7 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
           // from the JSON entirely when the id isn't alias-eligible.
           body: JSON.stringify(isFrame
             ? { sandboxId, files: shimmedFiles, allowExternalFrames, runtime: 'iframe' }
-            : { sandboxId, files: shimmedFiles, allowExternalFrames, appId: stableServeAppId(app.id) || undefined }),
+            : { sandboxId, files: shimmedFiles, allowExternalFrames, appId: stableServeAppId(app.id) || undefined, ...servingSandboxPolicy(webview) }),
         });
         if (!regRes.ok) throw new Error(`File registration failed: ${regRes.status}`);
         const { baseUrl, frameBaseUrl } = await regRes.json();
@@ -5185,7 +5205,7 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       const regRes = await fetch('/api/apps/serve/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sandboxId, files: { 'index.html': encodeBase64Utf8(html) } }),
+        body: JSON.stringify({ sandboxId, files: { 'index.html': encodeBase64Utf8(html) }, ...servingSandboxPolicy(webview) }),
       });
       if (!regRes.ok) throw new Error(`Registration failed: ${regRes.status}`);
       const { baseUrl } = await regRes.json();
@@ -5225,7 +5245,7 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       const regRes = await fetch('/api/apps/serve/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sandboxId, files: { 'error.html': encodeBase64Utf8(html) } }),
+        body: JSON.stringify({ sandboxId, files: { 'error.html': encodeBase64Utf8(html) }, ...servingSandboxPolicy(webview) }),
       });
       if (!regRes.ok) throw new Error(`Registration failed: ${regRes.status}`);
       const { baseUrl } = await regRes.json();
@@ -5258,12 +5278,13 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
   // Runtime fact (2026-12 audit, verified on NW.js 0.123.0): NW.js does not
   // apply `sandbox` to a <webview> at all — it reads only allowtransparency,
   // allowscaling, autosize (+ width/height), name, partition, src and
-  // allownw. A guest therefore runs at its app-serving origin with working DOM
-  // storage whether or not `allow-same-origin` is in this string, and a guest
-  // page shares the OS UI's origin (https://localhost:3003). The gates below
-  // only describe intent until an opaque origin is enforced for webview
-  // guests (a CSP `sandbox` directive on the registry serve route) — that is
-  // an open product decision, because it changes what app pages can load.
+  // allownw. The attribute alone therefore decides nothing. The same string
+  // is sent with the serve registration (see servingSandboxPolicy below) and
+  // returned as a CSP `sandbox` directive on every HTML document the guest
+  // loads (APP_SERVE_SANDBOX_TOKENS in server/core/index.js), which NW.js
+  // does honour: without allow-same-origin the page has an opaque origin and
+  // DOM storage throws; with it the page runs at its app-serving origin with
+  // working DOM storage in the app's Chromium partition.
   function sanitizeSandboxAttr(sandboxConfig, appId, fullyUnrestricted = false, app = null) {
     if (fullyUnrestricted) return '';
     const isExplicitOptIn = sandboxConfig && typeof sandboxConfig === 'object' && sandboxConfig.allowSameOrigin === true;
