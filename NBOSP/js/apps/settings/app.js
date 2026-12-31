@@ -13,75 +13,166 @@
     const systemSettings = window.NovaByteSystem?.settings;
     if (!systemSettings) {
       console.error('[Settings] NovaByte System settings API is unavailable');
-      content.textContent = _t('settings.shared.systemUnavailable');
+      content.replaceChildren();
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', { heading: 'com.nbosp.settings', hint: _t('settings.shared.systemUnavailable') }));
+      content.appendChild(warn);
       return;
     }
 
-    // The kit's toggle rows come from the nova-ui library (the manifest
-    // declares it in "uses"; window.NovaLibraries is defined by the
-    // trusted host and the webview guest alike). The import resolves to
-    // the module namespace — the helper object is its NovaUI export.
-    // Without the library — bare guest HTML, test harnesses —
-    // buildToggleRow falls back to the hand-built role=switch button.
-    let NovaUI = null;
-    try {
-      ({ NovaUI } = await window.NovaLibraries.import('os.nova-ui'));
-    } catch (error) {
-      console.warn('[Settings] os.nova-ui unavailable; toggle rows fall back to hand-built switches', error);
+    // ── Building blocks from the kit ─────────────────────────────────
+    // A Settings screen is a list: titled cards (nova-card) whose rows
+    // (nova-row) pair a label and a description with kit controls —
+    // switches, buttons, fields and selects. The helpers below keep every
+    // section on the same kit elements.
+    const signal = () => lifecycle.signal;
+
+    // svgIcon returns markup, not an element: wrap it so a kit row, button
+    // or card can hold an icon next to its text.
+    function iconEl(name, size = 16, className = 'nk-icon') {
+      return createEl('span', { className, innerHTML: svgIcon(name, size), 'aria-hidden': 'true' });
     }
 
-    // One row builder for the plain toggles. The developer-mode row stays
-    // hand-built: its confirm dialog has to be able to leave the switch
-    // unflipped, which a self-flipping kit switch can not express.
-    function buildToggleRow({ rowClass, labelText, ariaLabel, checked, signal, onChange }) {
-      if (NovaUI) {
-        return NovaUI.createNovaToggle({ label: labelText, ariaLabel, checked, rowClass, signal, onChange });
-      }
-      const row = createEl('div', { className: rowClass });
-      row.appendChild(createEl('span', { textContent: labelText }));
-      const btn = createEl('button', {
-        className: 'toggle' + (checked ? ' active' : ''),
-        role: 'switch',
-        'aria-checked': String(checked),
-        'aria-label': ariaLabel
-      });
-      btn.addEventListener('click', () => {
-        const next = !btn.classList.contains('active');
-        btn.classList.toggle('active', next);
-        btn.setAttribute('aria-checked', String(next));
-        onChange(next);
-      }, { signal });
-      row.appendChild(btn);
-      return row;
-    }
     function renderSectionIcon(container, sectionId, icon, size) {
       if (sectionId !== 'vpn') {
-        container.innerHTML = svgIcon(icon, size);
+        container.replaceChildren(iconEl(icon, size, 'nk-icon-plain'));
         return;
       }
-      const image = createEl('img', {
-        src: '/assets/vpn-icon.svg',
-        width: String(size),
-        height: String(size),
-        alt: '',
-        draggable: 'false',
-      });
-      image.style.cssText = 'display:inline-block;vertical-align:middle;object-fit:contain;pointer-events:none;';
-      container.replaceChildren(image);
+      // svgIcon serves /assets paths as sized <img> markup.
+      container.replaceChildren(iconEl('/assets/vpn-icon.svg', size, 'nk-icon-plain'));
+    }
+
+    // A kit text field or select keeps its native control inside and
+    // forwards only a fixed set of attributes to it; anything else reaches
+    // the control once the element is in the document.
+    function fieldAttr(field, name, value) {
+      field.setAttribute(name, value);
+      queueMicrotask(() => field.querySelector('input, select')?.setAttribute(name, value));
+    }
+
+    // A titled card. Rows and other content are appended after the title.
+    function settingsGroup(title, { wide = false, className = '' } = {}) {
+      const card = createEl('nova-card', { className: ('nk-group' + (wide ? ' nk-group--wide' : '') + (className ? ' ' + className : '')).trim() });
+      if (title) card.appendChild(createEl('div', { className: 'nova-title nk-group-title', textContent: title }));
+      return card;
+    }
+
+    // The left side of a row: a label over an optional description.
+    function settingsLabel(label, desc) {
+      const text = createEl('nova-vstack', { className: 'nk-row-text', gap: '1' });
+      text.appendChild(createEl('span', { className: 'nk-row-label', textContent: label }));
+      // A description is a string, or an element the caller updates in place.
+      if (desc) text.appendChild(typeof desc === 'string' ? createEl('span', { className: 'nova-caption nk-row-desc', textContent: desc }) : desc);
+      return text;
+    }
+
+    // Puts controls on the right of a row; several share one wrapping row.
+    function settingsControls(row, controls) {
+      const list = controls.filter(Boolean);
+      if (!list.length) return;
+      if (list.length === 1) row.appendChild(list[0]);
+      else row.appendChild(createEl('nova-hstack', { className: 'nk-controls', gap: 'normal', wrap: 'wrap' }, list));
+    }
+
+    // A row: label, optional description, then the control(s).
+    function settingsRow(label, desc, ...controls) {
+      const row = createEl('nova-row', { className: 'nk-row' });
+      row.appendChild(settingsLabel(label, desc));
+      settingsControls(row, controls);
+      return row;
+    }
+
+    // A kit switch. A flip the app must be able to refuse (a confirmation
+    // first) goes through onBeforeChange: returning false keeps the switch
+    // where it was.
+    function kitToggle({ checked = false, ariaLabel, disabled = false, onChange, onBeforeChange } = {}) {
+      const toggle = createEl('nova-toggle', { checked, 'aria-label': ariaLabel, disabled });
+      toggle.addEventListener('beforechange', event => {
+        if (typeof onBeforeChange === 'function' && onBeforeChange(event.detail.checked) === false) event.preventDefault();
+      }, { signal: lifecycle.signal });
+      toggle.addEventListener('change', () => { onChange?.(toggle.checked); }, { signal: lifecycle.signal });
+      return toggle;
+    }
+
+    // One row builder for the plain toggles.
+    function buildToggleRow({ labelText, desc, ariaLabel, checked, onChange, onBeforeChange }) {
+      return settingsRow(labelText, desc, kitToggle({ checked, ariaLabel, onChange, onBeforeChange }));
+    }
+
+    // A kit push button. `pressed` marks it as a toggle button.
+    function kitButton(label, { variant = null, disabled = false, title = null, pressed = null, ariaLabel = null, onClick } = {}) {
+      const button = createEl('nova-button', { variant, disabled, title });
+      if (ariaLabel) button.setAttribute('aria-label', ariaLabel);
+      if (pressed !== null) button.setAttribute('aria-pressed', String(pressed));
+      button.textContent = label;
+      if (onClick) button.addEventListener('click', onClick, { signal: lifecycle.signal });
+      return button;
+    }
+
+    // A kit text field.
+    function kitField({ type = 'text', value, placeholder, maxlength, id, name, disabled = false, ariaLabel, autocomplete, spellcheck, className, onInput, onChange } = {}) {
+      const field = createEl('nova-text-field', { type, value, placeholder, maxlength, id, name, disabled, className });
+      for (const [attribute, attrValue] of Object.entries({ 'aria-label': ariaLabel, autocomplete, spellcheck })) {
+        if (attrValue != null) fieldAttr(field, attribute, attrValue);
+      }
+      if (onInput) field.addEventListener('input', onInput, { signal: lifecycle.signal });
+      if (onChange) field.addEventListener('change', onChange, { signal: lifecycle.signal });
+      return field;
+    }
+
+    // Replaces a kit select's options. Options appended to a connected
+    // element would be moved into its inner select on the next microtask,
+    // so the inner select is filled directly when it exists.
+    function setOptions(select, options) {
+      const target = select.querySelector('select') ?? select;
+      target.replaceChildren(...options.map(option => createEl('option', {
+        value: option.value,
+        textContent: option.label ?? option.textContent,
+        selected: option.selected ? true : null,
+      })));
+    }
+
+    // A kit single-choice select.
+    function kitSelect({ options = [], value, ariaLabel, disabled = false, onChange } = {}) {
+      const select = createEl('nova-select', { disabled });
+      if (ariaLabel) fieldAttr(select, 'aria-label', ariaLabel);
+      setOptions(select, options);
+      if (value !== undefined) select.value = value;
+      if (onChange) select.addEventListener('change', onChange, { signal: lifecycle.signal });
+      return select;
+    }
+
+    // A kit segmented control: one choice out of a few short options.
+    function kitSegmented({ options = [], value, ariaLabel, onChange } = {}) {
+      const group = createEl('nova-segmented', { 'aria-label': ariaLabel });
+      for (const option of options) {
+        group.appendChild(createEl('nova-segment', { value: option.value, selected: option.value === value, title: option.title }, option.label));
+      }
+      group.addEventListener('change', () => onChange?.(group.value), { signal: lifecycle.signal });
+      return group;
+    }
+
+    // A line of secondary text under a group or a row.
+    const hint = text => createEl('p', { className: 'nova-caption nk-hint nk-wide', textContent: text });
+    // A live region for service status lines.
+    const statusLine = () => createEl('div', { className: 'nova-caption nk-status', role: 'status', 'aria-live': 'polite' });
+    // A kit progress bar for a ratio between 0 and 1.
+    function meter(ratio) {
+      const progress = createEl('nova-progress', { max: '100', value: String(Math.round(Math.min(100, Math.max(0, ratio * 100)))) });
+      progress.setAttribute('aria-hidden', 'true');
+      return progress;
     }
 
     // Runtime guard — this app needs NovaByte's filesystem services
     if ((typeof process === 'undefined' || process.platform !== 'linux')
         && !window.AppDirs?.getAppDataPath('com.nbosp.settings', 'files')) {
-      content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      const iconEl = createEl('div', { style: 'font-size:32px', textContent: '\u26A0\uFE0F' });
-      const msg = createEl('div', { style: 'font-size:14px;text-align:center' });
-      msg.appendChild(createEl('b', { textContent: 'com.nbosp.settings' }));
-      msg.appendChild(createEl('br'));
-      msg.appendChild(document.createTextNode(_t('settings.shared.appDataMissing')));
-      msg.appendChild(createEl('br'));
-      msg.appendChild(document.createTextNode(_t('settings.shared.requiresNovaByte')));
-      content.append(iconEl, msg);
+      content.replaceChildren();
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', {
+        heading: 'com.nbosp.settings',
+        hint: `${_t('settings.shared.appDataMissing')} ${_t('settings.shared.requiresNovaByte')}`,
+      }));
+      content.appendChild(warn);
       return;
     }
 
@@ -95,7 +186,7 @@
       { id: 'connectivity',    nameKey: 'settings.sidebar.connectivity',   icon: 'globe'         },
       { id: 'vpn',             nameKey: 'settings.sidebar.vpn',            icon: 'vpn'           },
       { id: 'storage',         nameKey: 'settings.sidebar.storage',        icon: 'database'      },
-      { id: 'notifications',   nameKey: 'settings.sidebar.notifications',  icon: 'bell'          },
+      { id: 'notifications',   nameKey: 'settings.sidebar.notifications',   icon: 'bell'          },
       { id: 'privacy',         nameKey: 'settings.sidebar.privacy',        icon: 'lock'          },
       { id: 'autofill',        nameKey: 'settings.sidebar.autofill',       icon: 'autofill'      },
       { id: 'root',            nameKey: 'settings.sidebar.root',           icon: 'shield'        },
@@ -112,8 +203,8 @@
 
     const TASKBAR_SIZES = [
       { value: 'compact', labelKey: 'settings.desktop.sizeCompact' },
-      { value: 'normal',  labelKey: 'settings.desktop.sizeNormal' },
-      { value: 'large',   labelKey: 'settings.desktop.sizeLarge' }
+      { value: 'normal',  labelKey: 'settings.desktop.sizeNormal'  },
+      { value: 'large',   labelKey: 'settings.desktop.sizeLarge'   }
     ];
 
     const ICON_SIZES = [
@@ -175,21 +266,21 @@
     }
 
     function createThirdPartyLauncherNotice(homeApp) {
-      const notice = createEl('div', {
-        role: 'status',
-        style: 'padding:10px 12px;margin:0 0 12px;background:var(--accent-muted,rgba(88,166,255,0.12));border:1px solid var(--accent);border-radius:8px;color:var(--text-primary);font-size:12px;'
+      return createEl('nova-banner', {
+        className: 'nk-wide',
+        textContent: _t('settings.desktop.thirdPartyLauncherNotice', { app: homeApp.name }),
       });
-      notice.textContent = _t('settings.desktop.thirdPartyLauncherNotice', { app: homeApp.name });
-      return notice;
     }
 
+    // A group whose controls belong to the bundled launcher is switched
+    // off while another app is the home app.
     function disableBundledLauncherControls(group, homeApp) {
       if (!homeApp) return;
-      for (const control of group.querySelectorAll('button, input, select')) {
+      for (const control of group.querySelectorAll('nova-button, nova-toggle, nova-text-field, nova-select, nova-segment, input, select')) {
         control.disabled = true;
       }
-      for (const row of group.querySelectorAll('.nook-row, .nook-toggle-row')) {
-        row.style.opacity = '0.55';
+      for (const row of group.querySelectorAll('.nk-row')) {
+        row.classList.add('nk-row-disabled');
       }
       group.setAttribute('aria-disabled', 'true');
       group.insertBefore(createThirdPartyLauncherNotice(homeApp), group.children[1] || null);
@@ -220,25 +311,10 @@
       'system:background:task': 'Long background tasks', 'system:autofill': 'Autofill provider'
     };
 
-    const RISK_COLOR = {
-      low: 'var(--text-success)',
-      medium: 'var(--text-warning)',
-      high: 'var(--text-danger)',
-      critical: 'var(--text-danger)',
-    };
-    const RISK_BG = {
-      low: 'color-mix(in srgb,var(--text-success) 10%,transparent)',
-      medium: 'color-mix(in srgb,var(--text-warning) 10%,transparent)',
-      high: 'color-mix(in srgb,var(--text-danger) 10%,transparent)',
-      critical: 'color-mix(in srgb,var(--text-danger) 10%,transparent)',
-    };
-    const RISK_BORDER = {
-      low: 'color-mix(in srgb,var(--text-success) 40%,transparent)',
-      medium: 'color-mix(in srgb,var(--text-warning) 40%,transparent)',
-      high: 'color-mix(in srgb,var(--text-danger) 40%,transparent)',
-      critical: 'color-mix(in srgb,var(--text-danger) 40%,transparent)',
-    };
-
+    // How a permission's risk is shown: the kit badge's danger variant for
+    // the two highest levels, the warning tint for medium and a neutral
+    // badge for low.
+    const RISK_VARIANT = { low: 'neutral', medium: 'warning', high: 'danger', critical: 'danger' };
     // Region data — declared once here, not rebuilt on every render.
     // Previously these lived inside renderDateAndRegion(), so every visit
     // to that tab re-allocated ~200 region entries, ~200 currency mappings,
@@ -597,7 +673,6 @@
       'uz-UZ': 'Asia/Tashkent', 'en-VU': 'Pacific/Efate', 'es-VE': 'America/Caracas', 'vi-VN': 'Asia/Ho_Chi_Minh',
       'fr-WF': 'Pacific/Wallis', 'ar-YE': 'Asia/Aden', 'en-ZM': 'Africa/Lusaka', 'en-ZW': 'Africa/Harare'
     };
-
     // Keys that must never be restored from an imported JSON file — they're
     // machine/session-specific and overwriting them from an untrusted file
     // would be a security or stability hole.
@@ -627,15 +702,17 @@
     const lifecycle = new AbortController();
     const isAlive = () => !lifecycle.signal.aborted && content.isConnected;
 
-    // Tracks overlays (pickers, dialogs, key-capture) mounted on document.body
-    // so we can close them when the section changes or the app closes.
+    // Tracks overlays (dialogs, key-capture) mounted inside this window so
+    // we can close them when the section changes or the app closes. A kit
+    // modal renders in the top layer, so the window's clipping and transform
+    // do not affect it, while the app's own stylesheet still applies.
     const trackedOverlays = new Map(); // element -> AbortController
     let rootAuditRefreshTimer = null;
 
     function mountOverlay(el) {
       const ac = new AbortController();
       trackedOverlays.set(el, ac);
-      document.body.appendChild(el);
+      content.appendChild(el);
       return ac;
     }
 
@@ -654,63 +731,95 @@
       trackedOverlays.clear();
     }
 
+    // A kit modal over the window. `body` is the caller's content and
+    // `actions` an array of { label, value, variant, danger }; the promise
+    // settles with the chosen value, or null when the dialog is closed any
+    // other way, and the dialog is removed either way.
+    function openDialog({ heading, body, actions, onMount }) {
+      return new Promise(resolve => {
+        const modal = createEl('nova-modal', { heading });
+        const footer = createEl('nova-hstack', { justify: 'end', gap: 'normal' });
+        const ac = mountOverlay(modal);
+        let settled = false;
+        const finish = value => {
+          if (settled) return;
+          settled = true;
+          dismissOverlay(modal);
+          resolve(value);
+        };
+        ac.signal.addEventListener('abort', () => finish(null));
+        for (const action of actions) {
+          const button = kitButton(action.label, {
+            variant: action.danger ? 'danger' : action.primary ? 'primary' : null,
+            onClick: () => finish(action.value),
+          });
+          footer.appendChild(button);
+        }
+        modal.append(body, footer);
+        modal.addEventListener('close', () => finish(null), { signal: ac.signal });
+        modal.open = true;
+        onMount?.(modal);
+      });
+    }
+
     // Small helper to log in dev mode only — replaces silent catch blocks
     const devLog = (...args) => {
       try { if (typeof OS !== 'undefined' && systemSettings.get('devMode')) console.warn('[Settings]', ...args); } catch { /* settings not ready */ }
     };
 
-    // DOM skeleton
-    const container   = createEl('div', { className: 'nook-container' });
-    const sidebar     = createEl('nav', { className: 'nook-sidebar', 'aria-label': _t('settings.shared.sectionsAria') });
-    const mainContent = createEl('div', { className: 'nook-content' });
+    // DOM skeleton: a sidebar of kit rows beside the scrolling page. The
+    // page is a grid of cards that wraps from one column to two as the
+    // window widens; titles, hints and wide cards span every column.
+    const container   = createEl('nova-hstack', { className: 'nova-app nk-container', expand: true, wrap: 'nowrap', align: 'stretch', gap: '0' });
+    const sidebar     = createEl('nova-sidebar', { className: 'nk-sidebar', 'aria-label': _t('settings.shared.sectionsAria') });
+    const pageScroll  = createEl('nova-scroll', { className: 'nk-content', expand: true, axis: 'vertical' });
+    const mainContent = createEl('nova-grid', { className: 'nk-page', 'min-item-size': '18rem', gap: 'normal' });
+    container.append(sidebar, pageScroll);
+    pageScroll.appendChild(mainContent);
 
-    // Sidebar — built once; only the active class changes on navigation
-    const sidebarBtns = new Map();
+    // Sidebar — built once; only the selected row changes on navigation
+    const sidebarBtns = new Map(); // id -> { item, label }
 
     function buildSidebar() {
-      const brand = createEl('div', { className: 'nook-sidebar-brand' });
+      const brand = createEl('nova-hstack', { className: 'nk-brand' });
       const settingsIcon = window.__novaUnrestrictedPackage?.manifest?.icon
         || OS.apps?.['com.nbosp.settings']?.icon;
-      if (settingsIcon) brand.innerHTML = svgIcon(settingsIcon, 18);
+      if (settingsIcon) brand.appendChild(iconEl(settingsIcon, 18));
       brand.appendChild(createEl('span', {
+        className: 'nova-title',
         textContent: OS.apps?.['com.nbosp.settings']?.name || 'Settings'
       }));
       sidebar.appendChild(brand);
 
-      const frag = document.createDocumentFragment();
       for (const s of SECTIONS) {
-        const btn = createEl('button', {
-          className: 'nook-section-btn',
+        const item = createEl('nova-list-item', {
+          value: s.id,
+          selected: currentSection === s.id,
           'aria-label': _t(s.nameKey),
-          'aria-current': currentSection === s.id ? 'true' : 'false'
         });
         const iconSpan = createEl('span', { 'aria-hidden': 'true' });
         renderSectionIcon(iconSpan, s.id, s.icon, 16);
-        btn.append(iconSpan, createEl('span', { textContent: _t(s.nameKey) }));
+        const label = createEl('span', { className: 'nk-sidebar-label', textContent: _t(s.nameKey) });
+        item.append(iconSpan, label);
         // 2026-11-15: admin-only sections show a lock glyph for standard
         // accounts so the gating is visible from the sidebar itself.
         if (s.id === 'root' && !isAdminUser()) {
-          const lockSpan = createEl('span', { 'aria-hidden': 'true', style: { display: 'inline-flex', alignItems: 'center', opacity: '0.55', marginLeft: '4px' } });
-          lockSpan.innerHTML = svgIcon('lock', 11);
-          btn.appendChild(lockSpan);
+          item.appendChild(iconEl('lock', 11, 'nk-icon nk-sidebar-lock'));
         }
-        btn.addEventListener('click', () => {
+        item.addEventListener('click', () => {
           currentSection = s.id;
           updateSidebarActive();
           renderContent();
         }, { signal: lifecycle.signal });
-        sidebarBtns.set(s.id, btn);
-        frag.appendChild(btn);
+        sidebarBtns.set(s.id, { item, label });
+        sidebar.appendChild(item);
       }
-      sidebar.appendChild(frag);
       updateSidebarActive();
     }
 
     function updateSidebarActive() {
-      for (const [id, btn] of sidebarBtns) {
-        const active = id === currentSection;
-        btn.classList.toggle('active', active);
-        btn.setAttribute('aria-current', active ? 'true' : 'false');
+      for (const [id, { item }] of sidebarBtns) {
+        item.toggleAttribute('selected', id === currentSection);
       }
     }
 
@@ -719,26 +828,19 @@
       if (!isAlive()) return;
       closeAllOverlays();
       mainContent.replaceChildren();
-      // Reset section-specific inline layout before rebuilding the content.
-      mainContent.style.padding = '';
       mainContent.dataset.currentTab = currentSection;
       const section = SECTIONS.find((item) => item.id === currentSection);
-      mainContent.classList.toggle('has-page-header', !!section);
       if (section) {
-        const pageHeader = createEl('header', { className: 'nook-page-header' });
-        const pageIcon = createEl('div', { className: 'nook-page-icon', 'aria-hidden': 'true' });
+        const pageHeader = createEl('nova-hstack', { className: 'nk-page-header nk-wide', gap: 'loose' });
+        const pageIcon = createEl('span', { className: 'nk-page-icon', 'aria-hidden': 'true' });
         renderSectionIcon(pageIcon, section.id, section.icon, 22);
-        const pageTitle = createEl('h2', {
-          className: 'nook-page-title',
-          textContent: _t(section.nameKey),
-        });
-        const pageIdentity = createEl('div', { className: 'nook-page-identity' });
+        const pageIdentity = createEl('nova-vstack', { className: 'nk-page-identity', gap: '1' });
         pageIdentity.append(
           createEl('span', {
-            className: 'nook-page-kicker',
+            className: 'nova-caption nk-page-kicker',
             textContent: OS.apps?.['com.nbosp.settings']?.name || 'Settings',
           }),
-          pageTitle
+          createEl('h2', { className: 'nova-title nk-page-title', textContent: _t(section.nameKey) }),
         );
         pageHeader.append(pageIcon, pageIdentity);
         mainContent.appendChild(pageHeader);
@@ -748,8 +850,8 @@
         case 'accessibility':     renderAccessibility();   break;
         case 'system':            renderSystem();          break;
         case 'date-and-region':   renderDateAndRegion();   break;
-        case 'connectivity':      renderConnectivity();   break;
-        case 'vpn':               renderVpn();            break;
+        case 'connectivity':      renderConnectivity();    break;
+        case 'vpn':               renderVpn();             break;
         case 'storage':           renderStorage();         break;
         case 'notifications':     renderNotifications();   break;
         case 'shortcuts':         renderShortcuts();       break;
@@ -760,262 +862,219 @@
         case 'desktop':           renderDesktop();         break;
         case 'about':             renderAbout();           break;
         default:
-          mainContent.appendChild(createEl('div', { className: 'empty-state', textContent: _t('settings.shared.sectionComingSoon') }));
+          mainContent.appendChild(createEl('nova-empty-state', { className: 'nk-wide', heading: _t('settings.shared.sectionComingSoon') }));
       }
     }
 
     // Appearance
     function renderAppearance() {
-      mainContent.appendChild(createEl('h2', { textContent: _t('settings.sidebar.appearance'), style: { marginBottom: '20px' } }));
 
       const wallpaperLocked = systemSettings.get('prohibitWallpaperChange');
       const currentTheme    = systemSettings.get('theme');
       const currentAccent   = systemSettings.get('accentColor');
 
       // Theme
-      const themeGroup = createEl('div', { className: 'nook-group' });
-      themeGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.appearance.theme') }));
+      // The theme is one choice out of seven: a kit radio group.
+      const themeGroup = settingsGroup(_t('settings.appearance.theme'));
+      const themeChoices = createEl('nova-radio-group', { 'aria-label': _t('settings.appearance.theme') });
       for (let i = 0; i < THEMES.length; i++) {
-        const t = THEMES[i];
-        const row = createEl('div', { className: 'nook-row' });
-        row.appendChild(createEl('span', { className: 'nook-row-label', textContent: THEME_NAMES[i] }));
-        const isActive = currentTheme === t;
-        const btn = createEl('button', {
-          className: 'btn btn-sm' + (isActive ? ' btn-primary' : ''),
-          textContent: isActive ? _t('settings.shared.active') : _t('common.select'),
-          'aria-pressed': String(isActive)
-        });
-        btn.addEventListener('click', () => {
-          systemSettings.set('theme', t);
-          renderContent();
-        }, { signal: lifecycle.signal });
-        row.appendChild(btn);
-        themeGroup.appendChild(row);
+        themeChoices.appendChild(createEl('nova-radio', { value: THEMES[i], checked: currentTheme === THEMES[i] }, THEME_NAMES[i]));
       }
+      // The group reports a choice; choosing the current theme again is no-op.
+      themeChoices.addEventListener('change', () => {
+        systemSettings.set('theme', themeChoices.value);
+        renderContent();
+      }, { signal: lifecycle.signal });
+      themeGroup.appendChild(themeChoices);
       mainContent.appendChild(themeGroup);
 
       // Accent color
-      const accentGroup = createEl('div', { className: 'nook-group' });
-      accentGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.appearance.accentColor') }));
+      const accentGroup = settingsGroup(_t('settings.appearance.accentColor'));
       if (wallpaperLocked) {
-        accentGroup.appendChild(createEl('div', {
-          style: 'font-size:11px;color:var(--text-warning,#d29922);padding:4px 0;',
-          textContent: _t('settings.appearance.accentRestricted')
-        }));
+        accentGroup.appendChild(createEl('nova-banner', { variant: 'warning', textContent: _t('settings.appearance.accentRestricted') }));
       }
-      const colorRow = createEl('div', { className: 'nook-row nook-accent-swatches' });
+      const colorRow = createEl('nova-hstack', { className: 'nk-row nk-accent-swatches', gap: 'normal', wrap: 'wrap' });
       for (const c of ACCENT_COLORS) {
         const selected = currentAccent === c;
-        const btn = createEl('button', {
-          className: 'btn btn-sm nook-accent-swatch',
-          style: {
-            width: '32px', height: '32px', background: c,
-            border: selected ? '2px solid white' : 'none',
-            borderRadius: '50%', padding: '0',
-            opacity: wallpaperLocked ? '0.4' : '1',
-            cursor: wallpaperLocked ? 'not-allowed' : 'pointer'
-          },
-          'aria-label': _t('settings.appearance.colorAria', { color: c }),
-          'aria-pressed': String(selected),
-          disabled: !!wallpaperLocked
-        });
-        if (!wallpaperLocked) {
-          btn.addEventListener('click', () => {
+        // The swatch is the colour itself; selection and lock state ride on
+        // the kit button's attributes.
+        const btn = kitButton('', {
+          disabled: !!wallpaperLocked,
+          pressed: selected,
+          ariaLabel: _t('settings.appearance.colorAria', { color: c }),
+          onClick: () => {
             systemSettings.set('accentColor', c);
             renderContent();
-          }, { signal: lifecycle.signal });
-        }
+          },
+        });
+        btn.classList.add('nk-accent-swatch');
+        btn.style.setProperty('--nk-swatch', c);
         colorRow.appendChild(btn);
       }
       accentGroup.appendChild(colorRow);
       mainContent.appendChild(accentGroup);
 
       // Clock format
-      const clockGroup = createEl('div', { className: 'nook-group' });
-      clockGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.appearance.clock') }));
-      const clockRow = buildToggleRow({
-        rowClass: 'nook-row',
+      const clockGroup = settingsGroup(_t('settings.appearance.clock'));
+      clockGroup.appendChild(buildToggleRow({
         labelText: _t('settings.appearance.timeFormat'),
         ariaLabel: _t('settings.appearance.toggle24hAria'),
         checked: systemSettings.get('clockFormat') === '24h',
-        signal: lifecycle.signal,
         onChange: (next) => systemSettings.set('clockFormat', next ? '24h' : '12h'),
-      });
-      clockGroup.appendChild(clockRow);
+      }));
       mainContent.appendChild(clockGroup);
     }
 
     // System
     function renderSystem() {
-      mainContent.appendChild(createEl('h2', { textContent: _t('settings.sidebar.system'), style: { marginBottom: '20px' } }));
 
       // Multi-user machines manage accounts and PINs in the Users app; the
       // single-user username/PIN controls only apply while multi-user is off.
       const multiUser = typeof NovaUserScope !== 'undefined' && !!NovaUserScope?.enabled?.();
 
       if (multiUser) {
-        const accountsGroup = createEl('div', { className: 'nook-group' });
-        accountsGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.system.accounts') }));
-        const accountsRow = createEl('div', { className: 'nook-row' });
-        accountsRow.appendChild(createEl('span', { className: 'nook-row-label', textContent: _t('settings.system.manageAccounts') }));
-        const usersBtn = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.system.openUsers') });
-        usersBtn.addEventListener('click', () => {
-          WM.createWindow('com.nbosp.users');
-        }, { signal: lifecycle.signal });
-        accountsRow.appendChild(usersBtn);
-        accountsGroup.appendChild(accountsRow);
+        const accountsGroup = settingsGroup(_t('settings.system.accounts'));
+        accountsGroup.appendChild(settingsRow(_t('settings.system.manageAccounts'), null, kitButton(_t('settings.system.openUsers'), {
+          onClick: () => {
+            WM.createWindow('com.nbosp.users');
+          },
+        })));
 
         // Voluntary PIN change for the signed-in account. The server wants the
         // current PIN here; only the forced post-reset flow skips it.
         if (typeof SessionManager !== 'undefined' && SessionManager?.changePin) {
-          const myPinRow = createEl('div', { className: 'nook-row' });
-          myPinRow.appendChild(createEl('span', { className: 'nook-row-label', textContent: _t('settings.system.yourPin') }));
-          const myPinBtn = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.system.changePin') });
-          myPinBtn.addEventListener('click', async () => {
-            const currentPin = await showModal(_t('settings.system.changePin'), _t('settings.system.enterCurrentPin'), [
-              { label: _t('common.cancel') }, { label: _t('common.next'), value: 'next' }
-            ], 'password');
-            if (!isAlive() || !currentPin) return;
+          accountsGroup.appendChild(settingsRow(_t('settings.system.yourPin'), null, kitButton(_t('settings.system.changePin'), {
+            onClick: async () => {
+              const currentPin = await showModal(_t('settings.system.changePin'), _t('settings.system.enterCurrentPin'), [
+                { label: _t('common.cancel') }, { label: _t('common.next'), value: 'next' }
+              ], 'password');
+              if (!isAlive() || !currentPin) return;
 
-            const pin1 = await showModal(_t('settings.system.newPin'), _t('settings.system.enterNewPin'), [
-              { label: _t('common.cancel') }, { label: _t('common.next'), value: 'next' }
-            ], 'password');
-            if (!isAlive() || !pin1) return;
-            if (!/^\d{4,6}$/.test(pin1)) {
-              showModal(_t('settings.system.invalidPin'), _t('settings.system.pinMustBe4to6'));
-              return;
-            }
+              const pin1 = await showModal(_t('settings.system.newPin'), _t('settings.system.enterNewPin'), [
+                { label: _t('common.cancel') }, { label: _t('common.next'), value: 'next' }
+              ], 'password');
+              if (!isAlive() || !pin1) return;
+              if (!/^\d{4,6}$/.test(pin1)) {
+                showModal(_t('settings.system.invalidPin'), _t('settings.system.pinMustBe4to6'));
+                return;
+              }
 
-            const pin2 = await showModal(_t('settings.system.confirmPin'), _t('settings.system.reenterNewPin'), [
-              { label: _t('common.cancel') }, { label: _t('settings.system.setPin'), value: 'confirm' }
-            ], 'password');
-            if (!isAlive()) return;
-            if (pin1 !== pin2) {
-              showModal(_t('settings.system.pinMismatch'), _t('settings.system.pinMismatchBody'));
-              return;
-            }
+              const pin2 = await showModal(_t('settings.system.confirmPin'), _t('settings.system.reenterNewPin'), [
+                { label: _t('common.cancel') }, { label: _t('settings.system.setPin'), value: 'confirm' }
+              ], 'password');
+              if (!isAlive()) return;
+              if (pin1 !== pin2) {
+                showModal(_t('settings.system.pinMismatch'), _t('settings.system.pinMismatchBody'));
+                return;
+              }
 
-            const result = await SessionManager.changePin(currentPin, pin1);
-            if (!isAlive()) return;
-            if (!result?.ok) {
-              showModal(_t('settings.system.pinNotChanged'), result?.message || _t('settings.system.pinChangeFailed'));
-              return;
-            }
-            Notify.show({ title: _t('settings.system.pinUpdated'), body: _t('settings.system.pinUpdatedBody'), type: 'success', appName: 'Settings' });
-          }, { signal: lifecycle.signal });
-          myPinRow.appendChild(myPinBtn);
-          accountsGroup.appendChild(myPinRow);
+              const result = await SessionManager.changePin(currentPin, pin1);
+              if (!isAlive()) return;
+              if (!result?.ok) {
+                showModal(_t('settings.system.pinNotChanged'), result?.message || _t('settings.system.pinChangeFailed'));
+                return;
+              }
+              Notify.show({ title: _t('settings.system.pinUpdated'), body: _t('settings.system.pinUpdatedBody'), type: 'success', appName: 'Settings' });
+            },
+          })));
 
           // Passphrase: min length comes from the machine policy, so the server
           // does the length check and we just show its message.
           if (SessionManager.changePassphrase) {
-            const phraseRow = createEl('div', { className: 'nook-row' });
-            phraseRow.appendChild(createEl('span', { className: 'nook-row-label', textContent: _t('settings.system.yourPassphrase') }));
-            const phraseBtn = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.system.changePassphrase') });
-            phraseBtn.addEventListener('click', async () => {
-              const current = await showModal(_t('settings.system.changePassphrase'), _t('settings.system.enterCurrentPassphrase'), [
-                { label: _t('common.cancel') }, { label: _t('common.next'), value: 'next' }
-              ], 'password');
-              if (!isAlive() || !current) return;
+            accountsGroup.appendChild(settingsRow(_t('settings.system.yourPassphrase'), null, kitButton(_t('settings.system.changePassphrase'), {
+              onClick: async () => {
+                const current = await showModal(_t('settings.system.changePassphrase'), _t('settings.system.enterCurrentPassphrase'), [
+                  { label: _t('common.cancel') }, { label: _t('common.next'), value: 'next' }
+                ], 'password');
+                if (!isAlive() || !current) return;
 
-              const phrase1 = await showModal(_t('settings.system.newPassphrase'), _t('settings.system.enterNewPassphrase'), [
-                { label: _t('common.cancel') }, { label: _t('common.next'), value: 'next' }
-              ], 'password');
-              if (!isAlive() || !phrase1) return;
+                const phrase1 = await showModal(_t('settings.system.newPassphrase'), _t('settings.system.enterNewPassphrase'), [
+                  { label: _t('common.cancel') }, { label: _t('common.next'), value: 'next' }
+                ], 'password');
+                if (!isAlive() || !phrase1) return;
 
-              const phrase2 = await showModal(_t('settings.system.confirmPassphrase'), _t('settings.system.reenterNewPassphrase'), [
-                { label: _t('common.cancel') }, { label: _t('settings.system.setPassphrase'), value: 'confirm' }
-              ], 'password');
-              if (!isAlive()) return;
-              if (phrase1 !== phrase2) {
-                showModal(_t('settings.system.passphraseMismatch'), _t('settings.system.passphraseMismatchBody'));
-                return;
-              }
+                const phrase2 = await showModal(_t('settings.system.confirmPassphrase'), _t('settings.system.reenterNewPassphrase'), [
+                  { label: _t('common.cancel') }, { label: _t('settings.system.setPassphrase'), value: 'confirm' }
+                ], 'password');
+                if (!isAlive()) return;
+                if (phrase1 !== phrase2) {
+                  showModal(_t('settings.system.passphraseMismatch'), _t('settings.system.passphraseMismatchBody'));
+                  return;
+                }
 
-              const result = await SessionManager.changePassphrase(current, phrase1);
-              if (!isAlive()) return;
-              if (!result?.ok) {
-                showModal(_t('settings.system.passphraseNotChanged'), result?.message || _t('settings.system.passphraseChangeFailed'));
-                return;
-              }
-              Notify.show({ title: _t('settings.system.passphraseUpdated'), body: _t('settings.system.passphraseUpdatedBody'), type: 'success', appName: 'Settings' });
-            }, { signal: lifecycle.signal });
-            phraseRow.appendChild(phraseBtn);
-            accountsGroup.appendChild(phraseRow);
+                const result = await SessionManager.changePassphrase(current, phrase1);
+                if (!isAlive()) return;
+                if (!result?.ok) {
+                  showModal(_t('settings.system.passphraseNotChanged'), result?.message || _t('settings.system.passphraseChangeFailed'));
+                  return;
+                }
+                Notify.show({ title: _t('settings.system.passphraseUpdated'), body: _t('settings.system.passphraseUpdatedBody'), type: 'success', appName: 'Settings' });
+              },
+            })));
           }
         }
 
         mainContent.appendChild(accountsGroup);
       } else {
         // User
-        const userGroup = createEl('div', { className: 'nook-group' });
-        userGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.system.user') }));
-        const userRow = createEl('div', { className: 'nook-row' });
-        const userLabel = createEl('label', { className: 'nook-row-label', htmlFor: 'system-username-input', textContent: _t('settings.system.username') });
-        userRow.appendChild(userLabel);
-        const userInput = createEl('input', {
-          className: 'input', id: 'system-username-input', name: 'system-username',
-          style: { width: '150px' }, value: OS.username
+        const userGroup = settingsGroup(_t('settings.system.user'));
+        const userInput = kitField({
+          id: 'system-username-input', name: 'system-username', value: OS.username,
+          ariaLabel: _t('settings.system.username'), className: 'nk-field nk-field-short',
+          onChange: () => {
+            systemSettings.set('username', userInput.value || 'user');
+          },
         });
-        userInput.addEventListener('change', () => {
-          systemSettings.set('username', userInput.value || 'user');
-        }, { signal: lifecycle.signal });
-        userRow.appendChild(userInput);
-        userGroup.appendChild(userRow);
+        userGroup.appendChild(settingsRow(_t('settings.system.username'), null, userInput));
         mainContent.appendChild(userGroup);
       }
 
       // Lock screen
-      const lockGroup = createEl('div', { className: 'nook-group' });
-      lockGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.system.lockScreen') }));
-      const pinRow = createEl('div', { className: 'nook-row' });
-      pinRow.appendChild(createEl('span', { className: 'nook-row-label', textContent: _t('settings.system.pinLock') }));
+      const lockGroup = settingsGroup(_t('settings.system.lockScreen'));
+      const pinControls = [kitButton(OS.lockPin ? _t('settings.system.changePin') : _t('settings.system.setPin'), {
+        onClick: async () => {
+          if (OS.lockPin) {
+            const currentPin = await showModal(_t('settings.system.changePin'), _t('settings.system.enterCurrentPin'), [
+              { label: _t('common.cancel') }, { label: _t('common.next'), value: 'next' }
+            ], 'password');
+            if (!isAlive()) return;
+            if (!currentPin) return;
+            const hash = await OS.workers.crypto.call('pbkdf2', currentPin, getPinSalt());
+            if (hash !== OS.lockPin) {
+              showModal(_t('settings.system.incorrectPin'), _t('settings.system.incorrectPinBody'));
+              return;
+            }
+          }
 
-      const pinBtn = createEl('button', { className: 'btn btn-sm', textContent: OS.lockPin ? _t('settings.system.changePin') : _t('settings.system.setPin') });
-      pinBtn.addEventListener('click', async () => {
-        if (OS.lockPin) {
-          const currentPin = await showModal(_t('settings.system.changePin'), _t('settings.system.enterCurrentPin'), [
+          const pin1 = await showModal(OS.lockPin ? _t('settings.system.newPin') : _t('settings.system.setPin'), _t('settings.system.enter4DigitPin'), [
             { label: _t('common.cancel') }, { label: _t('common.next'), value: 'next' }
           ], 'password');
           if (!isAlive()) return;
-          if (!currentPin) return;
-          const hash = await OS.workers.crypto.call('pbkdf2', currentPin, getPinSalt());
-          if (hash !== OS.lockPin) {
-            showModal(_t('settings.system.incorrectPin'), _t('settings.system.incorrectPinBody'));
+          if (!pin1 || pin1.length !== 4 || !/^\d{4}$/.test(pin1)) {
+            if (pin1) showModal(_t('settings.system.invalidPin'), _t('settings.system.pinExactly4'));
             return;
           }
-        }
 
-        const pin1 = await showModal(OS.lockPin ? _t('settings.system.newPin') : _t('settings.system.setPin'), _t('settings.system.enter4DigitPin'), [
-          { label: _t('common.cancel') }, { label: _t('common.next'), value: 'next' }
-        ], 'password');
-        if (!isAlive()) return;
-        if (!pin1 || pin1.length !== 4 || !/^\d{4}$/.test(pin1)) {
-          if (pin1) showModal(_t('settings.system.invalidPin'), _t('settings.system.pinExactly4'));
-          return;
-        }
+          const pin2 = await showModal(_t('settings.system.confirmPin'), _t('settings.system.reenterPin'), [
+            { label: _t('common.cancel') }, { label: _t('settings.system.setPin'), value: 'confirm' }
+          ], 'password');
+          if (!isAlive()) return;
+          if (pin1 !== pin2) {
+            showModal(_t('settings.system.pinMismatch'), _t('settings.system.pinMismatchBody'));
+            return;
+          }
 
-        const pin2 = await showModal(_t('settings.system.confirmPin'), _t('settings.system.reenterPin'), [
-          { label: _t('common.cancel') }, { label: _t('settings.system.setPin'), value: 'confirm' }
-        ], 'password');
-        if (!isAlive()) return;
-        if (pin1 !== pin2) {
-          showModal(_t('settings.system.pinMismatch'), _t('settings.system.pinMismatchBody'));
-          return;
-        }
-
-        const wasSet  = !!OS.lockPin;
-        const newHash = await OS.workers.crypto.call('pbkdf2', pin1, getPinSalt());
-        if (!isAlive()) return;
-        window.NovaByteSystem.security.setLockPin(newHash);
-        Notify.show({ title: wasSet ? _t('settings.system.pinUpdated') : _t('settings.system.pinSet'), body: wasSet ? _t('settings.system.lockPinUpdatedBody') : _t('settings.system.lockPinSetBody'), type: 'success', appName: 'Settings' });
-        renderContent();
-      }, { signal: lifecycle.signal });
-      pinRow.appendChild(pinBtn);
+          const wasSet  = !!OS.lockPin;
+          const newHash = await OS.workers.crypto.call('pbkdf2', pin1, getPinSalt());
+          if (!isAlive()) return;
+          window.NovaByteSystem.security.setLockPin(newHash);
+          Notify.show({ title: wasSet ? _t('settings.system.pinUpdated') : _t('settings.system.pinSet'), body: wasSet ? _t('settings.system.lockPinUpdatedBody') : _t('settings.system.lockPinSetBody'), type: 'success', appName: 'Settings' });
+          renderContent();
+        },
+      })];
 
       if (OS.lockPin) {
-        const removePinBtn = createEl('button', { className: 'btn btn-sm btn-danger', textContent: _t('common.remove'), style: { marginLeft: '8px' } });
-        removePinBtn.addEventListener('click', async () => {
+        pinControls.push(kitButton(_t('common.remove'), { variant: 'danger', onClick: async () => {
           const result = await showModal(_t('settings.system.removePin'), _t('settings.system.removePinQuestion'), [
             { label: _t('common.cancel') }, { label: _t('settings.system.removePin'), danger: true, value: 'confirm' }
           ]);
@@ -1025,39 +1084,36 @@
             Notify.show({ title: _t('settings.system.pinRemoved'), body: _t('settings.system.pinRemovedBody'), type: 'success', appName: 'Settings' });
             renderContent();
           }
-        }, { signal: lifecycle.signal });
-        pinRow.appendChild(removePinBtn);
+        } }));
       }
-      lockGroup.appendChild(pinRow);
+      lockGroup.appendChild(settingsRow(_t('settings.system.pinLock'), null, ...pinControls));
       if (!multiUser) mainContent.appendChild(lockGroup);
 
       // Recovery
-      const recoveryGroup = createEl('div', { className: 'nook-group' });
-      recoveryGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.system.recovery') }));
-      const recoveryRow = createEl('div', { className: 'nook-row' });
-      recoveryRow.appendChild(createEl('span', { className: 'nook-row-label', textContent: _t('settings.system.recoveryEnvironment') }));
-      const recoveryBtn = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.system.bootToRecovery'), style: { background: 'var(--accent)', color: 'var(--text-on-accent)' } });
-      recoveryBtn.addEventListener('click', async () => {
-        const confirmed = await showModal(
-          _t('settings.system.bootToRecoveryEnv'),
-          _t('settings.system.bootToRecoveryBody'),
-          [{ label: _t('common.cancel') }, { label: _t('settings.system.bootToRecovery'), value: 'confirm', primary: true }]
-        );
-        if (!isAlive()) return;
-        if (confirmed !== 'confirm') return;
-        const recovery = window.NovaRecovery;
-        if (typeof recovery?.request !== 'function') {
-          Notify.show({
-            title: _t('settings.system.recovery'),
-            body: _t('settings.system.bootToRecoveryBody'),
-            type: 'error',
-            appName: 'Settings',
-          });
-          return;
-        }
-        recovery.request('manual');
-      }, { signal: lifecycle.signal });
-      recoveryRow.appendChild(recoveryBtn);
+      const recoveryGroup = settingsGroup(_t('settings.system.recovery'));
+      const recoveryRow = settingsRow(_t('settings.system.recoveryEnvironment'), null, kitButton(_t('settings.system.bootToRecovery'), {
+        variant: 'primary',
+        onClick: async () => {
+          const confirmed = await showModal(
+            _t('settings.system.bootToRecoveryEnv'),
+            _t('settings.system.bootToRecoveryBody'),
+            [{ label: _t('common.cancel') }, { label: _t('settings.system.bootToRecovery'), value: 'confirm', primary: true }]
+          );
+          if (!isAlive()) return;
+          if (confirmed !== 'confirm') return;
+          const recovery = window.NovaRecovery;
+          if (typeof recovery?.request !== 'function') {
+            Notify.show({
+              title: _t('settings.system.recovery'),
+              body: _t('settings.system.bootToRecoveryBody'),
+              type: 'error',
+              appName: 'Settings',
+            });
+            return;
+          }
+          recovery.request('manual');
+        },
+      }));
 
       // Developer Mode
       // Both Recovery and Developer Mode are administrator-only controls.
@@ -1068,36 +1124,38 @@
         recoveryGroup.appendChild(recoveryRow);
         mainContent.appendChild(recoveryGroup);
 
-        const devGroup = createEl('div', { className: 'nook-group' });
-        devGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.system.developer') }));
-        const devRow = createEl('div', { className: 'nook-toggle-row' });
-        devRow.appendChild(createEl('span', { textContent: _t('settings.system.developerMode') }));
-        const devOn = !!systemSettings.get('devMode');
-        const devToggle = createEl('button', {
-          className: 'toggle' + (devOn ? ' active' : ''),
-          role: 'switch',
-          'aria-checked': String(devOn),
-          'aria-label': _t('settings.system.toggleDevModeAria')
+        const devGroup = settingsGroup(_t('settings.system.developer'));
+        // The switch only flips on once the warning has been confirmed.
+        const devToggle = kitToggle({
+          checked: !!systemSettings.get('devMode'),
+          ariaLabel: _t('settings.system.toggleDevModeAria'),
+          onBeforeChange: (next) => {
+            if (!next) return true;
+            void (async () => {
+              const confirmed = await showDevModeWarning();
+              if (!isAlive() || confirmed !== 'confirm') return;
+              window.NovaByteSystem.developer.setMode(true);
+              devToggle.checked = true;
+              Notify.show({
+                title: _t('settings.system.devModeEnabled'),
+                body: _t('settings.system.devModeOverlayHint'),
+                type: 'info',
+                appName: 'Settings'
+              });
+            })();
+            return false;
+          },
+          onChange: (next) => {
+            window.NovaByteSystem.developer.setMode(next);
+            Notify.show({
+              title: next ? _t('settings.system.devModeEnabled') : _t('settings.system.devModeDisabled'),
+              body: next ? _t('settings.system.devModeOverlayHint') : undefined,
+              type: 'info',
+              appName: 'Settings'
+            });
+          },
         });
-        devToggle.addEventListener('click', async () => {
-          const next = !systemSettings.get('devMode');
-          if (next) {
-            const confirmed = await showDevModeWarning();
-            if (!isAlive()) return;
-            if (confirmed !== 'confirm') return;
-          }
-          window.NovaByteSystem.developer.setMode(next);
-          devToggle.classList.toggle('active', next);
-          devToggle.setAttribute('aria-checked', String(next));
-          Notify.show({
-            title: next ? _t('settings.system.devModeEnabled') : _t('settings.system.devModeDisabled'),
-            body: next ? _t('settings.system.devModeOverlayHint') : undefined,
-            type: 'info',
-            appName: 'Settings'
-          });
-        }, { signal: lifecycle.signal });
-        devRow.appendChild(devToggle);
-        devGroup.appendChild(devRow);
+        devGroup.appendChild(settingsRow(_t('settings.system.developerMode'), null, devToggle));
         mainContent.appendChild(devGroup);
       } else {
         // Standard accounts see one unified lock panel covering both
@@ -1106,64 +1164,26 @@
       }
     }
 
-    // Developer mode confirmation dialog — built with DOM nodes, tracked
-    // for cleanup if the section changes while it's open.
+    // Developer mode confirmation dialog — a kit modal tracked for cleanup
+    // if the section changes while it's open.
     function showDevModeWarning() {
-      return new Promise(resolve => {
-        const overlay = createEl('div', {
-          style: 'position:fixed;inset:0;z-index:99001;background:rgba(0,0,0,0.45);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;animation:fadeIn 150ms ease;'
-        });
-        const ac = mountOverlay(overlay);
-        let settled = false;
-        const finish = (v) => {
-          if (settled) return;
-          settled = true;
-          dismissOverlay(overlay);
-          resolve(v);
-        };
-        ac.signal.addEventListener('abort', () => finish(null));
-
-        const dialog = createEl('div', {
-          style: 'background:var(--bg-elevated,#1b1f23);border:1px solid var(--text-danger,#f85149);border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,0.5), 0 0 0 1px rgba(248,81,73,0.25);padding:28px;max-width:520px;width:92%;animation:modalIn 200ms ease-out;'
-        });
-
-        const header = createEl('div', { style: 'display:flex;align-items:center;gap:12px;margin-bottom:16px;' });
-        header.appendChild(createEl('span', { textContent: '\u26A0\uFE0F', style: 'font-size:22px;line-height:1;' }));
-        header.appendChild(createEl('div', {
-          textContent: _t('settings.system.devWarningTitle'),
-          style: 'font-size:17px;font-weight:700;color:var(--text-danger,#f85149);letter-spacing:0.2px;'
-        }));
-        dialog.appendChild(header);
-
-        const body = createEl('div', {
-          style: 'font-size:14px;color:var(--text-secondary,#aaa);line-height:1.55;margin-bottom:18px;white-space:pre-line;max-height:340px;overflow-y:auto;padding-right:4px;'
-        });
-        body.textContent = _t('settings.system.devWarningBody');
-          'Developer Mode is intended solely for development, debugging, and system maintenance. Enable it only when you understand the risks. Leave it disabled during normal use.';
-        dialog.appendChild(body);
-
-        const actions = createEl('div', { style: 'display:flex;gap:10px;justify-content:flex-end;' });
-        const cancelBtn = createEl('button', { className: 'btn', textContent: _t('common.cancel') });
-        const confirmBtn = createEl('button', { className: 'btn btn-danger', textContent: _t('settings.system.turnOnAnyway') });
-        actions.append(cancelBtn, confirmBtn);
-        dialog.appendChild(actions);
-        overlay.appendChild(dialog);
-
-        overlay.addEventListener('click', (e) => {
-          if (e.target === overlay) { finish(null); return; }
-          const btn = e.target.closest('button');
-          if (btn && actions.contains(btn)) {
-            finish(btn === confirmBtn ? 'confirm' : null);
-          }
-        }, { signal: ac.signal });
-
-        confirmBtn.focus();
+      const body = createEl('nova-vstack', { gap: 'normal' });
+      const heading = createEl('nova-banner', { variant: 'danger', textContent: _t('settings.system.devWarningTitle') });
+      const text = createEl('div', { className: 'nk-dialog-text', textContent: _t('settings.system.devWarningBody') });
+      body.append(heading, text);
+      return openDialog({
+        heading: _t('settings.system.devWarningTitle'),
+        body,
+        actions: [
+          { label: _t('common.cancel'), value: null },
+          { label: _t('settings.system.turnOnAnyway'), value: 'confirm', danger: true },
+        ],
+        onMount: modal => modal.querySelectorAll('nova-button')[1]?.focus(),
       });
     }
 
     // Date and Region
     function renderDateAndRegion() {
-      mainContent.appendChild(createEl('h2', { textContent: NovaI18n ? NovaI18n.t('settings.dateRegion.title') : 'Date and Region', style: { marginBottom: '20px' } }));
 
       const savedRegion = systemSettings.get('region') || navigator.language || 'en-US';
       const currentRegion = REGIONS.some(r => r.code === savedRegion) ? savedRegion : 'en-US';
@@ -1177,186 +1197,128 @@
       // Language Display — the system-wide UI language, switching live
       // through the core NovaI18n engine. Options show each language in its
       // own native name (Español, 日本語, العربية, …) per OS convention.
-      const languageGroup = createEl('div', { className: 'nook-group' });
-      languageGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: t('settings.dateRegion.language') }));
-      const languageRow = createEl('div', { className: 'nook-row' });
-      languageRow.appendChild(createEl('label', {
-        className: 'nook-row-label',
-        htmlFor: 'language-display-select',
-        textContent: t('settings.dateRegion.languageDisplay'),
-      }));
-
-      const languageSelect = document.createElement('select');
-      languageSelect.className = 'input';
-      languageSelect.id = 'language-display-select';
-      languageSelect.setAttribute('aria-label', t('settings.dateRegion.languageDisplay'));
+      const languageGroup = settingsGroup(t('settings.dateRegion.language'));
       const languages = NovaI18n?.getLanguages?.() || [{ code: 'en', nativeName: 'English' }];
       const currentLanguage = NovaI18n?.getLanguage?.() || systemSettings.get('language') || 'en';
-      for (const language of languages) {
-        const opt = document.createElement('option');
-        opt.value = language.code;
-        opt.textContent = language.nativeName || language.code;
-        opt.selected = language.code === currentLanguage;
-        languageSelect.appendChild(opt);
-      }
-      languageRow.appendChild(languageSelect);
-      languageGroup.appendChild(languageRow);
-      languageGroup.appendChild(createEl('p', {
-        style: 'font-size:11px;color:var(--text-muted);padding:4px 0;',
-        textContent: t('settings.dateRegion.languageHint'),
-      }));
-      languageSelect.addEventListener('change', async () => {
-        const selected = languageSelect.value;
-        if (NovaI18n?.changeLanguage) {
-          try {
-            await NovaI18n.changeLanguage(selected);
-          } catch (err) {
-            console.error('[Settings] Language switch failed:', err);
-            Notify.show({
-              title: t('common.error'),
-              body: String(err?.message || err),
-              type: 'error',
-              appName: 'Settings'
-            });
+      const languageSelect = kitSelect({
+        ariaLabel: t('settings.dateRegion.languageDisplay'),
+        value: currentLanguage,
+        options: languages.map(language => ({ value: language.code, label: language.nativeName || language.code })),
+        onChange: async () => {
+          const selected = languageSelect.value;
+          if (NovaI18n?.changeLanguage) {
+            try {
+              await NovaI18n.changeLanguage(selected);
+            } catch (err) {
+              console.error('[Settings] Language switch failed:', err);
+              Notify.show({
+                title: t('common.error'),
+                body: String(err?.message || err),
+                type: 'error',
+                appName: 'Settings'
+              });
+            }
+          } else if (i18n) {
+            try { await i18n.changeLanguage(selected); } catch (err) { devLog('i18next changeLanguage failed:', err); }
           }
-        } else if (i18n) {
-          try { await i18n.changeLanguage(selected); } catch (err) { devLog('i18next changeLanguage failed:', err); }
-        }
-        // renderContent() re-renders the panel in the new language; the
-        // engine's languageChanged fan-out re-renders every other shell
-        // surface at the same time.
-        renderContent();
-      }, { signal: lifecycle.signal });
+          // renderContent() re-renders the panel in the new language; the
+          // engine's languageChanged fan-out re-renders every other shell
+          // surface at the same time.
+          renderContent();
+        },
+      });
+      languageGroup.append(
+        settingsRow(t('settings.dateRegion.languageDisplay'), null, languageSelect),
+        hint(t('settings.dateRegion.languageHint')),
+      );
       mainContent.appendChild(languageGroup);
 
       // Region select
-      const regionGroup = createEl('div', { className: 'nook-group' });
-      regionGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: t('settings.dateRegion.region') }));
-      const regionRow = createEl('div', { className: 'nook-row' });
-      const regionLabel = createEl('label', { className: 'nook-row-label', htmlFor: 'region-select', textContent: t('settings.dateRegion.regionFormat') });
-      regionRow.appendChild(regionLabel);
-
-      const regionSelect = document.createElement('select');
-      regionSelect.className = 'input';
-      regionSelect.id = 'region-select';
+      const regionGroup = settingsGroup(t('settings.dateRegion.region'));
       const regionLanguage = typeof NovaI18n !== 'undefined' && typeof NovaI18n.getLanguage === 'function'
         ? NovaI18n.getLanguage()
         : navigator.language || 'en';
       const regionNames = typeof Intl.DisplayNames === 'function'
         ? new Intl.DisplayNames([regionLanguage], { type: 'region' })
         : null;
-      for (const r of REGIONS) {
-        const opt = document.createElement('option');
-        opt.value = r.code;
-        const regionCode = r.code.slice(r.code.lastIndexOf('-') + 1);
-        opt.textContent = regionNames?.of(regionCode) || r.name;
-        if (r.code === currentRegion) opt.selected = true;
-        regionSelect.appendChild(opt);
-      }
-      regionRow.appendChild(regionSelect);
-      regionGroup.appendChild(regionRow);
+      const regionSelect = kitSelect({
+        value: currentRegion,
+        options: REGIONS.map(r => {
+          const regionCode = r.code.slice(r.code.lastIndexOf('-') + 1);
+          return { value: r.code, label: regionNames?.of(regionCode) || r.name };
+        }),
+        onChange: async () => {
+          const selected = regionSelect.value;
+          systemSettings.set('region', selected);
+          const mappedTz = REGION_TO_TIMEZONE[selected];
+          if (mappedTz && TIMEZONES.includes(mappedTz)) {
+            systemSettings.set('timezone', mappedTz);
+            timezoneSelect.value = mappedTz;
+          }
+          // Region is the date/currency format locale — the display language
+          // is a separate, dedicated control (Language Display) above.
+          renderContent();
+        },
+      });
+      regionGroup.appendChild(settingsRow(t('settings.dateRegion.regionFormat'), null, regionSelect));
       mainContent.appendChild(regionGroup);
 
       // Timezone select
-      const timezoneSelect = document.createElement('select');
-      timezoneSelect.className = 'input';
-      timezoneSelect.id = 'timezone-select';
-      for (const tz of TIMEZONES) {
-        const opt = document.createElement('option');
-        opt.value = tz;
-        opt.textContent = tz;
-        if (tz === currentTimezone) opt.selected = true;
-        timezoneSelect.appendChild(opt);
-      }
-      timezoneSelect.addEventListener('change', () => {
-        systemSettings.set('timezone', timezoneSelect.value);
-        renderContent();
-      }, { signal: lifecycle.signal });
+      const timezoneSelect = kitSelect({
+        value: currentTimezone,
+        options: TIMEZONES.map(tz => ({ value: tz, label: tz })),
+        onChange: () => {
+          systemSettings.set('timezone', timezoneSelect.value);
+          renderContent();
+        },
+      });
 
-      const timezoneGroup = createEl('div', { className: 'nook-group' });
-      timezoneGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: t('settings.dateRegion.timezone') }));
-      const timezoneRow = createEl('div', { className: 'nook-row' });
-      const tzLabel = createEl('label', { className: 'nook-row-label', htmlFor: 'timezone-select', textContent: t('settings.dateRegion.currentTimezone') });
-      timezoneRow.appendChild(tzLabel);
-      timezoneRow.appendChild(timezoneSelect);
-      timezoneGroup.appendChild(timezoneRow);
+      const timezoneGroup = settingsGroup(t('settings.dateRegion.timezone'));
+      timezoneGroup.appendChild(settingsRow(t('settings.dateRegion.currentTimezone'), null, timezoneSelect));
       mainContent.appendChild(timezoneGroup);
 
-      regionSelect.addEventListener('change', async () => {
-        const selected = regionSelect.value;
-        systemSettings.set('region', selected);
-        const mappedTz = REGION_TO_TIMEZONE[selected];
-        if (mappedTz && TIMEZONES.includes(mappedTz)) {
-          systemSettings.set('timezone', mappedTz);
-          timezoneSelect.value = mappedTz;
-        }
-        // Region is the date/currency format locale — the display language
-        // is a separate, dedicated control (Language Display) above.
-        renderContent();
-      }, { signal: lifecycle.signal });
-
       // Keyboard layout
-      const kbGroup = createEl('div', { className: 'nook-group' });
-      kbGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: t('settings.dateRegion.keyboardLayout') }));
-      const kbRow = createEl('div', { className: 'nook-row' });
+      const kbGroup = settingsGroup(t('settings.dateRegion.keyboardLayout'));
       const isLinux = typeof process !== 'undefined' && process.platform === 'linux';
       if (isLinux) {
-        const kbSelect = document.createElement('select');
-        kbSelect.className = 'input';
-        kbSelect.id = 'keyboard-layout-select';
-        kbSelect.setAttribute('aria-label', _t('settings.shared.keyboardLayoutAria'));
         const configuredLayout = systemSettings.get('keyboardLayout');
         const savedLayout = KEYBOARD_LAYOUTS.some(layout => layout.code === configuredLayout)
           ? configuredLayout
           : 'us';
-        for (const layout of KEYBOARD_LAYOUTS) {
-          const option = document.createElement('option');
-          option.value = layout.code;
-          option.textContent = layout.label;
-          option.selected = layout.code === savedLayout;
-          kbSelect.appendChild(option);
-        }
-        const kbLabel = createEl('label', {
-          className: 'nook-row-label',
-          htmlFor: 'keyboard-layout-select',
-          textContent: t('settings.dateRegion.inputLayout')
+        const kbSelect = kitSelect({
+          ariaLabel: _t('settings.shared.keyboardLayoutAria'),
+          value: savedLayout,
+          options: KEYBOARD_LAYOUTS.map(layout => ({ value: layout.code, label: layout.label })),
+          onChange: () => {
+            const layout = KEYBOARD_LAYOUTS.find(item => item.code === kbSelect.value);
+            if (!layout) return;
+            try {
+              systemSettings.set('keyboardLayout', layout.code);
+              Notify.show({
+                title: t('settings.dateRegion.keyboardSavedTitle'),
+                body: t('settings.dateRegion.keyboardSavedBody', { layout: layout.label }),
+                type: 'success',
+                appName: 'Settings'
+              });
+            } catch (error) {
+              console.error('[Settings] Failed to save keyboard layout:', error);
+              Notify.show({
+                title: t('settings.dateRegion.keyboardNotSavedTitle'),
+                body: String(error?.message || error),
+                type: 'error',
+                appName: 'Settings'
+              });
+              kbSelect.value = systemSettings.get('keyboardLayout') || 'us';
+            }
+          },
         });
-        kbSelect.addEventListener('change', () => {
-          const layout = KEYBOARD_LAYOUTS.find(item => item.code === kbSelect.value);
-          if (!layout) return;
-          try {
-            systemSettings.set('keyboardLayout', layout.code);
-            Notify.show({
-              title: t('settings.dateRegion.keyboardSavedTitle'),
-              body: t('settings.dateRegion.keyboardSavedBody', { layout: layout.label }),
-              type: 'success',
-              appName: 'Settings'
-            });
-          } catch (error) {
-            console.error('[Settings] Failed to save keyboard layout:', error);
-            Notify.show({
-              title: t('settings.dateRegion.keyboardNotSavedTitle'),
-              body: String(error?.message || error),
-              type: 'error',
-              appName: 'Settings'
-            });
-            kbSelect.value = systemSettings.get('keyboardLayout') || 'us';
-          }
-        }, { signal: lifecycle.signal });
-        kbRow.append(kbLabel, kbSelect);
-        kbGroup.appendChild(kbRow);
-        kbGroup.appendChild(createEl('p', {
-          style: 'font-size:11px;color:var(--text-muted);padding:4px 0;',
-          textContent: t('settings.dateRegion.restartNote')
-        }));
+        kbGroup.append(
+          settingsRow(t('settings.dateRegion.inputLayout'), null, kbSelect),
+          hint(t('settings.dateRegion.restartNote')),
+        );
       } else {
-        kbRow.appendChild(createEl('span', { className: 'nook-row-label', textContent: t('settings.dateRegion.detectedLayout') }));
-        const kbValue = createEl('span', {
-          style: 'color:var(--text-primary);font-weight:500;',
-          textContent: t('settings.dateRegion.detecting')
-        });
-        kbRow.appendChild(kbValue);
-        kbGroup.appendChild(kbRow);
+        const kbValue = createEl('span', { textContent: t('settings.dateRegion.detecting') });
+        kbGroup.appendChild(settingsRow(t('settings.dateRegion.detectedLayout'), null, kbValue));
 
         if (navigator.keyboard && typeof navigator.keyboard.getLayoutMap === 'function') {
           navigator.keyboard.getLayoutMap().then(map => {
@@ -1377,9 +1339,8 @@
       mainContent.appendChild(kbGroup);
 
       // Live preview
-      const previewGroup = createEl('div', { className: 'nook-group' });
-      previewGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: t('settings.dateRegion.livePreview') }));
-      const previewRow = createEl('div', { style: 'padding:12px 0;font-size:12.5px;color:var(--text-secondary);', id: 'region-preview' });
+      const previewGroup = settingsGroup(t('settings.dateRegion.livePreview'));
+      const previewRow = createEl('nova-vstack', { className: 'nk-preview', id: 'region-preview', gap: '1' });
       previewGroup.appendChild(previewRow);
       mainContent.appendChild(previewGroup);
 
@@ -1410,14 +1371,9 @@
           // Intl throws on unrecognized currency codes — fall back to USD
           currencyStr = new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' }).format(1234.56);
         }
-        // Build via DOM nodes — safe even if date/currency strings contained markup
-        const dtDiv = createEl('div', { style: 'margin-bottom:8px;' });
-        dtDiv.appendChild(createEl('strong', { textContent: t('settings.dateRegion.dateAndTime') }));
-        dtDiv.appendChild(document.createTextNode(dateStr));
-        const curDiv = createEl('div');
-        curDiv.appendChild(createEl('strong', { textContent: t('settings.dateRegion.currency') }));
-        curDiv.appendChild(document.createTextNode(currencyStr));
-        previewEl.replaceChildren(dtDiv, curDiv);
+        // Built via DOM nodes — safe even if date/currency strings contained markup
+        const line = (label, value) => createEl('div', {}, [createEl('strong', { textContent: label }), document.createTextNode(value)]);
+        previewEl.replaceChildren(line(t('settings.dateRegion.dateAndTime'), dateStr), line(t('settings.dateRegion.currency'), currencyStr));
       }
 
       updatePreview(currentRegion);
@@ -1425,59 +1381,42 @@
 
     // Connectivity
     function renderConnectivity() {
-      mainContent.appendChild(createEl('h2', { textContent: _t('settings.sidebar.connectivity'), style: { marginBottom: '8px' } }));
-      mainContent.appendChild(createEl('p', {
-        textContent: _t('settings.connectivity.subtitle'),
-        style: 'margin:0 0 20px;color:var(--text-muted);font-size:13px;'
-      }));
+      mainContent.appendChild(hint(_t('settings.connectivity.subtitle')));
 
       const connectivity = window.NovaByteSystem.hardware.network;
-      const statusText = createEl('div', {
-        role: 'status',
-        'aria-live': 'polite',
-        style: 'font-size:13px;color:var(--text-muted);'
+      const statusText = statusLine();
+      const networkGroup = settingsGroup(_t('settings.connectivity.internetConnection'));
+      const networkToggle = kitButton(_t('settings.connectivity.networkChecking'), { disabled: true });
+      const refreshNetwork = kitButton(_t('settings.connectivity.refreshStatus'), {
+        onClick: () => { void refreshStatus(); },
       });
-      const networkGroup = createEl('section', { className: 'nook-group' });
-      networkGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.connectivity.internetConnection') }));
-      const networkToggle = createEl('button', {
-        className: 'btn btn-sm',
-        textContent: _t('settings.connectivity.networkChecking'),
-        disabled: true
+      networkGroup.appendChild(createEl('nova-hstack', { className: 'nk-stack', gap: 'normal', wrap: 'wrap' }, [networkToggle, refreshNetwork]));
+
+      const wifiGroup = settingsGroup(_t('settings.connectivity.internetAndWifi'));
+      const wifiToggle = kitButton(_t('settings.connectivity.wifiChecking'), { disabled: true });
+      const wifiScan = kitButton(_t('settings.connectivity.scanNetworks'), { onClick: scanWifi });
+      const wifiDisconnect = kitButton(_t('settings.connectivity.disconnectWifi'), {
+        onClick: () => {
+          void runAction(() => connectivity.disconnectWifi(), _t('settings.connectivity.wifiDisconnected'));
+        },
       });
-      const refreshNetwork = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.connectivity.refreshStatus') });
-      const networkControls = createEl('div', { className: 'nook-row', style: 'gap:8px;flex-wrap:wrap;' });
-      networkControls.append(networkToggle, refreshNetwork);
-      networkGroup.appendChild(networkControls);
+      wifiGroup.appendChild(createEl('nova-hstack', { className: 'nk-stack', gap: 'normal', wrap: 'wrap' }, [wifiToggle, wifiScan, wifiDisconnect]));
 
-      const wifiGroup = createEl('section', { className: 'nook-group' });
-      wifiGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.connectivity.internetAndWifi') }));
-      const wifiControls = createEl('div', { className: 'nook-row', style: 'gap:8px;flex-wrap:wrap;' });
-      const wifiToggle = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.connectivity.wifiChecking'), disabled: true });
-      const wifiScan = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.connectivity.scanNetworks') });
-      const wifiDisconnect = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.connectivity.disconnectWifi') });
-      wifiControls.append(wifiToggle, wifiScan, wifiDisconnect);
-      wifiGroup.appendChild(wifiControls);
-
-      const wifiPassword = createEl('input', {
+      const wifiPassword = kitField({
         type: 'password',
         autocomplete: 'current-password',
         placeholder: _t('settings.connectivity.wifiPasswordPlaceholder'),
-        'aria-label': _t('settings.connectivity.wifiPasswordAria'),
-        style: 'width:100%;max-width:320px;margin:8px 0;'
+        ariaLabel: _t('settings.connectivity.wifiPasswordAria'),
+        className: 'nk-field nk-field-full',
       });
-      wifiGroup.appendChild(wifiPassword);
-      const wifiList = createEl('div', { style: 'display:grid;gap:8px;margin-top:8px;' });
-      wifiGroup.appendChild(wifiList);
+      const wifiList = createEl('nova-vstack', { className: 'nk-stack nk-stack-top', gap: 'normal' });
+      wifiGroup.append(wifiPassword, wifiList);
 
-      const bluetoothGroup = createEl('section', { className: 'nook-group' });
-      bluetoothGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.connectivity.bluetooth') }));
-      const bluetoothControls = createEl('div', { className: 'nook-row', style: 'gap:8px;flex-wrap:wrap;' });
-      const bluetoothToggle = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.connectivity.bluetoothChecking'), disabled: true });
-      const bluetoothScan = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.connectivity.scanDevices') });
-      bluetoothControls.append(bluetoothToggle, bluetoothScan);
-      bluetoothGroup.appendChild(bluetoothControls);
-      const bluetoothList = createEl('div', { style: 'display:grid;gap:8px;margin-top:8px;' });
-      bluetoothGroup.appendChild(bluetoothList);
+      const bluetoothGroup = settingsGroup(_t('settings.connectivity.bluetooth'));
+      const bluetoothToggle = kitButton(_t('settings.connectivity.bluetoothChecking'), { disabled: true });
+      const bluetoothScan = kitButton(_t('settings.connectivity.scanDevices'), { onClick: scanBluetooth });
+      const bluetoothList = createEl('nova-vstack', { className: 'nk-stack nk-stack-top', gap: 'normal' });
+      bluetoothGroup.append(createEl('nova-hstack', { className: 'nk-stack', gap: 'normal', wrap: 'wrap' }, [bluetoothToggle, bluetoothScan]), bluetoothList);
 
       mainContent.append(statusText, networkGroup, wifiGroup, bluetoothGroup);
 
@@ -1488,7 +1427,7 @@
 
       const setStatus = (message, isError = false) => {
         statusText.textContent = message;
-        statusText.style.color = isError ? 'var(--text-danger)' : 'var(--text-muted)';
+        statusText.classList.toggle('nk-status-error', isError);
       };
       const runAction = async (action, successMessage) => {
         setStatus(_t('settings.connectivity.working'));
@@ -1538,179 +1477,143 @@
         const currentlyEnabled = networkToggle.getAttribute('aria-pressed') === 'true';
         void runAction(() => connectivity.setNetworkingEnabled(!currentlyEnabled), _t('settings.connectivity.networkingUpdated'));
       }, { signal: lifecycle.signal });
-      refreshNetwork.addEventListener('click', () => { void refreshStatus(); }, { signal: lifecycle.signal });
-
       wifiToggle.addEventListener('click', () => {
         const currentlyEnabled = wifiToggle.getAttribute('aria-pressed') === 'true';
         void runAction(() => connectivity.setWifiEnabled(!currentlyEnabled), _t('settings.connectivity.wifiUpdated'));
       }, { signal: lifecycle.signal });
+      bluetoothToggle.addEventListener('click', () => {
+        const currentlyEnabled = bluetoothToggle.getAttribute('aria-pressed') === 'true';
+        void runAction(() => connectivity.setBluetoothEnabled(!currentlyEnabled), _t('settings.connectivity.bluetoothUpdated'));
+      }, { signal: lifecycle.signal });
 
-      wifiScan.addEventListener('click', async () => {
-        wifiScan.disabled = true;
+      async function scanWifi() {
+        wifiScan.busy = true;
         wifiList.replaceChildren();
         setStatus(_t('settings.connectivity.scanningWifi'));
         try {
           const networks = await connectivity.getWifiNetworks();
           if (!isAlive()) return;
           if (!networks.length) {
-            wifiList.appendChild(createEl('div', {
-              className: 'nook-row-label',
-              textContent: _t('settings.connectivity.noNetworks')
-            }));
+            wifiList.appendChild(hint(_t('settings.connectivity.noNetworks')));
           }
           for (const network of networks) {
-            const row = createEl('div', {
-              className: 'nook-row',
-              style: 'gap:10px;flex-wrap:wrap;align-items:center;'
-            });
-            row.appendChild(createEl('span', {
-              className: 'nook-row-label',
-              textContent: _t('settings.connectivity.networkSummary', { ssid: network.ssid, security: network.security, signal: network.signal })
-            }));
-            const connect = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.connectivity.connect') });
-            connect.addEventListener('click', () => {
-              void runAction(
-                () => connectivity.connectWifi(network.ssid, wifiPassword.value),
-                _t('settings.connectivity.connectedTo', { name: network.ssid })
-              ).finally(() => { if (isAlive()) wifiPassword.value = ''; });
-            }, { signal: lifecycle.signal });
-            row.appendChild(connect);
-            wifiList.appendChild(row);
+            wifiList.appendChild(settingsRow(
+              _t('settings.connectivity.networkSummary', { ssid: network.ssid, security: network.security, signal: network.signal }),
+              null,
+              kitButton(_t('settings.connectivity.connect'), {
+                onClick: () => {
+                  void runAction(
+                    () => connectivity.connectWifi(network.ssid, wifiPassword.value),
+                    _t('settings.connectivity.connectedTo', { name: network.ssid })
+                  ).finally(() => { if (isAlive()) wifiPassword.value = ''; });
+                },
+              }),
+            ));
           }
           setStatus(_t('settings.connectivity.foundNetworks', { count: networks.length }));
         } catch (error) {
           if (isAlive()) setStatus(error.message || String(error), true);
         } finally {
-          wifiScan.disabled = false;
+          if (isAlive()) wifiScan.busy = false;
         }
-      }, { signal: lifecycle.signal });
+      }
 
-      wifiDisconnect.addEventListener('click', () => {
-        void runAction(() => connectivity.disconnectWifi(), _t('settings.connectivity.wifiDisconnected'));
-      }, { signal: lifecycle.signal });
-
-      bluetoothToggle.addEventListener('click', () => {
-        const currentlyEnabled = bluetoothToggle.getAttribute('aria-pressed') === 'true';
-        void runAction(() => connectivity.setBluetoothEnabled(!currentlyEnabled), _t('settings.connectivity.bluetoothUpdated'));
-      }, { signal: lifecycle.signal });
-
-      bluetoothScan.addEventListener('click', async () => {
-        bluetoothScan.disabled = true;
+      async function scanBluetooth() {
+        bluetoothScan.busy = true;
         bluetoothList.replaceChildren();
         setStatus(_t('settings.connectivity.scanningBluetooth'));
         try {
           const devices = await connectivity.scanBluetooth();
           if (!isAlive()) return;
           if (!devices.length) {
-            bluetoothList.appendChild(createEl('div', {
-              className: 'nook-row-label',
-              textContent: _t('settings.connectivity.noDevices')
-            }));
+            bluetoothList.appendChild(hint(_t('settings.connectivity.noDevices')));
           }
           for (const device of devices) {
-            const row = createEl('div', {
-              className: 'nook-row',
-              style: 'gap:8px;flex-wrap:wrap;align-items:center;'
-            });
-            row.appendChild(createEl('span', {
-              className: 'nook-row-label',
-              textContent: _t('settings.connectivity.deviceSummary', { name: device.name, address: device.address })
-            }));
-            const pair = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.connectivity.pair') });
+            const controls = [];
             if (device.paired) {
-              const connect = createEl('button', {
-                className: 'btn btn-sm',
-                textContent: device.connected ? _t('settings.connectivity.connected') : _t('settings.connectivity.connect'),
-                disabled: device.connected
-              });
-              if (!device.connected) {
-                connect.addEventListener('click', () => {
+              const connect = kitButton(device.connected ? _t('settings.connectivity.connected') : _t('settings.connectivity.connect'), {
+                disabled: device.connected,
+                onClick: () => {
                   void runAction(() => connectivity.connectBluetooth(device.address), _t('settings.connectivity.connectedTo', { name: device.name }));
-                }, { signal: lifecycle.signal });
-              }
-              const disconnect = createEl('button', {
-                className: 'btn btn-sm',
-                textContent: _t('settings.connectivity.disconnect'),
-                disabled: !device.connected
+                },
               });
-              if (device.connected) {
-                disconnect.addEventListener('click', () => {
+              const disconnect = kitButton(_t('settings.connectivity.disconnect'), {
+                disabled: !device.connected,
+                onClick: () => {
                   void runAction(() => connectivity.disconnectBluetooth(device.address), _t('settings.connectivity.disconnectedFrom', { name: device.name }));
-                }, { signal: lifecycle.signal });
-              }
-              const forget = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.connectivity.forget') });
-              forget.addEventListener('click', () => {
-                void runAction(() => connectivity.forgetBluetooth(device.address), _t('settings.connectivity.forgot', { name: device.name }));
-              }, { signal: lifecycle.signal });
-              row.append(connect, disconnect, forget);
+                },
+              });
+              const forget = kitButton(_t('settings.connectivity.forget'), {
+                onClick: () => {
+                  void runAction(() => connectivity.forgetBluetooth(device.address), _t('settings.connectivity.forgot', { name: device.name }));
+                },
+              });
+              controls.push(connect, disconnect, forget);
             } else {
-              pair.addEventListener('click', () => {
-                void runAction(async () => {
-                  await connectivity.pairBluetooth(device.address);
-                  // Pairing alone does not connect. Follow with a
-                  // best-effort connect so the success message ("Paired and
-                  // connected") is actually true — many devices
-                  // auto-connect during pairing, in which case this is a
-                  // harmless no-op; a failure here is not a pairing failure.
-                  try { await connectivity.connectBluetooth(device.address); } catch (_) { /* auto-connect already underway */ }
-                }, _t('settings.connectivity.pairedWith', { name: device.name }));
-              }, { signal: lifecycle.signal });
-              row.appendChild(pair);
+              controls.push(kitButton(_t('settings.connectivity.pair'), {
+                onClick: () => {
+                  void runAction(async () => {
+                    await connectivity.pairBluetooth(device.address);
+                    // Pairing alone does not connect. Follow with a
+                    // best-effort connect so the success message ("Paired and
+                    // connected") is actually true — many devices
+                    // auto-connect during pairing, in which case this is a
+                    // harmless no-op; a failure here is not a pairing failure.
+                    try { await connectivity.connectBluetooth(device.address); } catch (_) { /* auto-connect already underway */ }
+                  }, _t('settings.connectivity.pairedWith', { name: device.name }));
+                },
+              }));
             }
-            bluetoothList.appendChild(row);
+            bluetoothList.appendChild(settingsRow(
+              _t('settings.connectivity.deviceSummary', { name: device.name, address: device.address }),
+              null,
+              ...controls,
+            ));
           }
           setStatus(_t('settings.connectivity.foundDevices', { count: devices.length }));
         } catch (error) {
           if (isAlive()) setStatus(error.message || String(error), true);
         } finally {
-          bluetoothScan.disabled = false;
+          if (isAlive()) bluetoothScan.busy = false;
         }
-      }, { signal: lifecycle.signal });
+      }
 
       void refreshStatus();
     }
 
     function renderVpn() {
-      mainContent.appendChild(createEl('p', {
-        textContent: _t('settings.vpn.subtitle'),
-        style: 'margin:0 0 20px;color:var(--text-muted);font-size:13px;'
-      }));
+      mainContent.appendChild(hint(_t('settings.vpn.subtitle')));
 
-      const statusText = createEl('div', {
-        role: 'status',
-        'aria-live': 'polite',
-        style: 'font-size:13px;color:var(--text-muted);margin-bottom:12px;'
-      });
-      const refreshButton = createEl('button', {
-        className: 'btn btn-sm',
-        textContent: _t('settings.vpn.refresh')
+      const statusText = statusLine();
+      const refreshButton = kitButton(_t('settings.vpn.refresh'), {
+        onClick: () => { void refresh(); },
       });
 
-      const deviceGroup = createEl('section', { className: 'nook-group' });
-      deviceGroup.appendChild(createEl('div', {
-        className: 'nook-group-title',
-        textContent: _t('settings.vpn.deviceTitle')
-      }));
-      deviceGroup.appendChild(createEl('p', {
-        textContent: _t('settings.vpn.deviceHint'),
-        style: 'margin:0 0 12px;color:var(--text-muted);font-size:13px;'
-      }));
-      const providerSelect = createEl('select', {
-        className: 'form-select',
-        'aria-label': _t('settings.vpn.providerAria'),
-        style: 'max-width:100%;min-width:0;margin-bottom:12px;'
+      const deviceGroup = settingsGroup(_t('settings.vpn.deviceTitle'));
+      deviceGroup.appendChild(hint(_t('settings.vpn.deviceHint')));
+      const providerSelect = kitSelect({ ariaLabel: _t('settings.vpn.providerAria') });
+      const deviceToggle = kitButton(_t('settings.vpn.connect'), {
+        disabled: true,
+        onClick: async () => {
+          const selectedId = providerSelect.value;
+          deviceToggle.disabled = true;
+          try {
+            if (currentStatus.active) {
+              await service.deactivate();
+            } else {
+              await service.activate(selectedId);
+            }
+            await refresh();
+          } catch (error) {
+            statusText.textContent = _t('settings.vpn.error', { error: error?.message || String(error) });
+            deviceToggle.disabled = false;
+          }
+        },
       });
-      const actionRow = createEl('div', {
-        className: 'nook-row',
-        style: 'gap:8px;flex-wrap:wrap;'
-      });
-      const deviceToggle = createEl('button', {
-        className: 'btn btn-sm',
-        textContent: _t('settings.vpn.connect'),
-        disabled: true
-      });
-      actionRow.append(deviceToggle, refreshButton);
-      deviceGroup.append(statusText, providerSelect, actionRow);
+      deviceGroup.append(
+        settingsRow(_t('settings.vpn.statusTitle'), null, statusText),
+        settingsRow(_t('settings.vpn.providerAria'), null, providerSelect, deviceToggle, refreshButton),
+      );
       mainContent.appendChild(deviceGroup);
 
       const service = window.NovaVPNService;
@@ -1733,13 +1636,7 @@
           if (!isAlive()) return;
           currentStatus = status;
           providers = registeredProviders.filter((provider) => provider.granted);
-          providerSelect.replaceChildren();
-          for (const provider of providers) {
-            providerSelect.appendChild(createEl('option', {
-              value: provider.id,
-              textContent: provider.name
-            }));
-          }
+          setOptions(providerSelect, providers.map(provider => ({ value: provider.id, label: provider.name })));
           if (currentStatus.active && providers.some((provider) => provider.id === currentStatus.providerId)) {
             providerSelect.value = currentStatus.providerId;
           }
@@ -1749,10 +1646,7 @@
           deviceToggle.textContent = currentStatus.active ? _t('settings.vpn.disconnect') : _t('settings.vpn.connect');
           deviceToggle.disabled = !currentStatus.active && !providers.length;
           if (!providers.length) {
-            providerSelect.appendChild(createEl('option', {
-              value: '',
-              textContent: _t('settings.vpn.noProviders')
-            }));
+            setOptions(providerSelect, [{ value: '', label: _t('settings.vpn.noProviders') }]);
             providerSelect.disabled = true;
           } else {
             providerSelect.disabled = false;
@@ -1762,68 +1656,37 @@
           statusText.textContent = _t('settings.vpn.error', { error: error?.message || String(error) });
           deviceToggle.disabled = true;
         } finally {
-          refreshButton.disabled = false;
+          if (isAlive()) refreshButton.disabled = false;
         }
       };
-
-      refreshButton.addEventListener('click', () => { void refresh(); }, { signal: lifecycle.signal });
-      deviceToggle.addEventListener('click', async () => {
-        const selectedId = providerSelect.value;
-        deviceToggle.disabled = true;
-        try {
-          if (currentStatus.active) {
-            await service.deactivate();
-          } else {
-            await service.activate(selectedId);
-          }
-          await refresh();
-        } catch (error) {
-          statusText.textContent = _t('settings.vpn.error', { error: error?.message || String(error) });
-          deviceToggle.disabled = false;
-        }
-      }, { signal: lifecycle.signal });
 
       void refresh();
     }
 
     // Storage
     async function renderStorage() {
-      mainContent.appendChild(createEl('h2', { textContent: _t('settings.sidebar.storage'), style: { marginBottom: '20px' } }));
 
       try {
         const est = await navigator.storage.estimate();
         if (!isAlive()) return;
 
-        const usageGroup = createEl('div', { className: 'nook-group' });
-        usageGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.storage.usage') }));
-
-        const usedRow = createEl('div', { className: 'nook-row' });
-        usedRow.appendChild(createEl('span', { className: 'nook-row-label', textContent: _t('settings.storage.used') }));
-        usedRow.appendChild(createEl('span', { textContent: formatBytes(est.usage || 0) }));
-        usageGroup.appendChild(usedRow);
-
-        const quotaRow = createEl('div', { className: 'nook-row' });
-        quotaRow.appendChild(createEl('span', { className: 'nook-row-label', textContent: _t('settings.storage.quota') }));
-        quotaRow.appendChild(createEl('span', { textContent: formatBytes(est.quota || 0) }));
-        usageGroup.appendChild(quotaRow);
-
-        const ratio = Math.min(100, (est.usage || 0) / (est.quota || 1) * 100);
-        const bar  = createEl('div', { className: 'lens-bar' });
-        const fill = createEl('div', { className: 'lens-bar-fill', style: { width: ratio + '%' } });
-        bar.appendChild(fill);
-        usageGroup.appendChild(bar);
+        const usageGroup = settingsGroup(_t('settings.storage.usage'));
+        usageGroup.append(
+          settingsRow(_t('settings.storage.used'), null, createEl('span', { textContent: formatBytes(est.usage || 0) })),
+          settingsRow(_t('settings.storage.quota'), null, createEl('span', { textContent: formatBytes(est.quota || 0) })),
+          meter((est.usage || 0) / (est.quota || 1)),
+        );
         mainContent.appendChild(usageGroup);
       } catch (err) {
         devLog('storage.estimate() failed:', err);
-        mainContent.appendChild(createEl('p', { textContent: _t('settings.storage.unavailable') }));
+        mainContent.appendChild(hint(_t('settings.storage.unavailable')));
       }
 
       // 2026-11-15: per-account disk usage + quota (the Users app's numbers,
       // for the signed-in account; administrators additionally get the
       // machine total and a per-account breakdown). The group is created
       // synchronously so section layout stays stable while it loads.
-      const accountGroup = createEl('div', { className: 'nook-group' });
-      accountGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.storage.accountUsage') }));
+      const accountGroup = settingsGroup(_t('settings.storage.accountUsage'));
       mainContent.appendChild(accountGroup);
       (async () => {
         let selfUsage = null;
@@ -1842,17 +1705,13 @@
         if (!isAlive() || !selfUsage) return;
 
         const usageRow = (label, used, quota, highlight) => {
-          const row = createEl('div', { className: 'nook-row', style: { flexDirection: 'column', alignItems: 'stretch', gap: '4px', background: highlight ? 'color-mix(in srgb,var(--accent) 7%,transparent)' : undefined, borderRadius: highlight ? '8px' : undefined, padding: highlight ? '6px 8px' : undefined } });
-          const top = createEl('div', { style: { display: 'flex', justifyContent: 'space-between', width: '100%' } });
-          top.appendChild(createEl('span', { className: 'nook-row-label', textContent: label }));
-          top.appendChild(createEl('span', { textContent: formatBytes(used) + (quota ? ' / ' + formatBytes(quota) : '') }));
+          const row = createEl('nova-vstack', { className: 'nk-usage' + (highlight ? ' nk-usage-self' : ''), gap: '1' });
+          const top = createEl('nova-hstack', { justify: 'space-between' }, [
+            createEl('span', { className: 'nk-row-label', textContent: label }),
+            createEl('span', { textContent: formatBytes(used) + (quota ? ' / ' + formatBytes(quota) : '') }),
+          ]);
           row.appendChild(top);
-          if (quota) {
-            const ratio = Math.min(100, used / quota * 100);
-            const bar = createEl('div', { className: 'lens-bar', style: { width: '100%' } });
-            bar.appendChild(createEl('div', { className: 'lens-bar-fill', style: { width: ratio + '%' } }));
-            row.appendChild(bar);
-          }
+          if (quota) row.appendChild(meter(used / quota));
           return row;
         };
 
@@ -1877,12 +1736,8 @@
       // Per-app storage ledger (the "logical UID" accounting layer).
       // Settings reads AppSandbox.storageLedgerSnapshot() directly — trusted
       // host-tier access; apps can never see each other's numbers over IPC.
-      const perAppGroup = createEl('div', { className: 'nook-group' });
-      perAppGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.storage.perApp') }));
-      perAppGroup.appendChild(createEl('p', {
-        textContent: _t('settings.storage.perAppHint'),
-        style: { margin: '0 0 8px', opacity: '0.75', fontSize: '12px' },
-      }));
+      const perAppGroup = settingsGroup(_t('settings.storage.perApp'));
+      perAppGroup.appendChild(hint(_t('settings.storage.perAppHint')));
       mainContent.appendChild(perAppGroup);
       (async () => {
         let snapshot = null;
@@ -1896,155 +1751,150 @@
         if (!isAlive()) return;
         const apps = snapshot?.apps || [];
         if (!apps.length) {
-          perAppGroup.appendChild(createEl('p', {
-            textContent: _t('settings.storage.perAppEmpty'),
-            style: { margin: '0', opacity: '0.65', fontSize: '12px' },
-          }));
+          perAppGroup.appendChild(hint(_t('settings.storage.perAppEmpty')));
           return;
         }
         for (const app of apps) {
           const knownName = (typeof OS !== 'undefined' && OS.apps?.[app.appId]?.name) || app.appId;
-          const row = createEl('div', { className: 'nook-row', style: { alignItems: 'flex-start', flexDirection: 'column', gap: '2px' } });
-          const top = createEl('div', { style: { display: 'flex', justifyContent: 'space-between', width: '100%' } });
-          top.appendChild(createEl('span', { className: 'nook-row-label', textContent: knownName, title: app.appId }));
-          top.appendChild(createEl('span', {
-            textContent: formatBytes(app.kvUsage || 0) + ' / ' + formatBytes(app.budgets?.storageQuotaBytes || 0),
-          }));
-          row.appendChild(top);
-          row.appendChild(createEl('div', {
-            textContent: _t('settings.storage.ledgerStats', { written: formatBytes(app.bytesWritten || 0), read: formatBytes(app.bytesRead || 0), requests: app.requestCount || 0 }),
-            style: { opacity: '0.65', fontSize: '11px' },
-          }));
-          const barRatio = Math.min(100, (app.kvUsage || 0) / (app.budgets?.storageQuotaBytes || 1) * 100);
-          const bar = createEl('div', { className: 'lens-bar', style: { width: '100%' } });
-          bar.appendChild(createEl('div', { className: 'lens-bar-fill', style: { width: barRatio + '%' } }));
-          row.appendChild(bar);
+          const row = createEl('nova-vstack', { className: 'nk-usage', gap: '1' });
+          const top = createEl('nova-hstack', { justify: 'space-between' }, [
+            createEl('span', { className: 'nk-row-label', textContent: knownName, title: app.appId }),
+            createEl('span', {
+              textContent: formatBytes(app.kvUsage || 0) + ' / ' + formatBytes(app.budgets?.storageQuotaBytes || 0),
+            }),
+          ]);
+          row.append(
+            top,
+            createEl('span', {
+              className: 'nova-caption',
+              textContent: _t('settings.storage.ledgerStats', { written: formatBytes(app.bytesWritten || 0), read: formatBytes(app.bytesRead || 0), requests: app.requestCount || 0 }),
+            }),
+            meter((app.kvUsage || 0) / (app.budgets?.storageQuotaBytes || 1)),
+          );
           perAppGroup.appendChild(row);
         }
       })();
 
       // Clear data buttons
-      const clearGroup = createEl('div', { className: 'nook-group' });
-      clearGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.storage.clearData') }));
+      const clearGroup = settingsGroup(_t('settings.storage.clearData'));
+      const clearRow = createEl('nova-hstack', { className: 'nk-stack', gap: 'normal', wrap: 'wrap' });
 
-      const clearCacheBtn = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.storage.clearCache') });
-      clearCacheBtn.addEventListener('click', async () => {
-        const cleared = [];
+      const clearCacheBtn = kitButton(_t('settings.storage.clearCache'), {
+        onClick: async () => {
+          const cleared = [];
 
-        if ('caches' in window) {
+          if ('caches' in window) {
+            try {
+              const cacheNames = await caches.keys();
+              if (cacheNames.length) {
+                await Promise.all(cacheNames.map(n => caches.delete(n)));
+                cleared.push(cacheNames.length > 1
+                  ? _t('settings.storage.swCaches', { count: cacheNames.length })
+                  : _t('settings.storage.swCache', { count: cacheNames.length }));
+              }
+            } catch (err) { devLog('caches.keys() failed:', err); }
+          }
+
           try {
-            const cacheNames = await caches.keys();
-            if (cacheNames.length) {
-              await Promise.all(cacheNames.map(n => caches.delete(n)));
-              cleared.push(cacheNames.length > 1
-                ? _t('settings.storage.swCaches', { count: cacheNames.length })
-                : _t('settings.storage.swCache', { count: cacheNames.length }));
+            const tempKeys = Object.keys(localStorage).filter(k =>
+              k.includes('_cache') || k.includes('_temp') ||
+              k === 'nova_boot_attempts' || k === 'nova_force_recovery'
+            );
+            if (tempKeys.length) {
+              for (const k of tempKeys) localStorage.removeItem(k);
+              cleared.push(tempKeys.length > 1
+                ? _t('settings.storage.tempKeys', { count: tempKeys.length })
+                : _t('settings.storage.tempKey', { count: tempKeys.length }));
             }
-          } catch (err) { devLog('caches.keys() failed:', err); }
-        }
-
-        try {
-          const tempKeys = Object.keys(localStorage).filter(k =>
-            k.includes('_cache') || k.includes('_temp') ||
-            k === 'nova_boot_attempts' || k === 'nova_force_recovery'
-          );
-          if (tempKeys.length) {
-            for (const k of tempKeys) localStorage.removeItem(k);
-            cleared.push(tempKeys.length > 1
-              ? _t('settings.storage.tempKeys', { count: tempKeys.length })
-              : _t('settings.storage.tempKey', { count: tempKeys.length }));
-          }
-          // Registry copies of the same transient boot state (HKNS/system/boot/*).
-          if (typeof RegistryBootState !== 'undefined') {
-            RegistryBootState.clearFlags('attempts', 'forceRecovery', 'timeoutFlag');
-          }
-        } catch (err) { devLog('localStorage sweep failed:', err); }
-
-        if (!isAlive()) return;
-        if (cleared.length) {
-          Notify.show({ title: _t('settings.storage.cacheCleared'), body: _t('settings.storage.removedList', { items: cleared.join(', ') }), type: 'success', appName: 'Settings' });
-        } else {
-          Notify.show({ title: _t('settings.storage.nothingToClear'), body: _t('settings.storage.cacheEmpty'), type: 'info', appName: 'Settings' });
-        }
-      }, { signal: lifecycle.signal });
-      clearGroup.appendChild(clearCacheBtn);
-
-      const wipeBtn = createEl('button', { className: 'btn btn-danger btn-sm', style: { marginLeft: '8px' }, textContent: _t('settings.storage.wipeAllData') });
-      wipeBtn.addEventListener('click', async () => {
-        const wipeConfirm = await showModal(_t('settings.storage.wipeAllData'), _t('settings.storage.wipeBody'), [
-          { label: _t('common.cancel') }, { label: _t('settings.storage.wipeEverything'), danger: true, value: 'wipe' }
-        ]);
-        if (!isAlive()) return;
-        if (wipeConfirm !== 'wipe') return;
-        if (!isAdminUser()) return; // unreachable in practice — the button is admin-gated below
-        Notify.show({ title: _t('settings.storage.wiping'), body: _t('settings.storage.wipingBody'), type: 'warning', appName: 'Settings' });
-        try {
-          // BUG (2026-11-15 audit, finding L2 / AUDIT.md SEC-05): this called
-          // window.performFactoryReset() — a function that does not exist
-          // anywhere (grep: only NovaFactoryReset does). "Wipe All Data"
-          // always threw before wiping anything; the fixed Linux runtime
-          // reset in js/core/services/factory-reset.js was never wired up.
-          // Call it through its real global, and surface a clear error on
-          // non-Linux runtimes (where it deliberately returns false) instead
-          // of silently doing nothing.
-          if (typeof window.NovaFactoryReset !== 'undefined'
-            && typeof window.NovaFactoryReset.performLinuxFactoryReset === 'function') {
-            const wiped = await window.NovaFactoryReset.performLinuxFactoryReset();
-            if (!wiped) {
-              throw new Error('Factory reset is only available on the NBOSP Linux runtime (/home/nbosp)');
+            // Registry copies of the same transient boot state (HKNS/system/boot/*).
+            if (typeof RegistryBootState !== 'undefined') {
+              RegistryBootState.clearFlags('attempts', 'forceRecovery', 'timeoutFlag');
             }
+          } catch (err) { devLog('localStorage sweep failed:', err); }
+
+          if (!isAlive()) return;
+          if (cleared.length) {
+            Notify.show({ title: _t('settings.storage.cacheCleared'), body: _t('settings.storage.removedList', { items: cleared.join(', ') }), type: 'success', appName: 'Settings' });
           } else {
-            throw new Error('Factory reset service is unavailable');
+            Notify.show({ title: _t('settings.storage.nothingToClear'), body: _t('settings.storage.cacheEmpty'), type: 'info', appName: 'Settings' });
           }
-        } catch (err) {
-          devLog('Factory reset failed:', err);
-          if (isAlive()) Notify.show({ title: _t('settings.storage.resetFailed'), body: err.message, type: 'error', appName: 'Settings' });
-        }
-      }, { signal: lifecycle.signal });
+        },
+      });
+      clearRow.appendChild(clearCacheBtn);
+
       if (isAdminUser()) {
-        clearGroup.appendChild(wipeBtn);
+        clearRow.appendChild(kitButton(_t('settings.storage.wipeAllData'), { variant: 'danger', onClick: async () => {
+          const wipeConfirm = await showModal(_t('settings.storage.wipeAllData'), _t('settings.storage.wipeBody'), [
+            { label: _t('common.cancel') }, { label: _t('settings.storage.wipeEverything'), danger: true, value: 'wipe' }
+          ]);
+          if (!isAlive()) return;
+          if (wipeConfirm !== 'wipe') return;
+          if (!isAdminUser()) return; // unreachable in practice — the button is admin-gated below
+          Notify.show({ title: _t('settings.storage.wiping'), body: _t('settings.storage.wipingBody'), type: 'warning', appName: 'Settings' });
+          try {
+            // BUG (2026-11-15 audit, finding L2 / AUDIT.md SEC-05): this called
+            // window.performFactoryReset() — a function that does not exist
+            // anywhere (grep: only NovaFactoryReset does). "Wipe All Data"
+            // always threw before wiping anything; the fixed Linux runtime
+            // reset in js/core/services/factory-reset.js was never wired up.
+            // Call it through its real global, and surface a clear error on
+            // non-Linux runtimes (where it deliberately returns false) instead
+            // of silently doing nothing.
+            if (typeof window.NovaFactoryReset !== 'undefined'
+              && typeof window.NovaFactoryReset.performLinuxFactoryReset === 'function') {
+              const wiped = await window.NovaFactoryReset.performLinuxFactoryReset();
+              if (!wiped) {
+                throw new Error('Factory reset is only available on the NBOSP Linux runtime (/home/nbosp)');
+              }
+            } else {
+              throw new Error('Factory reset service is unavailable');
+            }
+          } catch (err) {
+            devLog('Factory reset failed:', err);
+            if (isAlive()) Notify.show({ title: _t('settings.storage.resetFailed'), body: err.message, type: 'error', appName: 'Settings' });
+          }
+        } }));
       } else {
         // 2026-11-15: the factory wipe is an administrator-only action.
-        const lockNote = createEl('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '6px', marginLeft: '8px', fontSize: '12px', color: 'var(--text-secondary, #8b949e)' } });
-        lockNote.innerHTML = svgIcon('lock', 12) + '<span></span>';
-        lockNote.lastElementChild.textContent = _t('settings.adminLock.title');
-        clearGroup.appendChild(lockNote);
+        clearRow.appendChild(createEl('nova-hstack', { className: 'nk-lock-note nova-caption', gap: 'tight' }, [
+          iconEl('lock', 12),
+          createEl('span', { textContent: _t('settings.adminLock.title') }),
+        ]));
       }
+      clearGroup.appendChild(clearRow);
       mainContent.appendChild(clearGroup);
     }
 
     // Desktop
     function renderDesktop() {
-      mainContent.appendChild(createEl('h2', { textContent: _t('settings.sidebar.desktop'), style: { marginBottom: '20px' } }));
 
       // Wallpaper
-      const wallpaperGroup = createEl('div', { className: 'nook-group nook-group--wide' });
-      wallpaperGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.desktop.wallpaper') }));
-
-      const presetRow = createEl('div', { className: 'nook-row' });
-      presetRow.appendChild(createEl('span', { className: 'nook-row-label', textContent: _t('settings.desktop.presetWallpapers') }));
-      const presetContainer = createEl('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;' });
+      const wallpaperGroup = settingsGroup(_t('settings.desktop.wallpaper'), { wide: true });
 
       const savedWallpaperId = systemSettings.get('wallpaperId');
       const currentWallpaperId = systemSettings.get('customWallpaper')
         ? null
         : PRESET_WALLPAPERS.some(wp => wp.id === savedWallpaperId) ? savedWallpaperId : 'stock-blue';
 
-      // Direct references to cards for O(1) visual updates on click
+      // A wallpaper card shows the wallpaper's own gradient; the active one
+      // carries the pressed state and the kit's accent ring.
       const wpCards = [];
+      const presetContainer = createEl('nova-hstack', { className: 'nk-stack nk-stack-top', gap: 'normal', wrap: 'wrap' });
+      const markActiveCard = (cards, activeIndex) => {
+        cards.forEach((card, index) => card.setAttribute('aria-pressed', String(index === activeIndex)));
+      };
 
       PRESET_WALLPAPERS.forEach((wp, idx) => {
         const isActive = currentWallpaperId === wp.id;
-        const wpCard = createEl('div', {
-          role: 'button',
-          tabindex: '0',
+        const wpCard = createEl('nova-button', {
+          className: 'nk-wallpaper-card',
+          title: wp.name,
+          'aria-pressed': String(isActive),
           'aria-label': isActive
             ? _t('settings.desktop.wallpaperAriaActive', { name: wp.name })
             : _t('settings.desktop.wallpaperAria', { name: wp.name }),
-          'aria-pressed': String(isActive),
-          title: wp.name,
-          style: 'width:64px;height:48px;border-radius:6px;cursor:pointer;border:2px solid ' + (isActive ? 'var(--accent)' : 'transparent') + ';background:' + wp.gradient + ';transition:all 0.15s;' + (isActive ? 'box-shadow:0 0 0 2px var(--window-bg), 0 0 8px var(--accent);' : 'opacity:0.7;')
         });
+        wpCard.style.setProperty('--nk-wallpaper', wp.gradient);
 
         function applyWallpaper() {
           if (systemSettings.set('wallpaperId', wp.id) === false ||
@@ -2054,118 +1904,86 @@
             return;
           }
           wallpaperName.textContent = _t('settings.desktop.noCustomImage');
-          for (let i = 0; i < wpCards.length; i++) {
-            const on = i === idx;
-            wpCards[i].style.borderColor = on ? 'var(--accent)' : 'transparent';
-            wpCards[i].style.boxShadow   = on ? '0 0 0 2px var(--window-bg), 0 0 8px var(--accent)' : 'none';
-            wpCards[i].style.opacity     = on ? '1' : '0.7';
-            wpCards[i].setAttribute('aria-pressed', String(on));
-          }
+          markActiveCard(wpCards, idx);
           Notify.show({ title: _t('settings.desktop.wallpaperChanged'), body: _t('settings.desktop.wallpaperApplied', { name: wp.name }), type: 'success', appName: 'Settings' });
         }
 
         wpCard.addEventListener('click', applyWallpaper, { signal: lifecycle.signal });
-        wpCard.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); applyWallpaper(); }
-        }, { signal: lifecycle.signal });
-
         wpCards.push(wpCard);
         presetContainer.appendChild(wpCard);
       });
 
-      presetRow.appendChild(presetContainer);
-      wallpaperGroup.appendChild(presetRow);
+      // The cards need the group's full width, so the label sits above them.
+      wallpaperGroup.append(createEl('div', { className: 'nova-caption nk-caption', textContent: _t('settings.desktop.presetWallpapers') }), presetContainer);
 
-      const wallpaperRow = createEl('div', { className: 'nook-row', style: 'margin-top:16px;' });
-      wallpaperRow.appendChild(createEl('span', { className: 'nook-row-label', textContent: _t('settings.desktop.customImage') }));
       const wallpaperName = createEl('span', {
         id: 'custom-wallpaper-name',
+        className: 'nova-caption nk-row-desc',
         textContent: systemSettings.get('customWallpaper')
           ? (systemSettings.get('customWallpaperName') || _t('settings.desktop.customImageFallback'))
           : _t('settings.desktop.noCustomImage'),
-        style: 'margin-left:8px;color:var(--text-secondary);font-size:12px;'
       });
 
-      const wallpaperBtn = createEl('button', { className: 'btn btn-sm', id: 'wallpaper-upload', textContent: _t('settings.desktop.chooseImage') });
-      wallpaperBtn.addEventListener('click', async () => {
-        const file = await SystemDialogs.open({
-          title: _t('settings.desktop.chooseWallpaper'),
-          filter: (name, isDir) => isDir || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name),
-        });
-        if (!file || !isAlive()) return;
-        const bytes = typeof file.content === 'string' ? Buffer.from(file.content, 'utf8') : Buffer.from(file.content);
-        const mime = file.mimeType && file.mimeType.startsWith('image/') ? file.mimeType : 'image/png';
-        const dataUrl = `data:${mime};base64,${bytes.toString('base64')}`;
-        try {
-          if (systemSettings.set('customWallpaper', dataUrl) === false ||
-              systemSettings.set('customWallpaperName', file.name) === false ||
-              systemSettings.set('wallpaperId', null) === false) {
+      const wallpaperBtn = kitButton(_t('settings.desktop.chooseImage'), {
+        onClick: async () => {
+          const file = await SystemDialogs.open({
+            title: _t('settings.desktop.chooseWallpaper'),
+            filter: (name, isDir) => isDir || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name),
+          });
+          if (!file || !isAlive()) return;
+          const bytes = typeof file.content === 'string' ? Buffer.from(file.content, 'utf8') : Buffer.from(file.content);
+          const mime = file.mimeType && file.mimeType.startsWith('image/') ? file.mimeType : 'image/png';
+          const dataUrl = `data:${mime};base64,${bytes.toString('base64')}`;
+          try {
+            if (systemSettings.set('customWallpaper', dataUrl) === false ||
+                systemSettings.set('customWallpaperName', file.name) === false ||
+                systemSettings.set('wallpaperId', null) === false) {
+              Notify.show({ title: _t('settings.desktop.wallpaperNotChanged'), body: _t('settings.desktop.wallpaperPolicyBody'), type: 'error', appName: 'Settings' });
+              return;
+            }
+          } catch (error) {
+            Notify.show({ title: _t('settings.desktop.wallpaperNotChanged'), body: error?.message || _t('settings.desktop.imageNotSupported'), type: 'error', appName: 'Settings' });
+            return;
+          }
+          wallpaperName.textContent = file.name;
+          Notify.show({ title: _t('settings.desktop.wallpaperChanged'), body: _t('settings.desktop.customWallpaperApplied'), type: 'success', appName: 'Settings' });
+        },
+      });
+
+      const resetBtn = kitButton(_t('settings.desktop.resetToDefault'), {
+        onClick: () => {
+          if (systemSettings.set('customWallpaper', null) === false ||
+              systemSettings.set('customWallpaperName', null) === false ||
+              systemSettings.set('wallpaperId', 'stock-blue') === false) {
             Notify.show({ title: _t('settings.desktop.wallpaperNotChanged'), body: _t('settings.desktop.wallpaperPolicyBody'), type: 'error', appName: 'Settings' });
             return;
           }
-        } catch (error) {
-          Notify.show({ title: _t('settings.desktop.wallpaperNotChanged'), body: error?.message || _t('settings.desktop.imageNotSupported'), type: 'error', appName: 'Settings' });
-          return;
-        }
-        wallpaperName.textContent = file.name;
-        Notify.show({ title: _t('settings.desktop.wallpaperChanged'), body: _t('settings.desktop.customWallpaperApplied'), type: 'success', appName: 'Settings' });
-      }, { signal: lifecycle.signal });
-      wallpaperRow.appendChild(wallpaperBtn);
-      wallpaperRow.appendChild(wallpaperName);
-
-      const resetBtn = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.desktop.resetToDefault'), style: { marginLeft: '8px' } });
-      resetBtn.addEventListener('click', () => {
-        if (systemSettings.set('customWallpaper', null) === false ||
-            systemSettings.set('customWallpaperName', null) === false ||
-            systemSettings.set('wallpaperId', 'stock-blue') === false) {
-          Notify.show({ title: _t('settings.desktop.wallpaperNotChanged'), body: _t('settings.desktop.wallpaperPolicyBody'), type: 'error', appName: 'Settings' });
-          return;
-        }
-        wallpaperName.textContent = _t('settings.desktop.noCustomImage');
-        for (let i = 0; i < wpCards.length; i++) {
-          const on = i === 0;
-          wpCards[i].style.borderColor = on ? 'var(--accent)' : 'transparent';
-          wpCards[i].style.boxShadow   = on ? '0 0 0 2px var(--window-bg), 0 0 8px var(--accent)' : 'none';
-          wpCards[i].style.opacity     = on ? '1' : '0.7';
-          wpCards[i].setAttribute('aria-pressed', String(on));
-        }
-        Notify.show({ title: _t('settings.desktop.wallpaperReset'), body: _t('settings.desktop.defaultRestored'), type: 'success', appName: 'Settings' });
-      }, { signal: lifecycle.signal });
-      wallpaperRow.appendChild(resetBtn);
-      wallpaperGroup.appendChild(wallpaperRow);
+          wallpaperName.textContent = _t('settings.desktop.noCustomImage');
+          markActiveCard(wpCards, 0);
+          Notify.show({ title: _t('settings.desktop.wallpaperReset'), body: _t('settings.desktop.defaultRestored'), type: 'success', appName: 'Settings' });
+        },
+      });
+      wallpaperGroup.appendChild(settingsRow(_t('settings.desktop.customImage'), wallpaperName, wallpaperBtn, resetBtn));
       mainContent.appendChild(wallpaperGroup);
 
-      const lockWallpaperGroup = createEl('div', { className: 'nook-group nook-group--wide', style: { marginTop: '16px' } });
-      lockWallpaperGroup.appendChild(createEl('div', {
-        className: 'nook-group-title',
-        textContent: `${_t('settings.desktop.wallpaper')} - Lock screen`,
-      }));
-      const lockPresetRow = createEl('div', { className: 'nook-row' });
-      lockPresetRow.appendChild(createEl('span', {
-        className: 'nook-row-label',
-        textContent: _t('settings.desktop.presetWallpapers'),
-      }));
-      const lockPresetContainer = createEl('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;' });
+      const lockWallpaperGroup = settingsGroup(`${_t('settings.desktop.wallpaper')} - Lock screen`, { wide: true });
+      const lockPresetContainer = createEl('nova-hstack', { className: 'nk-stack nk-stack-top', gap: 'normal', wrap: 'wrap' });
       const lockWallpaperCards = [];
       const storedLockWallpaperId = systemSettings.get('lockWallpaperId');
       const storedLockCustomWallpaper = systemSettings.get('lockCustomWallpaper');
       let selectedLockWallpaperId = !storedLockCustomWallpaper && PRESET_WALLPAPERS.some(wp => wp.id === storedLockWallpaperId)
         ? storedLockWallpaperId
         : storedLockCustomWallpaper ? null : 'stock-blue';
-      let resetLockButton;
 
       PRESET_WALLPAPERS.forEach((wp) => {
         const isActive = selectedLockWallpaperId === wp.id;
-        const card = createEl('div', {
-          role: 'button',
-          tabindex: '0',
-          'aria-label': `${_t('settings.desktop.wallpaperAria', { name: wp.name })} (Lock screen)`,
-          'aria-pressed': String(isActive),
+        const card = createEl('nova-button', {
+          className: 'nk-wallpaper-card',
           title: wp.name,
-          style: 'width:64px;height:48px;border-radius:6px;cursor:pointer;border:2px solid ' +
-            (isActive ? 'var(--accent)' : 'transparent') + ';background:' + wp.gradient +
-            ';transition:all 0.15s;' + (isActive ? 'box-shadow:0 0 0 2px var(--window-bg), 0 0 8px var(--accent);' : 'opacity:0.7;'),
+          'aria-pressed': String(isActive),
+          'aria-label': `${_t('settings.desktop.wallpaperAria', { name: wp.name })} (Lock screen)`,
         });
+        card.style.setProperty('--nk-wallpaper', wp.gradient);
 
         const chooseLockWallpaper = () => {
           if (systemSettings.set('lockCustomWallpaper', null) === false ||
@@ -2180,154 +1998,113 @@
             return;
           }
           selectedLockWallpaperId = wp.id;
-          lockCustomDetails.querySelector('.nook-row-desc').textContent = _t('settings.desktop.noCustomImage');
-          resetLockButton.style.display = 'none';
-          for (const [index, lockCard] of lockWallpaperCards.entries()) {
-            const active = PRESET_WALLPAPERS[index].id === selectedLockWallpaperId;
-            lockCard.style.borderColor = active ? 'var(--accent)' : 'transparent';
-            lockCard.style.boxShadow = active ? '0 0 0 2px var(--window-bg), 0 0 8px var(--accent)' : 'none';
-            lockCard.style.opacity = active ? '1' : '0.7';
-            lockCard.setAttribute('aria-pressed', String(active));
-          }
+          lockCustomName.textContent = _t('settings.desktop.noCustomImage');
+          resetLockButton.hidden = true;
+          markActiveCard(lockWallpaperCards, PRESET_WALLPAPERS.findIndex(item => item.id === selectedLockWallpaperId));
         };
         card.addEventListener('click', chooseLockWallpaper, { signal: lifecycle.signal });
-        card.addEventListener('keydown', (event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            chooseLockWallpaper();
-          }
-        }, { signal: lifecycle.signal });
         lockWallpaperCards.push(card);
         lockPresetContainer.appendChild(card);
       });
 
-      lockPresetRow.appendChild(lockPresetContainer);
-      lockWallpaperGroup.appendChild(lockPresetRow);
+      lockWallpaperGroup.append(createEl('div', { className: 'nova-caption nk-caption', textContent: _t('settings.desktop.presetWallpapers') }), lockPresetContainer);
 
-      const lockCustomRow = createEl('div', { className: 'nook-row nook-lock-wallpaper-custom' });
-      const lockCustomDetails = createEl('div', { className: 'nook-lock-wallpaper-info' });
-      lockCustomDetails.append(
-        createEl('span', { className: 'nook-row-label', textContent: _t('settings.desktop.customImage') }),
-        createEl('span', {
-          className: 'nook-row-desc',
-          textContent: storedLockCustomWallpaper
-            ? (systemSettings.get('lockCustomWallpaperName') || _t('settings.desktop.customImageFallback'))
-            : _t('settings.desktop.noCustomImage'),
-        })
-      );
-      const lockCustomActions = createEl('div', { className: 'nook-lock-wallpaper-actions' });
-      const lockUploadButton = createEl('button', {
-        className: 'btn btn-sm',
-        textContent: _t('settings.desktop.chooseImage'),
+      const lockCustomName = createEl('span', {
+        className: 'nova-caption nk-row-desc',
+        textContent: storedLockCustomWallpaper
+          ? (systemSettings.get('lockCustomWallpaperName') || _t('settings.desktop.customImageFallback'))
+          : _t('settings.desktop.noCustomImage'),
       });
-      lockUploadButton.addEventListener('click', async () => {
-        const file = await SystemDialogs.open({
-          title: _t('settings.desktop.chooseWallpaper'),
-          filter: (name, isDir) => isDir || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name),
-        });
-        if (!file || !isAlive()) return;
-        try {
-          const bytes = typeof file.content === 'string'
-            ? new TextEncoder().encode(file.content)
-            : new Uint8Array(file.content);
-          const mime = file.mimeType?.startsWith('image/') ? file.mimeType : 'image/png';
-          const base64 = typeof Buffer !== 'undefined'
-            ? Buffer.from(bytes).toString('base64')
-            : btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''));
-          const image = `data:${mime};base64,${base64}`;
-          if (systemSettings.set('lockCustomWallpaper', image) === false ||
-              systemSettings.set('lockCustomWallpaperName', file.name) === false ||
-              systemSettings.set('lockWallpaperId', null) === false) {
-            throw new Error(_t('settings.desktop.wallpaperPolicyBody'));
+      const lockUploadButton = kitButton(_t('settings.desktop.chooseImage'), {
+        onClick: async () => {
+          const file = await SystemDialogs.open({
+            title: _t('settings.desktop.chooseWallpaper'),
+            filter: (name, isDir) => isDir || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name),
+          });
+          if (!file || !isAlive()) return;
+          try {
+            const bytes = typeof file.content === 'string'
+              ? new TextEncoder().encode(file.content)
+              : new Uint8Array(file.content);
+            const mime = file.mimeType?.startsWith('image/') ? file.mimeType : 'image/png';
+            const base64 = typeof Buffer !== 'undefined'
+              ? Buffer.from(bytes).toString('base64')
+              : btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''));
+            const image = `data:${mime};base64,${base64}`;
+            if (systemSettings.set('lockCustomWallpaper', image) === false ||
+                systemSettings.set('lockCustomWallpaperName', file.name) === false ||
+                systemSettings.set('lockWallpaperId', null) === false) {
+              throw new Error(_t('settings.desktop.wallpaperPolicyBody'));
+            }
+            lockCustomName.textContent = file.name;
+            resetLockButton.hidden = false;
+            selectedLockWallpaperId = null;
+            markActiveCard(lockWallpaperCards, -1);
+          } catch (error) {
+            Notify.show({
+              title: _t('settings.desktop.wallpaperNotChanged'),
+              body: error?.message || _t('settings.desktop.imageNotSupported'),
+              type: 'error',
+              appName: 'Settings',
+            });
           }
-          lockCustomDetails.querySelector('.nook-row-desc').textContent = file.name;
-          resetLockButton.style.display = '';
-          selectedLockWallpaperId = null;
-          lockWallpaperCards.forEach((card) => {
-            card.setAttribute('aria-pressed', 'false');
-            card.style.borderColor = 'transparent';
-            card.style.boxShadow = 'none';
-            card.style.opacity = '0.7';
-          });
-        } catch (error) {
-          Notify.show({
-            title: _t('settings.desktop.wallpaperNotChanged'),
-            body: error?.message || _t('settings.desktop.imageNotSupported'),
-            type: 'error',
-            appName: 'Settings',
-          });
-        }
-      }, { signal: lifecycle.signal });
-      lockCustomActions.appendChild(lockUploadButton);
-      resetLockButton = createEl('button', {
-        className: 'btn btn-sm',
-        textContent: _t('settings.desktop.resetToDefault'),
-        style: { display: storedLockCustomWallpaper ? '' : 'none' },
+        },
       });
-      resetLockButton.addEventListener('click', () => {
-        if (systemSettings.set('lockCustomWallpaper', null) === false ||
-            systemSettings.set('lockCustomWallpaperName', null) === false ||
-            systemSettings.set('lockWallpaperId', 'stock-blue') === false) {
-          Notify.show({
-            title: _t('settings.desktop.wallpaperNotChanged'),
-            body: _t('settings.desktop.wallpaperPolicyBody'),
-            type: 'error',
-            appName: 'Settings',
-          });
-          return;
-        }
-        lockCustomDetails.querySelector('.nook-row-desc').textContent = _t('settings.desktop.noCustomImage');
-        selectedLockWallpaperId = 'stock-blue';
-        lockWallpaperCards.forEach((card, index) => {
-          const active = index === 0;
-          card.setAttribute('aria-pressed', String(active));
-          card.style.borderColor = active ? 'var(--accent)' : 'transparent';
-          card.style.boxShadow = active ? '0 0 0 2px var(--window-bg), 0 0 8px var(--accent)' : 'none';
-          card.style.opacity = active ? '1' : '0.7';
-        });
-        resetLockButton.style.display = 'none';
-      }, { signal: lifecycle.signal });
-      lockCustomActions.appendChild(resetLockButton);
-      lockCustomRow.append(lockCustomDetails, lockCustomActions);
-      lockWallpaperGroup.appendChild(lockCustomRow);
+      const resetLockButton = kitButton(_t('settings.desktop.resetToDefault'), {
+        onClick: () => {
+          if (systemSettings.set('lockCustomWallpaper', null) === false ||
+              systemSettings.set('lockCustomWallpaperName', null) === false ||
+              systemSettings.set('lockWallpaperId', 'stock-blue') === false) {
+            Notify.show({
+              title: _t('settings.desktop.wallpaperNotChanged'),
+              body: _t('settings.desktop.wallpaperPolicyBody'),
+              type: 'error',
+              appName: 'Settings',
+            });
+            return;
+          }
+          lockCustomName.textContent = _t('settings.desktop.noCustomImage');
+          selectedLockWallpaperId = 'stock-blue';
+          markActiveCard(lockWallpaperCards, 0);
+          resetLockButton.hidden = true;
+        },
+      });
+      resetLockButton.hidden = !storedLockCustomWallpaper;
+      // The description element is refreshed in place after an upload or
+      // a reset.
+      lockWallpaperGroup.appendChild(settingsRow(
+        _t('settings.desktop.customImage'),
+        lockCustomName,
+        lockUploadButton,
+        resetLockButton,
+      ));
       mainContent.appendChild(lockWallpaperGroup);
 
       // Taskbar
-      const clockGroup = createEl('div', { className: 'nook-group' });
-      clockGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.desktop.taskbar') }));
+      const clockGroup = settingsGroup(_t('settings.desktop.taskbar'));
 
-      const tbClockRow = buildToggleRow({
-        rowClass: 'nook-toggle-row',
+      clockGroup.appendChild(buildToggleRow({
         labelText: _t('settings.desktop.showClock'),
         ariaLabel: _t('settings.desktop.toggleClockAria'),
         checked: systemSettings.get('showTaskbarClock') !== false,
-        signal: lifecycle.signal,
         onChange: (next) => {
           systemSettings.set('showTaskbarClock', next);
           const clockEl = document.getElementById('tray-clock');
           if (clockEl) clockEl.style.display = next ? 'flex' : 'none';
         },
-      });
-      clockGroup.appendChild(tbClockRow);
+      }));
 
       // Taskbar size
-      const sizeRow = createEl('div', { className: 'nook-row' });
-      sizeRow.appendChild(createEl('span', { className: 'nook-row-label', textContent: _t('settings.desktop.size') }));
       const currentSize = systemSettings.get('taskbarSize') || 'normal';
-      for (const sz of TASKBAR_SIZES) {
-        const active = currentSize === sz.value;
-        const btn = createEl('button', {
-          className: 'btn btn-sm' + (active ? ' btn-primary' : ''),
-          textContent: _t(sz.labelKey), style: { marginRight: '8px' },
-          'aria-pressed': String(active)
-        });
-        btn.addEventListener('click', () => {
-          systemSettings.set('taskbarSize', sz.value);
+      clockGroup.appendChild(settingsRow(_t('settings.desktop.size'), null, kitSegmented({
+        options: TASKBAR_SIZES.map(sz => ({ value: sz.value, label: _t(sz.labelKey) })),
+        value: currentSize,
+        ariaLabel: _t('settings.desktop.size'),
+        onChange: next => {
+          systemSettings.set('taskbarSize', next);
           renderContent();
-        }, { signal: lifecycle.signal });
-        sizeRow.appendChild(btn);
-      }
-      clockGroup.appendChild(sizeRow);
+        },
+      })));
       disableBundledLauncherControls(clockGroup, getThirdPartyHomeApp());
 
       mainContent.appendChild(clockGroup);
@@ -2335,105 +2112,69 @@
 
     // Accessibility
     function renderAccessibility() {
-      mainContent.appendChild(createEl('h2', { textContent: _t('settings.sidebar.accessibility'), style: { marginBottom: '20px' } }));
 
       // Reduce Motion
-      const motionGroup = createEl('div', { className: 'nook-group' });
-      motionGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.accessibility.motion') }));
-      const motionRow = buildToggleRow({
-        rowClass: 'nook-toggle-row',
+      const motionGroup = settingsGroup(_t('settings.accessibility.motion'));
+      motionGroup.appendChild(buildToggleRow({
         labelText: _t('settings.accessibility.reduceMotion'),
         ariaLabel: _t('settings.accessibility.toggleMotionAria'),
         checked: !!systemSettings.get('reduceMotion'),
-        signal: lifecycle.signal,
         onChange: (next) => systemSettings.set('reduceMotion', next),
-      });
-      motionGroup.appendChild(motionRow);
+      }));
       mainContent.appendChild(motionGroup);
 
       // Transparency
-      const transparencyGroup = createEl('div', { className: 'nook-group' });
-      transparencyGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.accessibility.transparency') }));
-      const transparencyRow = buildToggleRow({
-        rowClass: 'nook-toggle-row',
+      const transparencyGroup = settingsGroup(_t('settings.accessibility.transparency'));
+      transparencyGroup.appendChild(buildToggleRow({
         labelText: _t('settings.accessibility.removeTransparency'),
         ariaLabel: _t('settings.accessibility.toggleTransparencyAria'),
         checked: !!systemSettings.get('removeTransparency'),
-        signal: lifecycle.signal,
         onChange: (next) => systemSettings.set('removeTransparency', next),
-      });
-      transparencyGroup.appendChild(transparencyRow);
-      mainContent.appendChild(transparencyGroup);
-      mainContent.appendChild(createEl('p', {
-        textContent: _t('settings.accessibility.transparencyHint'),
-        style: { color: 'var(--text-secondary)', fontSize: '12px', marginTop: '-8px', marginBottom: '20px' }
       }));
+      mainContent.appendChild(transparencyGroup);
+      mainContent.appendChild(hint(_t('settings.accessibility.transparencyHint')));
 
       // Icon Size
-      const iconSizeGroup = createEl('div', { className: 'nook-group' });
-      iconSizeGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.accessibility.iconSize') }));
+      const iconSizeGroup = settingsGroup(null);
       const currentIconSize = Number(systemSettings.get('desktopIconSize')) || 84;
-      for (const opt of ICON_SIZES) {
-        const row = createEl('div', { className: 'nook-row' });
-        row.appendChild(createEl('span', { textContent: _t(opt.labelKey) }));
-        const active = currentIconSize === opt.value;
-        const btn = createEl('button', {
-          className: 'btn btn-sm' + (active ? ' btn-primary' : ''),
-          textContent: active ? _t('settings.shared.active') : _t('common.select'),
-          'aria-pressed': String(active)
-        });
-        btn.addEventListener('click', () => {
-          systemSettings.set('desktopIconSize', opt.value);
+      iconSizeGroup.appendChild(settingsRow(_t('settings.accessibility.iconSize'), null, kitSegmented({
+        options: ICON_SIZES.map(opt => ({ value: opt.value, label: _t(opt.labelKey) })),
+        value: currentIconSize,
+        ariaLabel: _t('settings.accessibility.iconSize'),
+        onChange: next => {
+          systemSettings.set('desktopIconSize', next);
           renderContent();
-        }, { signal: lifecycle.signal });
-        row.appendChild(btn);
-        iconSizeGroup.appendChild(row);
-      }
+        },
+      })));
       disableBundledLauncherControls(iconSizeGroup, getThirdPartyHomeApp());
       mainContent.appendChild(iconSizeGroup);
     }
 
     // Notifications
     function renderNotifications() {
-      mainContent.appendChild(createEl('h2', { textContent: _t('settings.sidebar.notifications'), style: { marginBottom: '4px' } }));
-      mainContent.appendChild(createEl('p', {
-        textContent: _t('settings.notifications.subtitle'),
-        style: { color: 'var(--text-secondary)', fontSize: '13px', marginBottom: '20px' }
-      }));
+      mainContent.appendChild(hint(_t('settings.notifications.subtitle')));
 
       // Do Not Disturb
-      const dndGroup = createEl('div', { className: 'nook-group' });
-      dndGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.notifications.dnd') }));
-      const dndRow = buildToggleRow({
-        rowClass: 'nook-toggle-row',
+      const dndGroup = settingsGroup(_t('settings.notifications.dnd'));
+      dndGroup.appendChild(buildToggleRow({
         labelText: _t('settings.notifications.hideToasts'),
         ariaLabel: _t('settings.notifications.toggleDndAria'),
         checked: !!OS.dnd,
-        signal: lifecycle.signal,
         onChange: (next) => {
           OS.dnd = next;
           systemSettings.set('doNotDisturb', next);
         },
-      });
-      dndGroup.appendChild(dndRow);
-      mainContent.appendChild(dndGroup);
-      mainContent.appendChild(createEl('p', {
-        textContent: _t('settings.notifications.dndHint'),
-        style: { color: 'var(--text-secondary)', fontSize: '12px', marginTop: '-8px', marginBottom: '20px' }
       }));
+      mainContent.appendChild(dndGroup);
+      mainContent.appendChild(hint(_t('settings.notifications.dndHint')));
 
       // Notification channels
-      mainContent.appendChild(createEl('h3', { textContent: _t('settings.notifications.appChannels'), style: { marginBottom: '8px' } }));
-      mainContent.appendChild(createEl('p', {
-        textContent: _t('settings.notifications.channelsHint'),
-        style: { color: 'var(--text-secondary)', fontSize: '12px', marginBottom: '14px' }
-      }));
+      mainContent.appendChild(createEl('div', { className: 'nova-title nk-section-heading nk-wide', textContent: _t('settings.notifications.appChannels') }));
+      mainContent.appendChild(hint(_t('settings.notifications.channelsHint')));
 
       const notify = (typeof Notify !== 'undefined' && Notify.listAppsWithChannels) ? Notify : null;
       if (!notify) {
-        const warn = createEl('div', { style: 'padding:16px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;color:var(--text-secondary);font-size:13px;' });
-        warn.textContent = _t('settings.notifications.systemUnavailable');
-        mainContent.appendChild(warn);
+        mainContent.appendChild(createEl('nova-banner', { className: 'nk-wide', variant: 'warning', textContent: _t('settings.notifications.systemUnavailable') }));
         return;
       }
 
@@ -2444,17 +2185,13 @@
       }).sort();
 
       if (!appIds.length) {
-        const empty = createEl('div', {
-          style: 'padding:16px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;color:var(--text-muted);font-size:13px;'
-        });
-        empty.textContent = _t('settings.notifications.noChannels');
-        mainContent.appendChild(empty);
+        mainContent.appendChild(createEl('nova-empty-state', { className: 'nk-wide', heading: _t('settings.notifications.noChannels') }));
         return;
       }
 
-      // Segmented importance picker per channel, matching the button-group
-      // pattern used elsewhere (Icon Size, taskbar size). Values mirror the
-      // channel importance model in notifications/service.js.
+      // One choice per channel, matching the button-group pattern used
+      // elsewhere (Icon Size, taskbar size). Values mirror the channel
+      // importance model in notifications/service.js.
       const IMPORTANCE_OPTIONS = [
         { value: 'none',    labelKey: 'settings.notifications.levelOff',   titleKey: 'settings.notifications.levelOffTitle' },
         { value: 'low',     labelKey: 'settings.notifications.levelLow',   titleKey: 'settings.notifications.levelLowTitle' },
@@ -2467,55 +2204,38 @@
         const appName = entry?.name || appId;
         const channels = notify.listChannels(appId);
 
-        const card = createEl('div', {
-          style: 'background:var(--bg-elevated);border:1px solid var(--border);border-radius:10px;margin-bottom:12px;overflow:hidden;'
-        });
-        const header = createEl('div', { style: 'display:flex;align-items:center;justify-content:space-between;padding:12px 14px;' });
-        header.appendChild(createEl('div', { style: 'font-weight:600;font-size:13px;', textContent: appName }));
-        const resetBtn = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.notifications.reset') });
-        resetBtn.addEventListener('click', () => {
-          // Clear every override for this app — channels fall back to the
-          // importances the developer declared.
-          for (const ch of channels) notify.setChannelOverride(appId, ch.id, null);
-          renderContent();
-        }, { signal: lifecycle.signal });
-        header.appendChild(resetBtn);
-        card.appendChild(header);
+        // The app's name and its Reset button share the card's title row.
+        const card = settingsGroup(null, { wide: true });
+        card.appendChild(createEl('nova-hstack', { className: 'nk-card-header', justify: 'space-between', align: 'center' }, [
+          createEl('div', { className: 'nova-title nk-group-title', textContent: appName }),
+          kitButton(_t('settings.notifications.reset'), {
+            onClick: () => {
+              // Clear every override for this app — channels fall back to the
+              // importances the developer declared.
+              for (const ch of channels) notify.setChannelOverride(appId, ch.id, null);
+              renderContent();
+            },
+          }),
+        ]));
 
         for (const ch of channels) {
-          const row = createEl('div', { style: 'display:flex;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid var(--border-subtle);' });
-          const info = createEl('div', { style: 'flex:1;min-width:0;' });
-          info.appendChild(createEl('div', { style: 'font-size:13px;', textContent: ch.name }));
-          if (ch.description) {
-            info.appendChild(createEl('div', { style: 'font-size:11px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', textContent: ch.description }));
-          }
-          row.appendChild(info);
-
-          const group = createEl('div', { style: 'display:flex;gap:6px;flex-shrink:0;' });
-          for (const opt of IMPORTANCE_OPTIONS) {
-            const active = ch.importance === opt.value;
-            const btn = createEl('button', {
-              className: 'btn btn-sm' + (active ? ' btn-primary' : ''),
-              textContent: _t(opt.labelKey),
-              title: _t(opt.titleKey),
-              'aria-pressed': String(active)
-            });
-            btn.addEventListener('click', () => {
-              if (active) return;
+          card.appendChild(settingsRow(ch.name, ch.description, kitSegmented({
+            options: IMPORTANCE_OPTIONS.map(opt => ({ value: opt.value, label: _t(opt.labelKey), title: _t(opt.titleKey) })),
+            value: ch.importance,
+            ariaLabel: ch.name,
+            onChange: next => {
+              if (next === ch.importance) return;
               // Picking the channel's own declared importance clears the
               // override entirely, so a future app-side declaration wins
               // again instead of being pinned by the user's old choice.
-              if (opt.value === ch.declaredImportance) {
+              if (next === ch.declaredImportance) {
                 notify.setChannelOverride(appId, ch.id, null);
               } else {
-                notify.setChannelOverride(appId, ch.id, { enabled: ch.enabled, importance: opt.value });
+                notify.setChannelOverride(appId, ch.id, { enabled: ch.enabled, importance: next });
               }
               renderContent();
-            }, { signal: lifecycle.signal });
-            group.appendChild(btn);
-          }
-          row.appendChild(group);
-          card.appendChild(row);
+            },
+          })));
         }
         mainContent.appendChild(card);
       }
@@ -2553,7 +2273,6 @@
     };
     // Fields never shown in the clear in the list.
     const AUTOFILL_SECRET_FIELD = /pass|secret|pin|cvv|csc|security.?code|otp|token|^cc-number$/i;
-    const AUTOFILL_INPUT_STYLE = 'flex:1;min-width:0;padding:8px 10px;font:inherit;border-radius:8px;border:1px solid var(--border);background:var(--bg-sunken);color:var(--text-primary);';
 
     function autofillVaultKit() {
       const kit = typeof SandboxHostServicesKit !== 'undefined' ? SandboxHostServicesKit : null;
@@ -2577,57 +2296,66 @@
       return names.join(' · ');
     }
 
-    // One editable field: a label and an input; secret fields can be revealed.
+    // One editable field: a labelled kit text field; secret fields can be
+    // revealed. Returns the field so callers can read its value.
     function autofillFieldInput(field, value, signal) {
-      const wrap = createEl('label', { style: 'display:block;margin:10px 0 0;font-size:12px;color:var(--text-secondary);' });
-      const row = createEl('div', { style: 'display:flex;gap:6px;align-items:center;margin-top:4px;' });
-      const input = createEl('input', {
+      const wrap = createEl('nova-field', { label: _t(field.labelKey) });
+      const input = kitField({
         type: field.secret ? 'password' : 'text',
         value: value || '',
         autocomplete: 'off',
         spellcheck: 'false',
-        'data-autofill-field': field.name,
-        'aria-label': _t(field.labelKey),
-        style: AUTOFILL_INPUT_STYLE,
+        ariaLabel: _t(field.labelKey),
       });
-      row.appendChild(input);
+      if (field.name !== '__title') fieldAttr(input, 'data-autofill-field', field.name);
       if (field.secret) {
-        const reveal = createEl('button', { type: 'button', className: 'btn btn-sm', textContent: _t('settings.autofill.reveal'), 'aria-pressed': 'false' });
-        reveal.addEventListener('click', () => {
-          const show = input.type === 'password';
-          input.type = show ? 'text' : 'password';
-          reveal.textContent = _t(show ? 'settings.autofill.hide' : 'settings.autofill.reveal');
-          reveal.setAttribute('aria-pressed', String(show));
-        }, { signal });
-        row.appendChild(reveal);
+        const row = createEl('nova-hstack', { className: 'nk-field-row', gap: 'tight' });
+        const reveal = kitButton(_t('settings.autofill.reveal'), {
+          pressed: false,
+          onClick: () => {
+            const show = input.querySelector('input').type === 'password';
+            input.querySelector('input').type = show ? 'text' : 'password';
+            input.setAttribute('type', show ? 'text' : 'password');
+            reveal.textContent = _t(show ? 'settings.autofill.hide' : 'settings.autofill.reveal');
+            reveal.setAttribute('aria-pressed', String(show));
+          },
+        });
+        row.append(input, reveal);
+        wrap.appendChild(row);
+      } else {
+        wrap.appendChild(input);
       }
-      wrap.append(createEl('span', { textContent: _t(field.labelKey) }), row);
-      return wrap;
+      return { wrap, input };
     }
 
     // The add/edit dialog. Resolves to { kind, title, fields } with the raw
     // values (empty ones dropped), or null when cancelled.
     function autofillEditDialog(kind, entry = null) {
       const editing = !!entry?.id;
-      const body = createEl('div', { 'data-autofill-editor': kind });
-      const titleRow = autofillFieldInput({ name: '__title', labelKey: 'settings.autofill.fieldTitle' }, entry?.title || '', new AbortController().signal);
-      titleRow.querySelector('input').removeAttribute('data-autofill-field');
-      body.appendChild(titleRow);
+      const body = createEl('nova-vstack', { className: 'nk-dialog-body', 'data-autofill-editor': kind, gap: 'normal' });
+      const titleField = autofillFieldInput({ name: '__title', labelKey: 'settings.autofill.fieldTitle' }, entry?.title || '', new AbortController().signal);
+      body.appendChild(titleField.wrap);
       for (const field of AUTOFILL_FIELDS[kind]) {
-        body.appendChild(autofillFieldInput(field, entry?.fields?.[field.name] || '', new AbortController().signal));
+        body.appendChild(autofillFieldInput(field, entry?.fields?.[field.name] || '', new AbortController().signal).wrap);
       }
-      return showModal(editing ? _t('settings.autofill.edit') : _t('settings.autofill.addItem'), body, [
-        { label: _t('common.cancel'), value: null },
-        { label: _t('common.save'), primary: true, value: '__MODAL_SUBMIT_CUSTOM__' },
-      ], null, '', {
-        collect: () => {
-          const fields = {};
-          for (const input of body.querySelectorAll('input[data-autofill-field]')) {
-            const value = input.value.trim();
-            if (value) fields[input.getAttribute('data-autofill-field')] = value;
-          }
-          return { kind, title: titleRow.querySelector('input').value.trim(), fields };
-        },
+      // The form is the app's own dialog, built from kit fields, so it is a
+      // kit modal like the app's other dialogs; Save collects the fields.
+      return openDialog({
+        heading: editing ? _t('settings.autofill.edit') : _t('settings.autofill.addItem'),
+        body,
+        actions: [
+          { label: _t('common.cancel'), value: null },
+          { label: _t('common.save'), primary: true, value: 'save' },
+        ],
+        onMount: modal => titleField.input.querySelector('input')?.focus(),
+      }).then(result => {
+        if (result !== 'save') return null;
+        const fields = {};
+        for (const input of body.querySelectorAll('input[data-autofill-field]')) {
+          const value = input.value.trim();
+          if (value) fields[input.getAttribute('data-autofill-field')] = value;
+        }
+        return { kind, title: titleField.input.value.trim(), fields };
       });
     }
 
@@ -2650,61 +2378,40 @@
     }
 
     function renderAutofill() {
-      mainContent.appendChild(createEl('h2', { textContent: _t('settings.sidebar.autofill'), style: { marginBottom: '4px' } }));
-      mainContent.appendChild(createEl('p', {
-        textContent: _t('settings.autofill.sub'),
-        style: { color: 'var(--text-secondary)', fontSize: '13px', marginBottom: '20px' }
-      }));
+      mainContent.appendChild(hint(_t('settings.autofill.sub')));
 
       const vault = autofillVaultKit();
       if (!vault) {
-        const warn = createEl('div', { style: 'padding:16px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;color:var(--text-secondary);font-size:13px;' });
-        warn.textContent = _t('settings.autofill.systemUnavailable');
-        mainContent.appendChild(warn);
+        mainContent.appendChild(createEl('nova-banner', { className: 'nk-wide', variant: 'warning', textContent: _t('settings.autofill.systemUnavailable') }));
         return;
       }
 
       // Master switch
-      const switchGroup = createEl('div', { className: 'nook-group nook-group--wide' });
-      switchGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.autofill.enabled') }));
+      const switchGroup = settingsGroup(_t('settings.autofill.enabled'), { wide: true });
       switchGroup.appendChild(buildToggleRow({
-        rowClass: 'nook-toggle-row',
         labelText: _t('settings.autofill.enabled'),
         ariaLabel: _t('settings.autofill.enabled'),
         checked: vault.isEnabled(),
-        signal: lifecycle.signal,
         onChange: (next) => { vault.setEnabled(next); renderContent(); },
       }));
-      switchGroup.appendChild(createEl('p', {
-        textContent: _t('settings.autofill.enabledHint'),
-        style: { color: 'var(--text-secondary)', fontSize: '12px', margin: '6px 0 0' }
-      }));
+      switchGroup.appendChild(hint(_t('settings.autofill.enabledHint')));
       mainContent.appendChild(switchGroup);
 
       // Vault
-      const vaultGroup = createEl('div', { className: 'nook-group', 'data-autofill-vault': '' });
-      vaultGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.autofill.vaultTitle') }));
-      vaultGroup.appendChild(createEl('p', {
-        textContent: _t('settings.autofill.vaultHint'),
-        style: { color: 'var(--text-secondary)', fontSize: '12px', margin: '0 0 10px' }
-      }));
-      const toolbar = createEl('div', { style: 'display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap;' });
-      const search = createEl('input', {
-        type: 'search', placeholder: _t('settings.autofill.search'), 'aria-label': _t('settings.autofill.search'), autocomplete: 'off',
-        style: 'flex:1;min-width:120px;padding:6px 10px;font:inherit;font-size:13px;border-radius:8px;border:1px solid var(--border);background:var(--bg-sunken);color:var(--text-primary);'
+      const vaultGroup = settingsGroup(_t('settings.autofill.vaultTitle'), { className: 'nk-autofill-vault' });
+      vaultGroup.appendChild(hint(_t('settings.autofill.vaultHint')));
+      const search = kitField({
+        type: 'search', placeholder: _t('settings.autofill.search'), ariaLabel: _t('settings.autofill.search'), autocomplete: 'off',
+        className: 'nk-field nk-field-grow',
       });
-      const addButtons = createEl('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;' });
-      for (const item of AUTOFILL_KINDS) {
-        const btn = createEl('button', { className: 'btn btn-sm', textContent: `+ ${_t(item.labelKey)}` });
-        btn.addEventListener('click', async () => {
+      const addButtons = AUTOFILL_KINDS.map(item => kitButton(`+ ${_t(item.labelKey)}`, {
+        onClick: async () => {
           const draft = await autofillEditDialog(item.kind);
           if (draft && await autofillSaveEntry(vault, null, draft)) renderContent();
-        }, { signal: lifecycle.signal });
-        addButtons.appendChild(btn);
-      }
-      toolbar.append(search, addButtons);
-      vaultGroup.appendChild(toolbar);
-      const list = createEl('div', { role: 'list', 'aria-label': _t('settings.autofill.vaultTitle') });
+        },
+      }));
+      vaultGroup.appendChild(createEl('nova-hstack', { className: 'nk-stack', gap: 'normal', wrap: 'wrap' }, [search, ...addButtons]));
+      const list = createEl('nova-vstack', { className: 'nk-stack nk-stack-top', role: 'list', 'aria-label': _t('settings.autofill.vaultTitle'), gap: 'tight' });
       vaultGroup.appendChild(list);
       mainContent.appendChild(vaultGroup);
 
@@ -2717,59 +2424,62 @@
           || autofillEntryTitle(entry).toLowerCase().includes(needle)
           || Object.values(entry.fields || {}).some(value => String(value).toLowerCase().includes(needle)));
         if (!shown.length) {
-          list.appendChild(createEl('div', {
-            style: 'padding:16px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;color:var(--text-muted);font-size:13px;',
-            textContent: currentEntries.length ? _t('settings.autofill.noMatches') : _t('settings.autofill.vaultEmpty')
+          list.appendChild(createEl('nova-empty-state', {
+            heading: currentEntries.length ? _t('settings.autofill.noMatches') : _t('settings.autofill.vaultEmpty'),
           }));
           return;
         }
         for (const entry of shown) {
-          const row = createEl('div', { role: 'listitem', style: 'display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border-subtle);border-radius:8px;margin-bottom:6px;' });
-          const icon = createEl('span', { style: 'display:inline-flex;color:var(--text-secondary);flex-shrink:0;', 'aria-hidden': 'true' });
-          icon.innerHTML = svgIcon(autofillKindOf(entry).icon, 16);
-          const info = createEl('div', { style: 'flex:1;min-width:0;' });
-          info.appendChild(createEl('div', { style: 'font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', textContent: autofillEntryTitle(entry) }));
-          const subtitle = autofillEntrySubtitle(entry);
-          info.appendChild(createEl('div', { style: 'font-size:11px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', textContent: `${_t(autofillKindOf(entry).labelKey)}${subtitle ? ' · ' + subtitle : ''}` }));
+          const kind = autofillKindOf(entry);
           const title = autofillEntryTitle(entry);
-          const editBtn = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.autofill.edit'), 'aria-label': `${_t('settings.autofill.edit')} ${title}` });
-          editBtn.addEventListener('click', async () => {
-            const draft = await autofillEditDialog(entry.kind, entry);
-            if (draft && await autofillSaveEntry(vault, entry, draft)) renderContent();
-          }, { signal: lifecycle.signal });
-          const deleteBtn = createEl('button', { className: 'btn btn-sm btn-danger', textContent: _t('settings.autofill.delete'), 'aria-label': `${_t('settings.autofill.delete')} ${title}` });
-          deleteBtn.addEventListener('click', async () => {
-            const confirmed = await showModal(_t('settings.autofill.deleteTitle'), _t('settings.autofill.deleteBody', { title }), [
-              { label: _t('common.cancel'), value: null },
-              { label: _t('settings.autofill.delete'), value: true, danger: true },
-            ]);
-            if (!confirmed) return;
-            try {
-              await vault.remove(entry.id);
-            } catch (error) {
-              devLog('autofill vault delete failed', error);
-              await showModal(_t('settings.autofill.deleteTitle'), _t('settings.autofill.deleteFailed'));
-              return;
-            }
-            renderContent();
-          }, { signal: lifecycle.signal });
-          row.append(icon, info, editBtn, deleteBtn);
+          const subtitle = autofillEntrySubtitle(entry);
+          const row = createEl('nova-row', { className: 'nk-row', role: 'listitem' });
+          const text = createEl('nova-hstack', { className: 'nk-row-text', gap: 'normal' }, [
+            iconEl(kind.icon, 16),
+            settingsLabel(title, `${_t(kind.labelKey)}${subtitle ? ' · ' + subtitle : ''}`),
+          ]);
+          const editBtn = kitButton(_t('settings.autofill.edit'), {
+            ariaLabel: `${_t('settings.autofill.edit')} ${title}`,
+            onClick: async () => {
+              const draft = await autofillEditDialog(entry.kind, entry);
+              if (draft && await autofillSaveEntry(vault, entry, draft)) renderContent();
+            },
+          });
+          const deleteBtn = kitButton(_t('settings.autofill.delete'), {
+            variant: 'danger',
+            ariaLabel: `${_t('settings.autofill.delete')} ${title}`,
+            onClick: async () => {
+              const confirmed = await showModal(_t('settings.autofill.deleteTitle'), _t('settings.autofill.deleteBody', { title }), [
+                { label: _t('common.cancel'), value: null },
+                { label: _t('settings.autofill.delete'), value: true, danger: true },
+              ]);
+              if (!confirmed) return;
+              try {
+                await vault.remove(entry.id);
+              } catch (error) {
+                devLog('autofill vault delete failed', error);
+                await showModal(_t('settings.autofill.deleteTitle'), _t('settings.autofill.deleteFailed'));
+                return;
+              }
+              renderContent();
+            },
+          });
+          row.append(text, createEl('nova-hstack', { className: 'nk-controls', gap: 'normal', wrap: 'wrap' }, [editBtn, deleteBtn]));
           list.appendChild(row);
         }
         if (currentEntries.length > 1) {
-          const clearRow = createEl('div', { style: 'display:flex;justify-content:flex-end;margin-top:4px;' });
-          const clearBtn = createEl('button', { className: 'btn btn-sm btn-danger', textContent: _t('settings.autofill.deleteAll') });
-          clearBtn.addEventListener('click', async () => {
-            const confirmed = await showModal(_t('settings.autofill.deleteAllTitle'), _t('settings.autofill.deleteAllBody'), [
-              { label: _t('common.cancel'), value: null },
-              { label: _t('settings.autofill.deleteAll'), value: true, danger: true },
-            ]);
-            if (!confirmed) return;
-            await vault.clear();
-            renderContent();
-          }, { signal: lifecycle.signal });
-          clearRow.appendChild(clearBtn);
-          list.appendChild(clearRow);
+          list.appendChild(createEl('nova-hstack', { justify: 'end' }, [kitButton(_t('settings.autofill.deleteAll'), {
+            variant: 'danger',
+            onClick: async () => {
+              const confirmed = await showModal(_t('settings.autofill.deleteAllTitle'), _t('settings.autofill.deleteAllBody'), [
+                { label: _t('common.cancel'), value: null },
+                { label: _t('settings.autofill.deleteAll'), value: true, danger: true },
+              ]);
+              if (!confirmed) return;
+              await vault.clear();
+              renderContent();
+            },
+          })]));
         }
       };
       search.addEventListener('input', renderList, { signal: lifecycle.signal });
@@ -2779,61 +2489,39 @@
       }).catch((error) => devLog('autofill vault list failed', error));
 
       // App providers
-      const providerGroup = createEl('div', { className: 'nook-group', 'data-autofill-providers': '' });
-      providerGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.autofill.providersTitle') }));
-      providerGroup.appendChild(createEl('p', {
-        textContent: _t('settings.autofill.providersHint'),
-        style: { color: 'var(--text-secondary)', fontSize: '12px', margin: '0 0 10px' }
-      }));
+      const providerGroup = settingsGroup(_t('settings.autofill.providersTitle'), { className: 'nk-autofill-providers' });
+      providerGroup.appendChild(hint(_t('settings.autofill.providersHint')));
       let providers = [];
       try { providers = vault.providers(); } catch { providers = []; }
       if (!providers.length) {
-        providerGroup.appendChild(createEl('div', {
-          style: 'padding:12px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;color:var(--text-muted);font-size:13px;',
-          textContent: _t('settings.autofill.noProviders')
-        }));
+        providerGroup.appendChild(createEl('nova-empty-state', { heading: _t('settings.autofill.noProviders') }));
       }
       for (const provider of providers) {
         const appName = OS.apps?.[provider.appId]?.name || provider.appId;
-        const row = createEl('div', { style: 'display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border-subtle);border-radius:8px;margin-bottom:6px;' });
-        const info = createEl('div', { style: 'flex:1;min-width:0;' });
-        info.appendChild(createEl('div', { style: 'font-size:13px;font-weight:600;', textContent: appName }));
-        info.appendChild(createEl('div', { style: 'font-size:11px;color:var(--text-muted);', textContent: `${_t('settings.autofill.provides')} ${provider.types.join(', ')}` }));
         // The row already names the app, so the switch stands alone.
-        const toggle = createEl('button', {
-          className: 'toggle' + (provider.enabled ? ' active' : ''),
-          role: 'switch',
-          'aria-checked': String(provider.enabled),
-          'aria-label': `${_t('settings.autofill.enabled')} ${appName}`,
-          style: 'flex-shrink:0;'
-        });
-        toggle.addEventListener('click', () => {
-          vault.setProviderEnabled(provider.appId, !provider.enabled);
-          renderContent();
-        }, { signal: lifecycle.signal });
-        const forgetBtn = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.autofill.forget') });
-        forgetBtn.addEventListener('click', () => { vault.forgetProvider(provider.appId); renderContent(); }, { signal: lifecycle.signal });
-        row.append(info, toggle, forgetBtn);
-        providerGroup.appendChild(row);
+        providerGroup.appendChild(settingsRow(appName, `${_t('settings.autofill.provides')} ${provider.types.join(', ')}`,
+          kitToggle({
+            checked: provider.enabled,
+            ariaLabel: `${_t('settings.autofill.enabled')} ${appName}`,
+            onChange: () => { vault.setProviderEnabled(provider.appId, !provider.enabled); renderContent(); },
+          }),
+          kitButton(_t('settings.autofill.forget'), {
+            onClick: () => { vault.forgetProvider(provider.appId); renderContent(); },
+          }),
+        ));
       }
       mainContent.appendChild(providerGroup);
     }
 
     // Apps
     function renderApps() {
-      mainContent.appendChild(createEl('h2', { textContent: _t('settings.appPermissions.title'), style: { marginBottom: '4px' } }));
-      mainContent.appendChild(createEl('p', {
-        textContent: _t('settings.appPermissions.subtitle'),
-        style: { color: 'var(--text-secondary)', fontSize: '13px', marginBottom: '20px' }
-      }));
+      mainContent.appendChild(hint(_t('settings.appPermissions.subtitle')));
 
       const mgr  = typeof AppPermissionManager !== 'undefined' ? AppPermissionManager : null;
       const pmap = typeof AppPermissionsMap    !== 'undefined' ? AppPermissionsMap    : null;
 
       if (!mgr || !pmap) {
-        const warn = createEl('div', { style: 'padding:16px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;color:var(--text-secondary);font-size:13px;' });
-        warn.textContent = 'Permission system not available.';
-        mainContent.appendChild(warn);
+        mainContent.appendChild(createEl('nova-banner', { className: 'nk-wide', variant: 'warning', textContent: 'Permission system not available.' }));
         return;
       }
 
@@ -2873,6 +2561,17 @@
       const visibleSystemNovaApps = filterDev(systemNovaApps);
       const visibleUserNovaApps  = filterDev(userNovaApps);
 
+      function permLabel(permission) {
+        if (mgr?.permissionLabel) return mgr.permissionLabel(permission);
+        return PERM_LABELS[permission] ?? permission;
+      }
+      function permRiskLabel(risk) {
+        if (mgr?.riskLabel) return mgr.riskLabel(risk);
+        return risk.charAt(0).toUpperCase() + risk.slice(1);
+      }
+
+      // One app: a kit disclosure whose body holds the badge summary, the
+      // package details and one switch per sensitive permission.
       function buildAppCard(appId, novaData) {
         const entry   = (typeof OS !== 'undefined' && OS.apps) ? OS.apps[appId] : null;
         const appName = novaData?.name ?? entry?.name ?? appId;
@@ -2897,96 +2596,60 @@
 
         if (dangerous.length === 0 && normal.length === 0 && !novaData && !appId.startsWith('wa_')) return null;
 
-        const card = createEl('div', {
-          style: 'background:var(--bg-elevated);border:1px solid var(--border);border-radius:10px;margin-bottom:12px;overflow:hidden;'
-        });
-
-        const header     = createEl('div', { style: 'display:flex;align-items:center;justify-content:space-between;padding:12px 14px;cursor:pointer;user-select:none;' });
-        const headerLeft = createEl('div', { style: 'display:flex;align-items:center;gap:10px;' });
-
-        // App icon — built via DOM API to avoid XSS from app-provided data URIs
-        const iconEl = createEl('div', {
-          style: 'width:34px;height:34px;border-radius:8px;background:var(--accent-muted,rgba(88,166,255,0.15));display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:var(--accent);flex-shrink:0;overflow:hidden;'
-        });
-        const iconVal  = novaData?.icon ?? entry?.icon ?? null;
-        const isEmoji  = iconVal && /\p{Emoji}/u.test(iconVal) && iconVal.length <= 4;
-        const isSvgKey = iconVal && !isEmoji && /^[a-z][a-z0-9-]*$/.test(iconVal);
-        const isDataUri = iconVal && typeof iconVal === 'string' && iconVal.startsWith('data:image/svg+xml;base64,');
-        if (isSvgKey && typeof svgIcon === 'function') {
-          iconEl.innerHTML = svgIcon(iconVal, 18);
-          iconEl.style.color = 'var(--accent)';
-        } else if (isEmoji) {
-          iconEl.style.fontSize = '20px';
-          iconEl.textContent = iconVal;
-        } else if (isDataUri) {
-          // Use DOM API + src property — safe even if the data URI contains quote chars
-          iconEl.style.background = 'transparent';
-          const img = createEl('img', { src: iconVal, width: 18, height: 18, alt: '', draggable: false });
-          img.style.display = 'block';
-          iconEl.replaceChildren(img);
-        } else {
-          iconEl.textContent = appName.charAt(0).toUpperCase();
-        }
-        headerLeft.appendChild(iconEl);
-
-        const nameEl = createEl('div');
-        nameEl.appendChild(createEl('div', { textContent: appName, style: 'font-weight:600;font-size:13.5px;color:var(--text-primary);' }));
+        const card = createEl('nova-disclosure', { className: 'nk-app nk-wide', heading: appName });
+        const body = createEl('nova-vstack', { gap: 'normal' });
 
         // Badge row — refreshed in-place on toggle
-        const badgeRow = createEl('div', { style: 'display:flex;gap:4px;margin-top:3px;flex-wrap:wrap;' });
-        function permLabel(permission) {
-        if (mgr?.permissionLabel) return mgr.permissionLabel(permission);
-        return PERM_LABELS[permission] ?? permission;
-      }
-      function permRiskLabel(risk) {
-        if (mgr?.riskLabel) return mgr.riskLabel(risk);
-        return risk.charAt(0).toUpperCase() + risk.slice(1);
-      }
-
-      function refreshBadges() {
+        const badgeRow = createEl('nova-hstack', { className: 'nk-badge-row', gap: 'tight', wrap: 'wrap' });
+        function refreshBadges() {
           badgeRow.replaceChildren();
           const grantedCount = dangerous.filter(p => mgr.isGranted(p, appId)).length;
           const deniedCount  = dangerous.filter(p => mgr.isDenied ? mgr.isDenied(p, appId) : false).length;
           const pendingCount = dangerous.length - grantedCount - deniedCount;
-          if (grantedCount > 0) badgeRow.appendChild(createEl('span', { textContent: _t('settings.appPermissions.badgeAllowed', { count: grantedCount }), style: 'font-size:10px;padding:1px 7px;border-radius:20px;background:color-mix(in srgb,var(--text-success) 12%,transparent);color:var(--text-success);border:1px solid color-mix(in srgb,var(--text-success) 30%,transparent);' }));
-          if (deniedCount  > 0) badgeRow.appendChild(createEl('span', { textContent: _t('settings.appPermissions.badgeDenied', { count: deniedCount }),  style: 'font-size:10px;padding:1px 7px;border-radius:20px;background:color-mix(in srgb,var(--text-danger) 12%,transparent);color:var(--text-danger);border:1px solid color-mix(in srgb,var(--text-danger) 30%,transparent);' }));
-          if (pendingCount > 0) badgeRow.appendChild(createEl('span', { textContent: _t('settings.appPermissions.badgeNotAsked', { count: pendingCount }), style: 'font-size:10px;padding:1px 7px;border-radius:20px;background:var(--bg-hover);color:var(--text-muted);border:1px solid var(--border-subtle);' }));
+          if (grantedCount > 0) badgeRow.appendChild(createEl('nova-badge', { className: 'nk-badge-success', textContent: _t('settings.appPermissions.badgeAllowed', { count: grantedCount }) }));
+          if (deniedCount  > 0) badgeRow.appendChild(createEl('nova-badge', { variant: 'danger', textContent: _t('settings.appPermissions.badgeDenied', { count: deniedCount }) }));
+          if (pendingCount > 0) badgeRow.appendChild(createEl('nova-badge', { variant: 'neutral', textContent: _t('settings.appPermissions.badgeNotAsked', { count: pendingCount }) }));
           if (dangerous.length === 0 && normal.length === 0)
-            badgeRow.appendChild(createEl('span', { textContent: _t('settings.appPermissions.noPermissions'), style: 'font-size:10px;padding:1px 7px;border-radius:20px;background:var(--bg-hover);color:var(--text-muted);border:1px solid var(--border-subtle);' }));
+            badgeRow.appendChild(createEl('nova-badge', { variant: 'neutral', textContent: _t('settings.appPermissions.noPermissions') }));
           else if (dangerous.length === 0)
-            badgeRow.appendChild(createEl('span', { textContent: _t('settings.appPermissions.noSensitivePermissions'), style: 'font-size:10px;padding:1px 7px;border-radius:20px;background:var(--bg-hover);color:var(--text-muted);border:1px solid var(--border-subtle);' }));
+            badgeRow.appendChild(createEl('nova-badge', { variant: 'neutral', textContent: _t('settings.appPermissions.noSensitivePermissions') }));
         }
         refreshBadges();
 
-        if (appVersion || appAuthor || appVerified !== null) {
-          const metaRow = createEl('div', { style: 'display:flex;gap:8px;margin-top:3px;align-items:center;flex-wrap:wrap;' });
-          if (appVersion)        metaRow.appendChild(createEl('span', { textContent: 'v' + appVersion,  style: 'font-size:10px;color:var(--text-muted);font-family:monospace;' }));
-          if (appAuthor)         metaRow.appendChild(createEl('span', { textContent: _t('settings.appPermissions.byAuthor', { author: appAuthor }), style: 'font-size:10px;color:var(--text-muted);' }));
-          if (appVerified === true)  metaRow.appendChild(createEl('span', { textContent: '\u2713 ' + _t('settings.appPermissions.verified'),   style: 'font-size:10px;color:var(--text-success);' }));
-          if (appVerified === false) metaRow.appendChild(createEl('span', { textContent: '\u26A0 ' + _t('settings.appPermissions.unverified'), style: 'font-size:10px;color:var(--text-warning);' }));
-          nameEl.appendChild(metaRow);
+        // Package details: version, author and signature state.
+        const meta = [
+          appVersion ? 'v' + appVersion : null,
+          appAuthor ? _t('settings.appPermissions.byAuthor', { author: appAuthor }) : null,
+          appVerified === true ? '\u2713 ' + _t('settings.appPermissions.verified') : null,
+          appVerified === false ? '\u26A0 ' + _t('settings.appPermissions.unverified') : null,
+        ].filter(Boolean).join(' · ');
+
+        const summary = createEl('nova-hstack', { gap: 'normal', align: 'center' });
+        summary.append(badgeRow, createEl('nova-spacer'));
+        if (dangerous.length > 0) {
+          summary.appendChild(kitButton(_t('settings.appPermissions.resetAll'), {
+            onClick: async () => {
+              if (mgr.resetPermission) {
+                for (const p of dangerous) await mgr.resetPermission(p, appId);
+              } else {
+                await mgr.revokeAllPermissions(appId);
+              }
+              // Sync every switch now that the underlying grants are cleared.
+              for (const toggle of Object.values(toggleEls)) toggle.checked = false;
+              Notify.show({ title: _t('settings.appPermissions.resetTitle'), body: _t('settings.appPermissions.resetBody', { app: appName }), type: 'info', appName: 'Settings' });
+              refreshBadges();
+            },
+          }));
         }
-        nameEl.appendChild(badgeRow);
-        headerLeft.appendChild(nameEl);
-        header.appendChild(headerLeft);
+        body.appendChild(summary);
+        if (meta) body.appendChild(createEl('div', { className: 'nova-caption', textContent: meta }));
 
-        const chevron = createEl('span', { style: 'color:var(--text-muted);font-size:12px;transition:transform 0.2s;', textContent: '\u25B6', 'aria-hidden': 'true' });
-        header.appendChild(chevron);
-        card.appendChild(header);
-
-        // Expandable body
-        const body = createEl('div', { style: 'display:none;border-top:1px solid var(--border-subtle);' });
-
-        // References to each permission's toggle for in-place sync
+        // References to each permission's switch for in-place sync
         const toggleEls = {};
 
         if (dangerous.length > 0) {
-          const section = createEl('div', { style: 'padding:10px 14px 6px;' });
-          section.appendChild(createEl('div', {
-            textContent: _t('settings.appPermissions.sensitivePermissions'),
-            style: 'font-size:10px;font-weight:700;letter-spacing:0.07em;color:var(--text-muted);margin-bottom:8px;text-transform:uppercase;'
-          }));
-
+          body.appendChild(createEl('div', { className: 'nova-caption nk-section-heading', textContent: _t('settings.appPermissions.sensitivePermissions') }));
+          const rows = createEl('nova-group', { className: 'nk-rows' });
           for (const perm of dangerous) {
             const cat       = AppPermissionManager.PERMISSION_CATEGORIES?.[perm];
             const risk      = cat?.risk ?? 'medium';
@@ -2994,79 +2657,43 @@
             const isGranted = mgr.isGranted(perm, appId);
             const isDenied  = mgr.isDenied ? mgr.isDenied(perm, appId) : false;
 
-            const row = createEl('div', { style: 'display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border-subtle);' });
-            const left = createEl('div', { style: 'display:flex;align-items:center;gap:8px;' });
+            const riskBadge = createEl('nova-badge', { textContent: permRiskLabel(risk) });
+            if (RISK_VARIANT[risk] === 'warning') riskBadge.classList.add('nk-badge-warning');
+            else riskBadge.setAttribute('variant', RISK_VARIANT[risk] ?? 'neutral');
 
-            const riskBadge = createEl('span', {
-              textContent: permRiskLabel(risk),
-              style: 'font-size:9px;padding:1px 6px;border-radius:20px;background:' + RISK_BG[risk] + ';color:' + RISK_COLOR[risk] + ';border:1px solid ' + RISK_BORDER[risk] + ';font-weight:600;'
+            const toggle = kitToggle({
+              checked: isGranted,
+              ariaLabel: label,
+              onChange: async () => {
+                if (toggle.checked) {
+                  // Clear any prior denial, then grant once
+                  if (mgr.resetPermission) await Promise.resolve(mgr.resetPermission(perm, appId)).catch(err => devLog('resetPermission failed:', err));
+                  await mgr.grantPermission(perm, appId, { permanent: true, reason: 'Manually granted via Settings', grantedBy: 'user' });
+                } else {
+                  await mgr.revokePermission(perm, appId);
+                }
+                toggle.toggleAttribute('data-denied', !toggle.checked && !!mgr.isDenied?.(perm, appId));
+                refreshBadges();
+              },
             });
-            const labelEl = createEl('div');
-            labelEl.appendChild(createEl('div', { textContent: label, style: 'font-size:13px;color:var(--text-primary);font-weight:500;' }));
-            labelEl.appendChild(createEl('div', { textContent: perm,  style: 'font-size:10px;color:var(--text-muted);font-family:monospace;' }));
-            if (cat?.specialAccess) {
-              labelEl.appendChild(createEl('div', {
-                textContent: _t('settings.appPermissions.specialAccess'),
-                style: 'font-size:10px;color:var(--text-muted);margin-top:2px;',
-              }));
-            }
-            left.append(riskBadge, labelEl);
-            row.appendChild(left);
+            toggle.toggleAttribute('data-denied', isDenied);
+            toggleEls[perm] = toggle;
 
-            const toggleWrap  = createEl('label', { style: 'position:relative;display:inline-block;width:40px;height:22px;flex-shrink:0;cursor:pointer;' });
-            const toggleInput = createEl('input', { type: 'checkbox' });
-            toggleInput.style.cssText = 'opacity:0;position:absolute;inset:0;width:100%;height:100%;cursor:pointer;z-index:2;';
-            toggleInput.checked = isGranted;
-            toggleInput.setAttribute('aria-label', label);
-            const slider = createEl('span', {
-              style: 'position:absolute;inset:0;border-radius:22px;transition:background 0.2s;background:' + (isGranted ? 'var(--accent)' : (isDenied ? 'color-mix(in srgb,var(--text-danger) 30%,transparent)' : 'var(--bg-elevated)')) + ';border:1px solid var(--border-subtle);'
-            });
-            const knob = createEl('span', {
-              style: 'position:absolute;top:2px;left:' + (isGranted ? '20px' : '2px') + ';width:16px;height:16px;border-radius:50%;background:' + (isGranted ? 'var(--text-on-accent)' : 'var(--bg-base)') + ';transition:left 0.2s;box-shadow:0 1px 3px rgba(0,0,0,0.3);'
-            });
-            slider.appendChild(knob);
-            toggleWrap.append(toggleInput, slider);
-
-            toggleEls[perm] = { toggleInput, slider, knob };
-
-            toggleInput.addEventListener('change', async () => {
-              if (toggleInput.checked) {
-                // Clear any prior denial, then grant once
-                if (mgr.resetPermission) await Promise.resolve(mgr.resetPermission(perm, appId)).catch(err => devLog('resetPermission failed:', err));
-                await mgr.grantPermission(perm, appId, { permanent: true, reason: 'Manually granted via Settings', grantedBy: 'user' });
-                slider.style.background = 'var(--accent)';
-                knob.style.background = 'var(--text-on-accent)';
-                knob.style.left = '20px';
-              } else {
-                await mgr.revokePermission(perm, appId);
-                slider.style.background = 'color-mix(in srgb,var(--text-danger) 30%,transparent)';
-                knob.style.background = 'var(--bg-base)';
-                knob.style.left = '2px';
-              }
-              refreshBadges();
-            });
-
-            row.appendChild(toggleWrap);
-            section.appendChild(row);
+            const row = createEl('nova-row', { className: 'nk-row' });
+            const text = createEl('nova-hstack', { className: 'nk-row-text', gap: 'normal' }, [riskBadge, settingsLabel(label, perm + (cat?.specialAccess ? ' · ' + _t('settings.appPermissions.specialAccess') : ''))]);
+            row.append(text, toggle);
+            rows.appendChild(row);
           }
-          body.appendChild(section);
+          body.appendChild(rows);
         }
 
         if (normal.length > 0) {
-          const normSection = createEl('div', { style: 'padding:8px 14px 10px;' });
-          normSection.appendChild(createEl('div', {
-            textContent: _t('settings.appPermissions.automaticPermissions'),
-            style: 'font-size:10px;font-weight:700;letter-spacing:0.07em;color:var(--text-muted);margin-bottom:6px;text-transform:uppercase;'
-          }));
-          const normList = createEl('div', { style: 'display:flex;flex-wrap:wrap;gap:5px;' });
+          body.appendChild(createEl('div', { className: 'nova-caption nk-section-heading', textContent: _t('settings.appPermissions.automaticPermissions') }));
+          const normList = createEl('nova-hstack', { className: 'nk-badge-row', gap: 'tight', wrap: 'wrap' });
           for (const perm of normal) {
-            normList.appendChild(createEl('span', {
-              textContent: permLabel(perm),
-              style: 'font-size:11px;padding:2px 8px;border-radius:20px;background:color-mix(in srgb,var(--text-success) 8%,transparent);color:var(--text-success);border:1px solid color-mix(in srgb,var(--text-success) 20%,transparent);'
-            }));
+            normList.appendChild(createEl('nova-badge', { className: 'nk-badge-success', textContent: permLabel(perm) }));
           }
-          normSection.appendChild(normList);
-          body.appendChild(normSection);
+          body.appendChild(normList);
         }
 
         // Live per-app resource counts for the newer surfaces — visible in
@@ -3107,58 +2734,18 @@
             if (pushQueue > 0) liveCounts.push(_t(pushQueue === 1 ? 'settings.appPermissions.queuedPushOne' : 'settings.appPermissions.queuedPushesMany', { count: pushQueue }));
           }
           if (liveCounts.length > 0) {
-            const liveSection = createEl('div', { style: 'padding:0 14px 10px;' });
-            liveSection.appendChild(createEl('div', {
-              textContent: _t('settings.appPermissions.inUse'),
-              style: 'font-size:10px;font-weight:700;letter-spacing:0.07em;color:var(--text-muted);margin-bottom:4px;text-transform:uppercase;'
-            }));
-            liveSection.appendChild(createEl('div', {
-              textContent: liveCounts.join(' · '),
-              style: 'font-size:11px;color:var(--text-muted);'
-            }));
-            body.appendChild(liveSection);
+            body.appendChild(settingsRow(_t('settings.appPermissions.inUse'), liveCounts.join(' · ')));
           }
         } catch (_) { /* counts are informational; never block the page */ }
 
-        if (dangerous.length > 0) {
-          const footer   = createEl('div', { style: 'padding:8px 14px;border-top:1px solid var(--border-subtle);display:flex;justify-content:flex-end;' });
-          const resetBtn = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.appPermissions.resetAll'), style: 'font-size:11px;' });
-          resetBtn.addEventListener('click', async () => {
-            if (mgr.resetPermission) {
-              for (const p of dangerous) await mgr.resetPermission(p, appId);
-            } else {
-              await mgr.revokeAllPermissions(appId);
-            }
-            // Sync every toggle's checked state + slider/knob visuals now
-            // that the underlying grants have been cleared.
-            for (const p of dangerous) {
-              const t = toggleEls[p];
-              if (!t) continue;
-              t.toggleInput.checked = false;
-              t.slider.style.background = 'var(--bg-elevated)';
-              t.knob.style.left = '2px';
-            }
-            Notify.show({ title: _t('settings.appPermissions.resetTitle'), body: _t('settings.appPermissions.resetBody', { app: appName }), type: 'info', appName: 'Settings' });
-            refreshBadges();
-          }, { signal: lifecycle.signal });
-          footer.appendChild(resetBtn);
-          body.appendChild(footer);
-        }
-
         card.appendChild(body);
-
-        let expanded = false;
-        header.addEventListener('click', () => {
-          expanded = !expanded;
-          body.style.display       = expanded ? 'block' : 'none';
-          chevron.style.transform  = expanded ? 'rotate(90deg)' : 'rotate(0deg)';
-        }, { signal: lifecycle.signal });
-
         return card;
       }
 
+      const sectionHeading = text => createEl('div', { className: 'nova-title nk-section-heading nk-wide', textContent: text });
+
       if (visibleBuiltIns.length > 0 || visibleSystemNovaApps.length > 0) {
-        mainContent.appendChild(createEl('div', { textContent: _t('settings.appPermissions.builtInApps'), style: 'font-size:10px;font-weight:700;letter-spacing:0.07em;color:var(--text-muted);margin-bottom:10px;text-transform:uppercase;' }));
+        mainContent.appendChild(sectionHeading(_t('settings.appPermissions.builtInApps')));
         for (const id of visibleBuiltIns) {
           const card = buildAppCard(id);
           if (card) mainContent.appendChild(card);
@@ -3172,7 +2759,7 @@
       }
 
       if (visibleUserNovaApps.length > 0) {
-        mainContent.appendChild(createEl('div', { textContent: _t('settings.appPermissions.installedPackages'), style: 'font-size:10px;font-weight:700;letter-spacing:0.07em;color:var(--text-muted);margin:16px 0 10px;text-transform:uppercase;' }));
+        mainContent.appendChild(sectionHeading(_t('settings.appPermissions.installedPackages')));
         for (const novaData of visibleUserNovaApps) {
           const card = buildAppCard(novaData.id, novaData);
           if (card) mainContent.appendChild(card);
@@ -3180,7 +2767,7 @@
       }
 
       if (webApps.length > 0) {
-        mainContent.appendChild(createEl('div', { textContent: _t('settings.appPermissions.webApps'), style: 'font-size:10px;font-weight:700;letter-spacing:0.07em;color:var(--text-muted);margin:16px 0 10px;text-transform:uppercase;' }));
+        mainContent.appendChild(sectionHeading(_t('settings.appPermissions.webApps')));
         for (const id of webApps) {
           const card = buildAppCard(id);
           if (card) mainContent.appendChild(card);
@@ -3188,24 +2775,16 @@
       }
 
       if (visibleBuiltIns.length === 0 && webApps.length === 0 && visibleSystemNovaApps.length === 0 && visibleUserNovaApps.length === 0) {
-        const empty = createEl('div', { style: 'text-align:center;color:var(--text-muted);padding:40px 0;font-size:13px;' });
-        empty.textContent = 'No apps found.';
-        mainContent.appendChild(empty);
+        mainContent.appendChild(createEl('nova-empty-state', { className: 'nk-wide', heading: 'No apps found.' }));
       }
     }
 
     // Default Apps
     function renderDefaultApps() {
-      mainContent.appendChild(createEl('h2', { textContent: _t('settings.sidebar.defaultApps'), style: { marginBottom: '4px' } }));
-      mainContent.appendChild(createEl('p', {
-        textContent: _t('settings.defaultApps.subtitle'),
-        style: { color: 'var(--text-secondary)', fontSize: '13px', marginBottom: '20px' }
-      }));
+      mainContent.appendChild(hint(_t('settings.defaultApps.subtitle')));
 
       if (typeof DefaultApps === 'undefined') {
-        const warn = createEl('div', { style: 'padding:16px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;color:var(--text-secondary);font-size:13px;' });
-        warn.textContent = _t('settings.defaultApps.systemUnavailable');
-        mainContent.appendChild(warn);
+        mainContent.appendChild(createEl('nova-banner', { className: 'nk-wide', variant: 'warning', textContent: _t('settings.defaultApps.systemUnavailable') }));
         return;
       }
 
@@ -3213,59 +2792,45 @@
       // apps.openDefaultAppsSettings() — purely informational.
       if (requestingAppId && highlightCategory && DefaultApps.CATEGORIES[highlightCategory]) {
         const requestingName = (typeof OS !== 'undefined' && OS.apps?.[requestingAppId]?.name) || requestingAppId;
-        const banner = createEl('div', {
-          style: 'display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--accent-muted,rgba(88,166,255,0.12));border:1px solid var(--accent);border-radius:8px;margin-bottom:16px;font-size:12.5px;color:var(--text-primary);'
-        });
-        banner.textContent = _t('settings.defaultApps.requestBanner', { app: requestingName, category: DefaultApps.CATEGORIES[highlightCategory].name });
-        mainContent.appendChild(banner);
+        mainContent.appendChild(createEl('nova-banner', {
+          className: 'nk-wide',
+          textContent: _t('settings.defaultApps.requestBanner', { app: requestingName, category: DefaultApps.CATEGORIES[highlightCategory].name }),
+        }));
       }
 
-      const list = createEl('div', { style: 'display:flex;flex-direction:column;gap:2px;' });
-      mainContent.appendChild(list);
+      const list = settingsGroup(null, { wide: true, className: 'nk-default-apps' });
 
+      // An app's icon in a tinted box: its icon when it has one, else its
+      // initial.
       function iconFor(iconVal, name) {
-        const el = createEl('div', {
-          style: 'width:32px;height:32px;border-radius:8px;background:var(--accent-muted,rgba(88,166,255,0.15));display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;color:var(--accent);'
-        });
+        const box = createEl('span', { className: 'nk-app-icon', 'aria-hidden': 'true' });
         if (iconVal && typeof svgIcon === 'function') {
-          el.innerHTML = svgIcon(iconVal, 16);
+          box.appendChild(iconEl(iconVal, 16, 'nk-icon-plain'));
         } else {
-          el.style.fontSize = '14px';
-          el.style.fontWeight = '700';
-          el.textContent = (name || '?').charAt(0).toUpperCase();
+          box.textContent = (name || '?').charAt(0).toUpperCase();
         }
-        return el;
+        return box;
       }
 
       // One row per category: icon, category name, current default, Change button.
       // Rows self-refresh after a choice is made — no full section re-render.
       function buildCategoryRow(categoryId, category) {
         const isHighlighted = categoryId === highlightCategory;
-        const row = createEl('div', {
-          style: 'display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:var(--bg-elevated);border:1px solid ' + (isHighlighted ? 'var(--accent)' : 'var(--border)') + ';border-radius:10px;margin-bottom:8px;'
+        const row = createEl('nova-row', { className: 'nk-row' + (isHighlighted ? ' nk-row-highlight' : '') });
+        const iconWrap = createEl('span', { className: 'nk-icon' });
+        const currentLabel = createEl('span', { className: 'nova-caption nk-row-desc' });
+        const text = createEl('nova-hstack', { className: 'nk-row-text', gap: 'normal' }, [iconWrap, settingsLabel(category.name, currentLabel)]);
+
+        const changeBtn = kitButton(_t('settings.defaultApps.change'), {
+          onClick: () => openPicker(categoryId, category, refreshCurrent),
         });
-
-        const left = createEl('div', { style: 'display:flex;align-items:center;gap:12px;' });
-        const iconWrap = createEl('div');
-        left.appendChild(iconWrap);
-
-        const textWrap = createEl('div');
-        textWrap.appendChild(createEl('div', { textContent: category.name, style: 'font-weight:600;font-size:13.5px;color:var(--text-primary);' }));
-        const currentLabel = createEl('div', { style: 'font-size:12px;color:var(--text-muted);margin-top:2px;' });
-        textWrap.appendChild(currentLabel);
-        left.appendChild(textWrap);
-        row.appendChild(left);
-
-        const changeBtn = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.defaultApps.change') });
-        row.appendChild(changeBtn);
 
         function refreshCurrent() {
           const candidates = DefaultApps.getAppsForCategory(categoryId);
           const chosenId   = DefaultApps.getDefault(categoryId);
           const chosen     = candidates.find(a => a.id === chosenId) || candidates[0] || null;
 
-          iconWrap.replaceChildren();
-          iconWrap.appendChild(iconFor(chosen?.icon, chosen?.name));
+          iconWrap.replaceChildren(iconFor(chosen?.icon, chosen?.name));
 
           if (chosen) {
             currentLabel.textContent = chosen.name + (chosenId ? '' : _t('settings.defaultApps.systemDefaultSuffix'));
@@ -3273,139 +2838,83 @@
             currentLabel.textContent = _t('settings.defaultApps.noAppAvailable');
           }
           changeBtn.disabled = candidates.length === 0;
-          changeBtn.style.opacity = candidates.length === 0 ? '0.5' : '';
         }
         refreshCurrent();
 
-        changeBtn.addEventListener('click', () => openPicker(categoryId, category, refreshCurrent), { signal: lifecycle.signal });
-
+        row.append(text, changeBtn);
         return row;
       }
 
-      // Picker popup — lists every app that declared support for this category.
+      // Picker dialog — a kit radio group over every app that declared
+      // support for this category, plus the system default.
       function openPicker(categoryId, category, onChosen) {
         const candidates = DefaultApps.getAppsForCategory(categoryId);
         const currentId  = DefaultApps.getDefault(categoryId);
         const selectedId = currentId || candidates[0]?.id || null;
+        // The dialog element arrives from onMount, before any choice can be made.
+        let dialog = null;
 
-        const overlay = createEl('div', {
-          tabIndex: -1,
-          style: 'position:fixed;inset:0;z-index:99001;background:rgba(0,0,0,0.45);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;'
-        });
-        const ac = mountOverlay(overlay);
-
-        const card = createEl('div', {
-          style: 'background:var(--bg-elevated);border:1px solid var(--border);border-radius:12px;width:360px;max-height:70vh;overflow-y:auto;box-shadow:0 8px 32px rgba(0,0,0,0.5);'
-        });
-
-        const header = createEl('div', { style: 'padding:16px 18px 12px;border-bottom:1px solid var(--border-subtle);' });
-        header.appendChild(createEl('div', { textContent: _t('settings.defaultApps.pickerTitle', { category: category.name }), style: 'font-weight:600;font-size:14px;color:var(--text-primary);' }));
-        header.appendChild(createEl('div', { textContent: _t('settings.defaultApps.pickerSubtitle'), style: 'font-size:11.5px;color:var(--text-muted);margin-top:2px;' }));
-        card.appendChild(header);
-
-        const body = createEl('div', { style: 'padding:8px;' });
-
+        const body = createEl('nova-vstack', { gap: 'normal' });
+        body.appendChild(createEl('div', { className: 'nova-caption', textContent: _t('settings.defaultApps.pickerSubtitle') }));
         if (candidates.length === 0) {
-          body.appendChild(createEl('div', {
-            textContent: _t('settings.defaultApps.pickerEmpty'),
-            style: 'padding:16px;text-align:center;color:var(--text-muted);font-size:12.5px;'
-          }));
-        }
-
-        for (const app of candidates) {
-          const optRow = createEl('div', {
-            role: 'radio',
-            tabindex: '0',
-            'aria-checked': String(app.id === selectedId),
-            style: `display:flex;align-items:center;gap:10px;padding:10px 10px;border-radius:8px;cursor:pointer;background:${app.id === selectedId ? 'var(--accent-muted, rgba(59,130,246,0.14))' : 'transparent'};`
-          });
-          optRow.addEventListener('mouseenter', () => {
-            if (app.id !== selectedId) optRow.style.background = 'var(--bg-hover, rgba(255,255,255,0.05))';
-          });
-          optRow.addEventListener('mouseleave', () => {
-            if (app.id !== selectedId) optRow.style.background = 'transparent';
-          });
-
-          optRow.appendChild(iconFor(app.icon, app.name));
-
-          optRow.appendChild(createEl('div', { textContent: app.name, style: 'flex:1;font-size:13px;color:var(--text-primary);' }));
-
-          const radio = createEl('div', {
-            style: 'width:16px;height:16px;border-radius:50%;border:2px solid ' + (app.id === selectedId ? 'var(--accent)' : 'var(--border)') + ';display:flex;align-items:center;justify-content:center;flex-shrink:0;'
-          });
-          if (app.id === selectedId) {
-            radio.appendChild(createEl('div', { style: 'width:8px;height:8px;border-radius:50%;background:var(--accent);' }));
+          body.appendChild(createEl('nova-empty-state', { heading: _t('settings.defaultApps.pickerEmpty') }));
+        } else {
+          const group = createEl('nova-radio-group', { 'aria-label': category.name });
+          for (const app of candidates) {
+            group.appendChild(createEl('nova-radio', { value: app.id, checked: app.id === selectedId }, app.name));
           }
-          optRow.appendChild(radio);
-
-          const choose = async () => {
+          group.addEventListener('change', () => {
+            const chosen = group.value;
             try {
-              if (!DefaultApps.setDefault(categoryId, app.id)) {
+              if (!DefaultApps.setDefault(categoryId, chosen)) {
                 Notify.show({ title: _t('settings.defaultApps.notChanged'), body: _t('settings.defaultApps.noLongerAvailable'), type: 'error', appName: 'Nook' });
                 return;
               }
-              dismissOverlay(overlay);
+              dismissOverlay(dialog);
               onChosen();
             } catch (err) {
               Notify.show({ title: _t('settings.defaultApps.notChanged'), body: err?.message || _t('settings.defaultApps.couldNotSave'), type: 'error', appName: 'Nook' });
             }
-          };
-          optRow.addEventListener('click', choose, { signal: ac.signal });
-          optRow.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); }
-          }, { signal: ac.signal });
-
-          body.appendChild(optRow);
+          }, { signal: lifecycle.signal });
+          body.appendChild(group);
         }
 
-        const resetRow = createEl('button', {
-          type: 'button',
-          textContent: _t('settings.defaultApps.useSystemDefault'),
-          style: 'width:100%;text-align:start;padding:10px;border:0;border-radius:8px;background:transparent;color:var(--text-secondary);font-size:12.5px;cursor:pointer;'
-        });
-        resetRow.addEventListener('click', () => {
+        return openDialog({
+          heading: _t('settings.defaultApps.pickerTitle', { category: category.name }),
+          body,
+          actions: [
+            { label: _t('common.cancel'), value: null },
+            { label: _t('settings.defaultApps.useSystemDefault'), value: 'system-default' },
+          ],
+          onMount: el => { dialog = el; },
+        }).then(result => {
+          if (result !== 'system-default') return;
           try {
             if (!DefaultApps.setDefault(categoryId, null)) {
               Notify.show({ title: _t('settings.defaultApps.notChanged'), body: _t('settings.defaultApps.couldNotRestore'), type: 'error', appName: 'Nook' });
               return;
             }
-            dismissOverlay(overlay);
             onChosen();
           } catch (err) {
             Notify.show({ title: _t('settings.defaultApps.notChanged'), body: err?.message || _t('settings.defaultApps.couldNotRestore'), type: 'error', appName: 'Nook' });
           }
-        }, { signal: ac.signal });
-        body.appendChild(resetRow);
-
-        card.appendChild(body);
-        overlay.appendChild(card);
-
-        overlay.addEventListener('click', (e) => {
-          if (e.target === overlay) dismissOverlay(overlay);
-        }, { signal: ac.signal });
-        document.addEventListener('keydown', (e) => {
-          if (e.key === 'Escape') dismissOverlay(overlay);
-        }, { signal: ac.signal });
+        });
       }
 
       for (const [categoryId, category] of Object.entries(DefaultApps.CATEGORIES)) {
         list.appendChild(buildCategoryRow(categoryId, category));
       }
+      mainContent.appendChild(list);
     }
 
     // Privacy & Security
     function renderPrivacy() {
-      mainContent.appendChild(createEl('h2', { textContent: _t('settings.privacy.title'), style: { marginBottom: '20px' } }));
 
       // Shared-file access audit (from the storage ledger). Shows which apps
       // touched files outside their own sandbox — the Android privacy
       // dashboard equivalent for the shared tree.
-      const auditGroup = createEl('div', { className: 'nook-privacy-section' });
-      auditGroup.appendChild(createEl('h3', { textContent: _t('settings.privacy.fileAccessAudit') }));
-      auditGroup.appendChild(createEl('p', {
-        textContent: _t('settings.privacy.fileAccessHint'),
-        style: { margin: '0 0 8px', opacity: '0.75', fontSize: '12px' },
-      }));
+      const auditGroup = settingsGroup(_t('settings.privacy.fileAccessAudit'));
+      auditGroup.appendChild(hint(_t('settings.privacy.fileAccessHint')));
       mainContent.appendChild(auditGroup);
       (async () => {
         let snapshot = null;
@@ -3419,10 +2928,7 @@
         if (!isAlive()) return;
         const events = snapshot?.accessLog || [];
         if (!events.length) {
-          auditGroup.appendChild(createEl('p', {
-            textContent: _t('settings.privacy.fileAccessEmpty'),
-            style: { margin: '0', opacity: '0.65', fontSize: '12px' },
-          }));
+          auditGroup.appendChild(hint(_t('settings.privacy.fileAccessEmpty')));
           return;
         }
         const KIND_LABELS = {
@@ -3431,32 +2937,21 @@
           'picked-file-read': _t('settings.privacy.readPickedFile'),
           'picked-file-write': _t('settings.privacy.wrotePickedFile'),
         };
+        const rows = createEl('nova-group', { className: 'nk-rows' });
         for (const ev of events.slice(0, 50)) {
           const appName = (typeof OS !== 'undefined' && OS.apps?.[ev.appId]?.name) || ev.appId;
           const when = new Date(ev.t).toLocaleString();
-          const row = createEl('div', { className: 'nook-row', style: { alignItems: 'flex-start', flexDirection: 'column', gap: '2px' } });
-          const top = createEl('div', { style: { display: 'flex', justifyContent: 'space-between', width: '100%' } });
-          top.appendChild(createEl('span', { className: 'nook-row-label', textContent: appName, title: ev.appId }));
-          top.appendChild(createEl('span', { textContent: KIND_LABELS[ev.kind] || ev.kind, style: { opacity: '0.8' } }));
-          row.appendChild(top);
-          row.appendChild(createEl('div', {
-            textContent: (ev.detail || '') + ' · ' + when,
-            style: { opacity: '0.65', fontSize: '11px', wordBreak: 'break-all' },
-          }));
-          auditGroup.appendChild(row);
+          rows.appendChild(settingsRow(appName, (ev.detail || '') + ' · ' + when, createEl('span', { className: 'nk-row-value', textContent: KIND_LABELS[ev.kind] || ev.kind })));
         }
+        auditGroup.appendChild(rows);
       })();
 
       // Security policy (NB-MAC). Shows the mandatory-access-control layer's
       // mode, rule coverage, and the avc denial feed. Settings reads
       // AppSandbox.macPolicySnapshot() directly — trusted host tier; the
       // snapshot is deliberately not reachable over app IPC.
-      const macGroup = createEl('div', { className: 'nook-privacy-section' });
-      macGroup.appendChild(createEl('h3', { textContent: _t('settings.privacy.macPolicy') }));
-      macGroup.appendChild(createEl('p', {
-        textContent: _t('settings.privacy.macPolicyHint'),
-        style: { margin: '0 0 8px', opacity: '0.75', fontSize: '12px' },
-      }));
+      const macGroup = settingsGroup(_t('settings.privacy.macPolicy'));
+      macGroup.appendChild(hint(_t('settings.privacy.macPolicyHint')));
       mainContent.appendChild(macGroup);
       (async () => {
         let snap = null;
@@ -3469,231 +2964,219 @@
         }
         if (!isAlive()) return;
         if (!snap || !snap.info) {
-          macGroup.appendChild(createEl('p', {
-            textContent: _t('settings.privacy.macUnavailable'),
-            style: { margin: '0', opacity: '0.65', fontSize: '12px' },
-          }));
+          macGroup.appendChild(hint(_t('settings.privacy.macUnavailable')));
           return;
         }
         const info = snap.info;
         const modeLabel = (m) => (m === 'enforcing' ? _t('settings.privacy.macEnforcing') : _t('settings.privacy.macPermissive'));
-        const statusRow = createEl('div', { className: 'nook-row', style: { alignItems: 'flex-start', flexDirection: 'column', gap: '2px' } });
-        statusRow.appendChild(createEl('span', { className: 'nook-row-label', textContent: _t('settings.privacy.policyVersion', { version: info.policyVersion }) }));
-        statusRow.appendChild(createEl('span', {
-          textContent: _t('settings.privacy.macModeLine', { apps: modeLabel(info.domains?.untrusted_app), platform: modeLabel(info.domains?.platform_module) }),
-          style: { opacity: '0.8' },
-        }));
-        statusRow.appendChild(createEl('div', {
-          textContent: _t('settings.privacy.macCoverage', { grantCoupled: info.grantCoupledEndpoints, advisory: info.advisoryEndpoints, advisoryFamilies: info.advisoryFamilies, neverallow: info.neverallow }),
-          style: { opacity: '0.65', fontSize: '11px' },
-        }));
-        statusRow.appendChild(createEl('div', {
-          textContent: (info.denialsToday === 1
+        // The policy's state is a report, not a control: its lines run the
+        // full width of the group under their own label.
+        const statusText = createEl('nova-vstack', { className: 'nk-stack nk-stack-top', gap: '1' }, [
+          createEl('span', { className: 'nk-row-label', textContent: _t('settings.privacy.policyVersion', { version: info.policyVersion }) }),
+          createEl('span', { textContent: _t('settings.privacy.macModeLine', { apps: modeLabel(info.domains?.untrusted_app), platform: modeLabel(info.domains?.platform_module) }) }),
+          createEl('span', { className: 'nova-caption', textContent: _t('settings.privacy.macCoverage', { grantCoupled: info.grantCoupledEndpoints, advisory: info.advisoryEndpoints, advisoryFamilies: info.advisoryFamilies, neverallow: info.neverallow }) }),
+          createEl('span', { className: 'nova-caption', textContent: (info.denialsToday === 1
             ? _t('settings.privacy.denialsToday', { count: info.denialsToday })
             : _t('settings.privacy.denialsTodayPlural', { count: info.denialsToday }))
-            + (info.auditDropped ? _t('settings.privacy.auditDropped', { count: info.auditDropped }) : ''),
-          style: { opacity: '0.65', fontSize: '11px' },
-        }));
-        macGroup.appendChild(statusRow);
+            + (info.auditDropped ? _t('settings.privacy.auditDropped', { count: info.auditDropped }) : '') }),
+        ]);
+        macGroup.appendChild(statusText);
         const denials = snap.denials || [];
         if (!denials.length) {
-          macGroup.appendChild(createEl('p', {
-            textContent: _t('settings.privacy.noDenials'),
-            style: { margin: '0', opacity: '0.65', fontSize: '12px' },
-          }));
+          macGroup.appendChild(hint(_t('settings.privacy.noDenials')));
           return;
         }
+        const rows = createEl('nova-group', { className: 'nk-rows' });
         for (const d of denials.slice(0, 25)) {
           const appName = (typeof OS !== 'undefined' && OS.apps?.[d.appId]?.name) || d.appId || '(unknown)';
           const when = new Date(d.t).toLocaleString();
-          const row = createEl('div', { className: 'nook-row', style: { alignItems: 'flex-start', flexDirection: 'column', gap: '2px' } });
-          const top = createEl('div', { style: { display: 'flex', justifyContent: 'space-between', width: '100%' } });
-          top.appendChild(createEl('span', { className: 'nook-row-label', textContent: appName, title: d.appId || '' }));
-          top.appendChild(createEl('span', {
-            textContent: (d.enforced ? _t('settings.privacy.denied') : _t('settings.privacy.wouldDeny')) + ' · ' + (d.endpoint || ''),
-            style: { opacity: '0.8' },
-          }));
-          row.appendChild(top);
-          row.appendChild(createEl('div', {
-            textContent: (d.perms && d.perms.length ? _t('settings.privacy.requiresPerms', { perms: d.perms.join(' | ') }) : _t('settings.privacy.noPolicyRule')) + ' · ' + when,
-            style: { opacity: '0.65', fontSize: '11px', wordBreak: 'break-all' },
-          }));
-          macGroup.appendChild(row);
+          rows.appendChild(settingsRow(appName, (d.perms && d.perms.length ? _t('settings.privacy.requiresPerms', { perms: d.perms.join(' | ') }) : _t('settings.privacy.noPolicyRule')) + ' · ' + when,
+            createEl('span', { className: 'nk-row-value', textContent: (d.enforced ? _t('settings.privacy.denied') : _t('settings.privacy.wouldDeny')) + ' · ' + (d.endpoint || '') })));
         }
+        macGroup.appendChild(rows);
       })();
 
       // Data management
-      const exportSection = createEl('div', { className: 'nook-privacy-section' });
-      exportSection.appendChild(createEl('h3', { textContent: _t('settings.privacy.dataManagement') }));
-      const exportActions = createEl('div', { className: 'nook-data-actions' });
+      const exportSection = settingsGroup(_t('settings.privacy.dataManagement'));
+      const exportRow = createEl('nova-hstack', { className: 'nk-stack', gap: 'normal', wrap: 'wrap' });
 
-      const exportBtn = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.privacy.exportAllData') });
-      exportBtn.addEventListener('click', async () => {
-        exportBtn.disabled = true;
-        const prevLabel = exportBtn.textContent;
-        exportBtn.textContent = _t('settings.privacy.exporting');
-        try {
-          // Pull every real data domain, not just the in-memory settings cache.
-          const isLinux = typeof process !== 'undefined' && process.platform === 'linux';
-          const settings = systemSettings.exportSnapshot();
-          const files = isLinux
-            ? await FS.exportNodes()
-            : await OS.workers.fs.call('getAllFiles');
-          if (!isAlive()) return;
+      const exportBtn = kitButton(_t('settings.privacy.exportAllData'), {
+        onClick: async () => {
+          exportBtn.busy = true;
+          try {
+            // Pull every real data domain, not just the in-memory settings cache.
+            const isLinux = typeof process !== 'undefined' && process.platform === 'linux';
+            const settings = systemSettings.exportSnapshot();
+            const files = isLinux
+              ? await FS.exportNodes()
+              : await OS.workers.fs.call('getAllFiles');
+            if (!isAlive()) return;
 
-          // localStorage holds per-app data with no shared key prefix —
-          // sweep it wholesale (this is a dedicated app window, not a shared origin).
-          const localStorageData = {};
-          for (let i = 0; i < localStorage.length; i++) {
-            const key = localStorage.key(i);
-            localStorageData[key] = localStorage.getItem(key);
+            // localStorage holds per-app data with no shared key prefix —
+            // sweep it wholesale (this is a dedicated app window, not a shared origin).
+            const localStorageData = {};
+            for (let i = 0; i < localStorage.length; i++) {
+              const key = localStorage.key(i);
+              localStorageData[key] = localStorage.getItem(key);
+            }
+
+            const data = {
+              settings,
+              files,
+              localStorage: localStorageData,
+              version:    OS.version,
+              exportDate: new Date().toISOString()
+            };
+            const json = JSON.stringify(data, null, 2);
+            let delivered = false;
+            let cancelled = false;
+            if (typeof SystemDialogs !== 'undefined' && typeof SystemDialogs.saveContent === 'function') {
+              const target = await SystemDialogs.saveContent({
+                title: _t('settings.privacy.exportTo'),
+                suggestedName: 'novabyte-export.json',
+                accept: '.json,application/json'
+              }, json);
+              if (!target) cancelled = true;
+              else delivered = true;
+            } else if (typeof SystemDialogs !== 'undefined' && typeof SystemDialogs.save === 'function') {
+              const target = await SystemDialogs.save({
+                title: _t('settings.privacy.exportTo'),
+                suggestedName: 'novabyte-export.json',
+                accept: '.json,application/json'
+              });
+              if (!target) {
+                cancelled = true; // user closed the dialog — no export, no toast
+              } else {
+                let fsMod = null;
+                try { fsMod = (typeof require === 'function') ? require('fs') : null; } catch (_) { fsMod = null; }
+                if (fsMod && typeof fsMod.promises?.writeFile === 'function') {
+                  await fsMod.promises.writeFile(target.path, json, 'utf8');
+                  delivered = true;
+                }
+              }
+            }
+            if (cancelled) return;
+            if (!delivered) {
+              const blob = new Blob([json], { type: 'application/json' });
+              const url  = URL.createObjectURL(blob);
+              const a    = createEl('a', { href: url, download: 'novabyte-export.json' });
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              URL.revokeObjectURL(url);
+            }
+            Notify.show({ title: _t('settings.privacy.dataExported'), body: _t('settings.privacy.dataExportedBody'), type: 'success', appName: 'Nook' });
+          } catch (err) {
+            Notify.show({ title: _t('settings.privacy.exportFailed'), body: err?.message || _t('settings.privacy.couldNotExport'), type: 'error', appName: 'Nook' });
+          } finally {
+            if (isAlive()) exportBtn.busy = false;
           }
+        },
+      });
+      exportRow.appendChild(exportBtn);
 
-          const data = {
-            settings,
-            files,
-            localStorage: localStorageData,
-            version:    OS.version,
-            exportDate: new Date().toISOString()
-          };
-          const json = JSON.stringify(data, null, 2);
-          let delivered = false;
-          let cancelled = false;
-          if (typeof SystemDialogs !== 'undefined' && typeof SystemDialogs.saveContent === 'function') {
-            const target = await SystemDialogs.saveContent({
-              title: _t('settings.privacy.exportTo'),
-              suggestedName: 'novabyte-export.json',
-              accept: '.json,application/json'
-            }, json);
-            if (!target) cancelled = true;
-            else delivered = true;
-          } else if (typeof SystemDialogs !== 'undefined' && typeof SystemDialogs.save === 'function') {
-            const target = await SystemDialogs.save({
-              title: _t('settings.privacy.exportTo'),
-              suggestedName: 'novabyte-export.json',
-              accept: '.json,application/json'
+      const importBtn = kitButton(_t('settings.privacy.importData'), {
+        onClick: async () => {
+          try {
+            const picked = await SystemDialogs.open({
+              title: _t('settings.privacy.importData'),
+              startPath: (typeof os !== 'undefined' ? os.homedir() : null) || '/home/nbosp',
+              accept: '.json',
+              filter: (name, isDir) => isDir || name.endsWith('.json'),
             });
-            if (!target) {
-              cancelled = true; // user closed the dialog — no export, no toast
+            if (!picked) return;
+            const text = typeof picked.content === 'string' ? picked.content : picked.content.toString('utf8');
+            const data = JSON.parse(text);
+
+            const writes = [];
+            let skippedSettings = [];
+            const isLinux = typeof process !== 'undefined' && process.platform === 'linux';
+            if (data.settings && typeof data.settings === 'object') {
+              const result = await systemSettings.import(data.settings);
+              skippedSettings = result.skipped;
+            }
+            if (Array.isArray(data.files) && data.files.length) {
+              writes.push(isLinux
+                ? FS.importNodes(data.files)
+                : OS.workers.fs.call('putFiles', data.files));
+            }
+
+            // Wait for every fs-backed write to actually land before reporting success
+            const results = await Promise.allSettled(writes);
+            if (!isAlive()) return;
+            const failed = results.some(r => r.status === 'rejected');
+
+            if (data.localStorage && typeof data.localStorage === 'object') {
+              for (const [k, v] of Object.entries(data.localStorage)) {
+                // Skip machine/session-specific keys that must never be
+                // restored from an untrusted file
+                if (IMPORT_PROTECTED_KEYS.has(k)) {
+                  devLog('Skipping protected key during import:', k);
+                  continue;
+                }
+                try { localStorage.setItem(k, v); } catch (err) { devLog('localStorage.setItem failed for', k, err); }
+              }
+            }
+
+            if (!isAlive()) return;
+            if (failed || skippedSettings.length) {
+              const details = [];
+              if (failed) details.push(_t('settings.privacy.someDataNotSaved'));
+              if (skippedSettings.length) details.push(_t('settings.privacy.settingsSkipped', { count: skippedSettings.length }));
+              Notify.show({ title: _t('settings.privacy.importIncomplete'), body: details.join(' '), type: 'error', appName: 'Nook' });
             } else {
-              let fsMod = null;
-              try { fsMod = (typeof require === 'function') ? require('fs') : null; } catch (_) { fsMod = null; }
-              if (fsMod && typeof fsMod.promises?.writeFile === 'function') {
-                await fsMod.promises.writeFile(target.path, json, 'utf8');
-                delivered = true;
-              }
+              Notify.show({ title: _t('settings.privacy.dataImported'), body: _t('settings.privacy.dataImportedBody'), type: 'success', appName: 'Nook' });
             }
+          } catch (err) {
+            devLog('Import failed:', err);
+            Notify.show({ title: _t('settings.privacy.importFailed'), body: err?.message || _t('settings.privacy.couldNotImport'), type: 'error', appName: 'Nook' });
           }
-          if (cancelled) return;
-          if (!delivered) {
-            const blob = new Blob([json], { type: 'application/json' });
-            const url  = URL.createObjectURL(blob);
-            const a    = createEl('a', { href: url, download: 'novabyte-export.json' });
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            URL.revokeObjectURL(url);
-          }
-          Notify.show({ title: _t('settings.privacy.dataExported'), body: _t('settings.privacy.dataExportedBody'), type: 'success', appName: 'Nook' });
-        } catch (err) {
-          Notify.show({ title: _t('settings.privacy.exportFailed'), body: err?.message || _t('settings.privacy.couldNotExport'), type: 'error', appName: 'Nook' });
-        } finally {
-          if (isAlive()) {
-            exportBtn.disabled = false;
-            exportBtn.textContent = prevLabel;
-          }
-        }
-      }, { signal: lifecycle.signal });
-      exportActions.appendChild(exportBtn);
-
-      const importBtn = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.privacy.importData') });
-      importBtn.addEventListener('click', async () => {
-        try {
-          const picked = await SystemDialogs.open({
-            title: _t('settings.privacy.importData'),
-            startPath: (typeof os !== 'undefined' ? os.homedir() : null) || '/home/nbosp',
-            accept: '.json',
-            filter: (name, isDir) => isDir || name.endsWith('.json'),
-          });
-          if (!picked) return;
-          const text = typeof picked.content === 'string' ? picked.content : picked.content.toString('utf8');
-          const data = JSON.parse(text);
-
-          const writes = [];
-          let skippedSettings = [];
-          const isLinux = typeof process !== 'undefined' && process.platform === 'linux';
-          if (data.settings && typeof data.settings === 'object') {
-            const result = await systemSettings.import(data.settings);
-            skippedSettings = result.skipped;
-          }
-          if (Array.isArray(data.files) && data.files.length) {
-            writes.push(isLinux
-              ? FS.importNodes(data.files)
-              : OS.workers.fs.call('putFiles', data.files));
-          }
-
-          // Wait for every fs-backed write to actually land before reporting success
-          const results = await Promise.allSettled(writes);
-          if (!isAlive()) return;
-          const failed = results.some(r => r.status === 'rejected');
-
-          if (data.localStorage && typeof data.localStorage === 'object') {
-            for (const [k, v] of Object.entries(data.localStorage)) {
-              // Skip machine/session-specific keys that must never be
-              // restored from an untrusted file
-              if (IMPORT_PROTECTED_KEYS.has(k)) {
-                devLog('Skipping protected key during import:', k);
-                continue;
-              }
-              try { localStorage.setItem(k, v); } catch (err) { devLog('localStorage.setItem failed for', k, err); }
-            }
-          }
-
-          if (!isAlive()) return;
-          if (failed || skippedSettings.length) {
-            const details = [];
-            if (failed) details.push(_t('settings.privacy.someDataNotSaved'));
-            if (skippedSettings.length) details.push(_t('settings.privacy.settingsSkipped', { count: skippedSettings.length }));
-            Notify.show({ title: _t('settings.privacy.importIncomplete'), body: details.join(' '), type: 'error', appName: 'Nook' });
-          } else {
-            Notify.show({ title: _t('settings.privacy.dataImported'), body: _t('settings.privacy.dataImportedBody'), type: 'success', appName: 'Nook' });
-          }
-        } catch (err) {
-          devLog('Import failed:', err);
-          Notify.show({ title: _t('settings.privacy.importFailed'), body: err?.message || _t('settings.privacy.couldNotImport'), type: 'error', appName: 'Nook' });
-        }
-      }, { signal: lifecycle.signal });
-      exportActions.appendChild(importBtn);
-      exportSection.appendChild(exportActions);
+        },
+      });
+      exportRow.appendChild(importBtn);
+      exportSection.appendChild(exportRow);
       mainContent.appendChild(exportSection);
 
       // Admin access — controls the server-side admin-state flag that
       // req.user.role derives from. Off by default. Turning this on doesn't
       // itself give any app access; it just makes the machine capable of
       // honoring an admin:*-granted app's requests.
-      const adminSection = createEl('div', { className: 'nook-privacy-section' });
-      adminSection.appendChild(createEl('h3', { textContent: _t('settings.privacy.adminAccess') }));
-      adminSection.appendChild(createEl('p', {
-        textContent: _t('settings.privacy.adminAccessHint'),
-        style: { color: 'var(--text-secondary, #8b949e)', fontSize: '13px', marginBottom: '12px' }
-      }));
+      const adminSection = settingsGroup(_t('settings.privacy.adminAccess'));
+      adminSection.appendChild(hint(_t('settings.privacy.adminAccessHint')));
       if (!isAdminUser()) {
         // 2026-11-15: the machine-wide admin-mode flag is administrator-only.
         adminSection.appendChild(adminLockPanel());
         mainContent.appendChild(adminSection);
         return;
       }
-      const adminRow = createEl('div', { className: 'nook-toggle-row' });
-      adminRow.appendChild(createEl('span', { textContent: _t('settings.privacy.enableAdminMode') }));
-      const adminToggle = createEl('button', {
-        className: 'toggle',
-        role: 'switch',
-        'aria-checked': 'false',
-        'aria-label': _t('settings.privacy.toggleAdminAria'),
-        disabled: true
+      const adminToggle = kitToggle({
+        checked: false,
+        disabled: true,
+        ariaLabel: _t('settings.privacy.toggleAdminAria'),
+        onChange: async () => {
+          if (adminToggle.disabled) return;
+          adminToggle.busy = true;
+          try {
+            const json = await requestAdminMode('POST', { enabled: adminToggle.checked });
+            if (!isAlive()) return;
+            if (!json?.success) throw new Error(json?.message || 'Request failed');
+            adminToggle.checked = !!json.adminEnabled;
+            Notify.show({
+              title: json.adminEnabled ? _t('settings.privacy.adminModeEnabled') : _t('settings.privacy.adminModeDisabled'),
+              body: json.adminEnabled
+                ? _t('settings.privacy.adminModeEnabledBody')
+                : _t('settings.privacy.adminModeDisabledBody'),
+              type: 'success', appName: 'Nook'
+            });
+          } catch (err) {
+            if (!isAlive()) return;
+            Notify.show({ title: _t('settings.privacy.adminModeUpdateFailed'), body: err?.message || _t('settings.privacy.tryAgain'), type: 'error', appName: 'Nook' });
+          } finally {
+            if (isAlive()) adminToggle.busy = false;
+          }
+        },
       });
-      adminRow.appendChild(adminToggle);
-      adminSection.appendChild(adminRow);
+      adminSection.appendChild(settingsRow(_t('settings.privacy.enableAdminMode'), null, adminToggle));
       mainContent.appendChild(adminSection);
 
       // State lives server-side (not OS.settings/localStorage), so fetch the
@@ -3729,43 +3212,17 @@
           const json = await requestAdminMode();
           if (!isAlive()) return;
           if (!json?.success) throw new Error(json?.message || 'Could not load admin status');
-          adminToggle.classList.toggle('active', !!json.adminEnabled);
-          adminToggle.setAttribute('aria-checked', String(!!json.adminEnabled));
+          adminToggle.checked = !!json.adminEnabled;
         } catch (error) {
           if (!isAlive()) return;
-          adminSection.appendChild(createEl('p', {
+          adminSection.appendChild(createEl('nova-banner', {
+            variant: 'danger',
             textContent: _t('settings.privacy.adminStatusError', { message: error?.message || _t('settings.shared.requestFailed') }),
-            style: { color: 'var(--danger, #f85149)', fontSize: '12px', marginTop: '8px' }
           }));
           return;
         }
         if (isAlive()) adminToggle.disabled = false;
       })();
-
-      adminToggle.addEventListener('click', async () => {
-        if (adminToggle.disabled) return;
-        const next = !adminToggle.classList.contains('active');
-        adminToggle.disabled = true;
-        try {
-          const json = await requestAdminMode('POST', { enabled: next });
-          if (!isAlive()) return;
-          if (!json?.success) throw new Error(json?.message || 'Request failed');
-          adminToggle.classList.toggle('active', !!json.adminEnabled);
-          adminToggle.setAttribute('aria-checked', String(!!json.adminEnabled));
-          Notify.show({
-            title: json.adminEnabled ? _t('settings.privacy.adminModeEnabled') : _t('settings.privacy.adminModeDisabled'),
-            body: json.adminEnabled
-              ? _t('settings.privacy.adminModeEnabledBody')
-              : _t('settings.privacy.adminModeDisabledBody'),
-            type: 'success', appName: 'Nook'
-          });
-        } catch (err) {
-          if (!isAlive()) return;
-          Notify.show({ title: _t('settings.privacy.adminModeUpdateFailed'), body: err?.message || _t('settings.privacy.tryAgain'), type: 'error', appName: 'Nook' });
-        } finally {
-          if (isAlive()) adminToggle.disabled = false;
-        }
-      }, { signal: lifecycle.signal });
     }
 
     // ── Admin gating (2026-11-15) ────────────────────────────────────
@@ -3782,33 +3239,28 @@
     }
 
     function adminLockPanel() {
-      const panel = createEl('div', { className: 'nook-group', style: { display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '26px 18px', gap: '8px', textAlign: 'center' } });
-      const icon = createEl('div', { 'aria-hidden': 'true', style: { opacity: '0.7' } });
-      icon.innerHTML = svgIcon('lock', 26);
-      panel.appendChild(icon);
-      panel.appendChild(createEl('div', { style: { fontSize: '14px', fontWeight: '600' }, textContent: _t('settings.adminLock.title') }));
-      panel.appendChild(createEl('div', { style: { fontSize: '12.5px', color: 'var(--text-secondary, #8b949e)', maxWidth: '440px', lineHeight: '1.5' }, textContent: _t('settings.adminLock.body') }));
-      const signIn = createEl('button', { className: 'btn btn-sm', style: { marginTop: '6px' }, textContent: _t('settings.adminLock.switchUser') });
-      signIn.addEventListener('click', async () => {
-        // LockScreenService.switchUser() suspends the current session before
-        // showing the picker — showLoginPicker() alone silently bails while
-        // a session is locally active (M10 guard), which is why this button
-        // used to do nothing.
-        try { await window.LockScreenService?.switchUser?.(); }
-        catch (_) {
-          try { await window.LockScreenService?.showLoginPicker?.(); } catch (_) { /* lock screen unavailable in this context */ }
-        }
-      }, { signal: lifecycle.signal });
-      panel.appendChild(signIn);
+      const panel = settingsGroup(null, { className: 'nk-lock-panel' });
+      const state = createEl('nova-empty-state', {
+        heading: _t('settings.adminLock.title'),
+        hint: _t('settings.adminLock.body'),
+      }, [kitButton(_t('settings.adminLock.switchUser'), {
+        onClick: async () => {
+          // LockScreenService.switchUser() suspends the current session before
+          // showing the picker — showLoginPicker() alone silently bails while
+          // a session is locally active (M10 guard), which is why this button
+          // used to do nothing.
+          try { await window.LockScreenService?.switchUser?.(); }
+          catch (_) {
+            try { await window.LockScreenService?.showLoginPicker?.(); } catch (_) { /* lock screen unavailable in this context */ }
+          }
+        },
+      })]);
+      panel.appendChild(state);
       return panel;
     }
 
     function renderRootAccess() {
-      mainContent.appendChild(createEl('h2', { textContent: _t('settings.sidebar.root'), style: { marginBottom: '8px' } }));
-      mainContent.appendChild(createEl('p', {
-        textContent: _t('settings.root.intro'),
-        style: { color: 'var(--text-secondary, #8b949e)', fontSize: '13px', lineHeight: '1.55', marginBottom: '18px' }
-      }));
+      mainContent.appendChild(hint(_t('settings.root.intro')));
 
       // 2026-11-15: Root access is an administrator-only surface — standard
       // accounts see the lock panel instead of the controls.
@@ -3819,44 +3271,49 @@
 
       const devMode = systemSettings.get('devMode') === true;
       const rootEnabled = systemSettings.get('rootAccessEnabled') === true;
-      const masterGroup = createEl('div', { className: 'nook-group' });
-      masterGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.root.mode') }));
+      const masterGroup = settingsGroup(_t('settings.root.mode'));
 
       if (!devMode) {
-        masterGroup.appendChild(createEl('p', {
-          textContent: _t('settings.root.enableDevModeFirst'),
-          style: { color: 'var(--text-warning, #d29922)', fontSize: '13px', margin: '0' }
-        }));
+        masterGroup.appendChild(createEl('nova-banner', { variant: 'warning', textContent: _t('settings.root.enableDevModeFirst') }));
       } else {
-        const masterRow = createEl('div', { className: 'nook-toggle-row' });
-        masterRow.appendChild(createEl('span', { textContent: _t('settings.root.enableForDevice') }));
-        const masterToggle = createEl('button', {
-          className: 'toggle' + (rootEnabled ? ' active' : ''),
-          role: 'switch',
-          'aria-checked': String(rootEnabled),
-          'aria-label': _t('settings.root.enableRootAccess')
+        const masterToggle = kitToggle({
+          checked: rootEnabled,
+          ariaLabel: _t('settings.root.enableRootAccess'),
+          // Turning root on asks for confirmation first; the switch only
+          // flips once the warning has been accepted.
+          onBeforeChange: (enable) => {
+            if (!enable) return true;
+            void (async () => {
+              if (await showRootModeWarning() !== 'confirm') return;
+              if (!isAlive()) return;
+              window.NovaByteSystem.developer.setRootAccess(true);
+              masterToggle.checked = true;
+              Notify.show({
+                title: _t('settings.root.enabled'),
+                body: _t('settings.root.enabledBody'),
+                type: 'warn',
+                appName: 'Settings'
+              });
+              renderContent();
+            })();
+            return false;
+          },
+          onChange: async (enable) => {
+            window.NovaByteSystem.developer.setRootAccess(enable);
+            Notify.show({
+              title: enable ? _t('settings.root.enabled') : _t('settings.root.disabled'),
+              body: enable
+                ? _t('settings.root.enabledBody')
+                : _t('settings.root.disabledBody'),
+              type: enable ? 'warn' : 'info',
+              appName: 'Settings'
+            });
+            if (!enable && typeof AppSandbox !== 'undefined'
+              && AppSandbox.reloadAfterRootRevocation?.('Root Access was disabled')) return;
+            renderContent();
+          },
         });
-        masterToggle.addEventListener('click', async () => {
-          const enable = !systemSettings.get('rootAccessEnabled');
-          if (enable && await showRootModeWarning() !== 'confirm') return;
-          if (!isAlive()) return;
-          window.NovaByteSystem.developer.setRootAccess(enable);
-          masterToggle.classList.toggle('active', enable);
-          masterToggle.setAttribute('aria-checked', String(enable));
-          Notify.show({
-            title: enable ? _t('settings.root.enabled') : _t('settings.root.disabled'),
-            body: enable
-              ? _t('settings.root.enabledBody')
-              : _t('settings.root.disabledBody'),
-            type: enable ? 'warn' : 'info',
-            appName: 'Settings'
-          });
-          if (!enable && typeof AppSandbox !== 'undefined'
-            && AppSandbox.reloadAfterRootRevocation?.('Root Access was disabled')) return;
-          renderContent();
-        }, { signal: lifecycle.signal });
-        masterRow.appendChild(masterToggle);
-        masterGroup.appendChild(masterRow);
+        masterGroup.appendChild(settingsRow(_t('settings.root.enableForDevice'), null, masterToggle));
       }
       mainContent.appendChild(masterGroup);
 
@@ -3865,17 +3322,10 @@
         const ns = window.NovaRoot;
         if (ns && typeof ns.status === 'function') {
           const st = ns.status();
-          const sessGroup = createEl('div', { className: 'nook-group' });
-          sessGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.root.session') }));
-          const sessRow = createEl('div', { className: 'nook-toggle-row' });
-          sessRow.appendChild(createEl('span', {
-            textContent: st.sessionActive
-              ? _t('settings.root.sessionActive')
-              : _t('settings.root.sessionInactive')
-          }));
-          if (st.sessionActive) {
-            const endBtn = createEl('button', { className: 'btn btn-sm btn-danger', textContent: _t('settings.root.endSession') });
-            endBtn.addEventListener('click', async () => {
+          const sessGroup = settingsGroup(_t('settings.root.session'));
+          const endBtn = st.sessionActive ? kitButton(_t('settings.root.endSession'), {
+            variant: 'danger',
+            onClick: async () => {
               try { await window.NovaRoot.endSession(); } catch (error) {
                 console.warn('[Settings] Ending root session failed:', error);
               }
@@ -3886,10 +3336,13 @@
                 appName: 'Settings'
               });
               renderContent();
-            }, { signal: lifecycle.signal });
-            sessRow.appendChild(endBtn);
-          }
-          sessGroup.appendChild(sessRow);
+            },
+          }) : null;
+          sessGroup.appendChild(settingsRow(
+            st.sessionActive ? _t('settings.root.sessionActive') : _t('settings.root.sessionInactive'),
+            null,
+            endBtn,
+          ));
           mainContent.appendChild(sessGroup);
         }
       } catch (error) {
@@ -3897,12 +3350,9 @@
       }
 
       if (!devMode || !rootEnabled) {
-        mainContent.appendChild(createEl('div', {
-          className: 'empty-state',
-          textContent: !devMode
-            ? _t('settings.root.executionDisabledDevMode')
-            : _t('settings.root.executionDisabled'),
-          style: { height: 'auto', padding: '18px 0', alignItems: 'flex-start', justifyContent: 'flex-start' }
+        mainContent.appendChild(createEl('nova-empty-state', {
+          className: 'nk-wide nk-empty-inline',
+          heading: !devMode ? _t('settings.root.executionDisabledDevMode') : _t('settings.root.executionDisabled'),
         }));
         return;
       }
@@ -3930,146 +3380,93 @@
           .some(grant => grant.permission === 'system:root' && grant.granted === true);
         return declared || granted;
       });
-      const appGroup = createEl('div', { className: 'nook-group' });
-      appGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.root.appsRequesting') }));
+      const appGroup = settingsGroup(_t('settings.root.appsRequesting'));
       if (!rootApps.length) {
-        appGroup.appendChild(createEl('p', {
-          textContent: _t('settings.root.noRootApps'),
-          style: { color: 'var(--text-secondary, #8b949e)', fontSize: '13px', margin: '0' }
-        }));
+        appGroup.appendChild(hint(_t('settings.root.noRootApps')));
       }
       for (const app of rootApps) {
-        const row = createEl('div', { className: 'nook-toggle-row' });
-        const details = createEl('div', { style: { display: 'flex', flexDirection: 'column', gap: '3px' } });
-        details.appendChild(createEl('span', { textContent: app.name || app.id }));
-        details.appendChild(createEl('span', {
-          textContent: app.id,
-          style: { color: 'var(--text-secondary, #8b949e)', fontSize: '11px' }
-        }));
         const rootGrant = AppPermissionManager.getAppPermissions(app.id)
           .find(grant => grant.permission === 'system:root' && grant.granted === true);
         const granted = !!rootGrant;
-        const toggle = createEl('button', {
-          className: 'toggle' + (granted ? ' active' : ''),
-          role: 'switch',
-          'aria-checked': String(granted),
-          'aria-label': _t('settings.root.appToggleAria', { app: app.name || app.id }),
-          disabled: !granted && (!devMode || !rootEnabled)
-        });
-        toggle.addEventListener('click', async () => {
-          toggle.disabled = true;
-          try {
-            const existingGrant = AppPermissionManager.getAppPermissions(app.id)
-              .some(grant => grant.permission === 'system:root' && grant.granted === true);
-            if (existingGrant) {
-              await AppPermissionManager.revokePermission('system:root', app.id);
-              Notify.show({ title: _t('settings.root.revoked'), body: _t('settings.root.revokedBody', { app: app.name }), type: 'success', appName: 'Settings' });
-              if (typeof AppSandbox !== 'undefined'
-                && AppSandbox.reloadAfterRootRevocation?.(`Root access for ${app.id} was revoked`)) return;
-            } else {
-              if (!devMode || !rootEnabled) return;
-              const grantedNow = await AppPermissionManager.requestPermission('system:root', app.id, { appName: app.name });
-              if (!grantedNow) return;
+        const toggle = kitToggle({
+          checked: granted,
+          disabled: !granted && (!devMode || !rootEnabled),
+          ariaLabel: _t('settings.root.appToggleAria', { app: app.name || app.id }),
+          onChange: async () => {
+            toggle.disabled = true;
+            try {
+              const existingGrant = AppPermissionManager.getAppPermissions(app.id)
+                .some(grant => grant.permission === 'system:root' && grant.granted === true);
+              if (existingGrant) {
+                await AppPermissionManager.revokePermission('system:root', app.id);
+                Notify.show({ title: _t('settings.root.revoked'), body: _t('settings.root.revokedBody', { app: app.name }), type: 'success', appName: 'Settings' });
+                if (typeof AppSandbox !== 'undefined'
+                  && AppSandbox.reloadAfterRootRevocation?.(`Root access for ${app.id} was revoked`)) return;
+              } else {
+                if (!devMode || !rootEnabled) return;
+                const grantedNow = await AppPermissionManager.requestPermission('system:root', app.id, { appName: app.name });
+                if (!grantedNow) return;
+              }
+            } catch (err) {
+              Notify.show({ title: _t('settings.root.updateFailed'), body: err?.message || _t('settings.root.tryAgain'), type: 'error', appName: 'Settings' });
+            } finally {
+              if (isAlive()) renderContent();
             }
-          } catch (err) {
-            Notify.show({ title: _t('settings.root.updateFailed'), body: err?.message || _t('settings.root.tryAgain'), type: 'error', appName: 'Settings' });
-          } finally {
-            if (isAlive()) renderContent();
-          }
-        }, { signal: lifecycle.signal });
-        row.append(details, toggle);
-        appGroup.appendChild(row);
+          },
+        });
+        appGroup.appendChild(settingsRow(app.name || app.id, app.id, toggle));
       }
       mainContent.appendChild(appGroup);
 
-      const auditGroup = createEl('div', { className: 'nook-group' });
-      auditGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.root.auditLog') }));
-      auditGroup.appendChild(createEl('p', {
-        textContent: _t('settings.root.auditHint'),
-        style: { color: 'var(--text-secondary, #8b949e)', fontSize: '12px', lineHeight: '1.5' }
-      }));
+      const auditGroup = settingsGroup(_t('settings.root.auditLog'));
+      auditGroup.appendChild(hint(_t('settings.root.auditHint')));
       const auditEntries = (typeof AppSandbox !== 'undefined' ? AppSandbox.getRootAuditLog?.() || [] : []).slice(0, 100);
       if (!auditEntries.length) {
-        auditGroup.appendChild(createEl('p', {
-          textContent: _t('settings.root.noActivity'),
-          style: { color: 'var(--text-secondary, #8b949e)', fontSize: '12px', margin: '0' }
-        }));
+        auditGroup.appendChild(hint(_t('settings.root.noActivity')));
       } else {
         for (const entry of auditEntries) {
-          const item = createEl('div', { className: 'nook-row' });
           const when = new Date(entry.timestamp).toLocaleString();
-          item.appendChild(createEl('span', {
-            textContent: `${when} — ${entry.appName || entry.appId}: ${entry.api}`,
-            style: { fontSize: '12px', lineHeight: '1.45', overflowWrap: 'anywhere' }
-          }));
-          auditGroup.appendChild(item);
+          auditGroup.appendChild(settingsRow(`${when} — ${entry.appName || entry.appId}`, entry.api));
         }
       }
       mainContent.appendChild(auditGroup);
     }
 
     function showRootModeWarning() {
-      return new Promise(resolve => {
-        const overlay = createEl('div', {
-          style: 'position:fixed;inset:0;z-index:99001;background:rgba(0,0,0,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:16px;'
-        });
-        const ac = mountOverlay(overlay);
-        let settled = false;
-        const finish = value => {
-          if (settled) return;
-          settled = true;
-          dismissOverlay(overlay);
-          resolve(value);
-        };
-        ac.signal.addEventListener('abort', () => finish(null));
-        const card = createEl('div', {
-          style: 'background:var(--bg-elevated,#1b1f23);border:2px solid var(--text-danger,#f85149);border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.65);padding:24px;max-width:540px;width:100%;'
-        });
-        card.appendChild(createEl('h2', {
-          textContent: _t('settings.root.confirmTitle'),
-          style: { color: 'var(--text-danger, #f85149)', margin: '0 0 12px' }
-        }));
-        card.appendChild(createEl('p', {
-          textContent: _t('settings.root.confirmBody1'),
-          style: { color: 'var(--text-secondary, #c9d1d9)', fontSize: '13px', lineHeight: '1.55' }
-        }));
-        card.appendChild(createEl('p', {
-          textContent: _t('settings.root.confirmBody2'),
-          style: { color: 'var(--text-danger, #ff7b72)', fontSize: '13px', lineHeight: '1.55' }
-        }));
-        const actions = createEl('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '18px' } });
-        const cancel = createEl('button', { className: 'btn', textContent: _t('common.cancel') });
-        const enable = createEl('button', { className: 'btn btn-danger', textContent: _t('settings.root.enableRootAccess') });
-        actions.append(cancel, enable);
-        card.appendChild(actions);
-        overlay.appendChild(card);
-        overlay.addEventListener('click', event => {
-          if (event.target === overlay || event.target === cancel) finish(null);
-          else if (event.target === enable) finish('confirm');
-        }, { signal: ac.signal });
-        enable.focus();
+      const body = createEl('nova-vstack', { gap: 'normal' }, [
+        createEl('div', { className: 'nk-dialog-text', textContent: _t('settings.root.confirmBody1') }),
+        createEl('nova-banner', { variant: 'danger', textContent: _t('settings.root.confirmBody2') }),
+      ]);
+      return openDialog({
+        heading: _t('settings.root.confirmTitle'),
+        body,
+        actions: [
+          { label: _t('common.cancel'), value: null },
+          { label: _t('settings.root.enableRootAccess'), value: 'confirm', danger: true },
+        ],
       });
     }
 
     // Shortcuts
     function renderShortcuts() {
-      mainContent.appendChild(createEl('h2', { textContent: 'Keyboard Shortcuts', style: { marginBottom: '20px' } }));
       const thirdPartyHomeApp = getThirdPartyHomeApp();
       if (thirdPartyHomeApp) mainContent.appendChild(createThirdPartyLauncherNotice(thirdPartyHomeApp));
 
-      const searchWrapper = createEl('div', { className: 'nook-shortcuts-search' });
-      const search        = createEl('input', { id: 'shortcuts-search-input', name: 'shortcuts-search', placeholder: 'Search shortcuts...', type: 'search' });
-      searchWrapper.appendChild(search);
-      mainContent.appendChild(searchWrapper);
+      const search = kitField({
+        id: 'shortcuts-search-input', name: 'shortcuts-search', placeholder: 'Search shortcuts...', type: 'search',
+        ariaLabel: 'Search shortcuts...',
+        className: 'nk-field nk-field-full nk-wide',
+      });
+      mainContent.appendChild(search);
 
-      const table = createEl('table', { className: 'nook-shortcuts-table' });
-      const thead = createEl('thead');
-      const hRow  = createEl('tr');
-      for (const text of ['Action', 'Shortcut', '']) hRow.appendChild(createEl('th', { textContent: text }));
-      thead.appendChild(hRow);
-      table.appendChild(thead);
-
-      const tbody = createEl('tbody');
+      // A kit table of every shortcut; the key shows as a badge and the
+      // last column holds the Rebind button.
+      const table = createEl('nova-data-table', { className: 'nk-shortcuts-table nk-wide', 'aria-label': 'Keyboard shortcuts' });
+      table.columns = [
+        { key: 'action', label: 'Action' },
+        { key: 'key', label: 'Shortcut' },
+        { key: 'rebind', label: '' },
+      ];
 
       // Parse custom shortcuts once — corrupt storage no longer crashes.
       // Registry-backed (HKNU/shell/shortcuts) via RegistryPrefs.
@@ -4077,33 +3474,30 @@
       try { customShortcuts = (typeof RegistryPrefs !== 'undefined' && RegistryPrefs.shortcuts) ? RegistryPrefs.shortcuts() : {}; }
       catch (err) { devLog('custom shortcuts read failed:', err); customShortcuts = {}; }
 
+      const launcherOnlyShortcut = action => ['Open Launchpad', 'Show Desktop'].includes(action);
+
+      // The key-capture overlay: a kit modal that listens for the next key
+      // combination and resolves to it, or null when cancelled.
       function captureKeyBinding(action) {
         return new Promise(resolve => {
-          const overlay = createEl('div', {
-            tabIndex: -1,
-            style: 'position:fixed;inset:0;background:rgba(0,0,0,0.85);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;z-index:9999;outline:none'
-          });
-          const ac = mountOverlay(overlay);
+          const captureEl = createEl('div', { className: 'nk-key-capture', textContent: 'Waiting...' });
+          const modal = createEl('nova-modal', { heading: 'Rebind: ' + action });
+          const body = createEl('nova-vstack', { gap: 'normal' }, [
+            createEl('div', { className: 'nova-caption', textContent: 'Press any key combination...' }),
+            captureEl,
+          ]);
+          modal.appendChild(body);
+          const ac = mountOverlay(modal);
           let settled = false;
           const finish = (value) => {
             if (settled) return;
             settled = true;
-            dismissOverlay(overlay);
+            dismissOverlay(modal);
             resolve(value);
           };
           ac.signal.addEventListener('abort', () => finish(null));
-
-          const msg      = createEl('div', { style: 'background:var(--bg-elevated);padding:30px 40px;border-radius:12px;text-align:center;box-shadow:0 8px 32px rgba(0,0,0,0.5)' });
-          const title    = createEl('h3', { style: 'margin-bottom:15px;color:var(--text-primary)', textContent: 'Rebind: ' + action });
-          const subtitle = createEl('p',   { textContent: 'Press any key combination...', style: 'color:var(--text-secondary);margin-bottom:20px' });
-          const captureEl = createEl('div', {
-            textContent: 'Waiting...',
-            style: 'font-family:var(--font-mono);font-size:18px;padding:10px 20px;background:var(--bg-sunken);border-radius:6px;color:var(--accent)'
-          });
-          msg.append(title, subtitle, captureEl);
-          overlay.appendChild(msg);
-
-          function keyHandler(e) {
+          modal.addEventListener('close', () => finish(null), { signal: ac.signal });
+          modal.addEventListener('keydown', e => {
             e.preventDefault();
             e.stopPropagation();
             if (e.key === 'Escape') { finish(null); return; }
@@ -4119,66 +3513,48 @@
               captureEl.textContent = parts.join('+');
               setTimeout(() => finish(parts.join('+')), 400);
             }
-          }
-
-          overlay.addEventListener('keydown', keyHandler, true);
-          overlay.style.cursor = 'wait';
-          requestAnimationFrame(() => overlay.focus());
+          }, { signal: ac.signal, capture: true });
+          modal.open = true;
         });
       }
 
-      // Build rows and cache their text for fast search filtering
-      const rows = [];
-      const rowTexts = [];
+      const showRows = () => {
+        const query = String(search.value || '').toLowerCase();
+        table.items = SHORTCUTS_LIST
+          .map(s => ({ action: s.action, key: customShortcuts[s.action] || s.key }))
+          .filter(item => !query || (item.action + ' ' + item.key).toLowerCase().includes(query));
+      };
 
-      for (const s of SHORTCUTS_LIST) {
-        const row      = createEl('tr');
-        const actionTd = createEl('td', { textContent: s.action });
-        const keyTd  = createEl('td');
-        const keySpan = createEl('span', { className: 'nook-shortcut-key', textContent: customShortcuts[s.action] || s.key });
-        keyTd.appendChild(keySpan);
-        const rebindTd = createEl('td');
-        const btn = createEl('button', { className: 'btn btn-sm nook-rebind-btn', textContent: 'Rebind' });
-        const launcherOnlyShortcut = ['Open Launchpad', 'Show Desktop'].includes(s.action);
-        if (thirdPartyHomeApp && launcherOnlyShortcut) {
-          btn.disabled = true;
-          row.style.opacity = '0.55';
-          row.setAttribute('aria-disabled', 'true');
+      table.renderCell = (value, { column, item }) => {
+        if (column.key === 'key') {
+          const badge = createEl('nova-badge', { variant: 'neutral', textContent: value });
+          return badge;
         }
-        btn.addEventListener('click', async () => {
-          const newKey = await captureKeyBinding(s.action);
-          if (!isAlive()) return;
-          if (newKey) {
-            customShortcuts[s.action] = newKey;
-            try { if (typeof RegistryPrefs !== 'undefined' && RegistryPrefs.setShortcuts) RegistryPrefs.setShortcuts(customShortcuts); } catch (err) { devLog('shortcut save failed:', err); }
-            keySpan.textContent = newKey;
-            // Update cached search text so the new binding is findable
-            const idx = rows.indexOf(row);
-            if (idx !== -1) rowTexts[idx] = (s.action + ' ' + newKey).toLowerCase();
-          }
-        }, { signal: lifecycle.signal });
-        rebindTd.appendChild(btn);
-        row.append(actionTd, keyTd, rebindTd);
-        tbody.appendChild(row);
-        rows.push(row);
-        rowTexts.push((s.action + ' ' + (customShortcuts[s.action] || s.key)).toLowerCase());
-      }
-
-      table.appendChild(tbody);
+        if (column.key === 'rebind') {
+          const locked = thirdPartyHomeApp && launcherOnlyShortcut(item.action);
+          const btn = kitButton('Rebind', {
+            disabled: !!locked,
+            onClick: async () => {
+              const newKey = await captureKeyBinding(item.action);
+              if (!isAlive() || !newKey) return;
+              customShortcuts[item.action] = newKey;
+              try { if (typeof RegistryPrefs !== 'undefined' && RegistryPrefs.setShortcuts) RegistryPrefs.setShortcuts(customShortcuts); } catch (err) { devLog('shortcut save failed:', err); }
+              showRows();
+            },
+          });
+          if (locked) btn.title = _t('settings.desktop.thirdPartyLauncherNotice', { app: thirdPartyHomeApp.name });
+          return btn;
+        }
+        return value;
+      };
+      showRows();
       mainContent.appendChild(table);
 
-      // Search — uses cached text instead of re-reading textContent per keystroke
-      search.addEventListener('input', () => {
-        const query = search.value.toLowerCase();
-        for (let i = 0; i < rows.length; i++) {
-          rows[i].style.display = rowTexts[i].includes(query) ? '' : 'none';
-        }
-      }, { signal: lifecycle.signal });
+      search.addEventListener('input', showRows, { signal: lifecycle.signal });
     }
 
     // About
     function renderAbout() {
-      const body = createEl('div', { className: 'nook-about-body' });
       const linuxInfo = {
         distribution: _t('settings.about.notLinux'),
         kernel: _t('settings.about.unavailable'),
@@ -4201,62 +3577,30 @@
         }
       }
 
-      function mkSection(title, icon) {
-        const wrap = createEl('div', { style: 'background:var(--bg-sunken);border:1px solid var(--border-subtle);border-radius:12px;overflow:hidden;' });
-        const hdr  = createEl('div', { style: 'padding:11px 16px;border-bottom:1px solid var(--border-subtle);display:flex;align-items:center;gap:8px;background:rgba(255,255,255,0.025);' });
-        hdr.appendChild(createEl('span', { textContent: icon,  style: 'font-size:13px;', 'aria-hidden': 'true' }));
-        hdr.appendChild(createEl('span', { textContent: title, style: 'font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.09em;color:var(--text-muted);' }));
-        const rows = createEl('div', { style: 'padding:0 16px;' });
-        wrap.append(hdr, rows);
-        return { wrap, rows };
-      }
-
-      function mkRow(label, value, last) {
-        const row = createEl('div', { className: 'nook-about-row', style: 'display:flex;justify-content:space-between;align-items:center;padding:9px 0;font-size:12.5px;' + (last ? '' : 'border-bottom:1px solid var(--border-subtle);') });
-        const lbl = createEl('span', { textContent: label, style: 'color:var(--text-secondary);margin-right:12px;' });
-        const val = createEl('span', { className: 'nook-about-value', style: 'color:var(--text-primary);font-weight:500;text-align:right;' });
-        val.textContent = value;
-        row.append(lbl, val);
-        return row;
-      }
+      const mkRow = (label, value) => settingsRow(label, null, createEl('span', { className: 'nk-row-value', textContent: value }));
 
       // Software
-      const { wrap: swWrap, rows: swRows } = mkSection(_t('settings.about.softwareInfo'), '\uD83D\uDCBF');
+      const swRows = settingsGroup(_t('settings.about.softwareInfo'), { wide: true });
 
-      const logoRow = createEl('div', { style: 'padding:18px 0 14px;display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--border-subtle);' });
-      const logoBox = createEl('div', { style: 'width:64px;height:64px;display:flex;align-items:center;justify-content:center;flex-shrink:0;' });
-      logoBox.appendChild(createEl('img', {
-        src: '/assets/icon.svg',
-        width: 64,
-        height: 64,
-        alt: '',
-        draggable: false,
-        style: 'display:block;object-fit:contain;',
-      }));
-      const logoMeta = createEl('div');
-      const lgTitle  = createEl('div', { style: 'font-size:17px;font-weight:800;background:linear-gradient(130deg,var(--text-primary) 25%,var(--accent) 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:4px;line-height:1.15;', textContent: 'NovaByte' });
-      const verBadge = createEl('div', { 'data-os-version': '', 'data-os-version-prefix': 'v', style: 'display:inline-flex;align-items:center;gap:5px;background:rgba(88,166,255,0.12);border:1px solid rgba(88,166,255,0.3);border-radius:20px;padding:2px 11px;font-size:11px;font-weight:700;color:var(--accent);margin-bottom:3px;', textContent: 'v' + OS.version });
-      const tagline = createEl('div', { style: 'font-size:10.5px;color:var(--text-muted);font-style:italic;', textContent: '' });
-      logoMeta.append(lgTitle, verBadge, tagline);
-      logoRow.append(logoBox, logoMeta);
-      swRows.appendChild(logoRow);
-      swRows.appendChild(mkRow(_t('settings.about.operatingSystem'), linuxInfo.distribution));
-      swRows.appendChild(mkRow(_t('settings.about.linuxKernel'), linuxInfo.kernel));
-      swRows.appendChild(mkRow(_t('settings.about.architecture'), linuxInfo.architecture));
+      const logoRow = createEl('nova-hstack', { className: 'nk-about-logo', gap: 'loose' });
+      logoRow.appendChild(createEl('img', { src: '/assets/icon.svg', width: 64, height: 64, alt: '', draggable: false, className: 'nk-about-logo-img' }));
+      const logoMeta = createEl('nova-vstack', { gap: '1' });
+      logoMeta.append(
+        createEl('div', { className: 'nova-title', textContent: 'NovaByte' }),
+        createEl('nova-badge', { 'data-os-version': '', 'data-os-version-prefix': 'v', textContent: 'v' + OS.version }),
+      );
+      logoRow.appendChild(logoMeta);
+      swRows.append(
+        logoRow,
+        mkRow(_t('settings.about.operatingSystem'), linuxInfo.distribution),
+        mkRow(_t('settings.about.linuxKernel'), linuxInfo.kernel),
+        mkRow(_t('settings.about.architecture'), linuxInfo.architecture),
+      );
 
       // Version row — easter egg: 7 clicks launches Snake
-      const novaVersionRow = createEl('div', {
-        className: 'nook-row clickable',
-        style: 'display:flex;justify-content:space-between;align-items:center;padding:9px 0;font-size:12.5px;border-bottom:1px solid var(--border-subtle);cursor:pointer;transition:background 0.15s;border-radius:6px;',
-        role: 'button',
-        tabindex: '0',
-        'aria-label': _t('settings.about.versionAria')
-      });
-      novaVersionRow.addEventListener('mouseenter', () => { novaVersionRow.style.background = 'rgba(88,166,255,0.08)'; });
-      novaVersionRow.addEventListener('mouseleave', () => { novaVersionRow.style.background = 'transparent'; });
-      const novaVerLabel = createEl('span', { textContent: _t('settings.about.novabyteVersion'), style: 'color:var(--text-secondary);flex-shrink:0;margin-right:12px;' });
-      const novaVerValue = createEl('span', { 'data-os-version': '', 'data-os-version-prefix': 'v', style: 'color:var(--text-primary);font-weight:500;text-align:right;max-width:65%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', textContent: 'v' + OS.version });
-      novaVersionRow.append(novaVerLabel, novaVerValue);
+      const novaVerValue = createEl('span', { 'data-os-version': '', 'data-os-version-prefix': 'v', textContent: 'v' + OS.version });
+      const novaVersionRow = createEl('nova-button', { className: 'nk-version-row', 'aria-label': _t('settings.about.versionAria') },
+        [createEl('span', { className: 'nk-row-label', textContent: _t('settings.about.novabyteVersion') }), novaVerValue]);
 
       let clickCount = 0;
       let clickTimeout = null;
@@ -4272,21 +3616,7 @@
         clickTimeout = setTimeout(() => { clickCount = 0; clickTimeout = null; }, 1500);
       }
       novaVersionRow.addEventListener('click', handleVersionClick, { signal: lifecycle.signal });
-      novaVersionRow.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleVersionClick(); }
-      }, { signal: lifecycle.signal });
-      swRows.appendChild(novaVersionRow);
-      swRows.appendChild(mkRow(_t('settings.about.buildDate'),  '2026-12-31'));
-
-      const secRow      = createEl('div', { style: 'display:flex;justify-content:space-between;align-items:center;padding:9px 0;font-size:12.5px;border-top:1px solid var(--border-subtle);border-radius:6px;' });
-      const secRowLeft  = createEl('div', { style: 'display:flex;align-items:center;gap:6px;' });
-      secRowLeft.appendChild(createEl('span', { textContent: _t('settings.about.securityPatchLevel'), style: 'color:var(--text-secondary);' }));
-      secRow.appendChild(secRowLeft);
-      const secRowRight = createEl('div', { style: 'display:flex;align-items:center;gap:6px;' });
-      const secBadge    = createEl('span', { style: 'display:inline-flex;align-items:center;gap:5px;background:color-mix(in srgb,var(--text-success) 12%,transparent);border:1px solid color-mix(in srgb,var(--text-success) 35%,transparent);border-radius:20px;padding:2px 10px;font-size:10.5px;font-weight:700;color:var(--text-success);', textContent: '\uD83D\uDD12 ' + (typeof OS !== 'undefined' && OS.securityPatch ? OS.securityPatch : '2026-12-21') });
-      secRowRight.appendChild(secBadge);
-      secRow.appendChild(secRowRight);
-      swRows.appendChild(secRow);
+      swRows.append(novaVersionRow, mkRow(_t('settings.about.buildDate'), '2026-12-31'));
 
       // Platform signature tier — the AOSP ro.build.tags-style label for
       // the active System signing key: 'test-keys' when the OS runs on the
@@ -4297,25 +3627,22 @@
       const signatureTier = (typeof TrustStore !== 'undefined' && TrustStore?.systemSignatureTier)
         ? TrustStore.systemSignatureTier()
         : 'test-keys';
-      const tierRow      = createEl('div', { style: 'display:flex;justify-content:space-between;align-items:center;padding:9px 0;font-size:12.5px;border-radius:6px;' });
-      tierRow.appendChild(createEl('span', { textContent: _t('settings.about.platformSignature'), style: 'color:var(--text-secondary);' }));
-      const tierBadge    = createEl('span', {
-        style: signatureTier === 'release-keys'
-          ? 'display:inline-flex;align-items:center;gap:5px;background:color-mix(in srgb,var(--text-success) 12%,transparent);border:1px solid color-mix(in srgb,var(--text-success) 35%,transparent);border-radius:20px;padding:2px 10px;font-size:10.5px;font-weight:700;color:var(--text-success);'
-          : 'display:inline-flex;align-items:center;gap:5px;background:color-mix(in srgb,var(--text-warning) 12%,transparent);border:1px solid color-mix(in srgb,var(--text-warning) 35%,transparent);border-radius:20px;padding:2px 10px;font-size:10.5px;font-weight:700;color:var(--text-warning);',
+      const tierBadge = createEl('nova-badge', {
+        className: signatureTier === 'release-keys' ? 'nk-badge-success' : 'nk-badge-warning',
         title: signatureTier === 'release-keys'
           ? _t('settings.about.signatureReleaseTitle')
           : _t('settings.about.signatureTestTitle'),
         textContent: signatureTier === 'release-keys' ? _t('settings.about.releaseKeys') : _t('settings.about.testKeys'),
       });
-      const tierRowRight = createEl('div', { style: 'display:flex;align-items:center;gap:6px;' });
-      tierRowRight.appendChild(tierBadge);
-      tierRow.appendChild(tierRowRight);
-      swRows.appendChild(tierRow);
-      body.appendChild(swWrap);
+      swRows.append(
+        settingsRow(_t('settings.about.securityPatchLevel'), null,
+          createEl('nova-badge', { className: 'nk-badge-success', textContent: '\uD83D\uDD12 ' + (typeof OS !== 'undefined' && OS.securityPatch ? OS.securityPatch : '2026-12-21') })),
+        settingsRow(_t('settings.about.platformSignature'), null, tierBadge),
+      );
+      mainContent.appendChild(swRows);
 
       // Hardware
-      const { wrap: hwWrap, rows: hwRows } = mkSection(_t('settings.about.hardware'), '\uD83D\uDDA5\uFE0F');
+      const hwRows = settingsGroup(_t('settings.about.hardware'), { wide: true });
       const hardware = window.NovaByteSystem.hardware.getInventory();
       const graphicsSummary = hardware.supported
         ? hardware.graphics.map(device => [device.vendor, device.driver].filter(Boolean).join(' ')).filter(Boolean).join(', ') || _t('settings.about.noGraphics')
@@ -4323,77 +3650,79 @@
       [
         [_t('settings.about.screenResolution'), hardware.display?.resolution
           ? `${hardware.display.resolution.width}\u00D7${hardware.display.resolution.height}`
-          : screen.width + '\u00D7' + screen.height,                                                               false],
-        [_t('settings.about.colourDepth'),      screen.colorDepth + ' bit',                                                             false],
-        [_t('settings.about.pixelRatio'),       window.devicePixelRatio + '\u00D7',                                                     false],
-        [_t('settings.about.cpuCores'),         String(hardware.cpu?.logicalCores || navigator.hardwareConcurrency || _t('settings.about.unknown')),      false],
-        [_t('settings.about.graphicsDevice'),   graphicsSummary,                                                                        false],
-        [_t('settings.about.virtualization'),    hardware.virtualization?.vendor || _t('settings.about.notIdentified'),                                   false],
-        [_t('settings.about.vmwareTools'),      hardware.vmwareTools?.running ? _t('settings.about.running') : hardware.vmwareTools?.installed ? _t('settings.about.installedNotRunning') : _t('settings.about.notDetected'), false],
+          : screen.width + '\u00D7' + screen.height],
+        [_t('settings.about.colourDepth'),      screen.colorDepth + ' bit'],
+        [_t('settings.about.pixelRatio'),       window.devicePixelRatio + '\u00D7'],
+        [_t('settings.about.cpuCores'),         String(hardware.cpu?.logicalCores || navigator.hardwareConcurrency || _t('settings.about.unknown'))],
+        [_t('settings.about.graphicsDevice'),   graphicsSummary],
+        [_t('settings.about.virtualization'),    hardware.virtualization?.vendor || _t('settings.about.notIdentified')],
+        [_t('settings.about.vmwareTools'),      hardware.vmwareTools?.running ? _t('settings.about.running') : hardware.vmwareTools?.installed ? _t('settings.about.installedNotRunning') : _t('settings.about.notDetected')],
         [_t('settings.about.deviceMemory'),     hardware.memory?.totalBytes
           ? `${(hardware.memory.totalBytes / (1024 ** 3)).toFixed(1)} GB`
-          : navigator.deviceMemory ? _t('settings.about.memoryApprox', { value: navigator.deviceMemory }) : _t('settings.about.notReported'),                      false],
-        [_t('settings.about.touchPoints'),      navigator.maxTouchPoints > 0 ? _t('settings.about.touchPointsValue', { count: navigator.maxTouchPoints }) : _t('settings.about.none'), true]
-      ].forEach(([lbl, val, last]) => hwRows.appendChild(mkRow(lbl, val, last)));
-      body.appendChild(hwWrap);
+          : navigator.deviceMemory ? _t('settings.about.memoryApprox', { value: navigator.deviceMemory }) : _t('settings.about.notReported')],
+        [_t('settings.about.touchPoints'),      navigator.maxTouchPoints > 0 ? _t('settings.about.touchPointsValue', { count: navigator.maxTouchPoints }) : _t('settings.about.none')]
+      ].forEach(([lbl, val]) => hwRows.appendChild(mkRow(lbl, val)));
+      mainContent.appendChild(hwRows);
 
       // Environment
-      const { wrap: envWrap, rows: envRows } = mkSection(_t('settings.about.environment'), '\uD83C\uDF10');
+      const envRows = settingsGroup(_t('settings.about.environment'), { wide: true });
       let tz = _t('settings.about.unknown');
       try { tz = systemSettings.get('timezone') || Intl.DateTimeFormat().resolvedOptions().timeZone || _t('settings.about.unknown'); } catch { /* sandboxed */ }
       [
-        [_t('settings.about.browser'),         detectBrowser(),                                                                          false],
-        [_t('settings.about.platform'),        navigator.platform,                                                                        false],
-        [_t('settings.about.region'),          systemSettings.get('region') || navigator.language,                                          false],
-        [_t('settings.about.timezone'),        tz,                                                                                        false],
-        [_t('settings.about.doNotTrack'),    navigator.doNotTrack === '1' ? _t('settings.about.enabledCheck') : _t('settings.about.notSet'),                             false],
-        [_t('settings.about.cookies'),         navigator.cookieEnabled ? _t('settings.about.enabledCheck') : _t('settings.about.disabled'),                                 false],
-        [_t('settings.about.serviceWorkers'), ('serviceWorker' in navigator) ? _t('settings.about.supportedCheck') : _t('settings.dateRegion.notSupported'),                    true]
-      ].forEach(([lbl, val, last]) => envRows.appendChild(mkRow(lbl, val, last)));
-      body.appendChild(envWrap);
+        [_t('settings.about.browser'),         detectBrowser()],
+        [_t('settings.about.platform'),        navigator.platform],
+        [_t('settings.about.region'),          systemSettings.get('region') || navigator.language],
+        [_t('settings.about.timezone'),        tz],
+        [_t('settings.about.doNotTrack'),    navigator.doNotTrack === '1' ? _t('settings.about.enabledCheck') : _t('settings.about.notSet')],
+        [_t('settings.about.cookies'),         navigator.cookieEnabled ? _t('settings.about.enabledCheck') : _t('settings.about.disabled')],
+        [_t('settings.about.serviceWorkers'), ('serviceWorker' in navigator) ? _t('settings.about.supportedCheck') : _t('settings.dateRegion.notSupported')]
+      ].forEach(([lbl, val]) => envRows.appendChild(mkRow(lbl, val)));
+      mainContent.appendChild(envRows);
 
       // Legal
-      const { wrap: lgWrap, rows: lgRows } = mkSection(_t('settings.about.legal'), '\u2696\uFE0F');
-      lgRows.appendChild(mkRow(_t('settings.about.licence'),   'Apache 2.0'));
-      lgRows.appendChild(mkRow(_t('settings.about.copyright'), '\u00A9 2026 DirazCoder'));
-      body.appendChild(lgWrap);
+      const lgRows = settingsGroup(_t('settings.about.legal'), { wide: true });
+      lgRows.append(
+        mkRow(_t('settings.about.licence'),   'Apache 2.0'),
+        mkRow(_t('settings.about.copyright'), '\u00A9 2026 DirazCoder'),
+      );
+      mainContent.appendChild(lgRows);
 
       // Copy system info
-      const copyBtn = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.about.copySystemInfo') });
-      copyBtn.addEventListener('click', () => {
-        let tzCopy = 'Unknown';
-        try { tzCopy = systemSettings.get('timezone') || Intl.DateTimeFormat().resolvedOptions().timeZone || 'Unknown'; } catch { /* sandboxed */ }
-        const lines = [
-          'NovaByte v' + OS.version,
-          'Operating System: ' + linuxInfo.distribution,
-          'Linux Kernel: ' + linuxInfo.kernel,
-          'Architecture: ' + linuxInfo.architecture,
-          'Security Update: ' + (typeof OS !== 'undefined' && OS.securityPatch ? OS.securityPatch : '2026-12-21'),
-          'Platform Signature: ' + ((typeof TrustStore !== 'undefined' && TrustStore?.systemSignatureTier) ? TrustStore.systemSignatureTier() : 'test-keys'),
-          'Browser: '   + detectBrowser(),
-          'Platform: '  + navigator.platform,
-          'Screen: '    + screen.width + '\u00D7' + screen.height,
-          'CPU Cores: ' + (hardware.cpu?.logicalCores || navigator.hardwareConcurrency || 'Unknown'),
-          'Graphics: '  + graphicsSummary,
-          'Virtualization: ' + (hardware.virtualization?.vendor || 'Not identified'),
-          'Region: '    + (systemSettings.get('region') || navigator.language),
-          'Timezone: '  + tzCopy
-        ];
-        if (navigator.clipboard?.writeText) {
-          navigator.clipboard.writeText(lines.join('\n')).then(
-            () => Notify.show({ title: _t('settings.about.copied'), body: _t('settings.about.copiedBody'), type: 'success', appName: 'Nook' }),
-            (err) => { devLog('clipboard.writeText failed:', err); Notify.show({ title: _t('settings.about.copyFailed'), body: _t('settings.about.clipboardUnavailable'), type: 'error', appName: 'Nook' }); }
-          );
-        } else {
-          Notify.show({ title: _t('settings.about.copyFailed'), body: _t('settings.about.clipboardUnavailable'), type: 'error', appName: 'Nook' });
-        }
-      }, { signal: lifecycle.signal });
-      body.appendChild(copyBtn);
-      mainContent.appendChild(body);
+      const copyRow = createEl('nova-hstack', { className: 'nk-wide', justify: 'end' });
+      copyRow.appendChild(kitButton(_t('settings.about.copySystemInfo'), {
+        onClick: () => {
+          let tzCopy = 'Unknown';
+          try { tzCopy = systemSettings.get('timezone') || Intl.DateTimeFormat().resolvedOptions().timeZone || 'Unknown'; } catch { /* sandboxed */ }
+          const lines = [
+            'NovaByte v' + OS.version,
+            'Operating System: ' + linuxInfo.distribution,
+            'Linux Kernel: ' + linuxInfo.kernel,
+            'Architecture: ' + linuxInfo.architecture,
+            'Security Update: ' + (typeof OS !== 'undefined' && OS.securityPatch ? OS.securityPatch : '2026-12-21'),
+            'Platform Signature: ' + ((typeof TrustStore !== 'undefined' && TrustStore?.systemSignatureTier) ? TrustStore.systemSignatureTier() : 'test-keys'),
+            'Browser: '   + detectBrowser(),
+            'Platform: '  + navigator.platform,
+            'Screen: '    + screen.width + '\u00D7' + screen.height,
+            'CPU Cores: ' + (hardware.cpu?.logicalCores || navigator.hardwareConcurrency || 'Unknown'),
+            'Graphics: '  + graphicsSummary,
+            'Virtualization: ' + (hardware.virtualization?.vendor || 'Not identified'),
+            'Region: '    + (systemSettings.get('region') || navigator.language),
+            'Timezone: '  + tzCopy
+          ];
+          if (navigator.clipboard?.writeText) {
+            navigator.clipboard.writeText(lines.join('\n')).then(
+              () => Notify.show({ title: _t('settings.about.copied'), body: _t('settings.about.copiedBody'), type: 'success', appName: 'Nook' }),
+              (err) => { devLog('clipboard.writeText failed:', err); Notify.show({ title: _t('settings.about.copyFailed'), body: _t('settings.about.clipboardUnavailable'), type: 'error', appName: 'Nook' }); }
+            );
+          } else {
+            Notify.show({ title: _t('settings.about.copyFailed'), body: _t('settings.about.clipboardUnavailable'), type: 'error', appName: 'Nook' });
+          }
+        },
+      }));
+      mainContent.appendChild(copyRow);
     }
 
     // Bootstrap
-    container.append(sidebar, mainContent);
     content.appendChild(container);
 
     buildSidebar();
@@ -4412,14 +3741,13 @@
         OS.events.on('languageChanged', () => {
           try {
             window.NovaI18n?.applyStaticDom?.(document);
-            // The sidebar is built once — re-label its buttons, then re-render
+            // The sidebar is built once — re-label its rows, then re-render
             // the currently visible section in the new language.
-            for (const [id, btn] of sidebarBtns) {
+            for (const [id, { item, label }] of sidebarBtns) {
               const section = SECTIONS.find(s => s.id === id);
               if (!section?.nameKey) continue;
-              btn.setAttribute('aria-label', _t(section.nameKey));
-              const labelSpan = btn.lastElementChild;
-              if (labelSpan) labelSpan.textContent = _t(section.nameKey);
+              item.setAttribute('aria-label', _t(section.nameKey));
+              label.textContent = _t(section.nameKey);
             }
             renderContent();
           } catch (error) { console.warn('[Settings] Language change re-render failed:', error); }
@@ -4454,5 +3782,4 @@
     }
   }
 });
-
 })();
