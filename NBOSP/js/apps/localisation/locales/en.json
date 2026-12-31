@@ -3389,15 +3389,18 @@
       },
       "sidebar": {
         "accounts": "Accounts",
-        "combinedInbox": "📬 Combined Inbox",
-        "manageAccounts": "⚙ Manage Accounts"
+        "combinedInbox": "Combined Inbox",
+        "manageAccounts": "Manage Accounts",
+        "unreadCount": "{{count}} unread"
       },
       "combinedInbox": "Combined Inbox",
       "list": {
         "selectAll": "Select all",
         "searchPlaceholder": "Search…",
-        "prev": "‹ Prev",
-        "next": "Next ›",
+        "selectMessage": "Select {{subject}}",
+        "loading": "Loading messages…",
+        "prev": "Previous",
+        "next": "Next",
         "openMessageTitle": "Open message",
         "noResults": "No results",
         "noMessages": "No messages"
@@ -3417,7 +3420,7 @@
         "empty": "No accounts added yet.",
         "edit": "Edit",
         "editAria": "Edit {{name}}",
-        "addAccount": "＋ Add Account"
+        "addAccount": "Add Account"
       },
       "setup": {
         "title": "Add Email Account",
@@ -3443,6 +3446,7 @@
       },
       "reader": {
         "selectPrompt": "Select a message to read",
+      "loading": "Loading message…",
         "from": "From: {{from}}",
         "to": "To: {{to}}",
         "cc": "CC: {{cc}}",

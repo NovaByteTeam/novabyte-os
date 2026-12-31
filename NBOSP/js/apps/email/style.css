@@ -1,0 +1,194 @@
+/* Email-only layout; controls, surfaces and theming come from os.nova-ui. */
+.app-window[data-app-id="com.nbosp.email"] {
+  .window-content { min-width: 0; min-height: 0; overflow: hidden; }
+
+  /* Kit elements carry their own display rule, so the UA's [hidden] loses
+     to it; every state hide in the app goes through this. */
+  [hidden] { display: none; }
+
+  .em-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; }
+  .em-acct-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: var(--nova-font-weight-title);
+  }
+
+  /* Sidebar. Rows are nova-list-item; the captions and the trailing badge
+     are the app's. */
+  .em-sb-section { padding: var(--nova-space-6) var(--nova-space-5) var(--nova-space-2); }
+  /* The account's own hue, pulled toward the theme's text colour so it
+     stays readable on light surfaces. */
+  .em-sb-acct { color: color-mix(in srgb, var(--em-accent) 70%, var(--nova-text)); }
+  .em-sb-badge { margin-left: auto; }
+
+  /* List column. */
+  /* A kit text field is not a layout element; these two fill their row. */
+  .em-search,
+  .em-cinput { flex: 1 1 0; min-width: 0; }
+  .em-list-tb {
+    padding: var(--nova-space-3) var(--nova-space-4);
+    border-bottom: var(--nova-border-width) solid var(--nova-border-subtle);
+  }
+  /* A column whose scroll area is taller than the window shrinks every
+     child by its share; the bars above and below it keep their size. */
+  .em-list-tb,
+  .em-batch-bar,
+  .em-pagination,
+  .em-reader-hdr,
+  .em-attachments { flex: none; }
+  .em-batch-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .em-batch-bar {
+    padding: var(--nova-space-3) var(--nova-space-6);
+    background: var(--nova-accent-muted);
+    border-bottom: var(--nova-border-width) solid var(--nova-border-subtle);
+  }
+  .em-pagination {
+    padding: var(--nova-space-3);
+    border-top: var(--nova-border-width) solid var(--nova-border-subtle);
+  }
+
+  /* Message rows. The kit's list rows are single-choice, so a row that
+     combines a checkbox with "open on click" stays an app row built from
+     the kit's stack; the states reuse the kit's list colours. */
+  .em-msg-row {
+    padding: var(--nova-space-5) var(--nova-space-6);
+    border-bottom: var(--nova-border-width) solid var(--nova-border-subtle);
+    cursor: default;
+    transition: background var(--nova-t-fast), opacity var(--nova-t-fast), transform var(--nova-t-fast);
+  }
+  .em-msg-row:hover { background: var(--nova-bg-hover); }
+  .em-msg-row:focus-visible {
+    outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+    outline-offset: var(--nova-focus-ring-inset);
+  }
+  .em-msg-row.selected { background: var(--nova-accent-muted); }
+  .em-msg-row.unread .em-msg-from { color: var(--nova-text); font-weight: var(--nova-font-weight-title); }
+  .em-msg-row.unread .em-msg-subj { color: var(--nova-text); font-weight: var(--nova-font-weight-selected); }
+  .em-msg-row.em-row-leaving { opacity: 0; transform: translateX(var(--em-shift)); }
+  .em-msg-from,
+  .em-msg-subj,
+  .em-msg-acct,
+  .em-account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .em-msg-from,
+  .em-msg-subj { color: var(--nova-text-2); }
+  .em-msg-check,
+  .em-msg-date,
+  .em-avatar { flex: none; }
+  /* The sender's colour is account data the app picks; the kit avatar is
+     always accent-tinted. */
+  .em-avatar { background: var(--em-avatar-fill); color: var(--nova-on-accent); }
+
+  /* Reader. */
+  .em-reader-hdr {
+    padding: var(--nova-space-8) var(--nova-space-8) var(--nova-space-6);
+    border-bottom: var(--nova-border-width) solid var(--nova-border-subtle);
+  }
+  .em-reader-body iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    /* Mail HTML is authored for a white page: the body surface stays white
+       in every theme so its text keeps its intended contrast. */
+    background: #fff;
+  }
+  .em-text-body {
+    flex: 1;
+    min-height: 0;
+    padding: var(--nova-space-8);
+    overflow: auto;
+    white-space: pre-wrap;
+    line-height: 1.65;
+  }
+  .em-text-body:focus-visible {
+    outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+    outline-offset: var(--nova-focus-ring-inset);
+  }
+  .em-attachments {
+    padding: var(--nova-space-5) var(--nova-space-8);
+    border-top: var(--nova-border-width) solid var(--nova-border-subtle);
+  }
+  .em-attach-size { color: var(--nova-text-muted); }
+
+  /* Setup wizard. */
+  .em-setup { padding: var(--nova-space-8); }
+  .em-setup-card { width: 100%; max-width: 28rem; margin: auto; }
+  .em-ssl-row { min-height: var(--nova-control-height); }
+  /* nova-button is not a layout element, so `expand` does not reach it. */
+  .em-setup-save { flex: 1 1 0; }
+
+  /* Accounts manager. */
+  .em-accounts-body { margin: 0; }
+  .em-account-info { flex: 1; min-width: 0; }
+
+  /* Composer frame. A free-floating, draggable and minimisable window is
+     not something the kit has, so the frame is the app's own and every
+     control inside it is a kit element. */
+  .em-compose-overlay {
+    position: fixed;
+    inset: 0;
+    /* The UA popover box is a small centred card; this one is a full-screen
+       layer. */
+    width: auto;
+    height: auto;
+    margin: 0;
+    border: 0;
+    overflow: hidden;
+    color: var(--nova-text);
+    font-family: var(--nova-font);
+    font-size: var(--nova-font-size);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--nova-space-8);
+    background: var(--nova-overlay);
+  }
+  .em-compose-win {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(40rem, 100%);
+    height: min(32rem, 100%);
+    overflow: hidden;
+    background: var(--nova-bg-elevated);
+    backdrop-filter: var(--nova-blur);
+    border: var(--nova-border-width) solid var(--nova-border);
+    border-radius: var(--nova-r-lg);
+    box-shadow: var(--nova-elevation-3);
+    color: var(--nova-text);
+    font-family: var(--nova-font);
+    font-size: var(--nova-font-size);
+  }
+  .em-compose-win.em-compose-min { height: auto; }
+  .em-compose-hdr {
+    flex: none;
+    padding: var(--nova-space-4) var(--nova-space-6);
+    border-bottom: var(--nova-border-width) solid var(--nova-border-subtle);
+    font-weight: var(--nova-font-weight-title);
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+  }
+  .em-compose-fields { flex: none; }
+  .em-cfield {
+    padding: var(--nova-space-3) var(--nova-space-6);
+    border-bottom: var(--nova-border-width) solid var(--nova-border-subtle);
+  }
+  .em-cfield-lbl {
+    flex: none;
+    width: 3.5rem;
+    color: var(--nova-text-2);
+    font-size: var(--nova-font-size-caption);
+  }
+  .em-cbody { flex: 1; min-height: 0; margin: 0 var(--nova-space-6); resize: none; }
+  .em-compose-attachments { flex: none; padding: 0 var(--nova-space-6) var(--nova-space-3); }
+  .em-compose-foot {
+    flex: none;
+    padding: var(--nova-space-5) var(--nova-space-6);
+    border-top: var(--nova-border-width) solid var(--nova-border-subtle);
+  }
+  .em-compose-error { flex: 1; min-width: 0; color: var(--nova-danger); }
+}

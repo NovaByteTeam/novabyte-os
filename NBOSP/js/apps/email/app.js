@@ -12,126 +12,14 @@
   init(content, state, options) {
     // NovaByte runtime guard — refuse to launch without AppDirs.
     if (!window.AppDirs?.getAppDataPath('com.nbosp.email', 'files')) {
-      const guardStyle = document.createElement('style');
-      guardStyle.setAttribute('nonce', window.__cspNonce || '');
-      guardStyle.textContent =
-        '.em-guard{display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888)}' +
-        '.em-guard>div:first-child{font-size:32px}' +
-        '.em-guard>div:last-child{font-size:14px;text-align:center}';
-      document.head.appendChild(guardStyle);
-
-      content.className = 'em-guard';
-      const iconDiv = document.createElement('div');
-      iconDiv.textContent = '⚠️';
-      const msgDiv = document.createElement('div');
-      const b = document.createElement('b');
-      b.textContent = 'com.nbosp.email';
-      msgDiv.append(
-        b,
-        document.createElement('br'),
-        document.createTextNode(_t('apps.email.guard.appDataMissing')),
-        document.createElement('br'),
-        document.createTextNode(_t('apps.email.guard.requiresOs')),
-      );
-      content.append(iconDiv, msgDiv);
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', {
+        heading: 'com.nbosp.email',
+        hint: _t('apps.email.guard.appDataMissing') + ' ' + _t('apps.email.guard.requiresOs'),
+      }));
+      content.appendChild(warn);
       return;
     }
-
-    // CSS — injected once per app open. The shell owns the design tokens
-    // (--bg-elevated, --accent, --border, --text-primary, …); we only scope
-    // local styles under the .em-* prefix.
-    const styleEl = document.createElement('style');
-    styleEl.setAttribute('nonce', window.__cspNonce || '');
-    styleEl.textContent = `
-      .em-root{display:flex;flex-direction:column;height:100%;overflow:hidden;font-size:13px;}
-      .em-toolbar{display:flex;align-items:center;gap:6px;padding:7px 10px;border-bottom:1px solid var(--border);background:var(--bg-elevated);flex-shrink:0;}
-      .em-tb-btn{background:none;border:none;color:var(--text-secondary);cursor:pointer;padding:5px 8px;border-radius:6px;font-size:12px;display:flex;align-items:center;gap:4px;white-space:nowrap;transition:background .12s,color .12s;}
-      .em-tb-btn:hover{background:var(--bg-hover);color:var(--text-primary);}
-      .em-tb-btn.em-primary{background:var(--accent);color:var(--text-on-accent);}
-      .em-tb-btn.em-primary:hover{opacity:.88;}
-      .em-tb-sep{flex:1;}
-      .em-main{display:flex;flex:1;overflow:hidden;}
-      /* Sidebar */
-      .em-sidebar{width:196px;flex-shrink:0;border-right:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto;background:var(--bg-elevated);transition:width .18s;}
-      .em-sidebar.hidden{width:0;overflow:hidden;}
-      .em-sb-section{font-size:10px;font-weight:700;color:var(--text-secondary);letter-spacing:.07em;padding:12px 12px 3px;text-transform:uppercase;}
-      .em-sb-row{display:flex;align-items:center;gap:7px;padding:7px 14px;font-size:13px;cursor:pointer;color:var(--text-secondary);white-space:nowrap;transition:background .1s;}
-      .em-sb-row:hover{background:var(--bg-hover);}
-      .em-sb-row.active{background:var(--accent-muted);color:var(--accent);}
-      .em-sb-badge{margin-left:auto;background:var(--accent);color:var(--text-on-accent);border-radius:10px;padding:1px 6px;font-size:10px;font-weight:700;}
-      /* List column */
-      .em-list-col{width:280px;flex-shrink:0;border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;}
-      .em-list-tb{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid var(--border);flex-shrink:0;}
-      .em-search{flex:1;background:var(--bg-elevated);border:1px solid var(--border);border-radius:6px;padding:5px 9px;color:var(--text-primary);font-size:12px;outline:none;}
-      .em-search:focus{border-color:var(--accent);}
-      .em-batch-bar{display:none;align-items:center;gap:6px;padding:5px 10px;background:var(--accent-muted);border-bottom:1px solid var(--border);font-size:12px;color:var(--text-primary);flex-shrink:0;}
-      .em-msg-list{flex:1;overflow-y:auto;}
-      .em-msg-row{display:flex;align-items:flex-start;gap:7px;padding:9px 10px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .1s,transform .18s;position:relative;}
-      .em-msg-row:hover{background:var(--bg-elevated);}
-      .em-msg-row.selected{outline:1px solid var(--accent);outline-offset:-1px;background:var(--accent-muted);}
-      .em-msg-row.unread .em-msg-from{font-weight:700;color:var(--text-primary);}
-      .em-msg-row.unread .em-msg-subj{font-weight:600;color:var(--text-secondary);}
-      .em-msg-check{width:14px;height:14px;flex-shrink:0;accent-color:var(--accent);cursor:pointer;margin-top:3px;}
-      .em-avatar{width:30px;height:30px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--text-on-accent);}
-      .em-msg-meta{flex:1;min-width:0;}
-      .em-msg-from{font-size:12px;font-weight:500;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-      .em-msg-subj{font-size:12px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px;}
-      .em-msg-acct{font-size:10px;color:var(--text-secondary);opacity:.7;margin-top:1px;}
-      .em-msg-date{font-size:10px;color:var(--text-secondary);flex-shrink:0;margin-top:2px;}
-      .em-pagination{display:none;align-items:center;justify-content:center;gap:8px;padding:7px;border-top:1px solid var(--border);font-size:12px;color:var(--text-secondary);flex-shrink:0;}
-      /* Reader */
-      .em-reader{flex:1;display:flex;flex-direction:column;overflow:hidden;}
-      .em-reader-hdr{padding:14px 18px 10px;border-bottom:1px solid var(--border);flex-shrink:0;}
-      .em-reader-subj{font-size:15px;font-weight:700;color:var(--text-primary);margin-bottom:7px;line-height:1.3;}
-      .em-reader-meta{font-size:11px;color:var(--text-secondary);display:flex;flex-direction:column;gap:2px;}
-      .em-reader-actions{display:flex;gap:6px;margin-top:9px;flex-wrap:wrap;}
-      .em-reader-body{flex:1;overflow:hidden;}
-      .em-reader-body iframe{width:100%;height:100%;border:none;background:#fff;}
-      .em-text-body{padding:14px 18px;font-size:13px;line-height:1.65;color:var(--text-primary);white-space:pre-wrap;overflow-y:auto;height:100%;box-sizing:border-box;}
-      .em-attachments{padding:8px 18px;border-top:1px solid var(--border);display:flex;gap:7px;flex-wrap:wrap;flex-shrink:0;}
-      .em-attach-chip{display:flex;align-items:center;gap:5px;padding:4px 9px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:6px;font-size:11px;color:var(--text-secondary);}
-      /* Empty / spinner */
-      .em-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;color:var(--text-secondary);gap:8px;font-size:13px;height:100%;}
-      @keyframes em-spin{to{transform:rotate(360deg);}}
-      .em-spinner{width:20px;height:20px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:em-spin .6s linear infinite;}
-      /* Buttons */
-      .em-btn{background:var(--bg-elevated);border:1px solid var(--border);color:var(--text-secondary);padding:5px 10px;border-radius:6px;font-size:11px;cursor:pointer;transition:background .1s;}
-      .em-btn:hover{background:var(--bg-hover);color:var(--text-primary);}
-      .em-btn:disabled{opacity:.4;cursor:default;}
-      .em-btn.danger{color:var(--text-danger);border-color:color-mix(in srgb,var(--text-danger) 40%,transparent);}
-      .em-btn.danger:hover{background:color-mix(in srgb,var(--text-danger) 12%,transparent);}
-      /* Setup */
-      .em-setup{flex:1;padding:24px;overflow-y:auto;}
-      .em-setup-card{width:100%;max-width:430px;margin:0 auto;display:flex;flex-direction:column;gap:10px;}
-      .em-setup-title{font-size:17px;font-weight:700;color:var(--text-primary);margin-bottom:4px;}
-      .em-lbl{font-size:10px;font-weight:700;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.07em;margin-bottom:2px;}
-      .em-input{background:var(--bg-elevated);border:1px solid var(--border);border-radius:7px;padding:8px 11px;color:var(--text-primary);font-size:13px;outline:none;width:100%;box-sizing:border-box;transition:border-color .12s;}
-      .em-input:focus{border-color:var(--accent);}
-      .em-proto-row{display:flex;gap:6px;}
-      .em-proto-btn{flex:1;padding:7px 0;border:1px solid var(--border);border-radius:7px;background:var(--bg-elevated);color:var(--text-secondary);cursor:pointer;font-size:12px;font-weight:600;transition:all .15s;}
-      .em-proto-btn.active{background:var(--accent);color:var(--text-on-accent);border-color:var(--accent);}
-      .em-row2{display:flex;gap:8px;}
-      .em-row2>*{flex:1;}
-      /* Compose */
-      .em-compose-overlay{position:fixed;inset:0;background:rgba(0,0,0,.12);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;}
-      .em-compose-win{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,100%);height:min(500px,100%);min-height:min(300px,100%);max-height:100%;box-sizing:border-box;background:color-mix(in srgb,var(--bg-elevated) 78%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-radius:12px;border:1px solid var(--border);box-shadow:0 24px 72px rgba(0,0,0,.45);display:flex;flex-direction:column;overflow:hidden;}
-      .em-compose-hdr{display:flex;align-items:center;padding:10px 14px;border-bottom:1px solid var(--border);font-size:13px;font-weight:600;color:var(--text-primary);flex-shrink:0;cursor:move;touch-action:none;user-select:none;}
-      .em-compose-hdr button{cursor:pointer;}
-      .em-cfield{display:flex;align-items:center;gap:8px;padding:6px 13px;border-bottom:1px solid var(--border);}
-      .em-cfield-lbl{font-size:11px;color:var(--text-secondary);width:32px;flex-shrink:0;}
-      .em-cinput{flex:1;background:none;border:none;color:var(--text-primary);font-size:13px;outline:none;}
-      .em-cbody{flex:1;padding:16px;background:none;border:none;color:var(--text-primary);font-size:13px;outline:none;resize:none;font-family:inherit;min-height:0;}
-      .em-compose-foot{display:flex;align-items:center;gap:7px;padding:8px 11px;border-top:1px solid var(--border);flex-shrink:0;}
-      .em-accounts-overlay{position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.42);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;}
-      .em-accounts-dialog{width:min(520px,100%);max-height:min(620px,100%);display:flex;flex-direction:column;overflow:hidden;background:var(--bg-elevated);border:1px solid var(--border);border-radius:12px;box-shadow:0 24px 72px rgba(0,0,0,.5);color:var(--text-primary);}
-      .em-accounts-hdr{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--border);}
-      .em-accounts-list{display:flex;flex-direction:column;gap:8px;padding:14px;overflow-y:auto;}
-      .em-account-card{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--bg-elevated-2,rgba(255,255,255,.03));}
-      .em-account-info{flex:1;min-width:0;}
-      .em-account-actions{display:flex;gap:6px;flex-shrink:0;}
-      .em-accounts-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 14px;border-top:1px solid var(--border);}
-    `;
-    content.appendChild(styleEl);
 
     // Constants
     const SK = 'nbosp_email_accts_v2';
@@ -141,8 +29,9 @@
       '#8b5cf6', '#10b981', '#ef4444', '#3b82f6',
     ]);
     const FICONS = Object.freeze({
-      inbox: '📥', sent: '📤', drafts: '📝', trash: '🗑️',
-      spam: '⚠️', junk: '⚠️', archive: '📦', starred: '⭐', all: '📬',
+      inbox: 'mail', sent: 'corner-up-right', drafts: 'edit-pencil', trash: 'trash',
+      spam: 'alert-triangle', junk: 'alert-triangle', archive: 'archive', starred: 'star',
+      all: 'download',
     });
     const PAGE_SIZE = 20;
     const COMBINED_LIMIT = 60;
@@ -230,6 +119,20 @@
       return acctId + '|' + folder;
     }
 
+    // svgIcon returns markup, not an element: wrap it so kit buttons, list
+    // rows and chips can hold an icon next to their text.
+    function iconEl(name) {
+      return createEl('span', { className: 'em-icon', innerHTML: svgIcon(name, 14), 'aria-hidden': 'true' });
+    }
+
+    // A kit button is icon markup plus a label; textContent alone cannot
+    // carry both.
+    function iconButton(name, text, variant) {
+      const button = createEl('nova-button', variant ? { variant } : {});
+      button.append(iconEl(name), document.createTextNode(' ' + text));
+      return button;
+    }
+
     function notify(body, type = 'info', title = 'Email') {
       Notify.show({ title, body, type, appName: 'Email' });
     }
@@ -245,23 +148,24 @@
     // Build a labelled input row used by the setup wizard. Hoisted out of
     // buildSetup so it isn't recreated on every open.
     function makeFieldRow(label, type, placeholder, value) {
-      const wrapper = createEl('div', { style: 'display:flex;flex-direction:column;gap:3px;' });
-      wrapper.appendChild(createEl('div', { className: 'em-lbl', textContent: label }));
-      const inp = createEl('input', {
-        className: 'em-input',
-        type,
-        placeholder,
-        value: value || '',
-      });
+      const wrapper = createEl('nova-field', { label });
+      const inp = createEl('nova-text-field', { type });
+      if (placeholder) inp.setAttribute('placeholder', placeholder);
+      inp.value = value || '';
       wrapper.appendChild(inp);
       return { wrapper, inp };
     }
 
     // Build a compose field row (To / Cc / Bcc / Subject).
     function makeComposeField(label, type, placeholder) {
-      const row = createEl('div', { className: 'em-cfield' });
+      const row = createEl('nova-hstack', { className: 'em-cfield', wrap: 'nowrap' });
       row.appendChild(createEl('span', { className: 'em-cfield-lbl', textContent: label }));
-      const inp = createEl('input', { className: 'em-cinput', type, placeholder });
+      const inp = createEl('nova-text-field', { className: 'em-cinput', type });
+      inp.setAttribute('placeholder', placeholder);
+      // The kit field keeps its <input> inside and does not forward a name
+      // to it; label the inner control once the row is in the document.
+      inp.setAttribute('aria-label', label);
+      queueMicrotask(() => inp.querySelector('input')?.setAttribute('aria-label', label));
       row.appendChild(inp);
       return { row, inp };
     }
@@ -287,7 +191,6 @@
     const syncTimers = Object.create(null); // acctId → interval id
     const emailBg = window.__NBOSP_BG?.email || null;
     const composeOverlays = new Set();
-    const accountOverlays = new Set();
 
     // In-memory credential cache. Passwords live here and in the server-side
     // session only — never written to localStorage in plaintext.
@@ -333,8 +236,8 @@
       if (emailBg) emailBg.onChange = null;
       for (const overlay of composeOverlays) overlay.remove();
       composeOverlays.clear();
-      for (const overlay of accountOverlays) overlay.remove();
-      accountOverlays.clear();
+      accountsModal?.remove();
+      accountsModal = null;
       if (window.__nbospEmailCleanup === cleanupEmailApp) {
         window.__nbospEmailCleanup = null;
       }
@@ -471,86 +374,106 @@
     }
 
     // Root
-    const root = createEl('div', { className: 'em-root' });
+    const root = createEl('nova-vstack', { className: 'nova-app em-root', height: '100%' });
     content.appendChild(root);
 
     // TOOLBAR
-    const toolbar = createEl('div', { className: 'em-toolbar' });
-    const menuBtn = createEl('button', {
-      className: 'em-tb-btn',
+    const toolbar = createEl('nova-toolbar', { className: 'em-toolbar' });
+    const menuBtn = createEl('nova-button', {
       title: _t('apps.email.toolbar.toggleSidebar'),
-      innerHTML: '&#9776;',
+      'aria-label': _t('apps.email.toolbar.toggleSidebar'),
     });
-    const acctLabel = createEl('span', {
-      style: 'font-size:13px;font-weight:600;color:var(--text-primary);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;',
-    });
-    const tbSep = createEl('div', { className: 'em-tb-sep' });
-    const refreshBtn = createEl('button', {
-      className: 'em-tb-btn',
+    menuBtn.appendChild(iconEl('layout'));
+    const acctLabel = createEl('span', { className: 'em-acct-label' });
+    const refreshBtn = createEl('nova-button', {
       title: _t('common.refresh'),
-      innerHTML: svgIcon('refresh', 14),
+      'aria-label': _t('common.refresh'),
     });
-    const composeBtn = createEl('button', {
-      className: 'em-tb-btn em-primary',
-      innerHTML: '&#9998; ' + _t('apps.email.toolbar.compose'),
-    });
-    toolbar.append(menuBtn, acctLabel, tbSep, refreshBtn, composeBtn);
+    refreshBtn.appendChild(iconEl('refresh'));
+    const composeBtn = iconButton('edit-pencil', _t('apps.email.toolbar.compose'), 'primary');
+    toolbar.append(menuBtn, acctLabel, createEl('nova-spacer'), refreshBtn, composeBtn);
     root.appendChild(toolbar);
 
     // MAIN
-    const mainEl = createEl('div', { className: 'em-main' });
+    const mainEl = createEl('nova-hstack', { className: 'em-main', wrap: 'nowrap', align: 'stretch', gap: '0', expand: true });
     root.appendChild(mainEl);
 
     // Sidebar
-    const sidebar = createEl('div', { className: 'em-sidebar' });
+    const sidebar = createEl('nova-sidebar', {
+      className: 'em-sidebar',
+      role: 'listbox',
+      'aria-label': _t('apps.email.sidebar.accounts'),
+    });
     mainEl.appendChild(sidebar);
     let sidebarHidden = false;
     menuBtn.addEventListener('click', () => {
       sidebarHidden = !sidebarHidden;
-      sidebar.classList.toggle('hidden', sidebarHidden);
+      sidebar.hidden = sidebarHidden;
     }, { signal: appSignal });
 
     // List column
-    const listCol = createEl('div', { className: 'em-list-col' });
+    const listCol = createEl('nova-vstack', { className: 'em-list-col', wrap: 'nowrap', width: '20rem' });
     mainEl.appendChild(listCol);
 
-    const listTb = createEl('div', { className: 'em-list-tb' });
-    const selectAllChk = createEl('input', {
-      type: 'checkbox',
+    const listTb = createEl('nova-hstack', { className: 'em-list-tb', wrap: 'nowrap', gap: 'normal' });
+    const selectAllChk = createEl('nova-checkbox', {
+      className: 'em-select-all',
       title: _t('apps.email.list.selectAll'),
-      style: 'accent-color:var(--accent);cursor:pointer;flex-shrink:0;',
+      'aria-label': _t('apps.email.list.selectAll'),
     });
-    const searchInp = createEl('input', {
-      className: 'em-search',
-      type: 'search',
-      placeholder: _t('apps.email.list.searchPlaceholder'),
-    });
+    const searchInp = createEl('nova-text-field', { className: 'em-search', type: 'search' });
+    searchInp.setAttribute('placeholder', _t('apps.email.list.searchPlaceholder'));
+    searchInp.setAttribute('aria-label', _t('apps.email.list.searchPlaceholder'));
     listTb.append(selectAllChk, searchInp);
     listCol.appendChild(listTb);
 
-    const batchBar = createEl('div', { className: 'em-batch-bar' });
-    const batchLbl = createEl('span', { style: 'flex:1' });
-    const batchReadBtn = createEl('button', { className: 'em-btn', textContent: _t('apps.email.batch.markRead') });
-    const batchTrashBtn = createEl('button', { className: 'em-btn danger', textContent: _t('apps.email.batch.delete') });
-    batchBar.append(batchLbl, batchReadBtn, batchTrashBtn);
+    const batchBar = createEl('nova-hstack', { className: 'em-batch-bar', wrap: 'nowrap', hidden: true });
+    const batchLbl = createEl('span', { className: 'em-batch-label' });
+    // Icon-only: the bar shares the list column's width with the label.
+    const batchReadBtn = createEl('nova-button', {
+      title: _t('apps.email.batch.markRead'),
+      'aria-label': _t('apps.email.batch.markRead'),
+    });
+    batchReadBtn.appendChild(iconEl('check'));
+    const batchTrashBtn = createEl('nova-button', {
+      variant: 'danger',
+      title: _t('apps.email.batch.delete'),
+      'aria-label': _t('apps.email.batch.delete'),
+    });
+    batchTrashBtn.appendChild(iconEl('trash'));
+    batchBar.append(batchLbl, createEl('nova-spacer'), batchReadBtn, batchTrashBtn);
     listCol.appendChild(batchBar);
 
-    const msgListEl = createEl('div', { className: 'em-msg-list' });
+    const msgListEl = createEl('nova-scroll', {
+      className: 'em-msg-list',
+      axis: 'vertical',
+      expand: true,
+    });
     listCol.appendChild(msgListEl);
 
-    const paginationEl = createEl('div', { className: 'em-pagination' });
-    const prevBtn = createEl('button', { className: 'em-btn', textContent: _t('apps.email.list.prev') });
-    const pageLbl = createEl('span');
-    const nextBtn = createEl('button', { className: 'em-btn', textContent: _t('apps.email.list.next') });
+    const paginationEl = createEl('nova-hstack', {
+      className: 'em-pagination',
+      wrap: 'nowrap',
+      justify: 'center',
+      hidden: true,
+    });
+    const prevBtn = createEl('nova-button', { textContent: _t('apps.email.list.prev') });
+    const pageLbl = createEl('span', { className: 'nova-caption' });
+    const nextBtn = createEl('nova-button', { textContent: _t('apps.email.list.next') });
     paginationEl.append(prevBtn, pageLbl, nextBtn);
     listCol.appendChild(paginationEl);
 
     // Reader pane
-    const readerEl = createEl('div', { className: 'em-reader' });
+    const readerEl = createEl('nova-vstack', { className: 'em-reader', wrap: 'nowrap', expand: true });
     mainEl.appendChild(readerEl);
 
     // Setup screen (overlays main)
-    const setupScreen = createEl('div', { className: 'em-setup', style: 'display:none;' });
+    const setupScreen = createEl('nova-scroll', {
+      className: 'em-setup',
+      axis: 'vertical',
+      expand: true,
+      hidden: true,
+    });
     root.appendChild(setupScreen);
 
     // SIDEBAR RENDER
@@ -558,11 +481,17 @@
       sidebar.replaceChildren();
 
       if (accounts.length > 1) {
-        sidebar.appendChild(createEl('div', { className: 'em-sb-section', textContent: _t('apps.email.sidebar.accounts') }));
-        const row = createEl('div', {
-          className: 'em-sb-row' + (activeAcctId === 'all' ? ' active' : ''),
+        sidebar.appendChild(createEl('div', {
+          className: 'em-sb-section nova-caption',
+          role: 'presentation',
+          textContent: _t('apps.email.sidebar.accounts'),
+        }));
+        const row = createEl('nova-list-item', {
+          className: 'em-sb-row',
+          value: 'all|INBOX',
+          selected: activeAcctId === 'all',
         });
-        row.textContent = _t('apps.email.sidebar.combinedInbox');
+        row.append(iconEl('download'), document.createTextNode(_t('apps.email.sidebar.combinedInbox')));
         row.addEventListener('click', () => {
           activeAcctId = 'all';
           activeFolder = 'INBOX';
@@ -577,9 +506,10 @@
 
       accounts.forEach(acct => {
         const hdr = createEl('div', {
-          className: 'em-sb-section',
-          style: 'color:' + acct.color + ';',
+          className: 'em-sb-section nova-caption em-sb-acct',
+          role: 'presentation',
         });
+        hdr.style.setProperty('--em-accent', acct.color);
         hdr.textContent = acct.name || acct.email;
         sidebar.appendChild(hdr);
 
@@ -587,20 +517,20 @@
           ? acct.folders
           : DEFAULT_FOLDERS;
         folders.forEach(f => {
-          const icon = FICONS[(f.name || f.path).toLowerCase()] || '📁';
+          const iconName = FICONS[(f.name || f.path).toLowerCase()] || 'folder';
           const folderLabel = f.key ? _t(f.key) : f.name;
           const active = activeAcctId === acct.id && activeFolder === f.path;
-          const row = createEl('div', {
-            className: 'em-sb-row' + (active ? ' active' : ''),
+          const row = createEl('nova-list-item', {
+            className: 'em-sb-row',
+            value: acct.id + '|' + f.path,
+            selected: active,
           });
-          row.appendChild(createEl('span', {
-            textContent: icon + ' ' + folderLabel,
-            style: 'flex:1',
-          }));
+          row.append(iconEl(iconName), document.createTextNode(folderLabel));
           const key = uidKey(acct.id, f.path);
           if (unreadMap[key]) {
-            row.appendChild(createEl('span', {
+            row.appendChild(createEl('nova-badge', {
               className: 'em-sb-badge',
+              'aria-label': _t('apps.email.sidebar.unreadCount', { count: unreadMap[key] }),
               textContent: String(unreadMap[key]),
             }));
           }
@@ -618,11 +548,8 @@
       });
 
       if (accounts.length) {
-        const settRow = createEl('div', {
-          className: 'em-sb-row',
-          style: 'color:var(--text-secondary);',
-        });
-        settRow.textContent = _t('apps.email.sidebar.manageAccounts');
+        const settRow = createEl('nova-list-item', { className: 'em-sb-row em-sb-manage' });
+        settRow.append(iconEl('settings'), document.createTextNode(_t('apps.email.sidebar.manageAccounts')));
         settRow.addEventListener('click', () => openAccountManager(), { signal: appSignal });
         sidebar.appendChild(settRow);
       }
@@ -632,67 +559,39 @@
         : (accounts.find(a => a.id === activeAcctId)?.name || 'Email');
     }
 
+    // The accounts manager is a kit modal. It lives in the app's own root
+    // (the top layer places it regardless) and is rebuilt on every open.
+    let accountsModal = null;
+
     function openAccountManager() {
-      for (const overlay of accountOverlays) overlay.remove();
-      accountOverlays.clear();
-
-      const overlay = createEl('div', {
-        className: 'em-accounts-overlay',
-        role: 'presentation',
+      accountsModal?.remove();
+      const modal = createEl('nova-modal', {
+        className: 'em-accounts',
+        heading: _t('apps.email.accounts.title'),
       });
-      const dialog = createEl('div', {
-        className: 'em-accounts-dialog',
-        role: 'dialog',
-        'aria-modal': 'true',
-        'aria-label': _t('apps.email.accounts.dialogAria'),
-      });
+      accountsModal = modal;
       const close = () => {
-        accountOverlays.delete(overlay);
-        overlay.remove();
-        document.removeEventListener('keydown', onKeyDown);
+        modal.open = false;
+        modal.removeEventListener('close', onClose);
       };
-      const onKeyDown = event => {
-        if (event.key === 'Escape') close();
-      };
-      document.addEventListener('keydown', onKeyDown, { signal: appSignal });
-      overlay.addEventListener('click', event => {
-        if (event.target === overlay) close();
-      }, { signal: appSignal });
+      const onClose = () => close();
+      modal.addEventListener('close', onClose);
 
-      const title = createEl('strong', {
-        textContent: _t('apps.email.accounts.title'),
-        style: 'flex:1;font-size:15px;',
-      });
-      const closeButton = createEl('button', {
-        className: 'em-btn',
-        textContent: _t('common.close'),
-      });
-      closeButton.addEventListener('click', close, { signal: appSignal });
-      const header = createEl('div', { className: 'em-accounts-hdr' });
-      header.append(title, closeButton);
-
-      const list = createEl('div', { className: 'em-accounts-list' });
+      const list = createEl('nova-group', { className: 'em-accounts-body' });
       if (!accounts.length) {
-        list.appendChild(createEl('div', {
-          className: 'em-empty',
-          textContent: _t('apps.email.accounts.empty'),
-          style: 'min-height:100px;',
+        const empty = createEl('nova-row');
+        empty.appendChild(createEl('nova-empty-state', {
+          heading: _t('apps.email.accounts.empty'),
         }));
+        list.appendChild(empty);
       }
       accounts.forEach(acct => {
-        const info = createEl('div', { className: 'em-account-info' });
+        const info = createEl('nova-vstack', { className: 'em-account-info', gap: 'tight' });
         info.append(
-          createEl('div', {
-            textContent: acct.name || acct.email || acct.user,
-            style: 'font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;',
-          }),
-          createEl('div', {
-            textContent: `${acct.email || acct.user} · ${(acct.type || 'imap').toUpperCase()}`,
-            style: 'font-size:11px;color:var(--text-secondary);margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;',
-          })
+          createEl('div', { className: 'em-account-name', textContent: acct.name || acct.email || acct.user }),
+          createEl('div', { className: 'nova-caption', textContent: `${acct.email || acct.user} · ${(acct.type || 'imap').toUpperCase()}` })
         );
-        const editButton = createEl('button', {
-          className: 'em-btn',
+        const editButton = createEl('nova-button', {
           textContent: _t('apps.email.accounts.edit'),
           'aria-label': _t('apps.email.accounts.editAria', { name: acct.name || acct.email || acct.user }),
         });
@@ -700,125 +599,129 @@
           close();
           buildSetup(acct);
         }, { signal: appSignal });
-        const actions = createEl('div', { className: 'em-account-actions' });
-        actions.appendChild(editButton);
-        const card = createEl('div', { className: 'em-account-card' });
-        card.append(info, actions);
-        list.appendChild(card);
+        const row = createEl('nova-row', { className: 'em-account-card' });
+        row.append(info, editButton);
+        list.appendChild(row);
       });
 
-      const addButton = createEl('button', {
-        className: 'em-btn',
+      const footer = createEl('nova-hstack', { className: 'em-accounts-foot', wrap: 'nowrap' });
+      footer.append(createEl('nova-spacer'));
+      const closeButton = createEl('nova-button', { textContent: _t('common.close') });
+      closeButton.addEventListener('click', close, { signal: appSignal });
+      const addButton = createEl('nova-button', {
+        variant: 'primary',
         textContent: _t('apps.email.accounts.addAccount'),
       });
       addButton.addEventListener('click', () => {
         close();
         buildSetup(null);
       }, { signal: appSignal });
-      const footer = createEl('div', { className: 'em-accounts-foot' });
-      footer.appendChild(addButton);
+      footer.append(closeButton, addButton);
 
-      dialog.append(header, list, footer);
-      overlay.appendChild(dialog);
-      accountOverlays.add(overlay);
-      document.body.appendChild(overlay);
+      modal.append(list, footer);
+      root.appendChild(modal);
+      modal.open = true;
     }
 
     // SETUP WIZARD
     function buildSetup(existing) {
       setupScreen.replaceChildren();
-      mainEl.style.display = 'none';
-      setupScreen.style.display = '';
+      mainEl.hidden = true;
+      setupScreen.hidden = false;
 
-      const card = createEl('div', { className: 'em-setup-card' });
+      const card = createEl('nova-vstack', { className: 'em-setup-card', gap: 'normal' });
       card.appendChild(createEl('div', {
-        className: 'em-setup-title',
+        className: 'nova-title em-setup-title',
         textContent: existing ? _t('apps.email.setup.editTitle') : _t('apps.email.setup.title'),
       }));
 
       // Protocol selector
-      card.appendChild(createEl('div', { className: 'em-lbl', textContent: _t('apps.email.setup.protocol') }));
-      const protoRow = createEl('div', { className: 'em-proto-row' });
+      const protoField = createEl('nova-field', { label: _t('apps.email.setup.protocol') });
+      const protoRow = createEl('nova-segmented', {
+        className: 'em-proto-row',
+        role: 'radiogroup',
+        'aria-label': _t('apps.email.setup.protocol'),
+      });
       let proto = existing?.type || 'imap';
       ['imap', 'pop3', 'exchange'].forEach(p => {
-        const b = createEl('button', {
-          className: 'em-proto-btn' + (proto === p ? ' active' : ''),
+        const b = createEl('nova-segment', {
+          value: p,
+          selected: proto === p,
           textContent: p === 'exchange' ? 'Exchange' : p.toUpperCase(),
         });
-        b.addEventListener('click', () => {
-          proto = p;
-          protoRow.querySelectorAll('.em-proto-btn').forEach(x => x.classList.remove('active'));
-          b.classList.add('active');
-          portInp.value = PROTO_DEFAULTS[p];
-          sslChk.checked = true;
-        }, { signal: appSignal });
         protoRow.appendChild(b);
       });
-      card.appendChild(protoRow);
+      protoRow.addEventListener('change', () => {
+        proto = protoRow.value;
+        portInp.value = PROTO_DEFAULTS[proto];
+        sslChk.checked = true;
+      }, { signal: appSignal });
+      protoField.appendChild(protoRow);
+      card.appendChild(protoField);
 
       const { wrapper: nameW, inp: nameInp } = makeFieldRow(_t('apps.email.setup.displayName'), 'text', _t('apps.email.setup.displayNamePlaceholder'), existing?.name || '');
       const { wrapper: hostW, inp: hostInp } = makeFieldRow(_t('apps.email.setup.host'), 'text', 'mail.example.com', existing?.host || '');
       const { wrapper: userW, inp: userInp } = makeFieldRow(_t('apps.email.setup.user'), 'email', 'user@example.com', existing?.user || '');
       const { wrapper: passW, inp: passInp } = makeFieldRow(_t('apps.email.setup.password'), 'password', '••••••••', (existing && credCache[existing.id]?.pass) || '');
 
-      const row2 = createEl('div', { className: 'em-row2' });
+      const row2 = createEl('nova-grid', { className: 'em-row2', columns: '2' });
       const { wrapper: portW, inp: portInp } = makeFieldRow(_t('apps.email.setup.port'), 'number', '993', existing?.port || '993');
-      const sslW = createEl('div', { style: 'display:flex;flex-direction:column;gap:3px;' });
-      sslW.appendChild(createEl('div', { className: 'em-lbl', textContent: _t('apps.email.setup.ssl') }));
-      const sslR = createEl('div', { style: 'display:flex;align-items:center;gap:6px;padding-top:10px;' });
-      const sslChk = createEl('input', {
-        type: 'checkbox',
-        style: 'width:15px;height:15px;accent-color:var(--accent);cursor:pointer;',
+      const sslW = createEl('nova-field', { label: _t('apps.email.setup.ssl') });
+      const sslChk = createEl('nova-checkbox', {
+        'aria-label': _t('apps.email.setup.ssl'),
         checked: existing?.ssl !== false,
       });
-      sslR.append(sslChk, createEl('span', { textContent: _t('apps.email.setup.enabled'), style: 'font-size:12px;color:var(--text-secondary);' }));
+      const sslR = createEl('nova-hstack', { className: 'em-ssl-row', wrap: 'nowrap', gap: 'normal' });
+      sslR.append(sslChk, createEl('span', { textContent: _t('apps.email.setup.enabled') }));
       sslW.appendChild(sslR);
       row2.append(portW, sslW);
 
       // SMTP section (optional — used for sending via IMAP/POP3 accounts)
-      const smtpSection = createEl('div', {
-        style: 'display:flex;flex-direction:column;gap:8px;padding:8px;background:var(--bg-elevated);border-radius:8px;border:1px solid var(--border);',
+      const smtpSection = createEl('nova-disclosure', {
+        className: 'em-smtp',
+        heading: _t('apps.email.setup.smtpSection'),
+        open: true,
       });
-      smtpSection.appendChild(createEl('div', {
-        className: 'em-lbl',
-        textContent: _t('apps.email.setup.smtpSection'),
-      }));
-      const smtpRow = createEl('div', { className: 'em-row2' });
+      const smtpRow = createEl('nova-grid', { className: 'em-row2', columns: '2' });
       const { wrapper: smtpHostW, inp: smtpHostInp } = makeFieldRow(_t('apps.email.setup.smtpHost'), 'text', 'smtp.example.com', existing?.smtpHost || '');
       const { wrapper: smtpPortW, inp: smtpPortInp } = makeFieldRow(_t('apps.email.setup.smtpPort'), 'number', '587', existing?.smtpPort || '587');
       smtpRow.append(smtpHostW, smtpPortW);
       smtpSection.appendChild(smtpRow);
 
       const { wrapper: syncW, inp: syncInp } = makeFieldRow(_t('apps.email.setup.syncInterval'), 'number', '15', String(existing?.syncInterval ?? 15));
-      const sigW = createEl('div', { style: 'display:flex;flex-direction:column;gap:3px;' });
-      sigW.appendChild(createEl('div', { className: 'em-lbl', textContent: _t('apps.email.setup.signature') }));
+      const sigW = createEl('nova-field', { label: _t('apps.email.setup.signature') });
       const sigTa = createEl('textarea', {
-        className: 'em-input',
+        className: 'nova-textarea',
         id: 'email-signature-input',
         name: 'email-signature',
-        placeholder: _t('apps.email.setup.signaturePlaceholder'),
-        style: 'min-height:56px;resize:vertical;',
-        value: existing?.signature || '',
+        style: '--nova-textarea-min-height: 3.5rem;',
       });
+      sigTa.setAttribute('placeholder', _t('apps.email.setup.signaturePlaceholder'));
+      sigTa.value = existing?.signature || '';
       sigW.appendChild(sigTa);
 
-      const errEl = createEl('div', { style: 'color:var(--text-danger);font-size:12px;min-height:14px;' });
-      const footRow = createEl('div', { style: 'display:flex;gap:8px;' });
-      const cancelBtn = createEl('button', {
-        className: 'em-btn',
-        textContent: _t('common.cancel'),
-        style: 'flex-shrink:0;',
+      const errEl = createEl('nova-banner', {
+        className: 'em-setup-error',
+        variant: 'danger',
+        role: 'alert',
+        hidden: true,
       });
-      const saveBtn = createEl('button', {
+      const footRow = createEl('nova-hstack', { className: 'em-setup-foot', wrap: 'nowrap', gap: 'normal' });
+      const cancelBtn = createEl('nova-button', {
+        textContent: _t('common.cancel'),
+        fixed: true,
+      });
+      const saveBtn = createEl('nova-button', {
+        className: 'em-setup-save',
+        variant: 'primary',
         textContent: existing ? _t('common.save') : _t('apps.email.setup.addAccount'),
-        style: 'flex:1;padding:9px;background:var(--accent);color:var(--text-on-accent);border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;',
       });
 
       if (existing) {
-        const delBtn = createEl('button', {
-          className: 'em-btn danger',
+        const delBtn = createEl('nova-button', {
+          variant: 'danger',
           textContent: _t('common.remove'),
-          style: 'flex-shrink:0;',
+          fixed: true,
         });
         delBtn.addEventListener('click', async () => {
           delete credCache[existing.id];
@@ -831,8 +734,8 @@
           // doesn't retain them in req.session.emailCreds after removal.
           api('POST', '/disconnect').catch(e => logError('disconnect', e));
           if (!accounts.length) {
-            setupScreen.style.display = 'none';
-            mainEl.style.display = '';
+            setupScreen.hidden = true;
+            mainEl.hidden = false;
             showEmpty();
             buildSetup(null);
           } else {
@@ -846,8 +749,8 @@
       cancelBtn.addEventListener('click', () => {
         if (accounts.length) showMain();
         else {
-          setupScreen.style.display = 'none';
-          mainEl.style.display = '';
+          setupScreen.hidden = true;
+          mainEl.hidden = false;
         }
       }, { signal: appSignal });
 
@@ -855,12 +758,17 @@
         const host = hostInp.value.trim();
         const user = userInp.value.trim();
         const pass = passInp.value;
+        const setSetupError = message => {
+          errEl.textContent = message;
+          errEl.hidden = !message;
+        };
         if (!host || !user || !pass) {
-          errEl.textContent = _t('apps.email.setup.requiredFields');
+          setSetupError(_t('apps.email.setup.requiredFields'));
           return;
         }
-        errEl.textContent = '';
+        setSetupError('');
         saveBtn.textContent = _t('apps.email.setup.connecting');
+        saveBtn.toggleAttribute('busy', true);
         saveBtn.disabled = true;
         try {
           await api('POST', '/connect', {
@@ -905,9 +813,10 @@
           scheduleSyncAll();
           notify(_t('apps.email.notify.connected', { name: acct.name }), 'success');
         } catch (e) {
-          errEl.textContent = e.message;
+          setSetupError(e.message);
         } finally {
           saveBtn.textContent = existing ? _t('common.save') : _t('apps.email.setup.addAccount');
+          saveBtn.removeAttribute('busy');
           saveBtn.disabled = false;
         }
       }, { signal: appSignal });
@@ -1005,39 +914,48 @@
       if (!messages.some(msg => msg.uid === selectedMsgUid)) selectedMsgUid = null;
 
       if (loading) {
-        const w = createEl('div', {
-          style: 'display:flex;align-items:center;justify-content:center;padding:36px;',
-        });
-        w.appendChild(createEl('div', { className: 'em-spinner' }));
+        const w = createEl('nova-center', { fill: true, className: 'em-loading' });
+        const label = createEl('nova-hstack', { wrap: 'nowrap', gap: 'normal' });
+        label.append(
+          createEl('nova-spinner'),
+          createEl('span', { className: 'nova-caption', textContent: _t('apps.email.list.loading') }),
+        );
+        w.appendChild(label);
         msgListEl.appendChild(w);
+        paginationEl.hidden = true;
         return;
       }
 
       if (!messages.length) {
-        const w = createEl('div', { className: 'em-empty' });
-        w.appendChild(document.createTextNode('📭'));
-        w.appendChild(document.createElement('br'));
-        w.appendChild(createEl('span', {
-          textContent: searchQ ? _t('apps.email.list.noResults') : _t('apps.email.list.noMessages'),
+        const w = createEl('nova-center', { fill: true });
+        w.appendChild(createEl('nova-empty-state', {
+          heading: searchQ ? _t('apps.email.list.noResults') : _t('apps.email.list.noMessages'),
         }));
         msgListEl.appendChild(w);
-        paginationEl.style.display = 'none';
+        paginationEl.hidden = true;
         return;
       }
 
       const fragment = document.createDocumentFragment();
       messages.forEach(msg => {
         const isSelected = msg.uid === selectedMsgUid;
-        const row = createEl('div', {
+        const fromText = msg.from || _t('apps.email.message.unknownSender');
+        const subjectText = msg.subject || _t('apps.email.message.noSubject');
+        const row = createEl('nova-hstack', {
           className: 'em-msg-row' + (!msg.seen ? ' unread' : '') + (isSelected ? ' selected' : ''),
+          wrap: 'nowrap',
+          gap: 'normal',
           role: 'button',
           tabindex: '0',
           title: _t('apps.email.list.openMessageTitle'),
-          'aria-label': `${msg.from || _t('apps.email.message.unknownSender')}: ${msg.subject || _t('apps.email.message.noSubject')}`,
+          'aria-label': `${fromText}: ${subjectText}`,
         });
         row.dataset.uid = String(msg.uid);
 
-        const cb = createEl('input', { type: 'checkbox', className: 'em-msg-check' });
+        const cb = createEl('nova-checkbox', {
+          className: 'em-msg-check',
+          'aria-label': _t('apps.email.list.selectMessage', { subject: subjectText }),
+        });
         const key = selectionKey(msg);
         cb.checked = selectedMessages.has(key);
         cb.addEventListener('click', event => event.stopPropagation(), { signal: appSignal });
@@ -1048,24 +966,22 @@
           updateBatchBar();
         });
 
-        const fromText = msg.from || _t('apps.email.message.unknownSender');
-        const av = createEl('div', {
+        const av = createEl('nova-avatar', {
           className: 'em-avatar',
+          size: 'small',
+          label: fromText,
           textContent: fromText[0].toUpperCase(),
-          style: 'background:' + avatarColor(msg.from || '') + ';',
         });
+        av.style.setProperty('--em-avatar-fill', avatarColor(msg.from || ''));
 
-        const meta = createEl('div', { className: 'em-msg-meta' });
+        const meta = createEl('nova-vstack', { className: 'em-msg-meta', gap: 'tight', expand: true });
         meta.appendChild(createEl('div', { className: 'em-msg-from', textContent: fromText }));
-        meta.appendChild(createEl('div', {
-          className: 'em-msg-subj',
-          textContent: msg.subject || _t('apps.email.message.noSubject'),
-        }));
+        meta.appendChild(createEl('div', { className: 'em-msg-subj', textContent: subjectText }));
         if (msg._acctName) {
-          meta.appendChild(createEl('div', { className: 'em-msg-acct', textContent: msg._acctName }));
+          meta.appendChild(createEl('div', { className: 'em-msg-acct nova-caption', textContent: msg._acctName }));
         }
 
-        const date = createEl('div', { className: 'em-msg-date', textContent: fmtDate(msg.date) });
+        const date = createEl('div', { className: 'em-msg-date nova-caption', textContent: fmtDate(msg.date) });
         row.append(cb, av, meta, date);
 
         // Swipe gestures — passive listeners never call preventDefault, so
@@ -1095,7 +1011,7 @@
       });
       msgListEl.appendChild(fragment);
 
-      paginationEl.style.display = pages > 1 ? 'flex' : 'none';
+      paginationEl.hidden = pages <= 1;
       if (pages > 1) {
         pageLbl.textContent = page + ' / ' + pages;
         prevBtn.disabled = page <= 1;
@@ -1105,7 +1021,7 @@
 
     function updateBatchBar() {
       const n = selectedMessages.size;
-      batchBar.style.display = n ? 'flex' : 'none';
+      batchBar.hidden = !n;
       if (n) {
         batchLbl.textContent = _t('apps.email.batch.selected', { count: n });
         const selectedOnPage = messages.reduce(
@@ -1213,11 +1129,9 @@
       readerMode = 'empty';
       readerMsgCtx = null;
       readerEl.replaceChildren();
-      const w = createEl('div', { className: 'em-empty' });
-      const icon = createEl('div');
-      icon.textContent = '✉';
-      w.append(icon, document.createElement('br'), createEl('span', {
-        textContent: _t('apps.email.reader.selectPrompt'),
+      const w = createEl('nova-center', { fill: true });
+      w.appendChild(createEl('nova-empty-state', {
+        heading: _t('apps.email.reader.selectPrompt'),
       }));
       readerEl.appendChild(w);
     }
@@ -1235,8 +1149,13 @@
       readerMode = 'loading';
       readerMsgCtx = null;
       readerEl.replaceChildren();
-      const sp = createEl('div', { className: 'em-empty' });
-      sp.appendChild(createEl('div', { className: 'em-spinner' }));
+      const sp = createEl('nova-center', { fill: true, className: 'em-loading' });
+      const label = createEl('nova-hstack', { wrap: 'nowrap', gap: 'normal' });
+      label.append(
+        createEl('nova-spinner'),
+        createEl('span', { className: 'nova-caption', textContent: _t('apps.email.reader.loading') }),
+      );
+      sp.appendChild(label);
       readerEl.appendChild(sp);
 
       try {
@@ -1256,8 +1175,12 @@
         readerMode = 'error';
         readerMsgCtx = null;
         readerEl.replaceChildren();
-        const w = createEl('div', { className: 'em-empty', style: 'color:var(--text-danger);' });
-        w.textContent = e.message;
+        const w = createEl('nova-center', { fill: true, className: 'em-loading' });
+        w.appendChild(createEl('nova-banner', {
+          variant: 'danger',
+          role: 'alert',
+          textContent: e.message,
+        }));
         readerEl.appendChild(w);
       }
     }
@@ -1267,12 +1190,12 @@
       readerMsgCtx = { full, msg, acct };
       readerEl.replaceChildren();
 
-      const hdr = createEl('div', { className: 'em-reader-hdr' });
+      const hdr = createEl('nova-vstack', { className: 'em-reader-hdr', gap: 'normal' });
       hdr.appendChild(createEl('div', {
-        className: 'em-reader-subj',
+        className: 'nova-title em-reader-subj',
         textContent: full.subject || _t('apps.email.message.noSubject'),
       }));
-      const meta = createEl('div', { className: 'em-reader-meta' });
+      const meta = createEl('nova-vstack', { className: 'nova-caption em-reader-meta', gap: 'tight' });
       if (full.from) meta.appendChild(createEl('span', { textContent: _t('apps.email.reader.from', { from: full.from }) }));
       if (full.to) meta.appendChild(createEl('span', { textContent: _t('apps.email.reader.to', { to: full.to }) }));
       if (full.cc) meta.appendChild(createEl('span', { textContent: _t('apps.email.reader.cc', { cc: full.cc }) }));
@@ -1281,13 +1204,10 @@
       }
       hdr.appendChild(meta);
 
-      const acts = createEl('div', { className: 'em-reader-actions' });
-      const replyBtn = createEl('button', { className: 'em-btn' });
-      replyBtn.innerHTML = svgIcon('corner-up-left', 13) + ' ' + _t('apps.email.reader.reply');
-      const fwdBtn = createEl('button', { className: 'em-btn' });
-      fwdBtn.innerHTML = svgIcon('corner-up-right', 13) + ' ' + _t('apps.email.reader.forward');
-      const delBtn = createEl('button', { className: 'em-btn danger' });
-      delBtn.innerHTML = svgIcon('x', 13) + ' ' + _t('apps.email.reader.delete');
+      const acts = createEl('nova-hstack', { className: 'em-reader-actions', wrap: 'nowrap', gap: 'normal', fixed: true });
+      const replyBtn = iconButton('corner-up-left', _t('apps.email.reader.reply'));
+      const fwdBtn = iconButton('corner-up-right', _t('apps.email.reader.forward'));
+      const delBtn = iconButton('x', _t('apps.email.reader.delete'), 'danger');
       acts.append(replyBtn, fwdBtn, delBtn);
       hdr.appendChild(acts);
       readerEl.appendChild(hdr);
@@ -1310,7 +1230,7 @@
 
       // Body — render HTML inside a sandboxed iframe (no scripts, no
       // same-origin), or plain text in a div.
-      const bodyEl = createEl('div', { className: 'em-reader-body' });
+      const bodyEl = createEl('nova-vstack', { className: 'em-reader-body', expand: true });
       if (full.html) {
         // The server sanitises full.html in GET /message before returning it.
         // We run DOMPurify again client-side as defence-in-depth, and add a
@@ -1330,6 +1250,7 @@
       } else {
         bodyEl.appendChild(createEl('div', {
           className: 'em-text-body',
+          tabindex: '0',
           textContent: full.text || _t('apps.email.reader.emptyBody'),
         }));
         readerEl.appendChild(bodyEl);
@@ -1337,14 +1258,17 @@
 
       // Attachments
       if (full.attachments?.length) {
-        const row = createEl('div', { className: 'em-attachments' });
+        const row = createEl('nova-hstack', { className: 'em-attachments', gap: 'normal' });
         full.attachments.forEach(a => {
-          const chip = createEl('div', { className: 'em-attach-chip' });
-          chip.appendChild(document.createTextNode('📄 ' + (a.filename || _t('apps.email.reader.attachmentFallback'))));
+          const chip = createEl('nova-hstack', {
+            className: 'nova-badge em-attach-chip',
+            variant: 'neutral',
+            wrap: 'nowrap',
+            gap: 'tight',
+          });
+          chip.append(iconEl('file'), document.createTextNode(a.filename || _t('apps.email.reader.attachmentFallback')));
           if (a.size) {
-            const sz = createEl('span', { textContent: ' ' + fmtSize(a.size) });
-            sz.style.opacity = '0.6';
-            chip.appendChild(sz);
+            chip.appendChild(createEl('span', { className: 'em-attach-size', textContent: fmtSize(a.size) }));
           }
           row.appendChild(chip);
         });
@@ -1411,9 +1335,8 @@
     // properties like width/left.
     function animateRowRemoval(rowEl, translateX) {
       if (!rowEl) return;
-      rowEl.style.transition = 'opacity .18s, transform .18s';
-      rowEl.style.opacity = '0';
-      rowEl.style.transform = 'translateX(' + translateX + 'px)';
+      rowEl.style.setProperty('--em-shift', translateX + 'px');
+      rowEl.classList.add('em-row-leaving');
       setTimeout(() => rowEl.remove(), ROW_ANIM_MS);
     }
 
@@ -1421,36 +1344,53 @@
     function openCompose(prefill = {}, fromAcct = null) {
       for (const existingOverlay of composeOverlays) existingOverlay.remove();
       composeOverlays.clear();
+      // A manual popover puts the composer in the top layer: it floats over
+      // the whole desktop while staying inside the app's own tree, where
+      // the app's scoped styles and cleanup reach it. The window shell
+      // itself is a containing block for fixed children, so a plain
+      // fixed-position child would be clipped to the window.
       const overlay = createEl('div', {
         className: 'em-compose-overlay',
         role: 'presentation',
+        popover: 'manual',
       });
-      const win = createEl('div', {
+      // The composer is a free-floating, draggable and minimisable window —
+      // a frame the kit does not have — so the frame stays the app's own and
+      // every control inside it is a kit element.
+      const win = createEl('nova-vstack', {
         className: 'em-compose-win',
+        wrap: 'nowrap',
         role: 'dialog',
         'aria-modal': 'true',
         'aria-label': _t('apps.email.compose.newMessage'),
       });
 
       // Header
-      const hdr = createEl('div', { className: 'em-compose-hdr', title: _t('apps.email.compose.dragToMove') });
-      hdr.appendChild(createEl('span', { textContent: _t('apps.email.compose.newMessage'), style: 'flex:1' }));
-      const minBtn = createEl('button', { className: 'em-tb-btn', textContent: '−', title: _t('apps.email.compose.minimize') });
-      const closeXB = createEl('button', { className: 'em-tb-btn', textContent: '✕', title: _t('common.close') });
+      const hdr = createEl('nova-hstack', {
+        className: 'em-compose-hdr',
+        wrap: 'nowrap',
+        title: _t('apps.email.compose.dragToMove'),
+      });
+      hdr.append(
+        createEl('span', { className: 'em-compose-title', textContent: _t('apps.email.compose.newMessage') }),
+        createEl('nova-spacer'),
+      );
+      const minBtn = createEl('nova-button', { title: _t('apps.email.compose.minimize'), 'aria-label': _t('apps.email.compose.minimize') });
+      minBtn.appendChild(iconEl('minus'));
+      const closeXB = createEl('nova-button', { title: _t('common.close'), 'aria-label': _t('common.close') });
+      closeXB.appendChild(iconEl('x'));
       hdr.append(minBtn, closeXB);
 
       let minimized = false;
       minBtn.addEventListener('click', () => {
         minimized = !minimized;
-        win.style.height = minimized ? '44px' : '';
-        fieldsEl.style.display = minimized ? 'none' : '';
-        attachListEl.style.display = minimized ? 'none' : '';
-        bodyTa.style.display = minimized ? 'none' : '';
-        foot.style.display = minimized ? 'none' : '';
+        win.classList.toggle('em-compose-min', minimized);
+        for (const part of [fieldsEl, attachListEl, foot]) part.hidden = minimized;
+        bodyTa.hidden = minimized;
       }, { signal: appSignal });
 
       hdr.addEventListener('pointerdown', (event) => {
-        if (event.button !== 0 || event.target.closest('button')) return;
+        if (event.button !== 0 || event.target.closest('nova-button')) return;
         const overlayRect = overlay.getBoundingClientRect();
         const winRect = win.getBoundingClientRect();
         const startX = event.clientX;
@@ -1501,7 +1441,7 @@
       closeXB.addEventListener('click', closeOverlay, { signal: appSignal });
 
       // Fields
-      const fieldsEl = createEl('div', { style: 'flex-shrink:0;' });
+      const fieldsEl = createEl('nova-vstack', { className: 'em-compose-fields' });
       const { row: toRow, inp: toInp } = makeComposeField(_t('apps.email.compose.to'), 'email', 'recipient@example.com');
       const { row: ccRow, inp: ccInp } = makeComposeField(_t('apps.email.compose.cc'), 'email', '');
       const { row: bccRow, inp: bccInp } = makeComposeField(_t('apps.email.compose.bcc'), 'email', '');
@@ -1511,18 +1451,17 @@
       if (prefill.subject) subjInp.value = prefill.subject;
 
       // Cc/Bcc toggle — hidden until the user clicks the toggle.
-      ccRow.style.display = 'none';
-      bccRow.style.display = 'none';
-      const ccToggle = createEl('button', {
-        className: 'em-btn',
+      ccRow.hidden = true;
+      bccRow.hidden = true;
+      const ccToggle = createEl('nova-button', {
+        className: 'em-cc-toggle',
         textContent: _t('apps.email.compose.ccBccToggle'),
-        style: 'font-size:10px;padding:2px 6px;',
       });
       toRow.appendChild(ccToggle);
       ccToggle.addEventListener('click', () => {
-        const show = ccRow.style.display === 'none';
-        ccRow.style.display = show ? '' : 'none';
-        bccRow.style.display = show ? '' : 'none';
+        const show = ccRow.hidden;
+        ccRow.hidden = !show;
+        bccRow.hidden = !show;
       }, { signal: appSignal });
 
       fieldsEl.append(toRow, ccRow, bccRow, subjRow);
@@ -1530,18 +1469,17 @@
       const acct = fromAcct || getActiveAcct();
       const sig = acct?.signature ? '\n\n--\n' + acct.signature : '';
       const bodyTa = createEl('textarea', {
-        className: 'em-cbody',
+        className: 'nova-textarea em-cbody',
         id: 'email-body-input',
         name: 'email-body',
-        placeholder: _t('apps.email.compose.bodyPlaceholder'),
+        'aria-label': _t('apps.email.compose.bodyPlaceholder'),
       });
+      bodyTa.setAttribute('placeholder', _t('apps.email.compose.bodyPlaceholder'));
       bodyTa.value = (prefill.body || '') + sig;
 
       // Attachments — collected client-side and sent as multipart form data
       // so the server receives the actual file bytes alongside the message.
-      const attachListEl = createEl('div', {
-        style: 'display:flex;flex-wrap:wrap;gap:4px;padding:0 12px 4px;flex-shrink:0;',
-      });
+      const attachListEl = createEl('nova-hstack', { className: 'em-compose-attachments', gap: 'tight' });
       let attachedFiles = [];
       // Picked through SystemDialogs; wrapped as File objects so the
       // FormData upload below works the same as before.
@@ -1551,33 +1489,43 @@
         attachedFiles = picked.map(f => new File([f.content], f.name, { type: f.mimeType }));
         attachListEl.replaceChildren();
         attachedFiles.forEach(f => {
-          attachListEl.appendChild(createEl('span', {
-            className: 'em-attach-chip',
-            textContent: '📎 ' + f.name + ' (' + fmtSize(f.size) + ')',
-          }));
+          const chip = createEl('nova-hstack', {
+            className: 'nova-badge em-attach-chip',
+            variant: 'neutral',
+            wrap: 'nowrap',
+            gap: 'tight',
+          });
+          chip.append(iconEl('clipboard'), document.createTextNode(f.name + ' (' + fmtSize(f.size) + ')'));
+          attachListEl.appendChild(chip);
         });
       }
 
       // Footer
-      const foot = createEl('div', { className: 'em-compose-foot' });
-      const sendBtn = createEl('button', {
+      const foot = createEl('nova-hstack', { className: 'em-compose-foot', wrap: 'nowrap', gap: 'normal' });
+      const sendBtn = createEl('nova-button', {
+        variant: 'primary',
         textContent: _t('apps.email.compose.send'),
-        style: 'background:var(--accent);color:var(--text-on-accent);border:none;border-radius:7px;padding:6px 16px;font-size:13px;font-weight:600;cursor:pointer;',
       });
-      const attachBtn = createEl('button', {
-        className: 'em-btn',
-        innerHTML: '&#128206;',
+      const attachBtn = createEl('nova-button', {
         title: _t('apps.email.compose.attachFileTitle'),
+        'aria-label': _t('apps.email.compose.attachFileTitle'),
       });
-      const errSpan = createEl('span', { style: 'font-size:11px;color:var(--text-danger);flex:1;' });
+      attachBtn.appendChild(iconEl('clipboard'));
+      const errSpan = createEl('span', { className: 'nova-caption em-compose-error', role: 'alert' });
+      errSpan.hidden = true;
       attachBtn.addEventListener('click', pickAttachments, { signal: appSignal });
 
       sendBtn.addEventListener('click', async () => {
         const to = toInp.value.trim();
-        if (!to) { errSpan.textContent = _t('apps.email.compose.recipientRequired'); return; }
-        if (!acct) { errSpan.textContent = _t('apps.email.compose.noAccount'); return; }
-        errSpan.textContent = '';
+        const setComposeError = message => {
+          errSpan.textContent = message;
+          errSpan.hidden = !message;
+        };
+        if (!to) { setComposeError(_t('apps.email.compose.recipientRequired')); return; }
+        if (!acct) { setComposeError(_t('apps.email.compose.noAccount')); return; }
+        setComposeError('');
         sendBtn.textContent = _t('apps.email.compose.sending');
+        sendBtn.toggleAttribute('busy', true);
         sendBtn.disabled = true;
         try {
           const smtpPort = parseInt(acct.smtpPort, 10) || (acct.ssl ? 465 : 587);
@@ -1609,8 +1557,9 @@
           composeOverlays.delete(overlay);
           overlay.remove();
         } catch (e) {
-          errSpan.textContent = e.message;
+          setComposeError(e.message);
           sendBtn.textContent = _t('apps.email.compose.send');
+          sendBtn.removeAttribute('busy');
           sendBtn.disabled = false;
         }
       }, { signal: appSignal });
@@ -1619,7 +1568,8 @@
       win.append(hdr, fieldsEl, attachListEl, bodyTa, foot);
       overlay.appendChild(win);
       composeOverlays.add(overlay);
-      document.body.appendChild(overlay);
+      root.appendChild(overlay);
+      overlay.showPopover();
       toInp.focus();
     }
 
@@ -1652,14 +1602,19 @@
     // checkbox state survive untouched.
     function relabelToolbar() {
       menuBtn.title = _t('apps.email.toolbar.toggleSidebar');
+      menuBtn.setAttribute('aria-label', _t('apps.email.toolbar.toggleSidebar'));
       refreshBtn.title = _t('common.refresh');
-      composeBtn.innerHTML = '&#9998; ' + _t('apps.email.toolbar.compose');
+      refreshBtn.setAttribute('aria-label', _t('common.refresh'));
+      composeBtn.lastChild.textContent = ' ' + _t('apps.email.toolbar.compose');
       selectAllChk.title = _t('apps.email.list.selectAll');
-      searchInp.placeholder = _t('apps.email.list.searchPlaceholder');
+      selectAllChk.setAttribute('aria-label', _t('apps.email.list.selectAll'));
+      searchInp.setAttribute('placeholder', _t('apps.email.list.searchPlaceholder'));
       prevBtn.textContent = _t('apps.email.list.prev');
       nextBtn.textContent = _t('apps.email.list.next');
-      batchReadBtn.textContent = _t('apps.email.batch.markRead');
-      batchTrashBtn.textContent = _t('apps.email.batch.delete');
+      batchReadBtn.title = _t('apps.email.batch.markRead');
+      batchReadBtn.setAttribute('aria-label', _t('apps.email.batch.markRead'));
+      batchTrashBtn.title = _t('apps.email.batch.delete');
+      batchTrashBtn.setAttribute('aria-label', _t('apps.email.batch.delete'));
     }
 
     // Live language switching — rebuild this window's visible surfaces when
@@ -1772,8 +1727,8 @@
 
     // BOOTSTRAP
     function showMain() {
-      setupScreen.style.display = 'none';
-      mainEl.style.display = '';
+      setupScreen.hidden = true;
+      mainEl.hidden = false;
       buildSidebar();
       loadMessages();
       showEmpty();
@@ -1787,14 +1742,14 @@
 
     if (!accounts.length) {
       // First run — show the setup wizard immediately.
-      mainEl.style.display = '';
+      mainEl.hidden = false;
       buildSetup(null);
     } else {
       activeAcctId = accounts.length > 1 ? 'all' : accounts[0].id;
       // Show sidebar and structure without loading messages yet — credentials
       // are restored in the background below, then loadMessages fires.
-      setupScreen.style.display = 'none';
-      mainEl.style.display = '';
+      setupScreen.hidden = true;
+      mainEl.hidden = false;
       buildSidebar();
       showEmpty();
 

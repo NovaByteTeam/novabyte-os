@@ -21,6 +21,7 @@
 //   --size <WxH>      window size, overriding the manifest default
 //   --out <dir>       screenshot directory (default ../nova-harness-shots next to the repo)
 //   --full            also save the whole page, not only the window
+//   --eval <js>       evaluate a page expression after the scenario and print its JSON
 //   --browser <path>  Chromium executable (default: Playwright's cached build)
 //
 // Needs Playwright (playwright or playwright-core) resolvable from NBOSP or
@@ -46,7 +47,7 @@ const MIME = {
 };
 
 export function parseArgs(argv) {
-  const options = { app: [], scenario: ['default'], theme: ['nova-dark'], size: null, out: null, full: false, browser: null, list: false };
+  const options = { app: [], scenario: ['default'], theme: ['nova-dark'], size: null, out: null, full: false, browser: null, list: false, eval: null };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     const value = () => {
@@ -60,6 +61,7 @@ export function parseArgs(argv) {
       case '--size': options.size = value(); break;
       case '--out': options.out = value(); break;
       case '--full': options.full = true; break;
+      case '--eval': options.eval = value(); break;
       case '--browser': options.browser = value(); break;
       case '--list': options.list = true; break;
       default: throw new Error(`Unknown argument ${arg}`);
@@ -190,6 +192,10 @@ async function main() {
             } catch (error) {
               problems.push(`steps: ${error.message.split('\n')[0]}`);
             }
+          }
+          if (ready && options.eval) {
+            const value = await page.evaluate(options.eval);
+            console.log(`eval: ${typeof value === 'string' ? value : JSON.stringify(value, null, 2)}`);
           }
           if (ready) {
             await page.evaluate(() => document.fonts?.ready);

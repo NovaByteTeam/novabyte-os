@@ -15,7 +15,8 @@ node scripts/nova-harness/run.mjs --app com.nbosp.files --scenario populated --t
 
 Screenshots land in `../nova-harness-shots` next to the repo unless `--out`
 says otherwise. Every console error, page error and failed request is
-printed under the screenshot it happened in.
+printed under the screenshot it happened in. `--eval "<js>"` evaluates a page
+expression after the scenario and prints its JSON, for measuring a layout.
 
 ## Scenarios
 
@@ -25,6 +26,8 @@ printed under the screenshot it happened in.
   assigns `window.__novaHarnessSetup`, which the harness calls after the
   generic stubs in `stubs.js` are in place; that is where a scenario installs
   its own `window.FS`, services or registry data.
+- `route(page)` installs Playwright request routes before the page boots,
+  for an app that fetches its data (a mail or store API, say).
 - `run(page)` drives the page with Playwright after the app's `init()`:
   click, type, open dialogs.
 - `settle` is the wait in milliseconds before the capture (default 400).
