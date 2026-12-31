@@ -1907,9 +1907,9 @@
 
     // Popup mode — when opened via window.open() from another app, the
     // browser chrome is stripped down to just the URL bar (read-only) +
-    // a "Popup" badge.
-    if (options?.popup) {
-      tabsBar.hidden = true;
+    // a "Popup" badge. The tab row stays hidden for the window's life.
+    const popupMode = Boolean(options?.popup);
+    if (popupMode) {
       fwdBtn.hidden = true;
       refreshBtn.hidden = true;
       starBtn.hidden = true;
@@ -3321,7 +3321,7 @@
       clearTimeout(browserChromeHideTimer);
       browserChromeHideTimer = null;
       browserChromeHidden = Boolean(hidden) && canHide;
-      tabsBar.hidden = browserChromeHidden;
+      tabsBar.hidden = browserChromeHidden || popupMode;
       toolbar.hidden = browserChromeHidden;
       findBar.hidden = browserChromeHidden || !findBarOpen;
     }
