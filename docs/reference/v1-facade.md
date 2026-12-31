@@ -117,7 +117,7 @@ For a connection-refused request, Chromium `fetch` rejects with `{name:"TypeErro
 
 | Method | Behavior / returns | Limits / errors |
 |---|---|---|
-| `nova.onEvent(eventName, callback)` | Stacks listeners per name over **one** host subscription; the returned Promise resolves `{success, subscribed}` for 2nd+ listeners (no host call) | Returns a **Promise that can reject unhandled** if the host refuses (`PERMISSION_DENIED`, `INVALID_ARGS` not-in-allowlist, `ALREADY_SUBSCRIBED` from another surface); no `off` — use `novaOS.events.on` if you need teardown |
+| `nova.onEvent(eventName, callback)` | Stacks listeners per name over **one** host subscription; the returned Promise resolves `{success, subscribed}` for 2nd+ listeners (no host call) | Returns a **Promise that can reject unhandled** if the host refuses (`PERMISSION_DENIED`, `INVALID_ARGS` not-in-allowlist, `UNAVAILABLE`); the refused listener is dropped, so a later `onEvent` for the same name subscribes again. `ALREADY_SUBSCRIBED` (another surface holds the sandbox's subscription) resolves `{success:true,subscribed}` — the pushes arrive all the same. No `off` — use `novaOS.events.on` if you need teardown |
 
 Subscribable names and their gates: see §6.2 and §5 (events row).
 

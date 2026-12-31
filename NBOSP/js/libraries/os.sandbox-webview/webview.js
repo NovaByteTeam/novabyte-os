@@ -3059,7 +3059,23 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       // that didn't .catch() it, since onEvent is addEventListener-shaped
       // and callers expect stacking listeners to work).
       if (eventListeners[eventName].length === 1) {
-        return ipc('nova:events:subscribe', { event: eventName });
+        return ipc('nova:events:subscribe', { event: eventName }).catch(function(error) {
+          if (error && error.code === 'ALREADY_SUBSCRIBED') {
+            // Another surface already holds this sandbox's subscription; the
+            // pushes arrive all the same.
+            return { success: true, subscribed: eventName };
+          }
+          // The host refused the subscription (allowlist miss,
+          // PERMISSION_DENIED, bus unavailable): a listener left registered
+          // here never fires and, worse, made the next onEvent for the same
+          // name skip the host call — one refusal poisoned the event for
+          // the rest of the session.
+          const list = eventListeners[eventName] || [];
+          const index = list.indexOf(callback);
+          if (index >= 0) list.splice(index, 1);
+          if (list.length === 0) delete eventListeners[eventName];
+          throw error;
+        });
       }
       return Promise.resolve({ success: true, subscribed: eventName });
     },
