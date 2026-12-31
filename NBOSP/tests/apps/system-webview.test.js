@@ -83,6 +83,46 @@ describe('NovaByte System Webview service', () => {
     expect(service.destroySandbox(sandbox)).toBe(false);
   });
 
+  it('forwards only events NW.js emits: load failures as loadabort, a dead guest as exit', async () => {
+    vi.useFakeTimers();
+    const listeners = new Map();
+    const child = {
+      style: {},
+      setAttribute: vi.fn(),
+      addEventListener: vi.fn((name, listener) => listeners.set(name, listener)),
+      removeEventListener: vi.fn(),
+      remove: vi.fn(),
+    };
+    const parent = { isConnected: true, style: {}, appendChild: vi.fn() };
+    const responses = [];
+    const service = loadService();
+    vi.stubGlobal('document', { createElement: vi.fn(() => child) });
+
+    await service.handleRequest({
+      payload: { action: 'create', id: 'nvw_events_test', attributes: { src: 'https://example.test/' } },
+      requestId: 'create-view',
+      app: { id: 'com.example.app' },
+      webview: {},
+      sandbox: { state: { content: parent } },
+      callbacks: createCallbacks(responses),
+    });
+
+    const forwarded = [...listeners.keys()];
+    // Electron-only names: no listener may be registered for them again.
+    expect(forwarded).not.toContain('loaderror');
+    expect(forwarded).not.toContain('did-fail-load');
+    expect(forwarded).not.toContain('crashed');
+    expect(forwarded).toEqual(expect.arrayContaining(['loadabort', 'exit']));
+
+    listeners.get('loadabort')({ url: 'https://example.test/', isTopLevel: true, reason: 'ERR_NAME_NOT_RESOLVED' });
+    listeners.get('exit')({ reason: 'crash' });
+    const events = responses
+      .map(entry => entry.result)
+      .filter(result => result?.eventName)
+      .map(result => result.eventName);
+    expect(events).toEqual(['loadabort', 'exit']);
+  });
+
   it('rejects navigation without the caller-provided network authorization', async () => {
     const createElement = vi.fn();
     const responses = [];

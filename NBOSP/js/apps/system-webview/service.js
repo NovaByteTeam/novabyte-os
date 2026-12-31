@@ -11,9 +11,15 @@
   const startedInitialNavigations = new WeakSet();
   let initialNavigationTimer = null;
   let lastInitialNavigationAt = 0;
+  // Every name here is an NW.js <webview> event. `loaderror`, `crashed` and
+  // `did-fail-load` are Electron's; NW.js never emits them, so forwarding them
+  // only added listeners that could not run. A failed top-level load arrives
+  // as `loadabort` ({url, isTopLevel, reason}); a guest that crashed or exited
+  // abnormally arrives as `exit` with `reason` `crash` or `abnormal` — the
+  // same mapping NovaBrowserView applies for `navigation-error` and `crash`.
   const WEBVIEW_EVENTS = [
     'loadstart', 'loadredirect', 'loadcommit', 'loadstop', 'contentload',
-    'loadabort', 'loaderror', 'close', 'crashed', 'exit', 'did-fail-load',
+    'loadabort', 'close', 'exit',
     'enter-html-full-screen', 'leave-html-full-screen', 'unresponsive',
     'responsive', 'permissionrequest', 'consolemessage',
   ];

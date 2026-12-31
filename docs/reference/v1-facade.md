@@ -337,13 +337,19 @@ The `<nova-nested-webview>` element dispatches plain `Event` objects. Read forwa
 
 | `eventName` | Additional event properties |
 |---|---|
-| `loadstart`, `loadredirect`, `loadcommit`, `loadstop`, `contentload`, `loadabort`, `loaderror`, `close`, `crashed`, `exit`, `did-fail-load`, `enter-html-full-screen`, `leave-html-full-screen`, `unresponsive`, `responsive` | optional `url:string`, `isTopLevel:boolean`, `reason:string`, `errorCode:number`, `errorDescription:string`, `validatedURL:string`, `targetUrl:string`, `disposition:number`, `windowOpenDisposition:number`, `initialWidth:number`, `initialHeight:number`, `message:string`, `permission:string`, `request:{url:string}`, `popupId:string`; each event carries only the fields supplied by Chromium |
+| `loadstart`, `loadredirect`, `loadcommit`, `loadstop`, `contentload`, `loadabort`, `close`, `exit`, `enter-html-full-screen`, `leave-html-full-screen`, `unresponsive`, `responsive` | optional `url:string`, `isTopLevel:boolean`, `reason:string`, `errorCode:number`, `errorDescription:string`, `validatedURL:string`, `targetUrl:string`, `disposition:number`, `windowOpenDisposition:number`, `initialWidth:number`, `initialHeight:number`, `message:string`, `permission:string`, `request:{url:string}`, `popupId:string`; each event carries only the fields supplied by Chromium |
 | `permissionrequest` | optional `permission:string`, `request:{url?:string,allow:function,deny:function}`; the element shim reconstructs `allow` and `deny` as no-op functions |
 | `newwindow` | optional `targetUrl:string`, `windowOpenDisposition:number`, `initialWidth:number`, `initialHeight:number`, `popupId:string`; the element shim adds `window:{attach:function,discard:function}` |
 | `navigation-blocked` | `url:string`, `reason:"Network permission required"` |
 | `contextmenu` | `clientX:number`, `clientY:number`, `viewportWidth:number`, `viewportHeight:number`, `linkUrl:string`, `linkText:string`, `imageUrl:string`, `imageAlt:string`, `selectedText:string`, `pageUrl:string`, `pageTitle:string`; string values are at most 2,000 characters, while source `linkText` is at most 120 and source `selectedText` at most 500 |
 | `annotation-export` | `dataUrl:string`, beginning `data:image/` and at most 2,000,000 characters |
 | `consolemessage` | optional `message:string`; internal annotation-export and browser-context-menu marker messages are consumed and not dispatched |
+
+The `<nova-nested-webview>` element forwards only NW.js `<webview>` events.
+Electron's `loaderror`, `did-fail-load` and `crashed` are not among them and
+never fire: listen for `loadabort` (`isTopLevel` is `true`) to learn that a
+navigation failed, and for `exit` with `reason` `crash` or `abnormal` to learn
+that the guest process died.
 
 The host event forwarder copies only the properties listed above; it does not
 forward arbitrary Chromium event properties. In particular, Chromium's raw
