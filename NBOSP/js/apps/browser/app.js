@@ -53,12 +53,12 @@
 
     const linuxNative = typeof process !== 'undefined' && process.platform === 'linux';
     if (!linuxNative && !window.AppDirs?.getAppDataPath(BROWSER_APP_ID, 'files')) {
-      content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      content.innerHTML =
-        '<div style="font-size:32px">⚠️</div>' +
-        '<div style="font-size:14px;text-align:center">' +
-        '<b>com.nbosp.browser</b><br>' + _t('apps.browser.runtime.appDataMissing') + '<br>' + _t('apps.browser.runtime.requiresNovaByte') +
-        '</div>';
+      content.replaceChildren(createEl('nova-center', { fill: true }, [
+        createEl('nova-empty-state', {
+          heading: 'com.nbosp.browser',
+          hint: `${_t('apps.browser.runtime.appDataMissing')} ${_t('apps.browser.runtime.requiresNovaByte')}`,
+        }),
+      ]));
       return;
     }
 
@@ -115,13 +115,62 @@
       '/idp/', '/identity/', '/session', '/token',
     ]);
 
-    // DOM root
-    const container = createEl('div', { className: 'browser-container' });
-    const tabsBar   = createEl('div', { className: 'browser-tabs-bar', role: 'tablist' });
-    const viewport  = createEl('div', {
-      className: 'browser-viewport',
-      style: { display: 'flex', flexDirection: 'column', position: 'relative' }
-    });
+    // DOM root. The chrome is built from kit elements; the viewport is the
+    // one plain box, because the view code positions the guest <webview>
+    // and <iframe> inside it.
+    const container = createEl('nova-vstack', { className: 'nova-app browser-container', height: '100%', gap: '0' });
+    const tabsBar   = createEl('nova-hstack', { className: 'browser-tabs-bar', align: 'center', gap: 'tight' });
+    const tabStrip  = createEl('nova-tabs', { className: 'browser-tab-strip', 'aria-label': _t('apps.browser.tabs.newTabAria') });
+    const viewport  = createEl('div', { className: 'browser-viewport' });
+
+    // An icon-only kit button for the chrome (navigation, find, panel and
+    // popup close buttons).
+    function iconButton(label, icon, extraClass = '') {
+      const button = createEl('nova-button', { className: ('browser-nav-btn' + (extraClass ? ' ' + extraClass : '')).trim() });
+      if (label) {
+        button.setAttribute('aria-label', label);
+        button.title = label;
+      }
+      button.innerHTML = svgIcon(icon, 16);
+      return button;
+    }
+
+    // An attribute the kit text field or select does not forward to the
+    // native control inside it reaches that control once it exists.
+    function controlAttr(control, name, value) {
+      control.setAttribute(name, value);
+      queueMicrotask(() => control.querySelector('input, select')?.setAttribute(name, value));
+    }
+
+    // The app's own dialogs (password prompts, the password manager) are
+    // kit modals mounted inside the window. The caller settles its promise
+    // from the actions and from onClose, which the dialog reports when it
+    // is closed any other way.
+    function openAppDialog({ heading, body, actions = [], onClose, className = '' }) {
+      const modal = createEl('nova-modal', { heading, className: className || null });
+      const ac = new AbortController();
+      modal.__nbAbort = () => ac.abort();
+      modal.append(body);
+      if (actions.length) {
+        const footer = createEl('nova-hstack', { justify: 'end', gap: 'normal' });
+        for (const action of actions) {
+          const button = createEl('nova-button', { variant: action.variant || null }, action.label);
+          button.addEventListener('click', action.onClick, { signal: ac.signal });
+          footer.appendChild(button);
+        }
+        modal.appendChild(footer);
+      }
+      modal.addEventListener('close', () => onClose?.(), { signal: ac.signal });
+      container.appendChild(modal);
+      modal.open = true;
+      return modal;
+    }
+
+    function closeAppDialog(modal) {
+      if (!modal) return;
+      modal.__nbAbort?.();
+      modal.remove();
+    }
 
     // Tab state
     let tabs        = [{ id: 1, title: _t('apps.browser.tabs.newTab'), url: '', favicon: '', incognito: false }];
@@ -387,7 +436,7 @@
       passwordVaultKey = null;
       passwordVaultEntries = null;
       passwordVaultSalt = null;
-      container.querySelectorAll('.browser-password-manager').forEach(overlay => overlay.remove());
+      container.querySelectorAll('.browser-password-manager').forEach(closeAppDialog);
     }
 
     state.cleanups.push(lockPasswordVault);
@@ -416,58 +465,50 @@
       return node || null;
     }
 
+    // A kit dialog asking for one or more values. Resolves to the typed
+    // values in field order, or null when dismissed.
     function promptPasswordFields(title, message, fields, submitLabel) {
       return new Promise(resolve => {
-        const overlay = createEl('div', {
-          style: 'position:absolute;inset:0;z-index:100000;background:rgba(0,0,0,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:20px;'
-        });
-        const dialog = createEl('form', {
-          style: 'width:min(420px,100%);padding:22px;border-radius:12px;background:var(--bg-elevated,#141a28);border:1px solid var(--border-default,rgba(255,255,255,.14));box-shadow:0 24px 70px rgba(0,0,0,.6);'
-        });
-        dialog.append(
-          createEl('h2', { textContent: title, style: 'margin:0 0 8px;font-size:17px;color:var(--text-primary,#e6edf3);' }),
-          createEl('p', { textContent: message, style: 'margin:0 0 16px;font-size:12px;line-height:1.5;color:var(--text-secondary,#8b949e);' })
-        );
+        const body = createEl('nova-vstack', { gap: 'normal' });
+        if (message) body.appendChild(createEl('p', { className: 'nova-caption br-dialog-text', textContent: message }));
         const inputs = [];
         for (const field of fields) {
-          dialog.appendChild(createEl('label', {
-            textContent: field.label,
-            style: 'display:block;margin:10px 0 5px;font-size:12px;color:var(--text-secondary,#8b949e);'
-          }));
-          const input = createEl('input', {
+          const wrap = createEl('nova-field', { label: field.label });
+          const input = createEl('nova-text-field', {
             type: field.type || 'text',
-            autocomplete: field.autocomplete || 'off',
             placeholder: field.placeholder || '',
-            required: field.required !== false,
-            style: 'box-sizing:border-box;width:100%;padding:9px 10px;border:1px solid var(--border-default,rgba(255,255,255,.14));border-radius:7px;background:var(--bg-sunken,#080c14);color:var(--text-primary,#e6edf3);font-size:13px;'
+            'aria-label': field.label,
           });
-          dialog.appendChild(input);
+          controlAttr(input, 'autocomplete', field.autocomplete || 'off');
+          wrap.appendChild(input);
+          body.appendChild(wrap);
           inputs.push(input);
         }
-        const actions = createEl('div', { style: 'display:flex;justify-content:flex-end;gap:8px;margin-top:18px;' });
-        const cancel = createEl('button', {
-          type: 'button', textContent: _t('common.cancel'),
-          style: 'padding:8px 14px;border:1px solid var(--border-default);border-radius:7px;background:transparent;color:var(--text-primary);cursor:pointer;'
-        });
-        const submit = createEl('button', {
-          type: 'submit', textContent: submitLabel,
-          style: 'padding:8px 14px;border:0;border-radius:7px;background:var(--accent);color:var(--text-on-accent);font-weight:600;cursor:pointer;'
-        });
-        actions.append(cancel, submit);
-        dialog.appendChild(actions);
-        overlay.appendChild(dialog);
-        container.appendChild(overlay);
+        let modal = null;
         const finish = value => {
-          overlay.remove();
+          closeAppDialog(modal);
           resolve(value);
         };
-        cancel.addEventListener('click', () => finish(null));
-        overlay.addEventListener('pointerdown', event => {
-          if (event.target === overlay) finish(null);
-        });
-        dialog.addEventListener('submit', event => {
-          event.preventDefault();
+        // A required field left empty keeps the dialog open, as a form
+        // submission would.
+        const submit = () => {
+          const empty = inputs.find((input, index) => fields[index].required !== false && !input.value);
+          if (empty) { empty.focus(); return; }
           finish(inputs.map(input => input.value));
+        };
+        body.addEventListener('keydown', event => {
+          if (event.key !== 'Enter') return;
+          event.preventDefault();
+          submit();
+        });
+        modal = openAppDialog({
+          heading: title,
+          body,
+          actions: [
+            { label: _t('common.cancel'), onClick: () => finish(null) },
+            { label: submitLabel, variant: 'primary', onClick: submit },
+          ],
+          onClose: () => finish(null),
         });
         inputs[0]?.focus();
       });
@@ -683,30 +724,49 @@
       lockPasswordVault();
     }
 
+    // The password manager: a kit dialog with a toolbar (add, change the
+    // master password, lock) over the list of saved logins. It reopens
+    // itself after a change so the list is always the vault's current state.
     function showPasswordManager() {
       unlockPasswordVault().then(unlocked => {
-        if (!unlocked) return;
-        const overlay = createEl('div', {
-          className: 'browser-password-manager',
-          style: 'position:absolute;inset:0;z-index:100000;background:rgba(0,0,0,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:20px;'
+        if (!unlocked || !passwordVaultEntries) return;
+        const body = createEl('nova-vstack', { gap: 'normal' });
+        let overlay = null;
+
+        const add = createEl('nova-button', {}, _t('apps.browser.vault.addLogin'));
+        add.addEventListener('click', async () => {
+          armPasswordVaultLock();
+          const values = await promptPasswordFields(_t('apps.browser.vault.addTitle'), _t('apps.browser.vault.addBody'), [
+            { label: _t('apps.browser.vault.websiteUrl'), type: 'url', placeholder: 'https://example.com' },
+            { label: _t('apps.browser.vault.username'), autocomplete: 'username' },
+            { label: _t('apps.browser.vault.password'), type: 'password', autocomplete: 'new-password' }
+          ], _t('apps.browser.vault.saveLogin'));
+          if (!values) return;
+          if (!passwordVaultKey || !passwordVaultEntries) return;
+          let origin;
+          try {
+            const parsed = new URL(values[0]);
+            if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error();
+            origin = parsed.origin;
+          } catch {
+            Notify.show({ title: _t('apps.browser.vault.invalidWebsiteTitle'), body: _t('apps.browser.vault.invalidWebsiteBody'), type: 'error', appName: 'Browser' });
+            return;
+          }
+          const existingIndex = passwordVaultEntries.findIndex(entry => entry.origin === origin && entry.username === values[1]);
+          const entry = { origin, username: values[1], password: values[2], updatedAt: Date.now() };
+          if (existingIndex >= 0) passwordVaultEntries[existingIndex] = entry;
+          else passwordVaultEntries.push(entry);
+          try {
+            await persistPasswordVault();
+            closeAppDialog(overlay);
+            showPasswordManager();
+          } catch (err) {
+            console.error('[NB Browser] Failed to save manual login:', err);
+            Notify.show({ title: _t('apps.browser.vault.loginNotSavedTitle'), body: _t('apps.browser.vault.couldNotUpdate'), type: 'error', appName: 'Browser' });
+          }
         });
-        const dialog = createEl('div', {
-          style: 'width:min(620px,100%);max-height:85%;overflow:auto;padding:22px;border-radius:12px;background:var(--bg-elevated,#141a28);border:1px solid var(--border-default,rgba(255,255,255,.14));box-shadow:0 24px 70px rgba(0,0,0,.6);'
-        });
-        const header = createEl('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;' });
-        const heading = createEl('h2', { textContent: _t('apps.browser.vault.managerTitle'), style: 'margin:0;font-size:17px;color:var(--text-primary,#e6edf3);' });
-        const actions = createEl('div', { style: 'display:flex;gap:6px;' });
-        const add = createEl('button', { textContent: _t('apps.browser.vault.addLogin'), style: 'padding:7px 12px;border:1px solid var(--border-default);border-radius:7px;background:transparent;color:var(--text-primary);cursor:pointer;' });
-        const changeMaster = createEl('button', { textContent: _t('apps.browser.vault.changeMaster'), style: 'padding:7px 12px;border:1px solid var(--border-default);border-radius:7px;background:transparent;color:var(--text-primary);cursor:pointer;' });
-        const lock = createEl('button', { textContent: _t('apps.browser.vault.lock'), style: 'padding:7px 12px;border:1px solid var(--border-default);border-radius:7px;background:transparent;color:var(--text-primary);cursor:pointer;' });
-        const close = createEl('button', { textContent: _t('common.close'), style: 'padding:7px 12px;border:1px solid var(--border-default);border-radius:7px;background:transparent;color:var(--text-primary);cursor:pointer;' });
-        actions.append(add, changeMaster, lock, close);
-        header.append(heading, actions);
-        close.addEventListener('click', () => overlay.remove());
-        lock.addEventListener('click', () => {
-          lockPasswordVault();
-          overlay.remove();
-        });
+
+        const changeMaster = createEl('nova-button', {}, _t('apps.browser.vault.changeMaster'));
         changeMaster.addEventListener('click', async () => {
           armPasswordVaultLock();
           const values = await promptPasswordFields(_t('apps.browser.vault.changeMasterTitle'), _t('apps.browser.vault.changeMasterBody'), [
@@ -737,71 +797,52 @@
             Notify.show({ title: _t('apps.browser.vault.masterNotChangedTitle'), body: _t('apps.browser.vault.masterNotChangedBody'), type: 'error', appName: 'Browser' });
           }
         });
-        add.addEventListener('click', async () => {
-          armPasswordVaultLock();
-          const values = await promptPasswordFields(_t('apps.browser.vault.addTitle'), _t('apps.browser.vault.addBody'), [
-            { label: _t('apps.browser.vault.websiteUrl'), type: 'url', placeholder: 'https://example.com' },
-            { label: _t('apps.browser.vault.username'), autocomplete: 'username' },
-            { label: _t('apps.browser.vault.password'), type: 'password', autocomplete: 'new-password' }
-          ], _t('apps.browser.vault.saveLogin'));
-          if (!values) return;
-          if (!passwordVaultKey || !passwordVaultEntries) return;
-          let origin;
-          try {
-            const parsed = new URL(values[0]);
-            if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error();
-            origin = parsed.origin;
-          } catch {
-            Notify.show({ title: _t('apps.browser.vault.invalidWebsiteTitle'), body: _t('apps.browser.vault.invalidWebsiteBody'), type: 'error', appName: 'Browser' });
-            return;
-          }
-          const existingIndex = passwordVaultEntries.findIndex(entry => entry.origin === origin && entry.username === values[1]);
-          const entry = { origin, username: values[1], password: values[2], updatedAt: Date.now() };
-          if (existingIndex >= 0) passwordVaultEntries[existingIndex] = entry;
-          else passwordVaultEntries.push(entry);
-          try {
-            await persistPasswordVault();
-            overlay.remove();
-            showPasswordManager();
-          } catch (err) {
-            console.error('[NB Browser] Failed to save manual login:', err);
-            Notify.show({ title: _t('apps.browser.vault.loginNotSavedTitle'), body: _t('apps.browser.vault.couldNotUpdate'), type: 'error', appName: 'Browser' });
-          }
+
+        const lock = createEl('nova-button', {}, _t('apps.browser.vault.lock'));
+        lock.addEventListener('click', () => {
+          closeAppDialog(overlay);
+          lockPasswordVault();
         });
-        dialog.appendChild(header);
+
+        body.appendChild(createEl('nova-toolbar', { className: 'br-dialog-toolbar' }, [add, changeMaster, createEl('nova-spacer'), lock]));
+
         if (!passwordVaultEntries.length) {
-          dialog.appendChild(createEl('p', { textContent: _t('apps.browser.vault.empty'), style: 'color:var(--text-secondary);font-size:12px;' }));
-        }
-        const entries = passwordVaultEntries.map((entry, index) => {
-          const row = createEl('div', { style: 'display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--border-subtle);' });
-          const info = createEl('div', { style: 'flex:1;min-width:0;' });
-          info.append(
-            createEl('div', { textContent: entry.origin, style: 'font-size:12px;overflow-wrap:anywhere;color:var(--text-primary);' }),
-            createEl('div', { textContent: entry.username, style: 'font-size:11px;color:var(--text-secondary);margin-top:3px;' })
-          );
-          const remove = createEl('button', { textContent: _t('apps.browser.vault.delete'), style: 'padding:6px 10px;border:1px solid var(--text-danger);border-radius:6px;background:transparent;color:var(--text-danger);cursor:pointer;' });
-          remove.addEventListener('click', async () => {
-            if (!passwordVaultKey || !passwordVaultEntries) return;
-            armPasswordVaultLock();
-            passwordVaultEntries.splice(index, 1);
-            try {
-              await persistPasswordVault();
-              overlay.remove();
-              showPasswordManager();
-            } catch (err) {
-              console.error('[NB Browser] Failed to delete saved login:', err);
-              Notify.show({ title: _t('apps.browser.vault.notDeletedTitle'), body: _t('apps.browser.vault.couldNotUpdate'), type: 'error', appName: 'Browser' });
-            }
+          body.appendChild(createEl('nova-empty-state', { heading: _t('apps.browser.vault.empty') }));
+        } else {
+          const entries = createEl('nova-group', { className: 'br-dialog-list' });
+          passwordVaultEntries.forEach((entry, index) => {
+            const remove = createEl('nova-button', { variant: 'danger' }, _t('apps.browser.vault.delete'));
+            remove.addEventListener('click', async () => {
+              if (!passwordVaultKey || !passwordVaultEntries) return;
+              armPasswordVaultLock();
+              passwordVaultEntries.splice(index, 1);
+              try {
+                await persistPasswordVault();
+                closeAppDialog(overlay);
+                showPasswordManager();
+              } catch (err) {
+                console.error('[NB Browser] Failed to delete saved login:', err);
+                Notify.show({ title: _t('apps.browser.vault.notDeletedTitle'), body: _t('apps.browser.vault.couldNotUpdate'), type: 'error', appName: 'Browser' });
+              }
+            });
+            entries.appendChild(createEl('nova-row', { className: 'br-dialog-row' }, [
+              createEl('nova-vstack', { className: 'br-pref-text', gap: '1' }, [
+                createEl('span', { className: 'br-pref-label br-break', textContent: entry.origin }),
+                createEl('span', { className: 'nova-caption', textContent: entry.username }),
+              ]),
+              remove,
+            ]));
           });
-          row.append(info, remove);
-          return row;
+          body.appendChild(entries);
+        }
+
+        overlay = openAppDialog({
+          heading: _t('apps.browser.vault.managerTitle'),
+          className: 'browser-password-manager',
+          body,
+          // The dialog's own close button is the manager's Close.
+          onClose: () => closeAppDialog(overlay),
         });
-        dialog.append(...entries);
-        overlay.appendChild(dialog);
-        overlay.addEventListener('pointerdown', event => {
-          if (event.target === overlay) overlay.remove();
-        });
-        container.appendChild(overlay);
       }).catch(err => {
         console.error('[NB Browser] Password vault error:', err);
         Notify.show({ title: _t('apps.browser.vault.unavailableTitle'), body: err.message, type: 'error', appName: 'Browser' });
@@ -934,7 +975,7 @@
         arr.unshift({ url: safeStorageUrl, title: safeTitle, favicon: safeFavicon, ts: Date.now() });
         saveHistory(arr);
         // Live-refresh history panel if it's open.
-        if (_panelType === 'history' && panel.style.display !== 'none') showPanel('history');
+        if (_panelType === 'history' && !panel.hidden) showPanel('history');
       } catch (err) {
         console.warn('[NB Browser] addHistory failed:', err);
       }
@@ -942,16 +983,19 @@
 
     // Tabs bar — event-delegated, so there are zero per-tab listeners.
     // Click routing is decided by which element the click landed on.
+    // Closing a tab is handled on the way down (capture), so the kit never
+    // treats a click on a tab's close control as choosing that tab.
     tabsBar.addEventListener('click', (e) => {
       const closeBtn = e.target.closest('.tab-close');
-      if (closeBtn) {
-        e.stopPropagation();
-        const tabEl = closeBtn.closest('.browser-tab');
-        if (tabEl) closeTab(Number(tabEl.dataset.tabId));
-        return;
-      }
-      const tabEl = e.target.closest('.browser-tab');
-      if (tabEl) switchToTab(Number(tabEl.dataset.tabId));
+      if (!closeBtn) return;
+      e.stopPropagation();
+      e.preventDefault();
+      const tabEl = closeBtn.closest('.browser-tab');
+      if (tabEl) closeTab(Number(tabEl.dataset.tabId));
+    }, { signal: appAbort.signal, capture: true });
+    // Choosing a tab is the kit tab row's own select event.
+    tabStrip.addEventListener('select', (e) => {
+      switchToTab(Number(e.detail.value));
     }, { signal: appAbort.signal });
 
     // Right-click a tab → Chromium-style tab strip context menu.
@@ -985,25 +1029,20 @@
       ]);
     }, { signal: appAbort.signal });
 
+    // The tab row is rebuilt in one pass; the new-tab button beside it is
+    // created once, below.
     function renderTabs() {
-      // Use a DocumentFragment to batch DOM writes — avoids N reflows.
       const frag = document.createDocumentFragment();
       for (const tab of tabs) {
-        const tabEl = createEl('button', {
-          className: 'browser-tab'
-            + (tab.id === activeTabId ? ' active' : '')
-            + (tab.incognito ? ' incognito' : ''),
-          role: 'tab',
-          'aria-selected': tab.id === activeTabId,
+        const tabEl = createEl('nova-tab', {
+          className: 'browser-tab' + (tab.incognito ? ' incognito' : ''),
+          value: String(tab.id),
+          selected: tab.id === activeTabId,
           'data-tab-id': String(tab.id),
         });
-        const faviconSpan = createEl('span', { className: 'tab-icon' });
+        const faviconSpan = createEl('span', { className: 'tab-icon', 'aria-hidden': 'true' });
         if (tab.favicon && !tab.url?.startsWith('browser://')) {
-          const img = createEl('img', {
-            src: normFavicon(tab.favicon),
-            style: { width: '14px', height: '14px', borderRadius: '2px' }
-          });
-          faviconSpan.appendChild(img);
+          faviconSpan.appendChild(createEl('img', { src: normFavicon(tab.favicon), className: 'br-favicon', alt: '' }));
         } else {
           faviconSpan.innerHTML = svgIcon('globe', 14);
         }
@@ -1015,15 +1054,12 @@
         tabEl.appendChild(closeBtn);
         frag.appendChild(tabEl);
       }
-      const newTabBtn = createEl('button', { className: 'browser-new-tab-btn', 'aria-label': _t('apps.browser.tabs.newTabAria') });
-      newTabBtn.innerHTML = svgIcon('plus', 16);
-      frag.appendChild(newTabBtn);
-      // Replace contents in one operation.
-      tabsBar.replaceChildren(frag);
-      // Re-bind the "+" button — the delegated handler above can't distinguish
-      // it without a class, and adding one would change the visual styling.
-      newTabBtn.addEventListener('click', createNewTab, { signal: appAbort.signal });
+      tabStrip.replaceChildren(frag);
     }
+    const newTabBtn = iconButton(_t('apps.browser.tabs.newTabAria'), 'plus', 'browser-new-tab-btn');
+    newTabBtn.innerHTML = svgIcon('plus', 16);
+    newTabBtn.addEventListener('click', createNewTab, { signal: appAbort.signal });
+    tabsBar.append(tabStrip, newTabBtn);
 
     // Update only the title text of an existing tab — avoids a full re-render
     // on every URL change in an SPA.
@@ -1262,6 +1298,8 @@
     }
 
     // Speed dial — the new-tab page.
+    // Speed dial — the new-tab page: a greeting, the first bookmarks as
+    // tiles, and the most recent history as a list.
     function renderSpeedDial() {
       setBrowserChromeHidden(false);
       updateUrlIcon('');
@@ -1275,42 +1313,37 @@
       if (old) old.remove();
 
       const tab = activeTab();
-      const sd = createEl('div', { className: 'speed-dial' });
-      sd.style.cssText = 'position:absolute;inset:0;overflow-y:auto;padding:40px 32px 24px;display:flex;flex-direction:column;align-items:center;gap:28px;background:var(--bg-base);z-index:1;';
+      const sd = createEl('nova-vstack', {
+        className: 'nova-app speed-dial' + (tab?.incognito ? ' incognito' : ''),
+        gap: 'loose', align: 'center',
+      });
 
-      const greeting = createEl('div', { style: 'font-size:22px;font-weight:600;color:var(--text-primary);' });
       const h = new Date().getHours();
-      greeting.textContent = h < 12 ? _t('apps.browser.speedDial.goodMorning') : h < 18 ? _t('apps.browser.speedDial.goodAfternoon') : _t('apps.browser.speedDial.goodEvening');
-      if (tab?.incognito) {
-        sd.style.background = 'linear-gradient(135deg, #1a1a2e 0%, #16213e 100%)';
-        greeting.textContent = _t('apps.browser.speedDial.incognito');
-      }
+      const greeting = createEl('h1', {
+        className: 'nova-title br-greeting',
+        textContent: h < 12 ? _t('apps.browser.speedDial.goodMorning') : h < 18 ? _t('apps.browser.speedDial.goodAfternoon') : _t('apps.browser.speedDial.goodEvening'),
+      });
+      if (tab?.incognito) greeting.textContent = _t('apps.browser.speedDial.incognito');
       sd.appendChild(greeting);
 
       const bookmarks = loadBookmarks().slice(0, 8);
       if (bookmarks.length) {
-        const grid = createEl('div', {
-          style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:12px;width:100%;max-width:640px;'
-        });
+        const grid = createEl('nova-grid', { className: 'br-dial-grid', gap: 'normal', 'min-item-size': '6rem' });
         for (const bk of bookmarks) {
-          const tile = createEl('div', { className: 'speed-dial-tile' });
-          const ico = createEl('div', {
-            style: 'width:32px;height:32px;border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:var(--bg-hover);'
-          });
+          const tile = createEl('nova-button', { className: 'speed-dial-tile', title: bk.url });
+          const ico = createEl('span', { className: 'br-dial-icon', 'aria-hidden': 'true' });
           const fimg = document.createElement('img');
+          fimg.className = 'br-favicon br-favicon-large';
           if (bk.favicon && /^https?:\/\//i.test(bk.favicon)) {
             fimg.src = normFavicon(bk.favicon);
           } else {
             try { fimg.src = '/api/favicon?domain=' + encodeURIComponent(new URL(bk.url).hostname); }
             catch { fimg.src = ''; }
           }
-          fimg.style.cssText = 'width:24px;height:24px;border-radius:3px;';
           fimg.onerror = () => { ico.replaceChildren(); ico.innerHTML = svgIcon('globe', 20); };
           if (fimg.src) ico.appendChild(fimg); else ico.innerHTML = svgIcon('globe', 20);
 
-          const lbl = createEl('div', {
-            style: 'font-size:11px;color:var(--text-secondary);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%;'
-          });
+          const lbl = createEl('span', { className: 'nova-caption br-dial-label' });
           try { lbl.textContent = new URL(bk.url).hostname.replace('www.', ''); }
           catch { lbl.textContent = bk.title; }
           tile.append(ico, lbl);
@@ -1319,31 +1352,25 @@
         }
         sd.appendChild(grid);
       } else {
-        const hint = createEl('div', { style: 'color:var(--text-muted);font-size:13px;text-align:center;' });
-        hint.textContent = _t('apps.browser.bookmarks.speedDialHint');
-        sd.appendChild(hint);
+        sd.appendChild(createEl('p', { className: 'nova-caption br-dial-hint', textContent: _t('apps.browser.bookmarks.speedDialHint') }));
       }
 
       const hist = loadHistory().slice(0, 5);
       if (hist.length && !tab?.incognito) {
-        const sec = createEl('div', { style: 'width:100%;max-width:640px;' });
-        const hdr = createEl('div', {
-          style: 'font-size:11px;font-weight:600;color:var(--text-muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:.06em;',
-          textContent: _t('apps.browser.speedDial.recent')
-        });
-        sec.appendChild(hdr);
+        const sec = createEl('nova-vstack', { className: 'br-dial-recent', gap: 'tight' });
+        sec.appendChild(createEl('div', {
+          className: 'nova-caption br-dial-heading',
+          textContent: _t('apps.browser.speedDial.recent'),
+        }));
+        const list = createEl('nova-list', { className: 'br-dial-recent-list' });
         for (const hEntry of hist) {
-          const row = createEl('div', {
-            style: 'display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer;'
-          });
-          row.addEventListener('mouseenter', () => row.style.background = 'var(--bg-elevated)');
-          row.addEventListener('mouseleave', () => row.style.background = '');
-          row.innerHTML = svgIcon('clock', 13) + '<span style="font-size:12px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;"></span>';
-          const span = row.querySelector('span');
-          if (span) span.textContent = hEntry.title || hEntry.url;
+          const row = createEl('nova-list-item', { className: 'br-dial-recent-row' });
+          row.appendChild(createEl('span', { className: 'br-icon', 'aria-hidden': 'true', innerHTML: svgIcon('clock', 13) }));
+          row.appendChild(createEl('span', { className: 'br-dial-recent-title', textContent: hEntry.title || hEntry.url }));
           row.addEventListener('click', () => { sd.remove(); navigate(hEntry.url); }, { signal: appAbort.signal });
-          sec.appendChild(row);
+          list.appendChild(row);
         }
+        sec.appendChild(list);
         sd.appendChild(sec);
       }
       viewport.appendChild(sd);
@@ -1364,8 +1391,7 @@
         updateUrlIcon(tab.url || '');
         setBrowserChromeHidden(getSetting('fullscreen', false));
         const bkd = tab.url ? isBookmarked(tab.url) : false;
-        starBtn.style.color = bkd ? 'var(--accent)' : '';
-        starBtn.innerHTML = svgIcon(bkd ? 'star-filled' : 'star', 16);
+        setStarBookmarked(bkd);
         updateModeBtn();
         if (tabSourcePages.has(tabId)) {
           updateUrlIcon(tab.url);
@@ -1414,77 +1440,75 @@
       renderTabs();
     }
 
-    // Toolbar
-    const toolbar    = createEl('div', { className: 'browser-toolbar' });
-    const backBtn    = createEl('button', { className: 'browser-nav-btn', 'aria-label': _t('apps.browser.navigation.backAria') });
-    backBtn.innerHTML = svgIcon('chevron-left', 16);
-    const fwdBtn     = createEl('button', { className: 'browser-nav-btn', 'aria-label': _t('apps.browser.navigation.forwardAria') });
-    fwdBtn.innerHTML = svgIcon('chevron-right', 16);
-    const refreshBtn = createEl('button', { className: 'browser-nav-btn', 'aria-label': _t('apps.browser.navigation.refreshAria') });
-    refreshBtn.innerHTML = svgIcon('refresh', 16);
+    // Toolbar: kit buttons around the address bar. The address bar is a
+    // native input with the kit's input look, so focus, selection and the
+    // key events behave exactly as before.
+    const toolbar    = createEl('nova-toolbar', { className: 'browser-toolbar', gap: 'tight' });
+    const backBtn    = iconButton(_t('apps.browser.navigation.backAria'), 'chevron-left');
+    const fwdBtn     = iconButton(_t('apps.browser.navigation.forwardAria'), 'chevron-right');
+    const refreshBtn = iconButton(_t('apps.browser.navigation.refreshAria'), 'refresh');
 
-    const urlBarWrap = createEl('div', { className: 'browser-url-bar-wrap' });
+    const urlBarWrap = createEl('nova-hstack', { className: 'browser-url-bar-wrap', align: 'center', gap: 'tight' });
     const urlBar = createEl('input', {
       id: 'browser-url-bar', name: 'url',
-      className: 'browser-url-bar',
+      className: 'nova-input browser-url-bar',
       placeholder: _t('apps.browser.urlBar.placeholder'),
       'aria-label': _t('apps.browser.urlBar.aria'),
       autocomplete: 'off', spellcheck: 'false',
     });
     const urlIcon = createEl('span', { className: 'browser-url-icon' });
     urlIcon.innerHTML = svgIcon('search', 14);
-    const urlWarning = createEl('span', {
+    const urlWarning = createEl('nova-badge', {
       className: 'browser-security-warning',
       textContent: _t('apps.browser.urlBar.notSecure'),
-      style: 'display:none;flex-shrink:0;font-size:11px;font-weight:600;color:var(--text-warning);white-space:nowrap;'
     });
-    urlBarWrap.append(urlBar, urlIcon, urlWarning);
+    urlBarWrap.append(urlIcon, urlBar, urlWarning);
 
     function updateUrlIcon(url) {
       urlBar.title = url || '';
       if (/^https:\/\//i.test(url || '')) {
         urlIcon.innerHTML = svgIcon('lock', 14);
-        urlIcon.style.color = 'var(--text-success)';
+        urlIcon.dataset.state = 'secure';
         urlIcon.title = _t('apps.browser.urlBar.secureConnection');
         urlIcon.setAttribute('aria-label', _t('apps.browser.urlBar.secureConnection'));
-        urlWarning.style.display = 'none';
+        urlWarning.hidden = true;
       } else if (/^http:\/\//i.test(url || '')) {
         if (getSetting('show_security_warnings', true)) {
           urlIcon.innerHTML = svgIcon('unlock', 14);
-          urlIcon.style.color = 'var(--text-warning)';
+          urlIcon.dataset.state = 'insecure';
           urlIcon.title = _t('apps.browser.urlBar.notSecureTitle');
           urlIcon.setAttribute('aria-label', _t('apps.browser.urlBar.notSecureAria'));
-          urlWarning.style.display = 'inline';
+          urlWarning.hidden = false;
         } else {
           urlIcon.innerHTML = svgIcon('globe', 14);
-          urlIcon.style.color = '';
+          urlIcon.dataset.state = '';
           urlIcon.title = '';
           urlIcon.setAttribute('aria-label', _t('apps.browser.urlBar.websiteAria'));
-          urlWarning.style.display = 'none';
+          urlWarning.hidden = true;
         }
       } else {
         urlIcon.innerHTML = svgIcon('search', 14);
-        urlIcon.style.color = '';
+        urlIcon.dataset.state = '';
         urlIcon.title = '';
         urlIcon.setAttribute('aria-label', _t('apps.browser.urlBar.searchOrInternalAria'));
-        urlWarning.style.display = 'none';
+        urlWarning.hidden = true;
       }
-      urlBar.classList.toggle('has-security-warning', urlWarning.style.display !== 'none');
     }
 
-    // Star bookmark button
-    const starBtn = createEl('button', {
-      className: 'browser-nav-btn',
-      'aria-label': _t('apps.browser.bookmarks.bookmarkAria'), title: _t('apps.browser.bookmarks.bookmarkTitle')
-    });
-    starBtn.innerHTML = svgIcon('star', 16);
+    // Star bookmark button. The pressed state carries the bookmarked look.
+    const starBtn = iconButton(_t('apps.browser.bookmarks.bookmarkAria'), 'star');
+    starBtn.title = _t('apps.browser.bookmarks.bookmarkTitle');
+    function setStarBookmarked(bookmarked) {
+      starBtn.setAttribute('aria-pressed', String(bookmarked));
+      starBtn.innerHTML = svgIcon(bookmarked ? 'star-filled' : 'star', 16);
+    }
+    setStarBookmarked(false);
     starBtn.addEventListener('click', () => {
       if (!currentUrl || currentUrl.startsWith('novabyte:')) return;
       const tab = activeTab();
       if (tab?.incognito) return;
       const added = toggleBookmark(currentUrl, tab?.title, tab?.favicon);
-      starBtn.style.color = added ? 'var(--accent)' : '';
-      starBtn.innerHTML = svgIcon(added ? 'star-filled' : 'star', 16);
+      setStarBookmarked(added);
       Notify.show({
         title: added ? _t('apps.browser.bookmarks.added') : _t('apps.browser.bookmarks.removed'),
         body: tab?.title || currentUrl,
@@ -1493,10 +1517,8 @@
     }, { signal: appAbort.signal });
 
     // Menu button — Chromium-style overflow menu.
-    const menuBtn = createEl('button', {
-      className: 'browser-nav-btn', 'aria-label': _t('apps.browser.menu.menuAria'), title: _t('apps.browser.menu.menuTitle')
-    });
-    menuBtn.innerHTML = svgIcon('menu', 16);
+    const menuBtn = iconButton(_t('apps.browser.menu.menuAria'), 'menu');
+    menuBtn.title = _t('apps.browser.menu.menuTitle');
     menuBtn.addEventListener('click', (e) => {
       const tab = activeTab();
       const isIncog = tab?.incognito || false;
@@ -1538,12 +1560,12 @@
     // DEV ONLY — DO NOT SHIP BUTTON TO PRODUCTION.
     // Dev/debug utility: lets a dev building on this app switch a tab
     // between <webview> and <iframe> rendering — useful when <webview>
-    // isn't viable (e.g. missing nodeintegration/manifest flags) or
+    // isn't viable (e.g., missing nodeintegration/manifest flags) or
     // when comparing how a tag behaves across the two modes.
     // REMOVE or HIDE this button element before deploying to production,
     // as non-technical/consumer people do not need this interface.
     // The underlying toggle logic is safe to leave in for devs.
-    const modeBtn = createEl('button', {
+    const modeBtn = createEl('nova-button', {
       className: 'browser-mode-btn',
       title: _t('apps.browser.mode.switchToIframe'),
       'aria-pressed': 'false'
@@ -1559,33 +1581,35 @@
     }, { signal: appAbort.signal });
     toolbar.appendChild(modeBtn);
 
-    // Find bar
-    const findBar = createEl('div', {
-      style: 'display:none;align-items:center;gap:6px;padding:4px 10px;background:var(--bg-elevated);border-bottom:1px solid var(--border-subtle);flex-shrink:0;'
-    });
-    const findInput = createEl('input', {
+    // Find bar: a kit toolbar with a text field, the match count and
+    // step buttons. Hidden until Ctrl+F.
+    const findBar = createEl('nova-toolbar', { className: 'browser-find-bar', gap: 'tight' });
+    findBar.hidden = true;
+    const findInput = createEl('nova-text-field', {
       id: 'page-find-input', name: 'page-find',
+      className: 'br-find-input',
       placeholder: _t('apps.browser.find.placeholder'),
-      style: 'flex:1;background:var(--bg-base);border:1px solid var(--border-subtle);border-radius:4px;padding:3px 8px;font-size:12px;color:var(--text-primary);outline:none;',
-      autocomplete: 'off', spellcheck: 'false',
+      'aria-label': _t('apps.browser.find.placeholder'),
     });
+    controlAttr(findInput, 'autocomplete', 'off');
+    controlAttr(findInput, 'spellcheck', 'false');
     const findCount = createEl('span', {
-      style: 'font-size:11px;color:var(--text-muted);min-width:50px;',
+      className: 'nova-caption br-find-count',
       role: 'status', 'aria-live': 'polite'
     });
-    const findPrev  = createEl('button', { className: 'browser-nav-btn', style: 'padding:2px 6px;', title: _t('apps.browser.find.previousTitle'), 'aria-label': _t('apps.browser.find.previousAria') });
-    findPrev.innerHTML = svgIcon('chevron-up', 14);
-    const findNext = createEl('button', { className: 'browser-nav-btn', style: 'padding:2px 6px;', title: _t('common.next'), 'aria-label': _t('apps.browser.find.nextAria') });
-    findNext.innerHTML = svgIcon('chevron-down', 14);
-    const findClose = createEl('button', { className: 'browser-nav-btn', style: 'padding:2px 6px;', title: _t('common.close'), 'aria-label': _t('apps.browser.find.closeAria') });
-    findClose.innerHTML = svgIcon('x', 14);
+    const findPrev  = iconButton(_t('apps.browser.find.previousAria'), 'chevron-up', 'br-compact-btn');
+    findPrev.title = _t('apps.browser.find.previousTitle');
+    const findNext = iconButton(_t('apps.browser.find.nextAria'), 'chevron-down', 'br-compact-btn');
+    findNext.title = _t('common.next');
+    const findClose = iconButton(_t('apps.browser.find.closeAria'), 'x', 'br-compact-btn');
+    findClose.title = _t('common.close');
     findBar.append(findInput, findCount, findPrev, findNext, findClose);
 
     let findBarOpen = false;
     const openFindBar = () => {
       if (browserChromeHidden) setBrowserChromeHidden(false);
       findBarOpen = true;
-      findBar.style.display = 'flex';
+      findBar.hidden = false;
       findInput.focus();
       findInput.select();
     };
@@ -1706,7 +1730,7 @@
 
     function closeFindBar() {
       findBarOpen = false;
-      findBar.style.display = 'none';
+      findBar.hidden = true;
       findCount.textContent = '';
       if (getTabMode(activeTabId) === 'iframe') {
         iframeFindClear();
@@ -1753,49 +1777,46 @@
     });
     findClose.addEventListener('click', closeFindBar);
 
-    // Panel (Bookmarks / History) — event-delegated, so there's a single
-    // click listener for the whole list regardless of how many rows render.
-    const panel = createEl('div', {
-      style: 'display:none;position:absolute;top:0;right:0;bottom:0;width:300px;background:var(--bg-elevated);border-left:1px solid var(--border-subtle);z-index:100;flex-direction:column;overflow:hidden;'
-    });
+    // Panel (Bookmarks / History) — a column over the viewport with a
+    // toolbar and a scrolling list. Row clicks and delete buttons are
+    // handled by one delegated listener on the list.
+    const panel = createEl('nova-vstack', { className: 'browser-panel', gap: '0' });
+    panel.hidden = true;
 
     function showPanel(type) {
       _panelType = type;
       if (!panel.parentNode) viewport.appendChild(panel);
-      panel.style.display = 'flex';
+      panel.hidden = false;
       panel.replaceChildren();
 
-      const hdr = createEl('div', {
-        style: 'display:flex;align-items:center;padding:10px 12px;border-bottom:1px solid var(--border-subtle);gap:8px;flex-shrink:0;'
-      });
-      const title = createEl('span', {
-        textContent: type === 'bookmarks' ? _t('apps.browser.bookmarks.panelTitle') : _t('apps.browser.history.panelTitle'),
-        style: 'font-size:13px;font-weight:600;flex:1;'
-      });
-      const closeP = createEl('button', { className: 'browser-nav-btn', style: 'padding:2px 6px;', 'aria-label': _t('apps.browser.panel.closeAria') });
-      closeP.innerHTML = svgIcon('x', 14);
-      closeP.addEventListener('click', () => { panel.style.display = 'none'; _panelType = null; });
-      hdr.append(title, closeP);
-      panel.appendChild(hdr);
+      const closeP = iconButton(_t('apps.browser.panel.closeAria'), 'x', 'br-compact-btn');
+      closeP.addEventListener('click', () => { panel.hidden = true; _panelType = null; });
+      panel.appendChild(createEl('nova-toolbar', { className: 'br-panel-header' }, [
+        createEl('span', {
+          className: 'nova-title br-panel-title',
+          textContent: type === 'bookmarks' ? _t('apps.browser.bookmarks.panelTitle') : _t('apps.browser.history.panelTitle'),
+        }),
+        createEl('nova-spacer'),
+        closeP,
+      ]));
 
-      const list = createEl('div', { style: 'flex:1;overflow-y:auto;' });
+      const list = createEl('nova-scroll', { className: 'br-panel-list', expand: true, axis: 'vertical' });
       panel.appendChild(list);
 
       const items = type === 'bookmarks' ? loadBookmarks() : loadHistory();
       if (!items.length) {
-        const empty = createEl('div', {
-          style: 'text-align:center;padding:32px 16px;color:var(--text-muted);font-size:13px;'
+        const empty = createEl('nova-empty-state', {
+          heading: type === 'bookmarks' ? _t('apps.browser.bookmarks.empty') : _t('apps.browser.history.empty'),
         });
-        empty.innerHTML = type === 'bookmarks'
-          ? _t('apps.browser.bookmarks.empty') + '<br>' + _t('apps.browser.bookmarks.emptyHint')
-          : _t('apps.browser.history.empty');
+        if (type === 'bookmarks') empty.appendChild(createEl('p', { className: 'nova-caption', textContent: _t('apps.browser.bookmarks.emptyHint') }));
         list.appendChild(empty);
         return;
       }
 
+      const rows = createEl('nova-list', { className: 'br-panel-rows' });
       // Event delegation for row clicks & delete buttons — one listener
       // for the whole list, regardless of how many rows there are.
-      list.addEventListener('click', (e) => {
+      rows.addEventListener('click', (e) => {
         const del = e.target.closest('[data-panel-del]');
         if (!del) {
           const row = e.target.closest('[data-panel-row]');
@@ -1817,49 +1838,34 @@
       });
 
       for (const item of items) {
-        const row = createEl('div', {
-          style: 'display:flex;align-items:center;gap:8px;padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--border-subtle);',
+        const row = createEl('nova-list-item', {
+          className: 'br-panel-row',
           'data-panel-row': 'true',
           'data-url': item.url,
-          'data-ts': item.ts || ''
+          'data-ts': item.ts || '',
         });
-        const ico = createEl('span', { style: 'flex-shrink:0;color:var(--text-muted);' });
+        const ico = createEl('span', { className: 'br-icon', 'aria-hidden': 'true' });
         const fimg = document.createElement('img');
+        fimg.className = 'br-favicon';
         if (item.favicon && /^https?:\/\//i.test(item.favicon)) {
           fimg.src = normFavicon(item.favicon);
         } else {
           try { fimg.src = '/api/favicon?domain=' + encodeURIComponent(new URL(item.url).hostname); }
           catch { fimg.src = ''; }
         }
-        fimg.style.cssText = 'width:14px;height:14px;border-radius:2px;';
         fimg.onerror = () => { ico.replaceChildren(); ico.innerHTML = svgIcon('globe', 14); };
         if (fimg.src) ico.appendChild(fimg); else ico.innerHTML = svgIcon('globe', 14);
 
-        const info = createEl('div', { style: 'flex:1;min-width:0;' });
-        const iTitle = createEl('div', {
-          style: 'font-size:12px;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;',
-          textContent: item.title || item.url
-        });
-        const iUrl = createEl('div', {
-          style: 'font-size:10px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;',
-          textContent: item.url
-        });
-        info.append(iTitle, iUrl);
-
-        const del = createEl('button', {
-          className: 'browser-nav-btn',
-          style: 'padding:2px 4px;opacity:0;transition:opacity 0.1s;',
-          title: _t('common.remove'),
-          'aria-label': _t('apps.browser.bookmarks.removeAria'),
-          'data-panel-del': 'true'
-        });
-        del.innerHTML = svgIcon('x', 12);
-        row.append(ico, info, del);
-        list.appendChild(row);
+        const iTitle = createEl('span', { className: 'br-panel-row-title', textContent: item.title || item.url });
+        const iUrl = createEl('span', { className: 'nova-caption br-panel-row-url', textContent: item.url });
+        const del = iconButton(_t('apps.browser.bookmarks.removeAria'), 'x', 'br-compact-btn br-panel-del');
+        del.title = _t('common.remove');
+        del.setAttribute('data-panel-del', 'true');
+        row.append(ico, createEl('nova-vstack', { className: 'br-panel-row-text', gap: '1' }, [iTitle, iUrl]), del);
+        rows.appendChild(row);
       }
+      list.appendChild(rows);
     }
-
-    viewport.appendChild(panel);
     container.append(tabsBar, toolbar, findBar, viewport);
     content.appendChild(container);
     const quickControlFeedback = createEl('div', {
@@ -1903,23 +1909,15 @@
     // browser chrome is stripped down to just the URL bar (read-only) +
     // a "Popup" badge.
     if (options?.popup) {
-      tabsBar.style.display = 'none';
-      fwdBtn.style.display = 'none';
-      refreshBtn.style.display = 'none';
-      starBtn.style.display = 'none';
-      menuBtn.style.display = 'none';
+      tabsBar.hidden = true;
+      fwdBtn.hidden = true;
+      refreshBtn.hidden = true;
+      starBtn.hidden = true;
+      menuBtn.hidden = true;
       urlBar.readOnly = true;
-      urlBar.style.cursor = 'default';
-      urlBar.style.background = 'transparent';
-      urlBar.style.boxShadow = 'none';
+      urlBarWrap.classList.add('is-popup');
 
-      const popupBadge = createEl('span', {
-        style: 'font-size:10px;font-weight:600;color:var(--text-muted);' +
-               'background:var(--bg-hover);border:1px solid var(--border-subtle);' +
-               'border-radius:4px;padding:2px 7px;white-space:nowrap;flex-shrink:0;' +
-               'letter-spacing:.05em;text-transform:uppercase;',
-        textContent: _t('apps.browser.popup.badge')
-      });
+      const popupBadge = createEl('nova-badge', { className: 'br-popup-badge', textContent: _t('apps.browser.popup.badge') });
       toolbar.appendChild(popupBadge);
       tabs[0].isPopup = true;
     }
@@ -1998,8 +1996,7 @@
       urlBar.value = stripHttps(url);
       updateUrlIcon(url);
       const bkd = isBookmarked(url);
-      starBtn.style.color = bkd ? 'var(--accent)' : '';
-      starBtn.innerHTML = svgIcon(bkd ? 'star-filled' : 'star', 16);
+      setStarBookmarked(bkd);
       // Update only the active tab's title; full re-render is wasteful for SPAs.
       if (tab?.title) updateTabTitle(forTabId, tab.title);
     }
@@ -2032,19 +2029,18 @@
     state.cleanups.push(() => clearInterval(_urlPollTimer));
 
     // Info bar — for unresponsive pages, certificate warnings, etc.
+    // Info bar — for unresponsive pages, certificate warnings, etc. A kit
+    // banner with one button per action.
     function showInfoBar(tabId, msg, actions) {
       dismissInfoBar(tabId);
-      const bar = createEl('div', {
+      const bar = createEl('nova-banner', {
         className: 'browser-info-bar',
+        variant: 'warning',
         'data-tab': String(tabId),
-        style: 'display:flex;align-items:center;gap:8px;padding:6px 12px;background:color-mix(in srgb,var(--text-warning) 14%,var(--bg-elevated));color:var(--text-warning);border-bottom:1px solid var(--border-subtle);font-size:12px;'
       });
-      bar.textContent = msg;
+      bar.appendChild(createEl('span', { className: 'br-info-text', textContent: msg }));
       for (const a of actions) {
-        const b = createEl('button', {
-          style: 'background:transparent;border:1px solid var(--border-default);color:inherit;padding:2px 8px;border-radius:4px;cursor:pointer;font-size:11px;',
-          textContent: a.label
-        });
+        const b = createEl('nova-button', {}, a.label);
         // Bind to appAbort so a teardown cleans these up even if dismissInfoBar
         // is never explicitly called.
         b.addEventListener('click', a.action, { signal: appAbort.signal });
@@ -2991,23 +2987,18 @@
           const ph = Math.min(Math.max(e.initialHeight || 620, 300), Math.round(window.innerHeight * 0.85));
 
           const backdrop = document.createElement('div');
-          backdrop.style.cssText = 'position:absolute;inset:0;z-index:9999;background:rgba(0,0,0,0.45);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;';
+          backdrop.className = 'br-popup-backdrop';
 
+          // The popup takes the size the page that opened it asked for.
           const card = document.createElement('div');
-          card.style.cssText = `width:${pw}px;height:${ph}px;background:var(--bg-elevated);color:var(--text-primary);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(0,0,0,0.6);border:1px solid var(--border-subtle);`;
+          card.className = 'br-popup-card';
+          card.style.width = pw + 'px';
+          card.style.height = ph + 'px';
 
-          const bar = document.createElement('div');
-          bar.style.cssText = 'height:36px;min-height:36px;background:var(--bg-sunken);display:flex;align-items:center;padding:0 10px;gap:8px;border-bottom:1px solid var(--border-subtle);user-select:none;';
-          const barTitle = document.createElement('span');
-          barTitle.style.cssText = 'flex:1;font-size:12px;opacity:0.6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
-          barTitle.textContent = url;
-          const barClose = document.createElement('button');
-          barClose.textContent = '✕';
-          barClose.setAttribute('aria-label', _t('apps.browser.popup.closeAria'));
-          barClose.style.cssText = 'background:none;border:none;color:inherit;opacity:0.5;cursor:pointer;font-size:13px;padding:2px 6px;border-radius:4px;';
-          barClose.onmouseenter = () => barClose.style.opacity = '1';
-          barClose.onmouseleave = () => barClose.style.opacity = '0.5';
-          bar.append(barTitle, barClose);
+          const bar = createEl('nova-toolbar', { className: 'br-popup-bar' });
+          const barTitle = createEl('span', { className: 'nova-caption br-popup-title', textContent: url });
+          const barClose = iconButton(_t('apps.browser.popup.closeAria'), 'x', 'br-compact-btn');
+          bar.append(barTitle, createEl('nova-spacer'), barClose);
 
           const popWv = document.createElement('webview');
           popWv.style.cssText = 'flex:1;width:100%;';
@@ -3153,19 +3144,21 @@
       // Remove any prior notice for this tab (e.g. stale from a previous URL).
       const prior = viewport.querySelector(`.browser-iframe-blocked[data-tab="${tabId}"]`);
       if (prior) prior.remove();
-      const notice = createEl('div', { className: 'browser-iframe-blocked' });
+      // A kit empty state; the body keeps its <code> terms from the locale
+      // string, so it is written as markup rather than text.
+      const notice = createEl('nova-center', { className: 'browser-iframe-blocked', fill: true });
       notice.dataset.tab = tabId;
-      // Build via DOM APIs to avoid innerHTML with translated strings.
-      const icon = createEl('div', { className: 'blocked-icon', textContent: '🚫' });
-      const titleEl = createEl('div', { className: 'blocked-title', textContent: _t('apps.browser.blocked.title') });
-      const body = createEl('div', { className: 'blocked-body' });
+      const body = createEl('p', { className: 'nova-caption br-blocked-body' });
       body.innerHTML = _t('apps.browser.blocked.body', {
         xfo: '<code>X-Frame-Options</code>',
         csp: '<code>Content-Security-Policy: frame-ancestors</code>'
       });
-      const sw = createEl('button', { className: 'blocked-switch', textContent: _t('apps.browser.menu.switchToWebviewMode') });
+      const sw = createEl('nova-button', {}, _t('apps.browser.menu.switchToWebviewMode'));
       sw.addEventListener('click', () => { setTabMode(tabId, 'webview'); navigate(url); });
-      notice.append(icon, titleEl, body, sw);
+      notice.append(
+        createEl('nova-empty-state', { heading: _t('apps.browser.blocked.title') }, [body]),
+        sw,
+      );
       viewport.appendChild(notice);
     }
 
@@ -3328,9 +3321,9 @@
       clearTimeout(browserChromeHideTimer);
       browserChromeHideTimer = null;
       browserChromeHidden = Boolean(hidden) && canHide;
-      tabsBar.style.display = browserChromeHidden ? 'none' : '';
-      toolbar.style.display = browserChromeHidden ? 'none' : '';
-      findBar.style.display = browserChromeHidden || !findBarOpen ? 'none' : 'flex';
+      tabsBar.hidden = browserChromeHidden;
+      toolbar.hidden = browserChromeHidden;
+      findBar.hidden = browserChromeHidden || !findBarOpen;
     }
     state.cleanups.push(() => clearTimeout(browserChromeHideTimer));
 
@@ -4233,49 +4226,9 @@
 
       function _ctxOpenSourceInNewTab(sourceUrl, sourceText) {
         const sourceTabId = nextTabId++;
-        const sourcePage = createEl('div', {
-          className: 'browser-source-page',
-          style: {
-            position: 'absolute',
-            inset: '0',
-            zIndex: '2',
-            overflow: 'auto',
-            background: 'var(--bg-base)',
-            color: 'var(--text-primary)',
-            fontFamily: 'var(--font-mono, Consolas, monospace)',
-            userSelect: 'text',
-            webkitUserSelect: 'text',
-            touchAction: 'auto',
-            cursor: 'text',
-          },
-        });
-        const sourceHeader = createEl('div', {
-          textContent: sourceUrl,
-          style: {
-            position: 'sticky',
-            top: '0',
-            padding: '10px 16px',
-            background: 'var(--bg-elevated)',
-            borderBottom: '1px solid var(--border-subtle)',
-            color: 'var(--text-secondary)',
-            font: '12px var(--font-ui, sans-serif)',
-            overflowWrap: 'anywhere',
-          },
-        });
-        const sourcePre = createEl('pre', {
-          textContent: sourceText,
-          style: {
-            margin: '0',
-            padding: '16px',
-            font: '12px/1.55 var(--font-mono, Consolas, monospace)',
-            whiteSpace: 'pre-wrap',
-            overflowWrap: 'anywhere',
-            tabSize: '2',
-            userSelect: 'text',
-            webkitUserSelect: 'text',
-            cursor: 'text',
-          },
-        });
+        const sourcePage = createEl('div', { className: 'nova-app browser-source-page' });
+        const sourceHeader = createEl('div', { className: 'nova-caption br-source-header', textContent: sourceUrl });
+        const sourcePre = createEl('pre', { className: 'br-source-code', textContent: sourceText });
         sourcePage.append(sourceHeader, sourcePre);
         tabSourcePages.set(sourceTabId, sourcePage);
 
@@ -4669,55 +4622,64 @@
       const old = viewport.querySelector('.browser-settings-page');
       if (old) old.remove();
 
-      const page = createEl('div', { className: 'browser-settings-page' });
-      page.dataset.category = activeCategory;
-      page.style.cssText = 'position:absolute;inset:0;display:flex;background:var(--bg-base);color:var(--text-primary);font-size:13px;z-index:1;';
+      const page = createEl('nova-hstack', { className: 'nova-app browser-settings-page', gap: '0' });
 
       const getBPref = (key, def) => getSetting(key, def);
       const setBPref = (key, val) => saveSetting(key, val);
 
+      // Rows go into the current group (a kit list of rows separated by
+      // lines); a sub-heading or a row of buttons starts a new group.
+      const panelInner = createEl('nova-vstack', { className: 'br-settings-inner', gap: 'normal' });
+      let rows = null;
+      const newGroup = () => {
+        rows = createEl('nova-group', { className: 'br-pref-group' });
+        panelInner.appendChild(rows);
+        return rows;
+      };
+      // A control is named after its row, so a screen reader announces
+      // the switch or select together with its label.
+      const labelControl = (control, label) => {
+        const controls = [];
+        for (const element of Array.isArray(control) ? control : [control]) {
+          if (!element) continue;
+          if (element.matches('nova-toggle, nova-select, nova-slider, nova-text-field')) controls.push(element);
+          controls.push(...element.querySelectorAll('nova-toggle, nova-select, nova-slider, nova-text-field'));
+        }
+        for (const element of controls) {
+          if (!element.hasAttribute('aria-label')) controlAttr(element, 'aria-label', label);
+        }
+      };
+
       function mkRow(label, desc, control) {
-        const row = createEl('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--border-subtle);' });
-        const left = createEl('div');
-        left.appendChild(createEl('div', { textContent: label, style: 'font-size:13px;color:var(--text-primary);' }));
-        if (desc) left.appendChild(createEl('div', { textContent: desc, style: 'font-size:11px;color:var(--text-muted);margin-top:2px;' }));
-        row.append(left, control);
+        labelControl(control, label);
+        const row = createEl('nova-row', { className: 'br-pref-row' });
+        const left = createEl('nova-vstack', { className: 'br-pref-text', gap: '1' });
+        left.appendChild(createEl('span', { className: 'br-pref-label', textContent: label }));
+        if (desc) left.appendChild(createEl('span', { className: 'nova-caption br-pref-desc', textContent: desc }));
+        row.append(left, ...(Array.isArray(control) ? control : [control]));
+        (rows ?? newGroup()).appendChild(row);
         return row;
       }
-      const mkSubHdr = (title) => createEl('div', {
-        textContent: title,
-        style: 'font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text-muted);margin:20px 0 4px;'
-      });
+      const mkSubHdr = (title) => {
+        panelInner.appendChild(createEl('div', { className: 'nova-title br-pref-subheader', textContent: title }));
+      };
 
       function mkToggle(key, def, onChange) {
-        const val = getBPref(key, def);
-        const btn = createEl('button', {
-          style: 'width:40px;height:22px;border-radius:11px;border:none;cursor:pointer;position:relative;flex-shrink:0;transition:background 0.2s;background:' + (val ? 'var(--accent)' : 'var(--text-muted)') + ';',
-          'aria-pressed': val ? 'true' : 'false', role: 'switch'
-        });
-        const knob = createEl('div', { style: 'position:absolute;top:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,0.3);transition:left 0.2s;left:' + (val ? '20px' : '2px') + ';' });
-        btn.appendChild(knob);
-        btn.addEventListener('click', () => {
-          const next = !getBPref(key, def);
+        const toggle = createEl('nova-toggle', { checked: getBPref(key, def) });
+        toggle.addEventListener('change', () => {
+          const next = toggle.checked;
           setBPref(key, next);
-          btn.style.background = next ? 'var(--accent)' : 'var(--text-muted)';
-          knob.style.left = next ? '20px' : '2px';
-          btn.setAttribute('aria-pressed', next ? 'true' : 'false');
           if (onChange) onChange(next);
         });
-        return btn;
+        return toggle;
       }
 
       function mkSelect(key, def, options, onChange) {
-        const val = getBPref(key, def);
-        const sel = createEl('select', {
-          id: 'browser-pref-select-' + key, name: 'browser-pref-' + key,
-          style: 'background:var(--bg-elevated);border:1px solid var(--border-default);border-radius:6px;padding:5px 8px;color:var(--text-primary);font-size:12px;cursor:pointer;outline:none;max-width:160px;'
+        const sel = createEl('nova-select', {
+          id: 'browser-pref-select-' + key, name: 'browser-pref-' + key, className: 'br-pref-select',
         });
         for (const [v, label] of options) {
-          const opt = createEl('option', { value: v, textContent: label });
-          if (v === val) opt.selected = true;
-          sel.appendChild(opt);
+          sel.appendChild(createEl('option', { value: v, textContent: label, selected: v === getBPref(key, def) ? true : null }));
         }
         sel.addEventListener('change', () => {
           setBPref(key, sel.value);
@@ -4727,178 +4689,156 @@
       }
 
       function mkClearBtn(label, action) {
-        const btn = createEl('button', {
-          textContent: label,
-          style: 'padding:6px 14px;border-radius:6px;border:1px solid var(--border-default);background:var(--bg-elevated);color:var(--text-primary);cursor:pointer;font-size:12px;white-space:nowrap;flex-shrink:0;'
-        });
-        btn.addEventListener('mouseenter', () => btn.style.borderColor = 'var(--accent)');
-        btn.addEventListener('mouseleave', () => btn.style.borderColor = 'var(--border-default)');
+        const btn = createEl('nova-button', {}, label);
         btn.addEventListener('click', action);
         return btn;
       }
 
       function mkSliderRow(label, key, def, min, max, suffix, onChange) {
-        const row = createEl('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--border-subtle);' });
-        const left = createEl('div', { style: 'display:flex;flex-direction:column;gap:2px;' });
-        left.appendChild(createEl('div', { textContent: label, style: 'font-size:13px;color:var(--text-primary);' }));
-        const valLabel = createEl('span', { textContent: getBPref(key, def) + (suffix || ''), style: 'font-size:11px;color:var(--accent);' });
-        left.appendChild(valLabel);
-        const slider = createEl('input', {
-          type: 'range', min: String(min), max: String(max), value: String(getBPref(key, def)),
-          id: 'browser-pref-slider-' + key, name: 'browser-pref-' + key,
-          style: 'width:140px;accent-color:var(--accent);cursor:pointer;'
+        const slider = createEl('nova-slider', {
+          min: String(min), max: String(max), value: String(getBPref(key, def)),
+          id: 'browser-pref-slider-' + key, name: 'browser-pref-' + key, className: 'br-pref-slider',
         });
+        const valLabel = createEl('span', { className: 'nova-caption br-pref-value', textContent: getBPref(key, def) + (suffix || '') });
         slider.addEventListener('input', () => {
           valLabel.textContent = slider.value + (suffix || '');
           setBPref(key, Number(slider.value));
           onChange?.(Number(slider.value));
         });
+        const row = createEl('nova-row', { className: 'br-pref-row' });
+        const left = createEl('nova-vstack', { className: 'br-pref-text', gap: '1' });
+        left.append(createEl('span', { className: 'br-pref-label', textContent: label }), valLabel);
+        labelControl(slider, label);
         row.append(left, slider);
+        (rows ?? newGroup()).appendChild(row);
         return row;
       }
 
       const NAV = [
-        { id: 'general',       label: _t('apps.browser.settings.general'),          icon: '⚙️' },
-        { id: 'search',        label: _t('apps.browser.settings.searchEngine'),    icon: '🔍' },
-        { id: 'privacy',       label: _t('apps.browser.settings.privacySecurity'), icon: '🔒' },
-        { id: 'content',       label: _t('apps.browser.settings.content'),          icon: '🌐' },
-        { id: 'bandwidth',     label: _t('apps.browser.settings.bandwidth'),        icon: '📶' },
-        { id: 'accessibility', label: _t('apps.browser.settings.accessibility'),    icon: '♿' },
-        { id: 'labs',          label: _t('apps.browser.settings.labs'),             icon: '🧪' },
-        { id: 'reset',         label: _t('apps.browser.settings.reset'),            icon: '🔄' },
+        { id: 'general',       label: _t('apps.browser.settings.general'),          icon: 'settings' },
+        { id: 'search',        label: _t('apps.browser.settings.searchEngine'),      icon: 'search' },
+        { id: 'privacy',       label: _t('apps.browser.settings.privacySecurity'),   icon: 'lock' },
+        { id: 'content',       label: _t('apps.browser.settings.content'),            icon: 'globe' },
+        { id: 'bandwidth',     label: _t('apps.browser.settings.bandwidth'),          icon: 'wifi' },
+        { id: 'accessibility', label: _t('apps.browser.settings.accessibility'),      icon: 'eye' },
+        { id: 'labs',          label: _t('apps.browser.settings.labs'),               icon: 'zap' },
+        { id: 'reset',         label: _t('apps.browser.settings.reset'),              icon: 'refresh' },
       ];
 
-      const sidebar = createEl('div', {
-        style: 'width:200px;flex-shrink:0;border-right:1px solid var(--border-subtle);padding:20px 0;display:flex;flex-direction:column;gap:2px;overflow-y:auto;background:var(--bg-elevated);'
-      });
-      sidebar.appendChild(createEl('div', {
-        textContent: _t('apps.browser.settings.title'),
-        style: 'font-size:13px;font-weight:700;color:var(--text-primary);padding:0 16px 14px;border-bottom:1px solid var(--border-subtle);margin-bottom:6px;'
-      }));
-
+      // Category navigation: the kit sidebar's rows; choosing one is its
+      // own select event.
+      const sidebar = createEl('nova-sidebar', { className: 'br-settings-nav', 'aria-label': _t('apps.browser.settings.title') });
+      sidebar.appendChild(createEl('div', { className: 'nova-title br-settings-brand', textContent: _t('apps.browser.settings.title') }));
       for (const { id, label, icon } of NAV) {
-        const btn = createEl('button', {
-          style: 'display:flex;align-items:center;gap:9px;width:100%;padding:8px 16px;border:none;background:' +
-                 (id === activeCategory ? 'var(--accent-muted)' : 'transparent') +
-                 ';color:' + (id === activeCategory ? 'var(--accent)' : 'var(--text-secondary)') +
-                 ';font-size:12px;font-weight:' + (id === activeCategory ? '600' : '400') +
-                 ';cursor:pointer;text-align:start;border-radius:0;transition:background 0.15s;border-inline-start:2px solid ' +
-                 (id === activeCategory ? 'var(--accent)' : 'transparent') + ';',
-          'aria-current': id === activeCategory ? 'page' : 'false'
-        });
-        btn.appendChild(createEl('span', { textContent: icon, style: 'font-size:14px;width:18px;text-align:center;' }));
-        btn.appendChild(createEl('span', { textContent: label }));
-        btn.addEventListener('mouseenter', () => { if (id !== activeCategory) btn.style.background = 'var(--bg-hover)'; });
-        btn.addEventListener('mouseleave', () => { if (id !== activeCategory) btn.style.background = 'transparent'; });
-        btn.addEventListener('click', () => {
-          if (settingsTab) settingsTab.settingsScrollTop = 0;
-          renderSettingsPage(id);
-        });
-        sidebar.appendChild(btn);
+        const item = createEl('nova-list-item', { value: id, selected: id === activeCategory });
+        item.append(createEl('span', { className: 'br-icon', 'aria-hidden': 'true', innerHTML: svgIcon(icon, 16) }), createEl('span', { textContent: label }));
+        sidebar.appendChild(item);
       }
+      sidebar.addEventListener('select', (e) => {
+        const next = NAV.find(item => item.id === e.detail.value)?.id;
+        if (!next) return;
+        if (settingsTab) settingsTab.settingsScrollTop = 0;
+        renderSettingsPage(next);
+      });
 
-      const panelEl = createEl('div', { style: 'flex:1;overflow-y:auto;padding:28px 32px;' });
+      const panelEl = createEl('nova-scroll', { className: 'br-settings-panel', expand: true, axis: 'vertical' });
       panelEl.dataset.settingsPanel = 'true';
-      const panelInner = createEl('div', { style: 'max-width:560px;' });
 
       function panelTitle(title, desc) {
-        panelInner.appendChild(createEl('h2', { textContent: title, style: 'font-size:17px;font-weight:700;margin:0 0 4px;color:var(--text-primary);' }));
-        if (desc) panelInner.appendChild(createEl('p', { textContent: desc, style: 'color:var(--text-muted);margin:0 0 20px;font-size:12px;' }));
+        const header = createEl('nova-vstack', { className: 'br-settings-header', gap: '1' });
+        header.appendChild(createEl('h2', { className: 'nova-title br-settings-title', textContent: title }));
+        if (desc) header.appendChild(createEl('p', { className: 'nova-caption br-settings-desc', textContent: desc }));
+        panelInner.appendChild(header);
       }
 
       if (activeCategory === 'general') {
         panelTitle(_t('apps.browser.settings.general'), _t('apps.browser.settings.generalDesc'));
         const hpSel = mkSelect('homepage', 'most_visited', [['most_visited', _t('apps.browser.settings.homepageSpeedDial')], ['blank', _t('apps.browser.settings.homepageBlank')], ['custom', _t('apps.browser.settings.homepageCustom')]]);
-        const hpCustomWrap = createEl('div', { style: 'margin-top:6px;display:' + (getBPref('homepage', 'most_visited') === 'custom' ? 'block' : 'none') + ';' });
-        const hpInp = createEl('input', {
+        const hpCustomWrap = createEl('nova-vstack', { className: 'br-pref-stack', gap: 'tight' });
+        hpCustomWrap.hidden = getBPref('homepage', 'most_visited') !== 'custom';
+        const hpInp = createEl('nova-text-field', {
           type: 'url', id: 'browser-homepage-input', name: 'browser-homepage',
-          placeholder: 'https://example.com', value: getBPref('homepageUrl', ''),
-          style: 'width:100%;background:var(--bg-elevated);border:1px solid var(--border-default);border-radius:6px;padding:6px 10px;color:var(--text-primary);font-size:12px;outline:none;box-sizing:border-box;'
+          className: 'br-pref-field', placeholder: 'https://example.com', value: getBPref('homepageUrl', ''),
+          'aria-label': _t('apps.browser.settings.homepageCustom'),
         });
         hpInp.addEventListener('change', () => setBPref('homepageUrl', hpInp.value));
         hpCustomWrap.appendChild(hpInp);
-        hpSel.addEventListener('change', () => { hpCustomWrap.style.display = hpSel.value === 'custom' ? 'block' : 'none'; });
-        const hpWrap = createEl('div', { style: 'display:flex;flex-direction:column;gap:4px;max-width:200px;' });
+        hpSel.addEventListener('change', () => { hpCustomWrap.hidden = hpSel.value !== 'custom'; });
+        const hpWrap = createEl('nova-vstack', { className: 'br-pref-stack', gap: 'tight' });
         hpWrap.append(hpSel, hpCustomWrap);
-        panelInner.appendChild(mkRow(_t('apps.browser.settings.homepage'), _t('apps.browser.settings.homepageDesc'), hpWrap));
-        panelInner.appendChild(mkRow(_t('apps.browser.settings.autofill'), _t('apps.browser.settings.autofillDesc'),
+        mkRow(_t('apps.browser.settings.homepage'), _t('apps.browser.settings.homepageDesc'), hpWrap);
+        mkRow(_t('apps.browser.settings.autofill'), _t('apps.browser.settings.autofillDesc'),
           mkToggle('autofill_enabled', true, enabled => {
             if (enabled && passwordVaultEntries) for (const wv of tabWebviews.values()) fillSavedLogin(wv);
-          })));
-        panelInner.appendChild(mkRow(
+          }));
+        mkRow(
           'Ask where to save each download',
           'When off, downloads are saved automatically to your Downloads folder.',
           mkToggle('ask_where_to_save_downloads', false)
-        ));
+        );
 
       } else if (activeCategory === 'search') {
         panelTitle(_t('apps.browser.settings.searchEngine'), _t('apps.browser.settings.searchEngineDesc'));
-        const seList = createEl('div', { style: 'display:flex;flex-direction:column;gap:6px;margin-top:4px;' });
+        // One choice out of six: a kit radio group. Each option names its host.
+        const seList = createEl('nova-radio-group', { className: 'br-pref-radios', 'aria-label': _t('apps.browser.settings.searchEngine') });
         for (const [key, info] of Object.entries(SEARCH_ENGINES)) {
-          const row = createEl('label', {
-            style: 'display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;cursor:pointer;border:1px solid ' +
-                   (key === eng ? 'var(--accent)' : 'var(--border-subtle)') +
-                   ';background:' + (key === eng ? 'var(--accent-muted)' : 'var(--bg-elevated)') + ';transition:all 0.15s;'
-          });
-          const radio = createEl('input');
-          radio.type = 'radio'; radio.id = 'search-engine-' + key; radio.name = 'se'; radio.value = key; radio.checked = key === eng;
-          radio.style.accentColor = 'var(--accent)';
-          const lbl = createEl('span', { textContent: info.label, style: 'flex:1;font-size:13px;' });
-          const hint = createEl('span', { textContent: info.url.replace('https://', '').split('/')[0], style: 'font-size:11px;color:var(--text-muted);' });
-          row.append(radio, lbl, hint);
-          if (key === eng) row.appendChild(createEl('span', { textContent: _t('apps.browser.settings.defaultEngineBadge'), style: 'font-size:10px;padding:2px 7px;border-radius:10px;background:var(--accent);color:var(--text-on-accent);' }));
-          radio.addEventListener('change', () => { if (radio.checked) { saveSetting('searchEngine', key); renderSettingsPage('search'); } });
-          seList.appendChild(row);
+          const radio = createEl('nova-radio', { value: key, checked: key === eng },
+            createEl('nova-vstack', { className: 'br-pref-text', gap: '1' }, [
+              createEl('span', { textContent: info.label }),
+              createEl('span', { className: 'nova-caption', textContent: info.url.replace('https://', '').split('/')[0] }),
+            ]));
+          seList.appendChild(radio);
         }
-        panelInner.appendChild(seList);
+        seList.addEventListener('change', () => { saveSetting('searchEngine', seList.value); renderSettingsPage('search'); });
+        panelInner.appendChild(createEl('nova-card', { className: 'br-pref-card' }, [seList]));
 
       } else if (activeCategory === 'privacy') {
         panelTitle(_t('apps.browser.settings.privacySecurity'), _t('apps.browser.settings.privacySecurityDesc'));
-        panelInner.appendChild(mkRow(_t('apps.browser.settings.showSecurityWarnings'), _t('apps.browser.settings.showSecurityWarningsDesc'),
-          mkToggle('show_security_warnings', true, () => updateUrlIcon(currentUrl))));
+        mkRow(_t('apps.browser.settings.showSecurityWarnings'), _t('apps.browser.settings.showSecurityWarningsDesc'),
+          mkToggle('show_security_warnings', true, () => updateUrlIcon(currentUrl)));
 
-        panelInner.appendChild(mkSubHdr(_t('apps.browser.settings.cookiesSubHdr')));
-        panelInner.appendChild(mkRow(_t('apps.browser.settings.acceptCookies'), _t('apps.browser.settings.acceptCookiesDesc'),
+        mkSubHdr(_t('apps.browser.settings.cookiesSubHdr'));
+        mkRow(_t('apps.browser.settings.acceptCookies'), _t('apps.browser.settings.acceptCookiesDesc'),
           mkToggle('accept_cookies', true, (v) => {
             if (!v) clearWebviewData({ cookies: true }, _t('apps.browser.settings.cookiesBlockedTitle'), _t('apps.browser.settings.cookiesBlockedBody'));
-          })));
-        panelInner.appendChild(mkRow(_t('apps.browser.settings.clearCookiesRow'), '', mkClearBtn(_t('apps.browser.settings.clearCookiesBtn'), () => clearWebviewData({ cookies: true }, _t('apps.browser.settings.cookiesClearedTitle'), _t('apps.browser.settings.cookiesClearedBody')))));
+          }));
+        mkRow(_t('apps.browser.settings.clearCookiesRow'), '', mkClearBtn(_t('apps.browser.settings.clearCookiesBtn'), () => clearWebviewData({ cookies: true }, _t('apps.browser.settings.cookiesClearedTitle'), _t('apps.browser.settings.cookiesClearedBody'))));
 
-        panelInner.appendChild(mkSubHdr(_t('apps.browser.settings.formDataSubHdr')));
-        panelInner.appendChild(mkRow(_t('apps.browser.settings.clearFormSiteRow'), _t('apps.browser.settings.clearFormSiteDesc'),
+        mkSubHdr(_t('apps.browser.settings.formDataSubHdr'));
+        mkRow(_t('apps.browser.settings.clearFormSiteRow'), _t('apps.browser.settings.clearFormSiteDesc'),
           mkClearBtn(_t('apps.browser.settings.clearFormSiteBtn'), () => clearWebviewData(
             { fileSystems: true, indexedDB: true, localStorage: true, webSQL: true },
             _t('apps.browser.settings.siteDataClearedTitle'), _t('apps.browser.settings.siteDataClearedBody')
-          ))));
+          )));
 
-        panelInner.appendChild(mkSubHdr(_t('apps.browser.settings.locationSubHdr')));
-        panelInner.appendChild(mkRow(_t('apps.browser.settings.enableLocation'), _t('apps.browser.settings.enableLocationDesc'),
+        mkSubHdr(_t('apps.browser.settings.locationSubHdr'));
+        mkRow(_t('apps.browser.settings.enableLocation'), _t('apps.browser.settings.enableLocationDesc'),
           mkToggle('enable_geolocation', true, enabled => {
             clearSitePermissionDecisions('geolocation');
             updateGeolocationAccess(enabled);
             if (enabled) Notify.show({ title: _t('apps.browser.settings.locationEnabledTitle'), body: _t('apps.browser.settings.locationEnabledBody'), type: 'info', appName: 'Browser' });
             else Notify.show({ title: _t('apps.browser.settings.locationBlockedTitle'), body: _t('apps.browser.settings.locationBlockedBody'), type: 'success', appName: 'Browser' });
-          })));
-        panelInner.appendChild(mkRow(_t('apps.browser.settings.enableMedia'), _t('apps.browser.settings.enableMediaDesc'),
+          }));
+        mkRow(_t('apps.browser.settings.enableMedia'), _t('apps.browser.settings.enableMediaDesc'),
           mkToggle('enable_media', true, () => {
             clearSitePermissionDecisions('media');
             updateMediaAccess();
-          })));
-        panelInner.appendChild(mkRow(_t('apps.browser.settings.blockLocationRow'), _t('apps.browser.settings.blockLocationDesc'),
+          }));
+        mkRow(_t('apps.browser.settings.blockLocationRow'), _t('apps.browser.settings.blockLocationDesc'),
           mkClearBtn(_t('apps.browser.settings.blockLocationBtn'), () => {
             saveSetting('enable_geolocation', false);
             clearSitePermissionDecisions('geolocation');
             updateGeolocationAccess(false);
             renderSettingsPage('privacy');
             Notify.show({ title: _t('apps.browser.settings.locationBlockedTitle'), body: _t('apps.browser.settings.locationBlockedBody'), type: 'success', appName: 'Browser' });
-          })));
+          }));
 
-        panelInner.appendChild(mkSubHdr(_t('apps.browser.settings.passwordsSubHdr')));
-        panelInner.appendChild(mkRow(_t('apps.browser.settings.rememberPasswords'), _t('apps.browser.settings.rememberPasswordsDesc'),
-          mkToggle('remember_passwords', true)));
-        panelInner.appendChild(mkRow(_t('apps.browser.settings.passwordVaultRow'), _t('apps.browser.settings.passwordVaultDesc'),
-          mkClearBtn(_t('apps.browser.settings.managePasswordsBtn'), showPasswordManager)));
-        panelInner.appendChild(mkRow(_t('apps.browser.settings.clearPasswordsRow'), _t('apps.browser.settings.clearPasswordsDesc'),
+        mkSubHdr(_t('apps.browser.settings.passwordsSubHdr'));
+        mkRow(_t('apps.browser.settings.rememberPasswords'), _t('apps.browser.settings.rememberPasswordsDesc'),
+          mkToggle('remember_passwords', true));
+        mkRow(_t('apps.browser.settings.passwordVaultRow'), _t('apps.browser.settings.passwordVaultDesc'),
+          mkClearBtn(_t('apps.browser.settings.managePasswordsBtn'), showPasswordManager));
+        mkRow(_t('apps.browser.settings.clearPasswordsRow'), _t('apps.browser.settings.clearPasswordsDesc'),
           mkClearBtn(_t('apps.browser.settings.clearPasswordsBtn'), async () => {
             try {
               await clearPasswordVault();
@@ -4907,11 +4847,10 @@
               console.error('[NB Browser] Failed to clear passwords:', err);
               Notify.show({ title: _t('apps.browser.settings.passwordsNotClearedTitle'), body: err.message, type: 'error', appName: 'Browser' });
             }
-          })));
+          }));
 
-        panelInner.appendChild(mkSubHdr(_t('apps.browser.settings.browsingDataSubHdr')));
-        const dataRow = createEl('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;padding:12px 0;' });
-        dataRow.append(
+        mkSubHdr(_t('apps.browser.settings.browsingDataSubHdr'));
+        panelInner.appendChild(createEl('nova-hstack', { className: 'br-pref-actions', gap: 'normal', wrap: 'wrap' }, [
           mkClearBtn(_t('apps.browser.settings.clearCacheBtn'), () => clearWebviewData({ cache: true, appcache: true }, _t('apps.browser.settings.cacheClearedTitle'), _t('apps.browser.settings.cacheClearedBody'))),
           mkClearBtn(_t('apps.browser.settings.clearHistoryBtn'), () => {
             try {
@@ -4934,65 +4873,59 @@
               Notify.show({ title: _t('apps.browser.settings.bookmarksNotClearedTitle'), body: err.message, type: 'error', appName: 'Browser' });
             }
           })
-        );
-        panelInner.appendChild(dataRow);
+        ]));
 
       } else if (activeCategory === 'content') {
         panelTitle(_t('apps.browser.settings.content'), _t('apps.browser.settings.contentDesc'));
-        panelInner.appendChild(mkRow(_t('apps.browser.settings.blockPopups'), _t('apps.browser.settings.blockPopupsDesc'), mkToggle('block_popup_windows', true)));
-        panelInner.appendChild(mkRow(_t('apps.browser.settings.openInBackground'), _t('apps.browser.settings.openInBackgroundDesc'), mkToggle('open_in_background', false)));
-        panelInner.appendChild(mkRow(_t('apps.browser.settings.defaultZoom'), _t('apps.browser.settings.defaultZoomDesc'), mkSelect('default_zoom', 'MEDIUM', [['FAR', _t('apps.browser.settings.zoomFar')], ['MEDIUM', _t('apps.browser.settings.zoomMedium')], ['CLOSE', _t('apps.browser.settings.zoomClose')]], value => {
+        mkRow(_t('apps.browser.settings.blockPopups'), _t('apps.browser.settings.blockPopupsDesc'), mkToggle('block_popup_windows', true));
+        mkRow(_t('apps.browser.settings.openInBackground'), _t('apps.browser.settings.openInBackgroundDesc'), mkToggle('open_in_background', false));
+        mkRow(_t('apps.browser.settings.defaultZoom'), _t('apps.browser.settings.defaultZoomDesc'), mkSelect('default_zoom', 'MEDIUM', [['FAR', _t('apps.browser.settings.zoomFar')], ['MEDIUM', _t('apps.browser.settings.zoomMedium')], ['CLOSE', _t('apps.browser.settings.zoomClose')]], value => {
           const zoomMap = { FAR: 0.75, MEDIUM: 1, CLOSE: 1.25 };
           for (const [tabId, wv] of tabWebviews) {
             if (!tabZoom.has(tabId)) {
               try { wv.setZoom(zoomMap[value] || 1); } catch (err) { console.warn('[NB Browser] Could not update default zoom:', err); }
             }
           }
-        })));
+        }));
 
       } else if (activeCategory === 'bandwidth') {
         panelTitle(_t('apps.browser.settings.bandwidth'), _t('apps.browser.settings.bandwidthDesc'));
-        panelInner.appendChild(mkRow(_t('apps.browser.settings.loadImages'), _t('apps.browser.settings.loadImagesDesc'), mkToggle('load_images', true)));
-        panelInner.appendChild(mkRow(_t('apps.browser.settings.preloadNext'), _t('apps.browser.settings.preloadNextDesc'),
+        mkRow(_t('apps.browser.settings.loadImages'), _t('apps.browser.settings.loadImagesDesc'), mkToggle('load_images', true));
+        mkRow(_t('apps.browser.settings.preloadNext'), _t('apps.browser.settings.preloadNextDesc'),
           mkSelect('preload_when', 'NEVER', [['ALWAYS', _t('apps.browser.settings.always')], ['NEVER', _t('apps.browser.settings.never')]], () => {
             for (const wv of tabWebviews.values()) applyGuestBrowserFeatures(wv);
-          })));
-        panelInner.appendChild(mkRow(_t('apps.browser.settings.linkPrefetch'), _t('apps.browser.settings.linkPrefetchDesc'),
+          }));
+        mkRow(_t('apps.browser.settings.linkPrefetch'), _t('apps.browser.settings.linkPrefetchDesc'),
           mkSelect('link_prefetch_when', 'NEVER', [['ALWAYS', _t('apps.browser.settings.always')], ['NEVER', _t('apps.browser.settings.never')]], () => {
             for (const wv of tabWebviews.values()) applyGuestBrowserFeatures(wv);
-          })));
+          }));
 
       } else if (activeCategory === 'accessibility') {
         panelTitle(_t('apps.browser.settings.accessibility'), _t('apps.browser.settings.accessibilityDesc'));
-        panelInner.appendChild(mkRow(_t('apps.browser.settings.invertedColors'), _t('apps.browser.settings.invertedColorsDesc'), mkToggle('inverted', false, () => {
-          for (const wv of tabWebviews.values()) applyPageAccessibility(wv);
-        })));
-        panelInner.appendChild(mkSliderRow(_t('apps.browser.settings.textZoom'), 'text_zoom', 10, 1, 30, '0%', () => {
+        mkRow(_t('apps.browser.settings.invertedColors'), _t('apps.browser.settings.invertedColorsDesc'), mkToggle('inverted', false, () => {
           for (const wv of tabWebviews.values()) applyPageAccessibility(wv);
         }));
-        panelInner.appendChild(mkSliderRow(_t('apps.browser.settings.minFontSize'), 'min_font_size', 0, 0, 32, 'px', () => {
+        mkSliderRow(_t('apps.browser.settings.textZoom'), 'text_zoom', 10, 1, 30, '0%', () => {
           for (const wv of tabWebviews.values()) applyPageAccessibility(wv);
-        }));
+        });
+        mkSliderRow(_t('apps.browser.settings.minFontSize'), 'min_font_size', 0, 0, 32, 'px', () => {
+          for (const wv of tabWebviews.values()) applyPageAccessibility(wv);
+        });
 
       } else if (activeCategory === 'labs') {
         panelTitle(_t('apps.browser.settings.labs'), _t('apps.browser.settings.labsDesc'));
-        panelInner.appendChild(mkRow(_t('apps.browser.settings.quickControls'), _t('apps.browser.settings.quickControlsDesc'), mkToggle('enable_quick_controls', false, () => {
+        mkRow(_t('apps.browser.settings.quickControls'), _t('apps.browser.settings.quickControlsDesc'), mkToggle('enable_quick_controls', false, () => {
           for (const wv of tabWebviews.values()) applyGuestBrowserFeatures(wv);
-        })));
-        panelInner.appendChild(mkRow(_t('apps.browser.settings.fullscreenMode'), _t('apps.browser.settings.fullscreenModeDesc'), mkToggle('fullscreen', false, enabled => {
+        }));
+        mkRow(_t('apps.browser.settings.fullscreenMode'), _t('apps.browser.settings.fullscreenModeDesc'), mkToggle('fullscreen', false, enabled => {
           if (enabled) closeFindBar();
           setBrowserChromeHidden(enabled && getSetting('fullscreen', false));
           for (const wv of tabWebviews.values()) applyGuestBrowserFeatures(wv);
-        })));
+        }));
 
       } else if (activeCategory === 'reset') {
         panelTitle(_t('apps.browser.settings.reset'), _t('apps.browser.settings.resetDesc'));
-        const resetBtn = createEl('button', {
-          textContent: _t('apps.browser.settings.resetAllBtn'),
-          style: 'margin-top:8px;padding:9px 18px;border-radius:8px;border:1px solid var(--text-danger);background:transparent;color:var(--text-danger);font-size:13px;cursor:pointer;transition:background 0.15s;'
-        });
-        resetBtn.addEventListener('mouseenter', () => resetBtn.style.background = 'color-mix(in srgb,var(--text-danger) 10%,transparent)');
-        resetBtn.addEventListener('mouseleave', () => resetBtn.style.background = 'transparent');
+        const resetBtn = createEl('nova-button', { variant: 'danger' }, _t('apps.browser.settings.resetAllBtn'));
         resetBtn.addEventListener('click', () => {
           showModal(
             _t('apps.browser.settings.resetModalTitle'),
@@ -5322,8 +5255,10 @@
     // through the server-side /api/proxy (direct egress to ac.duckduckgo.com
     // is blocked at this deployment's network layer) and a trailing
     // search-engine action row.
-    const omniDrop = createEl('div', { className: 'omnibox-dropdown' });
-    omniDrop.setAttribute('role', 'listbox');
+    const omniDrop = createEl('div', { className: 'omnibox-dropdown', role: 'listbox' });
+    omniDrop.hidden = true;
+    const omniList = createEl('nova-list', { className: 'br-omni-list' });
+    omniDrop.appendChild(omniList);
     container.appendChild(omniDrop);
 
     let omniItems = [];
@@ -5348,8 +5283,8 @@
       clearTimeout(omniTimer);
       clearTimeout(omniWebTimer);
       omniWebAbort?.abort();
-      omniDrop.style.display = 'none';
-      omniDrop.replaceChildren();
+      omniDrop.hidden = true;
+      omniList.replaceChildren();
       omniItems = [];
       omniIdx = -1;
     }
@@ -5359,26 +5294,23 @@
       omniIdx = idx;
     }
     function omniRender(items) {
-      omniDrop.replaceChildren();
+      omniList.replaceChildren();
       omniItems = items;
       omniIdx = -1;
-      if (!items.length) { omniDrop.style.display = 'none'; return; }
+      if (!items.length) { omniDrop.hidden = true; return; }
       omniReposition();
       const frag = document.createDocumentFragment();
       items.forEach((item, i) => {
-        const row = createEl('div', { className: 'omni-row', role: 'option' });
-        const ic  = createEl('span', { className: 'omni-icon' });
+        const row = createEl('nova-list-item', { className: 'omni-row' });
+        const ic  = createEl('span', { className: 'omni-icon', 'aria-hidden': 'true' });
         ic.innerHTML = item.type === 'history'  ? svgIcon('clock',    13)
                      : item.type === 'bookmark' ? svgIcon('bookmark', 13)
                      :                             svgIcon('search',   13);
-        const tx = createEl('span', { className: 'omni-text' });
-        tx.textContent = item.label;
+        const tx = createEl('span', { className: 'omni-text', textContent: item.label });
+        row.append(ic, tx);
         if (item.sub) {
-          const sb = createEl('span', { className: 'omni-sub' });
-          sb.textContent = item.sub;
-          row.append(ic, tx, sb);
-        } else {
-          row.append(ic, tx);
+          const sb = createEl('span', { className: 'omni-sub', textContent: item.sub });
+          row.appendChild(sb);
         }
         // mousedown (not click) so the URL bar doesn't lose focus before
         // we can read which suggestion was picked.
@@ -5390,8 +5322,8 @@
         row.addEventListener('mousemove', () => omniHighlight(i));
         frag.appendChild(row);
       });
-      omniDrop.appendChild(frag);
-      omniDrop.style.display = 'block';
+      omniList.appendChild(frag);
+      omniDrop.hidden = false;
     }
 
     async function omniQuery(raw) {
@@ -5555,7 +5487,7 @@
 
     // URL bar events
     urlBar.addEventListener('keydown', e => {
-      if (omniDrop.style.display === 'block') {
+      if (!omniDrop.hidden) {
         if (e.key === 'ArrowDown') {
           e.preventDefault();
           omniHighlight(Math.min(omniIdx + 1, omniItems.length - 1));
