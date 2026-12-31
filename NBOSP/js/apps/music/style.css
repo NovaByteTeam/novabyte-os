@@ -1,34 +1,35 @@
-/* Music uses the shared theme and owns its inline layout. */
-@layer apps {
-  .app-window[data-app-id="com.nbosp.music"] .window-content { min-width: 0; min-height: 0; overflow: hidden; }
-}
-
-@layer apps {
-  .app-window[data-app-id="com.nbosp.music"] .browser-nav-btn {
-    width: 32px;
-    height: 32px;
-    border: none;
-    background: transparent;
-    border-radius: 8px;
-    color: var(--text-secondary);
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: background 120ms, color 120ms, transform 80ms;
-    flex-shrink: 0;
+/* Music-only layout; controls and theming come from os.nova-ui.
+   Left unlayered: the kit stylesheet is unlayered and would win otherwise. */
+.app-window[data-app-id="com.nbosp.music"] {
+  .window-content { min-width: 0; min-height: 0; overflow: hidden; }
+  /* The window is transparent, so the app paints its own base. */
+  .music-root { background: var(--nova-bg); }
+  .music-player {
+    flex: none;
+    padding: var(--nova-space-5) var(--nova-space-6);
+    border-top: var(--nova-border-width) solid var(--nova-border-subtle);
+    background: var(--nova-bg-elevated);
   }
-  .app-window[data-app-id="com.nbosp.music"] .browser-nav-btn:hover {
-    background: var(--bg-hover);
-    color: var(--text-primary);
-    transform: scale(1.08);
+  .music-art {
+    display: flex; align-items: center; justify-content: center; flex: none;
+    width: 40px; height: 40px;
+    border: var(--nova-border-width) solid var(--nova-border-subtle);
+    border-radius: var(--nova-r-md);
+    background: var(--nova-bg-sunken);
+    color: var(--nova-text-muted);
   }
-  .app-window[data-app-id="com.nbosp.music"] .browser-nav-btn:active {
-    transform: scale(0.93);
-  }
-  .app-window[data-app-id="com.nbosp.music"] .browser-nav-btn:disabled {
-    opacity: 0.25;
-    cursor: default;
-    transform: none;
-  }
+  .music-track-info { flex: 1; min-width: 0; }
+  .music-track-title { font-weight: var(--nova-font-weight-selected); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .music-time { flex: none; width: 30px; font-variant-numeric: tabular-nums; }
+  .music-time-current { text-align: right; }
+  .music-slider { flex: 1; min-width: 0; }
+  /* Icon-only transport buttons. */
+  .music-ctrl { flex: none; width: var(--nova-control-height); padding: 0; }
+  .music-play { width: 38px; height: 38px; border-radius: 50%; }
+  .music-ctrl[aria-pressed="true"] { color: var(--nova-success); background: color-mix(in srgb, var(--nova-success) 15%, transparent); }
+  .music-volume { flex: none; width: 110px; }
+  .music-row-num { flex: none; min-width: 20px; text-align: right; font-variant-numeric: tabular-nums; }
+  .music-row-icon { flex: none; }
+  .music-row-icon[data-current="true"] { color: var(--nova-accent); }
+  .music-row-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 }

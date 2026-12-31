@@ -192,10 +192,7 @@
       const nativeFs = linuxNative ? require('fs').promises : null;
       const prefs = loadPrefs(PREFS_KEY);
 
-      const root = createEl('div', {
-        style:
-          'display:flex;flex-direction:column;height:100%;overflow:hidden;background:var(--bg-base);',
-      });
+      const root = createEl('nova-vstack', { className: 'music-root', height: '100%', gap: '0' });
       content.appendChild(root);
 
       // Hidden <audio> drives all playback. We never expose it directly.
@@ -225,100 +222,60 @@
         target.addEventListener(type, handler, { signal: events.signal, ...opts });
 
       // ---- Library header ----
-      const libHeader = createEl('div', {
-        style:
-          'display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border-subtle);flex-shrink:0;background:var(--bg-elevated);',
-      });
-      const libTitle = createEl('span', {
-        textContent: _t('apps.music.library.title'),
-        style: 'font-size:13px;font-weight:600;flex:1;',
-      });
-      const libCount = createEl('span', { style: 'font-size:11px;color:var(--text-muted);' });
-      const refreshBtn = createEl('button', {
-        className: 'browser-nav-btn',
+      const libHeader = createEl('nova-toolbar');
+      const libTitle = createEl('strong', { textContent: _t('apps.music.library.title') });
+      const libCount = createEl('span', { className: 'nova-caption' });
+      const refreshBtn = createEl('nova-button', {
+        className: 'music-ctrl',
         title: _t('apps.music.library.rescan'),
       });
       refreshBtn.setAttribute('aria-label', _t('apps.music.library.rescan'));
       refreshBtn.innerHTML = svgIcon('refresh', 15);
-      libHeader.append(libTitle, libCount, refreshBtn);
+      libHeader.append(libTitle, createEl('nova-spacer'), libCount, refreshBtn);
       root.appendChild(libHeader);
 
       // ---- Track list ----
-      const trackList = createEl('div', {
-        style: 'flex:1;overflow-y:auto;min-height:0;',
-      });
-      trackList.setAttribute('role', 'list');
-      trackList.setAttribute('aria-label', _t('apps.music.library.aria'));
+      const trackList = createEl('nova-scroll', { axis: 'vertical', expand: true });
       root.appendChild(trackList);
 
       // ---- Now-playing bar ----
-      const player = createEl('div', {
-        style:
-          'border-top:1px solid var(--border-subtle);flex-shrink:0;background:var(--bg-elevated);padding:12px 14px;display:flex;flex-direction:column;gap:8px;',
-      });
+      const player = createEl('nova-vstack', { className: 'music-player', gap: '8' });
 
       // Track info row: album art + title/subtitle.
-      const trackInfoRow = createEl('div', { style: 'display:flex;align-items:center;gap:10px;' });
-      const albumArt = createEl('div', {
-        style:
-          'width:40px;height:40px;border-radius:6px;background:var(--bg-sunken);border:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--text-muted);',
-      });
+      const trackInfoRow = createEl('nova-hstack', { gap: '10' });
+      const albumArt = createEl('div', { className: 'music-art' });
       albumArt.setAttribute('aria-hidden', 'true');
       albumArt.innerHTML = svgIcon('music', 18);
-      const trackNameEl = createEl('div', { style: 'flex:1;min-width:0;' });
+      const trackNameEl = createEl('div', { className: 'music-track-info' });
       const trackTitle = createEl('div', {
+        className: 'music-track-title',
         textContent: _t('apps.music.player.noTrackSelected'),
-        style:
-          'font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;',
       });
-      const trackSub = createEl('div', {
-        textContent: '',
-        style: 'font-size:11px;color:var(--text-muted);',
-      });
+      const trackSub = createEl('div', { className: 'nova-caption', textContent: '' });
       trackNameEl.append(trackTitle, trackSub);
       trackInfoRow.append(albumArt, trackNameEl);
 
-      // Progress row: current time / seek bar / total time.
-      const progressRow = createEl('div', { style: 'display:flex;align-items:center;gap:8px;' });
-      const timeCur = createEl('span', {
-        textContent: '0:00',
-        style:
-          'font-size:10px;color:var(--text-muted);width:30px;text-align:right;font-variant-numeric:tabular-nums;',
-      });
-      const scrubWrap = createEl('div', {
+      // Progress row: current time / seek slider / total time.
+      const progressRow = createEl('nova-hstack', { gap: '8' });
+      const timeCur = createEl('span', { className: 'nova-caption music-time music-time-current', textContent: '0:00' });
+      const scrubSlider = createEl('nova-slider', {
+        className: 'music-slider',
+        min: '0',
+        max: '0',
+        step: 'any',
+        value: '0',
         title: _t('apps.music.player.seek'),
-        style:
-          'flex:1;height:4px;background:var(--border-subtle);border-radius:2px;cursor:pointer;position:relative;',
       });
-      scrubWrap.setAttribute('role', 'slider');
-      scrubWrap.tabIndex = 0;
-      scrubWrap.setAttribute('aria-label', _t('apps.music.player.seek'));
-      scrubWrap.setAttribute('aria-valuemin', '0');
-      scrubWrap.setAttribute('aria-valuemax', '0');
-      scrubWrap.setAttribute('aria-valuenow', '0');
-      scrubWrap.setAttribute('aria-valuetext', _t('apps.music.player.timeOf', { current: '0:00', total: '0:00' }));
-      const scrubFill = createEl('div', {
-        style:
-          'height:100%;background:var(--accent);border-radius:2px;width:0%;transition:width 0.25s linear;pointer-events:none;',
-      });
-      scrubWrap.appendChild(scrubFill);
-      const timeTotal = createEl('span', {
-        textContent: '0:00',
-        style: 'font-size:10px;color:var(--text-muted);width:30px;font-variant-numeric:tabular-nums;',
-      });
-      progressRow.append(timeCur, scrubWrap, timeTotal);
+      const timeTotal = createEl('span', { className: 'nova-caption music-time', textContent: '0:00' });
+      progressRow.append(timeCur, scrubSlider, timeTotal);
 
       // Controls row: shuffle / prev / play-pause / next / repeat / volume.
-      const controlsRow = createEl('div', {
-        style: 'display:flex;align-items:center;justify-content:center;gap:6px;',
-      });
+      const controlsRow = createEl('nova-hstack', { gap: '6', justify: 'center' });
 
       function ctrlBtn(icon, size, label) {
-        const b = createEl('button', {
-          className: 'browser-nav-btn',
+        const b = createEl('nova-button', {
+          className: 'music-ctrl',
           title: label,
-          style:
-            'width:32px;height:32px;display:flex;align-items:center;justify-content:center;',
         });
         b.setAttribute('aria-label', label);
         b.innerHTML = svgIcon(icon, size);
@@ -327,9 +284,9 @@
 
       const shuffleBtn = ctrlBtn('shuffle', 14, _t('apps.music.controls.shuffle'));
       const prevBtn = ctrlBtn('arrow-left', 16, _t('apps.music.controls.previousTrack'));
-      const playPauseBtn = createEl('button', {
-        style:
-          'width:38px;height:38px;border-radius:50%;background:var(--accent);border:none;color:var(--text-on-accent);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform 0.1s,background 0.1s;',
+      const playPauseBtn = createEl('nova-button', {
+        className: 'music-ctrl music-play',
+        variant: 'primary',
         title: _t('apps.music.controls.playPause'),
       });
       playPauseBtn.setAttribute('aria-label', _t('apps.music.controls.play'));
@@ -338,12 +295,12 @@
       const repeatBtn = ctrlBtn('repeat', 14, _t('apps.music.controls.repeat'));
 
       // Volume row.
-      const volRow = createEl('div', { style: 'display:flex;align-items:center;gap:6px;' });
-      const volIco = createEl('span', { style: 'color:var(--text-muted);' });
+      const volRow = createEl('nova-hstack', { className: 'music-volume', gap: '6' });
+      const volIco = createEl('span', { className: 'nova-caption' });
       volIco.setAttribute('aria-hidden', 'true');
       volIco.innerHTML = svgIcon('sound', 14);
-      const volSlider = createEl('input', {
-        type: 'range',
+      const volSlider = createEl('nova-slider', {
+        className: 'music-slider',
         min: '0',
         max: '1',
         step: '0.02',
@@ -352,9 +309,7 @@
             ? OS.volume / 100
             : prefs.volume,
         )),
-        style: 'flex:1;accent-color:var(--accent);height:4px;cursor:pointer;',
       });
-      volSlider.setAttribute('aria-label', _t('apps.music.controls.volume'));
       volRow.append(volIco, volSlider);
 
       controlsRow.append(
@@ -363,11 +318,18 @@
         playPauseBtn,
         nextBtn,
         repeatBtn,
-        createEl('span', { style: 'flex:1;' }),
+        createEl('nova-spacer'),
         volRow,
       );
       player.append(trackInfoRow, progressRow, controlsRow);
       root.appendChild(player);
+
+      // nova-slider has no API for naming its inner input, so label it
+      // directly; the host element carries no slider role.
+      const labelSlider = (slider, label) =>
+        slider.querySelector('input')?.setAttribute('aria-label', label);
+      labelSlider(scrubSlider, _t('apps.music.player.seek'));
+      labelSlider(volSlider, _t('apps.music.controls.volume'));
 
       // ---- Audio wiring ----
 
@@ -391,44 +353,35 @@
         playPauseBtn.setAttribute('aria-label', playing ? _t('apps.music.controls.pause') : _t('apps.music.controls.play'));
       }
 
+      // The on/off look of shuffle and repeat comes from aria-pressed in
+      // style.css; only the state is written here.
       function syncShuffleBtn() {
-        if (shuffle) {
-          shuffleBtn.style.color = 'var(--text-success)';
-          shuffleBtn.style.background = 'color-mix(in srgb,var(--text-success) 15%,transparent)';
-        } else {
-          shuffleBtn.style.color = '';
-          shuffleBtn.style.background = '';
-        }
         shuffleBtn.setAttribute('aria-pressed', String(shuffle));
       }
 
       function syncRepeatBtn() {
-        if (repeat) {
-          repeatBtn.style.color = 'var(--text-success)';
-          repeatBtn.style.background = 'color-mix(in srgb,var(--text-success) 15%,transparent)';
-        } else {
-          repeatBtn.style.color = '';
-          repeatBtn.style.background = '';
-        }
         repeatBtn.setAttribute('aria-pressed', String(repeat));
       }
 
       function syncScrubAria() {
         const cur = audio.currentTime || 0;
         const dur = audio.duration || 0;
-        scrubWrap.setAttribute('aria-valuenow', String(Math.floor(cur)));
-        scrubWrap.setAttribute('aria-valuemax', String(Math.floor(dur) || 0));
-        scrubWrap.setAttribute('aria-valuetext', _t('apps.music.player.timeOf', { current: fmtTime(cur), total: fmtTime(dur) }));
+        // min, max and value ride on the slider's own input; the readable
+        // "m:ss of m:ss" text is ours.
+        scrubSlider.querySelector('input')?.setAttribute(
+          'aria-valuetext',
+          _t('apps.music.player.timeOf', { current: fmtTime(cur), total: fmtTime(dur) }),
+        );
       }
 
       on(audio, 'timeupdate', () => {
         if (!audio.duration) return;
-        const pct = (audio.currentTime / audio.duration) * 100;
-        scrubFill.style.width = pct + '%';
+        scrubSlider.value = String(audio.currentTime);
         timeCur.textContent = fmtTime(audio.currentTime);
         syncScrubAria();
       });
       on(audio, 'loadedmetadata', () => {
+        scrubSlider.setAttribute('max', String(audio.duration || 0));
         timeTotal.textContent = fmtTime(audio.duration);
         syncScrubAria();
       });
@@ -469,18 +422,14 @@
         });
       });
 
-      // ---- Seek bar: click + keyboard ----
+      // ---- Seek slider ----
+      // The kit slider turns a click or drag into `input`; seek straight away
+      // so the thumb and the fill stay under the pointer.
+      on(scrubSlider, 'input', () => {
+        if (audio.duration) audio.currentTime = parseFloat(scrubSlider.value);
+      });
 
-      function seekToClientX(clientX) {
-        if (!audio.duration) return;
-        const r = scrubWrap.getBoundingClientRect();
-        if (r.width <= 0) return;
-        const ratio = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
-        audio.currentTime = ratio * audio.duration;
-      }
-
-      on(scrubWrap, 'click', (e) => seekToClientX(e.clientX));
-      on(scrubWrap, 'keydown', (e) => {
+      on(scrubSlider, 'keydown', (e) => {
         if (!audio.duration) return;
         const step = e.shiftKey ? 30 : 5;
         switch (e.key) {
@@ -521,12 +470,6 @@
       });
 
       // ---- Play/pause button ----
-      on(playPauseBtn, 'mouseenter', () => {
-        playPauseBtn.style.transform = 'scale(1.08)';
-      });
-      on(playPauseBtn, 'mouseleave', () => {
-        playPauseBtn.style.transform = '';
-      });
       on(playPauseBtn, 'click', () => {
         if (audio.paused) {
           // If nothing is loaded yet, start the queue from the top so
@@ -648,7 +591,7 @@
         audio.currentTime = 0;
         trackSub.textContent = fmtTime(0);
         timeCur.textContent = fmtTime(0);
-        scrubFill.style.width = '0%';
+        scrubSlider.value = '0';
         syncPlayPauseLabel();
         syncScrubAria();
         renderList();
@@ -789,21 +732,7 @@
         }
       });
 
-      // mouseover/mouseout bubble; mouseenter/mouseleave don't. We use
-      // the bubbling pair and check relatedTarget so the hover effect
-      // only flips when the pointer actually leaves the row.
-      on(trackList, 'mouseover', (e) => {
-        const row = e.target.closest(ROW_SELECTOR);
-        if (!row || row.dataset.current === 'true') return;
-        row.style.background = 'var(--bg-hover)';
-      });
-      on(trackList, 'mouseout', (e) => {
-        const row = e.target.closest(ROW_SELECTOR);
-        if (!row || row.dataset.current === 'true') return;
-        const next = e.relatedTarget;
-        if (next && row.contains(next)) return;
-        row.style.background = '';
-      });
+      // Hover highlighting is the kit's (nova-list-item:hover).
 
       function renderList() {
         // replaceChildren is the modern, single-call way to clear and
@@ -811,73 +740,57 @@
         trackList.replaceChildren();
 
         if (!tracks.length) {
-          const empty = createEl('div', {
-            style:
-              'display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--text-muted);gap:8px;text-align:center;padding:24px;',
-          });
-          const iconSpan = createEl('span', { innerHTML: svgIcon('music', 36) });
-          const msg = createEl('div', {
-            textContent: _t('apps.music.library.noFiles'),
-            style: 'font-size:13px;margin-top:10px;color:var(--text-secondary);',
-          });
-          const hint = createEl('div', {
-            textContent: _t('apps.music.library.noFilesHint'),
-            style: 'font-size:11px;margin-top:4px;',
-          });
-          empty.append(iconSpan, msg, hint);
-          trackList.appendChild(empty);
+          const center = createEl('nova-center', { fill: true });
+          center.appendChild(createEl('nova-empty-state', {
+            heading: _t('apps.music.library.noFiles'),
+            hint: _t('apps.music.library.noFilesHint'),
+          }));
+          trackList.appendChild(center);
           return;
         }
 
         const currentId = queue[queueIdx]?.id;
-        const fragment = document.createDocumentFragment();
+        const list = createEl('nova-list', { 'aria-label': _t('apps.music.library.aria') });
 
         tracks.forEach((track, idx) => {
           const isCurrent = track.id === currentId;
           const isActuallyPlaying = isCurrent && !audio.paused;
 
-          const row = createEl('div', {
+          // The kit's select event stays silent on the already-selected
+          // row, so activation rides on the delegated click listener above.
+          const row = createEl('nova-list-item', {
+            value: track.id,
             title: track.name,
-            style:
-              'display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--border-subtle);cursor:pointer;transition:background 0.1s;background:' +
-              (isCurrent ? 'var(--accent-muted)' : 'transparent') +
-              ';',
+            selected: isCurrent,
+            dataset: { trackId: track.id, current: String(isCurrent) },
           });
-          row.setAttribute('role', 'listitem');
-          row.tabIndex = 0;
-          row.dataset.trackId = track.id;
-          row.dataset.current = String(isCurrent);
           row.setAttribute(
             'aria-label',
             stripExtension(track.name) + (isCurrent ? (isActuallyPlaying ? _t('apps.music.list.playingSuffix') : _t('apps.music.list.pausedSuffix')) : ''),
           );
 
-          const numEl = createEl('div', {
+          const numEl = createEl('span', {
+            className: 'nova-caption music-row-num',
             textContent: String(idx + 1).padStart(2, '0'),
-            style:
-              'font-size:11px;color:var(--text-muted);font-variant-numeric:tabular-nums;flex-shrink:0;min-width:20px;text-align:right;',
           });
 
           const ico = createEl('span', {
-            style:
-              'color:' + (isCurrent ? 'var(--accent)' : 'var(--text-muted)') + ';flex-shrink:0;',
+            className: 'nova-caption music-row-icon',
+            dataset: { current: String(isCurrent) },
             innerHTML: svgIcon(isActuallyPlaying ? 'pause' : 'music', 15),
           });
           ico.setAttribute('aria-hidden', 'true');
 
-          const nameEl = createEl('div', {
+          const nameEl = createEl('span', {
+            className: 'music-row-name',
             textContent: stripExtension(track.name),
-            style:
-              'flex:1;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:' +
-              (isCurrent ? 'var(--accent)' : 'var(--text-primary)') +
-              ';',
           });
 
           row.append(numEl, ico, nameEl);
-          fragment.appendChild(row);
+          list.appendChild(row);
         });
 
-        trackList.appendChild(fragment);
+        trackList.appendChild(list);
       }
 
       // ---- Teardown ----
@@ -887,7 +800,7 @@
       state.cleanups = state.cleanups ?? [];
       state.cleanups.push(() => {
         // Drop every listener we attached in one call. Closures over
-        // audio, scrubFill, etc. become collectable.
+        // audio, scrubSlider, etc. become collectable.
         events.abort();
 
         // Stop playback and release the current media resource.
@@ -937,19 +850,18 @@
 
             libTitle.textContent = _t('apps.music.library.title');
             relabelCtrl(refreshBtn, 'apps.music.library.rescan');
-            trackList.setAttribute('aria-label', _t('apps.music.library.aria'));
             const n = tracks.length;
             libCount.textContent = n ? _t('apps.music.library.trackCount', { count: n, s: n > 1 ? 's' : '' }) : '';
             if (!audio.src) trackTitle.textContent = _t('apps.music.player.noTrackSelected');
 
-            scrubWrap.title = _t('apps.music.player.seek');
-            scrubWrap.setAttribute('aria-label', _t('apps.music.player.seek'));
+            scrubSlider.title = _t('apps.music.player.seek');
+            labelSlider(scrubSlider, _t('apps.music.player.seek'));
             relabelCtrl(shuffleBtn, 'apps.music.controls.shuffle');
             relabelCtrl(prevBtn, 'apps.music.controls.previousTrack');
             relabelCtrl(nextBtn, 'apps.music.controls.nextTrack');
             relabelCtrl(repeatBtn, 'apps.music.controls.repeat');
             playPauseBtn.title = _t('apps.music.controls.playPause');
-            volSlider.setAttribute('aria-label', _t('apps.music.controls.volume'));
+            labelSlider(volSlider, _t('apps.music.controls.volume'));
             syncPlayPauseLabel();
             syncScrubAria();
             renderList();
@@ -968,23 +880,15 @@
 
   // ---- App data directory missing — friendly fallback UI ----
   //
-  // Kept structurally identical to the original (icon + two-line
-  // message) but built from createEl + textContent so there is no
-  // innerHTML with mixed trusted markup. The warning glyph is a
-  // literal Unicode character; no SVG dependency at this stage.
+  // Same shape as the other built-in apps: the app id as the heading and the
+  // two-line warning as the hint, with every string set through textContent
+  // by the kit's empty state.
   function renderAppDirMissing(content) {
-    content.style.cssText =
-      'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-    const icon = createEl('div', { textContent: '⚠️', style: 'font-size:32px' });
-    const msg = createEl('div', { style: 'font-size:14px;text-align:center' });
-    const appName = createEl('b', { textContent: 'com.nbosp.music' });
-    msg.append(
-      appName,
-      document.createElement('br'),
-      document.createTextNode(_t('apps.music.guard.appDataMissing')),
-      document.createElement('br'),
-      document.createTextNode(_t('apps.music.guard.requiresNovaByte')),
-    );
-    content.replaceChildren(icon, msg);
+    const warn = createEl('nova-center', { fill: true });
+    warn.appendChild(createEl('nova-empty-state', {
+      heading: 'com.nbosp.music',
+      hint: _t('apps.music.guard.appDataMissing') + ' ' + _t('apps.music.guard.requiresNovaByte'),
+    }));
+    content.replaceChildren(warn);
   }
 })();
