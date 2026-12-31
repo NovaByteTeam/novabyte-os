@@ -264,7 +264,8 @@ leave the host UI unchanged even when a window-control call resolves
 successfully. `window.setTitle()` changes the OS title bar, not
 `document.title`; a frameless window has no title bar to show it. `resize()`
 changes the host window and unmaximizes it. `minimize()`, `maximize()`, and
-`close()` operate on the OS window; close normally destroys the sandbox, but
+`close()` operate on the OS window (`maximize()` toggles — it also un-maximizes
+a maximized window and returns a picture-in-picture window); close normally destroys the sandbox, but
 the current session remains alive only after both a `system:background:live`
 grant and a prior `stayAlive()` opt-in. `badge.set()` updates the taskbar
 badge for a live app and is cleared when its sandbox is destroyed.

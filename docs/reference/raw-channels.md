@@ -173,7 +173,7 @@ images. Sanitization is silent removal, not a way to include active content.
 
 | Channel | Facade | Permission | Rate limit | Payload | Response | Errors |
 |---|---|---|---|---|---|---|
-| `nova:window:close` / `nova:window:minimize` / `nova:window:maximize` | `novaOS.window.close/minimize/maximize` | None | none | `{}` | `{success:true}` (best-effort, always success) | — |
+| `nova:window:close` / `nova:window:minimize` / `nova:window:maximize` | `novaOS.window.close/minimize/maximize` | None | none | `{}` | `{success:true}` (best-effort, always success); `maximize` toggles the window (a maximized window returns to its pre-maximize bounds, a picture-in-picture window comes back) | — |
 | `nova:window:setTitle` | `novaOS.window.setTitle(title)` | None | none | `{title:string}` expected; handler applies `String(title ?? '')` to any supplied JavaScript value and truncates to 200 UTF-16 code units | `{success:boolean}` | — |
 | `nova:window:resize` | `novaOS.window.resize(width,height)` | None | none | `{width:number,height:number}` expected; handler applies base-10 `parseInt` to each supplied value; invalid or below 100 independently defaults to 800 (width) or 600 (height); no upper bound; unmaximizes | `{success:boolean}` | — |
 | `nova:window:getState` | `novaOS.window.getState` | None | none | `{}` | `{success, id, x, y, width, height, maximized, minimized, fullscreen, alwaysOnTop}` | `NOT_FOUND` `Window not found` |

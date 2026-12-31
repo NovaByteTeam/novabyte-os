@@ -35,6 +35,23 @@ afterEach(() => {
   activeSandboxes.clear();
 });
 
+describe('nova:window:maximize', () => {
+  it('toggles the calling sandbox\'s window and is best-effort when the window is gone', async () => {
+    const toggleMaximize = vi.fn();
+    vi.stubGlobal('WM', { toggleMaximize });
+    const responses = [];
+    const webview = { __directResponder: message => responses.push(message) };
+    const app = { id: 'com.example.windows' };
+
+    await AppSandbox._internal.handleAPICall('nova:window:maximize', {}, 'max:1', app, webview, { sandboxId: 's', appId: app.id, windowId: 'win-9' });
+    await AppSandbox._internal.handleAPICall('nova:window:maximize', {}, 'max:2', app, webview, { sandboxId: 's', appId: app.id });
+
+    expect(toggleMaximize).toHaveBeenCalledTimes(1);
+    expect(toggleMaximize).toHaveBeenCalledWith('win-9');
+    expect(responses.map(message => message.result)).toEqual([{ success: true }, { success: true }]);
+  });
+});
+
 describe('nova:window:setPosition', () => {
   it('leaves a maximized window untouched when it rejects with INVALID_OPERATION', async () => {
     const state = { appId: app.id, x: 100, y: 80, width: 600, height: 400, maximized: true };

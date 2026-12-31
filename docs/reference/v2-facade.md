@@ -156,7 +156,7 @@ Secrets are excluded from data export and backup.
 |---|---|---|
 | `window.close()` | `undefined` (best-effort, always success) | none |
 | `window.minimize()` | `undefined` (best-effort, always success) | none |
-| `window.maximize()` | `undefined` (best-effort, always success) | none |
+| `window.maximize()` | `undefined` (best-effort, always success) — toggles: a maximized window returns to its pre-maximize bounds, and a picture-in-picture window comes back. There is no separate restore call | none |
 | `window.setTitle(title)` | `undefined` | title stringified and capped at **200 chars** |
 | `window.resize(width, height)` | `undefined` (unmaximizes) | Each dimension is parsed with base-10 `parseInt`; invalid or below 100 falls back to 800/600, with no upper bound |
 | `window.getState` | `{id:string,x:number,y:number,width:number,height:number,maximized:boolean,minimized:boolean,fullscreen:boolean,alwaysOnTop:boolean}` | `NOT_FOUND` `Window not found` |
