@@ -1124,6 +1124,10 @@
   .nova-autofill-popup {
     min-width: 220px;
     padding-block: 4px;
+    /* The provider name and the masked line are what the user reads to decide
+       whether to fill; the shell's secondary token is too dim on the popup's
+       elevated background, so lean it toward the primary text in both themes. */
+    --autofill-secondary: color-mix(in srgb, var(--text-secondary, #8b949e) 50%, var(--text-primary, #e6edf3));
   }
   .nova-autofill-popup[aria-busy="true"] {
     cursor: progress;
@@ -1133,7 +1137,7 @@
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.02em;
-    color: var(--text-secondary, #8b949e);
+    color: var(--autofill-secondary);
     text-align: start;
   }
   .nova-autofill-option {
@@ -1162,13 +1166,13 @@
   }
   .nova-autofill-subtitle {
     font-size: 11px;
-    color: var(--text-secondary, #8b949e);
+    color: var(--autofill-secondary);
     text-align: start;
   }
   .nova-autofill-status {
     padding: 8px 9px;
     font-size: 12px;
-    color: var(--text-secondary, #8b949e);
+    color: var(--autofill-secondary);
     text-align: start;
   }
   .nova-autofill-status.error {
