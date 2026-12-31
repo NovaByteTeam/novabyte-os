@@ -1,1 +1,51 @@
-/* Permissions: app layout is rendered by the trusted host entry in app.js. */
+/* Permissions-only layout; controls and theming come from os.nova-ui.
+   Left unlayered: the kit stylesheet is unlayered and would win otherwise. */
+.app-window[data-app-id="com.nbosp.permissions"] {
+  .window-content { min-width: 0; min-height: 0; overflow: hidden; }
+
+  .perm-filter { display: flex; flex: 1; width: 100%; min-width: 0; }
+  .perm-list-filter, .perm-banner, .perm-bulk, .perm-log-toolbar { margin-bottom: var(--nova-space-6); }
+
+  /* App table: the group is one grid and every row spans it with subgrid, so the
+     count and action columns line up across rows whatever each row contains. */
+  .perm-table { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto max-content; }
+  .perm-table > nova-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: var(--nova-space-7); }
+  .perm-table-head { padding-block: var(--nova-space-3); }
+  .perm-table-head > div { font-weight: var(--nova-font-weight-title); }
+  .perm-row:hover { background: var(--nova-bg-hover); cursor: pointer; }
+  .perm-cell-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .perm-count { justify-self: start; }
+  .perm-cell-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--nova-space-4); }
+  .perm-chevron { display: block; color: var(--nova-text-2); }
+
+  /* Granted and pending tints, which the kit badge has no variant for; same
+     mix as its danger variant. */
+  nova-badge.perm-badge-success { background: color-mix(in srgb, var(--nova-success) 18%, transparent); color: var(--nova-success); }
+  nova-badge.perm-badge-warning { background: color-mix(in srgb, var(--nova-warning) 18%, transparent); color: var(--nova-warning); }
+
+  .perm-types { margin-top: var(--nova-space-2); }
+  .perm-types-title { margin: 0 0 var(--nova-space-4); font-size: var(--nova-font-size); color: var(--nova-accent); }
+  .perm-type {
+    padding: var(--nova-space-2) var(--nova-space-3);
+    border-left: 3px solid var(--perm-risk);
+    border-radius: var(--nova-r-control);
+    background: var(--nova-bg-elevated);
+    font-family: monospace;
+    font-size: 12px;
+  }
+  .perm-type-key { color: var(--nova-text); }
+
+  .perm-back { display: flex; width: max-content; margin-bottom: var(--nova-space-6); }
+  .perm-app-name { margin: 0 0 var(--nova-space-1); }
+  .perm-app-id { margin-bottom: var(--nova-space-8); font-family: monospace; }
+  .perm-perm { align-items: start; border-left: 3px solid var(--perm-risk); }
+  .perm-perm-text { flex: 1; min-width: 0; }
+  .perm-perm-key { font-family: monospace; font-weight: 600; }
+  .perm-perm-actions { margin-top: var(--nova-space-4); }
+
+  .perm-log-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .perm-log-text > div + div { margin-top: var(--nova-space-1); }
+  .perm-log-line { font-family: monospace; font-size: var(--nova-font-size-caption); font-weight: 600; }
+  .perm-log-grant { color: var(--nova-success); }
+  .perm-log-deny { color: var(--nova-danger); }
+}

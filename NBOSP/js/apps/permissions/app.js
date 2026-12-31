@@ -10,14 +10,19 @@
   minSize: [480, 400],
   init(content, state, options) {
     if (!window.AppDirs?.getAppDataPath('com.nbosp.settings', 'files')) {
-      content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      content.innerHTML = '<div style="font-size:32px">⚠️</div><div style="font-size:14px;text-align:center"><b>com.nbosp.settings</b><br>' + _t('apps.permissions.guard.appDataMissing') + '<br>' + _t('apps.permissions.guard.requiresNovaByte') + '</div>';
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', {
+        heading: 'com.nbosp.settings',
+        hint: _t('apps.permissions.guard.appDataMissing') + ' ' + _t('apps.permissions.guard.requiresNovaByte'),
+      }));
+      content.appendChild(warn);
       return;
     }
 
     if (!OS.settings.get('devMode')) {
-      content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      content.innerHTML = '<div style="font-size:32px">🔒</div><div style="font-size:14px;text-align:center">' + _t('apps.permissions.guard.devModeRequired') + '</div>';
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', { heading: _t('apps.permissions.guard.devModeRequired') }));
+      content.appendChild(warn);
       return;
     }
 
@@ -29,9 +34,10 @@
     // file too but never exported, so this app keeps its own copy rather
     // than reaching into the module's closure.
     const managerAvailable = typeof AppPermissionManager !== 'undefined';
-    const RISK_COLORS = { low: 'var(--text-success)', medium: 'var(--text-warning)', high: 'var(--text-warning)', critical: 'var(--text-danger)' };
+    const RISK_COLORS = { low: 'var(--nova-success)', medium: 'var(--nova-warning)', high: 'var(--nova-warning)', critical: 'var(--nova-danger)' };
 
-    content.style.cssText = 'display:flex;flex-direction:column;height:100%;background:var(--bg-base);color:var(--text-primary);font-family:var(--font-ui,sans-serif);overflow:hidden;font-size:13px;';
+    const root = createEl('nova-vstack', { className: 'nova-app', height: '100%', gap: '0' });
+    content.appendChild(root);
 
     const ac = new AbortController();
     state.cleanups.push(() => ac.abort());
@@ -77,25 +83,25 @@
       } catch { /* best-effort, same degrade-silently pattern as elsewhere */ }
     }
 
-    const tabBar = createEl('div', { style: 'display:flex;border-bottom:1px solid var(--border-subtle);background:var(--bg-elevated);flex-shrink:0;' });
-    const listTabBtn = createEl('button', { textContent: _t('apps.permissions.tabs.apps'), style: 'padding:8px 16px;background:transparent;border:none;color:var(--accent);cursor:pointer;font-size:13px;border-bottom:2px solid var(--accent);' });
-    const logTabBtn = createEl('button', { textContent: _t('apps.permissions.tabs.consentLog'), style: 'padding:8px 16px;background:transparent;border:none;color:var(--text-muted);cursor:pointer;font-size:13px;border-bottom:2px solid transparent;' });
+    const tabBar = createEl('nova-toolbar');
+    const tabs = createEl('nova-tabs');
+    const listTabBtn = createEl('nova-tab', { value: 'list', textContent: _t('apps.permissions.tabs.apps') });
+    const logTabBtn = createEl('nova-tab', { value: 'log', textContent: _t('apps.permissions.tabs.consentLog') });
+    // click, not the kit's select event: the Apps tab stays selected in the
+    // detail view, and clicking it there must still go back to the list.
     listTabBtn.addEventListener('click', () => { view = 'list'; detailAppId = null; syncTabs(); render(); }, { signal: ac.signal });
     logTabBtn.addEventListener('click', () => { view = 'log'; syncTabs(); render(); }, { signal: ac.signal });
-    tabBar.appendChild(listTabBtn);
-    tabBar.appendChild(logTabBtn);
-    content.appendChild(tabBar);
+    tabs.append(listTabBtn, logTabBtn);
+    tabBar.appendChild(tabs);
+    root.appendChild(tabBar);
 
     function syncTabs() {
       const active = view === 'log' ? logTabBtn : listTabBtn;
-      [listTabBtn, logTabBtn].forEach(b => {
-        b.style.color = b === active ? 'var(--accent)' : 'var(--text-muted)';
-        b.style.borderBottomColor = b === active ? 'var(--accent)' : 'transparent';
-      });
+      [listTabBtn, logTabBtn].forEach(b => b.toggleAttribute('selected', b === active));
     }
 
-    const scroll = createEl('div', { style: 'flex:1;overflow:auto;padding:16px;' });
-    content.appendChild(scroll);
+    const scroll = createEl('nova-scroll', { axis: 'vertical', padding: '16', expand: true });
+    root.appendChild(scroll);
 
     function riskBadge(permission) {
       const cat = managerAvailable ? AppPermissionManager.PERMISSION_CATEGORIES[permission] : null;
@@ -142,14 +148,14 @@
       const allApps = Array.isArray(window.APP_REGISTRY) ? window.APP_REGISTRY : [];
 
       if (!allApps.length) {
-        scroll.appendChild(createEl('div', { textContent: _t('apps.permissions.list.noAppsRegistered'), style: 'color:var(--text-muted);' }));
+        scroll.appendChild(createEl('nova-empty-state', { heading: _t('apps.permissions.list.noAppsRegistered') }));
         return;
       }
 
-      const searchInput = createEl('input', {
+      const searchInput = createEl('nova-text-field', {
+        className: 'perm-filter perm-list-filter',
         placeholder: _t('apps.permissions.list.filterPlaceholder'),
         value: listSearch,
-        style: 'width:100%;padding:6px 10px;margin-bottom:12px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-size:12px;box-sizing:border-box;'
       });
       // Re-render on every keystroke is fine here — apps list is small
       // (tens, not thousands) and renderList() rebuilds a lightweight
@@ -163,26 +169,21 @@
       const apps = q ? allApps.filter(a => (a.name || '').toLowerCase().includes(q) || a.id.toLowerCase().includes(q)) : allApps;
 
       if (!managerAvailable) {
-        scroll.appendChild(createEl('div', { textContent: _t('apps.permissions.list.managerUnavailableListOnly'), style: 'color:var(--text-warning);margin-bottom:12px;font-size:12px;' }));
+        scroll.appendChild(createEl('nova-banner', { className: 'perm-banner', variant: 'warning', textContent: _t('apps.permissions.list.managerUnavailableListOnly') }));
       }
 
       if (q && !apps.length) {
-        scroll.appendChild(createEl('div', { textContent: _t('apps.permissions.list.noAppsMatch', { query: listSearch }), style: 'color:var(--text-muted);' }));
+        scroll.appendChild(createEl('nova-empty-state', { heading: _t('apps.permissions.list.noAppsMatch', { query: listSearch }) }));
         return;
       }
 
-      const table = createEl('table', { style: 'width:100%;border-collapse:collapse;font-size:12px;' });
-      table.appendChild(createEl('thead', {},
-        [createEl('tr', {}, [
-          createEl('th', { textContent: _t('apps.permissions.list.colApp'), style: 'text-align:start;padding:6px;border-bottom:1px solid var(--border-subtle);color:var(--text-muted);font-weight:600;' }),
-          createEl('th', { textContent: _t('apps.permissions.list.colGranted'), style: 'text-align:start;padding:6px;border-bottom:1px solid var(--border-subtle);color:var(--text-muted);font-weight:600;' }),
-          createEl('th', { textContent: _t('apps.permissions.list.colDenied'), style: 'text-align:start;padding:6px;border-bottom:1px solid var(--border-subtle);color:var(--text-muted);font-weight:600;' }),
-          createEl('th', { textContent: _t('apps.permissions.list.colPending'), style: 'text-align:start;padding:6px;border-bottom:1px solid var(--border-subtle);color:var(--text-muted);font-weight:600;' }),
-          createEl('th', { textContent: '', style: 'padding:6px;border-bottom:1px solid var(--border-subtle);' }),
-        ])]
-      ));
+      const table = createEl('nova-group', { className: 'perm-table', role: 'table' });
+      const header = createEl('nova-row', { className: 'perm-table-head', role: 'row' });
+      for (const label of [_t('apps.permissions.list.colApp'), _t('apps.permissions.list.colGranted'), _t('apps.permissions.list.colDenied'), _t('apps.permissions.list.colPending'), '']) {
+        header.appendChild(createEl('div', { role: 'columnheader', className: 'nova-caption', textContent: label }));
+      }
+      table.appendChild(header);
 
-      const tbody = createEl('tbody');
       apps.forEach(app => {
         const perms = getEffectivePermissions(app).map(p => p.permission);
         const granted = managerAvailable ? perms.filter(p => AppPermissionManager.isGranted(p, app.id)).length : 0;
@@ -190,23 +191,25 @@
         const pending = managerAvailable ? (perms.length - granted - denied) : 0;
         const unknown = managerAvailable ? 0 : perms.length;
 
-        const row = createEl('tr', { style: 'border-bottom:1px solid var(--border-subtle);cursor:pointer;' });
+        const row = createEl('nova-row', { className: 'perm-row', role: 'row' });
         row.addEventListener('click', () => {
           view = 'detail';
           detailAppId = app.id;
           render();
         }, { signal: ac.signal });
-        row.appendChild(createEl('td', { textContent: app.name || app.id, style: 'padding:6px;' }));
-        row.appendChild(createEl('td', { textContent: String(granted), style: 'padding:6px;color:var(--text-success);' }));
-        row.appendChild(createEl('td', { textContent: String(denied), style: 'padding:6px;color:var(--text-danger);' }));
-        row.appendChild(createEl('td', { textContent: unknown ? '—' : String(pending), style: 'padding:6px;color:var(--text-warning);', title: unknown ? _t('apps.permissions.list.managerUnavailableTitle') : '' }));
+        row.appendChild(createEl('div', { role: 'cell', className: 'perm-cell-name', textContent: app.name || app.id }));
+        row.appendChild(createEl('nova-badge', { role: 'cell', className: 'perm-count perm-badge-success', textContent: String(granted) }));
+        row.appendChild(createEl('nova-badge', { role: 'cell', className: 'perm-count', variant: 'danger', textContent: String(denied) }));
+        const pendingBadge = createEl('nova-badge', { role: 'cell', className: 'perm-count perm-badge-warning', textContent: unknown ? '—' : String(pending) });
+        if (unknown) pendingBadge.title = _t('apps.permissions.list.managerUnavailableTitle');
+        row.appendChild(pendingBadge);
 
-        const actionsCell = createEl('td', { style: 'padding:6px;text-align:end;white-space:nowrap;' });
+        const actionsCell = createEl('div', { role: 'cell', className: 'perm-cell-actions' });
         if (managerAvailable && granted > 0) {
-          const revokeAllBtn = createEl('button', {
+          const revokeAllBtn = createEl('nova-button', {
+            variant: 'danger',
             textContent: _t('apps.permissions.list.revokeAll'),
             title: _t('apps.permissions.list.revokeAllTitle', { app: app.name || app.id }),
-            style: 'padding:2px 8px;background:transparent;color:var(--text-danger);border:1px solid var(--text-danger);border-radius:4px;cursor:pointer;font-size:10px;margin-right:6px;'
           });
           revokeAllBtn.addEventListener('click', (e) => {
             e.stopPropagation(); // don't also trigger the row's drill-into-detail click
@@ -215,29 +218,32 @@
           }, { signal: ac.signal });
           actionsCell.appendChild(revokeAllBtn);
         }
-        actionsCell.appendChild(createEl('span', { textContent: '›', style: 'color:var(--text-muted);' }));
+        // svgIcon is OS-controlled; innerHTML is safe here.
+        const chevron = createEl('span', { className: 'perm-chevron', 'aria-hidden': 'true' });
+        chevron.innerHTML = svgIcon('chevron-right', 14);
+        actionsCell.appendChild(chevron);
         row.appendChild(actionsCell);
-        tbody.appendChild(row);
+        table.appendChild(row);
       });
-      table.appendChild(tbody);
       scroll.appendChild(table);
 
       // Permission type reference — unchanged from before, still useful as
       // a glossary, now sourced from the same PERMISSION_CATEGORIES used
       // for risk badges above instead of the flat PERMISSION_TYPES map, so
       // it shows risk/category context instead of just the raw string.
-      const ref = createEl('div', { style: 'margin-top:20px;' });
-      ref.appendChild(createEl('h4', { textContent: _t('apps.permissions.list.typesTitle'), style: 'margin:0 0 8px;font-size:13px;color:var(--accent);' }));
+      const ref = createEl('div', { className: 'perm-types' });
+      ref.appendChild(createEl('h4', { className: 'perm-types-title', textContent: _t('apps.permissions.list.typesTitle') }));
       const cats = managerAvailable ? AppPermissionManager.PERMISSION_CATEGORIES : {};
-      const list = createEl('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:4px;font-size:11px;font-family:monospace;' });
+      const list = createEl('nova-grid', { className: 'perm-type-grid', gap: '4', 'min-item-size': '220px' });
       for (const [key, val] of Object.entries(cats)) {
-        const row = createEl('div', { style: `padding:4px 6px;background:var(--bg-elevated);border-radius:4px;border-left:3px solid ${RISK_COLORS[val.risk] || RISK_COLORS.low};` });
-        row.appendChild(createEl('div', { textContent: key, style: 'color:var(--text-primary);' }));
+        // --perm-risk is the tile's risk stripe (style.css); RISK_COLORS stays the single source of the mapping.
+        const row = createEl('div', { className: 'perm-type', style: `--perm-risk: ${RISK_COLORS[val.risk] || RISK_COLORS.low};` });
+        row.appendChild(createEl('div', { className: 'perm-type-key', textContent: key }));
         const glossLabel = managerAvailable && AppPermissionManager.permissionLabel
           ? AppPermissionManager.permissionLabel(key) : (val.label ?? key);
         const glossRisk = managerAvailable && AppPermissionManager.riskLabel
           ? AppPermissionManager.riskLabel(val.risk) : val.risk;
-        row.appendChild(createEl('div', { textContent: `${glossLabel} · ${glossRisk}`, style: 'color:var(--text-muted);font-size:10px;' }));
+        row.appendChild(createEl('div', { className: 'nova-caption', textContent: `${glossLabel} · ${glossRisk}` }));
         list.appendChild(row);
       }
       ref.appendChild(list);
@@ -254,12 +260,12 @@
         return;
       }
 
-      const back = createEl('button', { textContent: _t('apps.permissions.detail.backToApps'), style: 'padding:4px 10px;background:transparent;color:var(--accent);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:12px;margin-bottom:12px;' });
+      const back = createEl('nova-button', { className: 'perm-back', textContent: _t('apps.permissions.detail.backToApps') });
       back.addEventListener('click', () => { view = 'list'; detailAppId = null; render(); }, { signal: ac.signal });
       scroll.appendChild(back);
 
-      scroll.appendChild(createEl('h3', { textContent: app.name || app.id, style: 'margin:0 0 4px;font-size:15px;' }));
-      scroll.appendChild(createEl('div', { textContent: app.id, style: 'font-size:11px;color:var(--text-muted);font-family:monospace;margin-bottom:16px;' }));
+      scroll.appendChild(createEl('h3', { className: 'nova-title perm-app-name', textContent: app.name || app.id }));
+      scroll.appendChild(createEl('div', { className: 'nova-caption perm-app-id', textContent: app.id }));
 
       const effectivePerms = getEffectivePermissions(app);
       // getAppPermissions(appId) returns only grants that have a recorded
@@ -272,12 +278,12 @@
         : new Map();
 
       if (!effectivePerms.length) {
-        scroll.appendChild(createEl('div', { textContent: _t('apps.permissions.detail.noPermissions'), style: 'color:var(--text-muted);' }));
+        scroll.appendChild(createEl('nova-empty-state', { heading: _t('apps.permissions.detail.noPermissions') }));
         return;
       }
 
       if (!managerAvailable) {
-        scroll.appendChild(createEl('div', { textContent: _t('apps.permissions.detail.managerUnavailable'), style: 'color:var(--text-warning);font-size:12px;' }));
+        scroll.appendChild(createEl('nova-banner', { className: 'perm-banner', variant: 'warning', textContent: _t('apps.permissions.detail.managerUnavailable') }));
       } else {
         // Bulk actions scoped to this one app, backed by real manager
         // calls — grantPermission looped per-pending permission (no bulk
@@ -294,11 +300,11 @@
         const grantedCount = effectivePerms.filter(({ permission }) => grantMap.get(permission)?.granted).length;
 
         if (pendingPerms.length || grantedCount) {
-          const bulkBar = createEl('div', { style: 'display:flex;gap:8px;margin-bottom:12px;' });
+          const bulkBar = createEl('nova-hstack', { className: 'perm-bulk', gap: '8' });
           if (pendingPerms.length) {
-            const grantAllBtn = createEl('button', {
+            const grantAllBtn = createEl('nova-button', {
+              variant: 'primary',
               textContent: _t('apps.permissions.detail.grantAllPending', { count: pendingPerms.length }),
-              style: 'padding:4px 12px;background:var(--text-success);color:var(--text-on-accent);border:none;border-radius:4px;cursor:pointer;font-size:11px;'
             });
             grantAllBtn.addEventListener('click', async () => {
               grantAllBtn.disabled = true;
@@ -310,9 +316,9 @@
             bulkBar.appendChild(grantAllBtn);
           }
           if (grantedCount) {
-            const revokeAllBtn = createEl('button', {
+            const revokeAllBtn = createEl('nova-button', {
+              variant: 'danger',
               textContent: _t('apps.permissions.detail.revokeAllGranted', { count: grantedCount }),
-              style: 'padding:4px 12px;background:transparent;color:var(--text-danger);border:1px solid var(--text-danger);border-radius:4px;cursor:pointer;font-size:11px;'
             });
             revokeAllBtn.addEventListener('click', () => {
               AppPermissionManager.revokeAllPermissions(app.id);
@@ -324,32 +330,34 @@
         }
       }
 
+      const group = createEl('nova-group', { className: 'perm-perms' });
       effectivePerms.forEach(({ permission, tier }) => {
         const grant = grantMap.get(permission);
         const status = grant ? (grant.granted ? 'granted' : 'denied') : 'pending';
-        const statusColor = status === 'granted' ? 'var(--text-success)' : status === 'denied' ? 'var(--text-danger)' : 'var(--text-warning)';
         const statusText = _t(status === 'granted' ? 'apps.permissions.detail.statusGranted'
           : status === 'denied' ? 'apps.permissions.detail.statusDenied'
           : 'apps.permissions.detail.statusPending');
         const { risk, label, color } = riskBadge(permission);
 
-        const row = createEl('div', { style: `padding:10px;background:var(--bg-elevated);border-radius:6px;border:1px solid var(--border-subtle);border-left:3px solid ${color};margin-bottom:8px;` });
+        // --perm-risk is the row's risk stripe (style.css); RISK_COLORS stays the single source of the mapping.
+        const row = createEl('nova-row', { className: 'perm-perm', style: `--perm-risk: ${color};` });
 
-        const header = createEl('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;' });
-        const left = createEl('div', {});
-        left.appendChild(createEl('div', { textContent: permission, style: 'font-family:monospace;font-size:12px;font-weight:600;' }));
+        const text = createEl('div', { className: 'perm-perm-text' });
+        text.appendChild(createEl('div', { className: 'perm-perm-key', textContent: permission }));
         const riskText = managerAvailable && AppPermissionManager.riskLabel
           ? AppPermissionManager.riskLabel(risk) : risk;
         const tierText = _t(tier === 'dangerous' ? 'apps.permissions.detail.tierDangerous'
           : tier === 'normal' ? 'apps.permissions.detail.tierNormal'
           : 'apps.permissions.detail.tierDeclared');
-        left.appendChild(createEl('div', { textContent: _t('apps.permissions.detail.permMeta', { label, risk: riskText, tier: tierText }), style: 'font-size:11px;color:var(--text-muted);' }));
-        header.appendChild(left);
-        header.appendChild(createEl('span', { textContent: statusText, style: `font-size:11px;color:${statusColor};border:1px solid ${statusColor};border-radius:3px;padding:1px 6px;flex-shrink:0;text-transform:uppercase;` }));
-        row.appendChild(header);
+        text.appendChild(createEl('div', { className: 'nova-caption', textContent: _t('apps.permissions.detail.permMeta', { label, risk: riskText, tier: tierText }) }));
+        const statusBadge = createEl('nova-badge', {
+          textContent: statusText,
+          variant: status === 'denied' ? 'danger' : null,
+          className: status === 'granted' ? 'perm-badge-success' : status === 'pending' ? 'perm-badge-warning' : null,
+        });
 
         if (managerAvailable) {
-          const actions = createEl('div', { style: 'display:flex;gap:6px;margin-top:8px;' });
+          const actions = createEl('nova-hstack', { className: 'perm-perm-actions', gap: '6' });
 
           // grantPermission() persists a grant with no user-facing dialog
           // (confirmed: it calls _persistGrant directly, not the
@@ -358,7 +366,7 @@
           // normal consent flow, so the button says so rather than reading
           // like an ordinary toggle.
           if (status !== 'granted') {
-            const grantBtn = createEl('button', { textContent: _t('apps.permissions.detail.grantNoPrompt'), style: 'padding:3px 10px;background:var(--text-success);color:var(--text-on-accent);border:none;border-radius:4px;cursor:pointer;font-size:11px;' });
+            const grantBtn = createEl('nova-button', { variant: 'primary', textContent: _t('apps.permissions.detail.grantNoPrompt') });
             grantBtn.addEventListener('click', async () => {
               grantBtn.disabled = true;
               await AppPermissionManager.grantPermission(permission, app.id, { reason: 'Granted via Permissions dev tool' });
@@ -368,7 +376,7 @@
           }
 
           if (status !== 'pending') {
-            const resetBtn = createEl('button', { textContent: _t('apps.permissions.detail.resetToPending'), style: 'padding:3px 10px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:11px;' });
+            const resetBtn = createEl('nova-button', { textContent: _t('apps.permissions.detail.resetToPending') });
             resetBtn.addEventListener('click', () => {
               AppPermissionManager.resetPermission(permission, app.id);
               renderDetail();
@@ -377,7 +385,7 @@
           }
 
           if (status === 'granted') {
-            const revokeBtn = createEl('button', { textContent: _t('apps.permissions.detail.revoke'), style: 'padding:3px 10px;background:transparent;color:var(--text-danger);border:1px solid var(--text-danger);border-radius:4px;cursor:pointer;font-size:11px;' });
+            const revokeBtn = createEl('nova-button', { variant: 'danger', textContent: _t('apps.permissions.detail.revoke') });
             revokeBtn.addEventListener('click', () => {
               AppPermissionManager.revokePermission(permission, app.id);
               renderDetail();
@@ -385,33 +393,34 @@
             actions.appendChild(revokeBtn);
           }
 
-          row.appendChild(actions);
+          text.appendChild(actions);
         }
 
-        scroll.appendChild(row);
+        row.append(text, statusBadge);
+        group.appendChild(row);
       });
+      scroll.appendChild(group);
     }
 
     function renderLog() {
       scroll.innerHTML = '';
       if (!managerAvailable) {
-        scroll.appendChild(createEl('div', { textContent: _t('apps.permissions.log.managerUnavailable'), style: 'color:var(--text-muted);' }));
+        scroll.appendChild(createEl('nova-empty-state', { heading: _t('apps.permissions.log.managerUnavailable') }));
         return;
       }
 
-      const toolbar = createEl('div', { style: 'display:flex;gap:8px;margin-bottom:12px;' });
-      const searchInput = createEl('input', {
+      const toolbar = createEl('nova-hstack', { className: 'perm-log-toolbar', gap: '8' });
+      const searchInput = createEl('nova-text-field', {
+        className: 'perm-filter',
         placeholder: _t('apps.permissions.log.filterPlaceholder'),
         value: logSearch,
-        style: 'flex:1;padding:6px 10px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:4px;color:var(--text-primary);font-size:12px;box-sizing:border-box;'
       });
       searchInput.addEventListener('input', () => { logSearch = searchInput.value; render(); }, { signal: ac.signal });
       toolbar.appendChild(searchInput);
 
-      const clearBtn = createEl('button', {
+      const clearBtn = createEl('nova-button', {
         textContent: _t('apps.permissions.log.clearView'),
         title: _t('apps.permissions.log.clearViewTitle'),
-        style: 'padding:6px 12px;background:transparent;color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:11px;flex-shrink:0;'
       });
       clearBtn.addEventListener('click', () => {
         logCutoff = Date.now();
@@ -421,10 +430,9 @@
       toolbar.appendChild(clearBtn);
 
       if (logCutoff) {
-        const resetBtn = createEl('button', {
+        const resetBtn = createEl('nova-button', {
           textContent: _t('apps.permissions.log.showAll'),
           title: _t('apps.permissions.log.showAllTitle'),
-          style: 'padding:6px 12px;background:transparent;color:var(--accent);border:1px solid var(--border-subtle);border-radius:4px;cursor:pointer;font-size:11px;flex-shrink:0;'
         });
         resetBtn.addEventListener('click', () => {
           logCutoff = 0;
@@ -445,17 +453,20 @@
       if (q) entries = entries.filter(e => (e.appId || '').toLowerCase().includes(q) || (e.permission || '').toLowerCase().includes(q));
 
       if (!entries.length) {
-        scroll.appendChild(createEl('div', { textContent: q ? _t('apps.permissions.log.noEntriesMatch', { query: logSearch }) : _t('apps.permissions.log.noEvents'), style: 'color:var(--text-muted);' }));
+        scroll.appendChild(createEl('nova-empty-state', { heading: q ? _t('apps.permissions.log.noEntriesMatch', { query: logSearch }) : _t('apps.permissions.log.noEvents') }));
         return;
       }
+      const group = createEl('nova-group', { className: 'perm-log', role: 'list' });
       entries.forEach(e => {
-        const color = e.granted ? 'var(--text-success)' : 'var(--text-danger)';
-        const row = createEl('div', { style: `padding:8px;background:var(--bg-elevated);border-radius:6px;border:1px solid var(--border-subtle);border-left:3px solid ${color};margin-bottom:6px;font-size:11px;` });
-        row.appendChild(createEl('div', { textContent: `${e.granted ? 'GRANT' : 'DENY'} · ${e.permission} → ${e.appId}`, style: `font-family:monospace;color:${color};font-weight:600;` }));
-        row.appendChild(createEl('div', { textContent: e.timestamp ? new Date(e.timestamp).toLocaleString() : '', style: 'color:var(--text-muted);margin-top:2px;' }));
-        if (e.reason) row.appendChild(createEl('div', { textContent: _t('apps.permissions.log.reason', { reason: e.reason }), style: 'color:var(--text-muted);margin-top:2px;' }));
-        scroll.appendChild(row);
+        const row = createEl('nova-row', { className: 'perm-log-entry', role: 'listitem' });
+        const text = createEl('div', { className: 'perm-log-text' });
+        text.appendChild(createEl('div', { className: `perm-log-line ${e.granted ? 'perm-log-grant' : 'perm-log-deny'}`, textContent: `${e.granted ? 'GRANT' : 'DENY'} · ${e.permission} → ${e.appId}` }));
+        text.appendChild(createEl('div', { className: 'nova-caption', textContent: e.timestamp ? new Date(e.timestamp).toLocaleString() : '' }));
+        if (e.reason) text.appendChild(createEl('div', { className: 'nova-caption', textContent: _t('apps.permissions.log.reason', { reason: e.reason }) }));
+        row.appendChild(text);
+        group.appendChild(row);
       });
+      scroll.appendChild(group);
     }
 
     function render() {
