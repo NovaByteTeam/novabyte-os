@@ -682,6 +682,30 @@ function handleWidgetsRemove({ payload, requestId, app, webview, sandbox }) {
 // user picked. The facade turns that id into a real MediaStream inside the app
 // document; the host handler never exposes more than the id + display name.
 
+// Chromium's picker callback is (streamId, { canRequestAudioTrack }): the facts
+// it gives about the pick are the id itself and its "screen:"/"window:" prefix
+// (content::DesktopMediaID::ToString); a name arrives only from runtimes that
+// provide one. The id is single-use and expires within seconds, so the app must
+// turn it into a stream right away. An audio track exists only if "audio" was
+// requested and the user kept "Share audio" ticked; Chromium documents that
+// without it one must not ask getUserMedia for audio.
+function describeDesktopPick(streamId, options, sources) {
+  const id = typeof streamId === 'string' ? streamId : '';
+  const videoSources = sources.filter(source => source !== 'audio');
+  const prefix = id.split(':')[0];
+  return {
+    streamId: id,
+    canRequestAudioTrack: options?.canRequestAudioTrack === true,
+    source: {
+      id,
+      name: typeof options?.name === 'string' ? options.name : '',
+      type: prefix === 'screen' || prefix === 'window'
+        ? prefix
+        : (videoSources.length === 1 ? videoSources[0] : null),
+    },
+  };
+}
+
 function chooseDesktopMedia(sources) {
   return new Promise((resolve) => {
     const chromeApi = g.chrome?.desktopCapture;
@@ -692,13 +716,13 @@ function chooseDesktopMedia(sources) {
     try {
       chromeApi.chooseDesktopMedia(sources, (streamId, options) => {
         if (!streamId) {
-          resolve({ cancelled: true });
+          // A refused request reports through chrome.runtime.lastError inside
+          // the callback; an empty id without one is the user dismissing.
+          const message = g.chrome?.runtime?.lastError?.message;
+          resolve(message ? { error: new Error(message) } : { cancelled: true });
           return;
         }
-        const source = Array.isArray(options) && options[0]
-          ? { id: String(options[0].id ?? ''), name: String(options[0].name ?? ''), type: sources.includes('screen') ? 'screen' : 'window' }
-          : null;
-        resolve({ streamId, source });
+        resolve(describeDesktopPick(streamId, options, sources));
       });
     } catch (error) {
       resolve({ error });
@@ -711,7 +735,7 @@ function handleMediaGetDisplayMedia({ payload, requestId, app, webview }) {
     return respondError(webview, 'nova:media:getDisplayMedia', requestId, 'PERMISSION_DENIED', 'device:screen-capture permission required');
   }
   const audioToo = payload?.audio === true;
-  return chooseDesktopMedia(['screen', 'window']).then((outcome) => {
+  return chooseDesktopMedia(audioToo ? ['screen', 'window', 'audio'] : ['screen', 'window']).then((outcome) => {
     if (outcome.unavailable) {
       return respondError(webview, 'nova:media:getDisplayMedia', requestId, 'UNAVAILABLE', 'Screen capture picker is unavailable');
     }
@@ -729,7 +753,8 @@ function handleMediaGetDisplayMedia({ payload, requestId, app, webview }) {
       success: true,
       streamId: outcome.streamId,
       source: outcome.source,
-      ...(audioToo ? { audio: true } : {}),
+      // Only reported when the picker actually registered an audio track.
+      ...(audioToo && outcome.canRequestAudioTrack ? { audio: true } : {}),
     });
   });
 }
@@ -764,14 +789,17 @@ function handleMediaGetSystemAudio({ payload, requestId, app, webview }) {
     if (!stackAvailable) {
       return respondError(webview, 'nova:media:getSystemAudio', requestId, 'UNAVAILABLE', 'System audio loopback is unavailable');
     }
-    return chooseDesktopMedia(['screen']).then((outcome) => {
+    // The stream id only carries an audio track when the picker offered
+    // "Share audio" and the user kept it ticked; Chromium rejects an audio
+    // request on any other id, so an unticked box is a cancelled pick.
+    return chooseDesktopMedia(['screen', 'audio']).then((outcome) => {
       if (outcome.unavailable) {
         return respondError(webview, 'nova:media:getSystemAudio', requestId, 'UNAVAILABLE', 'Screen capture picker is unavailable');
       }
       if (outcome.error) {
         return respondError(webview, 'nova:media:getSystemAudio', requestId, 'ERROR', outcome.error?.message || 'System audio capture failed');
       }
-      if (outcome.cancelled) {
+      if (outcome.cancelled || !outcome.canRequestAudioTrack) {
         return respond(webview, 'nova:media:getSystemAudio', requestId, { cancelled: true });
       }
       recordMediaLease(app.id, 'system-audio');

@@ -111,7 +111,7 @@ with `{id:string}` because the facade methods accept paths and send
 | `media.checkMicrophone` | `true` | rejects `PERMISSION_DENIED` without `device:microphone` |
 | `media.getUserMedia(constraints)` | `MediaStream` | rejects TypeError (no video/audio); `PERMISSION_DENIED`; browser gate runs separately (ANY-of camera/mic) |
 | `media.getDisplayMedia()` | `MediaStream` for the screen/window the user picked in the trusted host picker, or `{cancelled:true}` | `device:screen-capture`; `UNAVAILABLE` `Screen capture picker is unavailable` when `chrome.desktopCapture` is absent |
-| `media.getSystemAudio()` | Audio-only `MediaStream` capturing the PulseAudio/PipeWire system loopback, or `{cancelled:true}` | `device:audio-loopback`; `UNAVAILABLE` `System audio loopback is unavailable` when no sound server responds |
+| `media.getSystemAudio()` | Audio-only `MediaStream` capturing the PulseAudio/PipeWire system loopback, or `{cancelled:true}` (also when the picked screen was not shared with audio) | `device:audio-loopback`; `UNAVAILABLE` `System audio loopback is unavailable` when no sound server responds |
 
 The media facade exposes a single `query` method for enumerating supported shared media.
 
