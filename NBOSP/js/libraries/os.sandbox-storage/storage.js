@@ -1321,14 +1321,16 @@ const { appDataSegment, generateRequestId, handleAPICall, log, openDialogs, resp
     if (!canMutateFile(node, app, sandbox)) {
       return respondError(webview, 'nova:fs:rename', requestId, 'PERMISSION_DENIED', 'Rename app-owned files directly; shared files must be selected by the user or require fs:access');
     }
+    // Validate the arguments before asking the user: an invalid name used to
+    // trigger the shared-file confirmation and only then fail.
+    if (typeof payload.name !== 'string' || !payload.name.trim()) {
+      return respondError(webview, 'nova:fs:rename', requestId, 'INVALID_ARGS', 'name is required');
+    }
     const confirmed = confirmSharedFileChange(app, node, 'rename', sandbox);
     if (confirmed === null) {
       return respondError(webview, 'nova:fs:rename', requestId, 'UNAVAILABLE', 'User confirmation is required to rename a shared file');
     }
     if (!confirmed) return respond(webview, 'nova:fs:rename', requestId, { cancelled: true });
-    if (!payload.name) {
-      return respondError(webview, 'nova:fs:rename', requestId, 'INVALID_ARGS', 'name is required');
-    }
     await FS.rename(node.id, payload.name);
     return respond(webview, 'nova:fs:rename', requestId, { success: true, name: payload.name });
   }
@@ -1340,11 +1342,9 @@ const { appDataSegment, generateRequestId, handleAPICall, log, openDialogs, resp
     if (!canMutateFile(node, app, sandbox)) {
       return respondError(webview, 'nova:fs:move', requestId, 'PERMISSION_DENIED', 'Move app-owned files directly; shared files must be selected by the user or require fs:access');
     }
-    const confirmed = confirmSharedFileChange(app, node, 'move', sandbox);
-    if (confirmed === null) {
-      return respondError(webview, 'nova:fs:move', requestId, 'UNAVAILABLE', 'User confirmation is required to move a shared file');
-    }
-    if (!confirmed) return respond(webview, 'nova:fs:move', requestId, { cancelled: true });
+    // Resolve and vet the destination before asking the user to confirm the
+    // move: a bad destination used to trigger the shared-file confirmation
+    // first and only then fail.
     const expandedDestPath = expandLogicalFsPath(String(payload.destPath ?? ''), app.id);
     if (expandedDestPath === null) {
       return respondError(webview, 'nova:fs:move', requestId, 'PERMISSION_DENIED', 'shared:/media: roots cannot address app data');
@@ -1363,6 +1363,11 @@ const { appDataSegment, generateRequestId, handleAPICall, log, openDialogs, resp
     if (!resolveFile({ id: destParent.id }, app.id, true, broadAccess)) {
       return respondError(webview, 'nova:fs:move', requestId, 'PERMISSION_DENIED', 'Destination folder is outside this app\'s data directory');
     }
+    const confirmed = confirmSharedFileChange(app, node, 'move', sandbox);
+    if (confirmed === null) {
+      return respondError(webview, 'nova:fs:move', requestId, 'UNAVAILABLE', 'User confirmation is required to move a shared file');
+    }
+    if (!confirmed) return respond(webview, 'nova:fs:move', requestId, { cancelled: true });
     await FS.move(node.id, destParent.id);
     return respond(webview, 'nova:fs:move', requestId, { success: true, path: FS.getPath(node.id) });
   }
