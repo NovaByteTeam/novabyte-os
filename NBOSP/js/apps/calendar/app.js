@@ -7,8 +7,12 @@
   init(content, state) {
     // ── NovaByte runtime guard ──────────────────────────────────────────
     if (!window.AppDirs?.getAppDataPath('com.nbosp.calendar', 'files')) {
-      content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      content.innerHTML = '<div style="font-size:32px">⚠️</div><div style="font-size:14px;text-align:center"><b>com.nbosp.calendar</b><br>' + _t('apps.calendar.appDataMissing') + '<br>' + _t('apps.calendar.requiresNovaByteOS') + '</div>';
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', {
+        heading: 'com.nbosp.calendar',
+        hint: _t('apps.calendar.appDataMissing') + ' ' + _t('apps.calendar.requiresNovaByteOS'),
+      }));
+      content.appendChild(warn);
       return;
     }
 
@@ -114,61 +118,56 @@
     let viewDate = new Date();
 
     // ── Root layout ─────────────────────────────────────────────────────
-    const root = createEl('div', { style: 'display:flex;height:100%;overflow:hidden;font-size:13px;' });
+    const root = createEl('nova-hstack', { height: '100%', gap: '0', align: 'stretch', wrap: 'nowrap' });
     content.appendChild(root);
 
     // ── Sidebar ──────────────────────────────────────────────────────────
-    const sidebar = createEl('div', { style: 'width:200px;flex-shrink:0;border-right:1px solid var(--border-subtle);display:flex;flex-direction:column;background:var(--bg-sunken);' });
+    const sidebar = createEl('nova-vstack', { className: 'calendar-sidebar', gap: '0' });
 
-    const miniNav   = createEl('div', { style: 'padding:10px 12px 4px;' });
-    const miniHdr   = createEl('div', { style: 'display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;' });
-    const miniTitle = createEl('span', { style: 'font-size:12px;font-weight:600;' });
-    const miniPrev  = createEl('button', { className: 'btn btn-icon btn-sm', style: 'padding:2px;' });
-    const miniNext  = createEl('button', { className: 'btn btn-icon btn-sm', style: 'padding:2px;' });
+    const miniNav   = createEl('nova-vstack', { gap: '6', padding: '10px 12px 4px' });
+    const miniHdr   = createEl('nova-hstack', { gap: '6', align: 'center', justify: 'space-between', wrap: 'nowrap' });
+    const miniTitle = createEl('span', { className: 'calendar-mini-title' });
+    const miniPrev  = createEl('nova-button', { 'aria-label': _t('apps.calendar.today') });
+    const miniNext  = createEl('nova-button', { 'aria-label': _t('apps.calendar.today') });
     miniPrev.innerHTML = svgIcon('chevron-left', 12);
     miniNext.innerHTML = svgIcon('chevron-right', 12);
     miniHdr.append(miniPrev, miniTitle, miniNext);
 
-    const miniGrid = createEl('div', { style: 'display:grid;grid-template-columns:repeat(7,1fr);gap:1px;font-size:10px;text-align:center;' });
+    const miniGrid = createEl('div', { className: 'calendar-mini-grid' });
     DAYS_MINI.forEach(d => {
-      miniGrid.appendChild(createEl('div', { textContent: d, style: 'color:var(--text-muted);padding:2px 0;font-weight:600;' }));
+      miniGrid.appendChild(createEl('div', { className: 'calendar-mini-weekday', textContent: d }));
     });
     miniNav.append(miniHdr, miniGrid);
 
-    const upcomingWrap  = createEl('div', { style: 'flex:1;overflow-y:auto;padding:8px 10px;border-top:1px solid var(--border-subtle);' });
-    const upcomingTitle = createEl('div', { textContent: _t('apps.calendar.upcoming'), style: 'font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted);margin-bottom:6px;' });
-    const upcomingList  = createEl('div');
+    const upcomingWrap  = createEl('nova-scroll', { className: 'calendar-upcoming', axis: 'vertical', padding: '8px 10px', expand: true });
+    const upcomingTitle = createEl('div', { className: 'calendar-upcoming-title', textContent: _t('apps.calendar.upcoming') });
+    const upcomingList  = createEl('nova-vstack', { className: 'calendar-upcoming-list' });
     upcomingWrap.append(upcomingTitle, upcomingList);
 
-    const newEvtBtn = createEl('button', { className: 'btn btn-primary', style: 'margin:10px;width:calc(100% - 20px);font-size:12px;' });
+    const newEvtBtn = createEl('nova-button', { className: 'calendar-new-event', variant: 'primary' });
     newEvtBtn.innerHTML = svgIcon('plus', 12) + ' ' + _t('apps.calendar.newEvent');
 
     sidebar.append(miniNav, upcomingWrap, newEvtBtn);
 
     // ── Main panel ───────────────────────────────────────────────────────
-    const main = createEl('div', { style: 'flex:1;display:flex;flex-direction:column;overflow:hidden;' });
+    const main = createEl('nova-vstack', { className: 'calendar-main', gap: '0', expand: true });
 
-    const toolbar   = createEl('div', { style: 'display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border-subtle);flex-shrink:0;' });
-    const prevBtn   = createEl('button', { className: 'btn btn-icon btn-sm' }); prevBtn.innerHTML  = svgIcon('chevron-left', 16);
-    const nextBtn   = createEl('button', { className: 'btn btn-icon btn-sm' }); nextBtn.innerHTML  = svgIcon('chevron-right', 16);
-    const todayBtn  = createEl('button', { className: 'btn btn-sm', textContent: _t('apps.calendar.today') });
-    const mainTitle = createEl('h3', { style: 'margin:0;font-size:15px;font-weight:700;flex:1;' });
+    const toolbar   = createEl('nova-toolbar', { className: 'calendar-toolbar' });
+    const prevBtn   = createEl('nova-button', { 'aria-label': _t('apps.calendar.today') }); prevBtn.innerHTML  = svgIcon('chevron-left', 16);
+    const nextBtn   = createEl('nova-button', { 'aria-label': _t('apps.calendar.today') }); nextBtn.innerHTML  = svgIcon('chevron-right', 16);
+    const todayBtn  = createEl('nova-button', { textContent: _t('apps.calendar.today') });
+    const mainTitle = createEl('h3', { className: 'nova-title calendar-title' });
 
-    const viewBtnsWrap = createEl('div', { style: 'display:flex;background:var(--bg-sunken);border-radius:8px;padding:3px;gap:2px;' });
+    const viewSeg = createEl('nova-segmented', { className: 'calendar-views', 'aria-label': 'View' });
     const VIEW_LABELS = { month: _t('apps.calendar.viewMonth'), week: _t('apps.calendar.viewWeek'), day: _t('apps.calendar.viewDay'), agenda: _t('apps.calendar.viewAgenda') };
     VALID_VIEWS.forEach(v => {
-      const b = createEl('button', {
-        textContent: VIEW_LABELS[v],
-        style: 'padding:4px 10px;border-radius:6px;border:none;cursor:pointer;font-size:12px;font-weight:500;transition:all 0.15s;'
-      });
-      b.dataset.view = v;
-      b.addEventListener('click', () => { view = v; renderMain(); updateViewBtns(); });
-      viewBtnsWrap.appendChild(b);
+      viewSeg.appendChild(createEl('nova-segment', { value: v, 'data-view': v, textContent: VIEW_LABELS[v] }));
     });
+    viewSeg.addEventListener('select', e => { view = e.detail.value; renderMain(); updateViewBtns(); });
 
-    toolbar.append(prevBtn, nextBtn, todayBtn, mainTitle, viewBtnsWrap);
+    toolbar.append(prevBtn, nextBtn, todayBtn, mainTitle, viewSeg);
 
-    const contentArea = createEl('div', { style: 'flex:1;overflow:auto;' });
+    const contentArea = createEl('nova-scroll', { className: 'calendar-content', axis: 'vertical', expand: true });
     main.append(toolbar, contentArea);
     root.append(sidebar, main);
 
@@ -189,7 +188,7 @@
 
       const frag = document.createDocumentFragment();
       for (let i = 0; i < firstDay; i++) {
-        frag.appendChild(createEl('div', { className: 'mini-day', style: 'padding:2px;' }));
+        frag.appendChild(createEl('div', { className: 'mini-day' }));
       }
       for (let d = 1; d <= daysIn; d++) {
         const dateStr = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
@@ -198,7 +197,7 @@
         const cell = createEl('div', {
           className: 'mini-day',
           textContent: String(d),
-          style: `padding:2px;border-radius:4px;cursor:pointer;${isToday ? 'background:var(--accent);color:var(--text-on-accent);font-weight:700;' : ''}`
+          style: isToday ? 'background:var(--nova-accent);color:var(--nova-on-accent);font-weight:700;' : ''
         });
         if (hasDot && !isToday) cell.style.textDecoration = 'underline';
         cell.addEventListener('click', () => {
@@ -220,14 +219,14 @@
 
       const frag = document.createDocumentFragment();
       if (!upcoming.length) {
-        frag.appendChild(createEl('div', { textContent: _t('apps.calendar.noUpcomingEvents'), style: 'font-size:11px;color:var(--text-muted);padding:4px 0;' }));
+        frag.appendChild(createEl('div', { className: 'nova-caption calendar-upcoming-empty', textContent: _t('apps.calendar.noUpcomingEvents') }));
       } else {
         upcoming.forEach(ev => {
-          const item = createEl('div', { style: 'padding:5px 0;border-bottom:1px solid var(--border-subtle);cursor:pointer;' });
-          const bar  = createEl('div', { style: `width:3px;height:28px;background:${ev.color};border-radius:2px;float:left;margin-right:8px;` });
-          const info = createEl('div', { style: 'overflow:hidden;' });
-          info.appendChild(createEl('div', { textContent: ev.title, style: 'font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' }));
-          info.appendChild(createEl('div', { textContent: ev.date + (ev.timeStart ? ' · ' + ev.timeStart : ''), style: 'font-size:10px;color:var(--text-muted);' }));
+          const item = createEl('nova-hstack', { className: 'calendar-upcoming-item', gap: '8', align: 'center', wrap: 'nowrap' });
+          const bar  = createEl('div', { className: 'calendar-bar', style: `background:${ev.color};` });
+          const info = createEl('nova-vstack', { className: 'calendar-upcoming-info', gap: '1' });
+          info.appendChild(createEl('div', { className: 'calendar-event-title', textContent: ev.title }));
+          info.appendChild(createEl('div', { className: 'nova-caption', textContent: ev.date + (ev.timeStart ? ' · ' + ev.timeStart : '') }));
           item.append(bar, info);
           item.addEventListener('click', () => openEventModal(parseDate(ev.date), ev)); // FIX: was new Date(ev.date) — UTC shift
           frag.appendChild(item);
@@ -238,21 +237,17 @@
 
     // ── View buttons ──────────────────────────────────────────────────────
     function updateViewBtns() {
-      viewBtnsWrap.querySelectorAll('button').forEach(b => {
-        const active = b.dataset.view === view;
-        b.style.background = active ? 'var(--accent)' : 'transparent';
-        b.style.color = active ? 'var(--text-on-accent)' : 'var(--text-primary)';
-      });
+      viewSeg.value = view;
     }
 
     // ── Month view ───────────────────────────────────────────────────────
     function renderMonthView(y, m) {
       mainTitle.textContent = viewDate.toLocaleDateString([], { month: 'long', year: 'numeric' });
-      const grid = createEl('div', { style: 'display:grid;grid-template-columns:repeat(7,1fr);height:100%;' });
+      const grid = createEl('div', { className: 'calendar-month-grid' });
 
       const hdrFrag = document.createDocumentFragment();
       DAYS_SHORT.forEach(day => {
-        hdrFrag.appendChild(createEl('div', { textContent: day, style: 'text-align:center;padding:6px 0;font-size:11px;font-weight:600;color:var(--text-muted);border-bottom:1px solid var(--border-subtle);' }));
+        hdrFrag.appendChild(createEl('div', { className: 'calendar-weekday', textContent: day }));
       });
       grid.appendChild(hdrFrag);
 
@@ -266,32 +261,26 @@
 
       const cellFrag = document.createDocumentFragment();
       for (let i = 0; i < firstDay; i++) {
-        cellFrag.appendChild(createEl('div', { style: 'border:1px solid var(--border-subtle);min-height:80px;background:var(--bg-sunken);opacity:0.5;' }));
+        cellFrag.appendChild(createEl('div', { className: 'calendar-day calendar-day-blank' }));
       }
       for (let day = 1; day <= daysIn; day++) {
         const isToday = day === todayD && m === todayM && y === todayY;
         const dateStr  = `${y}-${String(m + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
         const dayEvs   = byDate[dateStr] ?? [];
-        const cell = createEl('div', {
-          style: `border:1px solid var(--border-subtle);min-height:80px;padding:4px;cursor:pointer;transition:background 0.1s;position:relative;${isToday ? 'background:var(--accent-muted);' : ''}`
-        });
-        cell.appendChild(createEl('div', {
-          textContent: String(day),
-          style: `font-size:12px;font-weight:${isToday ? '700' : '400'};color:${isToday ? 'var(--accent)' : 'var(--text-primary)'};margin-bottom:3px;`
-        }));
+        const cell = createEl('div', { className: 'calendar-day' + (isToday ? ' today' : '') });
+        cell.appendChild(createEl('div', { className: 'calendar-day-number', textContent: String(day) }));
         dayEvs.slice(0, 3).forEach(ev => {
           // SECURITY: textContent only — never innerHTML with user data
           const label = (ev.timeStart ? ev.timeStart + ' ' : '') + ev.title;
           const evEl  = createEl('div', {
-            textContent: label,
-            style: `font-size:10px;background:${ev.color};color:${textOnColor(ev.color)};border-radius:3px;padding:1px 4px;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;`
+            className: 'calendar-chip', textContent: label, style: `background:${ev.color};color:${textOnColor(ev.color)};`,
           });
           evEl.addEventListener('click', e => { e.stopPropagation(); openEventModal(parseDate(dateStr), ev); });
           cell.appendChild(evEl);
         });
         cell.addEventListener('click', () => openEventModal(parseDate(dateStr), null));
-        cell.addEventListener('mouseenter', () => { if (!isToday) cell.style.background = 'var(--bg-elevated)'; });
-        cell.addEventListener('mouseleave', () => { cell.style.background = isToday ? 'var(--accent-muted)' : ''; });
+        cell.addEventListener('mouseenter', () => { if (!isToday) cell.style.background = 'var(--nova-bg-elevated)'; });
+        cell.addEventListener('mouseleave', () => { cell.style.background = ''; });
         cellFrag.appendChild(cell);
       }
       grid.appendChild(cellFrag);
@@ -313,15 +302,15 @@
         days[6].toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
 
       const today = new Date();
-      const grid  = createEl('div', { style: 'display:grid;grid-template-columns:40px repeat(7,1fr);height:100%;overflow-y:auto;' });
+      const grid  = createEl('div', { className: 'calendar-week-grid' });
 
       // Corner + day headers
-      grid.appendChild(createEl('div', { style: 'border-bottom:1px solid var(--border-subtle);' }));
+      grid.appendChild(createEl('div', { className: 'calendar-week-corner' }));
       days.forEach(dt => {
         const isToday = dt.toDateString() === today.toDateString();
         grid.appendChild(createEl('div', {
+          className: 'calendar-week-day' + (isToday ? ' today' : ''),
           textContent: dt.toLocaleDateString([], { weekday: 'short', day: 'numeric' }),
-          style: `text-align:center;padding:6px 4px;border-bottom:1px solid var(--border-subtle);border-left:1px solid var(--border-subtle);font-size:11px;font-weight:${isToday ? '700' : '400'};color:${isToday ? 'var(--accent)' : 'var(--text-primary)'};`
         }));
       });
 
@@ -330,16 +319,14 @@
 
       // FIX: All-day events row (no timeStart) — these were completely invisible before
       // because `parseInt('99') === hr` never matched any hour 0–23
-      grid.appendChild(createEl('div', {
-        textContent: _t('apps.calendar.allDay'), style: 'font-size:9px;color:var(--text-muted);padding:2px 4px;text-align:right;border-top:1px solid var(--border-subtle);line-height:2.8;'
-      }));
+      grid.appendChild(createEl('div', { className: 'calendar-week-gutter calendar-week-allday', textContent: _t('apps.calendar.allDay') }));
       days.forEach(dt => {
         // FIX: toDateStr (local) not toISOString (UTC) — prevents off-by-one in UTC− zones
         const dStr    = toDateStr(dt);
         const allDay  = (byDate[dStr] ?? []).filter(ev => !ev.timeStart);
-        const cell    = createEl('div', { style: 'border-top:1px solid var(--border-subtle);border-left:1px solid var(--border-subtle);min-height:28px;padding:1px;' });
+        const cell    = createEl('div', { className: 'calendar-week-cell calendar-week-allday-cell' });
         allDay.forEach(ev => {
-          const evEl = createEl('div', { textContent: ev.title, style: `font-size:10px;background:${ev.color};color:${textOnColor(ev.color)};border-radius:3px;padding:2px 4px;cursor:pointer;margin-bottom:1px;` });
+          const evEl = createEl('div', { className: 'calendar-chip calendar-week-chip', textContent: ev.title, style: `background:${ev.color};color:${textOnColor(ev.color)};` });
           evEl.addEventListener('click', () => openEventModal(dt, ev));
           cell.appendChild(evEl);
         });
@@ -349,17 +336,17 @@
       // Hourly rows
       for (let hr = 0; hr < 24; hr++) {
         grid.appendChild(createEl('div', {
+          className: 'calendar-week-gutter',
           textContent: hr === 0 ? '12a' : hr < 12 ? hr + 'a' : hr === 12 ? '12p' : (hr - 12) + 'p',
-          style: 'font-size:10px;color:var(--text-muted);padding:2px 4px;text-align:right;border-top:1px solid var(--border-subtle);'
         }));
         days.forEach(dt => {
           const dStr = toDateStr(dt); // FIX: local date string
-          const cell = createEl('div', { style: 'border-top:1px solid var(--border-subtle);border-left:1px solid var(--border-subtle);min-height:36px;padding:1px;position:relative;' });
+          const cell = createEl('div', { className: 'calendar-week-cell calendar-week-hour' });
           // FIX: Number(ev.timeStart.split(':')[0]) — correct hour parse, handles '09:30' → 9
           // Old: parseInt(ev.timeStart || '99') — broke when timeStart was empty ('99' !== any hr)
           const hrEvs = (byDate[dStr] ?? []).filter(ev => ev.timeStart && Number(ev.timeStart.split(':')[0]) === hr);
           hrEvs.forEach(ev => {
-            const evEl = createEl('div', { textContent: ev.title, style: `font-size:10px;background:${ev.color};color:${textOnColor(ev.color)};border-radius:3px;padding:2px 4px;cursor:pointer;` });
+            const evEl = createEl('div', { className: 'calendar-chip calendar-week-chip', textContent: ev.title, style: `background:${ev.color};color:${textOnColor(ev.color)};` });
             evEl.addEventListener('click', () => openEventModal(dt, ev));
             cell.appendChild(evEl);
           });
@@ -377,23 +364,25 @@
         .filter(ev => ev.date === dateStr)
         .sort((a, b) => a.timeStart.localeCompare(b.timeStart));
 
-      const wrap = createEl('div', { style: 'padding:16px;max-width:600px;' });
+      const wrap = createEl('nova-vstack', { className: 'calendar-day-view', gap: '0' });
       if (!dayEvs.length) {
-        wrap.appendChild(createEl('div', { textContent: _t('apps.calendar.dayViewEmpty'), style: 'color:var(--text-muted);font-size:13px;margin-top:24px;' }));
+        wrap.appendChild(createEl('nova-empty-state', { heading: _t('apps.calendar.dayViewEmpty') }));
       } else {
+        const list = createEl('nova-group', { className: 'calendar-day-list' });
         const frag = document.createDocumentFragment();
         dayEvs.forEach(ev => {
-          const row  = createEl('div', { style: 'display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--border-subtle);cursor:pointer;' });
-          const bar  = createEl('div', { style: `width:4px;border-radius:2px;background:${ev.color};flex-shrink:0;` });
-          const info = createEl('div', { style: 'flex:1;' });
-          info.appendChild(createEl('div', { textContent: ev.title, style: 'font-weight:600;font-size:14px;' }));
-          if (ev.timeStart) info.appendChild(createEl('div', { textContent: ev.timeStart + (ev.timeEnd ? ' – ' + ev.timeEnd : ''), style: 'font-size:12px;color:var(--text-muted);' }));
-          if (ev.desc)      info.appendChild(createEl('div', { textContent: ev.desc, style: 'font-size:12px;color:var(--text-secondary);margin-top:4px;' }));
+          const row  = createEl('nova-row', { className: 'calendar-event-row', role: 'button' });
+          const bar  = createEl('div', { className: 'calendar-bar calendar-bar-tall', style: `background:${ev.color};` });
+          const info = createEl('nova-vstack', { className: 'calendar-event-info', gap: '2' });
+          info.appendChild(createEl('div', { className: 'calendar-event-title', textContent: ev.title }));
+          if (ev.timeStart) info.appendChild(createEl('div', { className: 'nova-caption', textContent: ev.timeStart + (ev.timeEnd ? ' – ' + ev.timeEnd : '') }));
+          if (ev.desc)      info.appendChild(createEl('div', { className: 'nova-caption calendar-event-desc', textContent: ev.desc }));
           row.append(bar, info);
           row.addEventListener('click', () => openEventModal(viewDate, ev));
           frag.appendChild(row);
         });
-        wrap.appendChild(frag);
+        list.appendChild(frag);
+        wrap.appendChild(list);
       }
       wrap.addEventListener('click', e => { if (e.target === wrap) openEventModal(viewDate, null); });
       contentArea.replaceChildren(wrap);
@@ -407,35 +396,34 @@
         .filter(ev => ev.date >= today)
         .sort((a, b) => a.date.localeCompare(b.date) || a.timeStart.localeCompare(b.timeStart));
 
-      const wrap = createEl('div', { style: 'padding:16px;' });
+      const wrap = createEl('nova-vstack', { className: 'calendar-agenda', gap: '8' });
       if (!sorted.length) {
-        wrap.appendChild(createEl('div', { textContent: _t('apps.calendar.agendaEmpty'), style: 'color:var(--text-muted);' }));
+        wrap.appendChild(createEl('nova-empty-state', { heading: _t('apps.calendar.agendaEmpty') }));
         contentArea.replaceChildren(wrap);
         return;
       }
 
       let lastDate = '';
-      const frag = document.createDocumentFragment();
+      let group = null;
       sorted.forEach(ev => {
         if (ev.date !== lastDate) {
           lastDate = ev.date;
-          frag.appendChild(createEl('div', {
+          wrap.appendChild(createEl('div', {
+            className: 'calendar-agenda-date',
             textContent: parseDate(ev.date).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }),
-            style: 'font-size:12px;font-weight:700;color:var(--text-muted);margin:14px 0 6px;text-transform:uppercase;letter-spacing:0.06em;'
           }));
+          group = createEl('nova-group', { className: 'calendar-agenda-group' });
+          wrap.appendChild(group);
         }
-        const row  = createEl('div', { style: 'display:flex;gap:10px;padding:8px;border-radius:8px;cursor:pointer;margin-bottom:4px;' });
-        const bar  = createEl('div', { style: `width:4px;border-radius:2px;background:${ev.color};flex-shrink:0;` });
-        const info = createEl('div');
-        info.appendChild(createEl('div', { textContent: ev.title, style: 'font-weight:600;font-size:13px;' }));
-        if (ev.timeStart) info.appendChild(createEl('div', { textContent: ev.timeStart + (ev.timeEnd ? ' – ' + ev.timeEnd : ''), style: 'font-size:11px;color:var(--text-muted);' }));
+        const row  = createEl('nova-row', { className: 'calendar-event-row', role: 'button' });
+        const bar  = createEl('div', { className: 'calendar-bar', style: `background:${ev.color};` });
+        const info = createEl('nova-vstack', { className: 'calendar-event-info', gap: '1' });
+        info.appendChild(createEl('div', { className: 'calendar-event-title', textContent: ev.title }));
+        if (ev.timeStart) info.appendChild(createEl('div', { className: 'nova-caption', textContent: ev.timeStart + (ev.timeEnd ? ' – ' + ev.timeEnd : '') }));
         row.append(bar, info);
-        row.addEventListener('mouseenter', () => row.style.background = 'var(--bg-elevated)');
-        row.addEventListener('mouseleave', () => row.style.background = '');
         row.addEventListener('click', () => openEventModal(parseDate(ev.date), ev)); // FIX: parseDate not new Date(ev.date)
-        frag.appendChild(row);
+        group.appendChild(row);
       });
-      wrap.appendChild(frag);
       contentArea.replaceChildren(wrap);
     }
 
@@ -454,83 +442,56 @@
 
       // AbortController: all listeners attached with { signal } are torn down
       // in one call when the modal closes — no manual removeEventListener bookkeeping
-      const ac  = new AbortController();
-      const sig = ac.signal;
-      const close = () => { ac.abort(); overlay.remove(); };
-
-      const overlay = createEl('div', {
-        style: 'position:fixed;inset:0;background:rgba(0,0,0,0.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;z-index:9999;'
-      });
-      overlay.setAttribute('role', 'dialog');
-      overlay.setAttribute('aria-modal', 'true');
-      overlay.setAttribute('aria-label', isEdit ? _t('apps.calendar.editEvent') : _t('apps.calendar.newEvent'));
-
-      const modal = createEl('div', {
-        style: 'background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:12px;padding:20px;width:360px;max-width:90vw;'
-      });
-
-      // Keyboard: Escape closes, all listeners auto-removed on close via signal
-      document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); }, { signal: sig });
-
-      const titleRow = createEl('div', { style: 'display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;' });
-      titleRow.appendChild(createEl('span', { textContent: isEdit ? _t('apps.calendar.editEvent') : _t('apps.calendar.newEvent'), style: 'font-size:15px;font-weight:700;' }));
-      const closeBtn = createEl('button', { className: 'btn btn-icon btn-sm' });
-      closeBtn.innerHTML = svgIcon('x', 14);
-      closeBtn.addEventListener('click', close, { signal: sig });
-      titleRow.appendChild(closeBtn);
-      modal.appendChild(titleRow);
+      const ac    = new AbortController();
+      const sig   = ac.signal;
+      const close = () => { ac.abort(); modal.remove(); };
+      const modal = createEl('nova-modal', { heading: isEdit ? _t('apps.calendar.editEvent') : _t('apps.calendar.newEvent') });
+      modal.addEventListener('close', close, { signal: sig });
 
       // FIX: unique per-modal IDs prevent collisions if runtime ever mounts 2+ instances
       const uid = crypto.randomUUID().slice(0, 8);
 
       function field(labelText, inputId, el) {
-        const wrap = createEl('div', { style: 'margin-bottom:12px;' });
-        const lbl  = createEl('label', { textContent: labelText, style: 'display:block;font-size:11px;font-weight:600;color:var(--text-muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:0.06em;' });
-        if (inputId) lbl.htmlFor = inputId; // Accessibility: label → input association
-        wrap.append(lbl, el);
+        const wrap = createEl('nova-field', { label: labelText });
+        if (inputId) el.id = inputId; // Accessibility: label → input association
+        wrap.appendChild(el);
         return wrap;
       }
 
-      const titleInp = createEl('input', { className: 'input', placeholder: _t('apps.calendar.titlePlaceholder'), value: existing?.title ?? '', id: `evt-t-${uid}`, style: 'width:100%;' });
+      const titleInp = createEl('nova-text-field', { placeholder: _t('apps.calendar.titlePlaceholder'), value: existing?.title ?? '', id: `evt-t-${uid}` });
       modal.appendChild(field(_t('apps.calendar.titleLabel'), `evt-t-${uid}`, titleInp));
 
       // FIX: toDateStr(date) — safe local date string even if `date` came from parseDate()
       const safeDate = (date instanceof Date && !isNaN(date)) ? toDateStr(date) : toDateStr(new Date());
-      const dateInp  = createEl('input', { type: 'date', className: 'input', value: safeDate, id: `evt-d-${uid}`, style: 'width:100%;' });
+      const dateInp  = createEl('nova-text-field', { type: 'date', value: safeDate, id: `evt-d-${uid}` });
       modal.appendChild(field(_t('apps.calendar.dateLabel'), `evt-d-${uid}`, dateInp));
 
-      const timeStartInp = createEl('input', { type: 'time', className: 'input', value: existing?.timeStart ?? '', id: `evt-ts-${uid}`, style: 'flex:1;' });
-      const timeEndInp   = createEl('input', { type: 'time', className: 'input', value: existing?.timeEnd ?? '', id: `evt-te-${uid}`, style: 'flex:1;' });
-      const timeRow = createEl('div', { style: 'display:flex;gap:8px;margin-bottom:12px;' });
-      function timeField(labelText, inputId, el) {
-        const w   = createEl('div', { style: 'flex:1;' });
-        const lbl = createEl('label', { textContent: labelText, style: 'display:block;font-size:11px;font-weight:600;color:var(--text-muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:0.06em;' });
-        lbl.htmlFor = inputId;
-        w.append(lbl, el);
-        return w;
-      }
-      timeRow.append(timeField(_t('apps.calendar.startLabel'), `evt-ts-${uid}`, timeStartInp), timeField(_t('apps.calendar.endLabel'), `evt-te-${uid}`, timeEndInp));
+      const timeStartInp = createEl('nova-text-field', { type: 'time', value: existing?.timeStart ?? '', id: `evt-ts-${uid}` });
+      const timeEndInp   = createEl('nova-text-field', { type: 'time', value: existing?.timeEnd ?? '', id: `evt-te-${uid}` });
+      const timeRow = createEl('nova-hstack', { className: 'calendar-time-row', gap: '8', wrap: 'nowrap', align: 'start' });
+      timeRow.append(field(_t('apps.calendar.startLabel'), `evt-ts-${uid}`, timeStartInp), field(_t('apps.calendar.endLabel'), `evt-te-${uid}`, timeEndInp));
       modal.appendChild(timeRow);
 
-      const descInp = createEl('textarea', { className: 'input', id: `evt-dc-${uid}`, placeholder: _t('apps.calendar.descPlaceholder'), style: 'width:100%;resize:vertical;min-height:56px;' });
+      const descInp = createEl('textarea', { className: 'nova-textarea', id: `evt-dc-${uid}`, placeholder: _t('apps.calendar.descPlaceholder') });
       descInp.value = existing?.desc ?? '';
       modal.appendChild(field(_t('apps.calendar.descLabel'), `evt-dc-${uid}`, descInp));
 
       // Color picker
-      const colorWrap = createEl('div', { style: 'margin-bottom:16px;' });
-      colorWrap.appendChild(createEl('label', { textContent: _t('apps.calendar.colorLabel'), style: 'display:block;font-size:11px;font-weight:600;color:var(--text-muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:0.06em;' }));
-      const colorRow = createEl('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;' });
+      const colorWrap = createEl('nova-vstack', { className: 'calendar-colors', gap: '6' });
+      colorWrap.appendChild(createEl('div', { className: 'calendar-colors-label', textContent: _t('apps.calendar.colorLabel') }));
+      const colorRow = createEl('nova-hstack', { gap: '6' });
       // SECURITY: validate color from existing event against known COLORS
       let selectedColor = (existing?.color && COLORS.includes(existing.color)) ? existing.color : COLORS[0];
       const colorBtns = COLORS.map((c, i) => {
         const cb = createEl('button', {
+          className: 'calendar-swatch' + (c === selectedColor ? ' on' : ''),
           title: COLOR_NAMES[i],
-          style: `width:22px;height:22px;border-radius:50%;background:${c};border:2px solid ${c === selectedColor ? 'var(--text-primary)' : 'transparent'};cursor:pointer;`
+          style: `background:${c};`,
         });
         cb.setAttribute('aria-label', COLOR_NAMES[i]);
         cb.addEventListener('click', () => {
           selectedColor = c;
-          colorBtns.forEach((b, j) => b.style.borderColor = COLORS[j] === c ? 'var(--text-primary)' : 'transparent');
+          colorBtns.forEach((b, j) => b.classList.toggle('on', COLORS[j] === c));
         }, { signal: sig });
         colorRow.appendChild(cb);
         return cb;
@@ -580,14 +541,14 @@
       titleInp.addEventListener('keydown', e => { if (e.key === 'Enter') handleSave(); }, { signal: sig });
 
       // Actions row
-      const actions  = createEl('div', { style: 'display:flex;gap:8px;justify-content:space-between;' });
-      const saveBtn  = createEl('button', { className: 'btn btn-primary', textContent: isEdit ? _t('apps.calendar.saveChanges') : _t('apps.calendar.addEvent') });
-      const cancelBtn = createEl('button', { className: 'btn', textContent: _t('common.cancel') });
+      const actions  = createEl('nova-hstack', { className: 'calendar-modal-actions', gap: '8', wrap: 'nowrap' });
+      const saveBtn  = createEl('nova-button', { variant: 'primary', textContent: isEdit ? _t('apps.calendar.saveChanges') : _t('apps.calendar.addEvent') });
+      const cancelBtn = createEl('nova-button', { textContent: _t('common.cancel') });
       saveBtn.addEventListener('click',   handleSave, { signal: sig });
       cancelBtn.addEventListener('click', close,      { signal: sig });
 
       if (isEdit) {
-        const delBtn = createEl('button', { className: 'btn', style: 'color:var(--text-danger);border-color:var(--text-danger);', textContent: _t('apps.calendar.delete') });
+        const delBtn = createEl('nova-button', { variant: 'danger', textContent: _t('apps.calendar.delete') });
         delBtn.addEventListener('click', () => {
           const nextEvents = events.filter(ev => ev.id !== existing.id);
           if (!saveEvents(nextEvents)) return;
@@ -595,13 +556,11 @@
           close(); renderAll();
         }, { signal: sig });
         actions.appendChild(delBtn);
-      } else {
-        actions.appendChild(createEl('div'));
       }
-      actions.append(cancelBtn, saveBtn);
+      actions.append(createEl('nova-spacer'), cancelBtn, saveBtn);
       modal.appendChild(actions);
-      overlay.appendChild(modal);
-      document.body.appendChild(overlay);
+      content.appendChild(modal);
+      modal.open = true;
 
       // FIX: requestAnimationFrame instead of setTimeout(..., 50) — no magic delay,
       // fires reliably after paint when the element is actually in the DOM
