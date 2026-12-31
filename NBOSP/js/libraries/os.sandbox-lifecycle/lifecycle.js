@@ -18,7 +18,7 @@ const { MacPolicy, executionAppForUnit, hasNxfDeclaration, hasRootExecutionGrant
 const { activeSandboxes } = g.SandboxStateKit;
 const { getRootAuditEntries, installRootApiAudit, isRootExecutionApp, recordRootAudit, reloadAfterRootRevocation, rootAuditSubscribers, rootExecutionApps } = g.SandboxRootAuditKit;
 const { API_HANDLERS, GUEST_FORBIDDEN_IPC_APIS, appBadgeState, cancelAppIpcForSandbox, clearAppAlarms, decodeBase64Utf8, deliverPushMessage, deliverShareTarget, dispatchIsolatedProcessRequest, encodeBase64Utf8, ensurePushConnection, escapeHtml, eventSubscriptions, flushPushQueue, generateRequestId, generateSandboxId, getBadge, handleAPICall, loadPushState, log, normalizedShareTargetMimes, openDialogs, parsePositiveInt, pauseAppAlarms, publishBadge, pushUnitRuns, respond, resumeAppAlarms, serialMirror, setupAPIBridge, setupIframeBridge, shareTargetMatches } = g.SandboxIpcKit;
-const { StorageLedger, clearAllStorage, fsWatchConfig, fsWatchers, handleStorageGet, looksLikeUtf8Text, migrateStorageOwner, normalizeFsSavePayload, normalizePickerAcceptList, pickerAcceptMatcher, stopFsWatchersForApp, storageClear, storageLedgerSnapshot, storageUserQuotaBytes, validateStorageKey } = g.SandboxStorageKit;
+const { StorageLedger, clearAllStorage, fsWatchConfig, fsWatchers, stopFsWatcher, handleStorageGet, looksLikeUtf8Text, migrateStorageOwner, normalizeFsSavePayload, normalizePickerAcceptList, pickerAcceptMatcher, stopFsWatchersForApp, storageClear, storageLedgerSnapshot, storageUserQuotaBytes, validateStorageKey } = g.SandboxStorageKit;
 const { APP_SERVE_HEARTBEAT_INTERVAL_MS, RELAXED_CSP_META, buildCapabilityShim, buildIsolatedTransportScript, buildLibraryBootstrap, buildNovaOSFacadeSource, buildUnrestrictedLibraryApi, deferPackagedScripts, injectCapabilityShim, isEscapePopupsOptedIn, isIframeRuntimeOptedIn, isNestedWebviewOptedIn, isNestedWebviewPermitted, loadAppContent, sanitizeSandboxAttr, setupErrorHandling, setupPermissionRequestGate, setupSandboxPopupHandler, showErrorPage, stableServeAppId } = g.SandboxWebviewKit;
 const { isInternalHost, resolveAndClassifyUrl, resolveAndClassifyWebSocketUrl } = g.SandboxNetworkKit;
 const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
@@ -1291,12 +1291,21 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
     // activeSandboxes.delete(sandboxId) already ran at the top of this
     // function — that early delete is the reentrancy guard, see the
     // comment there for why.
-    // A badge is a view of live state — a closed app has no live state.
+    // A badge is a view of live state — a closed app has no live state. The
+    // badge is the app's, so it only goes away with the app's last window
+    // (anotherWindowUsesPartition is "some other window of this app is
+    // live", computed above).
     try {
-      if (appBadgeState.delete(appId)) publishBadge(appId);
+      if (!anotherWindowUsesPartition && appBadgeState.delete(appId)) publishBadge(appId);
     } catch (_) { /* best-effort */ }
-    // Same for fs watchers: no sandbox, nowhere to push events.
-    try { stopFsWatchersForApp(appId); } catch (_) { /* best-effort */ }
+    // fs watchers push into the window (sandbox) that registered them: only
+    // this sandbox's watchers have nowhere to go. Stopping the whole app's
+    // here silently took the other windows' watchers away.
+    try {
+      for (const [watcherId, watcher] of [...fsWatchers.entries()]) {
+        if (watcher?.sandbox === sandbox || watcher?.webview === webview) stopFsWatcher(watcherId);
+      }
+    } catch (_) { /* best-effort */ }
     log('debug', `Destroyed sandbox: ${sandboxId}`);
     if (typeof EventLog !== 'undefined') {
       EventLog.log({ app: 'AppSandbox', category: 'security', severity: 'info', message: `Destroyed sandbox ${sandboxId}`, data: { appId: sandbox.appId, sandboxId } });
