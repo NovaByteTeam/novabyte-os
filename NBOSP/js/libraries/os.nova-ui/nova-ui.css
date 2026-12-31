@@ -2127,6 +2127,12 @@ nova-tree {
 ) {
   outline: none;
 }
+/* A native field keeps its border when the pointer focused it: its focus
+   rule hides the border under the ring, and the rule above takes the ring
+   away. */
+:root[data-nova-input-modality="pointer"] :is(.nova-input, .nova-textarea):focus-visible:not(.nova-focus) {
+  border-color: var(--nova-border);
+}
 
 /* ── Combobox ──────────────────────────────────────────────────────────── */
 nova-combobox {
