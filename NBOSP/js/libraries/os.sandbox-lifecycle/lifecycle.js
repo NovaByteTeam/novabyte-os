@@ -90,18 +90,27 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
   function createSandbox(app, container, state, launchOptions = {}, forceSandbox = false) {
     if (app?.id) resumeAppAlarms(app.id);
     const webview = document.createElement('webview');
-    const vpnNavigationGuard = (event) => {
-      if (!isVpnBoundaryRequired(app)) return;
+    // While an app needs the VPN boundary, its own page must not navigate away
+    // from this origin. NW.js gives a <webview> no `will-navigate` event (that is
+    // Electron's), so the guard runs on the guest's main-frame requests:
+    // webview.request.onBeforeRequest is blocking, and registered before the
+    // first navigation it covers that navigation too (verified on NW.js 0.123.0;
+    // about:/data: top-level URLs raise no request, so the hook never sees them).
+    const isUnmanagedVpnNavigation = (url) => {
+      if (!isVpnBoundaryRequired(app)) return false;
       try {
-        const target = new URL(event.url);
-        if (target.origin === window.location.origin) return;
+        if (new URL(url).origin === window.location.origin) return false;
       } catch (_) {
-        if (event.url === 'about:blank') return;
+        if (url === 'about:blank') return false;
       }
-      event.preventDefault();
-      log('warn', `Blocked unmanaged navigation from VPN provider app ${app.id}: ${event.url || 'invalid URL'}`);
+      log('warn', `Blocked unmanaged navigation from VPN provider app ${app.id}: ${url || 'invalid URL'}`);
+      return true;
     };
-    webview.addEventListener('will-navigate', vpnNavigationGuard);
+    webview.request?.onBeforeRequest?.addListener(
+      details => (details?.type === 'main_frame' && isUnmanagedVpnNavigation(details.url)) ? { cancel: true } : {},
+      { urls: ['<all_urls>'] },
+      ['blocking']
+    );
 
     // nodeintegration=false means the app cannot require() Node.js modules
     // even if the preload script has access — defense in depth.
