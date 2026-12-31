@@ -97,7 +97,7 @@
       { id: 'storage',         nameKey: 'settings.sidebar.storage',        icon: 'database'      },
       { id: 'notifications',   nameKey: 'settings.sidebar.notifications',  icon: 'bell'          },
       { id: 'privacy',         nameKey: 'settings.sidebar.privacy',        icon: 'lock'          },
-      { id: 'autofill',        nameKey: 'settings.sidebar.autofill',       icon: 'shield'        },
+      { id: 'autofill',        nameKey: 'settings.sidebar.autofill',       icon: 'autofill'      },
       { id: 'root',            nameKey: 'settings.sidebar.root',           icon: 'shield'        },
       { id: 'default-apps',    nameKey: 'settings.sidebar.defaultApps',    icon: 'default-apps'  },
       { id: 'about',           nameKey: 'settings.sidebar.about',          icon: 'info'          }
@@ -2665,7 +2665,7 @@
       }
 
       // Master switch
-      const switchGroup = createEl('div', { className: 'nook-group' });
+      const switchGroup = createEl('div', { className: 'nook-group nook-group--wide' });
       switchGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.autofill.enabled') }));
       switchGroup.appendChild(buildToggleRow({
         rowClass: 'nook-toggle-row',
@@ -2744,7 +2744,13 @@
               { label: _t('settings.autofill.delete'), value: true, danger: true },
             ]);
             if (!confirmed) return;
-            await vault.remove(entry.id);
+            try {
+              await vault.remove(entry.id);
+            } catch (error) {
+              devLog('autofill vault delete failed', error);
+              await showModal(_t('settings.autofill.deleteTitle'), _t('settings.autofill.deleteFailed'));
+              return;
+            }
             renderContent();
           }, { signal: lifecycle.signal });
           row.append(icon, info, editBtn, deleteBtn);

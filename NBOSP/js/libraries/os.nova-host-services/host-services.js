@@ -1866,17 +1866,21 @@ async function loadAutofillVault() {
   return autofillVaultLoading;
 }
 
-async function saveAutofillVault(entries) {
+async function saveAutofillVault(entries, { removal = false } = {}) {
   const list = entries.map(normalizeAutofillVaultEntry).filter(Boolean).slice(0, AUTOFILL_VAULT_MAX_ENTRIES);
   let vault = list;
-  const subtle = autofillVaultSubtle();
-  if (subtle) {
+  // An empty list holds no secrets, so "delete all" works without crypto.
+  if (list.length) {
     const key = await autofillVaultKey(true);
     if (key) {
       const iv = new Uint8Array(12);
       autofillVaultWebCrypto().getRandomValues(iv);
-      const data = await subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(list)));
+      const data = await autofillVaultSubtle().encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(list)));
       vault = { enc: 'v1', iv: autofillVaultBase64(iv), data: autofillVaultBase64(new Uint8Array(data)) };
+    } else if (!removal || !Array.isArray(autofillRawState().vault)) {
+      // Only deleting from an already-plaintext vault may write plaintext:
+      // it exposes nothing that wasn't exposed before.
+      throw new Error('The autofill vault cannot be encrypted, so nothing was saved');
     }
   }
   // The registry caps a value at 256 KB; refuse before it does, so a full
@@ -1951,7 +1955,7 @@ const AutofillVault = Object.freeze({
   async remove(id) {
     await loadAutofillVault();
     if (!autofillVaultEntries.some(entry => entry.id === id)) return false;
-    await saveAutofillVault(autofillVaultEntries.filter(entry => entry.id !== id));
+    await saveAutofillVault(autofillVaultEntries.filter(entry => entry.id !== id), { removal: true });
     return true;
   },
   async clear() {
