@@ -824,6 +824,18 @@ function extractObjectBlock(source, declaration) {
       else if (character === quote) quote = null;
       continue;
     }
+    // Comments are skipped: an apostrophe or a brace in a comment is not
+    // part of the object.
+    if (character === "/" && source[index + 1] === "/") {
+      const newline = source.indexOf("\n", index);
+      index = newline === -1 ? source.length : newline;
+      continue;
+    }
+    if (character === "/" && source[index + 1] === "*") {
+      const close = source.indexOf("*/", index + 2);
+      index = close === -1 ? source.length : close + 1;
+      continue;
+    }
     if (character === "'" || character === '"' || character === "`") {
       quote = character;
       continue;
