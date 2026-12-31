@@ -14,14 +14,12 @@
 
     // ── NovaByte runtime guard ──────────────────────────────────────────────
     if (!window.AppDirs?.getAppDataPath('com.nbosp.gallery', 'files')) {
-      content.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      const warn = createEl('div', { style: 'font-size:32px' });
-      warn.textContent = '⚠️';
-      const msg = createEl('div', { style: 'font-size:14px;text-align:center' });
-      const bold = createEl('b');
-      bold.textContent = 'com.nbosp.gallery';
-      msg.append(bold, document.createElement('br'), _t('apps.gallery.appDataMissing'), document.createElement('br'), _t('apps.gallery.requiresNovaByte'));
-      content.append(warn, msg);
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', {
+        heading: 'com.nbosp.gallery',
+        hint: _t('apps.gallery.appDataMissing') + ' ' + _t('apps.gallery.requiresNovaByte'),
+      }));
+      content.appendChild(warn);
       return;
     }
     const mediaLibrary = await options.novaLibraries?.import('os.media');
@@ -34,53 +32,54 @@
     const nativeFs = linuxNative ? require('fs').promises : null;
 
     // ── Root ────────────────────────────────────────────────────────────────
-    const root = createEl('div', { style: 'display:flex;flex-direction:column;height:100%;background:var(--bg-base);overflow:hidden;' });
+    const root = createEl('nova-vstack', { className: 'gallery-root', height: '100%', gap: '0' });
     content.appendChild(root);
 
     // ── Toolbar ─────────────────────────────────────────────────────────────
-    const toolbar = createEl('div', { style: 'display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid var(--border-subtle);flex-shrink:0;background:var(--bg-elevated);' });
-    const titleEl = createEl('span', { textContent: _t('apps.gallery.title'), style: 'font-size:13px;font-weight:600;flex:1;color:var(--text-primary);' });
-    const countEl = createEl('span', { style: 'font-size:11px;color:var(--text-muted);' });
-    const refreshBtn = createEl('button', { className: 'browser-nav-btn', title: _t('common.refresh') });
+    const toolbar = createEl('nova-toolbar');
+    const titleEl = createEl('strong', { textContent: _t('apps.gallery.title') });
+    const countEl = createEl('nova-badge', { variant: 'neutral' });
+    const refreshBtn = createEl('nova-button', { title: _t('common.refresh'), 'aria-label': _t('common.refresh') });
     refreshBtn.innerHTML = svgIcon('refresh', 15);
-    toolbar.append(titleEl, countEl, refreshBtn);
+    toolbar.append(titleEl, createEl('nova-spacer'), countEl, refreshBtn);
     root.appendChild(toolbar);
 
     // ── Grid ────────────────────────────────────────────────────────────────
-    const gridWrap = createEl('div', { style: 'flex:1;overflow-y:auto;padding:12px;' });
-    const grid = createEl('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;' });
+    const gridWrap = createEl('nova-scroll', { axis: 'vertical', padding: '12', expand: true });
+    const grid = createEl('div', { className: 'gallery-grid' });
     gridWrap.appendChild(grid);
     root.appendChild(gridWrap);
 
     // ── Lightbox ────────────────────────────────────────────────────────────
     const lb = createEl('div', {
-      style: 'display:none;position:absolute;inset:0;background:var(--bg-overlay);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:var(--text-primary);z-index:200;align-items:center;justify-content:center;flex-direction:column;',
+      className: 'gallery-lightbox',
+      style: 'display:none',
       role: 'dialog',
       'aria-modal': 'true',
       'aria-label': _t('apps.gallery.viewerAria'),
     });
     const lbImg = createEl('img', {
-      style: 'max-width:88%;max-height:82%;object-fit:contain;border-radius:6px;box-shadow:0 8px 48px rgba(0,0,0,0.8);user-select:none;',
+      className: 'gallery-lightbox-img',
       draggable: 'false',
       alt: '',
     });
-    const lbClose = createEl('button', {
-      style: 'position:absolute;top:10px;right:14px;background:var(--bg-elevated);border:1px solid var(--border-default);color:var(--text-primary);border-radius:6px;width:30px;height:30px;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;',
+    const lbClose = createEl('nova-button', {
+      className: 'gallery-lightbox-close',
       'aria-label': _t('common.close'),
     });
     lbClose.innerHTML = svgIcon('x', 14);
-    const lbPrev = createEl('button', {
-      style: 'position:absolute;left:10px;background:var(--bg-elevated);border:1px solid var(--border-default);color:var(--text-primary);border-radius:50%;width:38px;height:38px;cursor:pointer;display:flex;align-items:center;justify-content:center;',
+    const lbPrev = createEl('nova-button', {
+      className: 'gallery-lightbox-prev',
       'aria-label': _t('apps.gallery.previousImageAria'),
     });
     lbPrev.innerHTML = svgIcon('chevron-left', 18);
-    const lbNext = createEl('button', {
-      style: 'position:absolute;right:10px;background:var(--bg-elevated);border:1px solid var(--border-default);color:var(--text-primary);border-radius:50%;width:38px;height:38px;cursor:pointer;display:flex;align-items:center;justify-content:center;',
+    const lbNext = createEl('nova-button', {
+      className: 'gallery-lightbox-next',
       'aria-label': _t('apps.gallery.nextImageAria'),
     });
     lbNext.innerHTML = svgIcon('chevron-right', 18);
     const lbCaption = createEl('div', {
-      style: 'position:absolute;bottom:12px;left:50%;transform:translateX(-50%);color:var(--text-primary);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:80%;text-align:center;',
+      className: 'gallery-lightbox-caption',
       'aria-live': 'polite',
     });
     lb.append(lbImg, lbClose, lbPrev, lbNext, lbCaption);
@@ -183,14 +182,8 @@
 
     // ── Lightbox helpers ─────────────────────────────────────────────────────
     function setLbNavState() {
-      const atStart = lbIdx <= 0;
-      const atEnd = lbIdx >= images.length - 1;
-      lbPrev.style.opacity = atStart ? '0.25' : '1';
-      lbNext.style.opacity = atEnd  ? '0.25' : '1';
-      lbPrev.disabled = atStart;
-      lbNext.disabled = atEnd;
-      lbPrev.setAttribute('aria-disabled', String(atStart));
-      lbNext.setAttribute('aria-disabled', String(atEnd));
+      lbPrev.disabled = lbIdx <= 0;
+      lbNext.disabled = lbIdx >= images.length - 1;
     }
 
     async function openLb(idx) {
@@ -277,19 +270,18 @@
       // Rebuild grid using a DocumentFragment to avoid repeated reflows.
       const frag = document.createDocumentFragment();
 
+      // An emptied badge still draws its pill, so hide it instead of blanking it.
+      countEl.hidden = !images.length;
       countEl.textContent = images.length
         ? _t(images.length > 1 ? 'apps.gallery.imageCountPlural' : 'apps.gallery.imageCount', { count: images.length })
         : '';
 
       if (!images.length) {
-        const empty = createEl('div', { style: 'grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:64px 24px;color:var(--text-muted);gap:8px;text-align:center;' });
-        empty.innerHTML = svgIcon('image', 38);
-        const noImg = createEl('div', { style: 'font-size:13px;margin-top:10px;color:var(--text-secondary);' });
-        noImg.textContent = _t('apps.gallery.noImagesFound');
-        const hint = createEl('div', { style: 'font-size:11px;margin-top:4px;' });
-        hint.textContent = _t('apps.gallery.emptyHint');
-        empty.append(noImg, hint);
-        frag.appendChild(empty);
+        frag.appendChild(createEl('nova-empty-state', {
+          className: 'gallery-empty',
+          heading: _t('apps.gallery.noImagesFound'),
+          hint: _t('apps.gallery.emptyHint'),
+        }));
         grid.textContent = '';  // fast clear
         grid.appendChild(frag);
         return;
@@ -298,7 +290,7 @@
       for (let idx = 0; idx < images.length; idx++) {
         const f = images[idx];
         const card = createEl('div', {
-          style: 'border-radius:8px;overflow:hidden;cursor:pointer;background:var(--bg-elevated);border:1px solid var(--border-subtle);aspect-ratio:1;display:flex;align-items:center;justify-content:center;transition:transform 0.13s,border-color 0.13s;position:relative;',
+          className: 'gallery-card',
           title: f.name,
           role: 'button',
           tabindex: '0',
@@ -309,8 +301,6 @@
         const openThisCard = () => openLb(idx);
         card.addEventListener('click', openThisCard);
         card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openThisCard(); } });
-        card.addEventListener('mouseenter', () => { card.style.transform = 'scale(1.04)'; card.style.borderColor = 'var(--accent)'; });
-        card.addEventListener('mouseleave', () => { card.style.transform = ''; card.style.borderColor = ''; });
 
         const showImage = url => {
           if (!url || !card.isConnected) return;
@@ -322,7 +312,7 @@
           });
           img.addEventListener('error', () => {
             img.remove();
-            const icon = createEl('div', { style: 'color:var(--text-muted);' });
+            const icon = createEl('div', { className: 'gallery-card-icon' });
             icon.innerHTML = svgIcon('image', 24);
             card.insertBefore(icon, card.firstChild);
           });
@@ -331,16 +321,14 @@
           card.insertBefore(img, card.firstChild);
         };
         const icon = createEl('div', {
-          style: 'color:var(--text-muted);',
+          className: 'gallery-card-icon',
           'data-image-placeholder': '',
         });
         icon.innerHTML = svgIcon('image', 24);
         card.appendChild(icon);
         void getUrl(f).then(showImage);
 
-        const label = createEl('div', {
-          style: 'position:absolute;bottom:0;left:0;right:0;padding:4px 6px;background:var(--bg-base);color:var(--text-primary);font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;',
-        });
+        const label = createEl('div', { className: 'gallery-card-label' });
         label.textContent = f.name;  // textContent — never innerHTML for user data
         card.appendChild(label);
         frag.appendChild(card);
@@ -386,6 +374,7 @@
           window.NovaI18n?.applyStaticDom?.(content);
           titleEl.textContent = _t('apps.gallery.title');
           refreshBtn.title = _t('common.refresh');
+          refreshBtn.setAttribute('aria-label', _t('common.refresh'));
           lb.setAttribute('aria-label', _t('apps.gallery.viewerAria'));
           lbClose.setAttribute('aria-label', _t('common.close'));
           lbPrev.setAttribute('aria-label', _t('apps.gallery.previousImageAria'));

@@ -1,34 +1,79 @@
-/* Gallery gets its own sizing boundary; navigation controls use shared styles. */
-@layer apps {
-  .app-window[data-app-id="com.nbosp.gallery"] .window-content { min-width: 0; min-height: 0; overflow: hidden; }
-}
+/* Gallery-only layout: the thumbnail grid and the lightbox over it. Controls and theming come from os.nova-ui. */
+.app-window[data-app-id="com.nbosp.gallery"] {
+  .window-content { min-width: 0; min-height: 0; overflow: hidden; }
+  .gallery-root { background: var(--nova-bg); overflow: hidden; }
 
-@layer apps {
-  .app-window[data-app-id="com.nbosp.gallery"] .browser-nav-btn {
-    width: 32px;
-    height: 32px;
-    border: none;
-    background: transparent;
-    border-radius: 8px;
-    color: var(--text-secondary);
-    cursor: pointer;
+  /* auto-fill, not the kit grid's auto-fit: a near-empty folder keeps its tile width. */
+  .gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: var(--nova-space-4);
+  }
+  /* Alone in the grid, the empty state takes the whole scroll area. */
+  .gallery-grid:has(> .gallery-empty) { min-height: 100%; }
+  .gallery-empty { grid-column: 1 / -1; }
+
+  .gallery-card {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: background 120ms, color 120ms, transform 80ms;
-    flex-shrink: 0;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border: var(--nova-border-width) solid var(--nova-border-subtle);
+    border-radius: var(--nova-r-control);
+    background: var(--nova-bg-elevated);
+    cursor: pointer;
+    transition: transform var(--nova-t-fast), border-color var(--nova-t-fast);
   }
-  .app-window[data-app-id="com.nbosp.gallery"] .browser-nav-btn:hover {
-    background: var(--bg-hover);
-    color: var(--text-primary);
-    transform: scale(1.08);
+  .gallery-card:hover, .gallery-card:focus-visible { transform: scale(1.04); border-color: var(--nova-accent); }
+  .gallery-card:focus-visible { outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color); outline-offset: var(--nova-focus-ring-offset); }
+  .gallery-card-icon { color: var(--nova-text-muted); }
+  .gallery-card-label {
+    position: absolute;
+    inset: auto 0 0;
+    padding: var(--nova-space-1) var(--nova-space-3);
+    background: var(--nova-bg);
+    color: var(--nova-text);
+    font-size: var(--nova-font-size-caption);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  .app-window[data-app-id="com.nbosp.gallery"] .browser-nav-btn:active {
-    transform: scale(0.93);
+
+  .gallery-lightbox {
+    position: absolute;
+    inset: 0;
+    z-index: 200;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: var(--nova-overlay);
+    backdrop-filter: var(--nova-blur);
+    -webkit-backdrop-filter: var(--nova-blur);
+    color: var(--nova-text);
   }
-  .app-window[data-app-id="com.nbosp.gallery"] .browser-nav-btn:disabled {
-    opacity: 0.25;
-    cursor: default;
-    transform: none;
+  .gallery-lightbox-img {
+    max-width: 88%;
+    max-height: 82%;
+    object-fit: contain;
+    border-radius: var(--nova-r-control);
+    box-shadow: var(--nova-elevation-3);
+    user-select: none;
+  }
+  .gallery-lightbox-close { position: absolute; top: var(--nova-space-5); right: var(--nova-space-6); }
+  .gallery-lightbox-prev { position: absolute; left: var(--nova-space-5); }
+  .gallery-lightbox-next { position: absolute; right: var(--nova-space-5); }
+  .gallery-lightbox-caption {
+    position: absolute;
+    bottom: var(--nova-space-6);
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: 80%;
+    font-size: var(--nova-font-size-caption);
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
