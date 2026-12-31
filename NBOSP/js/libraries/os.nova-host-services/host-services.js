@@ -523,50 +523,40 @@ function renderWidget(app, entry) {
     el.className = 'nova-app-widget';
     el.dataset.appId = app.id;
     el.style.pointerEvents = 'auto';
-    el.innerHTML = entry.html;
-    if (entry.css) {
+    // App markup and app css live in a shadow root: a stylesheet inside it
+    // can only match the widget's own content. Until now the app's css was
+    // a global <style> in the trusted shell document, able to restyle or hide
+    // any OS chrome. The shell styles the card itself (.nova-app-widget in
+    // style.css); app css never reaches it.
+    const root = el.attachShadow ? el.attachShadow({ mode: 'open' }) : el;
+    root.innerHTML = entry.html;
+    if (entry.css && root !== el) {
       const style = document.createElement('style');
       style.textContent = entry.css;
-      el.appendChild(style);
+      root.appendChild(style);
     }
     // The script-free CSP posture: never allow inline handlers to run even
-    // if sanitization let one slip through — strip every on* attribute of the
-    // live subtree before attaching.
-    for (const node of el.querySelectorAll?.('*') || []) {
+    // if sanitization let one slip through — strip every on* attribute of
+    // the live subtree before attaching.
+    for (const node of root.querySelectorAll?.('*') || []) {
       for (const attribute of [...(node.attributes || [])]) {
         if (/^on[a-z]+$/i.test(attribute.name)) node.removeAttribute(attribute.name);
       }
     }
-    el.addEventListener('click', (event) => {
+    // Listeners sit on the shadow root so event.target is the app's own
+    // element; only [data-nova-action]/[data-nova-field] interactions are
+    // pushed back — the app never receives raw DOM events.
+    const forward = (type) => (event) => {
       const target = event.target?.closest?.('[data-nova-action], [data-nova-field]');
       if (!target) return;
       deliverWidgetEvent(app, entry, {
-        type: 'click',
+        type,
         action: sanitizeText(target.dataset?.novaAction, WIDGET_ACTION_MAX) || null,
         field: sanitizeText(target.dataset?.novaField, WIDGET_FIELD_MAX) || null,
         value: target.value !== undefined ? sanitizeText(String(target.value), WIDGET_VALUE_MAX) : undefined,
       });
-    });
-    el.addEventListener('input', (event) => {
-      const target = event.target?.closest?.('[data-nova-action], [data-nova-field]');
-      if (!target) return;
-      deliverWidgetEvent(app, entry, {
-        type: 'input',
-        action: sanitizeText(target.dataset?.novaAction, WIDGET_ACTION_MAX) || null,
-        field: sanitizeText(target.dataset?.novaField, WIDGET_FIELD_MAX) || null,
-        value: target.value !== undefined ? sanitizeText(String(target.value), WIDGET_VALUE_MAX) : undefined,
-      });
-    });
-    el.addEventListener('change', (event) => {
-      const target = event.target?.closest?.('[data-nova-action], [data-nova-field]');
-      if (!target) return;
-      deliverWidgetEvent(app, entry, {
-        type: 'change',
-        action: sanitizeText(target.dataset?.novaAction, WIDGET_ACTION_MAX) || null,
-        field: sanitizeText(target.dataset?.novaField, WIDGET_FIELD_MAX) || null,
-        value: target.value !== undefined ? sanitizeText(String(target.value), WIDGET_VALUE_MAX) : undefined,
-      });
-    });
+    };
+    for (const type of ['click', 'input', 'change']) root.addEventListener(type, forward(type));
     host.appendChild(el);
     return el;
   } catch (error) {
