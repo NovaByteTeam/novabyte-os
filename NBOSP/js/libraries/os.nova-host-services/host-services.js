@@ -1717,14 +1717,16 @@ async function handleWindowSetPosition({ payload, requestId, app, webview, sandb
   if (state.appId !== app.id) {
     return respondError(webview, 'nova:window:setPosition', requestId, 'PERMISSION_DENIED', 'That window belongs to another app');
   }
+  // Reject before touching state: a rejected call used to overwrite the
+  // maximized window's restore position.
+  if (state.maximized) {
+    return respondError(webview, 'nova:window:setPosition', requestId, 'INVALID_OPERATION', 'Unmaximize the window before setting its position');
+  }
   const clamped = typeof WM.clampWindowRect === 'function'
     ? WM.clampWindowRect(state, x, y, state.width, state.height, WM.getWorkArea?.())
     : { x, y, w: state.width, h: state.height };
   state.x = clamped.x;
   state.y = clamped.y;
-  if (state.maximized) {
-    return respondError(webview, 'nova:window:setPosition', requestId, 'INVALID_OPERATION', 'Unmaximize the window before setting its position');
-  }
   state.element.style.left = `${state.x}px`;
   state.element.style.top = `${state.y}px`;
   notifyWindowChanged(state, 'moved');
