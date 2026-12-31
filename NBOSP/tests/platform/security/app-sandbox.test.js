@@ -19,6 +19,21 @@ function installSystemWebview(windowObject = {}) {
   return windowObject.NovaSystemWebview;
 }
 
+// Loads the generated novaOS v2 facade source the way the guest does. The
+// source attaches a `message` listener and patches the Picture-in-Picture
+// prototypes while it evaluates, so the bare window stubs below need those
+// hooks and the Node test env needs the two DOM constructors the patch reads.
+function loadNovaOSFacade(sandboxWindow, ipc, source = AppSandbox._internal.buildNovaOSFacadeSource()) {
+  if (typeof sandboxWindow.addEventListener !== 'function') {
+    sandboxWindow.addEventListener = () => {};
+    sandboxWindow.removeEventListener = () => {};
+  }
+  const fallbackClass = class {};
+  const load = new Function('window', 'ipc', 'HTMLVideoElement', 'Document', source);
+  load(sandboxWindow, ipc, globalThis.HTMLVideoElement ?? fallbackClass, globalThis.Document ?? fallbackClass);
+  return load;
+}
+
 describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
   it('clears only the removed app alarm records and persists the shared state', () => {
     let persisted = {
@@ -361,8 +376,8 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     });
 
     const source = AppSandbox._internal.buildNovaOSFacadeSource();
-    expect(() => new Function('window', 'ipc', source)).not.toThrow();
-    new Function('window', 'ipc', source)(sandboxWindow, fakeIpc);
+    expect(() => new Function('window', 'ipc', 'HTMLVideoElement', 'Document', source)).not.toThrow();
+    loadNovaOSFacade(sandboxWindow, fakeIpc, source);
 
     const api = sandboxWindow.novaOS;
     expect(sandboxWindow.nova).toBe(legacyApi);
@@ -394,7 +409,7 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     const hostError = Object.assign(new Error('Storage quota exceeded'), { code: 'STORAGE_FULL' });
     const fakeIpc = vi.fn(() => Promise.reject(hostError));
     const sandboxWindow = { nova: { ipc: vi.fn() } };
-    new Function('window', 'ipc', AppSandbox._internal.buildNovaOSFacadeSource())(sandboxWindow, fakeIpc);
+    loadNovaOSFacade(sandboxWindow, fakeIpc);
 
     await expect(sandboxWindow.novaOS.storage.set('large', 'value')).rejects.toBe(hostError);
     expect(fakeIpc).toHaveBeenCalledWith('nova:storage:set', { key: 'large', value: 'value' });
@@ -443,8 +458,8 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     });
 
     const source = AppSandbox._internal.buildNovaOSFacadeSource();
-    expect(() => new Function('window', 'ipc', source)).not.toThrow();
-    new Function('window', 'ipc', source)(sandboxWindow, fakeIpc);
+    expect(() => new Function('window', 'ipc', 'HTMLVideoElement', 'Document', source)).not.toThrow();
+    loadNovaOSFacade(sandboxWindow, fakeIpc, source);
 
     const api = sandboxWindow.novaOS;
     expect(api.capabilities.has('settings.v2')).toBe(true);
@@ -481,7 +496,7 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     const hostError = Object.assign(new Error('system:info permission required'), { code: 'PERMISSION_DENIED' });
     const fakeIpc = vi.fn(() => Promise.reject(hostError));
     const sandboxWindow = { nova: { ipc: vi.fn() } };
-    new Function('window', 'ipc', AppSandbox._internal.buildNovaOSFacadeSource())(sandboxWindow, fakeIpc);
+    loadNovaOSFacade(sandboxWindow, fakeIpc);
 
     await expect(sandboxWindow.novaOS.settings.get('theme')).rejects.toBe(hostError);
     await expect(sandboxWindow.novaOS.settings.set('theme', 'nord')).rejects.toBe(hostError);
@@ -490,7 +505,7 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
 
   it('exposes the full-coverage v2 facades with capabilities and frozen namespaces', () => {
     const sandboxWindow = { nova: { ipc: vi.fn() } };
-    new Function('window', 'ipc', AppSandbox._internal.buildNovaOSFacadeSource())(sandboxWindow, vi.fn());
+    loadNovaOSFacade(sandboxWindow, vi.fn());
 
     const api = sandboxWindow.novaOS;
     for (const cap of ['events.v2', 'geolocation.v2', 'media.v2', 'calendar.v2', 'contacts.v2', 'mail.v2', 'admin.v2', 'background.v2', 'permissions.v2', 'net.v2', 'vpn.v1']) {
@@ -532,7 +547,7 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     expect(Object.isFrozen(api.shortcuts)).toBe(true);
     expect(Object.isFrozen(api.widgets)).toBe(true);
     expect(Object.isFrozen(api.autofill)).toBe(true);
-    expect(Object.keys(api.window).sort()).toEqual(['close', 'create', 'focus', 'getState', 'maximize', 'minimize', 'onChange', 'resize', 'setAlwaysOnTop', 'setFullscreen', 'setPointerLock', 'setPosition', 'setTitle']);
+    expect(Object.keys(api.window).sort()).toEqual(['close', 'create', 'focus', 'getState', 'maximize', 'minimize', 'onChange', 'resize', 'setAlwaysOnTop', 'setFullscreen', 'setPictureInPicture', 'setPointerLock', 'setPosition', 'setTitle']);
     expect(Object.keys(api.display).sort()).toEqual(['getAll']);
     expect(Object.keys(api.auth).sort()).toEqual(['verify']);
     expect(Object.keys(api.tray).sort()).toEqual(['create', 'onAction', 'remove', 'update']);
@@ -550,7 +565,7 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
       calls.push({ type, payload });
       return Promise.resolve({ success: true, subscribed: payload.event });
     });
-    new Function('window', 'ipc', AppSandbox._internal.buildNovaOSFacadeSource())(sandboxWindow, fakeIpc);
+    loadNovaOSFacade(sandboxWindow, fakeIpc);
     const api = sandboxWindow.novaOS;
 
     // First on() subscribes host-side once; further listeners stack silently.
@@ -576,7 +591,7 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
       }
       return Promise.resolve({ success: true });
     });
-    new Function('window', 'ipc', AppSandbox._internal.buildNovaOSFacadeSource())(sandboxWindow, refusingIpc);
+    loadNovaOSFacade(sandboxWindow, refusingIpc);
     await expect(sandboxWindow.novaOS.events.on('mail:new', vi.fn())).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
     expect(refusingIpc.mock.calls.length).toBe(1);
 
@@ -587,13 +602,13 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
       }
       return Promise.resolve({ success: true });
     });
-    new Function('window', 'ipc', AppSandbox._internal.buildNovaOSFacadeSource())(sandboxWindow, alreadyIpc);
+    loadNovaOSFacade(sandboxWindow, alreadyIpc);
     const off3 = await sandboxWindow.novaOS.events.on('system:volumeChanged', vi.fn());
     expect(typeof off3).toBe('function');
 
     // Raw subscribe/unsubscribe stay available for manual control.
     const rawApi = { nova: { ipc: vi.fn() } };
-    new Function('window', 'ipc', AppSandbox._internal.buildNovaOSFacadeSource())(rawApi, vi.fn((type, payload) => {
+    loadNovaOSFacade(rawApi, vi.fn((type, payload) => {
       calls.push({ type, payload });
       return Promise.resolve({ success: true });
     }));
@@ -615,7 +630,7 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
       if (type === 'nova:device:geolocation') return Promise.resolve({ success: true, coords, timestamp: 1730000000000 });
       return Promise.resolve({ success: true, authorized: true });
     });
-    new Function('window', 'ipc', AppSandbox._internal.buildNovaOSFacadeSource())(sandboxWindow, fakeIpc);
+    loadNovaOSFacade(sandboxWindow, fakeIpc);
     const api = sandboxWindow.novaOS;
 
     // Geolocation — success flag stripped, options pass through.
@@ -651,7 +666,7 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     // An app-level denial rejects before the browser API is ever reached.
     const denied = Object.assign(new Error('device:camera permission required'), { code: 'PERMISSION_DENIED' });
     const deniedIpc = vi.fn((type) => type === 'nova:device:camera' ? Promise.reject(denied) : Promise.resolve({ success: true }));
-    new Function('window', 'ipc', AppSandbox._internal.buildNovaOSFacadeSource())(sandboxWindow, deniedIpc);
+    loadNovaOSFacade(sandboxWindow, deniedIpc);
     const callsBefore = navigator.mediaDevices.getUserMedia.mock.calls.length;
     await expect(sandboxWindow.novaOS.media.getUserMedia({ video: true })).rejects.toBe(denied);
     expect(navigator.mediaDevices.getUserMedia.mock.calls.length).toBe(callsBefore);
@@ -672,7 +687,7 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
       if (type === 'nova:contacts:delete') return Promise.resolve({ success: true, removed: false });
       return Promise.resolve({ success: true });
     });
-    new Function('window', 'ipc', AppSandbox._internal.buildNovaOSFacadeSource())(sandboxWindow, fakeIpc);
+    loadNovaOSFacade(sandboxWindow, fakeIpc);
     const api = sandboxWindow.novaOS;
 
     expect(await api.calendar.list()).toEqual([savedEvent]);
@@ -693,7 +708,7 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
 
     const hostError = Object.assign(new Error('calendar:read permission required'), { code: 'PERMISSION_DENIED' });
     const deniedIpc = vi.fn(() => Promise.reject(hostError));
-    new Function('window', 'ipc', AppSandbox._internal.buildNovaOSFacadeSource())(sandboxWindow, deniedIpc);
+    loadNovaOSFacade(sandboxWindow, deniedIpc);
     await expect(sandboxWindow.novaOS.calendar.list()).rejects.toBe(hostError);
     await expect(sandboxWindow.novaOS.contacts.save({ name: 'Ada' })).rejects.toBe(hostError);
   });
@@ -705,7 +720,7 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
       calls.push({ type, payload });
       return Promise.resolve({ success: true });
     });
-    new Function('window', 'ipc', AppSandbox._internal.buildNovaOSFacadeSource())(sandboxWindow, fakeIpc);
+    loadNovaOSFacade(sandboxWindow, fakeIpc);
     const api = sandboxWindow.novaOS;
 
     await api.mail.connect({ host: 'imap.example.com', user: 'a@b.c', pass: 'x', type: 'imap' });
@@ -811,7 +826,7 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
       if (type === 'nova:permission-rate-limited') return Promise.resolve({ rateLimited: true, retryAfterMs: 30000 });
       return Promise.resolve({ success: true });
     });
-    new Function('window', 'ipc', AppSandbox._internal.buildNovaOSFacadeSource())(sandboxWindow, fakeIpc);
+    loadNovaOSFacade(sandboxWindow, fakeIpc);
     const api = sandboxWindow.novaOS;
 
     // Background — stayAlive defaults to enabling, resolves the enabled state.
@@ -838,7 +853,7 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
 
     const hostError = Object.assign(new Error('denied'), { code: 'PERMISSION_DENIED' });
     const deniedIpc = vi.fn(() => Promise.reject(hostError));
-    new Function('window', 'ipc', AppSandbox._internal.buildNovaOSFacadeSource())(sandboxWindow, deniedIpc);
+    loadNovaOSFacade(sandboxWindow, deniedIpc);
     await expect(sandboxWindow.novaOS.background.stayAlive()).rejects.toBe(hostError);
     await expect(sandboxWindow.novaOS.permissions.request('device:camera')).rejects.toBe(hostError);
     await expect(sandboxWindow.novaOS.geolocation.getCurrentPosition()).rejects.toBe(hostError);
@@ -859,7 +874,7 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
       if (type === 'nova:media:query') return Promise.resolve({ success: true, files });
       return Promise.resolve({ success: true, authorized: true });
     });
-    new Function('window', 'ipc', AppSandbox._internal.buildNovaOSFacadeSource())(sandboxWindow, fakeIpc);
+    loadNovaOSFacade(sandboxWindow, fakeIpc);
     const api = sandboxWindow.novaOS;
 
     expect(Object.isFrozen(api.media)).toBe(true);
@@ -883,7 +898,7 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
       if (type === 'nova:net:websocket') return Promise.resolve({ success: true, wsId: 'ws_1', readyState: 1 });
       return Promise.resolve({ success: true });
     });
-    new Function('window', 'ipc', AppSandbox._internal.buildNovaOSFacadeSource())(sandboxWindow, fakeIpc);
+    loadNovaOSFacade(sandboxWindow, fakeIpc);
     const api = sandboxWindow.novaOS;
 
     expect(api.capabilities.has('net.v2')).toBe(true);
@@ -912,13 +927,13 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
 
     // A host response without a wsId can't be addressed — rejects.
     const noIdIpc = vi.fn(() => Promise.resolve({ success: true }));
-    new Function('window', 'ipc', AppSandbox._internal.buildNovaOSFacadeSource())(sandboxWindow, noIdIpc);
+    loadNovaOSFacade(sandboxWindow, noIdIpc);
     await expect(sandboxWindow.novaOS.net.websocket('wss://example.com/socket')).rejects.toThrow('resolved without a wsId');
 
     // Host errors (PERMISSION_DENIED, INVALID_ARGS, ...) reject unchanged.
     const denied = Object.assign(new Error('net:websocket permission required'), { code: 'PERMISSION_DENIED' });
     const deniedIpc = vi.fn(() => Promise.reject(denied));
-    new Function('window', 'ipc', AppSandbox._internal.buildNovaOSFacadeSource())(sandboxWindow, deniedIpc);
+    loadNovaOSFacade(sandboxWindow, deniedIpc);
     await expect(sandboxWindow.novaOS.net.websocket('wss://example.com/socket')).rejects.toBe(denied);
   });
 
@@ -1584,8 +1599,9 @@ describe('AppSandbox (js/platform/security/app-sandbox.js)', () => {
     AppSandbox._internal._activeSandboxes.set(sandboxId, { appId, webview });
     try {
       await expect(AppSandbox.enforceVpnBoundary(appId)).resolves.toBe(true);
+      // mainWorld: true — the policy has to land in the guest's real world.
       expect(webview.executeScript).toHaveBeenCalledWith(
-        { code: expect.stringContaining('data-nova-vpn-boundary') },
+        { code: expect.stringContaining('data-nova-vpn-boundary'), mainWorld: true },
         expect.any(Function)
       );
     } finally {
