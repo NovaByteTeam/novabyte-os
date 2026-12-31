@@ -213,9 +213,19 @@ function showTrayMenu(app, entry, anchor) {
   }
 }
 
+// The app's single tray icon, wherever it lives in the per-sandbox registry.
+function findAppTrayEntry(appId) {
+  for (const entry of trayRegistry.values()) {
+    if (entry.appId === appId) return entry;
+  }
+  return null;
+}
+
 function deliverTrayAction(app, entry, actionId) {
-  const sandbox = [...activeSandboxes.values()].find(candidate =>
-    candidate.appId === app.id && trayRegistry.has(candidate.sandboxId));
+  // Keyed by the sandbox that created the icon, never "the first window of
+  // this app": a click on one app icon must land in the window whose menu
+  // the user opened, not a sibling window that merely shares the app id.
+  const sandbox = activeSandboxes.get(entry.sandboxId);
   const webview = sandbox?.webview;
   if (!webview) return;
   respond(webview, 'nova:tray:action', generateRequestId(), {
@@ -229,7 +239,10 @@ function handleTrayCreate({ payload, requestId, app, webview, sandbox }) {
     return respondError(webview, 'nova:tray:create', requestId, 'PERMISSION_DENIED', 'system:tray permission required');
   }
   const sandboxId = sandboxIdOf(webview, sandbox);
-  if (!sandboxId || trayRegistry.has(sandboxId)) {
+  // The documented limit is one icon per app (limits.md, errors.md). It was
+  // counted per sandbox, so every window of a multi-window app could add
+  // its own icon under the same app label.
+  if (!sandboxId || findAppTrayEntry(app.id)) {
     return respondError(webview, 'nova:tray:create', requestId, 'RESOURCE_LIMIT', 'An app may have at most 1 tray icon');
   }
   const tooltip = sanitizeText(payload?.tooltip, TRAY_TOOLTIP_MAX, '') || (app.name || app.id);
@@ -240,6 +253,8 @@ function handleTrayCreate({ payload, requestId, app, webview, sandbox }) {
   }
   const entry = {
     trayId: `tray_${String(app.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`,
+    appId: app.id,
+    sandboxId,
     tooltip, icon, menu: menuResult.menu || [],
     el: null,
   };
@@ -252,8 +267,9 @@ function handleTrayUpdate({ payload, requestId, app, webview, sandbox }) {
   if (!grantedFor(app, 'system:tray')) {
     return respondError(webview, 'nova:tray:update', requestId, 'PERMISSION_DENIED', 'system:tray permission required');
   }
-  const sandboxId = sandboxIdOf(webview, sandbox);
-  const entry = sandboxId ? trayRegistry.get(sandboxId) : null;
+  // The icon is the app's (one per app), so any of its windows may update
+  // it; menu clicks still go to the window that created it.
+  const entry = findAppTrayEntry(app.id);
   if (!entry) {
     return respondError(webview, 'nova:tray:update', requestId, 'NOT_FOUND', 'No tray icon is registered for this app');
   }
@@ -278,13 +294,12 @@ function handleTrayRemove({ payload, requestId, app, webview, sandbox }) {
   if (!grantedFor(app, 'system:tray')) {
     return respondError(webview, 'nova:tray:remove', requestId, 'PERMISSION_DENIED', 'system:tray permission required');
   }
-  const sandboxId = sandboxIdOf(webview, sandbox);
-  const entry = sandboxId ? trayRegistry.get(sandboxId) : null;
+  const entry = findAppTrayEntry(app.id);
   if (!entry) {
     return respond(webview, 'nova:tray:remove', requestId, { success: true, removed: false });
   }
   entry.el?.remove?.();
-  trayRegistry.delete(sandboxId);
+  trayRegistry.delete(entry.sandboxId);
   return respond(webview, 'nova:tray:remove', requestId, { success: true, removed: true });
 }
 
