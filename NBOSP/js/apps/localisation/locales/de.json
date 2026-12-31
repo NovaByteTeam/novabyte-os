@@ -1094,7 +1094,7 @@
       "error": {
         "certTitle": "⚠ Zertifikatsfehler",
         "certBody": "Die Verbindung zu dieser Site ist nicht vertrauenswürdig. Das Zertifikat ist möglicherweise selbstsigniert, abgelaufen oder wurde von einer unbekannten Behörde ausgestellt.",
-        "certHint": "Wenn es sich um einen lokalen Entwicklungsserver handelt, klicken Sie unten auf „Trotzdem fortfahren“.",
+        "certHint": "Wenn Sie diese Site verwalten, reparieren Sie ihr Zertifikat oder fügen Sie das ausstellende Zertifikat zum Vertrauensspeicher des OS hinzu und versuchen Sie es erneut.",
         "refusedTitle": "⚡ Verbindung abgelehnt",
         "refusedBody": "An dieser Adresse lauscht kein Server. Überprüfen Sie, ob der Server läuft und der Port korrekt ist.",
         "refusedHintLocal": "Tipp: Stellen Sie sicher, dass Ihr lokaler Server gestartet ist (z. B. npm start).",
@@ -1106,7 +1106,6 @@
         "genericTitle": "✕ Seite konnte nicht geladen werden",
         "genericBody": "Beim Laden dieser Seite ist ein Fehler aufgetreten.",
         "errorLabel": "Fehler: {{desc}}",
-        "proceedAnyway": "Trotzdem fortfahren (unsicher)",
         "retry": "↺ Wiederholen",
         "navigationBlocked": "Navigation blockiert",
         "goBack": "← Zurück",

@@ -1126,7 +1126,7 @@
       "error": {
         "certTitle": "⚠ Certificate Error",
         "certBody": "The connection to this site is not trusted. The certificate may be self-signed, expired, or issued by an unknown authority.",
-        "certHint": "If this is a local development server, click \"Proceed anyway\" below.",
+        "certHint": "If this is a site you manage, repair its certificate or add its issuing certificate to the OS trust store, then retry.",
         "refusedTitle": "⚡ Connection Refused",
         "refusedBody": "No server is listening at this address. Check that the server is running and the port is correct.",
         "refusedHintLocal": "Tip: make sure your local server is started (e.g. npm start).",
@@ -1138,7 +1138,6 @@
         "genericTitle": "✕ Page Failed to Load",
         "genericBody": "Something went wrong loading this page.",
         "errorLabel": "Error: {{desc}}",
-        "proceedAnyway": "Proceed anyway (unsafe)",
         "retry": "↺ Retry",
         "navigationBlocked": "Navigation Blocked",
         "goBack": "← Go Back",

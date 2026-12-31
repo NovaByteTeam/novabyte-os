@@ -1094,7 +1094,7 @@
       "error": {
         "certTitle": "⚠ 证书错误",
         "certBody": "与此站点的连接不受信任。该证书可能是自签名的、已过期的或由未知机构颁发的。",
-        "certHint": "如果这是本地开发服务器，请单击下面的“仍然继续”。",
+        "certHint": "如果这是您管理的站点，请修复其证书或将其颁发者证书添加到操作系统的信任存储区，然后重试。",
         "refusedTitle": "⚡ 连接被拒绝",
         "refusedBody": "没有服务器正在侦听该地址。检查服务器是否正在运行以及端口是否正确。",
         "refusedHintLocal": "提示：确保您的本地服务器已启动（例如 npm start）。",
@@ -1106,7 +1106,6 @@
         "genericTitle": "✕ 页面加载失败",
         "genericBody": "加载此页面时出错。",
         "errorLabel": "错误： {{desc}}",
-        "proceedAnyway": "无论如何继续（不安全）",
         "retry": "↺ 重试",
         "navigationBlocked": "导航被阻止",
         "goBack": "← 返回",

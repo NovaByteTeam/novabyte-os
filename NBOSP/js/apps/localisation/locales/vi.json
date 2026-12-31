@@ -1094,7 +1094,7 @@
       "error": {
         "certTitle": "⚠ Lỗi chứng chỉ",
         "certBody": "Kết nối tới trang này không đáng tin cậy. Chứng chỉ có thể tự ký, hết hạn hoặc do cơ quan không xác định cấp.",
-        "certHint": "Nếu đây là máy chủ phát triển cục bộ, hãy nhấp vào \"Vẫn tiếp tục\" bên dưới.",
+        "certHint": "Nếu bạn quản lý trang này, hãy sửa chứng chỉ của trang hoặc thêm chứng chỉ cấp phát vào kho tin cậy của hệ điều hành, rồi thử lại.",
         "refusedTitle": "⚡ Kết nối bị từ chối",
         "refusedBody": "Không có máy chủ nào đang lắng nghe tại địa chỉ này. Kiểm tra xem máy chủ có đang chạy và cổng có đúng không.",
         "refusedHintLocal": "Mẹo: đảm bảo máy chủ cục bộ của bạn đã được khởi động (ví dụ: khởi động npm).",
@@ -1106,7 +1106,6 @@
         "genericTitle": "✕ Trang không tải được",
         "genericBody": "Đã xảy ra lỗi khi tải trang này.",
         "errorLabel": "Lỗi: {{desc}}",
-        "proceedAnyway": "Vẫn tiếp tục (không an toàn)",
         "retry": "↺ Thử lại",
         "navigationBlocked": "Điều hướng bị chặn",
         "goBack": "← Quay lại",

@@ -1094,7 +1094,7 @@
       "error": {
         "certTitle": "⚠ Kesalahan Sertifikat",
         "certBody": "Koneksi ke situs ini tidak dipercaya. Sertifikat mungkin ditandatangani sendiri, habis masa berlakunya, atau diterbitkan oleh otoritas yang tidak dikenal.",
-        "certHint": "Jika ini adalah server pengembangan lokal, klik \"Lanjutkan saja\" di bawah.",
+        "certHint": "Jika ini adalah situs yang Anda kelola, perbaiki sertifikatnya atau tambahkan sertifikat penerbitnya ke penyimpanan tepercaya OS, lalu coba lagi.",
         "refusedTitle": "⚡ Koneksi Ditolak",
         "refusedBody": "Tidak ada server yang mendengarkan di alamat ini. Periksa apakah server berjalan dan port sudah benar.",
         "refusedHintLocal": "Tip: pastikan server lokal Anda dimulai (mis. npm start).",
@@ -1106,7 +1106,6 @@
         "genericTitle": "✕ Halaman Gagal Dimuat",
         "genericBody": "Terjadi masalah saat memuat halaman ini.",
         "errorLabel": "Kesalahan: {{desc}}",
-        "proceedAnyway": "Tetap lanjutkan (tidak aman)",
         "retry": "↺ Coba lagi",
         "navigationBlocked": "Navigasi Diblokir",
         "goBack": "← Kembali",

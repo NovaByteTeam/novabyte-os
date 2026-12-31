@@ -1094,7 +1094,7 @@
       "error": {
         "certTitle": "⚠ Error de certificado",
         "certBody": "La conexión a este sitio no es confiable. El certificado puede estar autofirmado, caducado o emitido por una autoridad desconocida.",
-        "certHint": "Si se trata de un servidor de desarrollo local, haga clic en \"Continuar de todos modos\" a continuación.",
+        "certHint": "Si usted gestiona este sitio, repare su certificado o añada el certificado emisor al almacén de confianza del sistema operativo y vuelva a intentarlo.",
         "refusedTitle": "⚡ Conexión rechazada",
         "refusedBody": "Ningún servidor está escuchando en esta dirección. Compruebe que el servidor esté funcionando y que el puerto sea correcto.",
         "refusedHintLocal": "Consejo: asegúrese de que su servidor local esté iniciado (por ejemplo, npm start).",
@@ -1106,7 +1106,6 @@
         "genericTitle": "✕ La página no se pudo cargar",
         "genericBody": "Algo salió mal al cargar esta página.",
         "errorLabel": "Error: {{desc}}",
-        "proceedAnyway": "Continuar de todos modos (inseguro)",
         "retry": "↺ Reintentar",
         "navigationBlocked": "Navegación bloqueada",
         "goBack": "← Volver",

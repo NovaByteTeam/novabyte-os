@@ -1094,7 +1094,7 @@
       "error": {
         "certTitle": "⚠ Hitilafu ya Cheti",
         "certBody": "Muunganisho kwenye tovuti hii hauaminiki. Cheti kinaweza kujiandikisha, kuisha muda wake, au kutolewa na mamlaka isiyojulikana.",
-        "certHint": "Ikiwa hii ni seva ya ukuzaji ya ndani, bofya \"Endelea hata hivyo\" hapa chini.",
+        "certHint": "Ikiwa hii ni tovuti unayoisimamia, rekebisha cheti chake au ongeza cheti cha mamlaka iliyokitoa kwenye hifadhi ya uaminifu ya OS, kisha jaribu tena.",
         "refusedTitle": "⚡ Muunganisho Umekataliwa",
         "refusedBody": "Hakuna seva inayosikiliza katika anwani hii. Angalia ikiwa seva inaendesha na mlango ni sahihi.",
         "refusedHintLocal": "Kidokezo: hakikisha seva yako ya karibu imeanzishwa (k.m. npm start).",
@@ -1106,7 +1106,6 @@
         "genericTitle": "✕ Ukurasa Umeshindwa Kupakia",
         "genericBody": "Hitilafu fulani imetokea wakati wa kupakia ukurasa huu.",
         "errorLabel": "Hitilafu: {{desc}}",
-        "proceedAnyway": "Endelea (si salama)",
         "retry": "↺ Jaribu tena",
         "navigationBlocked": "Uelekezaji Umezuiwa",
         "goBack": "← Rudi Nyuma",

@@ -1094,7 +1094,7 @@
       "error": {
         "certTitle": "⚠ Errore del certificato",
         "certBody": "La connessione a questo sito non è attendibile. Il certificato può essere autofirmato, scaduto o emesso da un'autorità sconosciuta.",
-        "certHint": "Se si tratta di un server di sviluppo locale, fai clic su \"Procedi comunque\" di seguito.",
+        "certHint": "Se gestisci questo sito, correggine il certificato o aggiungi il certificato dell'autorità emittente all'archivio di attendibilità del sistema operativo, poi riprova.",
         "refusedTitle": "⚡ Connessione rifiutata",
         "refusedBody": "Nessun server è in ascolto a questo indirizzo. Verificare che il server sia in esecuzione e che la porta sia corretta.",
         "refusedHintLocal": "Suggerimento: assicurati che il tuo server locale sia avviato (ad esempio npm start).",
@@ -1106,7 +1106,6 @@
         "genericTitle": "✕ Impossibile caricare la pagina",
         "genericBody": "Qualcosa è andato storto durante il caricamento di questa pagina.",
         "errorLabel": "Errore: {{desc}}",
-        "proceedAnyway": "Procedi comunque (non sicuro)",
         "retry": "↺ Riprova",
         "navigationBlocked": "Navigazione bloccata",
         "goBack": "← Torna indietro",

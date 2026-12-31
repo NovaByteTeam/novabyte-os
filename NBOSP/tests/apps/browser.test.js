@@ -200,10 +200,13 @@ describe('Browser app (js/apps/browser)', () => {
     loadAbort(window, webview, 'https://example.test', -3, 'ERR_ABORTED');
 
     expect(pages).toHaveLength(3);
-    // Certificate failure: the certificate page with its "Proceed anyway" button.
-    expect(pages[0].html).toContain('id="__nb_bypass"');
+    // Certificate failure: the certificate page offers only a retry. There is
+    // no "Proceed anyway" — the OS never bypasses certificate validation.
+    expect(pages[0].html).toContain('__nb_retry');
+    expect(pages[0].html).not.toContain('__nb_bypass');
+    expect(pages[0].html).not.toContain('button.unsafe');
     // A refused connection: the refused-connection page, without a bypass button.
-    expect(pages[1].html).not.toContain('id="__nb_bypass"');
+    expect(pages[1].html).not.toContain('__nb_bypass');
     expect(pages[1].html).toContain('__nb_retry');
     // A navigation Chromium refused: the "navigation blocked" page with Go back.
     expect(pages[2].html).toContain('__nb_back');

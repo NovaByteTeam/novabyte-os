@@ -1094,7 +1094,7 @@
       "error": {
         "certTitle": "⚠ Erro de certificado",
         "certBody": "A conexão com este site não é confiável. O certificado pode ser autoassinado, expirado ou emitido por uma autoridade desconhecida.",
-        "certHint": "Se este for um servidor de desenvolvimento local, clique em \"Continuar mesmo assim\" abaixo.",
+        "certHint": "Se você gerencia este site, corrija o certificado dele ou adicione o certificado do emissor ao repositório de confiança do sistema operacional e tente novamente.",
         "refusedTitle": "⚡ Conexão recusada",
         "refusedBody": "Nenhum servidor está escutando neste endereço. Verifique se o servidor está funcionando e se a porta está correta.",
         "refusedHintLocal": "Dica: certifique-se de que seu servidor local esteja iniciado (por exemplo, npm start).",
@@ -1106,7 +1106,6 @@
         "genericTitle": "✕ Falha ao carregar página",
         "genericBody": "Algo deu errado ao carregar esta página.",
         "errorLabel": "Erro: {{desc}}",
-        "proceedAnyway": "Prossiga mesmo assim (inseguro)",
         "retry": "↺ Tentar novamente",
         "navigationBlocked": "Navegação bloqueada",
         "goBack": "← Voltar",

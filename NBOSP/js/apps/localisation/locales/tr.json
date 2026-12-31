@@ -1094,7 +1094,7 @@
       "error": {
         "certTitle": "⚠ Sertifika Hatası",
         "certBody": "Bu siteye olan bağlantı güvenilir değil. Sertifika kendinden imzalı olabilir, süresi dolmuş olabilir veya bilinmeyen bir yetkili tarafından verilmiş olabilir.",
-        "certHint": "Bu yerel bir geliştirme sunucusuysa aşağıdaki \"Yine de devam et\" seçeneğini tıklayın.",
+        "certHint": "Bu siteyi siz yönetiyorsanız sertifikasını onarın veya sertifikayı veren yetkilinin sertifikasını OS güven deposuna ekleyin, ardından yeniden deneyin.",
         "refusedTitle": "⚡ Bağlantı Reddedildi",
         "refusedBody": "Bu adresi hiçbir sunucu dinlemiyor. Sunucunun çalıştığını ve bağlantı noktasının doğru olduğunu kontrol edin.",
         "refusedHintLocal": "İpucu: Yerel sunucunuzun başlatıldığından emin olun (örn. npm start).",
@@ -1106,7 +1106,6 @@
         "genericTitle": "✕ Sayfa Yüklenemedi",
         "genericBody": "Bu sayfa yüklenirken bir şeyler ters gitti.",
         "errorLabel": "Hata: {{desc}}",
-        "proceedAnyway": "Yine de devam et (güvenli değil)",
         "retry": "↺ Yeniden dene",
         "navigationBlocked": "Gezinme Engellendi",
         "goBack": "← Geri Dön",

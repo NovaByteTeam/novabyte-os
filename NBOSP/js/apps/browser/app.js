@@ -2785,13 +2785,17 @@
 
       const showLoadErrorPage = (failedUrl, code, desc) => {
 
-        let titleText, message, hint, showBypass = false;
+        // A certificate failure gets the same page as every other failure:
+        // a retry button and nothing else. There is deliberately no way to
+        // load the site past the error — the OS never bypasses certificate
+        // validation, so a "proceed anyway" button could only reload the
+        // URL and land on this page again.
+        let titleText, message, hint;
         if (desc.includes('CERT') || desc.includes('SSL') || desc.includes('HTTPS') ||
             code === -202 || code === -200 || code === -207) {
           titleText = _t('apps.browser.error.certTitle');
           message = _t('apps.browser.error.certBody');
           hint = _t('apps.browser.error.certHint');
-          showBypass = true;
         } else if (desc.includes('CONNECTION_REFUSED') || code === -102) {
           titleText = _t('apps.browser.error.refusedTitle');
           message = _t('apps.browser.error.refusedBody');
@@ -2818,15 +2822,7 @@
         // being interpolated into the markup.
         const safeHint = escapeHtml(hint);
         const safeUrl  = escapeHtml(failedUrl);
-        const dangerChannels = errorTheme.danger.match(/^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i);
-        const dangerLuminance = dangerChannels
-          ? dangerChannels.slice(1).map(value => parseInt(value, 16) / 255)
-            .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
-            .reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0)
-          : 0;
-        const dangerText = dangerLuminance > 0.179 ? '#000000' : '#ffffff';
 
-        const bypassAttr = showBypass ? ' data-bypass="1"' : '';
         const errorHtml = `<!DOCTYPE html><html><head><meta charset="utf-8">
 <title>${titleText}</title>
 <style>
@@ -2844,7 +2840,6 @@
   button{background:${errorTheme.accent};color:${errorTheme.accentText};border:none;padding:8px 18px;border-radius:6px;
          cursor:pointer;font-size:13px}
   button:hover{opacity:.85}
-  button.unsafe{background:${errorTheme.danger};color:${dangerText}}
 </style></head><body>
 <div class="card">
   <h1>${titleText}</h1>
@@ -2852,7 +2847,6 @@
   <div class="url">${safeUrl}</div>
   ${safeHint ? `<div class="hint">${safeHint}</div>` : ''}
   <div class="actions">
-    ${showBypass ? `<button class="unsafe" id="__nb_bypass">${_t('apps.browser.error.proceedAnyway')}</button>` : ''}
     <button id="__nb_retry">${_t('apps.browser.error.retry')}</button>
   </div>
 </div>
@@ -2861,8 +2855,6 @@
     const u = ${jsonForScript(failedUrl)};
     const r = document.getElementById('__nb_retry');
     if (r) r.addEventListener('click', () => { window.location.href = u; });
-    const b = document.getElementById('__nb_bypass');
-    if (b) b.addEventListener('click', () => { window.location.href = u; });
   })();
 </script>
 </body></html>`;
