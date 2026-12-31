@@ -97,6 +97,7 @@
       { id: 'storage',         nameKey: 'settings.sidebar.storage',        icon: 'database'      },
       { id: 'notifications',   nameKey: 'settings.sidebar.notifications',  icon: 'bell'          },
       { id: 'privacy',         nameKey: 'settings.sidebar.privacy',        icon: 'lock'          },
+      { id: 'autofill',        nameKey: 'settings.sidebar.autofill',       icon: 'shield'        },
       { id: 'root',            nameKey: 'settings.sidebar.root',           icon: 'shield'        },
       { id: 'default-apps',    nameKey: 'settings.sidebar.defaultApps',    icon: 'default-apps'  },
       { id: 'about',           nameKey: 'settings.sidebar.about',          icon: 'info'          }
@@ -753,6 +754,7 @@
         case 'notifications':     renderNotifications();   break;
         case 'shortcuts':         renderShortcuts();       break;
         case 'privacy':           renderPrivacy();         break;
+        case 'autofill':          renderAutofill();        break;
         case 'root':              renderRootAccess();      break;
         case 'default-apps':      renderDefaultApps();     break;
         case 'desktop':           renderDesktop();         break;
@@ -2517,6 +2519,298 @@
         }
         mainContent.appendChild(card);
       }
+    }
+
+    // Autofill — the built-in vault and the apps that offer their own records
+    const AUTOFILL_KINDS = [
+      { kind: 'password', labelKey: 'settings.autofill.kindPassword', icon: 'lock' },
+      { kind: 'card',     labelKey: 'settings.autofill.kindCard',     icon: 'archive' },
+      { kind: 'address',  labelKey: 'settings.autofill.kindAddress',  icon: 'users' },
+    ];
+    // What the editor asks for, per kind. `secret` fields are masked in the
+    // editor until the user reveals them and never shown in the clear in the
+    // list.
+    const AUTOFILL_FIELDS = {
+      password: [
+        { name: 'username', labelKey: 'settings.autofill.fieldUsername' },
+        { name: 'password', labelKey: 'settings.autofill.fieldPassword', secret: true },
+      ],
+      card: [
+        { name: 'cc-name',    labelKey: 'settings.autofill.fieldCcName' },
+        { name: 'cc-number',  labelKey: 'settings.autofill.fieldCcNumber', secret: true },
+        { name: 'cc-exp',     labelKey: 'settings.autofill.fieldCcExp' },
+        { name: 'cc-csc',     labelKey: 'settings.autofill.fieldCcCsc', secret: true },
+      ],
+      address: [
+        { name: 'name',            labelKey: 'settings.autofill.fieldName' },
+        { name: 'street-address',  labelKey: 'settings.autofill.fieldStreet' },
+        { name: 'address-level2',  labelKey: 'settings.autofill.fieldCity' },
+        { name: 'postal-code',     labelKey: 'settings.autofill.fieldPostalCode' },
+        { name: 'country-name',    labelKey: 'settings.autofill.fieldCountry' },
+        { name: 'tel',             labelKey: 'settings.autofill.fieldPhone' },
+        { name: 'email',           labelKey: 'settings.autofill.fieldEmail' },
+      ],
+    };
+    // Fields never shown in the clear in the list.
+    const AUTOFILL_SECRET_FIELD = /pass|secret|pin|cvv|csc|security.?code|otp|token|^cc-number$/i;
+    const AUTOFILL_INPUT_STYLE = 'flex:1;min-width:0;padding:8px 10px;font:inherit;border-radius:8px;border:1px solid var(--border);background:var(--bg-sunken);color:var(--text-primary);';
+
+    function autofillVaultKit() {
+      const kit = typeof SandboxHostServicesKit !== 'undefined' ? SandboxHostServicesKit : null;
+      return kit && typeof kit.AutofillVault?.list === 'function' ? kit.AutofillVault : null;
+    }
+
+    function autofillKindOf(entry) {
+      return AUTOFILL_KINDS.find(item => item.kind === entry?.kind) || AUTOFILL_KINDS[0];
+    }
+
+    function autofillEntryTitle(entry) {
+      if (entry.title) return entry.title;
+      const shown = Object.entries(entry.fields || {}).find(([name]) => !AUTOFILL_SECRET_FIELD.test(name));
+      return shown ? shown[1] : _t('settings.autofill.untitled');
+    }
+
+    function autofillEntrySubtitle(entry) {
+      const names = (AUTOFILL_FIELDS[entry.kind] || [])
+        .filter(field => entry.fields?.[field.name])
+        .map(field => _t(field.labelKey));
+      return names.join(' · ');
+    }
+
+    // One editable field: a label and an input; secret fields can be revealed.
+    function autofillFieldInput(field, value, signal) {
+      const wrap = createEl('label', { style: 'display:block;margin:10px 0 0;font-size:12px;color:var(--text-secondary);' });
+      const row = createEl('div', { style: 'display:flex;gap:6px;align-items:center;margin-top:4px;' });
+      const input = createEl('input', {
+        type: field.secret ? 'password' : 'text',
+        value: value || '',
+        autocomplete: 'off',
+        spellcheck: 'false',
+        'data-autofill-field': field.name,
+        'aria-label': _t(field.labelKey),
+        style: AUTOFILL_INPUT_STYLE,
+      });
+      row.appendChild(input);
+      if (field.secret) {
+        const reveal = createEl('button', { type: 'button', className: 'btn btn-sm', textContent: _t('settings.autofill.reveal'), 'aria-pressed': 'false' });
+        reveal.addEventListener('click', () => {
+          const show = input.type === 'password';
+          input.type = show ? 'text' : 'password';
+          reveal.textContent = _t(show ? 'settings.autofill.hide' : 'settings.autofill.reveal');
+          reveal.setAttribute('aria-pressed', String(show));
+        }, { signal });
+        row.appendChild(reveal);
+      }
+      wrap.append(createEl('span', { textContent: _t(field.labelKey) }), row);
+      return wrap;
+    }
+
+    // The add/edit dialog. Resolves to { kind, title, fields } with the raw
+    // values (empty ones dropped), or null when cancelled.
+    function autofillEditDialog(kind, entry = null) {
+      const editing = !!entry?.id;
+      const body = createEl('div', { 'data-autofill-editor': kind });
+      const titleRow = autofillFieldInput({ name: '__title', labelKey: 'settings.autofill.fieldTitle' }, entry?.title || '', new AbortController().signal);
+      titleRow.querySelector('input').removeAttribute('data-autofill-field');
+      body.appendChild(titleRow);
+      for (const field of AUTOFILL_FIELDS[kind]) {
+        body.appendChild(autofillFieldInput(field, entry?.fields?.[field.name] || '', new AbortController().signal));
+      }
+      return showModal(editing ? _t('settings.autofill.edit') : _t('settings.autofill.addItem'), body, [
+        { label: _t('common.cancel'), value: null },
+        { label: _t('common.save'), primary: true, value: '__MODAL_SUBMIT_CUSTOM__' },
+      ], null, '', {
+        collect: () => {
+          const fields = {};
+          for (const input of body.querySelectorAll('input[data-autofill-field]')) {
+            const value = input.value.trim();
+            if (value) fields[input.getAttribute('data-autofill-field')] = value;
+          }
+          return { kind, title: titleRow.querySelector('input').value.trim(), fields };
+        },
+      });
+    }
+
+    async function autofillSaveEntry(vault, prior, draft) {
+      if (!draft || !Object.keys(draft.fields || {}).length) {
+        await showModal(_t('settings.autofill.addItem'), _t('settings.autofill.invalid'));
+        return false;
+      }
+      try {
+        await vault.put({ id: prior?.id, kind: draft.kind, title: draft.title, fields: draft.fields, createdAt: prior?.createdAt });
+        if (typeof Notify !== 'undefined' && Notify.show) {
+          Notify.show({ title: _t('settings.autofill.saved'), appName: OS.apps?.['com.nbosp.settings']?.name || 'Settings' });
+        }
+        return true;
+      } catch (error) {
+        devLog('autofill vault save failed', error);
+        await showModal(_t('settings.autofill.addItem'), _t('settings.autofill.saveFailed'));
+        return false;
+      }
+    }
+
+    function renderAutofill() {
+      mainContent.appendChild(createEl('h2', { textContent: _t('settings.sidebar.autofill'), style: { marginBottom: '4px' } }));
+      mainContent.appendChild(createEl('p', {
+        textContent: _t('settings.autofill.sub'),
+        style: { color: 'var(--text-secondary)', fontSize: '13px', marginBottom: '20px' }
+      }));
+
+      const vault = autofillVaultKit();
+      if (!vault) {
+        const warn = createEl('div', { style: 'padding:16px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;color:var(--text-secondary);font-size:13px;' });
+        warn.textContent = _t('settings.autofill.systemUnavailable');
+        mainContent.appendChild(warn);
+        return;
+      }
+
+      // Master switch
+      const switchGroup = createEl('div', { className: 'nook-group' });
+      switchGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.autofill.enabled') }));
+      switchGroup.appendChild(buildToggleRow({
+        rowClass: 'nook-toggle-row',
+        labelText: _t('settings.autofill.enabled'),
+        ariaLabel: _t('settings.autofill.enabled'),
+        checked: vault.isEnabled(),
+        signal: lifecycle.signal,
+        onChange: (next) => { vault.setEnabled(next); renderContent(); },
+      }));
+      switchGroup.appendChild(createEl('p', {
+        textContent: _t('settings.autofill.enabledHint'),
+        style: { color: 'var(--text-secondary)', fontSize: '12px', margin: '6px 0 0' }
+      }));
+      mainContent.appendChild(switchGroup);
+
+      // Vault
+      const vaultGroup = createEl('div', { className: 'nook-group', 'data-autofill-vault': '' });
+      vaultGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.autofill.vaultTitle') }));
+      vaultGroup.appendChild(createEl('p', {
+        textContent: _t('settings.autofill.vaultHint'),
+        style: { color: 'var(--text-secondary)', fontSize: '12px', margin: '0 0 10px' }
+      }));
+      const toolbar = createEl('div', { style: 'display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap;' });
+      const search = createEl('input', {
+        type: 'search', placeholder: _t('settings.autofill.search'), 'aria-label': _t('settings.autofill.search'), autocomplete: 'off',
+        style: 'flex:1;min-width:120px;padding:6px 10px;font:inherit;font-size:13px;border-radius:8px;border:1px solid var(--border);background:var(--bg-sunken);color:var(--text-primary);'
+      });
+      const addButtons = createEl('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;' });
+      for (const item of AUTOFILL_KINDS) {
+        const btn = createEl('button', { className: 'btn btn-sm', textContent: `+ ${_t(item.labelKey)}` });
+        btn.addEventListener('click', async () => {
+          const draft = await autofillEditDialog(item.kind);
+          if (draft && await autofillSaveEntry(vault, null, draft)) renderContent();
+        }, { signal: lifecycle.signal });
+        addButtons.appendChild(btn);
+      }
+      toolbar.append(search, addButtons);
+      vaultGroup.appendChild(toolbar);
+      const list = createEl('div', { role: 'list', 'aria-label': _t('settings.autofill.vaultTitle') });
+      vaultGroup.appendChild(list);
+      mainContent.appendChild(vaultGroup);
+
+      let currentEntries = [];
+      const renderList = () => {
+        if (!isAlive()) return;
+        list.replaceChildren();
+        const needle = String(search.value || '').trim().toLowerCase();
+        const shown = currentEntries.filter(entry => !needle
+          || autofillEntryTitle(entry).toLowerCase().includes(needle)
+          || Object.values(entry.fields || {}).some(value => String(value).toLowerCase().includes(needle)));
+        if (!shown.length) {
+          list.appendChild(createEl('div', {
+            style: 'padding:16px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;color:var(--text-muted);font-size:13px;',
+            textContent: currentEntries.length ? _t('settings.autofill.noMatches') : _t('settings.autofill.vaultEmpty')
+          }));
+          return;
+        }
+        for (const entry of shown) {
+          const row = createEl('div', { role: 'listitem', style: 'display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border-subtle);border-radius:8px;margin-bottom:6px;' });
+          const icon = createEl('span', { style: 'display:inline-flex;color:var(--text-secondary);flex-shrink:0;', 'aria-hidden': 'true' });
+          icon.innerHTML = svgIcon(autofillKindOf(entry).icon, 16);
+          const info = createEl('div', { style: 'flex:1;min-width:0;' });
+          info.appendChild(createEl('div', { style: 'font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', textContent: autofillEntryTitle(entry) }));
+          const subtitle = autofillEntrySubtitle(entry);
+          info.appendChild(createEl('div', { style: 'font-size:11px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', textContent: `${_t(autofillKindOf(entry).labelKey)}${subtitle ? ' · ' + subtitle : ''}` }));
+          const title = autofillEntryTitle(entry);
+          const editBtn = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.autofill.edit'), 'aria-label': `${_t('settings.autofill.edit')} ${title}` });
+          editBtn.addEventListener('click', async () => {
+            const draft = await autofillEditDialog(entry.kind, entry);
+            if (draft && await autofillSaveEntry(vault, entry, draft)) renderContent();
+          }, { signal: lifecycle.signal });
+          const deleteBtn = createEl('button', { className: 'btn btn-sm btn-danger', textContent: _t('settings.autofill.delete'), 'aria-label': `${_t('settings.autofill.delete')} ${title}` });
+          deleteBtn.addEventListener('click', async () => {
+            const confirmed = await showModal(_t('settings.autofill.deleteTitle'), _t('settings.autofill.deleteBody', { title }), [
+              { label: _t('common.cancel'), value: null },
+              { label: _t('settings.autofill.delete'), value: true, danger: true },
+            ]);
+            if (!confirmed) return;
+            await vault.remove(entry.id);
+            renderContent();
+          }, { signal: lifecycle.signal });
+          row.append(icon, info, editBtn, deleteBtn);
+          list.appendChild(row);
+        }
+        if (currentEntries.length > 1) {
+          const clearRow = createEl('div', { style: 'display:flex;justify-content:flex-end;margin-top:4px;' });
+          const clearBtn = createEl('button', { className: 'btn btn-sm btn-danger', textContent: _t('settings.autofill.deleteAll') });
+          clearBtn.addEventListener('click', async () => {
+            const confirmed = await showModal(_t('settings.autofill.deleteAllTitle'), _t('settings.autofill.deleteAllBody'), [
+              { label: _t('common.cancel'), value: null },
+              { label: _t('settings.autofill.deleteAll'), value: true, danger: true },
+            ]);
+            if (!confirmed) return;
+            await vault.clear();
+            renderContent();
+          }, { signal: lifecycle.signal });
+          clearRow.appendChild(clearBtn);
+          list.appendChild(clearRow);
+        }
+      };
+      search.addEventListener('input', renderList, { signal: lifecycle.signal });
+      vault.list().then((entries) => {
+        currentEntries = Array.isArray(entries) ? entries : [];
+        renderList();
+      }).catch((error) => devLog('autofill vault list failed', error));
+
+      // App providers
+      const providerGroup = createEl('div', { className: 'nook-group', 'data-autofill-providers': '' });
+      providerGroup.appendChild(createEl('div', { className: 'nook-group-title', textContent: _t('settings.autofill.providersTitle') }));
+      providerGroup.appendChild(createEl('p', {
+        textContent: _t('settings.autofill.providersHint'),
+        style: { color: 'var(--text-secondary)', fontSize: '12px', margin: '0 0 10px' }
+      }));
+      let providers = [];
+      try { providers = vault.providers(); } catch { providers = []; }
+      if (!providers.length) {
+        providerGroup.appendChild(createEl('div', {
+          style: 'padding:12px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;color:var(--text-muted);font-size:13px;',
+          textContent: _t('settings.autofill.noProviders')
+        }));
+      }
+      for (const provider of providers) {
+        const appName = OS.apps?.[provider.appId]?.name || provider.appId;
+        const row = createEl('div', { style: 'display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border-subtle);border-radius:8px;margin-bottom:6px;' });
+        const info = createEl('div', { style: 'flex:1;min-width:0;' });
+        info.appendChild(createEl('div', { style: 'font-size:13px;font-weight:600;', textContent: appName }));
+        info.appendChild(createEl('div', { style: 'font-size:11px;color:var(--text-muted);', textContent: `${_t('settings.autofill.provides')} ${provider.types.join(', ')}` }));
+        // The row already names the app, so the switch stands alone.
+        const toggle = createEl('button', {
+          className: 'toggle' + (provider.enabled ? ' active' : ''),
+          role: 'switch',
+          'aria-checked': String(provider.enabled),
+          'aria-label': `${_t('settings.autofill.enabled')} ${appName}`,
+          style: 'flex-shrink:0;'
+        });
+        toggle.addEventListener('click', () => {
+          vault.setProviderEnabled(provider.appId, !provider.enabled);
+          renderContent();
+        }, { signal: lifecycle.signal });
+        const forgetBtn = createEl('button', { className: 'btn btn-sm', textContent: _t('settings.autofill.forget') });
+        forgetBtn.addEventListener('click', () => { vault.forgetProvider(provider.appId); renderContent(); }, { signal: lifecycle.signal });
+        row.append(info, toggle, forgetBtn);
+        providerGroup.appendChild(row);
+      }
+      mainContent.appendChild(providerGroup);
     }
 
     // Apps

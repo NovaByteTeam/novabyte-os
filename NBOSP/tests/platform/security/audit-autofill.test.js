@@ -26,6 +26,7 @@ async function call(channel, payload, app, webview, sandbox) {
 }
 
 const passwordApp = { id: 'com.example.vault', name: 'Vault' };
+const otherApp = { id: 'com.example.other', name: 'Other' };
 const cardApp = { id: 'com.example.wallet', name: 'Wallet' };
 
 beforeEach(() => {
@@ -76,11 +77,19 @@ describe('autofill query ownership', () => {
     await expect(query).resolves.toMatchObject({ fields: { password: 'real' } });
   });
 
-  it('still rejects a reply for an unknown or expired query', async () => {
+  it('acknowledges a provider\'s reply for a query that already ended, and still rejects one from a non-provider', async () => {
     const vault = openWindow('sandbox_vault', passwordApp.id);
     await call('nova:autofill:registerProvider', { types: ['password'] }, passwordApp, vault.webview, vault.sandbox);
+    // Late answers are not provider errors: nothing is delivered, nothing throws.
     await call('nova:autofill:reply', { callId: 'af_missing', fields: { password: 'x' } }, passwordApp, vault.webview, vault.sandbox);
-    expect(vault.responses[1].error).toMatchObject({ code: 'NOT_FOUND', message: 'Autofill query is no longer active' });
+    expect(vault.responses[1].error).toBeNull();
+    expect(vault.responses[1].result).toEqual({ success: true, delivered: false, reason: 'inactive' });
+    await call('nova:autofill:reply', { callId: 'af_missing', cancelled: true }, passwordApp, vault.webview, vault.sandbox);
+    expect(vault.responses[2].result).toEqual({ success: true, delivered: false, reason: 'inactive' });
+    // An app that is not a provider at all gets the documented error.
+    const stranger = openWindow('sandbox_stranger', otherApp.id);
+    await call('nova:autofill:reply', { callId: 'af_missing', fields: { password: 'x' } }, otherApp, stranger.webview, stranger.sandbox);
+    expect(stranger.responses[0].error).toMatchObject({ code: 'NOT_FOUND', message: 'Autofill query is no longer active' });
   });
 });
 
@@ -130,7 +139,7 @@ describe('autofill suggestion lists (host popup)', () => {
     await expect(query).resolves.toMatchObject({ suggestions: [{ fields: { password: 'fine' } }] });
   });
 
-  it('cancel() ends a query the user walked away from; the provider\'s late reply is NOT_FOUND', async () => {
+  it('cancel() ends a query the user walked away from; the provider\'s late reply is acknowledged as undelivered', async () => {
     const vault = openWindow('sandbox_vault', passwordApp.id);
     await call('nova:autofill:registerProvider', { types: ['password'] }, passwordApp, vault.webview, vault.sandbox);
     const query = HostServices.NovaAutofillBroker.query({ type: 'password', sandboxId: 'sandbox_vault', callId: 'af_ui_cancel' });
@@ -139,6 +148,7 @@ describe('autofill suggestion lists (host popup)', () => {
     await expect(query).resolves.toEqual({ cancelled: true, reason: 'cancelled' });
     expect(HostServices.NovaAutofillBroker.cancel('af_ui_cancel')).toBe(false);
     await call('nova:autofill:reply', { callId: 'af_ui_cancel', fields: { password: 'late' } }, passwordApp, vault.webview, vault.sandbox);
-    expect(vault.responses[2].error).toMatchObject({ code: 'NOT_FOUND' });
+    expect(vault.responses[2].error).toBeNull();
+    expect(vault.responses[2].result).toEqual({ success: true, delivered: false, reason: 'inactive' });
   });
 });

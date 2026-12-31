@@ -5609,6 +5609,45 @@ const { activeSandboxes } = g.SandboxStateKit;
     } catch (_) { return false; }
   }
 
+  // One fired alarm waiting for the app's next nova:ready. Replacing by name
+  // keeps a periodic alarm that fired several times while the app was closed
+  // from stacking one queue entry per occurrence.
+  function queueMissedAlarm(record, name, alarm, now) {
+    if (!Array.isArray(record.queue)) record.queue = [];
+    const pending = { name: name, firedAt: new Date(now).toISOString(), scheduledTime: alarm.nextFire };
+    const existing = record.queue.findIndex((item) => item && item.name === name);
+    if (existing >= 0) record.queue[existing] = pending;
+    else record.queue.push(pending);
+    if (record.queue.length > ALARMS_QUEUE_MAX) record.queue.splice(0, record.queue.length - ALARMS_QUEUE_MAX);
+  }
+
+  // An alarm fired while no live sandbox of the app could take it. The app
+  // is woken when it may run in the background (system:background), so its
+  // onAlarm handler runs on the way up, and a one-shot — a reminder by
+  // nature — is also surfaced by the OS as a notification. An alarm never
+  // fires into nothing; the text is the OS's own plus the alarm's name
+  // (letters, digits and . : _ - only), never free-form app content.
+  function announceUndeliveredAlarm(appId, name, alarm, app) {
+    try {
+      if (typeof window !== 'undefined') window.AppScheduler?.requestWake?.(appId);
+    } catch (_) { /* waking is best-effort */ }
+    // A periodic alarm is a work cadence, not a reminder: wake the app, but
+    // never post a notification for it.
+    if (alarm.periodMinutes) return;
+    if (typeof Notify === 'undefined' || typeof Notify.show !== 'function') return;
+    if (!checkNotificationRateLimit(appId)) return;
+    const appName = app?.name || appId;
+    try {
+      Notify.show({
+        title: t('shell.alarms.firedTitle', { name }) || `Alarm: ${name}`,
+        body: t('shell.alarms.firedBody', { app: appName }) || `${appName} scheduled this alarm.`,
+        type: 'info',
+        appName,
+        appId,
+      });
+    } catch (_) { /* the notification center is best-effort */ }
+  }
+
   function fireAlarm(appId, name, storageKey) {
     alarmsTimers.delete(alarmTimerKey(storageKey, name));
     const state = loadAlarmState();
@@ -5644,26 +5683,32 @@ const { activeSandboxes } = g.SandboxStateKit;
       let next = alarm.nextFire + periodMs;
       while (next <= now) next += periodMs;
       alarm.nextFire = next;
+      // A periodic alarm of a closed app is delivered once, on its way up.
+      if (!delivered) queueMissedAlarm(record, name, { ...alarm, nextFire: next - periodMs }, now);
       saveAlarmState(state);
       scheduleAlarmTimer(appId, name, alarm, storageKey);
+      if (!delivered) announceUndeliveredAlarm(appId, name, alarm, app);
       return;
     }
 
     // One-shot: consume. Undelivered (app fully closed) → bounded queue
     // for next launch.
     delete record.alarms[name];
-    if (!delivered) {
-      if (!Array.isArray(record.queue)) record.queue = [];
-      record.queue.push({ name: name, firedAt: new Date(now).toISOString(), scheduledTime: alarm.nextFire });
-      if (record.queue.length > ALARMS_QUEUE_MAX) record.queue.splice(0, record.queue.length - ALARMS_QUEUE_MAX);
-    }
+    if (!delivered) queueMissedAlarm(record, name, alarm, now);
     saveAlarmState(state);
+    if (!delivered) announceUndeliveredAlarm(appId, name, alarm, app);
   }
+
+  // Missed one-shot reminders found at boot are announced a few seconds
+  // later, once the notification center and the app registry are up; at
+  // module load neither is guaranteed to exist yet.
+  const ALARM_BOOT_ANNOUNCE_DELAY_MS = 4000;
 
   function bootstrapAlarms() {
     const state = loadAlarmState();
     const now = Date.now();
     let dirty = false;
+    const missed = [];
     for (const [storageKey, record] of Object.entries(state.apps)) {
       const appId = storageKey.split('/', 1)[0];
       if (resolveAlarmStorageKey(appId, state) !== storageKey) continue;
@@ -5676,17 +5721,24 @@ const { activeSandboxes } = g.SandboxStateKit;
           scheduleAlarmTimer(appId, name, alarm, storageKey);
         } else if (alarm.nextFire <= now) {
           // Missed one-shot from before shutdown — treat as undelivered.
-          if (!Array.isArray(record.queue)) record.queue = [];
-          record.queue.push({ name: name, firedAt: new Date(now).toISOString(), scheduledTime: alarm.nextFire });
-          if (record.queue.length > ALARMS_QUEUE_MAX) record.queue.splice(0, record.queue.length - ALARMS_QUEUE_MAX);
+          queueMissedAlarm(record, name, alarm, now);
           delete record.alarms[name];
           dirty = true;
+          missed.push([appId, name, alarm]);
         } else {
           scheduleAlarmTimer(appId, name, alarm, storageKey);
         }
       }
     }
     if (dirty) saveAlarmState(state);
+    if (missed.length && typeof setTimeout === 'function') {
+      const announceTimer = setTimeout(() => {
+        for (const [appId, name, alarm] of missed) {
+          try { announceUndeliveredAlarm(appId, name, alarm, null); } catch (_) { /* best-effort */ }
+        }
+      }, ALARM_BOOT_ANNOUNCE_DELAY_MS);
+      if (typeof announceTimer?.unref === 'function') announceTimer.unref();
+    }
   }
   // Rebuild timers once the host module is live. Deferred so a module load
   // inside a test harness never schedules anything before state exists.
@@ -6522,6 +6574,11 @@ const { activeSandboxes } = g.SandboxStateKit;
         }
       }
     } catch (_) { /* best-effort delivery */ }
+
+    // Tray menu choices made while the app was closed (the icon outlives the
+    // app; a click on it opened the app) are delivered the same way, right
+    // after the app's listeners can register.
+    try { g.SandboxHostServicesKit?.flushPendingTrayActions?.(app, webview, readySandbox); } catch (_) { /* best-effort delivery */ }
 
     // Inbound shares queued while this app was closed (share-target picks
     // with no live sandbox) — delivered right after ready, like alarms.

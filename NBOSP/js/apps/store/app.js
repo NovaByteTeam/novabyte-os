@@ -142,16 +142,37 @@
     return packageIconCache.get(app.id);
   }
 
+  // Where a catalog row's package may come from. The catalog is served by
+  // the publisher portal, which publishes packages to its own storage bucket
+  // (absolute https URLs on the project's origin); older rows point at the
+  // store site instead. Both origins are first-party — anything else is
+  // refused before it is ever fetched.
+  const PUBLISHER_STORAGE_PREFIX = '/storage/v1/object/public/published-packages/';
+  function trustedPackageUrl(file) {
+    let url;
+    try {
+      url = new URL(file, STORE_BASE_URL);
+    } catch {
+      return null;
+    }
+    if (url.protocol !== 'https:') return null;
+    if (url.origin === new URL(STORE_BASE_URL).origin) return url;
+    if (url.origin === new URL(PUBLISHER_API_BASE_URL).origin && url.pathname.startsWith(PUBLISHER_STORAGE_PREFIX)) return url;
+    return null;
+  }
+
   function fetchPackage(app) {
     if (!packageCache.has(app.id)) {
       const packagePromise = (async () => {
         // SECURITY (2026-12-21 audit, finding H1): a catalog row's file URL
-        // must stay pinned to the first-party store origin — an absolute
-        // attacker URL must never become the download source for an
-        // executable package.
-        const packageUrl = new URL(app.file, STORE_BASE_URL);
-        if (packageUrl.origin !== new URL(STORE_BASE_URL).origin || packageUrl.protocol !== 'https:') {
-          throw new Error(_t('apps.store.identityMismatch', { app: app.id }));
+        // must stay on a first-party origin — an absolute attacker URL must
+        // never become the download source for an executable package. The
+        // publisher's storage origin is first-party too: pinning to the
+        // store site alone refused every published package and reported it
+        // as an identity mismatch.
+        const packageUrl = trustedPackageUrl(app.file);
+        if (!packageUrl) {
+          throw new Error(_t('apps.store.packageSourceBlocked', { app: app.id }));
         }
         const response = await fetch(packageUrl.href);
         if (!response.ok) throw new Error(_t('apps.store.packageRequestFailed', { status: response.status }));

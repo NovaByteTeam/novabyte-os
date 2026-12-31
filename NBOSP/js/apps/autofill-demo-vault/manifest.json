@@ -3,7 +3,7 @@
   "name": "Autofill Demo Vault",
   "version": "1.0.0",
   "author": "NovaByte",
-  "description": "Test app: a tiny autofill provider with a few demo records. Focus a field in Autofill Demo Form to see the OS suggestion popup.",
+  "description": "Test app: a tiny autofill provider with a few demo records. Open it once to register; focus a field in Autofill Demo Form to see the OS suggestion popup.",
   "entry": "index.html",
   "icon": "assets/icon.svg",
   "permissions": ["system:autofill"],

@@ -110,6 +110,12 @@ export async function uninstallApp(appId) {
     if (typeof window.SandboxHostServicesKit?.clearPersistedHandles !== 'function') throw new Error('Retained handle cleanup is unavailable');
     return window.SandboxHostServicesKit.clearPersistedHandles(appId, app.signer);
   });
+  // The tray icon and the autofill provider registration outlive the app's
+  // sandboxes by design; an uninstalled app must leave neither behind.
+  await cleanupTask(errors, appId, 'tray icon and autofill provider', () => {
+    if (typeof window.SandboxHostServicesKit?.forgetHostServicesForApp !== 'function') throw new Error('Host-service cleanup is unavailable');
+    return window.SandboxHostServicesKit.forgetHostServicesForApp(appId);
+  });
 
   await cleanupTask(errors, appId, 'pinned app settings', () => {
     const settings = window.OS?.settings;

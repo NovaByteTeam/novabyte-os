@@ -46,9 +46,16 @@
     webApps: 'HKNS/apps/webapps',
     builtinMeta: 'HKNS/apps/builtin',
     shareInbound: 'HKNS/apps/share/inbound',
+    autofill: 'HKNS/apps/autofill',
+    tray: 'HKNS/apps/tray',
     permLastSweep: 'HKNS/security/meta/lastSweep',
     permsBootstrapped: 'HKND/_migration/permsBootstrapped',
   });
+
+  // Per-account homes for the host-service registrations; see
+  // userStatePath() below.
+  const USER_AUTOFILL_PATH = 'HKNU/apps/autofill';
+  const USER_TRAY_PATH = 'HKNU/apps/tray';
 
   // The pre-registry localStorage keys, kept for one-time adoption and as
   // the fail-soft fallback when the registry engine is unavailable.
@@ -63,6 +70,8 @@
     webApps: 'nova_web_apps',
     builtinMeta: 'nova_registry_meta',
     shareInbound: 'nova_share_inbound',
+    autofill: 'nova_autofill_state',
+    tray: 'nova_tray_state',
     permLastSweep: 'nova_perm_last_sweep',
     permsBootstrapped: 'nova_perms_bootstrapped',
   });
@@ -306,6 +315,44 @@
     return typeof value === 'string' && value ? value : null;
   }
 
+  // ── Host-service registrations that outlive their sandbox ───────────────
+  //
+  // An autofill provider and a tray icon are things an app sets up once;
+  // they must keep working after the app closes and come back after a
+  // reboot. Both are the signed-in person's (installed apps are per
+  // account), so they live in the mounted HKNU when multi-user is on and in
+  // HKNS otherwise — the same split appPermissions uses.
+
+  function userStatePath(machinePath, userPath) {
+    return multiUserOn() ? userPath : machinePath;
+  }
+
+  function objectState(path, legacyKey) {
+    const value = readState(path, () => readJson(legacyKey, null));
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+  }
+
+  function setObjectState(path, legacyKey, state) {
+    if (!state || typeof state !== 'object' || Array.isArray(state)) return false;
+    return writeState(path, 'REG_JSON', state, legacyKey);
+  }
+
+  function autofill() {
+    return objectState(userStatePath(PATHS.autofill, USER_AUTOFILL_PATH), LEGACY_KEYS.autofill);
+  }
+
+  function setAutofill(state) {
+    return setObjectState(userStatePath(PATHS.autofill, USER_AUTOFILL_PATH), LEGACY_KEYS.autofill, state);
+  }
+
+  function tray() {
+    return objectState(userStatePath(PATHS.tray, USER_TRAY_PATH), LEGACY_KEYS.tray);
+  }
+
+  function setTray(state) {
+    return setObjectState(userStatePath(PATHS.tray, USER_TRAY_PATH), LEGACY_KEYS.tray, state);
+  }
+
   function setPushDeviceId(id) {
     if (typeof id !== 'string' || !id) return false;
     // Legacy channel stored the bare id, not JSON.
@@ -451,6 +498,10 @@
     setBuiltinMeta,
     shareInbound,
     setShareInbound,
+    autofill,
+    setAutofill,
+    tray,
+    setTray,
     permLastSweep,
     setPermLastSweep,
     permsBootstrapped,

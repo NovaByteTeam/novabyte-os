@@ -3787,8 +3787,12 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
     const CARD_HINT = /(^|\\s)cc-[a-z-]+/i;
     const ADDRESS_HINT = /(^|\\s)(username|email|name|given-name|family-name|street-address|address-line\\d|address-level\\d|postal-code|country|country-name|tel|tel-national|organization)(\\s|$)/i;
     const TEXT_TYPES = new Set(['text', 'email', 'password', 'tel', 'search', 'url', 'number']);
-    let active = null;      // { focusId, element, kind, name, focusedAt }
-    let popupOpen = false;
+    let active = null;      // { focusId, element, kind, name, focusedAt, focusLeft }
+    let popupOpen = false;  // options are showing: arrows/Enter/Escape are forwarded
+    // The OS popup is on screen for the active field at all (loading or
+    // showing options). Clicking it moves keyboard focus out of this page,
+    // which must not be mistaken for the user leaving the field.
+    let hostPopup = false;
 
     function kindOf(element) {
       const type = (element.getAttribute('type') || 'text').toLowerCase();
@@ -3823,11 +3827,15 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
     function release() {
       active = null;
       popupOpen = false;
+      hostPopup = false;
     }
 
     document.addEventListener('focusin', (event) => {
       const element = event.target;
-      if (!element || element === active?.element) return;
+      if (!element || element === active?.element) {
+        if (active) active.focusLeft = false;
+        return;
+      }
       if (typeof element.getAttribute !== 'function') return release();
       const tag = element.tagName;
       if (tag !== 'INPUT' && tag !== 'TEXTAREA') return release();
@@ -3835,12 +3843,19 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
       if (!TEXT_TYPES.has((element.getAttribute('type') || 'text').toLowerCase())) return release();
       const info = describe(element);
       if (!info.kind) return release();
-      active = { element, focusId: info.focusId, kind: info.kind, name: info.name, focusedAt: Date.now() };
+      active = { element, focusId: info.focusId, kind: info.kind, name: info.name, focusedAt: Date.now(), focusLeft: false };
       ipcFireAndForget('nova:autofill:focus', info);
     }, true);
 
     document.addEventListener('focusout', (event) => {
       if (!active || event.target !== active.element) return;
+      // Focus left this page for the OS popup (the user is picking a
+      // suggestion): the field stays the one to fill, and the fill that
+      // follows the click must still land in it.
+      if (hostPopup) {
+        active.focusLeft = true;
+        return;
+      }
       // focusout fires before the next focusin; a tick later the new focus
       // is known, and a move to another field is simply a new query.
       const previous = active;
@@ -3886,18 +3901,36 @@ const { buildVpnBoundaryPolicy, isExternalFramesPermitted, isVpnBoundaryRequired
     const autofillInbox = (msg) => {
       if (!msg || typeof msg.type !== 'string') return false;
       if (msg.type === 'nova:autofill:state:response' && msg.result) {
-        if (active && msg.result.focusId === active.focusId) popupOpen = msg.result.open === true;
+        if (active && msg.result.focusId === active.focusId) {
+          hostPopup = msg.result.open === true;
+          popupOpen = msg.result.open === true && msg.result.loading !== true;
+          // The popup went without a fill: focus is not coming back to the
+          // field on its own, so the field is no longer the one to fill.
+          if (!hostPopup && active.focusLeft) release();
+        }
         return true;
       }
       if (msg.type === 'nova:autofill:fill:response' && msg.result) {
         const result = msg.result;
         if (!active || result.focusId !== active.focusId) return true;
         popupOpen = false;
+        hostPopup = false;
         const element = active.element;
-        if (typeof result.value !== 'string' || !element.isConnected || document.activeElement !== element) return true;
+        if (typeof result.value !== 'string' || !element.isConnected) return true;
+        // The field must still be the focused one — or be the field the
+        // user just picked a suggestion for: that click moved keyboard focus
+        // to the OS popup, which is not the user leaving the field.
+        const focused = document.activeElement === element;
+        if (!focused && !active.focusLeft) return true;
         element.value = result.value;
         element.dispatchEvent(new Event('input', { bubbles: true }));
         element.dispatchEvent(new Event('change', { bubbles: true }));
+        if (!focused) {
+          // Hand keyboard focus back so the user can carry on (Tab to the
+          // next field); a host that keeps focus elsewhere simply ignores this.
+          try { element.focus({ preventScroll: true }); } catch (_) { try { element.focus(); } catch (_) { /* not focusable */ } }
+        }
+        active.focusLeft = false;
         return true;
       }
       return false;

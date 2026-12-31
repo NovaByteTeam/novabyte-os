@@ -89,17 +89,80 @@ function hostSurfaceContainer(id) {
   return host;
 }
 
+// ── 0b. Persistent host-service registrations ───────────────────────────────
+//
+// A tray icon and an autofill provider are things an app sets up once. They
+// must keep working after the app closes and come back after a reboot, so
+// the registration itself lives in the registry (RegistrySystemState, per
+// account — installed apps are per account too); the live sandbox only adds
+// a delivery target while it exists. Everything persisted here has already
+// been sanitized by its handler; nothing app-supplied is written raw.
+
+// The legacy localStorage keys RegistrySystemState itself falls back to;
+// used here only when that layer is not loaded at all (headless hosts).
+const HOST_SERVICE_LEGACY_KEYS = Object.freeze({ autofill: 'nova_autofill_state', tray: 'nova_tray_state' });
+
+function readHostServiceState(name) {
+  try {
+    const value = g.RegistrySystemState?.[name]?.();
+    if (value && typeof value === 'object') return value;
+  } catch (_) { /* fall through to the legacy shadow */ }
+  try {
+    const parsed = JSON.parse(g.localStorage?.getItem?.(HOST_SERVICE_LEGACY_KEYS[name]) || 'null');
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch (_) { return null; }
+}
+
+// true when the state is where the next read will look first: the registry,
+// or the legacy shadow on a host that has no registry (layer) at all. false
+// when the registry engine refused the write — its stale copy would win the
+// next read, so callers that must not lose data treat false as a failed save.
+function writeHostServiceState(name, state) {
+  const sys = g.RegistrySystemState;
+  const setter = sys?.[`set${name.charAt(0).toUpperCase()}${name.slice(1)}`];
+  if (typeof setter === 'function') {
+    try {
+      // The registry layer reports false when it had to use its localStorage
+      // shadow instead. That shadow is what the next read sees only when no
+      // registry engine exists at all; with an engine present, the registry's
+      // stale value would win, so the write has effectively failed.
+      if (setter(state) !== false) return true;
+      return typeof g.NovaRegistry?.set !== 'function';
+    } catch (_) { return false; }
+  }
+  try {
+    g.localStorage?.setItem?.(HOST_SERVICE_LEGACY_KEYS[name], JSON.stringify(state));
+  } catch (_) { /* storage optional */ }
+  return true;
+}
+
+// Everything a registry-backed host service keeps for one app: the tray
+// icon, the autofill provider registration and its enabled flag. Called on
+// uninstall so a removed app leaves no icon or provider behind.
+function forgetHostServicesForApp(appId) {
+  if (typeof appId !== 'string' || !appId) return;
+  try { removeTrayForApp(appId); } catch (_) { /* best-effort */ }
+  try { forgetAutofillProvider(appId); } catch (_) { /* best-effort */ }
+}
+
 // ── 1. Tray (system:tray — capability tray.v1) ──────────────────────────────
 //
 // Host tray icon service. One icon per app, at most 32 menu items; menu item
 // clicks are pushed back as nova:tray:action. The icon/toolkit renders through
 // the host tray surface when one exists and always keeps the registry state
 // (tests assert state + pushes, never pixels).
+//
+// The icon belongs to the app, not to the sandbox that created it: closing
+// the app (or rebooting) keeps it in the tray, restored from the registry.
+// A menu choice made while the app is closed opens the app and is handed to
+// it right after its nova:ready handshake — the same queue-then-flush rule
+// queued alarms and inbound shares use.
 
 const TRAY_MENU_MAX = 32;
 const TRAY_TOOLTIP_MAX = 100;
 const TRAY_ACTION_ID_MAX = 64;
 const TRAY_ACTION_SLUG_RE = /^[a-zA-Z0-9_-]+$/;
+const TRAY_PENDING_MAX = 8;
 // Icons reuse the notification icon allowlist — the same svgIcon() renderer
 // backs both surfaces, so the same charset discipline applies.
 const TRAY_ICON_IDS = new Set(g.SandboxIpcKit.ALLOWED_NOTIF_ICONS || [
@@ -107,7 +170,8 @@ const TRAY_ICON_IDS = new Set(g.SandboxIpcKit.ALLOWED_NOTIF_ICONS || [
   'image', 'layout', 'lock', 'monitor', 'music', 'package', 'play', 'refresh',
   'search', 'sound', 'star', 'unlock', 'users', 'x',
 ]);
-const trayRegistry = new Map(); // sandboxId -> { trayId, tooltip, icon, menu, el }
+const trayRegistry = new Map(); // appId -> { trayId, appId, sandboxId|null, tooltip, icon, menu, el }
+const trayPendingActions = new Map(); // appId -> [{ trayId, actionId }] chosen while the app was closed
 
 function sanitizeTrayMenu(menu) {
   if (menu === undefined || menu === null) return { ok: true, menu: null };
@@ -129,6 +193,35 @@ function sanitizeTrayMenu(menu) {
   return { ok: true, menu: items };
 }
 
+function trayAppRecord(app) {
+  const appId = typeof app === 'string' ? app : app?.id;
+  return g.AppRegistry?.getApp?.(appId) || g.OS?.apps?.[appId] || (typeof app === 'object' ? app : null) || null;
+}
+
+// The glyph an app's tray icon shows. An app tray icon is rendered inside a
+// tile and shows the app's OWN icon by default, so it can never be taken
+// for a system status button — the notification bell in particular. An
+// explicitly requested allowlisted icon id is honoured inside that same
+// tile; the bare system glyphs are never reproduced for an app.
+function fillTrayGlyph(glyph, app, entry) {
+  let html = '';
+  try {
+    if (typeof g.svgIcon === 'function') {
+      if (entry.icon && TRAY_ICON_IDS.has(entry.icon)) html = g.svgIcon(entry.icon, 16);
+      else {
+        const record = trayAppRecord(app);
+        if (typeof record?.icon === 'string' && record.icon) html = g.svgIcon(record.icon, 18);
+      }
+    }
+  } catch (_) { html = ''; }
+  if (html) {
+    glyph.innerHTML = html;
+    return;
+  }
+  const letter = String(trayAppRecord(app)?.name || app?.name || '').trim().charAt(0);
+  glyph.textContent = letter || '•';
+}
+
 function renderTrayIcon(app, entry) {
   if (typeof document === 'undefined') return null;
   try {
@@ -139,21 +232,19 @@ function renderTrayIcon(app, entry) {
     const el = document.createElement('button');
     el.type = 'button';
     el.className = 'tray-btn nova-app-tray-icon';
-    el.dataset.appId = app.id;
-    el.title = entry.tooltip || app.name || app.id;
-    el.setAttribute?.('aria-label', el.title);
-    // The icon glyph reuses the notification icon renderer when present; a
-    // neutral dot otherwise. App content never flows in here beyond the
-    // allowlisted icon id + tooltip text.
-    if (typeof g.svgIcon === 'function' && entry.icon && TRAY_ICON_IDS.has(entry.icon)) {
-      el.innerHTML = g.svgIcon(entry.icon, 16);
-    } else {
-      el.textContent = '•';
-    }
+    el.dataset.appId = entry.appId;
+    const label = entry.tooltip || trayAppRecord(entry.appId)?.name || app?.name || entry.appId;
+    el.title = label;
+    el.setAttribute?.('aria-label', label);
+    const glyph = document.createElement('span');
+    glyph.className = 'nova-app-tray-glyph';
+    glyph.setAttribute?.('aria-hidden', 'true');
+    fillTrayGlyph(glyph, app, entry);
+    el.appendChild(glyph);
     el.style.pointerEvents = 'auto';
     el.addEventListener('click', (event) => {
       event.stopPropagation();
-      showTrayMenu(app, entry, el);
+      showTrayMenu(entry, el);
     });
     // Replace in place so an update doesn't reshuffle the tray.
     const clock = tray?.querySelector?.('#tray-clock');
@@ -167,7 +258,7 @@ function renderTrayIcon(app, entry) {
   }
 }
 
-function showTrayMenu(app, entry, anchor) {
+function showTrayMenu(entry, anchor) {
   if (!entry.menu?.length || typeof document === 'undefined') return;
   try {
     const existing = document.getElementById('nova-tray-menu');
@@ -195,7 +286,7 @@ function showTrayMenu(app, entry, anchor) {
         event.stopPropagation();
         restoreFocus();
         menu.remove();
-        deliverTrayAction(app, entry, item.id);
+        deliverTrayAction(entry, item.id);
       });
       menu.appendChild(btn);
     }
@@ -227,25 +318,115 @@ function showTrayMenu(app, entry, anchor) {
   }
 }
 
-// The app's single tray icon, wherever it lives in the per-sandbox registry.
+// The app's single tray icon, wherever it lives in the per-app registry.
 function findAppTrayEntry(appId) {
-  for (const entry of trayRegistry.values()) {
-    if (entry.appId === appId) return entry;
-  }
-  return null;
+  return trayRegistry.get(appId) || null;
 }
 
-function deliverTrayAction(app, entry, actionId) {
-  // Keyed by the sandbox that created the icon, never "the first window of
-  // this app": a click on one app icon must land in the window whose menu
-  // the user opened, not a sibling window that merely shares the app id.
-  const sandbox = activeSandboxes.get(entry.sandboxId);
-  const webview = sandbox?.webview;
-  if (!webview) return;
-  respond(webview, 'nova:tray:action', generateRequestId(), {
-    trayId: entry.trayId,
-    actionId,
-  });
+// ── Tray persistence ────────────────────────────────────────────────────────
+//
+// Registry shape: { version: 1, apps: { [appId]: { tooltip, icon, menu } } }.
+// Only the already-sanitized fields are stored; the DOM node and the live
+// sandbox target are rebuilt at boot.
+
+function readTrayState() {
+  const state = readHostServiceState('tray');
+  return state && state.apps && typeof state.apps === 'object' && !Array.isArray(state.apps)
+    ? { version: 1, apps: { ...state.apps } }
+    : { version: 1, apps: {} };
+}
+
+function persistTrayEntry(entry) {
+  const state = readTrayState();
+  state.apps[entry.appId] = { tooltip: entry.tooltip, icon: entry.icon, menu: entry.menu };
+  writeHostServiceState('tray', state);
+}
+
+function removeTrayForApp(appId) {
+  const hadLive = trayRegistry.has(appId);
+  const entry = trayRegistry.get(appId);
+  if (entry) {
+    entry.el?.remove?.();
+    trayRegistry.delete(appId);
+  }
+  trayPendingActions.delete(appId);
+  const state = readTrayState();
+  const hadSaved = Object.prototype.hasOwnProperty.call(state.apps, appId);
+  if (hadSaved) {
+    delete state.apps[appId];
+    writeHostServiceState('tray', state);
+  }
+  return hadLive || hadSaved;
+}
+
+// Re-creates every persisted icon in the taskbar tray. Deferred to the next
+// tick so the shell's tray markup exists; safe to call again (an icon that is
+// already mounted is left alone).
+function restoreTrayIcons() {
+  const state = readTrayState();
+  for (const [appId, saved] of Object.entries(state.apps)) {
+    if (trayRegistry.has(appId)) continue;
+    const app = trayAppRecord(appId);
+    if (!app) continue; // no longer installed
+    const menuResult = sanitizeTrayMenu(saved?.menu);
+    const entry = {
+      trayId: `tray_${String(appId).replace(/[^a-zA-Z0-9_-]/g, '_')}`,
+      appId,
+      sandboxId: null,
+      tooltip: sanitizeText(saved?.tooltip, TRAY_TOOLTIP_MAX, '') || app.name || appId,
+      icon: typeof saved?.icon === 'string' && TRAY_ICON_IDS.has(saved.icon) ? saved.icon : null,
+      menu: menuResult.ok ? (menuResult.menu || []) : [],
+      el: null,
+    };
+    entry.el = renderTrayIcon(app, entry);
+    trayRegistry.set(appId, entry);
+  }
+}
+
+// ── Tray action delivery ────────────────────────────────────────────────────
+
+// Where a menu click goes: the window that owns the icon while it is alive,
+// otherwise any live window of the app. The icon re-attaches to that window
+// so later clicks need no lookup.
+function trayTargetSandbox(entry) {
+  const own = entry.sandboxId ? activeSandboxes.get(entry.sandboxId) : null;
+  if (own?.webview) return own;
+  const live = [...activeSandboxes.values()].find(sandbox => sandbox.appId === entry.appId && sandbox.webview && !sandbox.backgrounded)
+    || [...activeSandboxes.values()].find(sandbox => sandbox.appId === entry.appId && sandbox.webview)
+    || null;
+  if (live) entry.sandboxId = live.sandboxId;
+  return live;
+}
+
+function deliverTrayAction(entry, actionId) {
+  const payload = { trayId: entry.trayId, actionId };
+  const sandbox = trayTargetSandbox(entry);
+  if (sandbox) {
+    respond(sandbox.webview, 'nova:tray:action', generateRequestId(), payload);
+    return 'delivered';
+  }
+  // The app is closed: remember the choice, open the app, and hand the
+  // choice over right after its ready handshake (flushPendingTrayActions).
+  const pending = trayPendingActions.get(entry.appId) || [];
+  pending.push(payload);
+  if (pending.length > TRAY_PENDING_MAX) pending.splice(0, pending.length - TRAY_PENDING_MAX);
+  trayPendingActions.set(entry.appId, pending);
+  try { g.WM?.createWindow?.(entry.appId); } catch (error) { log('debug', `Tray click could not open ${entry.appId}`, error); }
+  return 'queued';
+}
+
+// Called from os.sandbox-ipc's handleReady: the app is up and its listeners
+// can register, so the choices made while it was closed are delivered now.
+function flushPendingTrayActions(app, webview, sandbox) {
+  const appId = typeof app === 'string' ? app : app?.id;
+  if (!appId) return 0;
+  const entry = trayRegistry.get(appId);
+  if (entry && sandbox?.sandboxId && !trayTargetSandbox(entry)) entry.sandboxId = sandbox.sandboxId;
+  const pending = trayPendingActions.get(appId);
+  if (!pending?.length) return 0;
+  trayPendingActions.delete(appId);
+  for (const payload of pending) respond(webview, 'nova:tray:action', generateRequestId(), payload);
+  return pending.length;
 }
 
 function handleTrayCreate({ payload, requestId, app, webview, sandbox }) {
@@ -253,10 +434,19 @@ function handleTrayCreate({ payload, requestId, app, webview, sandbox }) {
     return respondError(webview, 'nova:tray:create', requestId, 'PERMISSION_DENIED', 'system:tray permission required');
   }
   const sandboxId = sandboxIdOf(webview, sandbox);
+  if (!sandboxId) {
+    return respondError(webview, 'nova:tray:create', requestId, 'UNAVAILABLE', 'App sandbox is not active');
+  }
   // The documented limit is one icon per app (limits.md, errors.md). It was
   // counted per sandbox, so every window of a multi-window app could add
-  // its own icon under the same app label.
-  if (!sandboxId || findAppTrayEntry(app.id)) {
+  // its own icon under the same app label. The icon now outlives its window,
+  // so the limit is enforced against LIVE owners: a second create while the
+  // icon's owning sandbox is still open — the same window twice, or another
+  // window of the app — is refused, while an app that has come back after
+  // closing simply takes its existing icon over.
+  const existing = findAppTrayEntry(app.id);
+  if (existing && existing.sandboxId
+      && (existing.sandboxId === sandboxId || activeSandboxes.has(existing.sandboxId))) {
     return respondError(webview, 'nova:tray:create', requestId, 'RESOURCE_LIMIT', 'An app may have at most 1 tray icon');
   }
   const tooltip = sanitizeText(payload?.tooltip, TRAY_TOOLTIP_MAX, '') || (app.name || app.id);
@@ -265,15 +455,18 @@ function handleTrayCreate({ payload, requestId, app, webview, sandbox }) {
   if (!menuResult.ok) {
     return respondError(webview, 'nova:tray:create', requestId, 'INVALID_ARGS', `Tray menus are limited to ${TRAY_MENU_MAX} items with unique id/label entries`);
   }
-  const entry = {
+  const entry = existing || {
     trayId: `tray_${String(app.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`,
     appId: app.id,
-    sandboxId,
-    tooltip, icon, menu: menuResult.menu || [],
     el: null,
   };
+  entry.sandboxId = sandboxId;
+  entry.tooltip = tooltip;
+  entry.icon = icon;
+  entry.menu = menuResult.menu || [];
   entry.el = renderTrayIcon(app, entry);
-  trayRegistry.set(sandboxId, entry);
+  trayRegistry.set(app.id, entry);
+  persistTrayEntry(entry);
   return respond(webview, 'nova:tray:create', requestId, { success: true, trayId: entry.trayId });
 }
 
@@ -300,7 +493,11 @@ function handleTrayUpdate({ payload, requestId, app, webview, sandbox }) {
     }
     entry.menu = menuResult.menu || [];
   }
+  // An update from a live window re-attaches the icon when its owner is gone.
+  const sandboxId = sandboxIdOf(webview, sandbox);
+  if (sandboxId && !trayTargetSandbox(entry)) entry.sandboxId = sandboxId;
   entry.el = renderTrayIcon(app, entry);
+  persistTrayEntry(entry);
   return respond(webview, 'nova:tray:update', requestId, { success: true, trayId: entry.trayId });
 }
 
@@ -308,13 +505,8 @@ function handleTrayRemove({ payload, requestId, app, webview, sandbox }) {
   if (!grantedFor(app, 'system:tray')) {
     return respondError(webview, 'nova:tray:remove', requestId, 'PERMISSION_DENIED', 'system:tray permission required');
   }
-  const entry = findAppTrayEntry(app.id);
-  if (!entry) {
-    return respond(webview, 'nova:tray:remove', requestId, { success: true, removed: false });
-  }
-  entry.el?.remove?.();
-  trayRegistry.delete(entry.sandboxId);
-  return respond(webview, 'nova:tray:remove', requestId, { success: true, removed: true });
+  const removed = removeTrayForApp(app.id);
+  return respond(webview, 'nova:tray:remove', requestId, { success: true, removed });
 }
 
 // ── 2. Global shortcuts (system:shortcuts:global — shortcuts.v1) ───────────
@@ -1437,6 +1629,21 @@ function handleBackgroundStopTask({ payload, requestId, app, webview, sandbox })
 // the provider's live sandbox and waits for nova:autofill:reply. Credentials
 // only ever flow provider → the trusted broker → the requesting host surface —
 // never through the requesting app sandbox.
+//
+// Three kinds of provider feed the popup:
+//   • the OS's own vault (AutofillVault, §9a), managed from Settings →
+//     Autofill. Always available; there is nothing to keep open;
+//   • a live app provider: a sandbox that called registerProvider;
+//   • a persisted app provider: an app that registered before and is closed
+//     right now. Its registration lives in the registry, so it survives the
+//     app closing and a reboot. When a field asks for a kind only such a
+//     provider can fill, the broker opens the app headlessly for the query
+//     (wakeAutofillProvider) and closes it again once it has been idle for a
+//     while — the user never has to keep a vault window open.
+//
+// Registry shape (RegistrySystemState.autofill, per account):
+//   { version: 1, enabled: boolean, providers: { [appId]: { types, enabled } },
+//     vault: { enc: 'v1', iv, data } | null }
 
 const AUTOFILL_TYPES = new Set(['password', 'passkey', 'card', 'address']);
 const AUTOFILL_FIELDS_MAX = 32;
@@ -1444,8 +1651,420 @@ const AUTOFILL_VALUE_MAX = 4096;
 const AUTOFILL_QUERY_TIMEOUT_MS = 60 * 1000;
 const AUTOFILL_SUGGESTIONS_MAX = 16;
 const AUTOFILL_LABEL_MAX = 120;
+// How long a closed provider gets to open and register before the popup
+// gives up on it, and how long it may stay open, unused, before it is closed
+// again.
+const AUTOFILL_PROVIDER_WAKE_TIMEOUT_MS = 8 * 1000;
+const AUTOFILL_PROVIDER_IDLE_MS = 2 * 60 * 1000;
 const autofillProviders = new Map(); // sandboxId -> {appId, types:Set}
 const autofillPending = new Map(); // callId -> {resolve, timer, sandboxId, provider}
+// Headless sandboxes the broker opened so a closed provider could answer:
+// sandboxId -> { appId, wrapperEl, idleTimer }.
+const autofillProviderLaunches = new Map();
+// In-flight opens: appId -> { promise, resolve, timer }.
+const autofillProviderWakeups = new Map();
+
+// ── Autofill state (registry-backed) ────────────────────────────────────────
+
+function autofillRawState() {
+  const raw = readHostServiceState('autofill');
+  return raw && typeof raw === 'object' ? raw : {};
+}
+
+function updateAutofillState(mutate) {
+  const raw = autofillRawState();
+  const state = {
+    version: 1,
+    enabled: raw.enabled !== false,
+    providers: raw.providers && typeof raw.providers === 'object' && !Array.isArray(raw.providers) ? raw.providers : {},
+    vault: raw.vault ?? null,
+  };
+  mutate(state);
+  return writeHostServiceState('autofill', state) ? state : null;
+}
+
+function autofillEnabled() {
+  return autofillRawState().enabled !== false;
+}
+
+// Persisted provider registrations, validated: appId -> { types, enabled }.
+function autofillProviderRecords() {
+  const out = {};
+  const providers = autofillRawState().providers;
+  if (!providers || typeof providers !== 'object') return out;
+  for (const [appId, record] of Object.entries(providers)) {
+    if (typeof appId !== 'string' || !appId || !record || typeof record !== 'object') continue;
+    const types = Array.isArray(record.types) ? record.types.filter(type => AUTOFILL_TYPES.has(type)) : [];
+    if (!types.length) continue;
+    out[appId] = { types, enabled: record.enabled !== false };
+  }
+  return out;
+}
+
+function persistAutofillProvider(appId, types) {
+  updateAutofillState((state) => {
+    const prior = state.providers[appId];
+    state.providers[appId] = {
+      types: [...new Set(types)],
+      // A provider the user switched off in Settings stays off across the
+      // app's registrations; registering again never overrides that choice.
+      enabled: prior ? prior.enabled !== false : true,
+      registeredAt: Date.now(),
+    };
+  });
+}
+
+function forgetAutofillProvider(appId) {
+  for (const [sandboxId, launch] of [...autofillProviderLaunches]) {
+    if (launch.appId === appId) closeAutofillProviderLaunch(sandboxId);
+  }
+  const wakeup = autofillProviderWakeups.get(appId);
+  if (wakeup) {
+    clearTimeout(wakeup.timer);
+    wakeup.resolve(null);
+    autofillProviderWakeups.delete(appId);
+  }
+  updateAutofillState((state) => { delete state.providers[appId]; });
+  notifyAutofillVaultChanged();
+}
+
+function setAutofillProviderEnabled(appId, enabled) {
+  updateAutofillState((state) => {
+    if (!state.providers[appId]) return;
+    state.providers[appId] = { ...state.providers[appId], enabled: enabled !== false };
+  });
+  if (enabled === false) {
+    for (const [sandboxId, launch] of [...autofillProviderLaunches]) {
+      if (launch.appId === appId) closeAutofillProviderLaunch(sandboxId);
+    }
+  }
+  notifyAutofillVaultChanged();
+}
+
+// ── 9a. The OS vault (Settings → Autofill) ──────────────────────────────────
+//
+// The built-in provider: a small vault of logins, cards and addresses the
+// user manages from Settings. Entries are kept in the registry as one
+// AES-GCM blob whose key lives in AppSecrets (the encrypted secrets store,
+// 0600 on disk), so a password never reaches the registry in plaintext. The
+// decrypted entries are cached in host memory and the cache is rebuilt
+// whenever the stored blob changes (Settings edits, another account).
+
+const AUTOFILL_VAULT_APP_ID = 'com.nbosp.autofill.vault';
+const AUTOFILL_VAULT_KEY_SECRET = 'vault-key';
+const AUTOFILL_VAULT_KINDS = new Set(['password', 'card', 'address']);
+const AUTOFILL_VAULT_MAX_ENTRIES = 1000;
+// Kept under the registry's 256 KB value cap (os.registry-paths LIMITS).
+const AUTOFILL_VAULT_MAX_BYTES = 192 * 1024;
+const AUTOFILL_VAULT_TITLE_MAX = 120;
+let autofillVaultEntries = [];   // decrypted cache
+let autofillVaultBlob = null;    // JSON of the vault field the cache was built from
+let autofillVaultLoading = null;
+const autofillVaultListeners = new Set();
+
+function notifyAutofillVaultChanged() {
+  for (const listener of [...autofillVaultListeners]) {
+    try { listener(); } catch (_) { /* a listener must not break the vault */ }
+  }
+}
+
+function autofillVaultBase64(bytes) {
+  let text = '';
+  for (const byte of bytes) text += String.fromCharCode(byte);
+  return btoa(text);
+}
+
+function autofillVaultBytes(base64) {
+  const binary = atob(base64);
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+// WebCrypto for the vault blob. The page's own crypto when it has SubtleCrypto
+// (the NW.js host always does); Node's webcrypto otherwise, which is what
+// headless test hosts without SubtleCrypto end up with.
+function autofillVaultWebCrypto() {
+  if (typeof g.crypto?.subtle?.encrypt === 'function' && typeof g.crypto?.getRandomValues === 'function') return g.crypto;
+  try {
+    if (typeof require === 'function') {
+      const node = require('node:crypto').webcrypto;
+      if (node?.subtle?.encrypt) return node;
+    }
+  } catch (_) { /* no Node crypto either */ }
+  return null;
+}
+
+function autofillVaultSubtle() {
+  return autofillVaultWebCrypto()?.subtle ?? null;
+}
+
+// The vault key, created on first use. `create` is only set by a save: a
+// load never invents a key that could not decrypt anything.
+async function autofillVaultKey(create) {
+  const subtle = autofillVaultSubtle();
+  const secrets = g.AppSecrets;
+  if (!subtle || !secrets) return null;
+  let stored = null;
+  try { stored = secrets.get(AUTOFILL_VAULT_APP_ID, AUTOFILL_VAULT_KEY_SECRET); } catch (_) { stored = null; }
+  if (typeof stored !== 'string' || !stored) {
+    if (!create) return null;
+    const raw = new Uint8Array(32);
+    autofillVaultWebCrypto().getRandomValues(raw);
+    stored = autofillVaultBase64(raw);
+    try {
+      const saved = secrets.set(AUTOFILL_VAULT_APP_ID, AUTOFILL_VAULT_KEY_SECRET, stored);
+      if (saved && saved.ok === false) return null;
+    } catch (_) { return null; }
+  }
+  try {
+    return await subtle.importKey('raw', autofillVaultBytes(stored), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  } catch (_) { return null; }
+}
+
+function normalizeAutofillVaultEntry(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (!AUTOFILL_VAULT_KINDS.has(raw.kind)) return null;
+  const fields = sanitizeAutofillFields(raw.fields);
+  if (!fields || !Object.keys(fields).length) return null;
+  const now = Date.now();
+  return {
+    id: typeof raw.id === 'string' && /^[\w-]{1,64}$/.test(raw.id) ? raw.id : `vlt_${generateRequestId().replace(/[^A-Za-z0-9]/g, '').slice(0, 20)}`,
+    kind: raw.kind,
+    title: typeof raw.title === 'string' ? raw.title.trim().slice(0, AUTOFILL_VAULT_TITLE_MAX) : '',
+    fields,
+    createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : now,
+    updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : now,
+  };
+}
+
+// Rebuilds the decrypted cache when the stored blob changed. Resolves to the
+// entries; a blob that cannot be decrypted yields an empty vault rather than
+// an error, so a lost key never takes the popup down with it.
+async function loadAutofillVault() {
+  const vault = autofillRawState().vault;
+  const fingerprint = JSON.stringify(vault) ?? '';
+  if (autofillVaultBlob === fingerprint) return autofillVaultEntries;
+  if (autofillVaultLoading) return autofillVaultLoading;
+  autofillVaultLoading = (async () => {
+    let entries = [];
+    try {
+      if (Array.isArray(vault)) {
+        entries = vault;
+      } else if (vault && vault.enc === 'v1' && typeof vault.iv === 'string' && typeof vault.data === 'string') {
+        const key = await autofillVaultKey(false);
+        if (key) {
+          const plain = await autofillVaultSubtle().decrypt(
+            { name: 'AES-GCM', iv: autofillVaultBytes(vault.iv) }, key, autofillVaultBytes(vault.data));
+          const parsed = JSON.parse(new TextDecoder().decode(plain));
+          if (Array.isArray(parsed)) entries = parsed;
+        }
+      }
+    } catch (_) { entries = []; }
+    autofillVaultEntries = entries.map(normalizeAutofillVaultEntry).filter(Boolean);
+    autofillVaultBlob = fingerprint;
+    return autofillVaultEntries;
+  })().finally(() => { autofillVaultLoading = null; });
+  return autofillVaultLoading;
+}
+
+async function saveAutofillVault(entries) {
+  const list = entries.map(normalizeAutofillVaultEntry).filter(Boolean).slice(0, AUTOFILL_VAULT_MAX_ENTRIES);
+  let vault = list;
+  const subtle = autofillVaultSubtle();
+  if (subtle) {
+    const key = await autofillVaultKey(true);
+    if (key) {
+      const iv = new Uint8Array(12);
+      autofillVaultWebCrypto().getRandomValues(iv);
+      const data = await subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(list)));
+      vault = { enc: 'v1', iv: autofillVaultBase64(iv), data: autofillVaultBase64(new Uint8Array(data)) };
+    }
+  }
+  // The registry caps a value at 256 KB; refuse before it does, so a full
+  // vault is an honest error in Settings rather than a write the registry
+  // silently drops (the decrypted cache would then disagree with the store).
+  if (new TextEncoder().encode(JSON.stringify(vault)).length > AUTOFILL_VAULT_MAX_BYTES) {
+    throw new RangeError('The autofill vault is full');
+  }
+  if (!updateAutofillState((state) => { state.vault = vault; })) {
+    throw new Error('The autofill vault could not be saved');
+  }
+  autofillVaultEntries = list;
+  autofillVaultBlob = JSON.stringify(vault);
+  notifyAutofillVaultChanged();
+  return list;
+}
+
+function vaultHasKind(type) {
+  return autofillVaultEntries.some(entry => entry.kind === type);
+}
+
+// Suggestions the vault offers for one focused field. Entries that carry
+// the field's own name (a "username" field for a login, "cc-exp" for a card)
+// come first, so the most useful record is on top.
+function autofillVaultSuggestions(type, field) {
+  const wanted = String(field?.name || '').toLowerCase();
+  const rank = (entry) => {
+    const names = Object.keys(entry.fields).map(name => name.toLowerCase());
+    if (wanted && names.includes(wanted)) return 0;
+    if (wanted && names.some(name => name.endsWith(wanted) || wanted.endsWith(name))) return 1;
+    return 2;
+  };
+  return autofillVaultEntries
+    .filter(entry => entry.kind === type)
+    .map(entry => ({ entry, rank: rank(entry) }))
+    .sort((a, b) => a.rank - b.rank || b.entry.updatedAt - a.entry.updatedAt)
+    .slice(0, AUTOFILL_SUGGESTIONS_MAX)
+    .map(({ entry }) => ({ id: entry.id, title: entry.title, subtitle: '', fields: entry.fields }));
+}
+
+// The surface Settings → Autofill uses. Every method is safe to call before
+// the vault was ever loaded; list()/put() load it on demand.
+const AutofillVault = Object.freeze({
+  APP_ID: AUTOFILL_VAULT_APP_ID,
+  KINDS: Object.freeze([...AUTOFILL_VAULT_KINDS]),
+  MAX_ENTRIES: AUTOFILL_VAULT_MAX_ENTRIES,
+  async list() {
+    await loadAutofillVault();
+    return autofillVaultEntries.map(entry => ({ ...entry, fields: { ...entry.fields } }));
+  },
+  isEnabled: autofillEnabled,
+  setEnabled(enabled) {
+    updateAutofillState((state) => { state.enabled = enabled !== false; });
+    notifyAutofillVaultChanged();
+  },
+  async put(entry) {
+    await loadAutofillVault();
+    const normalized = normalizeAutofillVaultEntry({ ...entry, updatedAt: Date.now() });
+    if (!normalized) throw new TypeError('An autofill vault entry needs a kind (password, card or address) and fields');
+    const list = autofillVaultEntries.map(item => ({ ...item, fields: { ...item.fields } }));
+    const index = list.findIndex(item => item.id === normalized.id);
+    const prior = index >= 0 ? list[index] : null;
+    if (prior) normalized.createdAt = prior.createdAt;
+    if (index >= 0) list[index] = normalized;
+    else {
+      if (list.length >= AUTOFILL_VAULT_MAX_ENTRIES) throw new RangeError(`The autofill vault is limited to ${AUTOFILL_VAULT_MAX_ENTRIES} entries`);
+      list.push(normalized);
+    }
+    const saved = await saveAutofillVault(list);
+    return { ...saved.find(item => item.id === normalized.id), fields: { ...normalized.fields } };
+  },
+  async remove(id) {
+    await loadAutofillVault();
+    if (!autofillVaultEntries.some(entry => entry.id === id)) return false;
+    await saveAutofillVault(autofillVaultEntries.filter(entry => entry.id !== id));
+    return true;
+  },
+  async clear() {
+    await saveAutofillVault([]);
+  },
+  providers() {
+    return Object.entries(autofillProviderRecords())
+      .map(([appId, record]) => ({ appId, types: [...record.types], enabled: record.enabled }))
+      .sort((a, b) => a.appId.localeCompare(b.appId));
+  },
+  setProviderEnabled: setAutofillProviderEnabled,
+  forgetProvider: forgetAutofillProvider,
+  onChange(callback) {
+    if (typeof callback !== 'function') return () => {};
+    autofillVaultListeners.add(callback);
+    return () => autofillVaultListeners.delete(callback);
+  },
+});
+
+// ── Opening a closed provider ───────────────────────────────────────────────
+
+// An NXF app that declares a background unit is opened on that unit, exactly
+// like a scheduler wake; every other app is opened on its window unit, which
+// simply has no window.
+function autofillBackgroundUnit(app) {
+  const manifest = app?.manifest && typeof app.manifest === 'object' ? app.manifest : app;
+  if (!manifest || manifest.nxf !== 1 || !Array.isArray(manifest.units)) return null;
+  if (typeof g.NXF?.unitsOf !== 'function') return null;
+  return g.NXF.unitsOf(manifest).find(unit => unit.run === 'background') || null;
+}
+
+function scheduleAutofillProviderIdle(sandboxId) {
+  const launch = autofillProviderLaunches.get(sandboxId);
+  if (!launch) return;
+  clearTimeout(launch.idleTimer);
+  launch.idleTimer = setTimeout(() => closeAutofillProviderLaunch(sandboxId), AUTOFILL_PROVIDER_IDLE_MS);
+}
+
+function closeAutofillProviderLaunch(sandboxId) {
+  const launch = autofillProviderLaunches.get(sandboxId);
+  if (!launch) return;
+  autofillProviderLaunches.delete(sandboxId);
+  clearTimeout(launch.idleTimer);
+  // Drop the registration here too: destroy() does it through the sandbox's
+  // own teardown, but a host whose destroy() refuses must not keep serving
+  // from a sandbox it believes closed.
+  autofillProviders.delete(sandboxId);
+  cancelAutofillQueriesFor(sandboxId, 'provider-not-running');
+  try { g.SandboxLifecycleKit?.AppSandbox?.destroy?.(sandboxId); } catch (_) { /* already gone */ }
+  launch.wrapperEl?.remove?.();
+}
+
+// Opens a closed provider headlessly and resolves its sandbox id once it has
+// registered, or null when that did not happen in time. One open per app at
+// a time; callers that arrive meanwhile share it.
+function wakeAutofillProvider(appId) {
+  const running = autofillProviderWakeups.get(appId);
+  if (running) return running.promise;
+  const record = { appId, promise: null, resolve: null, finish: null, timer: null, sandboxId: null, wrapperEl: null };
+  record.promise = new Promise((resolve) => { record.resolve = resolve; });
+  // The headless copy belongs to the broker from the moment it answers; the
+  // idle timer closes it again when no field has asked for a while.
+  record.finish = (value) => {
+    clearTimeout(record.timer);
+    if (autofillProviderWakeups.get(appId) === record) autofillProviderWakeups.delete(appId);
+    if (value) {
+      autofillProviderLaunches.set(value, { appId, wrapperEl: record.wrapperEl, idleTimer: null });
+      scheduleAutofillProviderIdle(value);
+    } else {
+      if (record.sandboxId) {
+        autofillProviders.delete(record.sandboxId);
+        try { g.SandboxLifecycleKit?.AppSandbox?.destroy?.(record.sandboxId); } catch (_) { /* never came up */ }
+      }
+      record.wrapperEl?.remove?.();
+    }
+    record.resolve(value);
+  };
+  record.timer = setTimeout(() => record.finish(null), AUTOFILL_PROVIDER_WAKE_TIMEOUT_MS);
+  autofillProviderWakeups.set(appId, record);
+  (async () => {
+    const app = g.AppRegistry?.getApp?.(appId) || g.OS?.apps?.[appId];
+    const AppSandbox = g.SandboxLifecycleKit?.AppSandbox;
+    const host = typeof document !== 'undefined' ? document.getElementById('background-app-host') : null;
+    if (!app || !host || typeof AppSandbox?.launch !== 'function') return record.finish(null);
+    // The registration outlives the sandbox, not the grant: a provider whose
+    // autofill permission is gone is forgotten instead of opened.
+    if (typeof g.AppPermissionManager?.isGranted === 'function' && g.AppPermissionManager.isGranted('system:autofill', appId) !== true) {
+      forgetAutofillProvider(appId);
+      return record.finish(null);
+    }
+    const wrapperEl = document.createElement('div');
+    wrapperEl.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;pointer-events:none;';
+    host.appendChild(wrapperEl);
+    record.wrapperEl = wrapperEl;
+    const unit = autofillBackgroundUnit(app);
+    const result = await AppSandbox.launch(app, wrapperEl, null, unit ? { unitName: unit.name } : {});
+    if (!result?.success || !result.sandboxId) return record.finish(null);
+    record.sandboxId = result.sandboxId;
+    // Registered already (the page may register while launching).
+    if (autofillProviders.get(record.sandboxId)?.appId === appId) record.finish(record.sandboxId);
+  })().catch(() => record.finish(null));
+  return record.promise;
+}
+
+// Called by handleAutofillRegisterProvider: an open waiting on this app is
+// done as soon as the app registers from the sandbox that was opened for it.
+function settleAutofillProviderWakeup(appId, sandboxId) {
+  const record = autofillProviderWakeups.get(appId);
+  if (!record || !record.wrapperEl) return false;
+  record.sandboxId = sandboxId;
+  record.finish(sandboxId);
+  return true;
+}
 
 // One suggestion the OS may show the user: a display label, a secondary
 // line, and the fields that get filled when the user picks it. `fields`
@@ -1496,6 +2115,20 @@ function handleAutofillRegisterProvider({ payload, requestId, app, webview, sand
     return respondError(webview, 'nova:autofill:registerProvider', requestId, 'UNAVAILABLE', 'App sandbox is not active');
   }
   autofillProviders.set(sandboxId, { appId: app.id, types: new Set(types) });
+  // The registration is the app's: it outlives this sandbox, so autofill
+  // keeps working after the app closes.
+  persistAutofillProvider(app.id, types);
+  if (settleAutofillProviderWakeup(app.id, sandboxId)) {
+    return respond(webview, 'nova:autofill:registerProvider', requestId, { success: true, types });
+  }
+  // A window of the app registering while the broker holds a headless copy
+  // open: the window takes over and the copy goes — but only once no query
+  // is waiting on it.
+  for (const [openId, launch] of [...autofillProviderLaunches]) {
+    if (openId === sandboxId || launch.appId !== app.id) continue;
+    if ([...autofillPending.values()].some(pending => pending.sandboxId === openId)) scheduleAutofillProviderIdle(openId);
+    else closeAutofillProviderLaunch(openId);
+  }
   return respond(webview, 'nova:autofill:registerProvider', requestId, { success: true, types });
 }
 
@@ -1507,20 +2140,28 @@ function handleAutofillReply({ payload, requestId, app, webview, sandbox }) {
   if (typeof callId !== 'string' || !callId) {
     return respondError(webview, 'nova:autofill:reply', requestId, 'INVALID_ARGS', 'callId is required');
   }
+  const replierId = sandboxIdOf(webview, sandbox);
   const pending = autofillPending.get(callId);
   if (!pending) {
+    // The query already ended before this answer arrived (the popup closed,
+    // the user moved on, or the query timed out). Answering late is not a
+    // provider error: confirm receipt and say plainly that nothing was
+    // delivered, instead of throwing in the provider's console.
+    if (replierId && autofillProviders.has(replierId)) {
+      return respond(webview, 'nova:autofill:reply', requestId, { success: true, delivered: false, reason: 'inactive' });
+    }
     return respondError(webview, 'nova:autofill:reply', requestId, 'NOT_FOUND', 'Autofill query is no longer active');
   }
   // Only the provider sandbox the query was pushed to may answer it: the
   // callId identifies a credential hand-off, not a public reply slot.
-  if (pending.sandboxId !== sandboxIdOf(webview, sandbox)
-      || !autofillProviders.has(pending.sandboxId)) {
+  if (pending.sandboxId !== replierId || !autofillProviders.has(pending.sandboxId)) {
     return respondError(webview, 'nova:autofill:reply', requestId, 'NOT_FOUND', 'Autofill query is no longer active');
   }
   if (payload?.cancelled === true) {
     clearTimeout(pending.timer);
     autofillPending.delete(callId);
     pending.resolve({ cancelled: true });
+    scheduleAutofillProviderIdle(pending.sandboxId);
     return respond(webview, 'nova:autofill:reply', requestId, { success: true, delivered: true });
   }
   // Validate first: a malformed reply must not consume the query, so the
@@ -1542,6 +2183,7 @@ function handleAutofillReply({ payload, requestId, app, webview, sandbox }) {
   }
   clearTimeout(pending.timer);
   autofillPending.delete(callId);
+  scheduleAutofillProviderIdle(pending.sandboxId);
   pending.resolve({ suggestions, fields: suggestions[0].fields, provider: pending.provider });
   return respond(webview, 'nova:autofill:reply', requestId, { success: true, delivered: true });
 }
@@ -1558,13 +2200,37 @@ function handleAutofillReply({ payload, requestId, app, webview, sandbox }) {
 // `fields` is the first suggestion's fields, kept so a caller that predates
 // suggestion lists still receives what it always did.
 const NovaAutofillBroker = {
+  // Every provider for a type: live app sandboxes, persisted providers whose
+  // app is closed (sandboxId null — wakeAutofillProvider opens them), and
+  // the OS vault (builtin). One entry per app.
   providers(type) {
-    return [...autofillProviders.entries()]
+    if (!AUTOFILL_TYPES.has(type)) return [];
+    const out = [];
+    const seen = new Set();
+    const live = [...autofillProviders.entries()]
       .filter(([, provider]) => provider.types.has(type))
-      .map(([sandboxId, provider]) => ({ sandboxId, appId: provider.appId }));
+      // A window the user opened beats a copy the broker opened headlessly.
+      .sort(([a], [b]) => (autofillProviderLaunches.has(a) ? 1 : 0) - (autofillProviderLaunches.has(b) ? 1 : 0));
+    for (const [sandboxId, provider] of live) {
+      if (seen.has(provider.appId)) continue;
+      const record = autofillProviderRecords()[provider.appId];
+      if (record && record.enabled === false) continue;
+      seen.add(provider.appId);
+      out.push({ sandboxId, appId: provider.appId });
+    }
+    for (const [appId, record] of Object.entries(autofillProviderRecords())) {
+      if (seen.has(appId) || !record.enabled || !record.types.includes(type)) continue;
+      seen.add(appId);
+      out.push({ appId, sandboxId: null, persisted: true });
+    }
+    // The vault counts once it has been read and holds an entry of this kind.
+  if (autofillEnabled() && vaultHasKind(type)) {
+      out.push({ builtin: true, appId: AUTOFILL_VAULT_APP_ID, sandboxId: null, name: t('shell.autofill.vaultName') || 'Autofill vault' });
+    }
+    return out;
   },
   // Ends a query the user walked away from. The provider's late reply is
-  // answered with NOT_FOUND like any expired query.
+  // acknowledged with delivered:false (see handleAutofillReply).
   cancel(callId) {
     const pending = autofillPending.get(callId);
     if (!pending) return false;
@@ -1579,7 +2245,7 @@ const NovaAutofillBroker = {
     }
     const target = sandboxId && autofillProviders.has(sandboxId)
       ? { sandboxId }
-      : NovaAutofillBroker.providers(type)[0] || null;
+      : NovaAutofillBroker.providers(type).find(provider => provider.sandboxId) || null;
     if (!target) {
       return Promise.resolve({ cancelled: true, reason: 'no-provider' });
     }
@@ -1606,6 +2272,7 @@ const NovaAutofillBroker = {
         resolve({ cancelled: true, reason: 'timeout' });
       }, AUTOFILL_QUERY_TIMEOUT_MS);
       autofillPending.set(callId, { resolve, timer, sandboxId: target.sandboxId, provider });
+      scheduleAutofillProviderIdle(target.sandboxId);
       respond(sandbox.webview, 'nova:autofill:query', generateRequestId(), {
         callId,
         type,
@@ -1872,6 +2539,9 @@ function fillAutofill(session, index) {
     respond(session.webview, 'nova:autofill:fill', generateRequestId(), { focusId: session.focusId, value });
   } catch (_) { /* guest gone */ }
   closeAutofill('filled');
+  // The click on the popup took keyboard focus away from the app's field;
+  // hand it back so the user can keep typing (Tab to the next field).
+  try { session.webview?.focus?.(); } catch (_) { /* host without a focusable webview */ }
 }
 
 function openAutofill(session) {
@@ -1892,6 +2562,10 @@ function openAutofill(session) {
   document.body.appendChild(el);
   renderAutofillStatus(session, t('shell.autofill.loading') || 'Searching…', false, true);
   positionAutofillPopup(session);
+  // Tell the guest the popup is up, before any option exists: a click on it
+  // (even on the loading line) moves keyboard focus out of the app, and the
+  // guest must not treat that as the user leaving the field.
+  try { respond(session.webview, 'nova:autofill:state', generateRequestId(), { focusId: session.focusId, open: true, loading: true }); } catch (_) { /* guest gone */ }
 
   // The popup must stay glued to the field: the OS window moving or being
   // resized, or the app window being dragged inside the desktop, all move
@@ -1932,20 +2606,43 @@ function scheduleAutofillClose(session, delay) {
 
 async function queryAutofillProviders(session) {
   const kind = session.field.kind;
+  const type = AUTOFILL_FIELD_KIND_TYPE[kind];
   const callIds = new Set();
-  const settled = NovaAutofillBroker.providers(kind).map((provider) => {
+  session.callIds = callIds;
+  const providers = NovaAutofillBroker.providers(type);
+  // The vault is decrypted in host memory, and the first field of a session
+  // may be the first thing that asks for it: while it has not been read,
+  // probe it alongside the app providers instead of guessing.
+  if (autofillEnabled() && autofillVaultBlob === null) {
+    providers.push({ builtin: true, appId: AUTOFILL_VAULT_APP_ID, sandboxId: null, name: t('shell.autofill.vaultName') || 'Autofill vault' });
+  }
+  session.providerAppIds = new Set(providers.map(provider => provider.appId));
+  const settled = providers.map(async (provider) => {
+    if (provider.builtin) {
+      try { await loadAutofillVault(); } catch (_) { /* an empty vault is fine */ }
+      if (autofillSession !== session) return { provider, result: { cancelled: true, reason: 'cancelled' } };
+      const suggestions = autofillVaultSuggestions(type, session.field);
+      if (!suggestions.length) return { provider, result: { cancelled: true, reason: 'no-results' } };
+      return { provider, result: { suggestions, fields: suggestions[0].fields, provider } };
+    }
+    let sandboxId = provider.sandboxId;
+    if (!sandboxId) {
+      // The app is closed: open it headlessly for this query.
+      sandboxId = await wakeAutofillProvider(provider.appId);
+      if (autofillSession !== session) return { provider, result: { cancelled: true, reason: 'cancelled' } };
+      if (!sandboxId) return { provider, result: { cancelled: true, reason: 'provider-not-running' } };
+      provider = { ...provider, sandboxId };
+    }
     const callId = `af_ui_${generateRequestId().slice(4)}`;
     callIds.add(callId);
     return NovaAutofillBroker.query({
-      type: AUTOFILL_FIELD_KIND_TYPE[kind],
+      type,
       formFields: [{ name: session.field.name, type: session.field.type }],
-      sandboxId: provider.sandboxId,
+      sandboxId,
       callId,
       requester: { appId: session.app.id, name: session.app.name },
-    }).then((result) => ({ provider, result }), (error) => ({ provider, result: { cancelled: true, reason: 'error', error } }));
+    }).then((result) => ({ provider: result.provider || provider, result }), (error) => ({ provider, result: { cancelled: true, reason: 'error', error } }));
   });
-  session.callIds = callIds;
-  session.providerAppIds = new Set(NovaAutofillBroker.providers(kind).map((provider) => provider.appId));
   const answers = await Promise.all(settled);
   // The user may have moved to another field, scrolled, or closed the app
   // while the providers were thinking: a reply for that field is dropped.
@@ -1953,12 +2650,17 @@ async function queryAutofillProviders(session) {
   callIds.clear();
   const items = [];
   let failures = 0;
+  let asked = 0;
   for (const { provider, result } of answers) {
+    // A probed vault with nothing of this kind is not a provider that
+    // failed; it simply is not one.
+    if (provider.builtin && result?.reason === 'no-results') continue;
+    asked += 1;
     if (result?.suggestions?.length) {
       for (const suggestion of result.suggestions) {
         items.push({ provider: result.provider || provider, suggestion });
       }
-    } else if (!result?.cancelled || result.reason === 'timeout' || result.reason === 'error') {
+    } else if (!result?.cancelled || ['timeout', 'error', 'provider-not-running'].includes(result.reason)) {
       failures += 1;
     }
   }
@@ -1968,9 +2670,9 @@ async function queryAutofillProviders(session) {
     positionAutofillPopup(session);
     return;
   }
-  if (!NovaAutofillBroker.providers(kind).length) {
+  if (!NovaAutofillBroker.providers(type).length) {
     renderAutofillStatus(session, t('shell.autofill.noProvider') || 'No autofill provider is available');
-  } else if (failures === answers.length) {
+  } else if (failures === asked) {
     renderAutofillStatus(session, t('shell.autofill.providerError') || 'The autofill provider did not answer', true);
   } else {
     renderAutofillStatus(session, t('shell.autofill.noResults') || 'No suggestions');
@@ -2639,11 +3341,8 @@ function cancelAutofillQueriesFor(sandboxId, reason) {
 // handlers all re-check the grant on the way in; this is the way out.
 const SURFACE_REVOKERS = Object.freeze({
   'system:tray'(appId) {
-    for (const [sandboxId, entry] of [...trayRegistry]) {
-      if (entry.appId !== appId) continue;
-      entry.el?.remove?.();
-      trayRegistry.delete(sandboxId);
-    }
+    // The persisted icon goes with the grant, not just the live one.
+    removeTrayForApp(appId);
   },
   'system:shortcuts:global'(appId) {
     for (const [sandboxId, shortcuts] of [...shortcutsRegistry]) {
@@ -2688,6 +3387,9 @@ const SURFACE_REVOKERS = Object.freeze({
       autofillProviders.delete(sandboxId);
       cancelAutofillQueriesFor(sandboxId, 'provider-not-running');
     }
+    // A provider without the grant is no longer a provider at all: the
+    // persisted registration and any headless copy go too.
+    forgetAutofillProvider(appId);
   },
 });
 
@@ -2707,12 +3409,11 @@ function teardownSandbox(sandboxRecord) {
   try { closeAutofillForSandbox(sandboxRecord?.sandboxId); } catch (_) { /* no popup */ }
   if (!sandboxRecord?.sandboxId) return;
   const { sandboxId } = sandboxRecord;
-  // Tray icon + DOM node.
-  const trayEntry = trayRegistry.get(sandboxId);
-  if (trayEntry) {
-    trayEntry.el?.remove?.();
-    trayRegistry.delete(sandboxId);
-  }
+  // Tray icon: the icon is the app's and stays in the tray after the app
+  // closes (restoreTrayIcons brings it back after a reboot). This sandbox
+  // just stops being where its menu clicks go.
+  const trayEntry = trayRegistry.get(sandboxRecord.appId);
+  if (trayEntry && trayEntry.sandboxId === sandboxId) trayEntry.sandboxId = null;
   // Global shortcuts (host DOM listener + native hotkeys).
   const shortcuts = shortcutsRegistry.get(sandboxId);
   if (shortcuts) {
@@ -2737,8 +3438,18 @@ function teardownSandbox(sandboxRecord) {
     }
     tasksRegistry.delete(sandboxId);
   }
-  // Autofill provider registration + only the queries pushed to it.
+  // Autofill provider: the live registration ends with the sandbox; the
+  // persisted one does not, so a closed provider keeps serving (it is opened
+  // headlessly for the next query that needs it).
   if (autofillProviders.delete(sandboxId)) cancelAutofillQueriesFor(sandboxId, 'provider-not-running');
+  // A headless copy the broker opened: forget it (destroy() already ran the
+  // sandbox's own cleanup by the time it gets here).
+  const launch = autofillProviderLaunches.get(sandboxId);
+  if (launch) {
+    clearTimeout(launch.idleTimer);
+    autofillProviderLaunches.delete(sandboxId);
+    launch.wrapperEl?.remove?.();
+  }
   clearRateLimits(`widgets:${sandboxRecord.appId}`);
 }
 
@@ -2791,14 +3502,25 @@ const SandboxHostServicesKit = {
   hasActiveBackgroundTasks, wakeDeadlineExtensionMs,
   // boot integration (called from os.sandbox-ipc setupAPIBridge)
   ensureSystemEventBridge,
+  // ready handshake: tray menu choices made while the app was closed
+  flushPendingTrayActions,
+  // persisted registrations: re-create the tray icons of installed apps
+  restoreTrayIcons,
+  // app removal: drop the tray icon and autofill registration of an app
+  forgetHostServicesForApp,
   // host surfaces
-  NovaProtocolRouter, NovaAutofillBroker,
+  NovaProtocolRouter, NovaAutofillBroker, AutofillVault,
+  // Live registries (read-only use): app tray icons and the choices queued
+  // for closed apps, plus the headless provider sandboxes the broker holds.
+  trayRegistry, trayPendingActions, autofillProviderLaunches, autofillProviderWakeups,
+  wakeAutofillProvider, closeAutofillProviderLaunch,
   // test/reset hook
   _resetState() {
-    for (const sandboxId of [...trayRegistry.keys()]) {
-      trayRegistry.get(sandboxId)?.el?.remove?.();
+    for (const appId of [...trayRegistry.keys()]) {
+      trayRegistry.get(appId)?.el?.remove?.();
     }
     trayRegistry.clear();
+    trayPendingActions.clear();
     shortcutsRegistry.clear();
     widgetsRegistry.clear();
     geoWatches.clear();
@@ -2807,11 +3529,45 @@ const SandboxHostServicesKit = {
     closeAutofill('reset');
     autofillProviders.clear();
     autofillPending.clear();
+    for (const launch of autofillProviderLaunches.values()) {
+      clearTimeout(launch.idleTimer);
+      launch.wrapperEl?.remove?.();
+    }
+    autofillProviderLaunches.clear();
+    for (const wakeup of autofillProviderWakeups.values()) {
+      clearTimeout(wakeup.timer);
+      wakeup.wrapperEl?.remove?.();
+      wakeup.resolve(null);
+    }
+    autofillProviderWakeups.clear();
+    autofillVaultEntries = [];
+    autofillVaultBlob = null;
+    autofillVaultLoading = null;
+    autofillVaultListeners.clear();
+    // The persisted registrations go with the in-memory ones, so a reset
+    // (and every test) starts from a clean tray and vault.
+    writeHostServiceState('tray', { version: 1, apps: {} });
+    writeHostServiceState('autofill', { version: 1, enabled: true, providers: {}, vault: null });
+    try {
+      g.localStorage?.removeItem?.(g.RegistrySystemState?.LEGACY_KEYS?.autofill || 'nova_autofill_state');
+      g.localStorage?.removeItem?.(g.RegistrySystemState?.LEGACY_KEYS?.tray || 'nova_tray_state');
+    } catch (_) { /* storage optional */ }
     authVerifyRateLogs.clear();
     rateLimitLogs.clear();
     systemEventBridgeInstalled = false;
   },
 };
 g.SandboxHostServicesKit = SandboxHostServicesKit;
+
+// Bring the persisted tray icons back once the shell's taskbar exists, and
+// warm the vault cache. Deferred like the other boot hooks so a module load
+// inside a test harness never touches the DOM before a test has laid it out.
+if (typeof setTimeout === 'function' && typeof window !== 'undefined' && !window.__NOVA_TEST_MODE__) {
+  const bootTimer = setTimeout(() => {
+    try { restoreTrayIcons(); } catch (_) { /* no tray yet */ }
+    loadAutofillVault().catch(() => { /* an empty vault is fine */ });
+  }, 0);
+  if (typeof bootTimer?.unref === 'function') bootTimer.unref();
+}
 
 export { SandboxHostServicesKit, NovaProtocolRouter, NovaAutofillBroker };

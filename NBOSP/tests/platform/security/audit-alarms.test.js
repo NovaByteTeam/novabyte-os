@@ -134,3 +134,88 @@ describe('nova:ready — queued one-shot alarms', () => {
     expect(responses.filter(message => message.type === 'nova:background:alarm:response')).toHaveLength(0);
   });
 });
+
+describe('alarm firing while the app is closed', () => {
+  const storageKey = 'com.example.closed/tok1';
+  const appId = 'com.example.closed';
+  const readRecord = () => JSON.parse(localStorage.getItem(Ipc.ALARMS_STORAGE_KEY)).apps[storageKey];
+  let requestWake;
+  let show;
+
+  function seed(alarms) {
+    localStorage.setItem(Ipc.ALARMS_STORAGE_KEY, JSON.stringify({ version: 1, apps: { [storageKey]: { alarms, queue: [] } } }));
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal('AppOwnership', { ownerIdForAppId: () => 'owner-1', ownerToken: () => 'tok1', legacyOwnerIdForAppId: () => 'owner-1' });
+    vi.stubGlobal('AppPermissionManager', { isGranted: () => true });
+    vi.stubGlobal('OS', { apps: { [appId]: { id: appId, name: 'Closed' } } });
+    requestWake = vi.fn();
+    vi.stubGlobal('AppScheduler', { requestWake });
+    show = vi.fn(() => ({ id: 'n1' }));
+    vi.stubGlobal('Notify', { show });
+  });
+
+  afterEach(() => {
+    localStorage.removeItem(Ipc.ALARMS_STORAGE_KEY);
+    vi.unstubAllGlobals();
+  });
+
+  it('wakes the app and posts a notification for a missed one-shot, and still queues it for the ready handshake', () => {
+    const when = Date.now() - 5000;
+    seed({ pill: { when, nextFire: when } });
+
+    Ipc.fireAlarm(appId, 'pill', storageKey);
+
+    expect(requestWake).toHaveBeenCalledWith(appId);
+    expect(show).toHaveBeenCalledTimes(1);
+    // The OS's own text plus the alarm's name — never free-form app content.
+    expect(show.mock.calls[0][0]).toMatchObject({
+      title: 'Alarm: pill',
+      body: 'Closed scheduled this alarm.',
+      type: 'info',
+      appName: 'Closed',
+      appId,
+    });
+    expect(readRecord().alarms).toEqual({});
+    expect(readRecord().queue).toEqual([expect.objectContaining({ name: 'pill', scheduledTime: when })]);
+  });
+
+  it('wakes the app for a missed periodic alarm, delivers it once on the way up, and posts no notification', () => {
+    const firedAt = Date.now() - 60_000;
+    seed({ sync: { periodMinutes: 15, nextFire: firedAt } });
+
+    Ipc.fireAlarm(appId, 'sync', storageKey);
+
+    expect(requestWake).toHaveBeenCalledWith(appId);
+    expect(show).not.toHaveBeenCalled();
+    const record = readRecord();
+    expect(record.queue.filter(item => item.name === 'sync')).toEqual([expect.objectContaining({ name: 'sync', scheduledTime: firedAt })]);
+    // Still scheduled, and the next occurrence is in the future.
+    expect(record.alarms.sync.nextFire).toBeGreaterThan(Date.now());
+  });
+
+  it('replaces a periodic alarm\'s queued entry instead of stacking one per occurrence', () => {
+    const firedAt = Date.now() - 60_000;
+    seed({ sync: { periodMinutes: 15, nextFire: firedAt } });
+    Ipc.fireAlarm(appId, 'sync', storageKey);
+    const record = readRecord();
+    // The next occurrence "fires" while the app is still closed.
+    Ipc.fireAlarm(appId, 'sync', storageKey);
+    expect(readRecord().queue.filter(item => item.name === 'sync')).toHaveLength(1);
+    expect(readRecord().queue).toHaveLength(record.queue.length);
+  });
+
+  it('adds nothing when a live window took the alarm', () => {
+    const responses = [];
+    activeSandboxes.set('sandbox_closed', { sandboxId: 'sandbox_closed', appId, unit: null, webview: { __directResponder: message => responses.push(message) } });
+    const when = Date.now() - 5000;
+    seed({ pill: { when, nextFire: when } });
+
+    Ipc.fireAlarm(appId, 'pill', storageKey);
+
+    expect(responses.some(message => message.type === 'nova:background:alarm:response')).toBe(true);
+    expect(requestWake).not.toHaveBeenCalled();
+    expect(show).not.toHaveBeenCalled();
+  });
+});

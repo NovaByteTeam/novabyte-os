@@ -32,7 +32,7 @@ describe('os.app-management', () => {
     window.AppPermissionManager = { revokeAllPermissions: vi.fn() };
     window.Notify = { removeAllAppState: vi.fn() };
     window.SandboxIpcKit = { clearPushStateForApp: vi.fn(), clearShareQueueForApp: vi.fn() };
-    window.SandboxHostServicesKit = { clearPersistedHandles: vi.fn(() => true) };
+    window.SandboxHostServicesKit = { clearPersistedHandles: vi.fn(() => true), forgetHostServicesForApp: vi.fn(() => true) };
     window.OS = {
       settings: {
         get: vi.fn(key => settings[key]),
@@ -73,6 +73,8 @@ describe('os.app-management', () => {
     expect(window.SandboxIpcKit.clearPushStateForApp).toHaveBeenCalledWith(app.id);
     expect(window.SandboxIpcKit.clearShareQueueForApp).toHaveBeenCalledWith(app.id);
     expect(window.SandboxHostServicesKit.clearPersistedHandles).toHaveBeenCalledWith(app.id, undefined);
+    // The tray icon and autofill provider registration outlive sandboxes; uninstall drops them.
+    expect(window.SandboxHostServicesKit.forgetHostServicesForApp).toHaveBeenCalledWith(app.id);
     expect(window.FS.permanentDelete).toHaveBeenCalledWith('shortcut-1');
     expect(window.OS.settings.set).toHaveBeenCalledWith('pinnedApps', ['com.example.other']);
     expect(window.RegistryPrefs.setDisabledApps).toHaveBeenCalledWith(['com.example.other']);

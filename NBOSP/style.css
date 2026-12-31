@@ -1120,6 +1120,33 @@
     background: transparent;
   }
 
+  /* App tray icons (nova:tray:create) — an app's icon sits in a small tile so
+     it always reads as "this app" and can never be taken for one of the
+     system's flat status buttons (the notification bell in particular). */
+  .nova-app-tray-icon .nova-app-tray-glyph {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: var(--bg-hover, rgba(127, 127, 127, 0.18));
+    color: var(--text-primary, #e6edf3);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    overflow: hidden;
+  }
+  .nova-app-tray-icon:hover .nova-app-tray-glyph {
+    background: color-mix(in srgb, var(--accent, #58a6ff) 28%, transparent);
+  }
+  .nova-app-tray-icon .nova-app-tray-glyph > img,
+  .nova-app-tray-icon .nova-app-tray-glyph > svg {
+    width: 16px;
+    height: 16px;
+  }
+
   /* Autofill suggestions — OS-drawn over an app's field (os.nova-host-services). */
   .nova-autofill-popup {
     min-width: 220px;

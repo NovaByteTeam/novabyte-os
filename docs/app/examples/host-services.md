@@ -82,6 +82,21 @@ const off = novaOS.tray.onAction((event) => {
 ```
 
 One icon per app, at most 32 menu items (`RESOURCE_LIMIT` / `INVALID_ARGS`).
+The limit is enforced against *open* windows: a second window of the same app
+is refused, while an app that has been closed and opened again simply takes
+its existing icon over.
+
+The icon belongs to the app, not to the window that created it. It stays in
+the tray after the app closes and comes back after a reboot, so a typical app
+calls `tray.create()` once on every launch and never has to recreate
+anything. A menu item chosen while the app is closed opens the app and is
+delivered to it right after its `nova:ready` handshake (`onAction` fires with
+`{trayId, actionId}` as usual). `tray.remove()` deletes it for good.
+
+The icon shows the app's own icon inside a small tile, so an app can never be
+mistaken for one of the system's status buttons (the notification bell in
+particular). `icon` picks one of the allowlisted glyphs instead, drawn inside
+the same tile.
 
 ## 40.6 Global shortcuts (system:shortcuts:global — shortcuts.v1)
 
@@ -236,7 +251,22 @@ const off = novaOS.autofill.onQuery(async (query) => {
 });
 ```
 
-Prefer `suggest()` with a list; `reply(callId, fields)` is the single-record form and shows as one suggestion. Each suggestion carries at most 32 fields of 4096 characters, and a query expires after 60 s or as soon as the user leaves the field (a late reply gets `NOT_FOUND`). Secrets are masked in the popup; the provider's registered app name is shown next to every suggestion so the user can see where it comes from.
+Prefer `suggest()` with a list; `reply(callId, fields)` is the single-record form and shows as one suggestion. Each suggestion carries at most 32 fields of 4096 characters, and a query expires after 60 s or as soon as the user leaves the field. A reply that arrives after its query ended resolves to `{success:true, delivered:false, reason:'inactive'}` — nothing is filled and nothing throws; `NOT_FOUND` is reserved for a reply from an app that is not the provider the query was pushed to. Secrets are masked in the popup; the provider's registered app name is shown next to every suggestion so the user can see where it comes from.
+
+Registration persists. `registerProvider()` is something an app does on each
+launch, but the OS remembers the registration after the app closes: when a
+field asks for a kind only a closed provider can fill, the OS opens that
+provider headlessly (no window) for the query and closes it again once it has
+been idle for a couple of minutes. The user never has to keep a vault window
+open. A headless copy is handed over as soon as the user opens the app
+normally. Users can switch a provider off or forget it in **Settings →
+Autofill**, and a revoked `system:autofill` grant removes the registration
+altogether.
+
+The OS also has a built-in provider, the **Autofill vault** (Settings →
+Autofill): logins, cards and addresses the user saves themselves, encrypted
+at rest and offered alongside app providers. Nothing needs to be installed
+or kept open for it.
 
 Only the trusted host broker starts queries; credentials flow provider → broker → the OS popup → the picked field, never through a requesting app's page. The requesting app does report that one of *its own* fields has focus (`nova:autofill:focus`), so it can ask for the popup at a field of its choosing — the user still has to pick, exactly as in any browser's autofill.
 

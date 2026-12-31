@@ -60,9 +60,17 @@ const SUGGESTIONS = [
   { fields: { username: 'grace@example.mail', password: 'staple-battery-horse' } },
 ];
 
+// The vault key lives in the encrypted secrets store; this host does not load
+// it, so stand in with the same get/set contract (null when absent).
+const secretStore = new Map();
+
 beforeEach(() => {
   HostServices?._resetState?.();
   vi.stubGlobal('AppPermissionManager', { isGranted: () => true });
+  vi.stubGlobal('AppSecrets', {
+    get: (namespace, key) => secretStore.get(`${namespace}:${key}`) ?? null,
+    set: (namespace, key, value) => { secretStore.set(`${namespace}:${key}`, value); return { ok: true, persisted: true }; },
+  });
   // jsdom has no frame clock: drive the popup's anchor watch with timers.
   vi.stubGlobal('requestAnimationFrame', (callback) => setTimeout(() => callback(Date.now()), 4));
   vi.stubGlobal('cancelAnimationFrame', (handle) => clearTimeout(handle));
@@ -122,9 +130,11 @@ describe('autofill popup — a focused field starts a query and lists providers'
     await providerAnswers(pushesOfType(vaultCtx, 'nova:autofill:query:response')[0].result, SUGGESTIONS);
 
     const guestSaw = pushesOfType(shopCtx, /.*/).map(message => message.type);
-    // Only the "popup open" notice — never the suggestions.
-    expect(guestSaw).toEqual(['nova:autofill:state:response']);
+    // Only "popup open" notices (loading, then options) — never the suggestions.
+    expect(guestSaw.length).toBeGreaterThan(0);
+    expect(new Set(guestSaw)).toEqual(new Set(['nova:autofill:state:response']));
     expect(shopCtx.pushes.at(-1).result).toEqual({ focusId: 'shim_1', open: true });
+    expect(shopCtx.pushes[0].result).toEqual({ focusId: 'shim_1', open: true, loading: true });
 
     options()[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
     const fill = pushesOfType(shopCtx, 'nova:autofill:fill:response');
@@ -194,6 +204,7 @@ describe('autofill popup — keyboard', () => {
 describe('autofill popup — states', () => {
   it('no provider: says so and never queries anyone', async () => {
     await focusField(shopCtx);
+    await flush();
     expect(popup().textContent).toContain('No autofill provider is available');
     expect(pushesOfType(vaultCtx, 'nova:autofill:query:response')).toHaveLength(0);
   });
@@ -202,6 +213,7 @@ describe('autofill popup — states', () => {
     await call('nova:autofill:registerProvider', { types: ['password'] }, vault, vaultCtx.webview, vaultCtx.sandbox);
     await focusField(shopCtx);
     await call('nova:autofill:reply', { callId: pushesOfType(vaultCtx, 'nova:autofill:query:response')[0].result.callId, cancelled: true }, vault, vaultCtx.webview, vaultCtx.sandbox);
+    await flush();
     expect(popup().textContent).toContain('No suggestions');
     expect(options()).toHaveLength(0);
   });
@@ -221,8 +233,9 @@ describe('autofill popup — states', () => {
     try {
       await call('nova:autofill:registerProvider', { types: ['password'] }, vault, vaultCtx.webview, vaultCtx.sandbox);
       await focusField(shopCtx);
+      // One more fake tick lets the vault probe settle under fake timers.
       await vi.advanceTimersByTimeAsync(60_001);
-      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(1);
       expect(popup().textContent).toContain('The autofill provider did not answer');
     } finally {
       vi.useRealTimers();
@@ -237,9 +250,11 @@ describe('autofill popup — states', () => {
     await focusField(shopCtx, 'shim_new', { name: 'username', type: 'text', autocomplete: 'username' });
     const fresh = pushesOfType(vaultCtx, 'nova:autofill:query:response')[1].result.callId;
     await call('nova:autofill:reply', { callId: stale, suggestions: [{ title: 'STALE', fields: { password: 'stale' } }] }, vault, vaultCtx.webview, vaultCtx.sandbox);
-    expect(vaultCtx.pushes.at(-1).error).toMatchObject({ code: 'NOT_FOUND' });
+    // The query was cancelled; the late answer is acknowledged, not delivered.
+    expect(vaultCtx.pushes.at(-1).result).toMatchObject({ delivered: false });
     expect(popup().textContent).not.toContain('STALE');
     await call('nova:autofill:reply', { callId: fresh, suggestions: [{ title: 'FRESH', fields: { username: 'fresh' } }] }, vault, vaultCtx.webview, vaultCtx.sandbox);
+    await flush();
     expect(popup().textContent).toContain('FRESH');
     expect(popup().textContent).not.toContain('STALE');
   });
@@ -270,7 +285,7 @@ describe('autofill popup — closing', () => {
     HostServices.teardownSandbox(shopCtx.sandbox);
     expect(popup()).toBeNull();
     await call('nova:autofill:reply', { callId: pushesOfType(vaultCtx, 'nova:autofill:query:response')[0].result.callId, suggestions: SUGGESTIONS }, vault, vaultCtx.webview, vaultCtx.sandbox);
-    expect(vaultCtx.pushes.at(-1).error).toMatchObject({ code: 'NOT_FOUND' });
+    expect(vaultCtx.pushes.at(-1).result).toMatchObject({ delivered: false });
   });
 
   it('closes when the provider\'s autofill permission is revoked', async () => {
@@ -298,7 +313,8 @@ describe('autofill popup — closing', () => {
     expect(document.querySelectorAll('.nova-autofill-popup')).toHaveLength(1);
     expect(pushesOfType(vaultCtx, 'nova:autofill:query:response')).toHaveLength(2);
     await call('nova:autofill:reply', { callId: pushesOfType(vaultCtx, 'nova:autofill:query:response')[0].result.callId, suggestions: SUGGESTIONS }, vault, vaultCtx.webview, vaultCtx.sandbox);
-    expect(vaultCtx.pushes.at(-1).error).toMatchObject({ code: 'NOT_FOUND' });
+    expect(vaultCtx.pushes.at(-1).result).toMatchObject({ delivered: false });
+    await flush();
     expect(popup().textContent).toContain('Searching…');
   });
 });
@@ -362,5 +378,83 @@ describe('autofill popup — untrusted focus reports', () => {
     await call('nova:autofill:focus', focusPayload('bad', { kind: 'root' }), requester, shopCtx.webview, shopCtx.sandbox);
     await call('nova:autofill:focus', focusPayload('bad2', { rect: null }), requester, shopCtx.webview, shopCtx.sandbox);
     expect(popup()).toBeNull();
+  });
+});
+
+describe('autofill popup — the OS vault', () => {
+  const Vault = HostServices.AutofillVault;
+  const LOGIN = { kind: 'password', title: 'Example Mail', fields: { username: 'ada@example.mail', password: 'correct-horse-battery' } };
+
+  it('offers vault entries with no provider app open, labelled as the vault, and fills the picked one', async () => {
+    await Vault.put(LOGIN);
+    await Vault.put({ kind: 'card', title: 'Demo Card', fields: { 'cc-number': '4242424242424242', 'cc-exp': '12/30', 'cc-csc': '123' } });
+    await focusField(shopCtx);
+    await flush();
+
+    // No app provider is involved: nothing is queried, the vault answers itself.
+    expect(pushesOfType(vaultCtx, 'nova:autofill:query:response')).toHaveLength(0);
+    expect(document.querySelector('.nova-autofill-provider')?.textContent).toBe('Autofill vault');
+    expect(options()).toHaveLength(1);
+    expect(options()[0].textContent).toContain('Example Mail');
+    expect(popup().textContent).not.toContain('correct-horse-battery');
+
+    options()[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    expect(pushesOfType(shopCtx, 'nova:autofill:fill:response')[0].result).toEqual({ focusId: 'shim_1', value: 'correct-horse-battery' });
+  });
+
+  it('lists app providers and the vault side by side', async () => {
+    await Vault.put(LOGIN);
+    await call('nova:autofill:registerProvider', { types: ['password'] }, vault, vaultCtx.webview, vaultCtx.sandbox);
+    await focusField(shopCtx);
+    await providerAnswers(pushesOfType(vaultCtx, 'nova:autofill:query:response')[0].result, SUGGESTIONS);
+    await flush();
+    expect([...document.querySelectorAll('.nova-autofill-provider')].map(node => node.textContent))
+      .toEqual(['Vault', 'Autofill vault']);
+    expect(options()).toHaveLength(3);
+  });
+
+  it('keeps the vault encrypted at rest and round-trips entries', async () => {
+    await Vault.put(LOGIN);
+    const stored = JSON.parse(localStorage.getItem('nova_autofill_state'));
+    expect(stored.vault).toMatchObject({ enc: 'v1' });
+    expect(JSON.stringify(stored)).not.toContain('correct-horse-battery');
+    expect(JSON.stringify(stored)).not.toContain('ada@example.mail');
+
+    const list = await Vault.list();
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ kind: 'password', title: 'Example Mail', fields: LOGIN.fields });
+    expect(list[0].id).toMatch(/^vlt_/);
+    expect(await Vault.remove(list[0].id)).toBe(true);
+    expect(await Vault.list()).toEqual([]);
+    // The focused field now has nobody to fill it.
+    await focusField(shopCtx, 'shim_empty');
+    await flush();
+    expect(popup().textContent).toContain('No autofill provider is available');
+  });
+
+  it('puts the entry that carries the focused field\'s name first', async () => {
+    await Vault.put({ kind: 'password', title: 'No username', fields: { password: 'only-a-secret' } });
+    await Vault.put(LOGIN);
+    await focusField(shopCtx, 'shim_user', { kind: 'password', name: 'username', type: 'text', autocomplete: 'username' });
+    await flush();
+    expect(options()[0].textContent).toContain('Example Mail');
+    options()[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    expect(pushesOfType(shopCtx, 'nova:autofill:fill:response')[0].result).toEqual({ focusId: 'shim_user', value: 'ada@example.mail' });
+  });
+
+  it('stays out of the popup once switched off in Settings', async () => {
+    await Vault.put(LOGIN);
+    Vault.setEnabled(false);
+    expect(Vault.isEnabled()).toBe(false);
+    await focusField(shopCtx);
+    await flush();
+    expect(popup().textContent).toContain('No autofill provider is available');
+    Vault.setEnabled(true);
+  });
+
+  it('refuses an entry without fields or with an unknown kind', async () => {
+    await expect(Vault.put({ kind: 'password', fields: {} })).rejects.toBeInstanceOf(TypeError);
+    await expect(Vault.put({ kind: 'passkey', fields: { passkey: 'x' } })).rejects.toBeInstanceOf(TypeError);
+    expect(await Vault.list()).toEqual([]);
   });
 });

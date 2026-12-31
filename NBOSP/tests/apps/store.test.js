@@ -235,6 +235,51 @@ describe("'Store' app (js/apps/store)", () => {
     expect(notify.calls.some((n) => n.title === 'App Installed' && n.body.includes('Notes Plus v1.2.0'))).toBe(true);
   });
 
+  it('installs a package the catalog serves from the publisher\'s storage, and refuses one from anywhere else', async () => {
+    const storage = 'https://jcrptxtmieveoijdbtqa.supabase.co/storage/v1/object/public/published-packages/com.example.notes/1.2.0.novaapp';
+    const elsewhere = 'https://packages.example.net/com.example.paint.novaapp';
+    const community = [
+      { ...CATALOG[0], file: storage },
+      { ...CATALOG[1], file: elsewhere },
+    ];
+    const fetched = [];
+    const notify = makeNotify();
+    const loaded = await loadWindowApp('store', {
+      stubs: {
+        fetch: async (url) => {
+          const value = String(url);
+          fetched.push(value);
+          if (value.includes('/rest/v1/publisher_catalog_apps')) {
+            return { ok: true, status: 200, json: async () => community.map(app => ({ ...app, app_id: app.id })) };
+          }
+          if (value === storage) return { ok: true, status: 200, json: async () => NOTES_PKG };
+          return { ok: false, status: 404, json: async () => ({}) };
+        },
+        extra: { Notify: notify, AppPackage: makeAppPackageStub() },
+      },
+    });
+    const content = initStore(loaded);
+    loaded.document.body.appendChild(content);
+    await settle(50);
+
+    // The published package (absolute URL on the publisher's storage origin)
+    // installs; it used to be refused as an "identity mismatch".
+    btnOf(cardOf(content, 'com.example.notes'), 'Get').click();
+    await settle(80);
+    const installed = JSON.parse(loaded.window.localStorage.getItem(APPS_KEY));
+    expect(installed.map(app => app.id)).toEqual(['com.example.notes']);
+    expect(fetched).toContain(storage);
+
+    // A package URL on some other origin is refused before it is fetched,
+    // and the error says that — not that the identity failed.
+    btnOf(cardOf(content, 'com.example.paint'), 'Get').click();
+    await settle(80);
+    expect(JSON.parse(loaded.window.localStorage.getItem(APPS_KEY))).toHaveLength(1);
+    expect(fetched.some(url => url.startsWith('https://packages.example.net'))).toBe(false);
+    expect(notify.calls.some(n => n.title === 'Install Failed' && n.body.includes('not served from the store or the publisher'))).toBe(true);
+    expect(notify.calls.some(n => n.body.includes('identity does not match'))).toBe(false);
+  });
+
   it('uninstalls an installed app and returns the card to its Get state', async () => {
     const seeded = [{
       id: 'com.example.notes', name: 'Notes Plus', version: '1.0.0', source: 'store',

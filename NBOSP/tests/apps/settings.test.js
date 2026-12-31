@@ -147,7 +147,7 @@ describe("'Settings' app (js/apps/settings)", () => {
     expect(content.querySelector('b').textContent).toBe('com.nbosp.settings');
   });
 
-  it('renders all 13 sidebar sections and navigates between them', async () => {
+  it('renders all 14 sidebar sections and navigates between them', async () => {
     const icon = 'data:image/svg+xml;base64,PHN2Zy8+';
     const os = {
       username: 'nova',
@@ -162,7 +162,7 @@ describe("'Settings' app (js/apps/settings)", () => {
     expect(content.querySelector('.nook-sidebar-brand img')?.getAttribute('src')).toBe(icon);
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
       'Appearance', 'Accessibility', 'Desktop', 'System', 'Date and Region',
-      'Connectivity', 'VPN', 'Storage', 'Notifications', 'Privacy', 'Root Access',
+      'Connectivity', 'VPN', 'Storage', 'Notifications', 'Privacy', 'Autofill', 'Root Access',
       'Default Apps', 'About',
     ]);
     // Appearance is the default section and is marked active.
@@ -604,3 +604,141 @@ function attachTrayClock(content) {
   ownerDoc.body.appendChild(tray);
   return tray;
 }
+
+describe("'Settings' app — Autofill section (vault + app providers)", () => {
+  beforeEach(() => resetTestStorage());
+
+  // A stand-in for the host kit with the same AutofillVault contract the
+  // Settings section uses, backed by an in-memory list.
+  function makeVault(entries = [], providers = []) {
+    const listeners = new Set();
+    const vault = {
+      list: async () => entries.map(entry => ({ ...entry, fields: { ...entry.fields } })),
+      isEnabled: () => vault.enabled,
+      setEnabled: (value) => { vault.enabled = value !== false; },
+      put: async (entry) => {
+        const stored = { id: entry.id || `vlt_${entries.length + 1}`, createdAt: 1, updatedAt: 2, ...entry };
+        const index = entries.findIndex(item => item.id === stored.id);
+        if (index >= 0) entries[index] = stored; else entries.push(stored);
+        return stored;
+      },
+      remove: async (id) => { const index = entries.findIndex(item => item.id === id); if (index < 0) return false; entries.splice(index, 1); return true; },
+      clear: async () => { entries.length = 0; },
+      providers: () => providers.map(provider => ({ ...provider })),
+      setProviderEnabled: (appId, enabled) => { const provider = providers.find(item => item.appId === appId); if (provider) provider.enabled = enabled; },
+      forgetProvider: (appId) => { const index = providers.findIndex(item => item.appId === appId); if (index >= 0) providers.splice(index, 1); },
+      onChange: (callback) => { listeners.add(callback); return () => listeners.delete(callback); },
+      enabled: true,
+    };
+    return vault;
+  }
+
+  it('is unavailable, and says so, when the host vault is missing', async () => {
+    const { content } = await loadSettings();
+    sidebarBtn(content, 'Autofill').click();
+    expect(content.querySelector('[data-current-tab="autofill"]')).toBeTruthy();
+    expect(content.textContent).toContain('settings.autofill.systemUnavailable');
+    expect(content.querySelector('[data-autofill-vault]')).toBeNull();
+  });
+
+  it('lists vault items without their secrets, and adds one through the dialog', async () => {
+    const vault = makeVault([
+      { id: 'vlt_1', kind: 'password', title: 'Example Mail', fields: { username: 'ada@example.mail', password: 'correct-horse-battery' } },
+      { id: 'vlt_2', kind: 'card', title: '', fields: { 'cc-number': '4242424242424242', 'cc-exp': '12/30' } },
+    ]);
+    const { content, window } = await loadSettings({ extra: { SandboxHostServicesKit: { AutofillVault: vault } } });
+    sidebarBtn(content, 'Autofill').click();
+    await settle(20);
+    const section = content.querySelector('[data-autofill-vault]');
+    expect(section).toBeTruthy();
+    const rows = [...section.querySelectorAll('[role="listitem"]')];
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain('Example Mail');
+    expect(rows[0].textContent).toContain('settings.autofill.kindPassword · settings.autofill.fieldUsername · settings.autofill.fieldPassword');
+    expect(rows[1].textContent).toContain('12/30');
+    // Secrets never appear in the clear in the list.
+    expect(section.textContent).not.toContain('correct-horse-battery');
+    expect(section.textContent).not.toContain('4242424242424242');
+
+    // Search narrows the list by title and by any field value.
+    const search = section.querySelector('input[type="search"]');
+    search.value = '12/30';
+    search.dispatchEvent(new window.Event('input'));
+    expect(section.querySelectorAll('[role="listitem"]')).toHaveLength(1);
+    search.value = 'nothing-matches';
+    search.dispatchEvent(new window.Event('input'));
+    expect(section.textContent).toContain('settings.autofill.noMatches');
+    search.value = '';
+    search.dispatchEvent(new window.Event('input'));
+
+    // Add a login: the dialog collects the fields and the vault stores it.
+    const addButton = [...section.querySelectorAll('button')].find(b => b.textContent === '+ settings.autofill.kindPassword');
+    const dialogs = [];
+    window.showModal = async (title, body, actions, inputType, defaultValue, options) => {
+      dialogs.push({ title, body });
+      for (const input of body.querySelectorAll('input[data-autofill-field]')) {
+        input.value = { username: 'grace@example.mail', password: 'staple-battery-horse' }[input.getAttribute('data-autofill-field')] || '';
+      }
+      return options.collect();
+    };
+    addButton.click();
+    await settle(20);
+    expect(dialogs).toHaveLength(1);
+    expect(dialogs[0].title).toBe('settings.autofill.addItem');
+    expect([...dialogs[0].body.querySelectorAll('input[data-autofill-field]')].map(i => i.getAttribute('data-autofill-field')))
+      .toEqual(['username', 'password']);
+    // The password field is masked until revealed.
+    expect(dialogs[0].body.querySelector('[data-autofill-field="password"]').type).toBe('password');
+    await settle(20);
+    expect(vault.list ? await vault.list() : []).toHaveLength(3);
+  });
+
+  it('deletes an item after confirmation and lists app providers with switches', async () => {
+    const vault = makeVault(
+      [{ id: 'vlt_1', kind: 'address', title: 'Ada', fields: { name: 'Ada Lovelace' } }],
+      [{ appId: 'com.example.vault', types: ['password', 'card'], enabled: true }],
+    );
+    const os = { username: 'nova', lockPin: null, version: '3.0.2', dnd: false, apps: { 'com.example.vault': { name: 'Vault' } } };
+    const { content, window } = await loadSettings({ os, extra: { SandboxHostServicesKit: { AutofillVault: vault } } });
+    sidebarBtn(content, 'Autofill').click();
+    await settle(20);
+
+    const providerGroup = content.querySelector('[data-autofill-providers]');
+    expect(providerGroup.textContent).toContain('Vault');
+    expect(providerGroup.textContent).toContain('settings.autofill.provides password, card');
+    const toggle = providerGroup.querySelector('[role="switch"]');
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    toggle.click();
+    await settle(20);
+    expect(vault.providers()[0].enabled).toBe(false);
+    [...providerGroup.querySelectorAll('button')].find(b => b.textContent === 'settings.autofill.forget').click();
+    await settle(20);
+    expect(vault.providers()).toEqual([]);
+    expect(content.querySelector('[data-autofill-providers]').textContent).toContain('settings.autofill.noProviders');
+
+    // Delete the one vault item: Cancel keeps it, Delete removes it.
+    const section = () => content.querySelector('[data-autofill-vault]');
+    window.showModal = async () => null;
+    [...section().querySelectorAll('button')].find(b => b.textContent === 'settings.autofill.delete').click();
+    await settle(20);
+    expect(await vault.list()).toHaveLength(1);
+    window.showModal = async () => true;
+    [...section().querySelectorAll('button')].find(b => b.textContent === 'settings.autofill.delete').click();
+    await settle(20);
+    expect(await vault.list()).toEqual([]);
+    expect(section().textContent).toContain('settings.autofill.vaultEmpty');
+  });
+
+  it('switches autofill off and on from the master switch', async () => {
+    const vault = makeVault();
+    const { content } = await loadSettings({ extra: { SandboxHostServicesKit: { AutofillVault: vault } } });
+    sidebarBtn(content, 'Autofill').click();
+    await settle(20);
+    const group = content.querySelector('.nook-group');
+    const toggle = group.querySelector('[role="switch"], .toggle');
+    expect(toggle).toBeTruthy();
+    toggle.click();
+    await settle(20);
+    expect(vault.isEnabled()).toBe(false);
+  });
+});
