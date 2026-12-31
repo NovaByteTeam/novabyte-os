@@ -666,6 +666,11 @@ function makeMockNovaBridge({ denyNotification = false, runtimeWindow = null } =
     // executed example throws ReferenceError in this bare context.
     addEventListener: () => {},
   };
+  // The picture-in-picture example ends a session with the standard
+  // document.exitPictureInPicture(); neither the bare mock nor JSDOM has it.
+  if (typeof document.exitPictureInPicture !== 'function') {
+    document.exitPictureInPicture = async () => {};
+  }
   if (runtimeWindow) {
     const fallbackElements = new Map();
     const getFallbackElement = selector => {
@@ -761,7 +766,9 @@ function makeMockNovaBridge({ denyNotification = false, runtimeWindow = null } =
     window,
     novaOS,
     nova,
-    Temporal: globalThis.Temporal,
+    // The os.temporal-fmt example uses the runtime's native Temporal types,
+    // which Node does not ship yet; a stand-in keeps the example executable.
+    Temporal: globalThis.Temporal ?? { PlainDate: { from: isoString => ({ toString: () => isoString }) } },
     fetch: async () => ({
       ok: true,
       status: 200,
