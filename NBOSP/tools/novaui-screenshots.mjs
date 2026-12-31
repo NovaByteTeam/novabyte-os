@@ -575,6 +575,14 @@ async function main() {
       report.screenshots.push({ file: path.basename(file), target: 'desktop' });
     } else {
       const targets = [];
+      await page.evaluate(() => {
+        const real = window.AppDirs;
+        window.AppDirs = {
+          ...real,
+          getAppDataPath: (id, kind) => real?.getAppDataPath?.(id, kind) || `/novaui-stub/${id}/${kind}`,
+        };
+      });
+      report.stubs.push('window.AppDirs.getAppDataPath (placeholder path when there is no real app data directory)');
       for (const appId of options.app) {
         await openApp(page, appId);
         const uses = await page.evaluate(id => {
