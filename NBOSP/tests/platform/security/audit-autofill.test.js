@@ -54,7 +54,7 @@ describe('autofill query ownership', () => {
     // The surviving provider can still answer its own query.
     const vaultCallId = vault.responses[1].result.callId;
     await call('nova:autofill:reply', { callId: vaultCallId, fields: { password: 'hunter2' } }, passwordApp, vault.webview, vault.sandbox);
-    await expect(vaultQuery).resolves.toEqual({ fields: { password: 'hunter2' } });
+    await expect(vaultQuery).resolves.toMatchObject({ fields: { password: 'hunter2' } });
     await expect(walletQuery).resolves.toEqual({ cancelled: true, reason: 'provider-not-running' });
   });
 
@@ -73,7 +73,7 @@ describe('autofill query ownership', () => {
     // The real provider still can.
     await call('nova:autofill:reply', { callId, fields: { password: 'real' } }, passwordApp, vault.webview, vault.sandbox);
     expect(vault.responses[2].result).toEqual({ success: true, delivered: true });
-    await expect(query).resolves.toEqual({ fields: { password: 'real' } });
+    await expect(query).resolves.toMatchObject({ fields: { password: 'real' } });
   });
 
   it('still rejects a reply for an unknown or expired query', async () => {
@@ -81,5 +81,64 @@ describe('autofill query ownership', () => {
     await call('nova:autofill:registerProvider', { types: ['password'] }, passwordApp, vault.webview, vault.sandbox);
     await call('nova:autofill:reply', { callId: 'af_missing', fields: { password: 'x' } }, passwordApp, vault.webview, vault.sandbox);
     expect(vault.responses[1].error).toMatchObject({ code: 'NOT_FOUND', message: 'Autofill query is no longer active' });
+  });
+});
+
+describe('autofill suggestion lists (host popup)', () => {
+  it('a suggestions reply resolves the query with the list, the first record as fields, and the provider identity', async () => {
+    const vault = openWindow('sandbox_vault', passwordApp.id);
+    activeSandboxes.get('sandbox_vault').manifest = { name: 'Vault' };
+    await call('nova:autofill:registerProvider', { types: ['password'] }, passwordApp, vault.webview, vault.sandbox);
+    const query = HostServices.NovaAutofillBroker.query({ type: 'password', sandboxId: 'sandbox_vault', callId: 'af_ui_mine' });
+    await Promise.resolve();
+    expect(vault.responses[1].result).toMatchObject({ callId: 'af_ui_mine', type: 'password', requester: null });
+
+    await call('nova:autofill:reply', {
+      callId: 'af_ui_mine',
+      suggestions: [{ title: 'ada', fields: { username: 'ada', password: 'x'.repeat(10) } }, { fields: { username: 'grace', password: 'y' } }],
+    }, passwordApp, vault.webview, vault.sandbox);
+    expect(vault.responses[2].result).toEqual({ success: true, delivered: true });
+    const result = await query;
+    expect(result.provider).toEqual({ appId: 'com.example.vault', sandboxId: 'sandbox_vault', name: 'Vault' });
+    expect(result.suggestions).toEqual([
+      { id: '0', title: 'ada', subtitle: '', fields: { username: 'ada', password: 'x'.repeat(10) } },
+      { id: '1', title: '', subtitle: '', fields: { username: 'grace', password: 'y' } },
+    ]);
+    // Callers that predate lists still get a fields object.
+    expect(result.fields).toEqual(result.suggestions[0].fields);
+  });
+
+  it.each([
+    ['an empty list', { suggestions: [] }],
+    ['a list without fields', { suggestions: [{ title: 'no fields' }] }],
+    ['a non-string field value', { suggestions: [{ fields: { password: 42 } }] }],
+    ['more than 16 items', { suggestions: Array.from({ length: 17 }, () => ({ fields: { password: 'x' } })) }],
+    ['a non-array', { suggestions: { fields: { password: 'x' } } }],
+  ])('rejects %s without consuming the query', async (_label, payload) => {
+    const vault = openWindow('sandbox_vault', passwordApp.id);
+    await call('nova:autofill:registerProvider', { types: ['password'] }, passwordApp, vault.webview, vault.sandbox);
+    const query = HostServices.NovaAutofillBroker.query({ type: 'password', sandboxId: 'sandbox_vault' });
+    await Promise.resolve();
+    const callId = vault.responses[1].result.callId;
+
+    await call('nova:autofill:reply', { callId, ...payload }, passwordApp, vault.webview, vault.sandbox);
+    expect(vault.responses[2].error).toEqual({
+      code: 'INVALID_ARGS', message: 'suggestions must be an array of 1 to 16 items of {id?, title?, subtitle?, fields}',
+    });
+    // The provider can still answer properly.
+    await call('nova:autofill:reply', { callId, suggestions: [{ fields: { password: 'fine' } }] }, passwordApp, vault.webview, vault.sandbox);
+    await expect(query).resolves.toMatchObject({ suggestions: [{ fields: { password: 'fine' } }] });
+  });
+
+  it('cancel() ends a query the user walked away from; the provider\'s late reply is NOT_FOUND', async () => {
+    const vault = openWindow('sandbox_vault', passwordApp.id);
+    await call('nova:autofill:registerProvider', { types: ['password'] }, passwordApp, vault.webview, vault.sandbox);
+    const query = HostServices.NovaAutofillBroker.query({ type: 'password', sandboxId: 'sandbox_vault', callId: 'af_ui_cancel' });
+    await Promise.resolve();
+    expect(HostServices.NovaAutofillBroker.cancel('af_ui_cancel')).toBe(true);
+    await expect(query).resolves.toEqual({ cancelled: true, reason: 'cancelled' });
+    expect(HostServices.NovaAutofillBroker.cancel('af_ui_cancel')).toBe(false);
+    await call('nova:autofill:reply', { callId: 'af_ui_cancel', fields: { password: 'late' } }, passwordApp, vault.webview, vault.sandbox);
+    expect(vault.responses[2].error).toMatchObject({ code: 'NOT_FOUND' });
   });
 });

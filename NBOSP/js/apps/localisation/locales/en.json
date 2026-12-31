@@ -16,6 +16,17 @@
     "dismiss": "Dismiss"
   },
   "shell": {
+    "autofill": {
+      "label": "Autofill suggestions",
+      "loading": "Searching…",
+      "noProvider": "No autofill provider is available",
+      "noResults": "No suggestions",
+      "providerError": "The autofill provider did not answer",
+      "password": "Password",
+      "suggestion": "Suggestion",
+      "moreFields": "{{count}} fields",
+      "announced": "{{count}} autofill suggestions. Use the arrow keys to move and Enter to fill."
+    },
     "player": {
       "label": "Floating video",
       "playPause": "Play or pause",

@@ -1442,8 +1442,33 @@ const AUTOFILL_TYPES = new Set(['password', 'passkey', 'card', 'address']);
 const AUTOFILL_FIELDS_MAX = 32;
 const AUTOFILL_VALUE_MAX = 4096;
 const AUTOFILL_QUERY_TIMEOUT_MS = 60 * 1000;
+const AUTOFILL_SUGGESTIONS_MAX = 16;
+const AUTOFILL_LABEL_MAX = 120;
 const autofillProviders = new Map(); // sandboxId -> {appId, types:Set}
-const autofillPending = new Map(); // callId -> {resolve, timer, sandboxId}
+const autofillPending = new Map(); // callId -> {resolve, timer, sandboxId, provider}
+
+// One suggestion the OS may show the user: a display label, a secondary
+// line, and the fields that get filled when the user picks it. `fields`
+// never leave the trusted host until then.
+function sanitizeAutofillSuggestion(raw, index) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const fields = sanitizeAutofillFields(raw.fields);
+  if (!fields) return null;
+  const text = (value) => typeof value === 'string' ? value.slice(0, AUTOFILL_LABEL_MAX) : '';
+  const id = typeof raw.id === 'string' && raw.id ? raw.id.slice(0, 64) : String(index);
+  return { id, title: text(raw.title), subtitle: text(raw.subtitle), fields };
+}
+
+function sanitizeAutofillSuggestions(list) {
+  if (!Array.isArray(list) || !list.length || list.length > AUTOFILL_SUGGESTIONS_MAX) return null;
+  const out = [];
+  for (let index = 0; index < list.length; index++) {
+    const suggestion = sanitizeAutofillSuggestion(list[index], index);
+    if (!suggestion) return null;
+    out.push(suggestion);
+  }
+  return out;
+}
 
 function sanitizeAutofillFields(fields) {
   if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return null;
@@ -1498,28 +1523,57 @@ function handleAutofillReply({ payload, requestId, app, webview, sandbox }) {
     pending.resolve({ cancelled: true });
     return respond(webview, 'nova:autofill:reply', requestId, { success: true, delivered: true });
   }
-  const fields = sanitizeAutofillFields(payload?.fields);
-  if (!fields) {
-    return respondError(webview, 'nova:autofill:reply', requestId, 'INVALID_ARGS', 'fields must be an object of at most 32 string values of at most 4096 characters');
+  // Validate first: a malformed reply must not consume the query, so the
+  // provider can correct itself and answer again while the query lives.
+  let suggestions = null;
+  if (payload?.suggestions !== undefined) {
+    // A list the OS presents; the user picks one and only that one is filled.
+    suggestions = sanitizeAutofillSuggestions(payload.suggestions);
+    if (!suggestions) {
+      return respondError(webview, 'nova:autofill:reply', requestId, 'INVALID_ARGS', 'suggestions must be an array of 1 to 16 items of {id?, title?, subtitle?, fields}');
+    }
+  } else {
+    const fields = sanitizeAutofillFields(payload?.fields);
+    if (!fields) {
+      return respondError(webview, 'nova:autofill:reply', requestId, 'INVALID_ARGS', 'fields must be an object of at most 32 string values of at most 4096 characters');
+    }
+    // A single reply is one suggestion, so the popup shows it as such.
+    suggestions = [{ id: '0', title: '', subtitle: '', fields }];
   }
   clearTimeout(pending.timer);
   autofillPending.delete(callId);
-  pending.resolve({ fields });
+  pending.resolve({ suggestions, fields: suggestions[0].fields, provider: pending.provider });
   return respond(webview, 'nova:autofill:reply', requestId, { success: true, delivered: true });
 }
 
 // Trusted-host broker surface: a host UI (or a test) calls
 // NovaAutofillBroker.query({...}) — the popup that presents providers is host
-// chrome; the broker only routes the query to the provider's sandbox and
-// awaits its reply. One provider per (type) per app; the most recently
-// registered provider for a type wins.
+// chrome (NovaAutofillUI below); the broker only routes the query to the
+// provider's sandbox and awaits its reply. One provider per (type) per app;
+// the most recently registered provider for a type wins.
+//
+// A query resolves to one of:
+//   { cancelled:true, reason:'no-provider'|'provider-not-running'|'timeout'|'cancelled' }
+//   { suggestions:[{id,title,subtitle,fields}], fields, provider:{appId,sandboxId,name} }
+// `fields` is the first suggestion's fields, kept so a caller that predates
+// suggestion lists still receives what it always did.
 const NovaAutofillBroker = {
   providers(type) {
     return [...autofillProviders.entries()]
       .filter(([, provider]) => provider.types.has(type))
       .map(([sandboxId, provider]) => ({ sandboxId, appId: provider.appId }));
   },
-  query({ type, formFields = [], origin = null, sandboxId }) {
+  // Ends a query the user walked away from. The provider's late reply is
+  // answered with NOT_FOUND like any expired query.
+  cancel(callId) {
+    const pending = autofillPending.get(callId);
+    if (!pending) return false;
+    clearTimeout(pending.timer);
+    autofillPending.delete(callId);
+    pending.resolve({ cancelled: true, reason: 'cancelled' });
+    return true;
+  },
+  query({ type, formFields = [], origin = null, sandboxId, callId: requestedCallId, requester = null }) {
     if (!AUTOFILL_TYPES.has(type)) {
       return Promise.reject(new Error('Unknown autofill type'));
     }
@@ -1533,7 +1587,16 @@ const NovaAutofillBroker = {
     if (!sandbox?.webview) {
       return Promise.resolve({ cancelled: true, reason: 'provider-not-running' });
     }
-    const callId = `af_${generateRequestId().slice(4)}`;
+    const providerAppId = autofillProviders.get(target.sandboxId).appId;
+    const provider = {
+      appId: providerAppId,
+      sandboxId: target.sandboxId,
+      name: autofillProviderName(sandbox, providerAppId),
+    };
+    // A caller that wants to cancel the query keeps the id it chose.
+    const callId = typeof requestedCallId === 'string' && /^af_[\w-]{4,64}$/.test(requestedCallId)
+      ? requestedCallId
+      : `af_${generateRequestId().slice(4)}`;
     const cleanFormFields = (Array.isArray(formFields) ? formFields : []).slice(0, AUTOFILL_FIELDS_MAX)
       .filter(field => field && typeof field === 'object' && typeof field.name === 'string')
       .map(field => ({ name: field.name.slice(0, 100), type: typeof field.type === 'string' ? field.type.slice(0, 32) : 'text' }));
@@ -1542,16 +1605,450 @@ const NovaAutofillBroker = {
         autofillPending.delete(callId);
         resolve({ cancelled: true, reason: 'timeout' });
       }, AUTOFILL_QUERY_TIMEOUT_MS);
-      autofillPending.set(callId, { resolve, timer, sandboxId: target.sandboxId });
+      autofillPending.set(callId, { resolve, timer, sandboxId: target.sandboxId, provider });
       respond(sandbox.webview, 'nova:autofill:query', generateRequestId(), {
         callId,
         type,
         origin: typeof origin === 'string' ? origin.slice(0, 2048) : null,
         formFields: cleanFormFields,
+        // Which app's field asked, so a provider can scope what it offers.
+        requester: requester && typeof requester === 'object'
+          ? {
+            appId: typeof requester.appId === 'string' ? requester.appId.slice(0, 128) : '',
+            name: typeof requester.name === 'string' ? requester.name.slice(0, AUTOFILL_LABEL_MAX) : '',
+          }
+          : null,
       });
     });
   },
 };
+
+// The name shown next to a suggestion: the provider app's registered name,
+// falling back to its id. An app never supplies this text itself.
+function autofillProviderName(sandbox, appId) {
+  const registryApp = typeof g.AppRegistry?.getApp === 'function' ? g.AppRegistry.getApp(appId) : null;
+  const name = sandbox?.app?.name || sandbox?.manifest?.name || registryApp?.name || g.OS?.apps?.[appId]?.name;
+  return typeof name === 'string' && name.trim() ? name.trim().slice(0, AUTOFILL_LABEL_MAX) : appId;
+}
+
+// ── 9b. Autofill host UI (no permission on the requesting side) ─────────────
+//
+// The OS-drawn suggestion popup. When the user focuses a fillable field in an
+// app, the guest shim reports it (nova:autofill:focus); the host asks every
+// provider for that field kind, shows the merged list in its own chrome over
+// the app, and on an explicit click or Enter writes exactly one value into
+// exactly that field (nova:autofill:fill). The list itself never enters the
+// requesting app: it is drawn by the host and only the picked value goes back.
+//
+// The requesting app supplies the focus report, so it is untrusted input:
+// it can make the popup appear at a field of its choosing (the user still
+// has to pick), never read what the popup shows. This is the same phishing
+// surface every browser autofill has, which is why every suggestion carries
+// the provider's name and secrets are masked.
+
+const AUTOFILL_FOCUS_RATE_MAX = 30;        // focus reports per app per minute
+const AUTOFILL_FIELD_KIND_TYPE = Object.freeze({ password: 'password', passkey: 'passkey', card: 'card', address: 'address' });
+const AUTOFILL_STATUS_AUTOCLOSE_MS = 2500;
+const AUTOFILL_SECRET_KEY = /pass|secret|pin|cvv|csc|security.?code|otp|token/i;
+const AUTOFILL_CARD_KEY = /^(cc-?(number|num)|card(number|no)|pan)$/i;
+let autofillSession = null;                // the one open popup, if any
+let autofillSessionSeq = 0;
+
+function closeAutofill(reason = 'closed') {
+  const session = autofillSession;
+  if (!session) return false;
+  autofillSession = null;
+  for (const callId of session.callIds) NovaAutofillBroker.cancel(callId);
+  session.callIds.clear();
+  if (session.el) session.el.remove();
+  session.el = null;
+  if (session.watchFrame) cancelAnimationFrame(session.watchFrame);
+  session.watchFrame = null;
+  clearTimeout(session.statusTimer);
+  session.statusTimer = null;
+  if (session.detachWindowListeners) session.detachWindowListeners();
+  session.detachWindowListeners = null;
+  // Tell the guest the popup is gone so it stops forwarding keys.
+  if (reason !== 'filled') {
+    try { respond(session.webview, 'nova:autofill:state', generateRequestId(), { focusId: session.focusId, open: false }); } catch (_) { /* guest gone */ }
+  }
+  return true;
+}
+
+function closeAutofillForSandbox(sandboxId) {
+  if (autofillSession && autofillSession.sandboxId === sandboxId) closeAutofill('app-closed');
+}
+
+// Which value of a suggestion goes into the field that asked. Secrets go
+// only into a password box; anything else is matched by field name, then by
+// the autocomplete hint, then the first non-secret value.
+function autofillValueFor(fields, field) {
+  const entries = Object.entries(fields || {});
+  if (!entries.length) return null;
+  const secretOf = () => entries.find(([key]) => AUTOFILL_SECRET_KEY.test(key))?.[1] ?? null;
+  // Only a password box receives a secret.
+  if (field.type === 'password' || field.kind === 'passkey') {
+    return entries.find(([key]) => /^pass(word)?$/i.test(key))?.[1] ?? secretOf() ?? null;
+  }
+  if (field.kind === 'card') {
+    return entries.find(([key]) => AUTOFILL_CARD_KEY.test(key))?.[1] ?? entries.find(([key]) => !AUTOFILL_SECRET_KEY.test(key))?.[1] ?? null;
+  }
+  const name = String(field.name || '').toLowerCase();
+  const byName = name ? entries.find(([key]) => key.toLowerCase() === name) : null;
+  if (byName) return byName[1];
+  const hint = String(field.autocomplete || '').toLowerCase().split(/\s+/).filter(Boolean);
+  for (const token of hint) {
+    const match = entries.find(([key]) => key.toLowerCase() === token || key.toLowerCase().endsWith('-' + token) || key.toLowerCase().endsWith(token));
+    if (match) return match[1];
+  }
+  return entries.find(([key]) => !AUTOFILL_SECRET_KEY.test(key))?.[1] ?? null;
+}
+
+function maskAutofillValue(key, value, kind) {
+  const text = String(value ?? '');
+  if (AUTOFILL_SECRET_KEY.test(key)) return '••••••••';
+  if (AUTOFILL_CARD_KEY.test(key) || (kind === 'card' && /^\d[\d -]{7,}$/.test(text))) {
+    const digits = text.replace(/\D/g, '');
+    return digits.length >= 8 ? '•••• ' + digits.slice(-4) : '••••••••';
+  }
+  return text.length > 60 ? text.slice(0, 57) + '…' : text;
+}
+
+// What the popup shows for one suggestion. The provider may supply a title
+// and subtitle; otherwise they are derived from the fields, with secrets
+// masked everywhere.
+function describeAutofillSuggestion(suggestion, kind) {
+  const entries = Object.entries(suggestion.fields);
+  const secret = entries.find(([key]) => AUTOFILL_SECRET_KEY.test(key));
+  const shown = entries.find(([key]) => secret ? key !== secret[0] : true);
+  const masked = secret ? maskAutofillValue(secret[0], secret[1], kind) : '';
+  const title = suggestion.title
+    || (shown ? maskAutofillValue(shown[0], shown[1], kind) : '')
+    || (kind === 'password' ? (t('shell.autofill.password') || 'Password') : (t('shell.autofill.suggestion') || 'Suggestion'));
+  const subtitle = suggestion.subtitle || masked || (shown && secret === null ? '' : entries.length > 1 ? (t('shell.autofill.moreFields', { count: entries.length }) || `${entries.length} fields`) : '');
+  return { title, subtitle };
+}
+
+function autofillAnchorRect(session) {
+  const webviewRect = session.webview?.getBoundingClientRect?.();
+  if (!webviewRect) return null;
+  const field = session.field;
+  const scaleX = field.viewport?.width > 0 ? webviewRect.width / field.viewport.width : 1;
+  const scaleY = field.viewport?.height > 0 ? webviewRect.height / field.viewport.height : 1;
+  const rect = field.rect || { x: 0, y: 0, width: webviewRect.width, height: 0 };
+  return {
+    left: webviewRect.left + rect.x * scaleX,
+    top: webviewRect.top + rect.y * scaleY,
+    width: rect.width * scaleX,
+    height: rect.height * scaleY,
+  };
+}
+
+function positionAutofillPopup(session) {
+  const el = session.el;
+  const anchor = autofillAnchorRect(session);
+  if (!el || !anchor) return;
+  const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+  const viewportHeight = document.documentElement.clientHeight || window.innerHeight;
+  const margin = 8;
+  const gap = 4;
+  const anchorBottom = anchor.top + anchor.height;
+  const availableBelow = viewportHeight - anchorBottom - margin - gap;
+  const availableAbove = anchor.top - margin - gap;
+  const openAbove = availableBelow < 120 && availableAbove > availableBelow;
+  const availableHeight = Math.max(64, openAbove ? availableAbove : availableBelow);
+  el.style.maxWidth = `${Math.max(0, viewportWidth - margin * 2)}px`;
+  el.style.width = 'max-content';
+  const naturalWidth = el.getBoundingClientRect().width;
+  const width = Math.min(Math.max(anchor.width, Math.min(280, naturalWidth), naturalWidth), viewportWidth - margin * 2);
+  // Physical coordinates: the popup hugs the field's inline start, which is
+  // the left edge in LTR and the right edge in RTL.
+  const rtl = getComputedStyle(document.documentElement).direction === 'rtl';
+  const preferredLeft = rtl ? anchor.left + anchor.width - width : anchor.left;
+  const left = Math.min(Math.max(margin, preferredLeft), Math.max(margin, viewportWidth - width - margin));
+  el.style.width = `${width}px`;
+  el.style.maxHeight = `${Math.min(320, availableHeight)}px`;
+  el.style.left = `${left}px`;
+  el.style.right = 'auto';
+  if (openAbove) {
+    el.style.top = 'auto';
+    el.style.bottom = `${Math.max(margin, viewportHeight - anchor.top + gap)}px`;
+  } else {
+    el.style.bottom = 'auto';
+    el.style.top = `${Math.min(anchorBottom + gap, viewportHeight - margin)}px`;
+  }
+}
+
+function renderAutofillStatus(session, text, isError = false, busy = false) {
+  const el = session.el;
+  el.textContent = '';
+  el.setAttribute('aria-busy', busy ? 'true' : 'false');
+  el.removeAttribute('aria-activedescendant');
+  const status = document.createElement('div');
+  status.className = 'nova-autofill-status' + (isError ? ' error' : '');
+  status.setAttribute('role', 'status');
+  status.textContent = text;
+  el.appendChild(status);
+  session.options = [];
+  session.activeIndex = -1;
+  session.live.textContent = text;
+}
+
+function renderAutofillOptions(session) {
+  const el = session.el;
+  const kind = session.field.kind;
+  el.textContent = '';
+  el.setAttribute('aria-busy', 'false');
+  session.options = [];
+  session.activeIndex = -1;
+  const groups = new Map();
+  for (const item of session.items) {
+    if (!groups.has(item.provider.name)) groups.set(item.provider.name, []);
+    groups.get(item.provider.name).push(item);
+  }
+  for (const [providerName, items] of groups) {
+    const heading = document.createElement('div');
+    heading.className = 'nova-autofill-provider';
+    heading.setAttribute('role', 'presentation');
+    heading.textContent = providerName;
+    el.appendChild(heading);
+    for (const item of items) {
+      const option = document.createElement('div');
+      option.className = 'nova-autofill-option';
+      option.id = `nova-autofill-option-${session.seq}-${session.options.length}`;
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', 'false');
+      option.tabIndex = -1;
+      const description = describeAutofillSuggestion(item.suggestion, kind);
+      const title = document.createElement('span');
+      title.className = 'nova-autofill-title';
+      title.dir = 'auto';
+      title.textContent = description.title;
+      option.appendChild(title);
+      if (description.subtitle) {
+        const subtitle = document.createElement('span');
+        subtitle.className = 'nova-autofill-subtitle';
+        subtitle.dir = 'auto';
+        subtitle.textContent = description.subtitle;
+        option.appendChild(subtitle);
+      }
+      const index = session.options.length;
+      // mousedown, not click: the guest keeps focus, so no focus shuffle
+      // can close the popup between the press and the release.
+      option.addEventListener('mousedown', (event) => {
+        event.preventDefault();
+        if (autofillSession === session) fillAutofill(session, index);
+      });
+      el.appendChild(option);
+      session.options.push({ el: option, item });
+    }
+  }
+  const count = session.options.length;
+  // From now on the guest forwards the field's arrow/Enter/Escape keys.
+  if (count) {
+    try { respond(session.webview, 'nova:autofill:state', generateRequestId(), { focusId: session.focusId, open: true }); } catch (_) { /* guest gone */ }
+  }
+  session.live.textContent = count
+    ? (t('shell.autofill.announced', { count }) || `${count} autofill suggestions. Use the arrow keys to move and Enter to fill.`)
+    : '';
+}
+
+function setAutofillActive(session, index) {
+  const count = session.options.length;
+  if (!count) return;
+  session.activeIndex = ((index % count) + count) % count;
+  session.options.forEach(({ el }, i) => el.setAttribute('aria-selected', i === session.activeIndex ? 'true' : 'false'));
+  const active = session.options[session.activeIndex].el;
+  session.el.setAttribute('aria-activedescendant', active.id);
+  active.scrollIntoView?.({ block: 'nearest' });
+}
+
+function fillAutofill(session, index) {
+  const entry = session.options[index];
+  if (!entry) return;
+  const value = autofillValueFor(entry.item.suggestion.fields, session.field);
+  if (value === null) return;
+  try {
+    respond(session.webview, 'nova:autofill:fill', generateRequestId(), { focusId: session.focusId, value });
+  } catch (_) { /* guest gone */ }
+  closeAutofill('filled');
+}
+
+function openAutofill(session) {
+  if (typeof document === 'undefined' || !document.body) return;
+  const el = document.createElement('div');
+  el.className = 'nova-autofill-popup nova-select-popup';
+  el.id = `nova-autofill-popup-${session.seq}`;
+  el.setAttribute('role', 'listbox');
+  el.setAttribute('aria-label', t('shell.autofill.label') || 'Autofill suggestions');
+  el.setAttribute('aria-busy', 'true');
+  const live = document.createElement('div');
+  live.className = 'nova-autofill-live';
+  live.setAttribute('role', 'status');
+  live.setAttribute('aria-live', 'polite');
+  document.body.appendChild(live);
+  session.el = el;
+  session.live = live;
+  document.body.appendChild(el);
+  renderAutofillStatus(session, t('shell.autofill.loading') || 'Searching…', false, true);
+  positionAutofillPopup(session);
+
+  // The popup must stay glued to the field: the OS window moving or being
+  // resized, or the app window being dragged inside the desktop, all move
+  // the webview under it. Watch the anchor and close when it moves.
+  const anchor = autofillAnchorRect(session);
+  const watch = () => {
+    if (autofillSession !== session) return;
+    const now = autofillAnchorRect(session);
+    if (!now || !anchor || now.left !== anchor.left || now.top !== anchor.top || now.width !== anchor.width || now.height !== anchor.height) {
+      closeAutofill('moved');
+      return;
+    }
+    session.watchFrame = requestAnimationFrame(watch);
+  };
+  session.watchFrame = requestAnimationFrame(watch);
+  const onWindowBlur = () => closeAutofill('blur');
+  const onOutsidePointer = (event) => { if (event.target !== el && !el.contains(event.target)) closeAutofill('outside'); };
+  window.addEventListener('blur', onWindowBlur);
+  document.addEventListener('pointerdown', onOutsidePointer, true);
+  const nwWindow = typeof g.nw !== 'undefined' && typeof g.nw.Window?.get === 'function' ? g.nw.Window.get() : null;
+  const onNwMove = () => closeAutofill('moved');
+  nwWindow?.on?.('move', onNwMove);
+  nwWindow?.on?.('resize', onNwMove);
+  session.detachWindowListeners = () => {
+    window.removeEventListener('blur', onWindowBlur);
+    document.removeEventListener('pointerdown', onOutsidePointer, true);
+    try { nwWindow?.removeListener?.('move', onNwMove); nwWindow?.removeListener?.('resize', onNwMove); } catch (_) { /* already gone */ }
+    live.remove();
+  };
+}
+
+function scheduleAutofillClose(session, delay) {
+  clearTimeout(session.statusTimer);
+  session.statusTimer = setTimeout(() => {
+    if (autofillSession === session) closeAutofill('dismissed');
+  }, delay);
+}
+
+async function queryAutofillProviders(session) {
+  const kind = session.field.kind;
+  const callIds = new Set();
+  const settled = NovaAutofillBroker.providers(kind).map((provider) => {
+    const callId = `af_ui_${generateRequestId().slice(4)}`;
+    callIds.add(callId);
+    return NovaAutofillBroker.query({
+      type: AUTOFILL_FIELD_KIND_TYPE[kind],
+      formFields: [{ name: session.field.name, type: session.field.type }],
+      sandboxId: provider.sandboxId,
+      callId,
+      requester: { appId: session.app.id, name: session.app.name },
+    }).then((result) => ({ provider, result }), (error) => ({ provider, result: { cancelled: true, reason: 'error', error } }));
+  });
+  session.callIds = callIds;
+  session.providerAppIds = new Set(NovaAutofillBroker.providers(kind).map((provider) => provider.appId));
+  const answers = await Promise.all(settled);
+  // The user may have moved to another field, scrolled, or closed the app
+  // while the providers were thinking: a reply for that field is dropped.
+  if (autofillSession !== session) return;
+  callIds.clear();
+  const items = [];
+  let failures = 0;
+  for (const { provider, result } of answers) {
+    if (result?.suggestions?.length) {
+      for (const suggestion of result.suggestions) {
+        items.push({ provider: result.provider || provider, suggestion });
+      }
+    } else if (!result?.cancelled || result.reason === 'timeout' || result.reason === 'error') {
+      failures += 1;
+    }
+  }
+  if (items.length) {
+    session.items = items;
+    renderAutofillOptions(session);
+    positionAutofillPopup(session);
+    return;
+  }
+  if (!NovaAutofillBroker.providers(kind).length) {
+    renderAutofillStatus(session, t('shell.autofill.noProvider') || 'No autofill provider is available');
+  } else if (failures === answers.length) {
+    renderAutofillStatus(session, t('shell.autofill.providerError') || 'The autofill provider did not answer', true);
+  } else {
+    renderAutofillStatus(session, t('shell.autofill.noResults') || 'No suggestions');
+  }
+  positionAutofillPopup(session);
+  scheduleAutofillClose(session, AUTOFILL_STATUS_AUTOCLOSE_MS);
+}
+
+function handleAutofillFocus({ payload, app, webview, sandbox }) {
+  if (!checkRateLimit(`autofill-focus:${app.id}`, AUTOFILL_FOCUS_RATE_MAX)) return null;
+  const sandboxId = sandboxIdOf(webview, sandbox);
+  const kind = AUTOFILL_FIELD_KIND_TYPE[payload?.kind] ? payload.kind : null;
+  const rect = payload?.rect;
+  if (!sandboxId || !kind || !rect || typeof webview?.getBoundingClientRect !== 'function') return null;
+  closeAutofill('refocused');
+  const session = {
+    seq: ++autofillSessionSeq,
+    focusId: typeof payload.focusId === 'string' ? payload.focusId.slice(0, 64) : '',
+    sandboxId,
+    app,
+    webview,
+    field: {
+      kind,
+      name: typeof payload.name === 'string' ? payload.name.slice(0, 100) : '',
+      type: typeof payload.type === 'string' ? payload.type.slice(0, 32) : 'text',
+      autocomplete: typeof payload.autocomplete === 'string' ? payload.autocomplete.slice(0, 100) : '',
+      rect: {
+        x: Number(rect.x) || 0, y: Number(rect.y) || 0,
+        width: Math.max(0, Math.min(Number(rect.width) || 0, 10000)),
+        height: Math.max(0, Math.min(Number(rect.height) || 0, 10000)),
+      },
+      viewport: {
+        width: Math.max(1, Math.min(Number(payload?.viewport?.width) || 1, 100000)),
+        height: Math.max(1, Math.min(Number(payload?.viewport?.height) || 1, 100000)),
+      },
+    },
+    items: [], options: [], activeIndex: -1, callIds: new Set(),
+    el: null, live: null, watchFrame: null, statusTimer: null, detachWindowListeners: null,
+  };
+  autofillSession = session;
+  openAutofill(session);
+  queryAutofillProviders(session).catch(() => {
+    if (autofillSession === session) {
+      renderAutofillStatus(session, t('shell.autofill.providerError') || 'The autofill provider did not answer', true);
+      scheduleAutofillClose(session, AUTOFILL_STATUS_AUTOCLOSE_MS);
+    }
+  });
+  return null;
+}
+
+function handleAutofillBlur({ payload }) {
+  const session = autofillSession;
+  if (session && session.focusId === payload?.focusId) closeAutofill('blur');
+  return null;
+}
+
+function handleAutofillDismiss({ payload }) {
+  const session = autofillSession;
+  if (session && session.focusId === payload?.focusId) closeAutofill('dismissed');
+  return null;
+}
+
+function handleAutofillKey({ payload }) {
+  const session = autofillSession;
+  if (!session || session.focusId !== payload?.focusId) return null;
+  const key = payload.key;
+  if (key === 'ArrowDown' || key === 'ArrowUp') {
+    if (!session.options.length) return null;
+    setAutofillActive(session, key === 'ArrowDown' ? session.activeIndex + 1 : session.activeIndex <= 0 ? session.options.length - 1 : session.activeIndex - 1);
+  } else if (key === 'Enter') {
+    if (session.activeIndex >= 0) fillAutofill(session, session.activeIndex);
+    else if (session.options.length === 1) fillAutofill(session, 0);
+    else closeAutofill('dismissed');
+  } else if (key === 'Escape') {
+    closeAutofill('dismissed');
+  }
+  return null;
+}
 
 // ── 10. Auth verification (auth.v1 — ungated, 5/min) ────────────────────────
 //
@@ -2184,6 +2681,8 @@ const SURFACE_REVOKERS = Object.freeze({
     }
   },
   'system:autofill'(appId) {
+    // A popup showing that provider's suggestions goes with its grant.
+    if (autofillSession?.providerAppIds?.has(appId)) closeAutofill('permission-revoked');
     for (const [sandboxId, provider] of [...autofillProviders]) {
       if (provider.appId !== appId) continue;
       autofillProviders.delete(sandboxId);
@@ -2204,6 +2703,8 @@ function revokeSandboxSurfaces(appId, permission) {
 }
 
 function teardownSandbox(sandboxRecord) {
+  // An app that closes takes its autofill popup with it.
+  try { closeAutofillForSandbox(sandboxRecord?.sandboxId); } catch (_) { /* no popup */ }
   if (!sandboxRecord?.sandboxId) return;
   const { sandboxId } = sandboxRecord;
   // Tray icon + DOM node.
@@ -2276,6 +2777,10 @@ const SandboxHostServicesKit = {
   handleFsTrashList, handleFsTrashRestore, handleFsTrashEmpty,
   handleGeoWatch, handleGeoUnwatch, handleGeoAddGeofence, handleGeoRemoveGeofence,
   handleBackgroundStartTask, handleBackgroundStopTask,
+  handleAutofillFocus, handleAutofillBlur, handleAutofillDismiss, handleAutofillKey,
+  // The open popup, if any (read-only): { focusId, sandboxId, field, options }.
+  get autofillSession() { return autofillSession; },
+  closeAutofill,
   handleAutofillRegisterProvider, handleAutofillReply,
   handleAuthVerify, handleWindowCreate, handleWindowSetPosition, handleDisplayGetAll,
   handleWindowSetFullscreen, handleWindowSetAlwaysOnTop, handleWindowSetPictureInPicture, handleWindowFocus, handleWindowSetPointerLock,
@@ -2299,6 +2804,7 @@ const SandboxHostServicesKit = {
     geoWatches.clear();
     geofences.clear();
     tasksRegistry.clear();
+    closeAutofill('reset');
     autofillProviders.clear();
     autofillPending.clear();
     authVerifyRateLogs.clear();
