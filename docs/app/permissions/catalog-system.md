@@ -352,7 +352,7 @@
 
 ## `system:widgets` — Risk: low — Category: system
 - **User-visible label:** "Show desktop widgets"
-- **What it unlocks:** the host desktop/taskbar widget container — `nova:widgets:update`, `nova:widgets:remove` — facades `novaOS.widgets.{update(options), remove(widgetId)}` plus `onAction(cb)`. `update({widgetId?, html, css?})` creates or updates a widget; only `[data-nova-action]`/`[data-nova-field]` interactions push back as `nova:widgets:event` with `{widgetId, type:'click'|'input'|'change', action, field, value?}`.
+- **What it unlocks:** the host desktop/taskbar widget container — `nova:widgets:update`, `nova:widgets:remove` — facades `novaOS.widgets.{update(options), remove(widgetId)}` plus `onAction(cb)`. `update({widgetId?, html, css?})` creates or updates a widget and resolves `{widgetId, created}` (`created` is `true` when a new widget was made — including for an unknown `widgetId` — and `false` when an existing one was updated); only `[data-nova-action]`/`[data-nova-field]` interactions push back as `nova:widgets:event` with `{widgetId, type:'click'|'input'|'change', action, field, value?}`.
 - **Extra gates:** widget HTML is sanitized with DOMPurify (script/iframe/object/embed/base/meta/link tags and `srcdoc` stripped, exactly like app overlays) and rendered under the script-free CSP posture — `on*` attributes are stripped from the live subtree too, so a sanitized bypass still cannot run scripts.
 - **How to request:** manifest declaration is auto-granted at launch with no dialog (low risk); runtime request shows the standard dialog.
 - **Working example:**

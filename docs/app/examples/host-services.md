@@ -109,7 +109,7 @@ const off = novaOS.widgets.onAction((event) => {
 // later: await novaOS.widgets.remove(widgetId);
 ```
 
-HTML is DOMPurify-sanitized and rendered script-free (4 widgets/app, 30 updates/min). Only `[data-nova-action]`/`[data-nova-field]` interactions are pushed back — never raw DOM events.
+HTML is DOMPurify-sanitized and rendered script-free (4 widgets/app, 30 updates/min). The result also carries `created`: `true` when this call made a new widget (an unknown `widgetId` creates one too) and `false` when it updated the widget you named. Only `[data-nova-action]`/`[data-nova-field]` interactions are pushed back — never raw DOM events.
 
 ## 40.8 Screen capture (device:screen-capture — screenCapture.v1)
 

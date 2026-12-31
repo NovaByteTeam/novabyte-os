@@ -628,7 +628,9 @@ function handleWidgetsUpdate({ payload, requestId, app, webview, sandbox }) {
   const widgets = widgetsRegistry.get(sandboxId);
   // An explicit widgetId targets an existing widget; without one, update()
   // CREATES the next widget (the 4-widget cap below is what stops an app
-  // that keeps calling update() from hoarding slots).
+  // that keeps calling update() from hoarding slots). A widgetId that is
+  // not one of this sandbox's widgets also creates, so `created` is the
+  // only way the caller can tell the two outcomes apart.
   let entry = null;
   if (typeof payload?.widgetId === 'string' && payload.widgetId) {
     entry = widgets.get(payload.widgetId) || null;
@@ -637,7 +639,7 @@ function handleWidgetsUpdate({ payload, requestId, app, webview, sandbox }) {
     entry.html = html;
     entry.css = css;
     entry.el = renderWidget(app, entry);
-    return respond(webview, 'nova:widgets:update', requestId, { success: true, widgetId: entry.widgetId });
+    return respond(webview, 'nova:widgets:update', requestId, { success: true, widgetId: entry.widgetId, created: false });
   }
   const appWidgetCount = [...widgetsRegistry.values()]
     .reduce((total, map) => total + [...map.values()].filter(candidate => candidate.appId === app.id).length, 0);
@@ -648,7 +650,7 @@ function handleWidgetsUpdate({ payload, requestId, app, webview, sandbox }) {
   entry = { widgetId, appId: app.id, sandboxId, html, css, el: null };
   widgets.set(widgetId, entry);
   entry.el = renderWidget(app, entry);
-  return respond(webview, 'nova:widgets:update', requestId, { success: true, widgetId });
+  return respond(webview, 'nova:widgets:update', requestId, { success: true, widgetId, created: true });
 }
 
 function handleWidgetsRemove({ payload, requestId, app, webview, sandbox }) {
