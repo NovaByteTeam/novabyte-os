@@ -336,7 +336,7 @@
 
 ## `system:shortcuts:global` — Risk: high — Category: system
 - **User-visible label:** "Use global keyboard shortcuts"
-- **What it unlocks:** the host global hotkey service — `nova:shortcuts:register`, `nova:shortcuts:unregister` — facades `novaOS.shortcuts.{registerGlobal(accelerator), unregisterGlobal(shortcutId)}` plus `onTriggered(cb)` receiving `{shortcutId, accelerator}`. Accelerators are `Ctrl+Alt+P`-style strings; the host registers them machine-wide (DOM capture listener plus NW's global hotkey API when available), so they fire even while the app is unfocused.
+- **What it unlocks:** the host global hotkey service — `nova:shortcuts:register`, `nova:shortcuts:unregister` — facades `novaOS.shortcuts.{registerGlobal(accelerator), unregisterGlobal(shortcutId)}` plus `onTriggered(cb)` receiving `{shortcutId, accelerator}`. Accelerators are `Ctrl+Alt+P`-style strings; the host registers them machine-wide (DOM capture listener plus NW's global hotkey API when available), so they fire even while the app is unfocused. When the OS refuses the machine-wide registration (typically the combination is already owned by another application), `registerGlobal` rejects with `HOTKEY_UNAVAILABLE` and the app gets no shortcut at all for that accelerator.
 - **Extra gates:** **reserved OS keys are rejected** — the Super/Meta/Cmd family and Escape (`INVALID_ARGS` 'Reserved OS keys cannot be used in global shortcuts'), as are modifier-only combos; the host observes the keystroke and forwards only the app's own registered combo, never raw key events.
 - **How to request:** manifest and/or runtime.
 - **Working example:**

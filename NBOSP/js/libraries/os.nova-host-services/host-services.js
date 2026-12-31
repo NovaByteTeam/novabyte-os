@@ -411,39 +411,67 @@ function unregisterNativeShortcut(entry) {
   }
 }
 
+// How long registerNativeShortcut waits for NW.js to report that the OS took
+// the hotkey. nw.App.registerGlobalHotKey() returns undefined (verified on
+// NW.js 0.123.0); the only refusal signal is the shortcut's `failed`
+// callback, which NW.js invokes asynchronously from its UI thread. A refusal
+// therefore has to be observed within a window, and the window has to be
+// long enough that a slow UI thread cannot turn a refusal into a false
+// success. Only a NEW registration on NW.js waits; every other path
+// (re-registering, no native API, the test harness) answers immediately.
+const SHORTCUT_NATIVE_SETTLE_MS = 350;
+
 function registerNativeShortcut(app, sandboxId, entry) {
-  if (typeof g.nw === 'undefined' || !g.nw?.App?.registerGlobalHotKey || typeof g.nw?.Shortcut !== 'function') return;
-  try {
-    // nw.Shortcut reads the modifiers from the `key` combination only (a
-    // separate `modifiers` option is ignored), so the whole normalized
-    // accelerator ("alt+ctrl+p") is passed as `key`. Without that the bare key
-    // would be grabbed system-wide.
-    const shortcut = new g.nw.Shortcut({
-      key: entry.accelerator,
-      active: () => {
-        // Same check as the host DOM listener: the owner must still be live
-        // and still hold the permission (a revoked app keeps nothing).
-        const owner = activeSandboxes.get(sandboxId);
-        if (!owner?.webview || !grantedFor({ id: owner.appId, unit: owner.unit }, 'system:shortcuts:global')) return;
-        respond(owner.webview, 'nova:shortcuts:triggered', generateRequestId(), {
-          shortcutId: entry.shortcutId,
-          accelerator: entry.accelerator,
-        });
-      },
-      failed: (error) => {
-        // The OS refused the hotkey (usually already taken by another app):
-        // the in-shell DOM path still covers it, but it is not machine-wide.
-        log('warn', `Global hotkey ${entry.accelerator} was not registered by the OS for ${app.id}`, error);
-      },
-    });
-    g.nw.App.registerGlobalHotKey(shortcut);
-    entry.native = shortcut;
-  } catch (error) {
-    log('debug', `Native hotkey registration failed for ${app.id}`, error);
+  if (typeof g.nw === 'undefined' || !g.nw?.App?.registerGlobalHotKey || typeof g.nw?.Shortcut !== 'function') {
+    return Promise.resolve({ registered: true, native: false });
   }
+  return new Promise(resolve => {
+    let settled = false;
+    const settle = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
+    const timer = setTimeout(() => settle({ registered: true, native: true }), SHORTCUT_NATIVE_SETTLE_MS);
+    try {
+      // nw.Shortcut reads the modifiers from the `key` combination only (a
+      // separate `modifiers` option is ignored), so the whole normalized
+      // accelerator ("alt+ctrl+p") is passed as `key`. Without that the bare key
+      // would be grabbed system-wide.
+      const shortcut = new g.nw.Shortcut({
+        key: entry.accelerator,
+        active: () => {
+          // Same check as the host DOM listener: the owner must still be live
+          // and still hold the permission (a revoked app keeps nothing).
+          const owner = activeSandboxes.get(sandboxId);
+          if (!owner?.webview || !grantedFor({ id: owner.appId, unit: owner.unit }, 'system:shortcuts:global')) return;
+          respond(owner.webview, 'nova:shortcuts:triggered', generateRequestId(), {
+            shortcutId: entry.shortcutId,
+            accelerator: entry.accelerator,
+          });
+        },
+        failed: (error) => {
+          // The OS refused the hotkey (usually another app already has it).
+          // Reported to the caller as HOTKEY_UNAVAILABLE when it lands inside
+          // the settle window; after that the registration was already
+          // answered as successful and only the in-shell DOM path remains,
+          // as before.
+          log('warn', `Global hotkey ${entry.accelerator} was not registered by the OS for ${app.id}`, error);
+          settle({ registered: false, native: false });
+        },
+      });
+      g.nw.App.registerGlobalHotKey(shortcut);
+      entry.native = shortcut;
+    } catch (error) {
+      // nw.Shortcut throws synchronously on an accelerator it cannot parse.
+      log('debug', `Native hotkey registration failed for ${app.id}`, error);
+      settle({ registered: false, native: false });
+    }
+  });
 }
 
-function handleShortcutsRegister({ payload, requestId, app, webview, sandbox }) {
+async function handleShortcutsRegister({ payload, requestId, app, webview, sandbox }) {
   if (!grantedFor(app, 'system:shortcuts:global')) {
     return respondError(webview, 'nova:shortcuts:register', requestId, 'PERMISSION_DENIED', 'system:shortcuts:global permission required');
   }
@@ -478,7 +506,15 @@ function handleShortcutsRegister({ payload, requestId, app, webview, sandbox }) 
     native: null,
   };
   shortcuts.set(entry.shortcutId, entry);
-  registerNativeShortcut(app, sandboxId, entry);
+  const native = await registerNativeShortcut(app, sandboxId, entry);
+  if (!native.registered) {
+    // Nothing is registered: a hotkey the OS refused is reported as a
+    // failure rather than left as an in-shell-only shortcut the app believes
+    // works machine-wide.
+    shortcuts.delete(entry.shortcutId);
+    return respondError(webview, 'nova:shortcuts:register', requestId, 'HOTKEY_UNAVAILABLE',
+      `The OS refused the global hotkey ${entry.accelerator}; it may already be taken by another app`);
+  }
   ensureShortcutsDomListener();
   return respond(webview, 'nova:shortcuts:register', requestId, {
     success: true, shortcutId: entry.shortcutId, accelerator: entry.accelerator,

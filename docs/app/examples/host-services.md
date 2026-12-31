@@ -86,7 +86,13 @@ One icon per app, at most 32 menu items (`RESOURCE_LIMIT` / `INVALID_ARGS`).
 ## 40.6 Global shortcuts (system:shortcuts:global — shortcuts.v1)
 
 ```js
-const { shortcutId } = await novaOS.shortcuts.registerGlobal('Ctrl+Alt+P');
+let shortcutId;
+try {
+  shortcutId = (await novaOS.shortcuts.registerGlobal('Ctrl+Alt+P')).shortcutId;
+} catch (error) {
+  // error.code === 'HOTKEY_UNAVAILABLE': the OS already has this combination.
+  // Nothing is registered for the app; offer another accelerator instead.
+}
 const off = novaOS.shortcuts.onTriggered(() => {
   // { shortcutId, accelerator }
   togglePalette();
@@ -94,7 +100,7 @@ const off = novaOS.shortcuts.onTriggered(() => {
 // later: await novaOS.shortcuts.unregisterGlobal(shortcutId);
 ```
 
-16 shortcuts per app; the reserved OS keys (Super/Meta/Cmd family, Escape) are rejected with `INVALID_ARGS`. In-page hotkeys need no grant — this is the works-while-unfocused tier.
+16 shortcuts per app; the reserved OS keys (Super/Meta/Cmd family, Escape) are rejected with `INVALID_ARGS`. If the OS will not grant the combination (another application usually owns it), `registerGlobal` rejects with `HOTKEY_UNAVAILABLE` and no shortcut is registered — pick another accelerator. In-page hotkeys need no grant — this is the works-while-unfocused tier.
 
 ## 40.7 Desktop widgets (system:widgets — widgets.v1)
 

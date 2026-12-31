@@ -149,7 +149,7 @@ describe('nova:shortcuts:register on the NW.js runtime', () => {
     expect(win.responses).toHaveLength(2);
   });
 
-  it('reports success but logs a warning when the OS refuses the hotkey', async () => {
+  it('reports HOTKEY_UNAVAILABLE when the OS refuses the hotkey, and nothing stays registered', async () => {
     vi.stubGlobal('AppPermissionManager', { isGranted: permission => permission === 'system:shortcuts:global' });
     const nw = installNw();
     nw.native.accept = false;
@@ -158,9 +158,49 @@ describe('nova:shortcuts:register on the NW.js runtime', () => {
 
     await call('nova:shortcuts:register', { accelerator: 'Ctrl+Alt+K' }, win);
 
-    // No documented error code covers a taken hotkey; the in-shell path still works.
-    expect(win.responses[0].result).toMatchObject({ success: true });
+    expect(win.responses[0]).toMatchObject({
+      type: 'nova:shortcuts:register:response',
+      error: { code: 'HOTKEY_UNAVAILABLE', message: 'The OS refused the global hotkey alt+ctrl+k; it may already be taken by another app' },
+    });
+    expect(win.responses[0].result).toBeNull();
     expect(nw.registeredCount()).toBe(0);
     expect(warn).toHaveBeenCalledWith('[AppSandbox]', 'Global hotkey alt+ctrl+k was not registered by the OS for com.example.hotkeys', expect.any(Error));
+
+    // The refused entry was dropped, so a later successful registration of the
+    // same accelerator is a fresh shortcut rather than a replacement of it.
+    nw.native.accept = true;
+    await call('nova:shortcuts:register', { accelerator: 'Ctrl+Alt+K' }, win);
+    expect(win.responses[1].result).toMatchObject({ success: true, accelerator: 'alt+ctrl+k' });
+    expect(win.responses[1].result).not.toHaveProperty('replaced');
+    expect(nw.registeredCount()).toBe(1);
+  });
+
+  it('reports HOTKEY_UNAVAILABLE for a refusal NW.js delivers asynchronously', async () => {
+    vi.stubGlobal('AppPermissionManager', { isGranted: permission => permission === 'system:shortcuts:global' });
+    const nw = installNw();
+    // NW.js answers from its UI thread: the failed callback lands in a later task.
+    globalThis.nw.App.registerGlobalHotKey = shortcut => {
+      setTimeout(() => shortcut.failed(new Error('Unable to register the hotkey')), 20);
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const win = openWindow();
+
+    await call('nova:shortcuts:register', { accelerator: 'Ctrl+Alt+J' }, win);
+
+    expect(win.responses[0].error).toMatchObject({ code: 'HOTKEY_UNAVAILABLE' });
+    expect(warn).toHaveBeenCalled();
+  });
+
+  it('reports HOTKEY_UNAVAILABLE when nw.Shortcut rejects the accelerator', async () => {
+    vi.stubGlobal('AppPermissionManager', { isGranted: permission => permission === 'system:shortcuts:global' });
+    const nw = installNw();
+    // The native layer throws synchronously on a combination it cannot parse.
+    globalThis.nw.Shortcut = class { constructor() { throw new TypeError("Invalid 'key' format."); } };
+    const win = openWindow();
+
+    await call('nova:shortcuts:register', { accelerator: 'Ctrl+Alt+L' }, win);
+
+    expect(win.responses[0].error).toMatchObject({ code: 'HOTKEY_UNAVAILABLE' });
+    expect(nw.registeredCount()).toBe(0);
   });
 });

@@ -97,6 +97,7 @@ Common errors include `PERMISSION_DENIED`, `INVALID_ARGS`, `NOT_FOUND`, `TIMEOUT
 | `NOVA_ROOT_DENIED` | `window.NovaRoot.run()` / `requestSession()` | root authorization was denied (root mode off, missing `system:root` grant, or user cancelled) |
 | `NOVA_SUDO_SETUP` | `window.NovaRoot.run()` | passwordless sudo is not configured for the OS account (password required or account not in sudoers) |
 | `NOVA_SUDO_UNAVAILABLE` | `window.NovaRoot.run()` / `requestSession()` | no `sudo` executable is available on the device |
+| `HOTKEY_UNAVAILABLE` | `nova:shortcuts:register` | the OS refused to register the accelerator as a machine-wide hotkey (typically another application already owns it); nothing is registered for the app |
 
 ## 8.7 Registry engine codes (pass through `nova:reg:*`)
 
@@ -669,6 +670,7 @@ The table below is the complete app-reachable `respondError` message set, groupe
 | `nova:shortcuts:register` | `INVALID_ARGS` | `Reserved OS keys cannot be used in global shortcuts` |
 | `nova:shortcuts:register` | `RESOURCE_LIMIT` | `An app may register at most 16 global shortcuts` |
 | `nova:shortcuts:register` | `UNAVAILABLE` | `App sandbox is not active` |
+| `nova:shortcuts:register` | `HOTKEY_UNAVAILABLE` | `The OS refused the global hotkey <accelerator>; it may already be taken by another app` |
 | `nova:shortcuts:unregister` | `PERMISSION_DENIED` | `system:shortcuts:global permission required` |
 | `nova:tray:create` | `PERMISSION_DENIED` | `system:tray permission required` |
 | `nova:tray:create` | `RESOURCE_LIMIT` | `An app may have at most 1 tray icon` |
