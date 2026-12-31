@@ -9,13 +9,12 @@
 
   init(content, state) {
     if (!window.AppDirs?.getAppDataPath('com.nbosp.clock', 'files')) {
-      content.style.cssText =
-        'display:flex;align-items:center;justify-content:center;height:100%;' +
-        'flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      content.innerHTML =
-        '<div style="font-size:32px">⚠️</div>' +
-        '<div style="font-size:14px;text-align:center"><b>com.nbosp.clock</b><br>' +
-        _t('apps.clock.appDataMissing') + '<br>' + _t('apps.clock.requiresNovaByteOS') + '</div>';
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', {
+        heading: 'com.nbosp.clock',
+        hint: _t('apps.clock.appDataMissing') + ' ' + _t('apps.clock.requiresNovaByteOS'),
+      }));
+      content.appendChild(warn);
       return;
     }
 
@@ -138,38 +137,40 @@
       _cancelBeep = beep(880, 0.8);
     }
 
-    const root = createEl('div', { className: 'nbc-root' });
+    const root = createEl('nova-vstack', { className: 'nbc-root', height: '100%', gap: '0' });
     content.appendChild(root);
 
     const TABS = ['alarm', 'clock', 'timer', 'stopwatch'];
     const LABELS = { alarm: _t('apps.clock.tabAlarm'), clock: _t('apps.clock.tabClock'), timer: _t('apps.clock.tabTimer'), stopwatch: _t('apps.clock.tabStopwatch') };
     let activeTab = 'clock';
 
-    const tabBar = createEl('div', { className: 'nbc-tabbar' });
-    const body = createEl('div', { className: 'nbc-body' });
+    const tabBar = createEl('nova-toolbar', { className: 'nbc-tabbar' });
+    const tabs   = createEl('nova-tabs');
+    const body   = createEl('nova-vstack', { className: 'nbc-body', expand: true });
     root.append(tabBar, body);
 
-    const clockSec = createEl('div', { className: 'nbc-section', style: 'align-items:center;padding:28px 16px 16px;' });
-    const alarmSec = createEl('div', { className: 'nbc-section' });
-    const timerSec = createEl('div', { className: 'nbc-section', style: 'align-items:center;justify-content:center;padding:20px;gap:18px;' });
-    const swSec    = createEl('div', { className: 'nbc-section', style: 'align-items:center;padding-top:28px;' });
+    const clockSec = createEl('nova-vstack', { className: 'nbc-section', align: 'center', 'padding-block': '28 16', 'padding-inline': '16', gap: '0' });
+    const alarmSec = createEl('nova-vstack', { className: 'nbc-section', gap: '0' });
+    const timerSec = createEl('nova-vstack', { className: 'nbc-section', align: 'center', justify: 'center', padding: '20', gap: '18' });
+    const swSec    = createEl('nova-vstack', { className: 'nbc-section', align: 'center', 'padding-block': '28 0', gap: '16' });
 
     const sections = { clock: clockSec, alarm: alarmSec, timer: timerSec, stopwatch: swSec };
     body.append(clockSec, alarmSec, timerSec, swSec);
 
     const tabEls = {};
     TABS.forEach(t => {
-      const el = createEl('button', { className: 'nbc-tab', textContent: LABELS[t] });
+      const el = createEl('nova-tab', { value: t, textContent: LABELS[t] });
       el.addEventListener('click', () => switchTab(t));
-      tabBar.appendChild(el);
+      tabs.appendChild(el);
       tabEls[t] = el;
     });
+    tabBar.appendChild(tabs);
 
     function switchTab(t) {
       activeTab = t;
       for (const id of TABS) {
         sections[id].classList.toggle('active', id === t);
-        tabEls[id].classList.toggle('active', id === t);
+        tabEls[id].toggleAttribute('selected', id === t);
       }
     }
     switchTab(activeTab);
@@ -189,18 +190,18 @@
       const y1 = (100 + r1 * Math.sin(angle)).toFixed(3);
       const x2 = (100 + r2 * Math.cos(angle)).toFixed(3);
       const y2 = (100 + r2 * Math.sin(angle)).toFixed(3);
-      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--text-muted)" stroke-width="${major ? 2 : 1}" opacity="${major ? 0.9 : 0.35}"/>`;
+      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--nova-text-muted)" stroke-width="${major ? 2 : 1}" opacity="${major ? 0.9 : 0.35}"/>`;
     }).join('');
 
     svg.innerHTML =
-      '<circle cx="100" cy="100" r="96" fill="none" stroke="var(--border-subtle)" stroke-width="1.5"/>' +
-      '<circle cx="100" cy="100" r="95" fill="var(--bg-elevated)"/>' +
+      '<circle cx="100" cy="100" r="96" fill="none" stroke="var(--nova-border-subtle)" stroke-width="1.5"/>' +
+      '<circle cx="100" cy="100" r="95" fill="var(--nova-bg-elevated)"/>' +
       tickMarkup +
-      '<line id="nbc-hr" x1="100" y1="100" x2="100" y2="47" stroke="var(--text-primary)" stroke-width="5.5" stroke-linecap="round"/>' +
-      '<line id="nbc-mn" x1="100" y1="100" x2="100" y2="24" stroke="var(--text-primary)" stroke-width="3" stroke-linecap="round"/>' +
-      '<line id="nbc-sc" x1="100" y1="114" x2="100" y2="18" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>' +
-      '<circle cx="100" cy="100" r="5" fill="var(--accent)"/>' +
-      '<circle cx="100" cy="100" r="2" fill="var(--bg-elevated)"/>';
+      '<line id="nbc-hr" x1="100" y1="100" x2="100" y2="47" stroke="var(--nova-text)" stroke-width="5.5" stroke-linecap="round"/>' +
+      '<line id="nbc-mn" x1="100" y1="100" x2="100" y2="24" stroke="var(--nova-text)" stroke-width="3" stroke-linecap="round"/>' +
+      '<line id="nbc-sc" x1="100" y1="114" x2="100" y2="18" stroke="var(--nova-accent)" stroke-width="1.5" stroke-linecap="round"/>' +
+      '<circle cx="100" cy="100" r="5" fill="var(--nova-accent)"/>' +
+      '<circle cx="100" cy="100" r="2" fill="var(--nova-bg-elevated)"/>';
 
     // Hand refs live once; no need to query again.
     const hrHand = svg.querySelector('#nbc-hr');
@@ -262,54 +263,22 @@
     tickClock();
 
 
-    const alarmHdr = createEl('div', {
-      style: 'display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border-subtle);flex-shrink:0;',
-    });
-    alarmHdr.appendChild(createEl('div', { textContent: _t('apps.clock.alarms'), style: 'font-size:15px;font-weight:700;' }));
+    const alarmHdr = createEl('nova-toolbar');
+    alarmHdr.appendChild(createEl('span', { className: 'nova-title', textContent: _t('apps.clock.alarms') }));
 
-    const addAlarmBtn = createEl('button', { className: 'btn btn-sm btn-primary', style: 'display:flex;align-items:center;gap:4px;' });
+    const addAlarmBtn = createEl('nova-button', { variant: 'primary' });
     addAlarmBtn.innerHTML = svgIcon('plus', 13) + ' ' + _t('apps.clock.add');
-    alarmHdr.appendChild(addAlarmBtn);
+    alarmHdr.append(createEl('nova-spacer'), addAlarmBtn);
     alarmSec.appendChild(alarmHdr);
 
-    const alarmList = createEl('div', { style: 'flex:1;overflow-y:auto;' });
+    const alarmList = createEl('nova-scroll', { axis: 'vertical', expand: true, padding: '12' });
     alarmSec.appendChild(alarmList);
 
     const DOW      = [_t('apps.clock.dayInitialSun'), _t('apps.clock.dayInitialMon'), _t('apps.clock.dayInitialTue'), _t('apps.clock.dayInitialWed'), _t('apps.clock.dayInitialThu'), _t('apps.clock.dayInitialFri'), _t('apps.clock.dayInitialSat')];
     const DOW_FULL = [_t('apps.clock.daySun'), _t('apps.clock.dayMon'), _t('apps.clock.dayTue'), _t('apps.clock.dayWed'), _t('apps.clock.dayThu'), _t('apps.clock.dayFri'), _t('apps.clock.daySat')];
 
-    // Simple id counter for toggle inputs.
-    let _toggleIdCounter = 0;
-
-    function makeToggle(checked, onChange) {
-      const uid = `nbc-tog-${++_toggleIdCounter}`;
-      const wrap = createEl('label', { className: 'nbc-toggle', htmlFor: uid });
-      const inp = createEl('input');
-      inp.type = 'checkbox';
-      inp.id = uid;
-      inp.name = uid;
-      inp.checked = checked;
-      inp.style.cssText = 'position:absolute;opacity:0;width:0;height:0;';
-      const track = createEl('div', {
-        className: 'nbc-track',
-        style: `background:${checked ? 'var(--accent)' : 'var(--border-default)'};`,
-      });
-      const thumb = createEl('div', {
-        className: 'nbc-thumb',
-        style: `left:${checked ? '23' : '3'}px;`,
-      });
-      inp.addEventListener('change', () => {
-        const v = inp.checked;
-        track.style.background = v ? 'var(--accent)' : 'var(--border-default)';
-        thumb.style.left = v ? '23px' : '3px';
-        onChange(v);
-      });
-      wrap.append(inp, track, thumb);
-      return wrap;
-    }
-
     function renderAlarms() {
-      alarmList.innerHTML = '';
+      alarmList.replaceChildren();
 
       const sorted = db.alarms
         .map((al, idx) => ({ idx, al: sanitiseAlarm(al) }))
@@ -317,14 +286,13 @@
         .sort((a, b) => a.al.time.localeCompare(b.al.time));
 
       if (!sorted.length) {
-        alarmList.appendChild(createEl('div', {
-          textContent: _t('apps.clock.noAlarms'),
-          style: 'padding:40px 20px;text-align:center;color:var(--text-muted);font-size:13px;',
-        }));
+        const empty = createEl('nova-center', { fill: true });
+        empty.appendChild(createEl('nova-empty-state', { heading: _t('apps.clock.noAlarms') }));
+        alarmList.appendChild(empty);
         return;
       }
 
-      const frag = document.createDocumentFragment();
+      const group = createEl('nova-group');
       for (const { idx, al } of sorted) {
         const [hhS, mmS] = al.time.split(':');
         const hh = +hhS, mm = +mmS;
@@ -335,13 +303,13 @@
         const ampm = hh < 12 ? _t('apps.clock.am') : _t('apps.clock.pm');
         const h12  = hh % 12 || 12;
 
-        const row  = createEl('div', { className: 'nbc-alarm-row' });
-        const left = createEl('div', { style: 'flex:1;cursor:pointer;' });
+        const row  = createEl('nova-row');
+        const left = createEl('nova-vstack', { className: 'nbc-alarm-main', gap: '0' });
         left.addEventListener('click', () => openAlarmModal(idx));
 
-        const timeRow = createEl('div', { style: 'display:flex;align-items:baseline;gap:5px;' });
+        const timeRow = createEl('nova-hstack', { align: 'baseline', gap: '5' });
         const timeEl  = createEl('div', { className: 'nbc-alarm-time', textContent: use24 ? `${pad(hh)}:${pad(mm)}` : `${h12}:${pad(mm)}` });
-        timeEl.style.color = al.enabled ? 'var(--text-primary)' : 'var(--text-muted)';
+        timeEl.style.color = al.enabled ? 'var(--nova-text)' : 'var(--nova-text-muted)';
         timeRow.append(timeEl);
         if (!use24) {
           const ampmEl = createEl('div', { className: 'nbc-alarm-ampm', textContent: ampm });
@@ -359,16 +327,17 @@
 
         left.append(timeRow, meta);
 
-        const toggle = makeToggle(al.enabled, v => {
-          db.alarms[idx].enabled = v;
+        const toggle = createEl('nova-toggle', { checked: al.enabled });
+        toggle.addEventListener('change', () => {
+          db.alarms[idx].enabled = toggle.checked;
           saveDb();
           renderAlarms();
         });
 
         row.append(left, toggle);
-        frag.appendChild(row);
+        group.appendChild(row);
       }
-      alarmList.appendChild(frag);
+      alarmList.appendChild(group);
     }
 
     // Track the open modal for teardown, plus its label nodes — a live
@@ -386,83 +355,58 @@
         : { time: '07:00', label: '', days: [1, 2, 3, 4, 5], enabled: true };
       const al = { ...src, days: [...src.days] };
 
-      const ov = createEl('div', {
-        style: 'position:absolute;inset:0;background:rgba(0,0,0,0.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:99999;display:flex;align-items:center;justify-content:center;',
+      // The kit dialog opens in the top layer over the whole desktop, which
+      // is how the host's own dialogs (and the sandboxed alarm editor) behave.
+      const ov = createEl('nova-modal', {
+        heading: isEdit ? _t('apps.clock.editAlarm') : _t('apps.clock.addAlarm'),
       });
 
       function closeModal() {
+        ov.open = false;
         ov.remove();
         _activeModal = null;
         _activeModalTexts = null;
       }
 
-      const box = createEl('div', {
-        style: 'background:var(--bg-elevated);border:1px solid var(--border-default);border-radius:16px;padding:22px;width:320px;max-width:95%;box-shadow:0 24px 48px rgba(0,0,0,0.4);',
-      });
+      const box = createEl('nova-vstack', { className: 'nbc-alarm-form', gap: '14' });
 
-      const hdr = createEl('div', { style: 'display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;' });
-      const modalTitleEl = createEl('span', { textContent: isEdit ? _t('apps.clock.editAlarm') : _t('apps.clock.addAlarm'), style: 'font-size:15px;font-weight:700;' });
-      hdr.appendChild(modalTitleEl);
-      const xBtn = createEl('button', { className: 'btn btn-icon btn-sm' });
-      xBtn.innerHTML = svgIcon('x', 14);
-      xBtn.addEventListener('click', closeModal);
-      hdr.appendChild(xBtn);
-      box.appendChild(hdr);
-
-      const timeInp = createEl('input', {
+      const timeInp = createEl('nova-text-field', {
         type: 'time',
-        className: 'input',
+        className: 'nbc-time-input',
         id: `alarm-time-${Date.now()}`,
         name: 'alarm-time',
-        style: 'width:100%;font-size:30px;font-weight:200;height:54px;text-align:center;margin-bottom:14px;letter-spacing:2px;font-variant-numeric:tabular-nums;',
       });
       timeInp.value = al.time;
       box.appendChild(timeInp);
 
-      const labelInp = createEl('input', {
+      const labelInp = createEl('nova-text-field', {
         type: 'text',
-        className: 'input',
         id: `alarm-label-${Date.now()}`,
         name: 'alarm-label',
         placeholder: _t('apps.clock.labelPlaceholder'),
-        style: 'width:100%;margin-bottom:14px;',
       });
       labelInp.value = al.label;
       box.appendChild(labelInp);
 
-      const repeatLbl = createEl('div', {
-        textContent: _t('apps.clock.repeat'),
-        style: 'font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted);margin-bottom:8px;',
-      });
-      box.appendChild(repeatLbl);
+      const repeat = createEl('nova-vstack', { gap: '8' });
+      const repeatLbl = createEl('div', { className: 'nbc-repeat-label', textContent: _t('apps.clock.repeat') });
+      repeat.appendChild(repeatLbl);
 
-      const daysRow = createEl('div', { style: 'display:flex;gap:5px;margin-bottom:18px;' });
+      const daysRow = createEl('nova-hstack', { className: 'nbc-days', gap: '4' });
       const dayBtns = DOW_FULL.map((d, i) => {
-        const on = al.days.includes(i);
-        const btn = createEl('button', {
-          title: d,
-          style: `flex:1;padding:7px 0;border-radius:50%;font-size:11px;font-weight:700;cursor:pointer;border:1px solid ${on ? 'var(--accent)' : 'var(--border-subtle)'};background:${on ? 'var(--accent)' : 'transparent'};color:${on ? 'var(--text-on-accent)' : 'var(--text-muted)'};aspect-ratio:1;transition:all 0.12s;`,
-        });
+        const btn = createEl('nova-checkbox', { checked: al.days.includes(i), title: d, dataset: { i } });
         btn.textContent = d.charAt(0);
-        btn.dataset.i  = i;
-        btn.dataset.on = on ? '1' : '0';
-        btn.addEventListener('click', () => {
-          const isOn = btn.dataset.on === '1';
-          btn.dataset.on    = isOn ? '0' : '1';
-          btn.style.background   = isOn ? 'transparent' : 'var(--accent)';
-          btn.style.color        = isOn ? 'var(--text-muted)' : 'var(--text-on-accent)';
-          btn.style.borderColor  = isOn ? 'var(--border-subtle)' : 'var(--accent)';
-        });
         daysRow.appendChild(btn);
         return btn;
       });
-      box.appendChild(daysRow);
+      repeat.appendChild(daysRow);
+      box.appendChild(repeat);
 
-      const acts = createEl('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;' });
+      const acts = createEl('nova-hstack', { gap: '8', wrap: 'nowrap' });
 
       let delBtn = null;
       if (isEdit) {
-        delBtn = createEl('button', { textContent: _t('apps.clock.delete'), className: 'btn btn-sm', style: 'color:var(--text-danger);border-color:var(--text-danger);' });
+        delBtn = createEl('nova-button', { textContent: _t('apps.clock.delete'), variant: 'danger' });
         delBtn.addEventListener('click', () => {
           db.alarms.splice(idx, 1);
           saveDb();
@@ -470,19 +414,17 @@
           closeModal();
         });
         acts.appendChild(delBtn);
-      } else {
-        acts.appendChild(createEl('div'));
       }
 
-      const rightActs  = createEl('div', { style: 'display:flex;gap:8px;' });
-      const cancelBtn  = createEl('button', { textContent: _t('common.cancel'), className: 'btn btn-sm' });
+      const rightActs  = createEl('nova-hstack', { gap: '8', wrap: 'nowrap' });
+      const cancelBtn  = createEl('nova-button', { textContent: _t('common.cancel') });
       cancelBtn.addEventListener('click', closeModal);
 
-      const saveBtn = createEl('button', { textContent: _t('common.save'), className: 'btn btn-sm btn-primary' });
+      const saveBtn = createEl('nova-button', { textContent: _t('common.save'), variant: 'primary' });
       saveBtn.addEventListener('click', () => {
         const t = timeInp.value;
         if (!t || !TIME_RE.test(t)) return;
-        const selDays = dayBtns.filter(b => b.dataset.on === '1').map(b => +b.dataset.i);
+        const selDays = dayBtns.filter(b => b.checked).map(b => +b.dataset.i);
         const payload = { time: t, label: labelInp.value.trim().slice(0, 64), days: selDays, enabled: true };
         if (isEdit) {
           Object.assign(db.alarms[idx], payload);
@@ -494,16 +436,18 @@
         closeModal();
       });
 
-      ov.addEventListener('click', e => { if (e.target === ov) closeModal(); });
+      // Escape, the backdrop and the dialog's own close button all ask to close.
+      ov.addEventListener('close', closeModal);
 
       rightActs.append(cancelBtn, saveBtn);
-      acts.appendChild(rightActs);
+      acts.append(createEl('nova-spacer'), rightActs);
       box.appendChild(acts);
       ov.appendChild(box);
       content.appendChild(ov);
+      ov.open = true;
       _activeModal = ov;
       _activeModalTexts = {
-        isEdit, title: modalTitleEl, repeat: repeatLbl, label: labelInp,
+        isEdit, modal: ov, repeat: repeatLbl, label: labelInp,
         dayBtns, delete: delBtn, cancel: cancelBtn, save: saveBtn,
       };
 
@@ -518,10 +462,10 @@
 
     const tiDisplay = createEl('div', { className: 'nbc-timer-display', textContent: '00:00' });
 
-    const tiInpRow = createEl('div', { style: 'display:flex;align-items:center;gap:6px;' });
+    const tiInpRow = createEl('nova-hstack', { gap: '6' });
 
     function tiInp(max) {
-      const el = createEl('input', {
+      const el = createEl('nova-text-field', {
         type: 'number',
         min: '0',
         max: String(max),
@@ -537,11 +481,11 @@
     }
 
     const tiH = tiInp(99), tiM = tiInp(59), tiS = tiInp(59);
-    const mkColon = () => createEl('span', { textContent: ':', style: 'font-size:30px;font-weight:200;color:var(--text-muted);' });
-    const mkLbl   = t  => createEl('div',  { textContent: t, style: 'font-size:10px;color:var(--text-muted);text-align:center;' });
+    const mkColon = () => createEl('span', { className: 'nbc-timer-colon', textContent: ':' });
+    const mkLbl   = t  => createEl('div',  { className: 'nbc-timer-unit', textContent: t });
 
     function col(inp, lbl) {
-      const c = createEl('div', { style: 'display:flex;flex-direction:column;align-items:center;gap:3px;' });
+      const c = createEl('nova-vstack', { align: 'center', gap: '3' });
       c.append(inp, mkLbl(lbl));
       return c;
     }
@@ -570,17 +514,17 @@
       const m = Math.floor((tiMs % 3600000) / 60000);
       const s = Math.floor((tiMs % 60000) / 1000);
       tiDisplay.textContent = h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
-      tiDisplay.style.color = tiDone ? 'var(--accent)' : 'var(--text-primary)';
+      tiDisplay.style.color = tiDone ? 'var(--nova-accent)' : 'var(--nova-text)';
     }
 
-    const tiBtnRow = createEl('div', { style: 'display:flex;gap:10px;' });
-    const tiStart  = createEl('button', { className: 'nbc-pill-btn primary', textContent: _t('apps.clock.start') });
-    const tiReset  = createEl('button', { className: 'nbc-pill-btn', textContent: _t('apps.clock.reset'), style: 'display:none;' });
+    const tiBtnRow = createEl('nova-hstack', { gap: '10' });
+    const tiStart  = createEl('nova-button', { variant: 'primary', textContent: _t('apps.clock.start') });
+    const tiReset  = createEl('nova-button', { textContent: _t('apps.clock.reset'), hidden: true });
     tiBtnRow.append(tiReset, tiStart);
 
     function renderTiBtns() {
       tiStart.textContent       = tiRun ? _t('apps.clock.pause') : tiDone ? _t('apps.clock.restart') : _t('apps.clock.start');
-      tiReset.style.display     = (tiMs !== tiSet || tiDone) ? 'block' : 'none';
+      tiReset.hidden            = !(tiMs !== tiSet || tiDone);
     }
 
     tiStart.addEventListener('click', () => {
@@ -631,17 +575,19 @@
 
     const swDisplay = createEl('div', { className: 'nbc-sw-display', textContent: '00:00.00' });
 
-    const swBtnRow  = createEl('div', { style: 'display:flex;gap:12px;margin-top:16px;margin-bottom:16px;' });
-    const swStartBtn = createEl('button', { textContent: _t('apps.clock.start'), className: 'nbc-pill-btn primary' });
-    const swLapBtn   = createEl('button', { textContent: _t('apps.clock.lap'),   className: 'nbc-pill-btn', style: 'min-width:82px;' });
+    const swBtnRow  = createEl('nova-hstack', { gap: '12' });
+    const swStartBtn = createEl('nova-button', { textContent: _t('apps.clock.start'), variant: 'primary' });
+    const swLapBtn   = createEl('nova-button', { textContent: _t('apps.clock.lap') });
     swBtnRow.append(swLapBtn, swStartBtn);
 
-    const swLapHdr = createEl('div', { style: 'display:flex;justify-content:space-between;padding:6px 16px;border-bottom:1px solid var(--border-subtle);' });
-    const mkHdrCell = t => createEl('span', { textContent: t, style: 'font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.07em;' });
-    swLapHdr.append(mkHdrCell(_t('apps.clock.lap')), mkHdrCell(_t('apps.clock.split')), mkHdrCell(_t('apps.clock.overall')));
+    const swLapWrap = createEl('nova-vstack', { className: 'nbc-laps', gap: '4', expand: true });
+    const swLapHdr = createEl('nova-hstack', { className: 'nbc-lap-head', justify: 'space-between', gap: '6' });
+    const mkHdrCell = (t, place) => createEl('span', { className: `nbc-lap-cell ${place}`, textContent: t });
+    swLapHdr.append(mkHdrCell(_t('apps.clock.lap'), 'nbc-lap-start'), mkHdrCell(_t('apps.clock.split'), 'nbc-lap-mid'), mkHdrCell(_t('apps.clock.overall'), 'nbc-lap-end'));
 
-    const swLapScroll = createEl('div', { style: 'flex:1;overflow-y:auto;width:100%;' });
-    swSec.append(swDisplay, swBtnRow, swLapHdr, swLapScroll);
+    const swLapScroll = createEl('nova-scroll', { axis: 'vertical', expand: true });
+    swLapWrap.append(swLapHdr, swLapScroll);
+    swSec.append(swDisplay, swBtnRow, swLapWrap);
 
     function fmtSw(ms) {
       const m  = Math.floor(ms / 60000);
@@ -668,31 +614,30 @@
     }
 
     function renderSwLaps() {
-      if (!swLaps.length) { swLapScroll.innerHTML = ''; return; }
+      if (!swLaps.length) { swLapScroll.replaceChildren(); return; }
 
       const splits     = swLaps.map((v, i) => v - (i > 0 ? swLaps[i - 1] : 0));
       const bestSplit  = Math.min(...splits);
       const worstSplit = Math.max(...splits);
-      const frag       = document.createDocumentFragment();
+      const group      = createEl('nova-group', { className: 'nbc-lap-table' });
 
       for (let ri = swLaps.length - 1; ri >= 0; ri--) {
         const split = splits[ri];
-        const row   = createEl('div', { className: 'nbc-lap-row' });
+        const row   = createEl('nova-row');
 
-        const lapLabel  = createEl('span', { textContent: _t('apps.clock.lapIndex', { index: ri + 1 }), style: 'color:var(--text-secondary);' });
-        const splitEl   = createEl('span', { textContent: fmtSw(split) });
+        const lapLabel  = createEl('span', { className: 'nbc-lap-cell nbc-lap-start nbc-lap-label', textContent: _t('apps.clock.lapIndex', { index: ri + 1 }) });
+        const splitEl   = createEl('span', { className: 'nbc-lap-cell nbc-lap-mid', textContent: fmtSw(split) });
         if (swLaps.length > 1) {
-          if (split === bestSplit)  splitEl.className = 'nbc-lap-best';
-          else if (split === worstSplit) splitEl.className = 'nbc-lap-worst';
+          if (split === bestSplit)  splitEl.classList.add('nbc-lap-best');
+          else if (split === worstSplit) splitEl.classList.add('nbc-lap-worst');
         }
-        const overallEl = createEl('span', { textContent: fmtSw(swLaps[ri]), style: 'color:var(--text-muted);font-size:12px;' });
+        const overallEl = createEl('span', { className: 'nbc-lap-cell nbc-lap-end nbc-lap-total', textContent: fmtSw(swLaps[ri]) });
 
         row.append(lapLabel, splitEl, overallEl);
-        frag.appendChild(row);
+        group.appendChild(row);
       }
 
-      swLapScroll.innerHTML = '';
-      swLapScroll.appendChild(frag);
+      swLapScroll.replaceChildren(group);
     }
 
     swStartBtn.addEventListener('click', () => {
@@ -830,12 +775,13 @@
           // Open editor modal — labels only; inputs + day toggles survive.
           if (_activeModal && _activeModalTexts) {
             const m = _activeModalTexts;
-            m.title.textContent = m.isEdit ? _t('apps.clock.editAlarm') : _t('apps.clock.addAlarm');
-            m.label.placeholder = _t('apps.clock.labelPlaceholder');
+            m.modal.setAttribute('heading', m.isEdit ? _t('apps.clock.editAlarm') : _t('apps.clock.addAlarm'));
+            m.label.setAttribute('placeholder', _t('apps.clock.labelPlaceholder'));
             m.repeat.textContent = _t('apps.clock.repeat');
             m.dayBtns.forEach((btn, i) => {
               btn.title = DOW_FULL[i];
-              btn.textContent = DOW_FULL[i].charAt(0);
+              // First child only: the kit checkbox keeps a hidden form input after the label.
+              btn.firstChild.textContent = DOW_FULL[i].charAt(0);
             });
             if (m.delete) m.delete.textContent = _t('apps.clock.delete');
             m.cancel.textContent = _t('common.cancel');

@@ -1,294 +1,183 @@
-.nbc-root {
+/* Clock-only layout and type: the faces, the alarm rows, the editor form and
+   the lap table. Controls and theming come from os.nova-ui.
+   Left unlayered: the kit stylesheet is unlayered and would win otherwise. */
+.app-window[data-app-id="com.nbosp.clock"] {
+  .window-content { min-width: 0; min-height: 0; overflow: hidden; }
+  .nbc-root { overflow: hidden; background: var(--nova-bg); font-size: 13px; }
 
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    width: 100%;
-    overflow: hidden;
-    font-size: 13px;
-    background: var(--bg-base);
-    min-height: 0;
-  
-}
+  /* Four sections share the width of a narrow window. */
+  .nbc-tabbar nova-tab { flex: 1; justify-content: center; }
 
-.nbc-tabbar {
-
-    display: flex;
-    flex-shrink: 0;
-    border-bottom: 1px solid var(--border-subtle);
-    background: var(--bg-elevated);
-  
-}
-
-.nbc-tab {
-
-    flex: 1;
-    padding: 13px 4px 11px;
-    border: none;
-    background: transparent;
-    cursor: pointer;
-    font-size: 10px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: var(--text-muted);
-    border-bottom: 2px solid transparent;
-    transition: color 0.15s, border-color 0.15s;
-  
-}
-
-.nbc-tab.active {
-
-    color: var(--accent);
-    border-bottom-color: var(--accent);
-  
-}
-
-.nbc-body {
-
-    flex: 1;
-    overflow: hidden;
-    position: relative;
-    min-height: 0;
-  
-}
-
-.nbc-section {
-
+  /* One section shows at a time; the kit has no switchable-panel element. */
+  .nbc-body { position: relative; overflow: hidden; }
+  .nbc-section {
     position: absolute;
     inset: 0;
     display: none;
-    flex-direction: column;
     overflow-y: auto;
-  
-}
+  }
+  .nbc-section.active { display: flex; }
 
-.nbc-section.active {
-
-    display: flex;
-  
-}
-
-.nbc-clock-face {
-
+  .nbc-clock-face {
     width: 176px;
     height: 176px;
     flex-shrink: 0;
-  
-}
+  }
 
-.nbc-digital {
+  .nbc-digital {
 
     font-size: 44px;
     font-weight: 200;
-    color: var(--text-primary);
+    color: var(--nova-text);
     letter-spacing: -1px;
     font-variant-numeric: tabular-nums;
     margin-top: 10px;
-  
-}
 
-.nbc-date {
+  }
+
+  .nbc-date {
 
     font-size: 12px;
-    color: var(--text-secondary);
+    color: var(--nova-text-2);
     margin-top: 4px;
     margin-bottom: 20px;
-  
-}
 
-.nbc-world-row {
+  }
+
+  .nbc-world-row {
 
     display: flex;
     align-items: center;
     gap: 8px;
     padding: 11px 14px;
-    background: var(--bg-elevated);
+    background: var(--nova-bg-elevated);
     border-radius: 10px;
-  
-}
 
-.nbc-world-time {
+  }
+
+  .nbc-world-time {
 
     font-size: 20px;
     font-weight: 300;
     font-variant-numeric: tabular-nums;
-  
-}
 
-.nbc-world-sub {
+  }
+
+  .nbc-world-sub {
 
     font-size: 10px;
-    color: var(--text-muted);
+    color: var(--nova-text-muted);
     margin-top: 2px;
-  
-}
 
-.nbc-alarm-row {
+  }
 
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 14px 16px;
-    border-bottom: 1px solid var(--border-subtle);
-  
-}
-
-.nbc-alarm-time {
+  /* The text half of an alarm row opens the editor; the switch sits beside it. */
+  .nbc-alarm-main { flex: 1; min-width: 0; cursor: pointer; }
+  .nbc-alarm-time {
 
     font-size: 38px;
     font-weight: 200;
     font-variant-numeric: tabular-nums;
     line-height: 1;
-  
-}
 
-.nbc-alarm-ampm {
+  }
+
+  .nbc-alarm-ampm {
 
     font-size: 15px;
-    color: var(--text-secondary);
+    color: var(--nova-text-2);
     margin-bottom: 3px;
-  
-}
 
-.nbc-alarm-meta {
+  }
+
+  .nbc-alarm-meta {
 
     font-size: 11px;
-    color: var(--text-muted);
+    color: var(--nova-text-muted);
     margin-top: 3px;
-  
-}
 
-.nbc-toggle {
+  }
 
-    position: relative;
-    display: inline-block;
-    width: 46px;
-    height: 26px;
-    flex-shrink: 0;
-    cursor: pointer;
-  
-}
+  .nbc-alarm-form { width: 320px; max-width: 100%; }
+  .nbc-time-input { height: 54px; }
+  .nbc-time-input input {
+    font-size: 30px;
+    font-weight: 200;
+    letter-spacing: 2px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
 
-.nbc-toggle input {
+  .nbc-repeat-label {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--nova-text-muted);
+  }
+  .nbc-days nova-checkbox { flex: 1; justify-content: center; }
 
-    position: absolute;
-    opacity: 0;
-    width: 0;
-    height: 0;
-  
-}
-
-.nbc-track {
-
-    position: absolute;
-    inset: 0;
-    border-radius: 26px;
-    transition: background 0.2s;
-  
-}
-
-.nbc-thumb {
-
-    position: absolute;
-    top: 3px;
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    background: var(--bg-elevated);
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
-    transition: left 0.2s;
-  
-}
-
-.nbc-timer-display {
+  .nbc-timer-display {
 
     font-size: 68px;
     font-weight: 100;
     letter-spacing: -3px;
     font-variant-numeric: tabular-nums;
     text-align: center;
-  
-}
 
-.nbc-timer-inp {
+  }
 
-    width: 62px;
-    height: 54px;
-    text-align: center;
+  .nbc-timer-inp { width: 62px; height: 54px; padding: 0; }
+  .nbc-timer-inp input {
     font-size: 24px;
     font-weight: 200;
     font-variant-numeric: tabular-nums;
-    background: var(--bg-elevated);
-    border: 1px solid var(--border-subtle);
-    border-radius: 10px;
-    color: var(--text-primary);
-  
-}
+    text-align: center;
+  }
 
-.nbc-timer-inp:focus {
+  .nbc-timer-colon {
+    font-size: 30px;
+    font-weight: 200;
+    color: var(--nova-text-muted);
+  }
+  .nbc-timer-unit {
+    font-size: 10px;
+    color: var(--nova-text-muted);
+    text-align: center;
+  }
 
-    outline: 2px solid var(--accent);
-    border-color: transparent;
-  
-}
-
-.nbc-pill-btn {
-
-    padding: 11px 26px;
-    border-radius: 30px;
-    font-size: 14px;
-    font-weight: 600;
-    cursor: pointer;
-    border: 1px solid var(--border-default);
-    background: transparent;
-    color: var(--text-primary);
-    transition: all 0.15s;
-  
-}
-
-.nbc-pill-btn.primary {
-
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--text-on-accent);
-  
-}
-
-.nbc-pill-btn:hover {
-
-    filter: brightness(1.1);
-  
-}
-
-.nbc-sw-display {
+  .nbc-sw-display {
 
     font-size: 68px;
     font-weight: 100;
     letter-spacing: -3px;
     font-variant-numeric: tabular-nums;
     text-align: center;
-  
-}
 
-.nbc-lap-row {
+  }
 
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 10px 16px;
-    border-bottom: 1px solid var(--border-subtle);
+  /* Lap table: header and rows share three equal columns. The header lines up
+     with the rows inside the group (its border plus the row padding). */
+  .nbc-laps { align-self: stretch; }
+  .nbc-lap-head {
+    padding: 6px calc(var(--nova-space-7) + var(--nova-border-width));
+    color: var(--nova-text-muted);
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+  }
+  .nbc-lap-cell { flex: 1; min-width: 0; }
+  .nbc-lap-mid { text-align: center; }
+  .nbc-lap-end { text-align: right; }
+  .nbc-lap-table {
     font-variant-numeric: tabular-nums;
     font-size: 13px;
-  
-}
-
-.nbc-lap-best {
- color: var(--text-success);
-}
-
-.nbc-lap-worst {
- color: var(--text-danger);
+  }
+  .nbc-lap-label { color: var(--nova-text-2); }
+  .nbc-lap-total { color: var(--nova-text-muted); font-size: 12px; }
+  .nbc-lap-best { color: var(--nova-success); }
+  .nbc-lap-worst { color: var(--nova-danger); }
 }
 
 /* ---- Native alarm modal (host-built) ---------------------------------- */
@@ -313,14 +202,14 @@
 }
 .clock-native-alarm-repeat-title {
   font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em;
-  color: var(--text-muted); margin: 0 0 8px;
+  color: var(--nova-text-muted, var(--text-muted)); margin: 0 0 8px;
 }
 .clock-native-alarm-days { display: flex; gap: 5px; margin: 0 0 0; }
 .clock-native-alarm-day {
   flex: 1; min-width: 0; padding: 7px 0; aspect-ratio: 1; border-radius: 50%;
   font-size: 11px; font-weight: 700; cursor: pointer;
-  border: 1px solid var(--border-subtle); background: transparent; color: var(--text-muted);
+  border: 1px solid var(--nova-border-subtle, var(--border-subtle)); background: transparent; color: var(--nova-text-muted, var(--text-muted));
   transition: all .12s; display: inline-flex; align-items: center; justify-content: center;
-  font-family: var(--font-ui);
+  font-family: var(--nova-font, var(--font-ui));
 }
 .clock-native-alarm-day:hover { transform: none; box-shadow: none; }
