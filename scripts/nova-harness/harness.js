@@ -160,7 +160,8 @@ async function boot() {
   };
   OS.windows.set(state.id, state);
   harness.state = state;
-  await registered.init.call(registered, content, state, {});
+  // The same import surface the runtime hands a host-mounted app that declares `uses`.
+  await registered.init.call(registered, content, state, { novaLibraries: { import: id => library(id) } });
   harness.content = content;
 }
 

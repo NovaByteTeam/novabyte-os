@@ -158,8 +158,11 @@ async function main() {
           page.on('requestfailed', request => problems.push(`requestfailed: ${request.url()}`));
           page.on('response', response => { if (response.status() >= 400) problems.push(`http ${response.status()}: ${response.url()}`); });
           if (scenario.setup) {
-            // The scenario's setup is an object method; rewrap its source so it is a callable expression.
-            await page.addInitScript(new Function(`window.__novaHarnessSetupSource = ${JSON.stringify(`({ ${scenario.setup.toString()} }).setup`)};`));
+            // setup() travels as source: a function or arrow is used as is,
+            // an object method is rewrapped into a callable expression.
+            const source = scenario.setup.toString();
+            const expression = /^(?:async\s*)?(?:function\b|\()/.test(source) ? `(${source})` : `({ ${source} }).setup`;
+            await page.addInitScript(new Function(`window.__novaHarnessSetupSource = ${JSON.stringify(expression)};`));
           }
           const query = new URLSearchParams({ app: appId, folder, scenario: scenarioName, theme });
           if (options.size) query.set('size', options.size);
