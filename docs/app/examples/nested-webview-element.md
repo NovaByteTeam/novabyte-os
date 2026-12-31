@@ -73,6 +73,6 @@ The nested view appears inside the element's host layout. Escaped OAuth popups a
 | Navigation lacks network permission | `PERMISSION_DENIED: The app needs the matching network permission to navigate this webview` |
 | Missing popup opt-in/grant | Popup is discarded |
 | Invalid/unsupported element operation | `INVALID_ARGS` or `UNAVAILABLE` message from §5.29 |
-| Same-origin mode not granted | The view stays sandboxed; NW.js does not apply `sandbox` to `<webview>` guests, so the page keeps its real origin and DOM storage works either way |
+| Same-origin mode not granted | The view stays sandboxed with an opaque origin and DOM storage throws `SecurityError`; grant `sandbox:same-origin` together with the manifest opt-in to give the page its real origin |
 
 ---
