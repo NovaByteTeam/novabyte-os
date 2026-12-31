@@ -49,9 +49,13 @@ function installIdbStub() {
         });
       },
       put(row) {
-        // v2 schema: rows keyed [ownerUid, appId, key] — ownerUid is stamped
-        // by the host at the enforcement point (multi-user scoping).
-        return simple(() => { store().rows.set(kkey([row.ownerUid ?? '', row.appId, row.key]), { ...row }); });
+        // Current schema: the store keyPath is [ownerUid, appId, appOwnerId, key] —
+        // ownerUid is stamped by the host at the enforcement point (multi-user
+        // scoping), appOwnerId by the AppOwnership resolver ('unverified' for
+        // apps without an owner).
+        return simple(() => {
+          store().rows.set(kkey([row.ownerUid ?? '', row.appId, row.appOwnerId ?? 'unverified', row.key]), { ...row });
+        });
       },
       delete(key) {
         return simple(() => { store().rows.delete(kkey(key)); });
@@ -65,18 +69,37 @@ function installIdbStub() {
             const req = { result: undefined, error: null, onsuccess: null, onerror: null };
             /* Real IDB cursors iterate a snapshot of the range — deletes of
                already-visited rows must not shift the remaining sequence. */
-            /* v2: by_owner_app index — ranges carry [ownerUid, appId]. */
-            const pair = Array.isArray(range.__only) ? range.__only : null;
-            const all = [...store().rows.values()].filter((row) =>
-              pair ? (row.ownerUid ?? '') === pair[0] && row.appId === pair[1]
-                   : row.appId === range.__only);
+            /* by_owner_app index — ranges carry [ownerUid, appId, appOwnerId]
+               either as only() or as bound(lower, upper); by_appId carries
+               a bare app id. Compare the leading components of each row's key. */
+            const rowKey = (row) => [row.ownerUid ?? '', row.appId, row.appOwnerId ?? 'unverified', row.key];
+            const cmp = (a, b) => {
+              for (let i = 0; i < Math.min(a.length, b.length); i++) {
+                if (a[i] < b[i]) return -1;
+                if (a[i] > b[i]) return 1;
+              }
+              return 0;
+            };
+            const inRange = (row) => {
+              const key = rowKey(row);
+              if (Array.isArray(range.__only)) {
+                const n = range.__only.length;
+                return cmp(key.slice(0, n), range.__only) === 0;
+              }
+              if (Array.isArray(range.__lower) && Array.isArray(range.__upper)) {
+                const n = range.__lower.length;
+                return cmp(key.slice(0, n), range.__lower) >= 0 && cmp(key.slice(0, n), range.__upper) <= 0;
+              }
+              return row.appId === range.__only;
+            };
+            const all = [...store().rows.values()].filter(inRange);
             let i = 0;
             const deliver = () => {
               if (i < all.length) {
                 const row = all[i];
                 req.result = {
                   value: { ...row },
-                  delete: () => { state.stores[name].rows.delete(kkey([row.ownerUid ?? '', row.appId, row.key])); },
+                  delete: () => { state.stores[name].rows.delete(kkey([row.ownerUid ?? '', row.appId, row.appOwnerId ?? 'unverified', row.key])); },
                   continue: () => { i++; queueMicrotask(deliver); },
                 };
                 try { req.onsuccess?.({ target: req }); }
@@ -110,7 +133,10 @@ function installIdbStub() {
       return req;
     },
   });
-  vi.stubGlobal('IDBKeyRange', { only: (v) => ({ __only: v }) });
+  vi.stubGlobal('IDBKeyRange', {
+    only: (v) => ({ __only: v }),
+    bound: (lower, upper) => ({ __lower: lower, __upper: upper }),
+  });
   return state;
 }
 
