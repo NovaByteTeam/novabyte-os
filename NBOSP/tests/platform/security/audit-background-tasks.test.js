@@ -108,3 +108,27 @@ describe('nova:background:startTask — pinned Stop badge the user can act on', 
     expect(b.responses[0].error).toMatchObject({ code: 'RESOURCE_LIMIT', message: 'An app may run at most 4 background tasks' });
   });
 });
+
+describe('revoking system:background:task', () => {
+  it('stops the app\'s tasks, removes their badges, and tells each owning window', async () => {
+    const { Notify } = stubNotify();
+    const a = openWindow('sandbox_task_a', app.id);
+    const b = openWindow('sandbox_task_b', app.id);
+    const other = openWindow('sandbox_other', 'com.example.other');
+    await call('nova:background:startTask', { name: 'sync' }, app, a.webview, a.sandbox);
+    await call('nova:background:startTask', { name: 'index' }, app, b.webview, b.sandbox);
+    await call('nova:background:startTask', { name: 'theirs' }, { id: 'com.example.other' }, other.webview, other.sandbox);
+    vi.clearAllMocks();
+
+    AppSandbox.handlePermissionRevoked('system:background:task', app.id);
+
+    expect(HostServices.hasActiveBackgroundTasks('sandbox_task_a')).toBe(false);
+    expect(HostServices.hasActiveBackgroundTasks('sandbox_task_b')).toBe(false);
+    expect(a.responses[1]).toMatchObject({ type: 'nova:background:taskStopped:response', result: { reason: 'revoked' } });
+    expect(b.responses[1]).toMatchObject({ type: 'nova:background:taskStopped:response', result: { reason: 'revoked' } });
+    expect(Notify.unpin).toHaveBeenCalledTimes(2);
+    // Another app's tasks are untouched.
+    expect(HostServices.hasActiveBackgroundTasks('sandbox_other')).toBe(true);
+    expect(other.responses).toHaveLength(1);
+  });
+});

@@ -1169,6 +1169,10 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
     }
     try { g.SandboxStorageKit?.revokeUnauthorizedFsWatchersForApp?.(appId); }
     catch (error) { log('warn', 'Could not stop unauthorized file watchers', error); }
+    // Host-service state (tray icon, hotkeys, widgets, geofence watch,
+    // background tasks, autofill provider) in every window of the app.
+    try { g.SandboxHostServicesKit?.revokeSandboxSurfaces?.(appId, permission); }
+    catch (error) { log('warn', 'Could not release host surfaces after permission revocation', error); }
     if (permission === 'system:background:live') {
       for (const [sandboxId, sandbox] of [...activeSandboxes.entries()]) {
         if (sandbox.appId !== appId) continue;

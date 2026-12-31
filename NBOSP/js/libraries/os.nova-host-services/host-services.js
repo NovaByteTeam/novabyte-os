@@ -396,7 +396,7 @@ function unregisterNativeShortcut(entry) {
   }
 }
 
-function registerNativeShortcut(app, sandbox, entry) {
+function registerNativeShortcut(app, sandboxId, entry) {
   if (typeof g.nw === 'undefined' || !g.nw?.App?.registerGlobalHotkey || typeof g.nw?.Shortcut !== 'function') return;
   try {
     const shortcut = new g.nw.Shortcut({
@@ -405,7 +405,11 @@ function registerNativeShortcut(app, sandbox, entry) {
         .map(part => part === 'ctrl' ? 'ctrl' : part)
         .join('+'),
       active: () => {
-        respond(sandbox.webview, 'nova:shortcuts:triggered', generateRequestId(), {
+        // Same check as the host DOM listener: the owner must still be live
+        // and still hold the permission (a revoked app keeps nothing).
+        const owner = activeSandboxes.get(sandboxId);
+        if (!owner?.webview || !grantedFor({ id: owner.appId, unit: owner.unit }, 'system:shortcuts:global')) return;
+        respond(owner.webview, 'nova:shortcuts:triggered', generateRequestId(), {
           shortcutId: entry.shortcutId,
           accelerator: entry.accelerator,
         });
@@ -453,7 +457,7 @@ function handleShortcutsRegister({ payload, requestId, app, webview, sandbox }) 
     native: null,
   };
   shortcuts.set(entry.shortcutId, entry);
-  registerNativeShortcut(app, { webview }, entry);
+  registerNativeShortcut(app, sandboxId, entry);
   ensureShortcutsDomListener();
   return respond(webview, 'nova:shortcuts:register', requestId, {
     success: true, shortcutId: entry.shortcutId, accelerator: entry.accelerator,
@@ -1987,6 +1991,67 @@ function ensureSystemEventBridge() {
 // here, pushes stop, pinned badges unpin, and background tasks report
 // taskStopped with the sandbox-closed reason.
 
+// Called from os.sandbox-lifecycle's handlePermissionRevoked. Host-service
+// state lives in per-sandbox registries and nothing removed it when the
+// permission behind it was revoked: the tray icon kept delivering actions,
+// registered hotkeys, widgets, watches and tasks stayed. The handlers all
+// re-check the grant on the way in; this is the way out.
+const SURFACE_REVOKERS = Object.freeze({
+  'system:tray'(appId) {
+    for (const [sandboxId, entry] of [...trayRegistry]) {
+      if (entry.appId !== appId) continue;
+      entry.el?.remove?.();
+      trayRegistry.delete(sandboxId);
+    }
+  },
+  'system:shortcuts:global'(appId) {
+    for (const [sandboxId, shortcuts] of [...shortcutsRegistry]) {
+      if (![...shortcuts.values()].some(entry => entry.appId === appId)) continue;
+      for (const entry of shortcuts.values()) unregisterNativeShortcut(entry);
+      shortcutsRegistry.delete(sandboxId);
+    }
+  },
+  'system:widgets'(appId) {
+    for (const [sandboxId, widgets] of [...widgetsRegistry]) {
+      for (const [widgetId, entry] of [...widgets]) {
+        if (entry.appId !== appId) continue;
+        entry.el?.remove?.();
+        widgets.delete(widgetId);
+      }
+      if (!widgets.size) widgetsRegistry.delete(sandboxId);
+    }
+  },
+  'device:geolocation:background'(appId) {
+    for (const [sandboxId, watch] of [...geoWatches]) {
+      if (watch.appId === appId) stopGeoWatch(sandboxId, 'revoked');
+    }
+    for (const [sandboxId, fences] of [...geofences]) {
+      for (const [geofenceId, fence] of [...fences]) {
+        if (fence.appId === appId) fences.delete(geofenceId);
+      }
+      if (!fences.size) geofences.delete(sandboxId);
+    }
+  },
+  'system:background:task'(appId) {
+    for (const [sandboxId, tasks] of [...tasksRegistry]) {
+      if (![...tasks.values()].some(entry => entry.appId === appId)) continue;
+      for (const task of [...tasks.keys()]) stopTaskInternal(sandboxId, task, 'revoked');
+      tasksRegistry.delete(sandboxId);
+    }
+  },
+});
+
+function revokeSandboxSurfaces(appId, permission) {
+  const revoke = Object.prototype.hasOwnProperty.call(SURFACE_REVOKERS, permission) ? SURFACE_REVOKERS[permission] : null;
+  if (!revoke || !appId) return false;
+  try {
+    revoke(appId);
+  } catch (error) {
+    log('warn', `Could not release ${permission} surfaces for ${appId}`, error);
+  }
+  return true;
+}
+
 function teardownSandbox(sandboxRecord) {
   if (!sandboxRecord?.sandboxId) return;
   const { sandboxId } = sandboxRecord;
@@ -2071,7 +2136,7 @@ const SandboxHostServicesKit = {
   handleWindowSetFullscreen, handleWindowSetAlwaysOnTop, handleWindowSetPictureInPicture, handleWindowFocus, handleWindowSetPointerLock,
   notifyWindowChanged,
   // lifecycle integration (called from os.sandbox-lifecycle)
-  rehydratePersistedHandles, teardownSandbox,
+  rehydratePersistedHandles, teardownSandbox, revokeSandboxSurfaces,
   // scheduler integration (called from os.app-scheduler)
   hasActiveBackgroundTasks, wakeDeadlineExtensionMs,
   // boot integration (called from os.sandbox-ipc setupAPIBridge)
