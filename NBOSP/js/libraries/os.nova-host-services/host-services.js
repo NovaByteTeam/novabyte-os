@@ -35,7 +35,7 @@
 // lifecycle.js through teardownSandbox() (see cleanupSandboxRecord).
 
 const g = (typeof window !== 'undefined' ? window : globalThis);
-const { grantedFor } = g.SandboxPermissionsKit;
+const { grantedFor, t } = g.SandboxPermissionsKit;
 const { activeSandboxes } = g.SandboxStateKit;
 const { log, respond, respondError, generateRequestId, getNativeGeolocation } = g.SandboxIpcKit;
 
@@ -1278,16 +1278,26 @@ function handleBackgroundStartTask({ payload, requestId, app, webview, sandbox }
   // Pinned Stop badge — the notification's Terminate stops the task without
   // tearing the sandbox down; the pinned entry also survives until the task
   // stops or the sandbox closes (see teardownSandbox).
-  if (typeof g.Notify !== 'undefined' && g.Notify?.pin) {
+  // The notifications service pins through show({ pinned, pinId }) — it has
+  // no pin(); calling it did nothing, so the documented Stop badge never
+  // appeared and the user had no way to stop a task.
+  if (typeof g.Notify !== 'undefined' && typeof g.Notify.show === 'function') {
     try {
-      g.Notify.pin({
+      g.Notify.show({
         title: name || `${app.name || app.id} task`,
         body: 'Stop it from the taskbar notification.',
+        type: 'info',
         appName: app.name || app.id,
-        onTerminate: () => {
-          stopTaskInternal(sandboxId, taskId, 'stopped');
+        appId: app.id,
+        category: 'background',
+        pinned: true,
+        pinId: task.pinId,
+        actionLabel: t('shell.notifications.terminate') || 'Terminate',
+        action: () => {
+          try { stopTaskInternal(sandboxId, taskId, 'stopped'); }
+          finally { g.Notify.unpin?.(task.pinId); }
         },
-      }, task.pinId);
+      });
     } catch (error) {
       log('debug', 'Task Stop badge pin failed', error);
     }

@@ -358,7 +358,12 @@ const Notify = {
     try {
       const saved = JSON.parse(localStorage.getItem(Notify._storageKey) || '[]');
       if (Array.isArray(saved)) {
-        OS.notifications = saved.slice(0, 100);
+        // A pinned background-task Stop badge is session state: its Stop
+        // action is a function (lost in JSON) and the task registry is
+        // in-memory, so a persisted one is always stale — and being pinned,
+        // it could never be dismissed again.
+        OS.notifications = saved.slice(0, 100)
+          .filter(n => !(n && n.pinned && typeof n.pinId === 'string' && n.pinId.startsWith('pin_task_')));
         OS.notifUnread = OS.notifications.filter(n => !n.read).length;
       }
     } catch (e) {
