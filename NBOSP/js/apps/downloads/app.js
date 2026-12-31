@@ -7,13 +7,12 @@
   init(content, state) {
     // ── NovaByte runtime guard ─────────────────────────────────────────────────
     if (!window.AppDirs?.getAppDataPath('com.nbosp.downloads', 'files')) {
-      content.style.cssText =
-        'display:flex;align-items:center;justify-content:center;height:100%;' +
-        'flex-direction:column;gap:12px;font-family:var(--font-ui,sans-serif);color:var(--text-muted,#888);';
-      content.innerHTML =
-        '<div style="font-size:32px">⚠️</div>' +
-        '<div style="font-size:14px;text-align:center"><b>com.nbosp.downloads</b>' +
-        '<br>' + _t('apps.downloads.appDataMissing') + '<br>' + _t('apps.downloads.requiresNovaByte') + '</div>';
+      const warn = createEl('nova-center', { fill: true });
+      warn.appendChild(createEl('nova-empty-state', {
+        heading: 'com.nbosp.downloads',
+        hint: _t('apps.downloads.appDataMissing') + ' ' + _t('apps.downloads.requiresNovaByte'),
+      }));
+      content.appendChild(warn);
       return;
     }
 
@@ -61,83 +60,57 @@
       try { return getFmtDate().format(new Date(+ts)); } catch { return ''; }
     };
 
-    // ── Status style map ───────────────────────────────────────────────────────
-    // FIX #9 #14: closed set of known statuses — unknown values fall back to
-    // 'done' without touching external strings; frozen singletons = zero allocs.
-    const STATUS = Object.freeze({
-      downloading: Object.freeze({ bg: 'color-mix(in srgb,var(--accent) 14%,transparent)', color: 'var(--accent)' }),
-      failed:      Object.freeze({ bg: 'color-mix(in srgb,var(--text-danger) 14%,transparent)', color: 'var(--text-danger)' }),
-      done:        Object.freeze({ bg: 'color-mix(in srgb,var(--text-success) 14%,transparent)', color: 'var(--text-success)' }),
-    });
-    const statusStyle = (s) => STATUS[s] ?? STATUS.done;
+    // FIX #9 #14: unknown statuses take the 'done' look, so external strings never pick a style.
+    const statusVariant = (s) => {
+      if (s === 'downloading') return null; // no variant is the accent badge
+      return s === 'failed' ? 'danger' : 'neutral';
+    };
 
     // ── Root layout ────────────────────────────────────────────────────────────
-    const root = createEl('div', { style: 'display:flex;flex-direction:column;height:100%;overflow:hidden;' });
+    const root = createEl('nova-vstack', { height: '100%', gap: '0' });
     content.appendChild(root);
 
     // ── Toolbar ────────────────────────────────────────────────────────────────
-    const toolbar = createEl('div', {
-      style: 'display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid var(--border-subtle);flex-shrink:0;background:var(--bg-elevated);',
-    });
-    // FIX #5: titleEl was created and held in a variable but never read; inlined.
-    // Held again — the live re-localisation handler below relabels it without
-    // rebuilding the toolbar.
-    const titleEl = createEl('span', { textContent: _t('apps.downloads.title'), style: 'font-size:13px;font-weight:600;flex:1;' });
-    toolbar.append(titleEl);
-    const clearBtn = createEl('button', { className: 'btn btn-sm', textContent: _t('apps.downloads.clearCompleted') });
-    toolbar.appendChild(clearBtn);
+    const toolbar = createEl('nova-toolbar');
+    const titleEl = createEl('strong', { textContent: _t('apps.downloads.title') });
+    const clearBtn = createEl('nova-button', { textContent: _t('apps.downloads.clearCompleted') });
+    toolbar.append(titleEl, createEl('nova-spacer'), clearBtn);
     root.appendChild(toolbar);
 
     // ── Download list container ────────────────────────────────────────────────
-    const list = createEl('div', { style: 'flex:1;overflow-y:auto;' });
-    list.setAttribute('role', 'list');
-    list.setAttribute('aria-label', _t('apps.downloads.title'));
+    const list = createEl('nova-scroll', { axis: 'vertical', padding: '12', expand: true });
     root.appendChild(list);
 
     // ── Row builder ────────────────────────────────────────────────────────────
     function buildRow(item) {
-      const row = createEl('div', {
-        className: 'dl-row',
-        style: 'display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--border-subtle);transition:background 0.1s;',
-      });
-      row.setAttribute('role', 'listitem');
+      const row = createEl('nova-row', { role: 'listitem' });
       // FIX #7: cap URL length to prevent tooltip reflow abuse.
       if (item.url) row.title = String(item.url).slice(0, 2048);
 
       // File icon — svgIcon is OS-controlled; innerHTML is safe here.
-      const ico = createEl('span', { style: 'color:var(--accent);flex-shrink:0;' });
+      const ico = createEl('span', { className: 'dl-icon', 'aria-hidden': 'true' });
       ico.innerHTML = svgIcon('file', 18);
 
-      // FIX #6: fallback text when item.name is empty/missing.
       // All user-sourced strings go through textContent — never innerHTML.
-      const nameEl = createEl('div', {
-        style: 'font-size:13px;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;',
+      const info = createEl('span', { className: 'dl-info' });
+      info.append(
+        createEl('span', { className: 'dl-name', textContent: item.name ?? _t('apps.downloads.unnamed') }),
+        createEl('span', {
+          className: 'nova-caption',
+          textContent: item.ts ? `${fmtSize(item.size)}  ·  ${fmtDate(item.ts)}` : fmtSize(item.size),
+        }),
+      );
+
+      const badge = createEl('nova-badge', {
+        variant: statusVariant(item.status),
+        textContent: item.status ?? 'done',
       });
-      nameEl.textContent = item.name ?? _t('apps.downloads.unnamed');
 
-      const metaEl = createEl('div', { style: 'font-size:11px;color:var(--text-muted);margin-top:2px;' });
-      metaEl.textContent = item.ts
-        ? `${fmtSize(item.size)}  ·  ${fmtDate(item.ts)}`
-        : fmtSize(item.size);
-
-      const info = createEl('div', { style: 'flex:1;min-width:0;' });
-      info.append(nameEl, metaEl);
-
-      const st = statusStyle(item.status);
-      const badge = createEl('span', {
-        style: `font-size:10px;padding:2px 8px;border-radius:20px;font-weight:600;flex-shrink:0;background:${st.bg};color:${st.color};`,
-      });
-      badge.textContent = item.status ?? 'done';
-
-      // FIX #10 #17: no inline colour — CSS .dl-delbtn rule owns the colour for
-      // both normal and hover states, so style is never partially cleared.
-      const delBtn = createEl('button', {
-        className: 'dl-delbtn',
-        style: 'background:none;border:none;cursor:pointer;padding:4px;border-radius:4px;display:flex;align-items:center;',
+      const delBtn = createEl('nova-button', {
+        'data-del': String(item.id),
         title: _t('common.remove'),
+        'aria-label': _t('apps.downloads.removeAria', { name: String(item.name ?? 'download').slice(0, 200) }),
       });
-      delBtn.setAttribute('aria-label', _t('apps.downloads.removeAria', { name: String(item.name ?? 'download').slice(0, 200) }));
-      delBtn.dataset.del = String(item.id);
       delBtn.innerHTML = svgIcon('x', 14); // OS-controlled — safe
 
       row.append(ico, info, badge, delBtn);
@@ -145,23 +118,13 @@
     }
 
     // ── Empty state ────────────────────────────────────────────────────────────
-    // FIX #8: svgIcon() return value is isolated in its own span.
-    // Static label text uses textContent — safe regardless of svgIcon output.
     function buildEmpty() {
-      const wrap = createEl('div', {
-        style: 'display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--text-muted);gap:8px;',
-      });
-      const ico = createEl('span');
-      ico.innerHTML = svgIcon('archive', 34); // OS-controlled — safe
-
-      const label = createEl('div', { style: 'font-size:13px;margin-top:10px;color:var(--text-secondary);' });
-      label.textContent = _t('apps.downloads.noDownloads');
-
-      const sub = createEl('div', { style: 'font-size:11px;margin-top:4px;' });
-      sub.textContent = _t('apps.downloads.emptyHint');
-
-      wrap.append(ico, label, sub);
-      return wrap;
+      const center = createEl('nova-center', { fill: true });
+      center.appendChild(createEl('nova-empty-state', {
+        heading: _t('apps.downloads.noDownloads'),
+        hint: _t('apps.downloads.emptyHint'),
+      }));
+      return center;
     }
 
     // ── Event delegation: delete ───────────────────────────────────────────────
@@ -173,20 +136,15 @@
     });
 
     // ── Render ─────────────────────────────────────────────────────────────────
-    // FIX #12 #15: replaceChildren(fragment) — single reflow instead of N appends.
     function render() {
       const items = window.Downloads.getAll();
-      const frag  = document.createDocumentFragment();
-
       if (items.length === 0) {
-        frag.appendChild(buildEmpty());
-      } else {
-        for (const item of items) {
-          frag.appendChild(buildRow(item));
-        }
+        list.replaceChildren(buildEmpty());
+        return;
       }
-
-      list.replaceChildren(frag);
+      const group = createEl('nova-group', { role: 'list', 'aria-label': _t('apps.downloads.title') });
+      group.append(...items.map(buildRow));
+      list.replaceChildren(group);
     }
 
     // ── Clear completed ────────────────────────────────────────────────────────
@@ -209,7 +167,6 @@
         window.NovaI18n?.applyStaticDom?.(content);
         titleEl.textContent = _t('apps.downloads.title');
         clearBtn.textContent = _t('apps.downloads.clearCompleted');
-        list.setAttribute('aria-label', _t('apps.downloads.title'));
         render();
       } catch (error) {
         console.warn('[Downloads] Language change re-render failed:', error);
