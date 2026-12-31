@@ -143,9 +143,10 @@ async function main() {
       const appId = resolveAppId(appName);
       const folder = appFolder(appId);
       const scenarioFile = path.join(scenariosDir, `${folder}.mjs`);
+      // An app without a scenario file runs with the generic stubs only.
       const { default: definition } = fs.existsSync(scenarioFile)
         ? await import(pathToFileURL(scenarioFile).href)
-        : { default: { scenarios: {} } };
+        : { default: { scenarios: { default: {} } } };
       for (const scenarioName of options.scenario) {
         const scenario = definition.scenarios?.[scenarioName];
         if (!scenario) throw new Error(`Scenario "${scenarioName}" is not defined in ${path.relative(REPO, scenarioFile)}`);
