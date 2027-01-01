@@ -2070,7 +2070,7 @@ nova-popover[popover].nova-quick-look {
 }
 nova-popover[popover].nova-hover-card { max-width: min(20rem, 100vw); }
 nova-popover[popover].nova-quick-look { inset: 0; margin: auto; width: min(40rem, 90vw); height: fit-content; }
-.nova-inspector { min-width: 0; padding: var(--nova-space-6); overflow-wrap: anywhere; }
+.nova-inspector { box-sizing: border-box; flex: none; width: 16rem; max-width: 100%; min-height: 10rem; padding: var(--nova-space-6); overflow-wrap: anywhere; }
 .nova-inspector h2 { margin: 0 0 var(--nova-space-5); font: inherit; font-weight: var(--nova-font-weight-title); }
 .nova-inspector dt { color: var(--nova-text-2); }
 .nova-inspector dd { margin: 0 0 var(--nova-space-5); }
