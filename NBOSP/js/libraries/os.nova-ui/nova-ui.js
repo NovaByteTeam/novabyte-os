@@ -3484,7 +3484,9 @@ if (hasDom) {
     }
 
     attributeChangedCallback(name) {
-      if (name === 'resizable' && this.isConnected) this.__syncHandle();
+      if (!this.isConnected) return;
+      if (name === 'resizable') this.__syncHandle();
+      else this.__syncHandleAria(this.querySelector(':scope > .nova-split-handle'));
     }
 
     __syncHandle() {
@@ -3497,16 +3499,33 @@ if (hasDom) {
       const handle = document.createElement('div');
       handle.className = 'nova-split-handle';
       handle.setAttribute('role', 'separator');
-      handle.setAttribute('aria-orientation', this.hasAttribute('vertical') ? 'vertical' : 'horizontal');
       handle.tabIndex = 0;
       handle.setAttribute('aria-label', 'Resize panes');
-      handle.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight Home End');
       handle.addEventListener('pointerdown', event => this.__onPointerDown(event, handle));
       handle.addEventListener('keydown', event => this.__onKeyDown(event, handle));
       // The handle sits between the panes in DOM order.
       const panes = [...this.children].filter(child => child !== handle);
       if (panes.length >= 2) panes[0].after(handle);
       else this.append(handle);
+      this.__syncHandleAria(handle);
+    }
+
+    // A focusable separator is a widget, so assistive technology needs its
+    // orientation, the keys that move it and its range. All three follow the
+    // attributes, which may change after the handle was built.
+    __syncHandleAria(handle) {
+      if (!handle) return;
+      const vertical = this.hasAttribute('vertical');
+      handle.setAttribute('aria-orientation', vertical ? 'vertical' : 'horizontal');
+      handle.setAttribute('aria-keyshortcuts', vertical ? 'ArrowUp ArrowDown Home End' : 'ArrowLeft ArrowRight Home End');
+      const minimum = Math.max(Number(this.getAttribute('min')) || 80, 0);
+      const maximum = Math.max(Number(this.getAttribute('max')) || 0, 0);
+      handle.setAttribute('aria-valuemin', String(minimum));
+      if (maximum > 0) handle.setAttribute('aria-valuemax', String(maximum));
+      else handle.removeAttribute('aria-valuemax');
+      const first = [...this.children].find(child => child !== handle);
+      const size = first ? (vertical ? first.offsetHeight : first.offsetWidth) : 0;
+      if (size > 0) handle.setAttribute('aria-valuenow', String(Math.round(size)));
     }
 
     __step() { return Math.max(Number(this.getAttribute('step')) || 10, 1); }

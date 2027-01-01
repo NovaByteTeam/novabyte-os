@@ -352,6 +352,31 @@ describe('nova-split resizable', () => {
     split.removeAttribute('resizable');
     expect(split.querySelector('.nova-split-handle')).toBeNull();
   });
+
+  it('tells assistive technology the keys, orientation and range of the handle', () => {
+    const split = document.createElement('nova-split');
+    split.setAttribute('resizable', '');
+    split.setAttribute('vertical', '');
+    split.setAttribute('min', '120');
+    split.setAttribute('max', '360');
+    const first = document.createElement('nova-pane');
+    split.append(first, document.createElement('nova-pane'));
+    // jsdom lays nothing out; stand in for the first pane's measured size.
+    Object.defineProperty(first, 'offsetHeight', { value: 240 });
+    document.body.append(split);
+    const handle = split.querySelector('.nova-split-handle');
+    expect(handle.getAttribute('aria-orientation')).toBe('vertical');
+    // A vertical split answers Arrow Up and Arrow Down, so that is what the
+    // handle must advertise.
+    expect(handle.getAttribute('aria-keyshortcuts')).toBe('ArrowUp ArrowDown Home End');
+    expect(handle.getAttribute('aria-valuemin')).toBe('120');
+    expect(handle.getAttribute('aria-valuemax')).toBe('360');
+    expect(handle.getAttribute('aria-valuenow')).toBe('240');
+
+    split.removeAttribute('vertical');
+    expect(handle.getAttribute('aria-orientation')).toBe('horizontal');
+    expect(handle.getAttribute('aria-keyshortcuts')).toBe('ArrowLeft ArrowRight Home End');
+  });
 });
 
 describe('nova-data-table interactions', () => {
