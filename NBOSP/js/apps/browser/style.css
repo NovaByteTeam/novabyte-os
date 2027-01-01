@@ -62,8 +62,6 @@
   .br-popup-badge { flex: none; }
   .browser-mode-btn {
     flex: none;
-    height: 1.75rem;
-    min-height: 0;
     padding: 0 var(--nova-space-4);
     font-size: var(--nova-font-size-caption);
   }
