@@ -1505,7 +1505,6 @@ nova-tab.nova-focus {
 nova-tab[selected] {
   background: var(--nova-accent-muted);
   color: var(--nova-accent);
-  font-weight: var(--nova-font-weight-title);
 }
 nova-tab[disabled] {
   opacity: var(--nova-disabled-opacity);
@@ -1594,7 +1593,6 @@ nova-nav-item.nova-focus {
 nova-nav-item[selected] {
   color: var(--nova-accent);
   border-bottom-color: var(--nova-accent);
-  font-weight: var(--nova-font-weight-title);
 }
 nova-nav-item[disabled] {
   opacity: var(--nova-disabled-opacity);
