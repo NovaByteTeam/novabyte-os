@@ -171,8 +171,8 @@ fix. Hashes are filled in on the update after the fix commit.
 | F-18 | low | layout test | nova-ui.test.js gap-token regex | baseline B2: `--nova-stack-gap: initial` read as `gap: initial` (test false positive) | fixed in d49306e9 |
 | F-19 | medium | os.nova-rich-text | js/libraries/os.nova-rich-text/nova-rich-text.js (generated from tools/vendored-src/nova-rich-text.js) | baseline B3: native `prompt()` used although docs promise the NovaUI prompt. Cause: the bundle is generated from tools/vendored-src, earlier fixes were made in the built bundle only, and the regeneration in e49e7335 discarded them (also the content kept across a move in the DOM). Ported to the source and regenerated | fixed |
 | F-20 | medium | os.nova-charts | js/libraries/os.nova-charts/nova-charts.js (generated from tools/vendored-src/nova-charts.js) | baseline B4: keyboard `chartclick` removed (e49e7335) while docs and test still promise it. Same cause as F-19; also lost and now restored: `legendtoggle`, categorical axis labels, plain clicks reaching `chartclick`, and the focus outline on a slice | fixed |
-| F-21 | low | conformance allowlist | tools/novaui-conformance-allowlist.json | baseline B5: three entries (appmanager modal-overlay and modal-title, settings empty-state) no longer matched the tree after conversions; the allowlist is rewritten from the tree, which only removes entries | fixed |
-| F-22 | medium | screenshot tool | tools/novaui-screenshots.mjs `--gallery` | gallery fixture declares no `uses`, so the launcher injects no kit stylesheet; every gallery capture is unstyled (screenshot + document probe) | open |
+| F-21 | low | conformance allowlist | tools/novaui-conformance-allowlist.json | baseline B5: three entries (appmanager modal-overlay and modal-title, settings empty-state) no longer matched the tree after conversions; the allowlist is rewritten from the tree, which only removes entries | fixed (hash next update) |
+| F-22 | medium | screenshot tool | tools/novaui-screenshots.mjs `--gallery` | gallery fixture declares no `uses`, so the launcher injects no kit stylesheet; every gallery capture was unstyled (screenshot + document probe). The tool now installs the kit stylesheets and exposes window.NovaUI before opening the gallery, as live.html does | fixed |
 | F-24 | medium | nova-sheet | nova-ui.js `NovaSheet` Tab handler | a `display:none` control still reports tabIndex 0, so Tab left the `aria-modal` panel for the page behind it (real key presses in Chromium) | fixed in e51ffc8c |
 | F-25 | low | nova-slider | nova-ui.js `NovaSlider.__syncProgress` | a slider without `min`/`max` showed the thumb at the native 50% but no filled track; an existing test expected the empty fill | fixed in d49306e9 |
 | D-05 | low | docs | docs/ui/nova-ui/components.md nova-button, nova-slider | `primary` was documented as white text (it is the on-accent color); the slider's 0–100 default range was undocumented | fixed in d49306e9 |
@@ -200,6 +200,5 @@ listed here with the reason.
 
 ## Next step
 
-Commit the allowlist tightening (F-21), then the screenshot tool's gallery
-styles (F-22), then audit forms participation, the helpers and the
-consumers.
+Commit the screenshot tool fix (F-22), then audit forms participation,
+the helpers and the consumers.

@@ -517,6 +517,24 @@ async function collectEvidence(page, appId) {
   }, appId);
 }
 
+// What the gallery fixture needs from the kit. The fixture registers no app
+// manifest, so nothing declares `uses` for it: the launcher scopes library
+// styles to the app that declares them and removes them when that app
+// closes, so a gallery opened directly renders without a single kit rule.
+// These are the same files tools/novaui-gallery/live.html links.
+export function galleryKit() {
+  const libraries = path.join(NBOSP_DIR, 'js', 'libraries');
+  return {
+    styles: [
+      path.join(libraries, 'os.nova-ui', 'nova-ui.css'),
+      path.join(libraries, 'os.nova-vlist', 'nova-vlist.css'),
+      path.join(libraries, 'os.nova-charts', 'nova-charts.css'),
+      path.join(libraries, 'os.nova-rich-text', 'nova-rich-text.css'),
+    ],
+    module: 'js/libraries/os.nova-ui/nova-ui.js',
+  };
+}
+
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   const log = line => console.log(line);
@@ -592,6 +610,9 @@ async function main() {
         targets.push({ name: appId.replace(/^com\.nbosp\./, ''), label: appId, appId, uses });
       }
       if (options.gallery) {
+        const kit = galleryKit();
+        for (const stylesheet of kit.styles) await page.addStyleTag({ path: stylesheet });
+        await page.evaluate(async url => { window.NovaUI ??= (await import(url)).NovaUI; }, new URL(kit.module, page.url()).href);
         await page.addScriptTag({ path: path.join(NBOSP_DIR, 'tools', 'novaui-gallery', 'gallery.js') });
         await page.evaluate(() => window.NovaUIGallery.open());
         const appId = await page.evaluate(() => window.NovaUIGallery.id);

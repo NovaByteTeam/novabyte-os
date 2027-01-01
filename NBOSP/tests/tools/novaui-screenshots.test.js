@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
 import {
@@ -7,6 +8,7 @@ import {
   ALL_THEMES,
   assertKitEvidence,
   captureScenarios,
+  galleryKit,
   jsPolyfillSource,
   nodeStubSource,
   nwStubSource,
@@ -255,6 +257,16 @@ describe('style whitelist', () => {
     // used to produce a default render wearing the wrong file name.
     expect(() => parseArgs(['--styles', 'glass'])).toThrow('Unknown style: glass');
     expect(() => parseArgs(['--styles', 'default,glass'])).toThrow('Unknown style: glass');
+  });
+});
+
+describe('gallery kit files', () => {
+  it('names the kit stylesheet, its companions and the module, all present in the tree', () => {
+    const kit = galleryKit();
+    expect(kit.styles.map(file => path.basename(file))).toEqual(['nova-ui.css', 'nova-vlist.css', 'nova-charts.css', 'nova-rich-text.css']);
+    for (const file of kit.styles) expect(fs.existsSync(file), file).toBe(true);
+    expect(kit.module).toBe('js/libraries/os.nova-ui/nova-ui.js');
+    expect(fs.existsSync(path.join(path.dirname(kit.styles[0]), 'nova-ui.js'))).toBe(true);
   });
 });
 
