@@ -48,8 +48,8 @@ overridden in app CSS when a component needs a deliberate size adjustment:
 | Spacing and responsive sizing | `--nova-space-1` through `--nova-space-8`, `--nova-grid-min` |
 | Type | `--nova-font-size-caption`, `--nova-font-size-title`, `--nova-font-weight-selected`, `--nova-font-weight-title`, `--nova-line-height` |
 | Controls | `--nova-control-height`, `--nova-checkbox-size`, `--nova-switch-width`, `--nova-switch-height`, `--nova-switch-inset`, `--nova-switch-thumb`, `--nova-slider-track`, `--nova-slider-thumb`, `--nova-stepper-width`, `--nova-textarea-min-height` |
-| Status and data visuals | `--nova-badge-size`, `--nova-spinner-size`, `--nova-spinner-cycle`, `--nova-spinner-track`, `--nova-progress-height`, `--nova-progress-indeterminate`, `--nova-progress-cycle`, `--nova-progress-idle-opacity`, `--nova-avatar-size` |
-| Layout and overlays | `--nova-toolbar-height`, `--nova-sidebar-width`, `--nova-overlay`, `--nova-blur` |
+| Status and data visuals | `--nova-badge-size`, `--nova-spinner-size`, `--nova-spinner-cycle`, `--nova-spinner-track`, `--nova-progress-height`, `--nova-progress-indeterminate`, `--nova-progress-cycle`, `--nova-progress-idle-opacity`, `--nova-avatar-size`, `--nova-swatch-size`, `--nova-swatch-size-small`, `--nova-swatch-size-large`, `--nova-swatch-edge` |
+| Layout and overlays | `--nova-toolbar-height`, `--nova-sidebar-width`, `--nova-row-text-min`, `--nova-overlay`, `--nova-blur` |
 | Focus, motion and disabled state | `--nova-disabled-opacity`, `--nova-focus-ring-width`, `--nova-focus-ring-offset`, `--nova-focus-ring-offset-field`, `--nova-focus-ring-inset`, `--nova-focus-ring-color`, `--nova-t-slow` |
 
 `NovaUI.tokens` lists the kit side of that map, and

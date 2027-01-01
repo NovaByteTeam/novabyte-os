@@ -51,12 +51,9 @@
   .nk-group > nova-row[action]:focus-visible { outline-offset: var(--nova-space-2); }
   .nk-group > nova-empty-state { padding: var(--nova-space-6) var(--nova-space-4); }
 
-  /* Rows pair a label over a description with the control on the right. */
-  /* Wide controls drop below their label instead of crushing it. */
-  .nk-content nova-row { flex-wrap: wrap; }
-  .nk-content nova-row > :not(.nk-row-text):last-child { margin-inline-start: auto; max-width: 100%; }
+  /* Rows that start with an icon or a badge keep their own text column: the
+     kit's text column after the leading element. */
   .nk-row-text { flex: 1 1 6rem; min-width: 0; }
-  .nk-row-desc { overflow-wrap: anywhere; }
   .nk-row-value {
     flex: 0 1 auto;
     min-width: 0;
@@ -64,12 +61,10 @@
     text-align: end;
     overflow-wrap: anywhere;
   }
-  .nk-controls { flex: 0 1 auto; justify-content: flex-end; }
-  .nk-controls > nova-select { min-width: 10rem; max-width: 100%; }
   /* A group that belongs to the bundled launcher is switched off while
      another app is the home app; its controls are disabled, its text muted. */
-  .nk-row-disabled .nk-row-label,
-  .nk-row-disabled .nk-row-desc { color: var(--nova-text-muted); }
+  .nk-row-disabled .nova-row-label,
+  .nk-row-disabled .nova-row-desc { color: var(--nova-text-muted); }
   /* The category a navigation asked to bring attention to. */
   .nk-row-highlight {
     padding-inline-start: var(--nova-space-5);
@@ -137,7 +132,7 @@
   /* Permissions: one disclosure per app; the switches inside its body sit
      on a bordered list. A permission the user refused shows its switch in
      the danger tint. */
-  .nk-app .nk-row-label { color: var(--nova-text); }
+  .nk-app .nova-row-label { color: var(--nova-text); }
   .nk-app-icon {
     width: 1.75rem;
     height: 1.75rem;

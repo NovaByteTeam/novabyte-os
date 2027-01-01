@@ -74,6 +74,25 @@ carry the meaning:
 </div>
 ```
 
+A settings page is a `nova-group` of rows. Give a row its `label` and
+`description` and put the control inside: the row draws the text, names the
+control for assistive technology and moves a control that is too wide below
+the text. A row with `action` is itself the button.
+
+```html
+<nova-group aria-label="Preferences">
+  <nova-row label="Wi-Fi" description="Connect to wireless networks">
+    <nova-toggle checked></nova-toggle>
+  </nova-row>
+  <nova-row id="homepage-row" label="Homepage">
+    <nova-text-field value="https://example.test"></nova-text-field>
+  </nova-row>
+  <nova-row label="Manage accounts" description="Add or remove users" action>
+    <span>3 users</span>
+  </nova-row>
+</nova-group>
+```
+
 Status surfaces and navigation come from the same token set, so themes
 and appearance changes restyle them together:
 

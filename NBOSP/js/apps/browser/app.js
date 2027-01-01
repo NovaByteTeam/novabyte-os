@@ -825,13 +825,7 @@
                 Notify.show({ title: _t('apps.browser.vault.notDeletedTitle'), body: _t('apps.browser.vault.couldNotUpdate'), type: 'error', appName: 'Browser' });
               }
             });
-            entries.appendChild(createEl('nova-row', { className: 'br-dialog-row' }, [
-              createEl('nova-vstack', { className: 'br-pref-text', gap: '1' }, [
-                createEl('span', { className: 'br-pref-label br-break', textContent: entry.origin }),
-                createEl('span', { className: 'nova-caption', textContent: entry.username }),
-              ]),
-              remove,
-            ]));
+            entries.appendChild(createEl('nova-row', { className: 'br-dialog-row', label: entry.origin, description: entry.username }, remove));
           });
           body.appendChild(entries);
         }
@@ -4636,27 +4630,11 @@
         panelInner.appendChild(rows);
         return rows;
       };
-      // A control is named after its row, so a screen reader announces
-      // the switch or select together with its label.
-      const labelControl = (control, label) => {
-        const controls = [];
-        for (const element of Array.isArray(control) ? control : [control]) {
-          if (!element) continue;
-          if (element.matches('nova-toggle, nova-select, nova-slider, nova-text-field')) controls.push(element);
-          controls.push(...element.querySelectorAll('nova-toggle, nova-select, nova-slider, nova-text-field'));
-        }
-        for (const element of controls) {
-          if (!element.hasAttribute('aria-label')) controlAttr(element, 'aria-label', label);
-        }
-      };
-
+      // A preference row: the kit row draws the label over an optional
+      // description and names the control after them.
       function mkRow(label, desc, control) {
-        labelControl(control, label);
-        const row = createEl('nova-row', { className: 'br-pref-row' });
-        const left = createEl('nova-vstack', { className: 'br-pref-text', gap: '1' });
-        left.appendChild(createEl('span', { className: 'br-pref-label', textContent: label }));
-        if (desc) left.appendChild(createEl('span', { className: 'nova-caption br-pref-desc', textContent: desc }));
-        row.append(left, ...(Array.isArray(control) ? control : [control]));
+        const row = createEl('nova-row', { className: 'br-pref-row', label, description: desc || '' });
+        row.append(...(Array.isArray(control) ? control : [control]));
         (rows ?? newGroup()).appendChild(row);
         return row;
       }
@@ -4695,22 +4673,20 @@
         return btn;
       }
 
+      // A slider row shows the value as the row's description, in the accent
+      // colour, and keeps it current while the slider moves.
       function mkSliderRow(label, key, def, min, max, suffix, onChange) {
         const slider = createEl('nova-slider', {
           min: String(min), max: String(max), value: String(getBPref(key, def)),
           id: 'browser-pref-slider-' + key, name: 'browser-pref-' + key, className: 'br-pref-slider',
         });
-        const valLabel = createEl('span', { className: 'nova-caption br-pref-value', textContent: getBPref(key, def) + (suffix || '') });
+        const row = createEl('nova-row', { className: 'br-pref-row br-pref-slider-row', label, description: slider.value + (suffix || '') });
         slider.addEventListener('input', () => {
-          valLabel.textContent = slider.value + (suffix || '');
+          row.description = slider.value + (suffix || '');
           setBPref(key, Number(slider.value));
           onChange?.(Number(slider.value));
         });
-        const row = createEl('nova-row', { className: 'br-pref-row' });
-        const left = createEl('nova-vstack', { className: 'br-pref-text', gap: '1' });
-        left.append(createEl('span', { className: 'br-pref-label', textContent: label }), valLabel);
-        labelControl(slider, label);
-        row.append(left, slider);
+        row.append(slider);
         (rows ?? newGroup()).appendChild(row);
         return row;
       }

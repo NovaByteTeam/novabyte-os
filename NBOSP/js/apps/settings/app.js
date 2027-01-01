@@ -57,28 +57,22 @@
       return card;
     }
 
-    // The left side of a row: a label over an optional description.
+    // The left side of a row that starts with an icon or a badge, which the
+    // kit row's label cannot hold: the kit's own text column after the
+    // leading element.
     function settingsLabel(label, desc) {
-      const text = createEl('nova-vstack', { className: 'nk-row-text', gap: '1' });
-      text.appendChild(createEl('span', { className: 'nk-row-label', textContent: label }));
-      // A description is a string, or an element the caller updates in place.
-      if (desc) text.appendChild(typeof desc === 'string' ? createEl('span', { className: 'nova-caption nk-row-desc', textContent: desc }) : desc);
+      const text = createEl('div', { className: 'nova-row-text' });
+      text.appendChild(createEl('span', { className: 'nova-row-label', textContent: label }));
+      if (desc) text.appendChild(typeof desc === 'string' ? createEl('span', { className: 'nova-caption nova-row-desc', textContent: desc }) : desc);
       return text;
     }
 
-    // Puts controls on the right of a row; several share one wrapping row.
-    function settingsControls(row, controls) {
-      const list = controls.filter(Boolean);
-      if (!list.length) return;
-      if (list.length === 1) row.appendChild(list[0]);
-      else row.appendChild(createEl('nova-hstack', { className: 'nk-controls', gap: 'normal', wrap: 'wrap' }, list));
-    }
-
-    // A row: label, optional description, then the control(s).
+    // A row: the kit row draws the label over an optional description, names
+    // the control(s) after them, and drops a control that is too wide below
+    // the text. Several controls sit side by side at the end of the row.
     function settingsRow(label, desc, ...controls) {
-      const row = createEl('nova-row', { className: 'nk-row' });
-      row.appendChild(settingsLabel(label, desc));
-      settingsControls(row, controls);
+      const row = createEl('nova-row', { className: 'nk-row', label, description: desc || '' });
+      row.append(...controls.filter(Boolean));
       return row;
     }
 
@@ -94,9 +88,10 @@
       return toggle;
     }
 
-    // One row builder for the plain toggles.
-    function buildToggleRow({ labelText, desc, ariaLabel, checked, onChange, onBeforeChange }) {
-      return settingsRow(labelText, desc, kitToggle({ checked, ariaLabel, onChange, onBeforeChange }));
+    // One row builder for the plain toggles. The row names the switch after
+    // its label, so no switch needs an aria-label of its own.
+    function buildToggleRow({ labelText, desc, checked, onChange, onBeforeChange }) {
+      return settingsRow(labelText, desc, kitToggle({ checked, onChange, onBeforeChange }));
     }
 
     // A kit push button.
@@ -132,9 +127,8 @@
     }
 
     // A kit single-choice select.
-    function kitSelect({ options = [], value, ariaLabel, disabled = false, onChange } = {}) {
+    function kitSelect({ options = [], value, disabled = false, onChange } = {}) {
       const select = createEl('nova-select', { disabled });
-      if (ariaLabel) fieldAttr(select, 'aria-label', ariaLabel);
       setOptions(select, options);
       if (value !== undefined) select.value = value;
       if (onChange) select.addEventListener('change', onChange, { signal: lifecycle.signal });
@@ -142,8 +136,8 @@
     }
 
     // A kit segmented control: one choice out of a few short options.
-    function kitSegmented({ options = [], value, ariaLabel, onChange } = {}) {
-      const group = createEl('nova-segmented', { 'aria-label': ariaLabel });
+    function kitSegmented({ options = [], value, onChange } = {}) {
+      const group = createEl('nova-segmented');
       for (const option of options) {
         group.appendChild(createEl('nova-segment', { value: option.value, selected: option.value === value, title: option.title }, option.label));
       }
@@ -919,7 +913,6 @@
       clockGroup.appendChild(buildToggleRow({
         labelText: _t('settings.appearance.timeFormat'),
         desc: systemSettings.get('clockFormat') === '24h' ? '14:30' : '2:30 PM',
-        ariaLabel: _t('settings.appearance.toggle24hAria'),
         checked: systemSettings.get('clockFormat') === '24h',
         onChange: (next) => {
           systemSettings.set('clockFormat', next ? '24h' : '12h');
@@ -1024,7 +1017,7 @@
         const userGroup = settingsGroup(_t('settings.system.user'));
         const userInput = kitField({
           id: 'system-username-input', name: 'system-username', value: OS.username,
-          ariaLabel: _t('settings.system.username'), className: 'nk-field nk-field-short',
+          className: 'nk-field nk-field-short',
           onChange: () => {
             systemSettings.set('username', userInput.value || 'user');
           },
@@ -1132,7 +1125,6 @@
         // The switch only flips on once the warning has been confirmed.
         const devToggle = kitToggle({
           checked: !!systemSettings.get('devMode'),
-          ariaLabel: _t('settings.system.toggleDevModeAria'),
           onBeforeChange: (next) => {
             if (!next) return true;
             void (async () => {
@@ -1205,7 +1197,6 @@
       const languages = NovaI18n?.getLanguages?.() || [{ code: 'en', nativeName: 'English' }];
       const currentLanguage = NovaI18n?.getLanguage?.() || systemSettings.get('language') || 'en';
       const languageSelect = kitSelect({
-        ariaLabel: t('settings.dateRegion.languageDisplay'),
         value: currentLanguage,
         options: languages.map(language => ({ value: language.code, label: language.nativeName || language.code })),
         onChange: async () => {
@@ -1290,7 +1281,6 @@
           ? configuredLayout
           : 'us';
         const kbSelect = kitSelect({
-          ariaLabel: _t('settings.shared.keyboardLayoutAria'),
           value: savedLayout,
           options: KEYBOARD_LAYOUTS.map(layout => ({ value: layout.code, label: layout.label })),
           onChange: () => {
@@ -1595,7 +1585,7 @@
 
       const deviceGroup = settingsGroup(_t('settings.vpn.deviceTitle'));
       deviceGroup.appendChild(hint(_t('settings.vpn.deviceHint')));
-      const providerSelect = kitSelect({ ariaLabel: _t('settings.vpn.providerAria') });
+      const providerSelect = kitSelect({});
       const deviceToggle = kitButton(_t('settings.vpn.connect'), {
         disabled: true,
         onClick: async () => {
@@ -1711,7 +1701,7 @@
         const usageRow = (label, used, quota, highlight) => {
           const row = createEl('nova-vstack', { className: 'nk-usage' + (highlight ? ' nk-usage-self' : ''), gap: '1' });
           const top = createEl('nova-hstack', { justify: 'space-between' }, [
-            createEl('span', { className: 'nk-row-label', textContent: label }),
+            createEl('span', { className: 'nova-row-label', textContent: label }),
             createEl('span', { textContent: formatBytes(used) + (quota ? ' / ' + formatBytes(quota) : '') }),
           ]);
           row.appendChild(top);
@@ -1762,7 +1752,7 @@
           const knownName = (typeof OS !== 'undefined' && OS.apps?.[app.appId]?.name) || app.appId;
           const row = createEl('nova-vstack', { className: 'nk-usage', gap: '1' });
           const top = createEl('nova-hstack', { justify: 'space-between' }, [
-            createEl('span', { className: 'nk-row-label', textContent: knownName, title: app.appId }),
+            createEl('span', { className: 'nova-row-label', textContent: knownName, title: app.appId }),
             createEl('span', {
               textContent: formatBytes(app.kvUsage || 0) + ' / ' + formatBytes(app.budgets?.storageQuotaBytes || 0),
             }),
@@ -1907,7 +1897,7 @@
             Notify.show({ title: _t('settings.desktop.wallpaperNotChanged'), body: _t('settings.desktop.wallpaperPolicyBody'), type: 'error', appName: 'Settings' });
             return;
           }
-          wallpaperName.textContent = _t('settings.desktop.noCustomImage');
+          wallpaperRow.description = _t('settings.desktop.noCustomImage');
           markActiveCard(wpCards, idx);
           Notify.show({ title: _t('settings.desktop.wallpaperChanged'), body: _t('settings.desktop.wallpaperApplied', { name: wp.name }), type: 'success', appName: 'Settings' });
         }
@@ -1920,13 +1910,9 @@
       // The cards need the group's full width, so the label sits above them.
       wallpaperGroup.append(createEl('div', { className: 'nova-caption nk-caption', textContent: _t('settings.desktop.presetWallpapers') }), presetContainer);
 
-      const wallpaperName = createEl('span', {
-        id: 'custom-wallpaper-name',
-        className: 'nova-caption nk-row-desc',
-        textContent: systemSettings.get('customWallpaper')
-          ? (systemSettings.get('customWallpaperName') || _t('settings.desktop.customImageFallback'))
-          : _t('settings.desktop.noCustomImage'),
-      });
+      // The row's description names the current image; the handlers above
+      // and below keep it in step as the choice changes.
+      const wallpaperRow = settingsRow(_t('settings.desktop.customImage'), '', wallpaperBtn, resetBtn);
 
       const wallpaperBtn = kitButton(_t('settings.desktop.chooseImage'), {
         id: 'wallpaper-upload',
@@ -1951,7 +1937,7 @@
             Notify.show({ title: _t('settings.desktop.wallpaperNotChanged'), body: error?.message || _t('settings.desktop.imageNotSupported'), type: 'error', appName: 'Settings' });
             return;
           }
-          wallpaperName.textContent = file.name;
+          wallpaperRow.description = file.name;
           Notify.show({ title: _t('settings.desktop.wallpaperChanged'), body: _t('settings.desktop.customWallpaperApplied'), type: 'success', appName: 'Settings' });
         },
       });
@@ -1964,12 +1950,15 @@
             Notify.show({ title: _t('settings.desktop.wallpaperNotChanged'), body: _t('settings.desktop.wallpaperPolicyBody'), type: 'error', appName: 'Settings' });
             return;
           }
-          wallpaperName.textContent = _t('settings.desktop.noCustomImage');
+          wallpaperRow.description = _t('settings.desktop.noCustomImage');
           markActiveCard(wpCards, 0);
           Notify.show({ title: _t('settings.desktop.wallpaperReset'), body: _t('settings.desktop.defaultRestored'), type: 'success', appName: 'Settings' });
         },
       });
-      wallpaperGroup.appendChild(settingsRow(_t('settings.desktop.customImage'), wallpaperName, wallpaperBtn, resetBtn));
+      wallpaperRow.description = systemSettings.get('customWallpaper')
+        ? (systemSettings.get('customWallpaperName') || _t('settings.desktop.customImageFallback'))
+        : _t('settings.desktop.noCustomImage');
+      wallpaperGroup.appendChild(wallpaperRow);
       mainContent.appendChild(wallpaperGroup);
 
       const lockWallpaperGroup = settingsGroup(`${_t('settings.desktop.wallpaper')} - Lock screen`, { wide: true });
@@ -2004,7 +1993,7 @@
             return;
           }
           selectedLockWallpaperId = wp.id;
-          lockCustomName.textContent = _t('settings.desktop.noCustomImage');
+          lockWallpaperRow.description = _t('settings.desktop.noCustomImage');
           resetLockButton.hidden = true;
           markActiveCard(lockWallpaperCards, PRESET_WALLPAPERS.findIndex(item => item.id === selectedLockWallpaperId));
         };
@@ -2015,12 +2004,6 @@
 
       lockWallpaperGroup.append(createEl('div', { className: 'nova-caption nk-caption', textContent: _t('settings.desktop.presetWallpapers') }), lockPresetContainer);
 
-      const lockCustomName = createEl('span', {
-        className: 'nova-caption nk-row-desc',
-        textContent: storedLockCustomWallpaper
-          ? (systemSettings.get('lockCustomWallpaperName') || _t('settings.desktop.customImageFallback'))
-          : _t('settings.desktop.noCustomImage'),
-      });
       const lockUploadButton = kitButton(_t('settings.desktop.chooseImage'), {
         onClick: async () => {
           const file = await SystemDialogs.open({
@@ -2042,7 +2025,7 @@
                 systemSettings.set('lockWallpaperId', null) === false) {
               throw new Error(_t('settings.desktop.wallpaperPolicyBody'));
             }
-            lockCustomName.textContent = file.name;
+            lockWallpaperRow.description = file.name;
             resetLockButton.hidden = false;
             selectedLockWallpaperId = null;
             markActiveCard(lockWallpaperCards, -1);
@@ -2069,21 +2052,20 @@
             });
             return;
           }
-          lockCustomName.textContent = _t('settings.desktop.noCustomImage');
+          lockWallpaperRow.description = _t('settings.desktop.noCustomImage');
           selectedLockWallpaperId = 'stock-blue';
           markActiveCard(lockWallpaperCards, 0);
           resetLockButton.hidden = true;
         },
       });
       resetLockButton.hidden = !storedLockCustomWallpaper;
-      // The description element is refreshed in place after an upload or
-      // a reset.
-      lockWallpaperGroup.appendChild(settingsRow(
-        _t('settings.desktop.customImage'),
-        lockCustomName,
-        lockUploadButton,
-        resetLockButton,
-      ));
+      // The row's description names the current image; the handlers keep it
+      // in step after an upload, a preset or a reset.
+      const lockWallpaperRow = settingsRow(_t('settings.desktop.customImage'), '', lockUploadButton, resetLockButton);
+      lockWallpaperRow.description = storedLockCustomWallpaper
+        ? (systemSettings.get('lockCustomWallpaperName') || _t('settings.desktop.customImageFallback'))
+        : _t('settings.desktop.noCustomImage');
+      lockWallpaperGroup.appendChild(lockWallpaperRow);
       mainContent.appendChild(lockWallpaperGroup);
 
       // Taskbar
@@ -2091,7 +2073,6 @@
 
       clockGroup.appendChild(buildToggleRow({
         labelText: _t('settings.desktop.showClock'),
-        ariaLabel: _t('settings.desktop.toggleClockAria'),
         checked: systemSettings.get('showTaskbarClock') !== false,
         onChange: (next) => {
           systemSettings.set('showTaskbarClock', next);
@@ -2105,7 +2086,6 @@
       clockGroup.appendChild(settingsRow(_t('settings.desktop.size'), null, kitSegmented({
         options: TASKBAR_SIZES.map(sz => ({ value: sz.value, label: _t(sz.labelKey) })),
         value: currentSize,
-        ariaLabel: _t('settings.desktop.size'),
         onChange: next => {
           systemSettings.set('taskbarSize', next);
           renderContent();
@@ -2123,7 +2103,6 @@
       const motionGroup = settingsGroup(_t('settings.accessibility.motion'));
       motionGroup.appendChild(buildToggleRow({
         labelText: _t('settings.accessibility.reduceMotion'),
-        ariaLabel: _t('settings.accessibility.toggleMotionAria'),
         checked: !!systemSettings.get('reduceMotion'),
         onChange: (next) => systemSettings.set('reduceMotion', next),
       }));
@@ -2133,7 +2112,6 @@
       const transparencyGroup = settingsGroup(_t('settings.accessibility.transparency'));
       transparencyGroup.appendChild(buildToggleRow({
         labelText: _t('settings.accessibility.removeTransparency'),
-        ariaLabel: _t('settings.accessibility.toggleTransparencyAria'),
         checked: !!systemSettings.get('removeTransparency'),
         onChange: (next) => systemSettings.set('removeTransparency', next),
       }));
@@ -2146,7 +2124,6 @@
       iconSizeGroup.appendChild(settingsRow(_t('settings.accessibility.iconSize'), null, kitSegmented({
         options: ICON_SIZES.map(opt => ({ value: opt.value, label: _t(opt.labelKey) })),
         value: currentIconSize,
-        ariaLabel: _t('settings.accessibility.iconSize'),
         onChange: next => {
           // The segmented control reports strings; the setting takes an integer.
           systemSettings.set('desktopIconSize', Number(next));
@@ -2165,7 +2142,6 @@
       const dndGroup = settingsGroup(_t('settings.notifications.dnd'));
       dndGroup.appendChild(buildToggleRow({
         labelText: _t('settings.notifications.hideToasts'),
-        ariaLabel: _t('settings.notifications.toggleDndAria'),
         checked: !!OS.dnd,
         onChange: (next) => {
           OS.dnd = next;
@@ -2229,7 +2205,6 @@
           card.appendChild(settingsRow(ch.name, ch.description, kitSegmented({
             options: IMPORTANCE_OPTIONS.map(opt => ({ value: opt.value, label: _t(opt.labelKey), title: _t(opt.titleKey) })),
             value: ch.importance,
-            ariaLabel: ch.name,
             onChange: next => {
               if (next === ch.importance) return;
               // Picking the channel's own declared importance clears the
@@ -2397,7 +2372,6 @@
       const switchGroup = settingsGroup(_t('settings.autofill.enabled'), { wide: true });
       switchGroup.appendChild(buildToggleRow({
         labelText: _t('settings.autofill.enabled'),
-        ariaLabel: _t('settings.autofill.enabled'),
         checked: vault.isEnabled(),
         onChange: (next) => { vault.setEnabled(next); renderContent(); },
       }));
@@ -2472,7 +2446,7 @@
               renderContent();
             },
           });
-          row.append(text, createEl('nova-hstack', { className: 'nk-controls', gap: 'normal', wrap: 'wrap' }, [editBtn, deleteBtn]));
+          row.append(text, createEl('nova-hstack', { gap: 'normal', wrap: 'wrap' }, [editBtn, deleteBtn]));
           list.appendChild(row);
         }
         if (currentEntries.length > 1) {
@@ -2511,7 +2485,6 @@
         providerGroup.appendChild(settingsRow(appName, `${_t('settings.autofill.provides')} ${provider.types.join(', ')}`,
           kitToggle({
             checked: provider.enabled,
-            ariaLabel: `${_t('settings.autofill.enabled')} ${appName}`,
             onChange: () => { vault.setProviderEnabled(provider.appId, !provider.enabled); renderContent(); },
           }),
           kitButton(_t('settings.autofill.forget'), {
@@ -2827,7 +2800,7 @@
         const isHighlighted = categoryId === highlightCategory;
         const row = createEl('nova-row', { className: 'nk-row' + (isHighlighted ? ' nk-row-highlight' : '') });
         const iconWrap = createEl('span', { className: 'nk-icon' });
-        const currentLabel = createEl('span', { className: 'nova-caption nk-row-desc' });
+        const currentLabel = createEl('span', { className: 'nova-caption nova-row-desc' });
         const text = createEl('nova-hstack', { className: 'nk-row-text', gap: 'normal' }, [iconWrap, settingsLabel(category.name, currentLabel)]);
 
         const changeBtn = kitButton(_t('settings.defaultApps.change'), {
@@ -2982,7 +2955,7 @@
         // The policy's state is a report, not a control: its lines run the
         // full width of the group under their own label.
         const statusText = createEl('nova-vstack', { className: 'nk-stack nk-stack-top', gap: '1' }, [
-          createEl('span', { className: 'nk-row-label', textContent: _t('settings.privacy.policyVersion', { version: info.policyVersion }) }),
+          createEl('span', { className: 'nova-row-label', textContent: _t('settings.privacy.policyVersion', { version: info.policyVersion }) }),
           createEl('span', { textContent: _t('settings.privacy.macModeLine', { apps: modeLabel(info.domains?.untrusted_app), platform: modeLabel(info.domains?.platform_module) }) }),
           createEl('span', { className: 'nova-caption', textContent: _t('settings.privacy.macCoverage', { grantCoupled: info.grantCoupledEndpoints, advisory: info.advisoryEndpoints, advisoryFamilies: info.advisoryFamilies, neverallow: info.neverallow }) }),
           createEl('span', { className: 'nova-caption', textContent: (info.denialsToday === 1
@@ -3162,7 +3135,6 @@
       const adminToggle = kitToggle({
         checked: false,
         disabled: true,
-        ariaLabel: _t('settings.privacy.toggleAdminAria'),
         onChange: async () => {
           if (adminToggle.disabled) return;
           adminToggle.busy = true;
@@ -3288,7 +3260,6 @@
       } else {
         const masterToggle = kitToggle({
           checked: rootEnabled,
-          ariaLabel: _t('settings.root.enableRootAccess'),
           // Turning root on asks for confirmation first; the switch only
           // flips once the warning has been accepted.
           onBeforeChange: (enable) => {
@@ -3401,7 +3372,6 @@
         const toggle = kitToggle({
           checked: granted,
           disabled: !granted && (!devMode || !rootEnabled),
-          ariaLabel: _t('settings.root.appToggleAria', { app: app.name || app.id }),
           onChange: async () => {
             toggle.disabled = true;
             try {

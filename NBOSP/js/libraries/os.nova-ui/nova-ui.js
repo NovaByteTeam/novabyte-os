@@ -1289,12 +1289,176 @@ if (hasDom) {
   }
 
   // A plain row stays inert; [action] makes the whole row a button, so it
-  // must not contain other controls.
+  // must not contain other controls. With `label` (and an optional
+  // `description`) the row draws its own text column, so everything else
+  // inside it is the control, and it names that control for assistive
+  // technology: settings, browser and the other list-like apps built this
+  // column by hand before.
+  const NOVA_ROW_NAMED_ON_HOST = new Set(['NOVA-TOGGLE', 'NOVA-CHECKBOX', 'NOVA-SEGMENTED', 'NOVA-RADIO-GROUP', 'NOVA-SWATCH-PICKER']);
+  const NOVA_ROW_NAMED_INNER = new Set(['NOVA-TEXT-FIELD', 'NOVA-SELECT', 'NOVA-SLIDER', 'NOVA-STEPPER', 'NOVA-COMBOBOX']);
+  const NOVA_ROW_CONTROLS = [...NOVA_ROW_NAMED_ON_HOST, ...NOVA_ROW_NAMED_INNER]
+    .map(tag => tag.toLowerCase()).concat(['input', 'select', 'textarea']).join(',');
+  let novaRowSerial = 0;
+
   class NovaRow extends HTMLElement {
+    static get observedAttributes() { return ['label', 'description', 'aria-label']; }
+
+    get label() { return this.getAttribute('label') ?? ''; }
+    set label(value) {
+      if (value === null || value === undefined || value === '') this.removeAttribute('label');
+      else this.setAttribute('label', String(value));
+    }
+    get description() { return this.getAttribute('description') ?? ''; }
+    set description(value) {
+      if (value === null || value === undefined || value === '') this.removeAttribute('description');
+      else this.setAttribute('description', String(value));
+    }
+
     connectedCallback() {
-      if (this.__novaReady || !this.hasAttribute('action')) return;
+      if (this.__novaReady) return;
       this.__novaReady = true;
-      makeActivatable(this, { role: 'button', activate: () => {} });
+      if (this.hasAttribute('action')) makeActivatable(this, { role: 'button', activate: () => {} });
+      this.__syncText();
+    }
+
+    disconnectedCallback() {
+      this.__rowObserver?.disconnect();
+      this.__rowObserver = null;
+    }
+
+    attributeChangedCallback(name) {
+      if (!this.__novaReady) return;
+      if (name === 'aria-label') this.__nameButton();
+      else this.__syncText();
+    }
+
+    // The text column: a label over a description, first in the row so the
+    // controls keep their place at the end. It is built once and then kept
+    // in step with the attributes.
+    __syncText() {
+      if (!this.hasAttribute('label')) {
+        this.__removeText();
+        return;
+      }
+      if (!this.__text) {
+        const base = this.id ? `${this.id}-` : `nova-row-${++novaRowSerial}-`;
+        this.__labelEl = document.createElement('span');
+        this.__labelEl.className = 'nova-row-label';
+        this.__labelEl.id = `${base}label`;
+        this.__descEl = document.createElement('span');
+        this.__descEl.className = 'nova-caption nova-row-desc';
+        this.__descEl.id = `${base}description`;
+        this.__text = document.createElement('div');
+        this.__text.className = 'nova-row-text';
+        this.__text.append(this.__labelEl, this.__descEl);
+        this.prepend(this.__text);
+        // Controls may arrive after the row is built, or be swapped or
+        // named later. aria-label is watched so a name the app gives a
+        // control later replaces the one the row lent it.
+        this.__rowObserver = new MutationObserver(() => this.__nameControls());
+        this.__rowObserver.observe(this, {
+          childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label'],
+        });
+      }
+      this.__labelEl.textContent = this.label;
+      const description = this.description;
+      this.__descEl.textContent = description;
+      this.__descEl.hidden = description === '';
+      this.__nameButton();
+      this.__nameControls();
+    }
+
+    __removeText() {
+      if (!this.__text) return;
+      for (const target of this.__named ?? []) {
+        if (target.getAttribute('aria-labelledby') === this.__labelEl.id) target.removeAttribute('aria-labelledby');
+      }
+      for (const target of this.__described ?? []) {
+        if (target.getAttribute('aria-describedby') === this.__descEl.id) target.removeAttribute('aria-describedby');
+      }
+      this.__named = this.__described = null;
+      this.__rowObserver?.disconnect();
+      this.__rowObserver = null;
+      this.__text.remove();
+      if (this.getAttribute('aria-labelledby') === this.__labelEl.id) this.removeAttribute('aria-labelledby');
+      if (this.__rowDescribed) {
+        if (this.getAttribute('aria-describedby') === this.__descEl.id) this.removeAttribute('aria-describedby');
+        this.__rowDescribed = false;
+      }
+      this.__text = this.__labelEl = this.__descEl = null;
+    }
+
+    // An action row is itself the control: its name is the label and its
+    // description is the description, unless the app named it itself.
+    __nameButton() {
+      if (!this.__text || !this.hasAttribute('action')) return;
+      const selfNamed = this.hasAttribute('aria-label') || (this.hasAttribute('aria-labelledby')
+        && this.getAttribute('aria-labelledby') !== this.__labelEl.id);
+      if (selfNamed) {
+        if (this.getAttribute('aria-labelledby') === this.__labelEl.id) this.removeAttribute('aria-labelledby');
+        return;
+      }
+      this.setAttribute('aria-labelledby', this.__labelEl.id);
+      if (this.__descEl.hidden) {
+        if (this.__rowDescribed) this.removeAttribute('aria-describedby');
+        this.__rowDescribed = false;
+      } else {
+        if (!this.hasAttribute('aria-describedby')) this.setAttribute('aria-describedby', this.__descEl.id);
+        this.__rowDescribed = this.getAttribute('aria-describedby') === this.__descEl.id;
+      }
+    }
+
+    // Points every control inside at the label (and the description), unless
+    // the app gave it a name of its own; a name the app adds later wins too.
+    // The accessible element of a kit control is its host when that carries
+    // the role, and the native form control inside otherwise.
+    __nameControls() {
+      if (!this.__text) return;
+      const labelId = this.__labelEl.id;
+      const descId = this.__descEl.id;
+      const descTarget = this.__descEl.hidden ? null : descId;
+      const named = [], described = [];
+      for (const control of this.querySelectorAll(NOVA_ROW_CONTROLS)) {
+        const tag = control.tagName;
+        let target = control;
+        if (NOVA_ROW_NAMED_INNER.has(tag)) {
+          // The inner control is built when the kit control connects, which
+          // can be after the row's own first pass; the observer returns to it.
+          target = control.querySelector('input, select, textarea');
+          if (!target) continue;
+        } else if (!NOVA_ROW_NAMED_ON_HOST.has(tag)) {
+          // A native control inside a kit control is named with that
+          // control, and a hidden one is not a control at all.
+          if (control.closest([...NOVA_ROW_NAMED_INNER].map(t => t.toLowerCase()).join(','))) continue;
+          if (control.hidden || control.type === 'hidden' || control.closest('[hidden]')
+            || control.getAttribute('aria-hidden') === 'true') continue;
+        }
+        const ours = target.getAttribute('aria-labelledby') === labelId;
+        if (target.hasAttribute('aria-label')) {
+          // aria-labelledby outranks aria-label, so ours has to go.
+          if (ours) target.removeAttribute('aria-labelledby');
+        } else if (!target.hasAttribute('aria-labelledby')) {
+          target.setAttribute('aria-labelledby', labelId);
+        }
+        if (target.getAttribute('aria-labelledby') === labelId) named.push(target);
+
+        const ownDescription = target.getAttribute('aria-describedby');
+        if (descTarget) {
+          if (ownDescription === null || ownDescription === descId) target.setAttribute('aria-describedby', descTarget);
+        } else if (ownDescription === descId) {
+          target.removeAttribute('aria-describedby');
+        }
+        if (target.getAttribute('aria-describedby') === descId) described.push(target);
+      }
+      // Controls that have left the row take our references with them.
+      for (const target of this.__named ?? []) {
+        if (!named.includes(target) && target.getAttribute('aria-labelledby') === labelId) target.removeAttribute('aria-labelledby');
+      }
+      for (const target of this.__described ?? []) {
+        if (!described.includes(target) && target.getAttribute('aria-describedby') === descId) target.removeAttribute('aria-describedby');
+      }
+      this.__named = named;
+      this.__described = described;
     }
   }
 

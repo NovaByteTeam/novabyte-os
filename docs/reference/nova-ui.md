@@ -41,6 +41,7 @@ documented properties are supported property APIs.
 | `nova-crumb` | navigation | `current`, `disabled` | `select` | One path segment; `current` renders as plain text. |
 | `nova-nav` | navigation | — | — | App-level navigation shell for `nova-nav-item` children. |
 | `nova-nav-item` | navigation | `selected`, `disabled` | `select` | Navigation entry with the list selection contract. |
+| `nova-row` | layout | `label`, `description`, `action` | `click` (with `action`) | One row of a `nova-group`; with `label` (and `description`) the row draws its own text column, names the control inside after it and drops a too-wide control below the text; with `action` the whole row is a button. |
 | `nova-sheet` | overlay | `open`, `heading` | `close` | Modal surface: the element is the backdrop, the panel is `role="dialog"` with `aria-modal` and focus; Escape, backdrop and the header close button dispatch `close`. |
 | `nova-modal` | overlay | `open`, `heading` | `close` | Focus-trapping dialog variant of the sheet contract. |
 | `nova-disclosure` | overlay | `open`, `heading` | `toggle` | Collapsible section with a summary control. |

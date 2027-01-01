@@ -1843,12 +1843,9 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
           for (const permission of permissions) {
             const metadata = manager.PERMISSION_CATEGORIES[permission];
             const label = manager.permissionLabel ? manager.permissionLabel(permission) : (metadata?.label || permission);
-            const row = createEl('nova-row', { className: 'am-perm-row' });
-            const text = createEl('nova-vstack', { className: 'am-perm-text', gap: '1' });
-            text.append(
-              createEl('span', { textContent: label }),
-              createEl('span', { className: 'nova-caption', textContent: permission }),
-            );
+            // The kit row draws the label over the permission id and names
+            // the switch after them.
+            const row = createEl('nova-row', { className: 'am-perm-row', label, description: permission });
             const toggle = createEl('nova-toggle', { className: 'am-perm-toggle' });
             rows.set(permission, { toggle });
             refreshPermission(permission);
@@ -1880,7 +1877,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
                 toggle.busy = false;
               }
             }, listenerOpts);
-            row.append(text, toggle);
+            row.append(toggle);
             list.appendChild(row);
           }
           dialogBody.appendChild(list);

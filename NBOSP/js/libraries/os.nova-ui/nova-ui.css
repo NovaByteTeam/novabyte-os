@@ -93,6 +93,8 @@
   --nova-control-height: 28px;
   --nova-toolbar-height: 44px;
   --nova-sidebar-width: 200px;
+  /* Narrowest text column of a labelled nova-row before its control wraps. */
+  --nova-row-text-min: 12rem;
   --nova-switch-width: 38px;
   --nova-switch-height: 22px;
   --nova-switch-inset: 1px;
@@ -1728,6 +1730,26 @@ nova-row[action]:focus-visible,
 nova-row[action].nova-focus {
   outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
   outline-offset: var(--nova-focus-ring-inset);
+}
+/* A row with a label draws its own text column, a label over a description,
+   and its other children are the control. The column takes the free space;
+   a control too wide to fit beside it drops below, aligned with the end. */
+nova-row:has(> .nova-row-text) { flex-wrap: wrap; }
+.nova-row-text {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--nova-space-1);
+  /* The column keeps a readable width: a control that would leave less
+     room than this wraps below the text instead of crushing it. */
+  min-width: min(100%, var(--nova-row-text-min));
+  /* Labels such as an address or an app id have no spaces to break at. */
+  overflow-wrap: anywhere;
+}
+.nova-row-label { color: var(--nova-text); }
+.nova-row-text + * {
+  max-width: 100%;
+  margin-inline-start: auto;
 }
 
 /* Lists and sidebar. */

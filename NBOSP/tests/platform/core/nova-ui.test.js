@@ -1866,6 +1866,116 @@ describe('nova-swatch-picker', () => {
   });
 });
 
+describe('nova-row label and description', () => {
+  const markup = `
+    <nova-row id="wifi-row" label="Wi-Fi" description="Connect to wireless networks">
+      <nova-toggle checked></nova-toggle>
+    </nova-row>`;
+  const row = () => mount(markup).querySelector('nova-row');
+
+  it('draws its text column before the control and names the control after it', () => {
+    const element = row();
+    const text = element.querySelector('.nova-row-text');
+    const label = element.querySelector('.nova-row-label');
+    const description = element.querySelector('.nova-row-desc');
+    expect(text).toBeTruthy();
+    expect(element.firstElementChild).toBe(text);
+    expect(label.textContent).toBe('Wi-Fi');
+    expect(label.id).toBe('wifi-row-label');
+    expect(description.textContent).toBe('Connect to wireless networks');
+    expect(description.classList.contains('nova-caption')).toBe(true);
+    expect(description.hidden).toBe(false);
+    const toggle = element.querySelector('nova-toggle');
+    expect(toggle.getAttribute('aria-labelledby')).toBe(label.id);
+    expect(toggle.getAttribute('aria-describedby')).toBe(description.id);
+  });
+
+  it('names the native control inside a kit field, and a native control directly', async () => {
+    const element = mount(`
+      <nova-row id="home" label="Homepage">
+        <nova-text-field value="https://example.test"></nova-text-field>
+      </nova-row>
+      <nova-row id="port" label="Port">
+        <select><option>80</option></select>
+      </nova-row>`).querySelectorAll('nova-row');
+    // A kit field builds its inner control when it connects, which can be
+    // after the row's first pass; the row returns to it on a microtask.
+    await settle();
+    const field = element[0].querySelector('nova-text-field');
+    expect(field.hasAttribute('aria-labelledby')).toBe(false);
+    expect(field.querySelector('input').getAttribute('aria-labelledby')).toBe('home-label');
+    expect(element[1].querySelector('select').getAttribute('aria-labelledby')).toBe('port-label');
+  });
+
+  it('keeps the description optional and tracks it as it changes', async () => {
+    const element = mount('<nova-row id="quiet" label="Quiet"><nova-toggle></nova-toggle></nova-row>').querySelector('nova-row');
+    const toggle = element.querySelector('nova-toggle');
+    const description = element.querySelector('.nova-row-desc');
+    expect(description.hidden).toBe(true);
+    expect(toggle.hasAttribute('aria-describedby')).toBe(false);
+
+    element.description = 'Mute every alert';
+    await settle();
+    expect(description.hidden).toBe(false);
+    expect(description.textContent).toBe('Mute every alert');
+    expect(toggle.getAttribute('aria-describedby')).toBe(description.id);
+
+    element.removeAttribute('description');
+    await settle();
+    expect(toggle.hasAttribute('aria-describedby')).toBe(false);
+
+    element.label = 'Silent mode';
+    expect(element.querySelector('.nova-row-label').textContent).toBe('Silent mode');
+    element.removeAttribute('label');
+    await settle();
+    expect(element.querySelector('.nova-row-text')).toBeNull();
+    expect(toggle.hasAttribute('aria-labelledby')).toBe(false);
+  });
+
+  it('leaves a control the app named alone, and yields to a name added later', async () => {
+    const element = mount('<nova-row label="Wi-Fi"><nova-toggle aria-label="Wireless LAN"></nova-toggle></nova-row>').querySelector('nova-row');
+    const toggle = element.querySelector('nova-toggle');
+    expect(toggle.getAttribute('aria-label')).toBe('Wireless LAN');
+    expect(toggle.hasAttribute('aria-labelledby')).toBe(false);
+
+    toggle.removeAttribute('aria-label');
+    await settle();
+    expect(toggle.getAttribute('aria-labelledby')).toBe(element.querySelector('.nova-row-label').id);
+    toggle.setAttribute('aria-label', 'Network radio');
+    await settle();
+    expect(toggle.hasAttribute('aria-labelledby')).toBe(false);
+  });
+
+  it('names a control appended after the row was built', async () => {
+    const element = row();
+    const select = document.createElement('nova-select');
+    select.append(document.createElement('option'));
+    element.append(select);
+    await settle();
+    expect(select.querySelector('select').getAttribute('aria-labelledby')).toBe('wifi-row-label');
+  });
+
+  it('is a button named after the label when it is an action row', () => {
+    const element = mount(`
+      <nova-row id="accounts" label="Manage accounts" description="Add or remove users" action>
+        <span>3 users</span>
+      </nova-row>`).querySelector('nova-row');
+    expect(element.getAttribute('role')).toBe('button');
+    expect(element.getAttribute('aria-labelledby')).toBe('accounts-label');
+    expect(element.getAttribute('aria-describedby')).toBe('accounts-description');
+    expect(element.tabIndex).toBe(0);
+    const named = mount('<nova-row id="version" label="Version" aria-label="NovaByte version" action></nova-row>').querySelector('nova-row');
+    expect(named.hasAttribute('aria-labelledby')).toBe(false);
+  });
+
+  it('wraps a wide control under the text column', () => {
+    const css = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).toMatch(/nova-row:has\(> \.nova-row-text\)\s*\{\s*flex-wrap:\s*wrap;/);
+    expect(css).toMatch(/\.nova-row-text\s*\{[^}]*flex:\s*1 1 0;/);
+  });
+});
+
 describe('nova-progress', () => {
   it('is indeterminate without a value', () => {
     const [bar] = mount('<nova-progress></nova-progress>').children;

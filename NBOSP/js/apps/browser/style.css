@@ -250,10 +250,9 @@
   .br-pref-field { width: 100%; max-width: 14rem; }
   .br-pref-select { max-width: 14rem; }
   .br-pref-slider { flex: none; width: 9rem; }
-  .br-pref-value { color: var(--nova-accent); }
+  .br-pref-slider-row .nova-row-desc { color: var(--nova-accent); }
   .br-pref-actions { margin-block: var(--nova-space-4); }
   .br-pref-card { padding: var(--nova-space-3); }
-  .br-break { overflow-wrap: anywhere; }
 
   /* The app's dialogs. */
   .br-dialog-text { margin: 0; line-height: 1.5; }

@@ -157,6 +157,7 @@
 .nova-gallery .ng-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
 .nova-gallery .ng-cell nova-progress { width: 120px; }
 .nova-gallery .ng-cell .nova-textarea { width: 160px; }
+.nova-gallery .ng-rows { width: 320px; max-width: 100%; }
 .nova-gallery .ng-permission-row { display: flex; align-items: center; justify-content: space-between; gap: var(--nova-space-6); padding-top: var(--nova-space-4); color: var(--nova-text); }
 .nova-gallery .ng-popover-stage { width: 100%; justify-content: center; }
 .nova-gallery .ng-fill { flex: 1; }
@@ -484,6 +485,30 @@
         el('nova-card', {},
           el('div', { class: 'nova-title', text: 'Plain card' }),
           el('div', { class: 'nova-caption', text: 'No actions, no hover — just the panel.' }))));
+  }
+
+  // Rows with a label draw their own text column and name the control
+  // inside; the slider row shows a description that follows the control.
+  function rowsSection() {
+    const zoom = el('nova-slider', { min: '50', max: '150', value: '100' });
+    const zoomRow = el('nova-row', { label: 'Default zoom', description: '100%' }, zoom);
+    zoom.addEventListener('input', () => { zoomRow.description = `${zoom.value}%`; });
+    const readout = el('span', { class: 'nova-caption', 'data-rows-readout': '', text: 'Toggle the switch to hear its name.' });
+    const wifi = el('nova-toggle', { checked: '' });
+    wifi.addEventListener('change', () => {
+      readout.textContent = `"${wifi.closest('nova-row').label}" is ${wifi.checked ? 'on' : 'off'}`;
+    });
+    return group('rows', 'Labelled rows', 'label and description on nova-row; the row names its control',
+      state(cell('a nova-group of rows', el('nova-group', { class: 'ng-rows', 'aria-label': 'Preferences' },
+        el('nova-row', { label: 'Wi-Fi', description: 'Connect to wireless networks' }, wifi),
+        el('nova-row', { label: 'Homepage', description: 'Opened in every new tab' },
+          el('nova-text-field', { value: 'https://example.test' })),
+        el('nova-row', { label: 'Search engine', description: 'A control too wide for the row drops below the text' },
+          el('nova-select', {},
+            ...['DuckDuckGo', 'Startpage', 'Brave Search', 'Kagi', 'Bing', 'Google'].map(name => el('option', { value: name, text: name })))),
+        zoomRow,
+        el('nova-row', { label: 'Manage accounts', description: 'Add or remove users', action: '' }, el('span', { text: '3 users' }))))),
+      state(cell('what the row announces', readout)));
   }
 
   function sheetsSection() {
@@ -1488,7 +1513,7 @@
       spinnersSection(), badgesSection(),
       avatarsSection(), bannersSection(), emptyStatesSection(), sheetsSection(), tabsSection(),
       disclosuresSection(), navsSection(), modalsSection(), popoversSection(), feedbackSection(),
-      breadcrumbsSection(), cardsSection(), inputsSection(), layoutSection(), stacksSection(),
+      breadcrumbsSection(), cardsSection(), rowsSection(), inputsSection(), layoutSection(), stacksSection(),
       layoutWorkletSection(), splitSection(), dataSection(), interactionsSection(), formsSection(),
       edgeCasesSection(), variableListSection(), helpersSection(), paletteSection(), chartsSection(), richTextSection(), iconsSection()]) {
       pane.append(section);
@@ -2102,28 +2127,20 @@
       ...accentColours.map(color => el('nova-swatch', { value: color, label: color })));
     accent.value = accentColours.includes(storedAccent) ? storedAccent : defaults.accentColor;
     const doNotDisturb = el('nova-toggle', {
-      'aria-label': 'Do not disturb',
       ...(read('doNotDisturb') ? { checked: '' } : {}),
     });
     const reduceMotion = el('nova-toggle', {
-      'aria-label': 'Reduce motion',
       ...(read('reduceMotion') ? { checked: '' } : {}),
     });
     const highContrast = el('nova-toggle', {
-      'aria-label': 'High contrast',
       ...(read('highContrast') ? { checked: '' } : {}),
     });
     const removeTransparency = el('nova-toggle', {
-      'aria-label': 'Reduce transparency',
       ...(read('removeTransparency') ? { checked: '' } : {}),
     });
-    const preferenceRow = (title, description, control) => el('nova-hstack', {
-      align: 'center', justify: 'space-between', gap: 'normal',
-    },
-    el('nova-vstack', { gap: 'tight', align: 'start' },
-      el('nova-vstack', { class: 'nova-title', text: title }),
-      el('nova-vstack', { class: 'nova-caption', text: description })),
-    control);
+    // A preference is a kit row: the row draws the label over the
+    // description and names the control after them.
+    const preferenceRow = (title, description, control) => el('nova-row', { label: title, description }, control);
 
     const sections = [
       {
@@ -2144,20 +2161,18 @@
         label: 'Notifications',
         panel: el('nova-vstack', { gap: 'normal', 'data-settings-section': 'notifications' },
           el('nova-vstack', { class: 'nova-title', text: 'Notifications' }),
-          el('nova-card', {},
-            el('nova-vstack', { gap: 'normal' },
-              preferenceRow('Do not disturb', 'Quiet notifications while this setting is enabled.', doNotDisturb)))),
+          el('nova-group', { 'aria-label': 'Notification preferences' },
+            preferenceRow('Do not disturb', 'Quiet notifications while this setting is enabled.', doNotDisturb))),
       },
       {
         id: 'accessibility',
         label: 'Accessibility',
         panel: el('nova-vstack', { gap: 'normal', 'data-settings-section': 'accessibility' },
           el('nova-vstack', { class: 'nova-title', text: 'Accessibility' }),
-          el('nova-card', {},
-            el('nova-vstack', { gap: 'normal' },
-              preferenceRow('Reduce motion', 'Limit interface animation.', reduceMotion),
-              preferenceRow('High contrast', 'Increase contrast between controls and surfaces.', highContrast),
-              preferenceRow('Reduce transparency', 'Use solid surfaces instead of transparency.', removeTransparency)))),
+          el('nova-group', { 'aria-label': 'Accessibility preferences' },
+            preferenceRow('Reduce motion', 'Limit interface animation.', reduceMotion),
+            preferenceRow('High contrast', 'Increase contrast between controls and surfaces.', highContrast),
+            preferenceRow('Reduce transparency', 'Use solid surfaces instead of transparency.', removeTransparency))),
       },
     ];
     const navigationItems = sections.map(section => el('nova-list-item', {

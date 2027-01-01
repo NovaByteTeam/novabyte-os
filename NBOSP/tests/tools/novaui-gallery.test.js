@@ -308,8 +308,10 @@ describe('the built surface', () => {
     expect(entry.init.toString()).not.toMatch(/el\(['"](?:div|main|header|form|input|button|span|p)\b/);
     expect(app.querySelector('[data-settings-section="appearance"]').hidden).toBe(false);
     expect(app.querySelector('[aria-label="Theme"]').value).toBe('nord');
-    expect(app.querySelector('[aria-label="Reduce motion"]').parentElement.querySelector('nova-vstack[align="start"]'))
-      .not.toBeNull();
+    // The preferences are kit rows: the row carries the label and names the switch.
+    const motionRow = app.querySelector('nova-row[label="Reduce motion"]');
+    expect(motionRow.querySelector('nova-toggle').getAttribute('aria-labelledby')).not.toBeNull();
+    expect(motionRow.getAttribute('description')).toBe('Limit interface animation.');
     expect(app.querySelector('[data-settings-section="accessibility"]').hidden).toBe(true);
     // The accent is a swatch picker over the OS presets: an accent stored
     // from outside the row shows the default preset, and choosing a swatch

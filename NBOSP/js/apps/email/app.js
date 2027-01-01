@@ -586,21 +586,21 @@
         list.appendChild(empty);
       }
       accounts.forEach(acct => {
-        const info = createEl('nova-vstack', { className: 'em-account-info', gap: 'tight' });
-        info.append(
-          createEl('div', { className: 'em-account-name', textContent: acct.name || acct.email || acct.user }),
-          createEl('div', { className: 'nova-caption', textContent: `${acct.email || acct.user} · ${(acct.type || 'imap').toUpperCase()}` })
-        );
+        const accountName = acct.name || acct.email || acct.user;
         const editButton = createEl('nova-button', {
           textContent: _t('apps.email.accounts.edit'),
-          'aria-label': _t('apps.email.accounts.editAria', { name: acct.name || acct.email || acct.user }),
+          'aria-label': _t('apps.email.accounts.editAria', { name: accountName }),
         });
         editButton.addEventListener('click', () => {
           close();
           buildSetup(acct);
         }, { signal: appSignal });
-        const row = createEl('nova-row', { className: 'em-account-card' });
-        row.append(info, editButton);
+        // The kit row draws the account name over its address and type.
+        const row = createEl('nova-row', {
+          className: 'em-account-card',
+          label: accountName,
+          description: `${acct.email || acct.user} · ${(acct.type || 'imap').toUpperCase()}`,
+        }, editButton);
         list.appendChild(row);
       });
 

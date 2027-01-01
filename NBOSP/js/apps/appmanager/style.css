@@ -124,7 +124,6 @@
 
   /* Detail dialogs (permissions, app info). */
   .am-dialog-desc { line-height: 1.5; }
-  .am-perm-text { flex: 1 1 0; min-width: 0; }
   /* A permission the user refused shows its switch in the danger tint. */
   .am-perm-toggle[data-denied]:not([checked]) {
     border-color: transparent;

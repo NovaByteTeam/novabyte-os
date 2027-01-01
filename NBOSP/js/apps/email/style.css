@@ -70,7 +70,6 @@
   .em-msg-from,
   .em-msg-subj,
   .em-msg-acct,
-  .em-account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .em-msg-from,
   .em-msg-subj { color: var(--nova-text-2); }
   .em-msg-check,
@@ -121,8 +120,6 @@
 
   /* Accounts manager. */
   .em-accounts-body { margin: 0; }
-  .em-account-info { flex: 1; min-width: 0; }
-
   /* Composer frame. A free-floating, draggable and minimisable window is
      not something the kit has, so the frame is the app's own and every
      control inside it is a kit element. */

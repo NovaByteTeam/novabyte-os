@@ -1201,6 +1201,62 @@ The divider has the `separator` role and is a Tab stop. Arrow keys move it
 by `step` pixels, Home makes the first pane as small as `min` allows and End
 as large as `max` allows. `nova-pane` is a plain container for one area.
 
+### nova-group and nova-row
+
+A `nova-group` is a bordered list whose `nova-row` children are separated by
+lines. A row is a flex line: whatever you put inside is laid out from left
+to right. With `label` and `description` the row draws its own text column,
+a label over a line of secondary text, and everything else inside it becomes
+the control on the right.
+
+| Attribute or property | Behavior |
+|---|---|
+| `label` | The text of the label. Setting it makes the row draw the text column; removing it takes the column away again. |
+| `description` | A line of secondary text under the label. Optional; assign it at any time, for example to show a value that changes. |
+| `action` | Boolean. The whole row is a button: it reacts to click, Enter and Space, and its name is the label and its description the description. Put no other controls inside an action row. |
+
+```html
+<nova-group aria-label="Network settings">
+  <nova-row label="Wi-Fi" description="Connect to wireless networks">
+    <nova-toggle checked></nova-toggle>
+  </nova-row>
+  <nova-row id="homepage-row" label="Homepage">
+    <nova-text-field id="homepage" value="https://example.test"></nova-text-field>
+  </nova-row>
+  <nova-row label="Manage accounts" description="Add or remove users" action>
+    <span>3 users</span>
+  </nova-row>
+</nova-group>
+```
+
+```js
+const homepageRow = document.querySelector('#homepage-row');
+const homepage = document.querySelector('#homepage');
+
+homepage.addEventListener('change', () => {
+  homepageRow.description = `Opens ${homepage.value}`;
+});
+```
+
+The row names its control for assistive technology: a switch, a checkbox, a
+segmented control or a text field inside the row is announced with the label
+as its name and the description as its description, so the control needs no
+`aria-label` of its own. A control that already has an `aria-label`, or
+`aria-labelledby`, keeps it, and a name you give a control later wins as
+well. Controls added after the row is built are named too.
+
+The text column takes the free space of the row and never grows narrower
+than the `--nova-row-text-min` token, 12rem by default. A control that would
+leave it less room than that drops below the text and aligns with the end
+of the row, so a label is never crushed by a wide select or field. The
+column's parts carry the classes `nova-row-text`, `nova-row-label` and
+`nova-row-desc`; the description also has the `nova-caption` class. Style
+them when a row needs a different look, for example to show a slider's value
+in the accent colour.
+
+A row without `label` keeps only the CSS: build its content yourself, as the
+group above would for a row that starts with an icon.
+
 ## Data
 
 The data widgets show many rows without putting all of them in the page.
@@ -1393,9 +1449,10 @@ the focus and Ctrl-clicking adds to the selection.
 
 ## CSS-only primitives
 
-These elements are styled by the kit stylesheet but have no behavior of
-their own. They have no attributes beyond those listed, no events and no
-properties.
+These elements are styled by the kit stylesheet and have no behavior of
+their own, apart from `nova-row`, whose `label`, `description` and `action`
+attributes are described under [Layout](#nova-group-and-nova-row). They
+have no events and no properties.
 
 | Element | Use |
 |---|---|
@@ -1404,7 +1461,7 @@ properties.
 | `nova-card` | A surface with a border and a shadow for a group of content. |
 | `nova-stack` | A column of content; `gap="tight"` or `gap="loose"` sets the spacing. |
 | `nova-toolbar` | A bar for a row of buttons and fields. |
-| `nova-group`, `nova-row` | A group of rows separated by lines, for settings and detail lists. `<nova-row action>` is clickable across its width and with Enter or Space; listen for `click`, and put no other controls inside. |
+| `nova-group`, `nova-row` | A group of rows separated by lines, for settings and detail lists. `<nova-row action>` is clickable across its width and with Enter or Space; listen for `click`, and put no other controls inside. `label` and `description` on a row let it draw its own text column; see [nova-group and nova-row](#nova-group-and-nova-row). |
 | `nova-pane` | One area of a `nova-split`. |
 
 ```html
