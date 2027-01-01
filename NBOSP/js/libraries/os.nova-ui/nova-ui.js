@@ -2992,7 +2992,9 @@ if (hasDom) {
           this.__showPopup();
         }
       });
-      this.addEventListener('keydown', event => this.__onKeydown(event));
+      // Keys from the inner field were handled above; the host listener is
+      // for focus elsewhere in the control, such as a pill's remove button.
+      this.addEventListener('keydown', event => { if (event.target !== input) this.__onKeydown(event); });
       // One input event per keystroke: the element's own (with detail.query)
       // replaces the native one from the inner field, as on nova-text-field.
       this.addEventListener('input', event => { if (event.target === input) event.stopImmediatePropagation(); });
@@ -3002,9 +3004,10 @@ if (hasDom) {
         if (!option || !popup.contains(option)) return;
         this.__choose(option.dataset.value);
       });
-      document.addEventListener('click', event => {
+      this.__onDocClick = event => {
         if (this.isConnected && !this.contains(event.target)) this.__hidePopup();
-      });
+      };
+      document.addEventListener('click', this.__onDocClick);
       this.__positionPopup = () => this.__placePopup();
       this.__onPopupScroll = event => {
         if (event.target?.nodeType && this.__popup.contains(event.target)) return;
@@ -3208,6 +3211,7 @@ if (hasDom) {
 
     disconnectedCallback() {
       this.__hidePopup();
+      document.removeEventListener('click', this.__onDocClick);
     }
   }
 

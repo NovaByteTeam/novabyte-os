@@ -174,6 +174,51 @@ describe('nova-combobox', () => {
     expect(combo.__popup.querySelectorAll('[role="option"]')).toHaveLength(3);
   });
 
+  it('handles each key once: arrows move one option and Backspace removes one pill', () => {
+    const combo = document.createElement('nova-combobox');
+    combo.innerHTML = '<option value="se">Sweden</option><option value="no">Norway</option><option value="dk">Denmark</option>';
+    document.body.append(combo);
+    combo.__input.focus();
+    // The key reaches the inner input and then bubbles to the host.
+    key(combo.__input, 'ArrowDown');
+    expect(combo.__activeOption?.dataset.value).toBe('se');
+    key(combo.__input, 'ArrowDown');
+    expect(combo.__activeOption?.dataset.value).toBe('no');
+    key(combo.__input, 'ArrowUp');
+    expect(combo.__activeOption?.dataset.value).toBe('se');
+
+    const multi = document.createElement('nova-combobox');
+    multi.setAttribute('multiple', '');
+    multi.innerHTML = '<option value="se">Sweden</option><option value="no">Norway</option>';
+    document.body.append(multi);
+    multi.selectedValues = ['se', 'no'];
+    key(multi.__input, 'Backspace');
+    expect(multi.selectedValues).toEqual(['se']);
+  });
+
+  it('still handles keys from inside the control but outside the input', () => {
+    const combo = document.createElement('nova-combobox');
+    combo.setAttribute('multiple', '');
+    combo.innerHTML = '<option value="se">Sweden</option><option value="no">Norway</option>';
+    document.body.append(combo);
+    combo.selectedValues = ['se', 'no'];
+    const remove = combo.__pills.querySelector('.nova-combobox-pill-remove');
+    key(remove, 'Backspace');
+    expect(combo.selectedValues).toEqual(['se']);
+  });
+
+  it('removes its document click listener on disconnect', () => {
+    const combo = document.createElement('nova-combobox');
+    combo.innerHTML = '<option value="se">Sweden</option>';
+    document.body.append(combo);
+    const hide = vi.spyOn(combo, '__hidePopup');
+    combo.remove();
+    // Disconnecting hides the popup itself; a later document click must not.
+    hide.mockClear();
+    document.body.click();
+    expect(hide).not.toHaveBeenCalled();
+  });
+
   it('opens and closes from the chevron', () => {
     const combo = document.createElement('nova-combobox');
     combo.innerHTML = '<option value="se">Sweden</option>';

@@ -221,8 +221,9 @@ document.querySelector('#labels').items = [
 The list opens when the field gets focus or a click. Typing filters the
 options, Arrow Up and Arrow Down move through them, Enter chooses the
 highlighted option and Escape closes the list. Scrolling the page closes
-it. With `multiple`, the list closes after each choice; open it again with
-the arrow button at the end of the field.
+it. With `multiple`, the list stays open after each choice, so several can
+be picked in a row; the arrow at the end of the field closes and reopens it.
+With `multiple`, Backspace in an empty field removes the last pill.
 
 The `input` event is the hook for remote option lists: fetch matches while
 the user types and put them in `items`. The list stays open across the
