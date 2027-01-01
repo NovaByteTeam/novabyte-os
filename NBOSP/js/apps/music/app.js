@@ -37,6 +37,13 @@
   });
   const DEFAULT_VOLUME = 1;
 
+  // The icon set's play and pause are full-colour images that get lost on the
+  // primary button, so that button draws its own in the button's text colour.
+  const transportIcon = (shape) =>
+    `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${shape}</svg>`;
+  const PLAY_ICON = transportIcon('<path d="M7 4l13 8-13 8z"/>');
+  const PAUSE_ICON = transportIcon('<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>');
+
   // Volume changes can fire dozens of input events per second while the
   // user drags the slider; debounce disk writes so we don't thrash
   // localStorage or block the main thread on JSON.stringify.
@@ -251,8 +258,7 @@
         className: 'music-track-title',
         textContent: _t('apps.music.player.noTrackSelected'),
       });
-      const trackSub = createEl('div', { className: 'nova-caption', textContent: '' });
-      trackNameEl.append(trackTitle, trackSub);
+      trackNameEl.append(trackTitle);
       trackInfoRow.append(albumArt, trackNameEl);
 
       // Progress row: current time / seek slider / total time.
@@ -283,15 +289,15 @@
       }
 
       const shuffleBtn = ctrlBtn('shuffle', 14, _t('apps.music.controls.shuffle'));
-      const prevBtn = ctrlBtn('arrow-left', 16, _t('apps.music.controls.previousTrack'));
+      const prevBtn = ctrlBtn('skip-back', 16, _t('apps.music.controls.previousTrack'));
       const playPauseBtn = createEl('nova-button', {
         className: 'music-ctrl music-play',
         variant: 'primary',
         title: _t('apps.music.controls.playPause'),
       });
       playPauseBtn.setAttribute('aria-label', _t('apps.music.controls.play'));
-      playPauseBtn.innerHTML = svgIcon('play', 18);
-      const nextBtn = ctrlBtn('arrow-right', 16, _t('apps.music.controls.nextTrack'));
+      playPauseBtn.innerHTML = PLAY_ICON;
+      const nextBtn = ctrlBtn('skip-forward', 16, _t('apps.music.controls.nextTrack'));
       const repeatBtn = ctrlBtn('repeat', 14, _t('apps.music.controls.repeat'));
 
       // Volume row.
@@ -349,7 +355,7 @@
       // Reflect playback state in the play/pause button label and ARIA.
       function syncPlayPauseLabel() {
         const playing = !audio.paused;
-        playPauseBtn.innerHTML = svgIcon(playing ? 'pause' : 'play', 18);
+        playPauseBtn.innerHTML = playing ? PAUSE_ICON : PLAY_ICON;
         playPauseBtn.setAttribute('aria-label', playing ? _t('apps.music.controls.pause') : _t('apps.music.controls.play'));
       }
 
@@ -378,7 +384,6 @@
         if (!audio.duration) return;
         scrubSlider.value = String(audio.currentTime);
         timeCur.textContent = fmtTime(audio.currentTime);
-        trackSub.textContent = fmtTime(audio.currentTime);
         syncScrubAria();
       });
       on(audio, 'loadedmetadata', () => {
@@ -590,7 +595,6 @@
       function stopAtEnd() {
         audio.pause();
         audio.currentTime = 0;
-        trackSub.textContent = fmtTime(0);
         timeCur.textContent = fmtTime(0);
         scrubSlider.value = '0';
         syncPlayPauseLabel();
@@ -614,7 +618,6 @@
         audio.src = url;
         playAudio();
         trackTitle.textContent = stripExtension(track.name);
-        trackSub.textContent = fmtTime(0);
         // Reset total until the new metadata event fires — otherwise
         // the previous track's duration is shown briefly while loading.
         timeTotal.textContent = '0:00';
@@ -645,7 +648,8 @@
           if (isAudioFile(openedFile) && !found.some(file => file.id === openedFile.id)) {
             found.push(openedFile);
           }
-          found.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+          // numeric: "Song 2" belongs before "Song 10".
+          found.sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { numeric: true }));
 
           if (scanVersion !== libraryScanVersion) return;
           tracks.length = 0;
