@@ -2133,6 +2133,57 @@ describe('nova-segmented', () => {
     expect(group.value).toBe('m');
   });
 
+  describe('labels wider than the control', () => {
+    // jsdom lays nothing out, so the width given to the control and the
+    // natural width of each segment are stood in for.
+    function row(widths, inner) {
+      const group = mount(`<nova-segmented aria-label="Size">${widths.map((_, index) => `<nova-segment${index === 0 ? ' selected' : ''}>Label ${index}</nova-segment>`).join('')}</nova-segmented>`)
+        .querySelector('nova-segmented');
+      const measure = (nextWidths, nextInner) => {
+        Object.defineProperty(group, 'clientWidth', { value: nextInner, configurable: true });
+        [...group.children].forEach((segment, index) => { segment.getBoundingClientRect = () => ({ width: nextWidths[index] }); });
+        group.__syncCaps();
+      };
+      measure(widths, inner);
+      const caps = () => [...group.children].map(segment => segment.style.getPropertyValue('--nova-segment-cap') || null);
+      return { group, measure, caps };
+    }
+
+    it('caps only the labels wider than the common limit', () => {
+      // The short labels keep their width; the long one takes what is left.
+      expect(row([48, 348, 53], 250).caps()).toEqual([null, '149px', null]);
+    });
+
+    it('gives labels of about the same width an equal share', () => {
+      expect(row([135, 159, 135], 240).caps()).toEqual(['80px', '80px', '80px']);
+    });
+
+    it('leaves a row that fits alone and follows the width it is given', () => {
+      // A row that fits is left alone. Caps come and go with the width the
+      // control is given, which is what the element watches.
+      const { measure, caps } = row([48, 53, 60], 250);
+      expect(caps()).toEqual([null, null, null]);
+
+      measure([48, 348, 53], 240);
+      expect(caps()).toEqual([null, '139px', null]);
+      measure([48, 348, 53], 600);
+      expect(caps()).toEqual([null, null, null]);
+      measure([48, 348, 53], 240);
+      expect(caps()).toEqual([null, '139px', null]);
+    });
+
+    it('measures a segment added after connecting', async () => {
+      const { group, caps } = row([48], 250);
+      expect(caps()).toEqual([null]);
+      const late = document.createElement('nova-segment');
+      late.textContent = 'A long label';
+      late.getBoundingClientRect = () => ({ width: 348 });
+      group.append(late);
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(caps()).toEqual([null, '202px']);
+    });
+  });
+
   it('chooses a segment on click and reports the change', async () => {
     const group = mount(markup).querySelector('nova-segmented');
     const segments = [...group.querySelectorAll('nova-segment')];

@@ -1850,8 +1850,14 @@ nova-segmented {
   border-radius: var(--nova-r-control);
   background: var(--nova-bg-sunken);
 }
+/* Segments share spare width. When the labels are together wider than the
+   control, the element caps the wider segments (NovaSegmented.__syncCaps):
+   a label no wider than the common limit keeps its own width and the wider
+   ones fold. anywhere lets a label with no spaces in it fold too. */
 nova-segment {
   flex: 1 0 auto;
+  max-width: var(--nova-segment-cap, none);
+  overflow-wrap: anywhere;
   text-align: center;
   padding: calc(var(--nova-space-2) - 1px) var(--nova-space-6);
   border-radius: calc(var(--nova-r-control) - var(--nova-space-2));

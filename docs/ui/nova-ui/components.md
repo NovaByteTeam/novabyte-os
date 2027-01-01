@@ -378,6 +378,14 @@ that gets focus; disabled segments are skipped and the ends wrap around.
 Tab lands on the selected segment; its focus ring is drawn in the
 on-accent color so that it stays visible on the accent fill.
 
+The control is as wide as its labels. When they are together wider than
+the space the control is given, it stays within that space: the widest
+labels fold onto more lines until the row fits, and the other segments
+keep their width. Labels of about the same length share the control
+equally. A row of short labels in a very narrow space therefore folds
+them in the middle of a word; where that can happen, give the control
+more room or use fewer, shorter labels.
+
 With `multiple` the row is a set of toggle chips, for choices that are not
 mutually exclusive such as the weekdays of a repeating alarm. The group then
 has the `group` role and each segment has the `checkbox` role, with

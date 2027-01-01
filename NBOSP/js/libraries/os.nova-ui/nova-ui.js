@@ -1883,11 +1883,77 @@ if (hasDom) {
         horizontal: true,
         followFocus: () => !this.multiple,
       });
+      this.__observeSize();
     }
 
     disconnectedCallback() {
       this.__novaStop?.();
       this.__novaStop = null;
+      this.__novaSizeObserver?.disconnect();
+      this.__novaSizeObserver = null;
+      this.__novaSegmentObserver?.disconnect();
+      this.__novaSegmentObserver = null;
+    }
+
+    // The labels can be together wider than the width given to the control.
+    // __syncCaps then caps the segments that are wider than a common limit:
+    // the widest labels give up width until the row fits, so a label that is
+    // not wider than that limit keeps its own width and the wider ones share
+    // what is left and fold. The caps are pixel values, so they are measured
+    // again when the control, its container or its segments change.
+    __observeSize() {
+      this.__novaSegmentObserver ??= new MutationObserver(() => this.__syncCaps());
+      this.__novaSegmentObserver.observe(this, { childList: true });
+      if (typeof ResizeObserver !== 'function') {
+        this.__syncCaps();
+        return;
+      }
+      this.__novaSizeObserver?.disconnect();
+      this.__novaSizeObserver ??= new ResizeObserver(() => this.__syncCaps());
+      this.__novaSizeObserver.observe(this);
+      // A capped row keeps its width when the container grows, so the
+      // container is watched as well.
+      if (this.parentElement) this.__novaSizeObserver.observe(this.parentElement);
+    }
+
+    __syncCaps() {
+      const segments = [...this.querySelectorAll('nova-segment')];
+      // Only a width or a change of segments means new caps. The caps make
+      // the control taller, which is a resize of its own and must not start
+      // a second pass.
+      const key = `${this.clientWidth}|${this.parentElement?.clientWidth ?? 0}|${segments.length}`;
+      if (key === this.__novaCapKey) return;
+      this.__novaCapKey = key;
+      for (const segment of segments) segment.style.removeProperty('--nova-segment-cap');
+      // Zero means the control is not laid out, or hidden.
+      if (!segments.length || !this.clientWidth) return;
+      const style = getComputedStyle(this);
+      const gap = Number.parseFloat(style.columnGap) || 0;
+      const inner = this.clientWidth
+        - (Number.parseFloat(style.paddingLeft) || 0) - (Number.parseFloat(style.paddingRight) || 0)
+        - gap * (segments.length - 1);
+      const widths = segments.map(segment => segment.getBoundingClientRect().width);
+      if (widths.reduce((sum, width) => sum + width, 0) <= inner) return;
+      // The narrowest labels keep their width until the remaining width
+      // would leave more than that for each of the rest.
+      const ascending = [...widths].sort((a, b) => a - b);
+      let share = inner;
+      let count = ascending.length;
+      for (const width of ascending) {
+        if (width * count >= share) break;
+        share -= width;
+        count -= 1;
+      }
+      const limit = share / count;
+      const first = getComputedStyle(segments[0]);
+      const chrome = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth']
+        .reduce((sum, name) => sum + (Number.parseFloat(first[name]) || 0), 0);
+      segments.forEach((segment, index) => {
+        // max-width applies to the content box. A segment at most as wide as
+        // the limit is left alone, so a rounding difference cannot fold it.
+        if (widths[index] <= limit + 0.5) return;
+        segment.style.setProperty('--nova-segment-cap', `${Math.max(limit - chrome, 0)}px`);
+      });
     }
 
     attributeChangedCallback() {
