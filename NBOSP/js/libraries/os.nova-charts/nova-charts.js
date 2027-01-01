@@ -3406,7 +3406,7 @@ function uPlot(opts, data, then) {
             if (pt != null) {
               cursorPtsLft[i] *= pctWid;
               cursorPtsTop[i] *= pctHgt;
-              elTrans(pt, ceil(cursorPtsLft[i]), ceil(cursorPtsTop[i]), plotWidCss, plotHgtCss);
+              elTrans(pt, cursorPtsLft[i], cursorPtsTop[i], plotWidCss, plotHgtCss);
             }
           }
         }
@@ -3839,7 +3839,7 @@ function uPlot(opts, data, then) {
                 cursorPtsTop[i] = ptTop;
                 elSize(pt, ptWid, ptHgt, centered);
                 elColor(pt, ptFill, ptStroke);
-                elTrans(pt, ceil(ptLft), ceil(ptTop), plotWidCss, plotHgtCss);
+                elTrans(pt, ptLft, ptTop, plotWidCss, plotHgtCss);
               }
             }
           }
@@ -3855,7 +3855,7 @@ function uPlot(opts, data, then) {
             cursorPtsTop[0] = _ptTop;
             elSize(pt, _ptWid, _ptHgt, _centered);
             elColor(pt, _ptFill, _ptStroke);
-            elTrans(pt, ceil(_ptLft), ceil(_ptTop), plotWidCss, plotHgtCss);
+            elTrans(pt, _ptLft, _ptTop, plotWidCss, plotHgtCss);
           }
         }
       }
