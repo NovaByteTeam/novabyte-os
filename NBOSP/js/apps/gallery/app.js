@@ -196,7 +196,14 @@
         lbImg.style.width = lbImg.style.height = '';
         return;
       }
-      const scale = Math.min(box.width * 0.88 / w, box.height * 0.82 / h);
+      // Keep the picture clear of the arrows at its sides and the close button
+      // above it, with the same margin below for the caption.
+      const side = lbPrev.offsetLeft + lbPrev.offsetWidth + 8;
+      const top = lbClose.offsetTop + lbClose.offsetHeight + 8;
+      const scale = Math.min(
+        Math.min(box.width * 0.88, box.width - side * 2) / w,
+        Math.min(box.height * 0.82, box.height - top * 2) / h,
+      );
       lbImg.style.width = `${Math.round(w * scale)}px`;
       lbImg.style.height = `${Math.round(h * scale)}px`;
     }

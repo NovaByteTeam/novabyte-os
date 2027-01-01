@@ -70,6 +70,9 @@
     left: 50%;
     transform: translateX(-50%);
     max-width: 80%;
+    padding: var(--nova-space-1) var(--nova-space-3);
+    border-radius: var(--nova-r-control);
+    background: var(--nova-bg-elevated);
     font-size: var(--nova-font-size-caption);
     text-align: center;
     white-space: nowrap;
