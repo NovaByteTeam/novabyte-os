@@ -831,7 +831,10 @@
     const demo = (name, markup) => {
       const host = el('div', { style: 'width:100%' });
       host.innerHTML = markup;
-      return group(name, name, '', state(host));
+      // These layouts react to their own width, so the row must not shrink-wrap them.
+      const row = state(host);
+      row.firstElementChild.style.flex = '1';
+      return group(name, name, '', row);
     };
     return [
       demo('tile-grid', "<nova-tile-grid columns=\"1fr 2fr 1fr\">\n  <nova-card row-span=\"2\">Tall</nova-card>\n  <nova-card col-span=\"2\">Wide</nova-card>\n  <nova-card>One</nova-card>\n  <nova-card>Two</nova-card>\n</nova-tile-grid>"),
