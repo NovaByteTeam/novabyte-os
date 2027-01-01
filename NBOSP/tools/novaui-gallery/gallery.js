@@ -770,7 +770,7 @@
   function wizardSection() {
     const name = el('nova-text-field', { 'aria-label': 'Project name', placeholder: 'Project name' });
     const readout = el('span', { class: 'nova-caption', 'aria-live': 'polite', text: 'Next is blocked until the name is filled in.' });
-    const wizard = el('nova-wizard', { 'finish-label': 'Create' },
+    const wizard = el('nova-wizard', { 'finish-label': 'Create', style: 'width:280px' },
       el('nova-wizard-step', { heading: 'Name' }, name),
       el('nova-wizard-step', { heading: 'Confirm', text: 'Ready to create.' }));
     wizard.addEventListener('beforenext', event => {
