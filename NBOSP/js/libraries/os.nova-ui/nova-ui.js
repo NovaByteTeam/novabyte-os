@@ -349,6 +349,12 @@ if (hasDom) {
     set disabled(value) { this.toggleAttribute('disabled', Boolean(value)); }
     get invalid() { return this.hasAttribute('invalid'); }
     set invalid(value) { this.toggleAttribute('invalid', Boolean(value)); }
+    // The stylesheet keys off the attribute, so the property has to reflect it.
+    get variant() { return this.getAttribute('variant'); }
+    set variant(value) {
+      if (value) this.setAttribute('variant', value);
+      else this.removeAttribute('variant');
+    }
 
     connectedCallback() {
       if (this.__novaReady) return;
