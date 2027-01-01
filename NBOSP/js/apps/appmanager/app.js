@@ -1568,9 +1568,9 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
           badges.push(createEl('nova-badge', { variant: 'danger', textContent: _t('apps.appmanager.badgeRevoked'), title: _t('apps.appmanager.badgeRevokedTitle') }));
         }
         if (app.verified && !app.revoked) {
-          // System already implies a verified signature, and a narrow list row
-          // has no room to say it twice.
-          if (compact && isSystemSigned) return badges;
+          // A green check beside "Tampered" reads as safe. In a list row,
+          // "System" already says the signature verified.
+          if (app.tampered || (compact && isSystemSigned)) return badges;
           badges.push(createEl('nova-badge', {
             className: 'am-badge-success',
             textContent: _t('apps.appmanager.badgeVerified'),
