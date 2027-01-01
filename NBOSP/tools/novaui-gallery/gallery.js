@@ -625,17 +625,24 @@
   }
 
   function segmentedSection() {
-    return group('segmented', 'Segmented control', 'radiogroup; value follows the selected segment',
-      state(
-        cell('selected and disabled', el('nova-segmented', {},
-          el('nova-segment', { value: 'day', text: 'Day' }),
-          el('nova-segment', { value: 'week', selected: '', text: 'Week' }),
-          el('nova-segment', { value: 'month', text: 'Month' }),
-          el('nova-segment', { value: 'year', disabled: '', text: 'Year' }))),
-        cell('forced states', el('nova-segmented', {},
-          el('nova-segment', { value: 'hover', class: 'nova-hover', text: 'Hover' }),
-          el('nova-segment', { value: 'focus', class: 'nova-focus', text: 'Focus' }),
-          el('nova-segment', { value: 'pressed', class: 'nova-pressed', text: 'Pressed' })))));
+    const segment = (value, text, extra = {}) => el('nova-segment', { value, text, ...extra });
+    const single = state(
+      cell('selected and disabled', el('nova-segmented', {},
+        segment('day', 'Day'), segment('week', 'Week', { selected: '' }),
+        segment('month', 'Month'), segment('year', 'Year', { disabled: '' }))),
+      cell('forced states', el('nova-segmented', {},
+        segment('hover', 'Hover', { class: 'nova-hover' }),
+        segment('focus', 'Focus', { class: 'nova-focus' }),
+        segment('pressed', 'Pressed', { class: 'nova-pressed' }))));
+    const chips = state(
+      cell('multiple: toggle chips', el('nova-segmented', { multiple: '', 'aria-label': 'Repeat on' },
+        segment('mon', 'Mon', { selected: '' }), segment('tue', 'Tue'), segment('wed', 'Wed', { selected: '' }),
+        segment('thu', 'Thu'), segment('fri', 'Fri', { disabled: '' }))),
+      cell('multiple: forced states', el('nova-segmented', { multiple: '', 'aria-label': 'Forced chip states' },
+        segment('hover', 'Hover', { class: 'nova-hover' }),
+        segment('focus', 'Focus', { class: 'nova-focus' }),
+        segment('selected', 'Pressed', { selected: '', class: 'nova-pressed' }))));
+    return group('segmented', 'Segmented control', 'radiogroup; value follows the selected segment. multiple: toggle chips', single, chips);
   }
 
   function radiosSection() {

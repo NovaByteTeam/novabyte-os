@@ -1736,6 +1736,114 @@ describe('nova-segmented', () => {
     expect(group.value).toBe('s');
     expect(changes).toHaveBeenCalledTimes(1);
   });
+
+  describe('with multiple', () => {
+    const chips = `
+      <nova-segmented multiple aria-label="Repeat on">
+        <nova-segment value="mon" selected>Mon</nova-segment>
+        <nova-segment value="tue">Tue</nova-segment>
+        <nova-segment value="wed" selected>Wed</nova-segment>
+        <nova-segment value="thu" disabled>Thu</nova-segment>
+      </nova-segmented>`;
+
+    it('is a group of checkboxes that reports every selected value', () => {
+      const group = mount(chips).querySelector('nova-segmented');
+      const segments = [...group.querySelectorAll('nova-segment')];
+      expect(group.multiple).toBe(true);
+      expect(group.getAttribute('role')).toBe('group');
+      expect(segments.map(segment => segment.getAttribute('role'))).toEqual(['checkbox', 'checkbox', 'checkbox', 'checkbox']);
+      expect(segments.map(segment => segment.getAttribute('aria-checked'))).toEqual(['true', 'false', 'true', 'false']);
+      expect(group.selectedValues).toEqual(['mon', 'wed']);
+      expect(group.value).toBe('["mon","wed"]');
+    });
+
+    it('toggles a chip on click and on Space, reporting each change', async () => {
+      const group = mount(chips).querySelector('nova-segmented');
+      const segments = [...group.querySelectorAll('nova-segment')];
+      const changes = vi.fn();
+      group.addEventListener('change', changes);
+
+      segments[1].click();
+      await settle();
+      expect(group.selectedValues).toEqual(['mon', 'tue', 'wed']);
+      expect(segments[1].getAttribute('aria-checked')).toBe('true');
+      segments[0].click();
+      await settle();
+      expect(group.selectedValues).toEqual(['tue', 'wed']);
+      segments[3].click();
+      expect(group.selectedValues).toEqual(['tue', 'wed']);
+      key(segments[2], ' ');
+      expect(group.selectedValues).toEqual(['tue']);
+      key(segments[1], 'Enter');
+      expect(group.selectedValues).toEqual([]);
+      // The disabled chip's click changes nothing, so four of these toggle.
+      expect(changes).toHaveBeenCalledTimes(4);
+      // Every chip stays reachable: with nothing selected the tab stop
+      // moves to the first enabled chip (on the observer's microtask).
+      await settle();
+      expect(segments.map(segment => segment.tabIndex)).toEqual([0, -1, -1, -1]);
+    });
+
+    it('moves the focus with the arrows without changing the selection', () => {
+      const group = mount(chips).querySelector('nova-segmented');
+      const segments = [...group.querySelectorAll('nova-segment')];
+      const changes = vi.fn();
+      group.addEventListener('change', changes);
+
+      segments[0].focus();
+      key(segments[0], 'ArrowRight');
+      expect(document.activeElement).toBe(segments[1]);
+      expect(group.selectedValues).toEqual(['mon', 'wed']);
+      key(segments[1], 'ArrowRight');
+      expect(document.activeElement).toBe(segments[2]);
+      key(segments[2], 'ArrowRight');
+      expect(document.activeElement).toBe(segments[0]);
+      key(segments[0], 'End');
+      expect(document.activeElement).toBe(segments[2]);
+      expect(changes).not.toHaveBeenCalled();
+    });
+
+    it('sets the selection from a property without reporting a change', () => {
+      const group = mount(chips).querySelector('nova-segmented');
+      const changes = vi.fn();
+      group.addEventListener('change', changes);
+
+      group.selectedValues = ['tue'];
+      expect(group.querySelectorAll('nova-segment[selected]').length).toBe(1);
+      // A programmatic selection may include a disabled segment, as in single mode.
+      group.value = '["mon","thu"]';
+      expect(group.selectedValues).toEqual(['mon', 'thu']);
+      group.value = 'not json';
+      expect(group.selectedValues).toEqual([]);
+      expect(changes).not.toHaveBeenCalled();
+    });
+
+    it('keeps its arrow keys after being moved to another parent, as a modal does', async () => {
+      const group = mount(chips).querySelector('nova-segmented');
+      const segments = [...group.querySelectorAll('nova-segment')];
+      const host = document.createElement('div');
+      document.body.append(host);
+      host.append(group);
+      await settle();
+      segments[0].focus();
+      key(segments[0], 'ArrowRight');
+      expect(document.activeElement).toBe(segments[1]);
+      expect(group.selectedValues).toEqual(['mon', 'wed']);
+      expect(group.getAttribute('role')).toBe('group');
+    });
+
+    it('returns to one choice when multiple is removed', () => {
+      const group = mount(chips).querySelector('nova-segmented');
+      const segments = [...group.querySelectorAll('nova-segment')];
+      group.multiple = false;
+      expect(group.getAttribute('role')).toBe('radiogroup');
+      expect(segments[0].getAttribute('role')).toBe('radio');
+      // The segments that were selected stay so until one is chosen.
+      segments[1].click();
+      expect(group.selectedValues).toEqual(['tue']);
+      expect(group.value).toBe('tue');
+    });
+  });
 });
 
 describe('nova-swatch-picker', () => {
@@ -1852,6 +1960,19 @@ describe('nova-swatch-picker', () => {
     swatches[0].click();
     expect(picker.value).toBe('#58a6ff');
     expect(changes).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps its arrow keys after being moved to another parent, as a modal does', async () => {
+    const picker = mount(markup).querySelector('nova-swatch-picker');
+    const swatches = [...picker.querySelectorAll('nova-swatch')];
+    const host = document.createElement('div');
+    document.body.append(host);
+    host.append(picker);
+    await settle();
+    swatches[1].focus();
+    key(swatches[1], 'ArrowRight');
+    expect(document.activeElement).toBe(swatches[2]);
+    expect(picker.value).toBe('#d29922');
   });
 
   it('draws the colour and the selection ring from tokens', () => {

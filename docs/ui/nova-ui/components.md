@@ -326,6 +326,7 @@ attribute is what the group reports.
 | `nova-segmented` | `change` | Fires when the selection changes. It carries no detail. |
 | `nova-segment` | `selected` | Boolean. Selects this segment at start. |
 | `nova-segment` | `disabled` | Boolean. Skips this segment in the keyboard order and ignores clicks. |
+| `nova-segmented` | `multiple` | Boolean. Turns the row into a set of toggle chips: several segments stay selected, as described below. |
 
 ```html
 <nova-segmented id="view" aria-label="View">
@@ -346,6 +347,40 @@ view.addEventListener('change', () => {
 The group has the `radiogroup` role and each segment has the `radio` role.
 Arrow Left and Arrow Right move through the segments and select the one
 that gets focus; disabled segments are skipped and the ends wrap around.
+
+With `multiple` the row is a set of toggle chips, for choices that are not
+mutually exclusive such as the weekdays of a repeating alarm. The group then
+has the `group` role and each segment has the `checkbox` role, with
+`aria-checked` following its `selected` attribute.
+
+| Attribute or property | Behavior |
+|---|---|
+| `nova-segmented` | `multiple` | Boolean. Several segments can be selected at once, or none. |
+| `nova-segmented` | `selectedValues` | Array of the `value` of every selected segment, in the order of the segments. Assign it to select exactly those segments; this does not fire `change`. |
+| `nova-segmented` | `value` | With `multiple`, the selected values as a JSON array, as on `nova-combobox`. Prefer `selectedValues`. |
+| `nova-segmented` | `change` | Fires each time the set of selected segments changes. |
+
+```html
+<nova-segmented id="repeat" multiple aria-label="Repeat on">
+  <nova-segment value="mon" selected>Mon</nova-segment>
+  <nova-segment value="tue" selected>Tue</nova-segment>
+  <nova-segment value="wed">Wed</nova-segment>
+  <nova-segment value="thu">Thu</nova-segment>
+  <nova-segment value="fri">Fri</nova-segment>
+</nova-segmented>
+```
+
+```js
+const repeat = document.querySelector('#repeat');
+
+repeat.addEventListener('change', () => {
+  document.querySelector('#status').textContent = `Repeats on ${repeat.selectedValues.length} days`;
+});
+```
+
+In this form a click, Enter or Space toggles the focused chip, and the arrow
+keys only move the focus, so the user can move past a chip without changing
+the selection. Disabled segments are skipped and the ends wrap around.
 
 ### nova-radio-group and nova-radio
 

@@ -152,7 +152,9 @@ function makeActivatable(element, { role, activate }) {
 // Roving tabindex plus arrow-key navigation for list-like containers. Only
 // one item is in the tab order (the selected one, else the first enabled).
 // `vertical` adds ArrowUp/ArrowDown beside the horizontal pair, for a row
-// that wraps; `isDisabled` lets a group speak for its items as well.
+// that wraps; `isDisabled` lets a group speak for its items as well, and
+// `followFocus` may be a function when selecting on focus depends on a
+// mode that can change.
 function rovingGroup(container, selector, {
   horizontal = false, vertical = false, followFocus = false,
   isDisabled = item => item.hasAttribute('disabled'),
@@ -189,7 +191,7 @@ function rovingGroup(container, selector, {
     else return;
     event.preventDefault();
     target.focus();
-    if (followFocus) target.click();
+    if (typeof followFocus === 'function' ? followFocus() : followFocus) target.click();
   };
 
   // tabindex writes are not observed, so refresh() cannot retrigger itself.
@@ -1632,21 +1634,62 @@ if (hasDom) {
     }
   }
 
+  // One choice out of a few short options. With `multiple` the same row is
+  // a set of toggle chips: several segments stay selected, the arrows only
+  // move the focus and Space or a click toggles. The contract follows the
+  // combobox: selectedValues is the array of chosen values and value is
+  // that array as JSON.
   class NovaSegmented extends HTMLElement {
+    static get observedAttributes() { return ['multiple']; }
+
+    get multiple() { return this.hasAttribute('multiple'); }
+    set multiple(value) { this.toggleAttribute('multiple', Boolean(value)); }
+
     get value() {
+      if (this.multiple) return JSON.stringify(this.selectedValues);
       const segment = this.querySelector('nova-segment[selected]');
       return segment ? segment.getAttribute('value') : null;
     }
 
     set value(next) {
+      if (!this.multiple) {
+        this.selectedValues = next === null || next === undefined ? [] : [next];
+        return;
+      }
+      let values = [];
+      try {
+        const parsed = JSON.parse(next ?? '[]');
+        if (Array.isArray(parsed)) values = parsed;
+      } catch {
+        // An unparsable value selects nothing.
+      }
+      this.selectedValues = values;
+    }
+
+    // The chosen values in the order of the segments. Assigning it selects
+    // exactly those segments, from script, without firing change.
+    get selectedValues() {
+      return [...this.querySelectorAll('nova-segment[selected]')].map(segment => segment.getAttribute('value'));
+    }
+
+    set selectedValues(values) {
+      const chosen = new Set((Array.isArray(values) ? values : []).map(value => String(value)));
       for (const segment of this.querySelectorAll('nova-segment')) {
-        segment.toggleAttribute('selected', segment.getAttribute('value') === String(next));
+        segment.toggleAttribute('selected', chosen.has(segment.getAttribute('value')));
       }
     }
 
+    // No "already set up" guard here: the modal and other containers move
+    // their children, which disconnects and reconnects the group, and the
+    // keyboard navigation has to be rebuilt after such a move.
     connectedCallback() {
-      if (!this.hasAttribute('role')) this.setAttribute('role', 'radiogroup');
-      this.__novaStop = rovingGroup(this, 'nova-segment', { horizontal: true, followFocus: true });
+      this.__novaOwnRole ??= !this.hasAttribute('role');
+      this.__syncMode();
+      this.__novaStop?.();
+      this.__novaStop = rovingGroup(this, 'nova-segment', {
+        horizontal: true,
+        followFocus: () => !this.multiple,
+      });
     }
 
     disconnectedCallback() {
@@ -1654,7 +1697,23 @@ if (hasDom) {
       this.__novaStop = null;
     }
 
+    attributeChangedCallback() {
+      this.__syncMode();
+    }
+
+    // One choice is a radio group; several are a group of checkboxes.
+    __syncMode() {
+      if (this.__novaOwnRole) this.setAttribute('role', this.multiple ? 'group' : 'radiogroup');
+      for (const segment of this.querySelectorAll('nova-segment')) segment.__sync?.();
+    }
+
     choose(segment) {
+      if (segment.hasAttribute('disabled')) return;
+      if (this.multiple) {
+        segment.toggleAttribute('selected');
+        this.dispatchEvent(new Event('change', { bubbles: true }));
+        return;
+      }
       if (segment.hasAttribute('selected')) return;
       exclusiveSelect(this, 'nova-segment', segment);
       this.dispatchEvent(new Event('change', { bubbles: true }));
@@ -1667,17 +1726,23 @@ if (hasDom) {
     connectedCallback() {
       if (this.__novaReady) return;
       this.__novaReady = true;
-      this.setAttribute('aria-checked', String(this.hasAttribute('selected')));
+      this.__novaOwnRole = !this.hasAttribute('role');
       makeActivatable(this, {
         role: 'radio',
         activate: () => this.closest('nova-segmented')?.choose(this),
       });
+      this.__sync();
     }
 
     attributeChangedCallback(name) {
       if (!this.__novaReady) return;
-      if (name === 'selected') this.setAttribute('aria-checked', String(this.hasAttribute('selected')));
+      if (name === 'selected') this.__sync();
       else syncDisabled(this);
+    }
+
+    __sync() {
+      if (this.__novaOwnRole) this.setAttribute('role', this.closest('nova-segmented')?.multiple ? 'checkbox' : 'radio');
+      this.setAttribute('aria-checked', String(this.hasAttribute('selected')));
     }
   }
 
@@ -3959,13 +4024,15 @@ if (hasDom) {
     get disabled() { return this.hasAttribute('disabled'); }
     set disabled(value) { this.toggleAttribute('disabled', Boolean(value)); }
 
+    // Rebuilt on every connection, without an "already set up" guard: a
+    // modal moves its children, which reconnects the picker, and the
+    // keyboard navigation has to come back after such a move.
     connectedCallback() {
-      if (this.__novaReady) return;
-      this.__novaReady = true;
       if (!this.hasAttribute('role')) this.setAttribute('role', 'radiogroup');
       // Swatches wrap onto several rows in a narrow window, so every arrow
       // key moves through them; a disabled picker takes its swatches out of
       // the tab order without touching their own state.
+      this.__novaStop?.();
       this.__novaStop = rovingGroup(this, 'nova-swatch', {
         horizontal: true, vertical: true, followFocus: true,
         isDisabled: swatch => swatch.hasAttribute('disabled') || this.disabled,
@@ -3979,7 +4046,6 @@ if (hasDom) {
     }
 
     attributeChangedCallback() {
-      if (!this.__novaReady) return;
       this.__sync();
     }
 

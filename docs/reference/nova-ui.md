@@ -46,7 +46,7 @@ documented properties are supported property APIs.
 | `nova-modal` | overlay | `open`, `heading` | `close` | Focus-trapping dialog variant of the sheet contract. |
 | `nova-disclosure` | overlay | `open`, `heading` | `toggle` | Collapsible section with a summary control. |
 | `nova-popover` | overlay | `for`, `placement` | — | Anchored popover; usually created via `createNovaPopover`. |
-| `nova-segmented` | input | — | `change` | Radio-style group of `nova-segment` children; the `value` property reads or sets the selected segment. |
+| `nova-segmented` | input | `multiple` | `change` | Group of `nova-segment` children; the `value` property reads or sets the selected segment. With `multiple` it is a set of toggle chips: `selectedValues` is the array of selected values, the arrows only move the focus and Space or a click toggles. |
 | `nova-segment` | input | `value`, `selected`, `disabled` | — | One mutually exclusive button inside `nova-segmented`. |
 | `nova-radio-group` | input | — | `change` | Vertical radiogroup for `nova-radio` children; the `value` property reads or sets the checked radio, arrows move and check together. |
 | `nova-radio` | input | `value`, `checked`, `disabled` | — | One mutually exclusive choice inside `nova-radio-group`; the label is its text. |

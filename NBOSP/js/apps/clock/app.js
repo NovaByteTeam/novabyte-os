@@ -389,16 +389,13 @@
       box.appendChild(labelInp);
 
       const repeat = createEl('nova-vstack', { gap: '8' });
-      const repeatLbl = createEl('div', { className: 'nbc-repeat-label', textContent: _t('apps.clock.repeat') });
+      const repeatLbl = createEl('div', { className: 'nbc-repeat-label', id: `alarm-repeat-${Date.now()}`, textContent: _t('apps.clock.repeat') });
       repeat.appendChild(repeatLbl);
 
-      const daysRow = createEl('nova-hstack', { className: 'nbc-days', gap: '4' });
-      const dayBtns = DOW_FULL.map((d, i) => {
-        const btn = createEl('nova-checkbox', { checked: al.days.includes(i), title: d, dataset: { i } });
-        btn.textContent = DOW[i];
-        daysRow.appendChild(btn);
-        return btn;
-      });
+      // Repeat days are several choices out of seven: a multi-select
+      // segmented control, one chip per weekday.
+      const daysRow = createEl('nova-segmented', { multiple: true, 'aria-labelledby': repeatLbl.id },
+        DOW_FULL.map((d, i) => createEl('nova-segment', { value: String(i), selected: al.days.includes(i), title: d }, DOW[i])));
       repeat.appendChild(daysRow);
       box.appendChild(repeat);
 
@@ -424,7 +421,7 @@
       saveBtn.addEventListener('click', () => {
         const t = timeInp.value;
         if (!t || !TIME_RE.test(t)) return;
-        const selDays = dayBtns.filter(b => b.checked).map(b => +b.dataset.i);
+        const selDays = daysRow.selectedValues.map(Number);
         const payload = { time: t, label: labelInp.value.trim().slice(0, 64), days: selDays, enabled: true };
         if (isEdit) {
           Object.assign(db.alarms[idx], payload);
@@ -448,7 +445,7 @@
       _activeModal = ov;
       _activeModalTexts = {
         isEdit, modal: ov, repeat: repeatLbl, label: labelInp,
-        dayBtns, delete: delBtn, cancel: cancelBtn, save: saveBtn,
+        days: daysRow, delete: delBtn, cancel: cancelBtn, save: saveBtn,
       };
 
       requestAnimationFrame(() => timeInp.focus());
@@ -778,10 +775,9 @@
             m.modal.setAttribute('heading', m.isEdit ? _t('apps.clock.editAlarm') : _t('apps.clock.addAlarm'));
             m.label.setAttribute('placeholder', _t('apps.clock.labelPlaceholder'));
             m.repeat.textContent = _t('apps.clock.repeat');
-            m.dayBtns.forEach((btn, i) => {
-              btn.title = DOW_FULL[i];
-              // First child only: the kit checkbox keeps a hidden form input after the label.
-              btn.firstChild.textContent = DOW[i];
+            m.days.querySelectorAll('nova-segment').forEach((chip, i) => {
+              chip.title = DOW_FULL[i];
+              chip.textContent = DOW[i];
             });
             if (m.delete) m.delete.textContent = _t('apps.clock.delete');
             m.cancel.textContent = _t('common.cancel');

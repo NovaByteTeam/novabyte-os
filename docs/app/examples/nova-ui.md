@@ -55,6 +55,11 @@ carry the meaning:
     <nova-segment>Cozy</nova-segment>
     <nova-segment disabled>Spacious</nova-segment>
   </nova-segmented>
+  <nova-segmented multiple aria-label="Repeat on">
+    <nova-segment value="mon" selected>Mon</nova-segment>
+    <nova-segment value="tue">Tue</nova-segment>
+    <nova-segment value="wed" selected>Wed</nova-segment>
+  </nova-segmented>
   <nova-radio-group aria-label="Sync speed">
     <nova-radio value="slow">Hourly</nova-radio>
     <nova-radio value="medium" checked>Every 15 minutes</nova-radio>

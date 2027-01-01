@@ -115,28 +115,6 @@
     letter-spacing: 0.08em;
     color: var(--nova-text-muted);
   }
-  /* Day chips: as loose boxes it was unclear which letter belonged to which. */
-  .nbc-days { justify-content: space-between; }
-  .nbc-days nova-checkbox {
-    flex: none;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    gap: 0;
-    border: var(--nova-border-width) solid var(--nova-border);
-    border-radius: 50%;
-    color: var(--nova-text-muted);
-    cursor: pointer;
-  }
-  .nbc-days nova-checkbox::before,
-  .nbc-days nova-checkbox::after { content: none; }
-  .nbc-days nova-checkbox:hover { background: var(--nova-bg-hover); }
-  .nbc-days nova-checkbox[checked] {
-    border-color: var(--nova-accent);
-    background: var(--nova-accent);
-    color: var(--nova-on-accent);
-  }
-
   .nbc-timer-display {
 
     font-size: 68px;
