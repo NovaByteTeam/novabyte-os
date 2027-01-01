@@ -736,6 +736,40 @@
         cell('value=120 clamps', el('nova-progress', { value: '120' }))));
   }
 
+  function desktopSections() {
+    const item = (value, text) => el('nova-menu-item', { value, text });
+    const button = text => el('nova-button', { text });
+    const grid = el('nova-grid-view', { 'multi-select': '', 'aria-label': 'Folders', style: 'width:420px' },
+      ...['Photos', 'Music', 'Documents'].map(name => el('div', { value: name, text: name })));
+    const anchor = el('nova-button', { id: 'ng-teach-anchor', text: 'Show tip' });
+    const tip = el('nova-teaching-tip', { target: '#ng-teach-anchor', heading: 'Find anything', text: 'Type to search your files.' });
+    // Closed until asked: an open tip is fixed to the window and would cover other sections.
+    anchor.addEventListener('click', () => tip.setAttribute('open', ''));
+    return [
+      group('commands', 'Command and menu bars', 'overflow and arrow keys',
+        state(cell('nova-menu-bar', el('nova-menu-bar', { 'aria-label': 'Application' },
+          el('nova-menu', { label: 'File' }, item('new', 'New'), item('open', 'Open')),
+          el('nova-menu', { label: 'Edit' }, item('copy', 'Copy'))))),
+        state(cell('nova-command-bar, narrow', el('nova-command-bar', { 'aria-label': 'Files', style: 'width:260px' },
+          button('New folder'), button('Upload'), button('Rename'), button('Delete')))),
+        state(
+          cell('nova-toggle-button', el('nova-toggle-button', { text: 'Bold' })),
+          cell('pressed', el('nova-toggle-button', { pressed: '', text: 'Italic' })),
+          cell('nova-split-button', el('nova-split-button', { label: 'Save' }, item('as', 'Save as'))))),
+      group('grid-view', 'Grid view', 'click, Ctrl-click or Space to select', state(grid)),
+      group('pickers', 'Calendar and color pickers', 'always visible',
+        state(
+          cell('nova-calendar-view', el('nova-calendar-view', { value: '2027-01-14', 'aria-label': 'Date' })),
+          cell('nova-color-picker', el('nova-color-picker', { value: '#58a6ff', 'aria-label': 'Color' })))),
+      group('extras', 'Ring, rating, pips and teaching tip', '',
+        state(
+          cell('nova-progress-ring', el('nova-progress-ring', { value: '65', 'aria-label': 'Upload' })),
+          cell('nova-rating', el('nova-rating', { value: '3', 'aria-label': 'Rating' })),
+          cell('nova-pips-pager', el('nova-pips-pager', { count: '5', selected: '1', 'aria-label': 'Pages' })),
+          cell('nova-teaching-tip', anchor, tip))),
+    ];
+  }
+
   function edgeCasesSection() {
     const table = el('nova-data-table', { 'aria-label': 'Boundary values table', 'row-height': '32' });
     table.columns = [
@@ -1527,7 +1561,7 @@
       listsSection(), segmentedSection(), radiosSection(), swatchesSection(), menusSection(), fileDropSection(), progressSection(),
       spinnersSection(), badgesSection(),
       avatarsSection(), bannersSection(), emptyStatesSection(), sheetsSection(), tabsSection(),
-      disclosuresSection(), navsSection(), modalsSection(), popoversSection(), feedbackSection(),
+      disclosuresSection(), ...desktopSections(), navsSection(), modalsSection(), popoversSection(), feedbackSection(),
       breadcrumbsSection(), cardsSection(), rowsSection(), inputsSection(), layoutSection(), stacksSection(),
       layoutWorkletSection(), splitSection(), dataSection(), interactionsSection(), formsSection(),
       edgeCasesSection(), variableListSection(), helpersSection(), paletteSection(), chartsSection(), richTextSection(), iconsSection()]) {

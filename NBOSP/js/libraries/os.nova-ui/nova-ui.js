@@ -1402,6 +1402,25 @@ if (hasDom) {
       this.__novaReady = true;
       this.setAttribute('aria-selected', String(this.hasAttribute('selected')));
       makeActivatable(this, { role: 'tab', activate: () => this.choose() });
+      if (this.hasAttribute('closable')) {
+        const close = document.createElement('span');
+        close.className = 'nova-tab-close';
+        close.setAttribute('aria-hidden', 'true');
+        close.textContent = '×';
+        close.addEventListener('click', event => { event.stopPropagation(); this.close(); });
+        this.append(close);
+        this.addEventListener('keydown', event => { if (event.key === 'Delete') this.close(); });
+      }
+    }
+
+    close() {
+      const detail = { value: this.getAttribute('value') };
+      if (!this.dispatchEvent(new CustomEvent('close', { bubbles: true, cancelable: true, detail }))) return;
+      const next = this.nextElementSibling ?? this.previousElementSibling;
+      const wasSelected = this.hasAttribute('selected');
+      this.remove();
+      if (wasSelected) next?.choose?.();
+      next?.focus();
     }
 
     choose() {
@@ -4689,6 +4708,456 @@ if (hasDom) {
     }
   }
 
+  // Command bar, menu bar, grid view, toggle/split buttons, calendar, colour
+  // picker, teaching tip, progress ring, rating and pips pager.
+  const novaEl = (tag, attrs = {}, text) => {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+  const novaEmit = (node, type, detail) =>
+    node.dispatchEvent(new CustomEvent(type, { bubbles: true, detail }));
+  const NOVA_STEP = { ArrowLeft: -1, ArrowRight: 1 };
+
+  // Builds once; re-renders when an observed attribute changes.
+  class NovaSimple extends HTMLElement {
+    connectedCallback() {
+      if (this.__ready) return;
+      this.__ready = true;
+      this.setup();
+      this.render();
+    }
+    attributeChangedCallback() { if (this.__ready) this.render(); }
+    setup() {}
+    render() {}
+    number(name, fallback) {
+      const value = parseFloat(this.getAttribute(name));
+      return Number.isFinite(value) ? value : fallback;
+    }
+  }
+
+  class NovaCommandBar extends NovaSimple {
+    setup() {
+      this.setAttribute('role', 'toolbar');
+      this.__more = novaEl('nova-menu', { label: '⋯', 'aria-label': 'More commands' });
+      this.__more.addEventListener('select', event => {
+        event.stopPropagation();
+        this.__hidden[Number(event.detail.value)]?.click();
+      });
+      this.append(this.__more);
+      this.addEventListener('keydown', event => {
+        const step = NOVA_STEP[event.key];
+        if (!step || this.__more.contains(event.target)
+          && this.__more.open) return;
+        const stops = [...this.__commands().filter(c => !c.hidden && !c.disabled), this.__more]
+          .filter(c => !c.hidden)
+          .map(c => c === this.__more ? c.querySelector('button') : c);
+        const at = stops.indexOf(event.target);
+        if (at < 0) return;
+        event.preventDefault();
+        stops[(at + step + stops.length) % stops.length].focus();
+      });
+      if (typeof ResizeObserver === 'function') {
+        this.__resize = new ResizeObserver(() => this.render());
+        this.__resize.observe(this);
+      }
+    }
+    __commands() { return [...this.children].filter(c => c !== this.__more); }
+    render() {
+      const commands = this.__commands();
+      for (const c of commands) c.hidden = false;
+      this.__more.hidden = true;
+      this.__hidden = [];
+      if (this.scrollWidth <= this.clientWidth) return;
+      this.__more.hidden = false;
+      for (let i = commands.length - 1; i >= 0 && this.scrollWidth > this.clientWidth; i--) {
+        commands[i].hidden = true;
+        this.__hidden.unshift(commands[i]);
+      }
+      this.__more.items = this.__hidden.map((c, i) => ({
+        label: c.textContent.trim(), value: String(i), disabled: c.hasAttribute('disabled'),
+      }));
+    }
+  }
+
+  class NovaMenuBar extends NovaSimple {
+    setup() {
+      this.setAttribute('role', 'menubar');
+      this.addEventListener('keydown', event => {
+        const step = NOVA_STEP[event.key];
+        if (!step) return;
+        const menus = [...this.querySelectorAll(':scope > nova-menu')];
+        const at = menus.findIndex(m => m.contains(event.target));
+        if (at < 0) return;
+        event.preventDefault();
+        const wasOpen = menus[at].open;
+        const next = menus[(at + step + menus.length) % menus.length];
+        menus[at].hide();
+        next.querySelector('.nova-menu-trigger').focus();
+        if (wasOpen) next.show();
+      });
+    }
+  }
+
+  class NovaGridView extends NovaSimple {
+    get selectedValues() {
+      return this.__items().filter(i => i.getAttribute('aria-selected') === 'true')
+        .map(i => i.getAttribute('value'));
+    }
+    __items() { return [...this.children]; }
+    __pick(item, additive) {
+      const multi = this.hasAttribute('multi-select');
+      for (const other of this.__items()) {
+        if (other === item) {
+          const on = multi && additive ? other.getAttribute('aria-selected') !== 'true' : true;
+          other.setAttribute('aria-selected', String(on));
+        } else if (!multi || !additive) other.setAttribute('aria-selected', 'false');
+      }
+      this.__focus(item);
+      novaEmit(this, 'selectionchange', { values: this.selectedValues });
+    }
+    __focus(item) {
+      for (const other of this.__items()) other.tabIndex = other === item ? 0 : -1;
+      item.focus();
+    }
+    setup() {
+      this.setAttribute('role', 'listbox');
+      if (this.hasAttribute('multi-select')) this.setAttribute('aria-multiselectable', 'true');
+      this.__items().forEach((item, i) => {
+        item.setAttribute('role', 'option');
+        item.setAttribute('aria-selected', 'false');
+        item.tabIndex = i ? -1 : 0;
+      });
+      const own = event => this.__items().find(i => i.contains(event.target));
+      this.addEventListener('click', event => {
+        const item = own(event);
+        if (item) this.__pick(item, event.ctrlKey || event.metaKey);
+      });
+      this.addEventListener('dblclick', event => {
+        const item = own(event);
+        if (item) novaEmit(this, 'activate', { value: item.getAttribute('value') });
+      });
+      this.addEventListener('keydown', event => {
+        const items = this.__items();
+        const at = items.indexOf(own(event));
+        if (at < 0) return;
+        const columns = items.filter(i => i.offsetTop === items[0].offsetTop).length || 1;
+        const step = { ...NOVA_STEP, ArrowUp: -columns, ArrowDown: columns }[event.key];
+        if (step) this.__focus(items[at + step] ?? items[at]);
+        else if (event.key === ' ') this.__pick(items[at], true);
+        else if (event.key === 'Enter') novaEmit(this, 'activate', { value: items[at].getAttribute('value') });
+        else return;
+        event.preventDefault();
+      });
+    }
+  }
+
+  class NovaToggleButton extends NovaSimple {
+    static get observedAttributes() { return ['pressed', 'disabled']; }
+    get pressed() { return this.hasAttribute('pressed'); }
+    set pressed(value) { this.toggleAttribute('pressed', Boolean(value)); }
+    setup() {
+      this.setAttribute('role', 'button');
+      const flip = () => {
+        if (this.hasAttribute('disabled')) return;
+        this.pressed = !this.pressed;
+        novaEmit(this, 'change', { pressed: this.pressed });
+      };
+      this.addEventListener('click', flip);
+      this.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        flip();
+      });
+    }
+    render() {
+      const off = this.hasAttribute('disabled');
+      this.tabIndex = off ? -1 : 0;
+      this.setAttribute('aria-disabled', String(off));
+      this.setAttribute('aria-pressed', String(this.pressed));
+    }
+  }
+
+  // <nova-split-button label="Save"> with nova-menu-item children.
+  class NovaSplitButton extends NovaSimple {
+    setup() {
+      const main = novaEl('nova-button', {}, this.getAttribute('label') ?? '');
+      const menu = novaEl('nova-menu', { label: '', 'aria-label': 'More options' });
+      menu.append(...this.querySelectorAll(':scope > nova-menu-item'));
+      main.addEventListener('click', event => {
+        event.stopPropagation();
+        novaEmit(this, 'primary', {});
+      });
+      this.append(main, menu);
+    }
+  }
+
+  const novaIso = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0')].join('-');
+  const novaDate = text => {
+    const [y, m, d] = String(text).split('-').map(Number);
+    return y && m && d ? new Date(y, m - 1, d) : new Date();
+  };
+
+  class NovaCalendarView extends NovaSimple {
+    static get observedAttributes() { return ['value']; }
+    get value() { return this.getAttribute('value') ?? ''; }
+    set value(v) { this.setAttribute('value', v); }
+    setup() {
+      this.setAttribute('role', 'group');
+      this.addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (!button) return;
+        if (button.dataset.month) {
+          this.__month.setMonth(this.__month.getMonth() + Number(button.dataset.month));
+          this.__draw();
+          this.querySelector(`[data-month="${button.dataset.month}"]`).focus();
+        } else this.__choose(button.dataset.date);
+      });
+      this.addEventListener('keydown', event => {
+        const step = { ...NOVA_STEP, ArrowUp: -7, ArrowDown: 7 }[event.key];
+        const from = event.target.dataset?.date;
+        if (!step || !from) return;
+        event.preventDefault();
+        const to = novaDate(from);
+        to.setDate(to.getDate() + step);
+        this.__month = new Date(to.getFullYear(), to.getMonth(), 1);
+        this.__draw(novaIso(to));
+        this.querySelector(`[data-date="${novaIso(to)}"]`).focus();
+      });
+    }
+    __choose(date) {
+      this.value = date;
+      this.querySelector(`[data-date="${date}"]`)?.focus();
+      novaEmit(this, 'change', { value: date });
+    }
+    render() {
+      const date = novaDate(this.value);
+      this.__month = new Date(date.getFullYear(), date.getMonth(), 1);
+      this.__draw();
+    }
+    __draw(focusDate) {
+      const month = this.__month;
+      const head = novaEl('div', { class: 'nova-cal-head' });
+      head.append(
+        novaEl('button', { type: 'button', 'data-month': '-1', 'aria-label': 'Previous month' }, '‹'),
+        novaEl('strong', { 'aria-live': 'polite' },
+          month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })),
+        novaEl('button', { type: 'button', 'data-month': '1', 'aria-label': 'Next month' }, '›'));
+      const grid = novaEl('div', { class: 'nova-cal-grid' });
+      for (let i = 0; i < 7; i++) {
+        grid.append(novaEl('span', {}, new Date(2024, 0, 1 + i)
+          .toLocaleDateString(undefined, { weekday: 'short' }).slice(0, 2)));
+      }
+      const day = new Date(month);
+      day.setDate(1 - (month.getDay() + 6) % 7);
+      const today = novaIso(new Date());
+      const inMonth = text => text.slice(0, 7) === novaIso(month).slice(0, 7);
+      const stop = focusDate ?? (inMonth(this.value) ? this.value : novaIso(month));
+      for (let i = 0; i < 42; i++, day.setDate(day.getDate() + 1)) {
+        const iso = novaIso(day);
+        const button = novaEl('button', {
+          type: 'button', 'data-date': iso, tabindex: iso === stop ? '0' : '-1',
+          'aria-label': day.toLocaleDateString(undefined, { dateStyle: 'full' }),
+          'aria-pressed': String(iso === this.value),
+        }, String(day.getDate()));
+        if (!inMonth(iso)) button.className = 'outside';
+        if (iso === today) button.setAttribute('aria-current', 'date');
+        grid.append(button);
+      }
+      this.replaceChildren(head, grid);
+    }
+  }
+
+  class NovaColorPicker extends NovaSimple {
+    static get observedAttributes() { return ['value']; }
+    get value() { return this.getAttribute('value') || '#58a6ff'; }
+    set value(v) { this.setAttribute('value', v); }
+    setup() {
+      this.setAttribute('role', 'group');
+      this.__hsv = [0, 1, 1];
+      this.__area = novaEl('div', {
+        class: 'nova-color-area', tabindex: '0', role: 'slider',
+        'aria-label': 'Saturation and brightness',
+      });
+      this.__thumb = novaEl('i');
+      this.__area.append(this.__thumb);
+      this.__hue = novaEl('input', { type: 'range', min: '0', max: '360', class: 'nova-color-hue', 'aria-label': 'Hue' });
+      this.__hex = novaEl('input', { type: 'text', maxlength: '7', 'aria-label': 'Hex colour' });
+      this.append(this.__area, this.__hue, this.__hex);
+      const point = event => {
+        const box = this.__area.getBoundingClientRect();
+        const clamp = n => Math.min(1, Math.max(0, n));
+        this.__set(this.__hsv[0], clamp((event.clientX - box.left) / box.width),
+          clamp(1 - (event.clientY - box.top) / box.height));
+      };
+      this.__area.addEventListener('pointerdown', event => {
+        this.__area.setPointerCapture(event.pointerId);
+        point(event);
+      });
+      this.__area.addEventListener('pointermove', event => {
+        if (this.__area.hasPointerCapture(event.pointerId)) point(event);
+      });
+      this.__area.addEventListener('keydown', event => {
+        const move = { ArrowLeft: [-0.02, 0], ArrowRight: [0.02, 0], ArrowUp: [0, 0.02], ArrowDown: [0, -0.02] }[event.key];
+        if (!move) return;
+        event.preventDefault();
+        const [h, s, v] = this.__hsv;
+        this.__set(h, Math.min(1, Math.max(0, s + move[0])), Math.min(1, Math.max(0, v + move[1])));
+      });
+      this.__hue.addEventListener('input', event => {
+        event.stopPropagation();
+        this.__set(Number(this.__hue.value), this.__hsv[1], this.__hsv[2]);
+      });
+      this.__hex.addEventListener('change', event => {
+        event.stopPropagation();
+        if (!/^#[0-9a-f]{6}$/i.test(this.__hex.value)) { this.__paint(); return; }
+        this.value = this.__hex.value.toLowerCase();
+        novaEmit(this, 'change', { value: this.value });
+      });
+    }
+    __set(h, s, v) {
+      this.__hsv = [h, s, v];
+      const channel = n => {
+        const k = (n + h / 60) % 6;
+        return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))))
+          .toString(16).padStart(2, '0');
+      };
+      this.__own = true;
+      this.value = `#${channel(5)}${channel(3)}${channel(1)}`;
+      this.__own = false;
+      this.__paint();
+      novaEmit(this, 'change', { value: this.value });
+    }
+    render() {
+      if (this.__own) return;
+      const [r, g, b] = (this.value.match(/[0-9a-f]{2}/gi) ?? ['0', '0', '0']).map(x => parseInt(x, 16) / 255);
+      const v = Math.max(r, g, b), d = v - Math.min(r, g, b);
+      const h = !d ? 0 : v === r ? ((g - b) / d + 6) % 6 : v === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      this.__hsv = [h * 60, v ? d / v : 0, v];
+      this.__paint();
+    }
+    __paint() {
+      const [h, s, v] = this.__hsv;
+      this.__area.style.setProperty('--hue', h);
+      this.__thumb.style.left = `${s * 100}%`;
+      this.__thumb.style.top = `${(1 - v) * 100}%`;
+      this.__area.setAttribute('aria-valuenow', Math.round(s * 100));
+      this.__area.setAttribute('aria-valuetext', this.value);
+      this.__hue.value = h;
+      this.__hex.value = this.value;
+    }
+  }
+
+  class NovaProgressRing extends NovaSimple {
+    static get observedAttributes() { return ['value', 'max']; }
+    setup() { this.setAttribute('role', 'progressbar'); }
+    render() {
+      const max = this.number('max', 100) || 100;
+      const percent = Math.round(Math.min(1, Math.max(0, this.number('value', 0) / max)) * 100);
+      this.style.setProperty('--percent', percent);
+      this.setAttribute('aria-valuenow', percent);
+      this.replaceChildren(novaEl('span', {}, `${percent}%`));
+    }
+  }
+
+  class NovaRating extends NovaSimple {
+    static get observedAttributes() { return ['value', 'max']; }
+    get value() { return this.number('value', 0); }
+    set value(v) { this.setAttribute('value', v); }
+    setup() {
+      this.setAttribute('role', 'slider');
+      this.tabIndex = 0;
+      const pick = n => {
+        this.value = Math.min(this.number('max', 5), Math.max(0, n));
+        novaEmit(this, 'change', { value: this.value });
+      };
+      this.addEventListener('click', event => {
+        if (event.target.dataset.star) pick(Number(event.target.dataset.star));
+      });
+      this.addEventListener('keydown', event => {
+        const step = { ...NOVA_STEP, ArrowDown: -1, ArrowUp: 1 }[event.key];
+        if (!step) return;
+        event.preventDefault();
+        pick(this.value + step);
+      });
+    }
+    render() {
+      const max = this.number('max', 5);
+      this.setAttribute('aria-valuemin', '0');
+      this.setAttribute('aria-valuemax', max);
+      this.setAttribute('aria-valuenow', this.value);
+      this.replaceChildren(...Array.from({ length: max }, (_, i) => novaEl('span',
+        { 'data-star': i + 1, 'aria-hidden': 'true', class: i < this.value ? 'on' : '' },
+        i < this.value ? '★' : '☆')));
+    }
+  }
+
+  class NovaPipsPager extends NovaSimple {
+    static get observedAttributes() { return ['count', 'selected']; }
+    get selected() { return this.number('selected', 0); }
+    set selected(v) { this.setAttribute('selected', v); }
+    setup() {
+      this.setAttribute('role', 'group');
+      const pick = n => {
+        const next = Math.min(this.number('count', 1) - 1, Math.max(0, n));
+        if (next === this.selected) return;
+        this.selected = next;
+        this.children[next].focus();
+        novaEmit(this, 'change', { selected: next });
+      };
+      this.addEventListener('click', event => {
+        if (event.target.dataset.page) pick(Number(event.target.dataset.page));
+      });
+      this.addEventListener('keydown', event => {
+        const step = NOVA_STEP[event.key];
+        if (!step) return;
+        event.preventDefault();
+        pick(this.selected + step);
+      });
+    }
+    render() {
+      const count = this.number('count', 1);
+      while (this.children.length > count) this.lastChild.remove();
+      while (this.children.length < count) this.append(novaEl('button', { type: 'button' }));
+      [...this.children].forEach((pip, i) => {
+        pip.dataset.page = i;
+        pip.tabIndex = i === this.selected ? 0 : -1;
+        pip.setAttribute('aria-label', `Page ${i + 1}`);
+        pip.setAttribute('aria-current', String(i === this.selected));
+      });
+    }
+  }
+
+  // <nova-teaching-tip target="#id" heading="…" open>Body text</nova-teaching-tip>
+  class NovaTeachingTip extends NovaSimple {
+    static get observedAttributes() { return ['open']; }
+    setup() {
+      this.setAttribute('role', 'dialog');
+      this.setAttribute('aria-label', this.getAttribute('heading') ?? 'Tip');
+      const close = novaEl('button', { type: 'button', 'aria-label': 'Close tip' }, '×');
+      close.addEventListener('click', () => this.__close());
+      this.prepend(novaEl('strong', {}, this.getAttribute('heading') ?? ''), close);
+      this.addEventListener('keydown', event => { if (event.key === 'Escape') this.__close(); });
+      this.__place = () => this.render();
+      window.addEventListener('resize', this.__place);
+    }
+    disconnectedCallback() { window.removeEventListener('resize', this.__place); }
+    __close() {
+      this.removeAttribute('open');
+      document.querySelector(this.getAttribute('target'))?.focus();
+      novaEmit(this, 'close', {});
+    }
+    render() {
+      const target = document.querySelector(this.getAttribute('target'));
+      if (!this.hasAttribute('open') || !target) return;
+      const box = target.getBoundingClientRect();
+      this.style.left = `${Math.max(8, Math.min(box.left, window.innerWidth - this.offsetWidth - 8))}px`;
+      this.style.top = `${box.bottom + 10}px`;
+    }
+  }
+
   const ELEMENTS = {
     'nova-button': NovaButton,
     'nova-toggle': NovaToggle,
@@ -4740,6 +5209,17 @@ if (hasDom) {
     'nova-swatch-picker': NovaSwatchPicker,
     'nova-swatch': NovaSwatch,
     'nova-file-drop': NovaFileDrop,
+    'nova-command-bar': NovaCommandBar,
+    'nova-menu-bar': NovaMenuBar,
+    'nova-grid-view': NovaGridView,
+    'nova-toggle-button': NovaToggleButton,
+    'nova-split-button': NovaSplitButton,
+    'nova-calendar-view': NovaCalendarView,
+    'nova-color-picker': NovaColorPicker,
+    'nova-progress-ring': NovaProgressRing,
+    'nova-rating': NovaRating,
+    'nova-pips-pager': NovaPipsPager,
+    'nova-teaching-tip': NovaTeachingTip,
   };
   for (const [name, constructor] of Object.entries(ELEMENTS)) {
     if (!customElements.get(name)) customElements.define(name, constructor);

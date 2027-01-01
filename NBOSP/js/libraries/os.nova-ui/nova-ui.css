@@ -2584,3 +2584,66 @@ nova-tree .nova-tree-drop-target {
   white-space: nowrap;
   pointer-events: none;
 }
+
+/* Command bar, menu bar and buttons */
+nova-command-bar, nova-menu-bar { display: flex; align-items: center; gap: var(--nova-space-2); min-width: 0; }
+nova-command-bar { overflow: clip; overflow-clip-margin: 4px; }
+nova-command-bar:has(nova-menu [aria-expanded="true"]) { overflow: visible; }
+nova-command-bar > * { flex: none; white-space: nowrap; }
+nova-command-bar > [hidden] { display: none !important; }
+nova-menu-bar .nova-menu-trigger { background: transparent; border-color: transparent; }
+nova-menu-bar .nova-menu-chevron { display: none; }
+nova-toggle-button { display: inline-block; padding: var(--nova-space-3) var(--nova-space-6); border: var(--nova-border-width) solid var(--nova-border); border-radius: var(--nova-r-control); cursor: pointer; user-select: none; }
+nova-toggle-button[pressed] { background: var(--nova-accent); color: var(--nova-on-accent); }
+nova-toggle-button[disabled] { opacity: .5; cursor: default; }
+nova-split-button { display: inline-flex; gap: var(--nova-space-1); }
+
+/* Grid view */
+nova-grid-view { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--nova-grid-min), 1fr)); gap: var(--nova-space-4); }
+nova-grid-view > * { padding: var(--nova-space-8); border: var(--nova-border-width) solid var(--nova-border); border-radius: var(--nova-r-sm); text-align: center; cursor: pointer; user-select: none; }
+nova-grid-view > [aria-selected="true"] { background: var(--nova-accent-muted); border-color: var(--nova-accent); }
+
+/* Calendar and colour picker */
+nova-calendar-view, nova-color-picker { display: inline-flex; flex-direction: column; gap: var(--nova-space-4); width: 260px; }
+nova-calendar-view button, nova-teaching-tip button { font: inherit; color: inherit; background: transparent; border: 1px solid transparent; border-radius: var(--nova-r-control); cursor: pointer; }
+.nova-cal-head { display: flex; justify-content: space-between; align-items: center; }
+.nova-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--nova-space-1); text-align: center; }
+.nova-cal-grid span { color: var(--nova-text-2); font-size: .85em; }
+.nova-cal-grid button { aspect-ratio: 1; padding: 0; }
+.nova-cal-grid .outside { color: var(--nova-text-2); opacity: .5; }
+.nova-cal-grid [aria-current="date"] { border-color: var(--nova-accent); }
+.nova-cal-grid [aria-pressed="true"] { background: var(--nova-accent); color: var(--nova-on-accent); }
+.nova-color-area { position: relative; height: 150px; border-radius: var(--nova-r-control); touch-action: none; cursor: crosshair; background: linear-gradient(transparent, #000), linear-gradient(90deg, #fff, hsl(var(--hue) 100% 50%)); forced-color-adjust: none; }
+.nova-color-area i { position: absolute; width: 12px; height: 12px; margin: -6px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 2px #000; pointer-events: none; }
+nova-color-picker .nova-color-hue { appearance: none; width: 100%; height: 12px; border-radius: 6px; background: linear-gradient(90deg, red, #ff0, lime, cyan, blue, magenta, red); forced-color-adjust: none; }
+nova-color-picker .nova-color-hue::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 1px solid #000; }
+
+/* Ring, rating, pips, tabs, teaching tip */
+nova-progress-ring { display: inline-grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: conic-gradient(var(--nova-accent) calc(var(--percent) * 1%), var(--nova-border) 0); }
+nova-progress-ring span { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--nova-bg); font-size: .85em; }
+nova-rating { display: inline-flex; font-size: 22px; cursor: pointer; }
+nova-rating .on { color: var(--nova-warning); }
+nova-pips-pager { display: inline-flex; gap: var(--nova-space-3); }
+nova-pips-pager button { width: 10px; height: 10px; padding: 0; border: 0; border-radius: 50%; background: var(--nova-border-strong); cursor: pointer; }
+nova-pips-pager button[aria-current="true"] { background: var(--nova-accent); }
+.nova-tab-close { margin-inline-start: var(--nova-space-4); }
+nova-teaching-tip { display: none; position: fixed; z-index: 1000; width: 240px; padding: var(--nova-space-6); background: var(--nova-bg); border: var(--nova-border-width) solid var(--nova-accent); border-radius: var(--nova-r-sm); box-shadow: var(--nova-elevation-3); }
+nova-teaching-tip[open] { display: block; }
+nova-teaching-tip strong { display: block; margin-inline-end: 24px; }
+nova-teaching-tip button { position: absolute; top: 4px; inset-inline-end: 4px; }
+
+nova-toggle-button:focus-visible, nova-toggle-button.nova-focus,
+nova-grid-view > *:focus-visible, nova-grid-view > *.nova-focus,
+nova-rating:focus-visible, nova-rating.nova-focus,
+.nova-color-area:focus-visible, .nova-color-area.nova-focus,
+nova-calendar-view button:focus-visible, nova-calendar-view button.nova-focus,
+nova-pips-pager button:focus-visible, nova-pips-pager button.nova-focus { outline: 2px solid var(--nova-accent); outline-offset: 2px; }
+
+/* Contrast themes: states drawn with backgrounds need system colours. */
+@media (forced-colors: active) {
+  nova-toggle-button[pressed], .nova-cal-grid [aria-pressed="true"], nova-grid-view > [aria-selected="true"], nova-pips-pager button[aria-current="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  nova-pips-pager button { border: 1px solid ButtonText; }
+  nova-progress-ring { forced-color-adjust: none; background: conic-gradient(Highlight calc(var(--percent) * 1%), GrayText 0); }
+  nova-progress-ring span { background: Canvas; color: CanvasText; }
+}
+nova-color-picker input[type="text"] { font: inherit; color: var(--nova-text); background: var(--nova-bg-sunken); border: var(--nova-border-width) solid var(--nova-border); border-radius: var(--nova-r-control); padding: var(--nova-space-3) var(--nova-space-4); }
