@@ -2783,12 +2783,20 @@ if (hasDom) {
           if (index === cursor.row && col + (this.selectable ? 1 : 0) === cursor.col) cell.classList.add('nova-table-active');
           if (this.editable && column.editable) cell.classList.add('nova-table-cell-editable');
           const value = item?.[column.key];
+          // The cell is a flex box, where bare text never ellipsizes and a
+          // right-aligned overflow loses its leading digits.
+          const appendText = text => {
+            const span = document.createElement('span');
+            span.className = 'nova-table-cell-text';
+            span.textContent = text;
+            cell.append(span);
+          };
           if (typeof this.renderCell === 'function') {
             const rendered = this.renderCell(value, { item, column, index, col });
             if (rendered instanceof Node) cell.append(rendered);
-            else if (rendered != null) cell.append(String(rendered));
+            else if (rendered != null) appendText(String(rendered));
           } else {
-            cell.append(typeof value === 'string' || typeof value === 'number' ? String(value) : '');
+            appendText(typeof value === 'string' || typeof value === 'number' ? String(value) : '');
           }
           fragment.append(cell);
         });

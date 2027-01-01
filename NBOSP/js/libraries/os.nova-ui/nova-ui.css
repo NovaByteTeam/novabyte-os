@@ -2335,6 +2335,7 @@ nova-data-table.nova-focus {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.nova-table-cell-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .nova-table-cell.nova-table-active { background: var(--nova-accent-muted); }
 nova-data-table:not(:focus):not(.nova-focus) .nova-table-cell.nova-table-active {
   background: transparent;
