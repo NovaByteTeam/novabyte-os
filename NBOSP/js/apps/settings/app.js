@@ -924,9 +924,13 @@
       const clockGroup = settingsGroup(_t('settings.appearance.clock'));
       clockGroup.appendChild(buildToggleRow({
         labelText: _t('settings.appearance.timeFormat'),
+        desc: systemSettings.get('clockFormat') === '24h' ? '14:30' : '2:30 PM',
         ariaLabel: _t('settings.appearance.toggle24hAria'),
         checked: systemSettings.get('clockFormat') === '24h',
-        onChange: (next) => systemSettings.set('clockFormat', next ? '24h' : '12h'),
+        onChange: (next) => {
+          systemSettings.set('clockFormat', next ? '24h' : '12h');
+          renderContent();
+        },
       }));
       mainContent.appendChild(clockGroup);
     }

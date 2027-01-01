@@ -50,6 +50,8 @@ html, body {
 
 /* Wizard layout; controls and theming come from os.nova-ui. */
 .app-window[data-app-id="com.nbosp.setup"] {
+  /* nova-ui defaults to 28px desktop controls, too small for a full-screen wizard. */
+  --nova-control-height: 40px;
   .window-content { min-width: 0; min-height: 0; overflow: hidden; }
   .nvsetup-brand { font-weight: 600; font-size: 14px; color: var(--nova-text-2); }
   .nvsetup-logo { width: 22px; height: 22px; }

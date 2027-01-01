@@ -17,12 +17,16 @@
   .nk-sidebar-lock { margin-inline-start: auto; color: var(--nova-text-muted); }
   .nk-content { padding: var(--nova-space-8); }
   .nk-page { align-content: start; }
+  /* Three short cards side by side stretch to the tallest; one column reads cleaner. */
+  .nk-page[data-current-tab="appearance"] { grid-template-columns: minmax(0, 36rem); }
   .nk-wide,
   .nk-group--wide { grid-column: 1 / -1; }
 
   /* Page header: the section's icon in a tinted box beside its name. */
   .nk-page-header { align-items: center; }
   .nk-page-icon {
+    display: grid;
+    place-items: center;
     width: 2.5rem;
     height: 2.5rem;
     border: var(--nova-border-width) solid var(--nova-border-subtle);
