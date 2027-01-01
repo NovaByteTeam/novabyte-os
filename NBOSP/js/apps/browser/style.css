@@ -116,6 +116,8 @@
     background: var(--nova-bg);
   }
   .speed-dial.incognito { background: var(--nova-bg-sunken); }
+  /* A short window scrolls the page instead of squashing the tiles. */
+  .speed-dial > * { flex-shrink: 0; }
   .br-greeting { margin: 0; }
   .br-dial-grid { width: 100%; max-width: 40rem; }
   nova-button.speed-dial-tile {
@@ -137,9 +139,8 @@
   .br-dial-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .br-dial-hint { margin: 0; text-align: center; }
   .br-dial-recent { width: auto; max-width: 100%; align-items: center; }
-  .br-dial-recent-title { max-width: 24rem; }
   .br-dial-heading { text-transform: uppercase; letter-spacing: 0.06em; }
-  .br-dial-recent-title { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .br-dial-recent-title { flex: 1 1 0; min-width: 0; max-width: 24rem; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* Bookmarks and history panel. */
   .browser-panel {
@@ -150,7 +151,9 @@
     z-index: 100;
     width: 300px;
     border-left: var(--nova-border-width) solid var(--nova-border-subtle);
-    background: var(--nova-bg-elevated);
+    /* The elevated tint is translucent; the opaque base keeps the page from
+       showing through the text. */
+    background: linear-gradient(var(--nova-bg-elevated), var(--nova-bg-elevated)), var(--nova-bg);
     box-shadow: var(--nova-elevation-2);
   }
   .br-panel-title { flex: 1 1 auto; }

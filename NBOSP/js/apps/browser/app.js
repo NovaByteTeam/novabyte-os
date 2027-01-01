@@ -4622,7 +4622,7 @@
       const old = viewport.querySelector('.browser-settings-page');
       if (old) old.remove();
 
-      const page = createEl('nova-hstack', { className: 'nova-app browser-settings-page', gap: '0' });
+      const page = createEl('nova-hstack', { className: 'nova-app browser-settings-page', gap: '0', align: 'stretch' });
 
       const getBPref = (key, def) => getSetting(key, def);
       const setBPref = (key, val) => saveSetting(key, val);
