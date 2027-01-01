@@ -1973,6 +1973,7 @@ nova-chip,
   font-size: var(--nova-font-size);
   color: var(--nova-text);
 }
+nova-chip { cursor: pointer; user-select: none; -webkit-user-select: none; }
 nova-chip:hover,
 nova-chip.nova-hover { background: var(--nova-bg-hover); }
 nova-chip[selected] {
@@ -1984,7 +1985,7 @@ nova-chip.nova-focus {
   outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
   outline-offset: var(--nova-focus-ring-offset);
 }
-nova-chip[disabled] { opacity: var(--nova-disabled-opacity); }
+nova-chip[disabled] { opacity: var(--nova-disabled-opacity); cursor: default; }
 nova-tag-input {
   display: flex;
   flex-wrap: wrap;
