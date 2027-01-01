@@ -1846,9 +1846,9 @@ nova-list-item.nova-hover { background: var(--nova-bg-hover); }
 nova-list-item[selected] {
   background: var(--nova-accent-muted);
   /* The tint alone read as no highlight at all on the dark sidebar; the
-     accent text matches tabs' selected treatment. */
+     accent text matches tabs' selected treatment. No weight change: bolder
+     text is wider, which resizes shrink-to-fit lists on selection. */
   color: var(--nova-accent);
-  font-weight: var(--nova-font-weight-selected);
 }
 nova-list-item[disabled] {
   opacity: var(--nova-disabled-opacity);
