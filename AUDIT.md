@@ -116,12 +116,12 @@ Paths: `NBOSP/js/libraries/os.nova-ui/nova-ui.js` (4,972 lines) and
 | createNovaDragReorder | [x] | n/a | [x] | [x] | F-30 |
 | createNovaToggle / createNovaToast | [x] | [x] | [x] | [x] | no defects |
 | createNovaPrompt / createNovaCommandPalette | [x] | n/a | [x] | [x] | no defects: palette opens focused, filters, runs on Enter, closes on Escape (Chromium) |
-| applyAppearance / applyNativeControls / token bridge | [ ] | [ ] | [ ] | [ ] | |
+| applyAppearance / applyNativeControls / token bridge | [x] | [x] | [x] | [x] | F-31, D-06: flags written to `data-nova-*` (unit tests); token bridge writes `--nova-*` inline; `applyNativeControls` marks the container and returns a remover; flags are read from the document root only (documented) |
 | Reactive core (defineNovaReactiveProperty, scheduleNovaRender) | [ ] | [ ] | [ ] | [ ] | |
 | rovingGroup / makeActivatable / requestFlip | [ ] | [ ] | [ ] | [ ] | |
 | Form participation (hidden participants, validation proxy) | [x] | n/a | [x] | [x] | real form in Chromium: FormData, required toggle and field, reportValidity focus, requestSubmit all correct |
-| Seven themes, reduceMotion, highContrast, removeTransparency | [ ] | [ ] | [ ] | [ ] | |
-| default and flat styles, custom accent (light and dark) | [ ] | [ ] | [ ] | [ ] | |
+| Seven themes, reduceMotion, highContrast, removeTransparency | [x] | [x] | [x] | [x] | strip of every control kind in the seven themes, the three flags and flat style (DSF 3, all viewed): text, borders, selection and the error state stay legible; reduceMotion is a no-op in a still by nature; F-31 found with a kit-only probe |
+| default and flat styles, custom accent (light and dark) | [x] | [x] | [x] | [x] | flat: no elevation, 4px control radius, stronger border; near-white and near-black accents: on-accent text follows the token everywhere; the toggle thumb is fixed white and only merges with the track under a near-white accent (cosmetic, no fix) |
 | Disconnect / reconnect cleanup across all elements | [ ] | n/a | [ ] | [ ] | |
 
 ### Tooling, tests and docs
@@ -180,7 +180,9 @@ fix. Hashes are filled in on the update after the fix commit.
 | F-27 | medium | createNovaContextMenu | nova-ui.js `onContextMenu` | a right-click near the right or bottom edge put the menu off screen; it now opens leftwards or upwards from the pointer | fixed in 15f392cb |
 | F-28 | low | nova-hstack, nova-vstack | nova-ui.js `NovaLayoutBase.__applyAttribute` | `min-item-size="120"` was passed through as the unitless `120`, which made the `flex` declaration invalid and the attribute inert; `120px` worked | fixed in 594f82db |
 | F-29 | low | nova-hstack `collapse` | nova-ui.css container query | in a collapsed row of auto height the content `nova-pane` gets `flex: 1 1 0%` and `overflow: auto`, so it shows nothing; needs a definite height; no app uses `collapse` | left alone |
-| F-30 | low | createNovaDragReorder | nova-ui.js `onKeyDown` | moving a focused node in the DOM drops its focus, so an Alt+Arrow reorder left the user on the page body (Chromium); the moved child is refocused | fixed |
+| F-30 | low | createNovaDragReorder | nova-ui.js `onKeyDown` | moving a focused node in the DOM drops its focus, so an Alt+Arrow reorder left the user on the page body (Chromium); the moved child is refocused | fixed in 27a5e2d8 |
+| F-31 | medium | nova-ui.css appearance flags | `:root[data-nova-transparency="reduced"], :root[data-nova-contrast="high"]` rule | with `transparentSurfaces: false` or `highContrast: true` the rule only removed the panel blur; `--nova-bg-elevated` kept the theme alpha (80% in nova-dark, 22% in the kit fallback), so every menu, select, combobox, popover, tooltip, toast and dialog panel showed the page through it with no blur (computed style and screenshot, host-variable and guest-token paths); the accessibility setting made panels harder to read. Elevated surfaces now take the opaque base surface, as the OS host does in this mode | fixed |
+| D-06 | low | docs | docs/ui/nova-ui/helpers.md applyAppearance, tokens.md | `highContrast` was documented as switching to the high-contrast colors (the kit changes no colors; they come from the tokens) and `transparentSurfaces` as removing transparent backgrounds (before F-31 it removed only the blur); both rows and the attribute list now say what happens, and that the flags are read from the document root only | fixed |
 | D-04 | low | docs | docs/ui/nova-ui/components.md nova-tree | "your objects are never mutated" did not hold for an uncancelled `nodemove`, whose default reparents the array passed as `items`; the tree section now says so | fixed in d5013fb3 |
 | D-01 | low | docs | docs/ui/nova-ui/components.md nova-combobox | text said the list closes after each choice with `multiple`; the code keeps it open. Backspace shortcut undocumented | fixed in 5343a0e7 |
 | D-03 | low | docs | docs/ui/nova-ui/components.md nova-data-table | text said sorting is done by the app and to reassign `items`; the table sorts its own view, and reassigning `items` clears the selection | fixed in 08e28539 |
@@ -201,6 +203,6 @@ listed here with the reason.
 
 ## Next step
 
-Commit the drag reorder focus fix (F-30), then sweep the seven themes and
-the three flags across a strip of every control, read the remaining docs
-against the source, and scan the consumers.
+Read the remaining docs (reference/nova-ui.md, app examples, ui/nova-ui
+companions, declaring, styling, things, troubleshooting, index) against the
+source, then scan the consumers of the kit and close the checklist.

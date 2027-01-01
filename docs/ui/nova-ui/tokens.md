@@ -95,9 +95,15 @@ root-only motion, contrast, transparency or style rules.
   `reduceMotion` is true and `full` otherwise.
 - `data-nova-contrast="normal|high"` reflects the system's contrast setting.
   `applyAppearance` writes `high` when `highContrast` is true and `normal`
-  otherwise; high contrast also disables NovaUI panel blur.
+  otherwise. The colors come from the theme tokens; high contrast itself
+  turns off NovaUI panel blur and, like reduced transparency below, makes
+  the panels opaque.
 - `data-nova-transparency="full|reduced"` controls NovaUI's frosted panels.
   The appearance bridge writes `reduced` when `transparentSurfaces` is false
-  or high contrast is enabled.
+  or high contrast is enabled. Under `reduced` the panels lose their blur and
+  `--nova-bg-elevated` resolves to the opaque base surface `--nova-bg`, so
+  nothing behind a menu, popover, tooltip, toast or dialog shows through.
+  The hover and selection tints and the dialog's dimming scrim stay
+  translucent; they sit on an opaque surface.
 - `data-nova-style="flat"` selects the flat style: no elevation, stronger
   borders, tighter radii.

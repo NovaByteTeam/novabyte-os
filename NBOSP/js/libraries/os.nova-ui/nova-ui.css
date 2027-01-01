@@ -151,9 +151,18 @@
   }
 }
 
+/* Reduced transparency and high contrast: panels keep their colour but must
+   not show the page through them. --nova-bg-elevated carries alpha in the OS
+   themes (nova-dark is 80% opaque), so removing only the blur would leave a
+   menu's text colliding with the text behind it. Elevated surfaces collapse
+   onto the base surface, as the OS does for its own chrome in this mode.
+   !important because the appearance bridge writes --nova-bg-elevated inline
+   on the root; tints (--nova-bg-hover, --nova-accent-muted) and the modal
+   scrim stay translucent, they sit on an opaque surface. */
 :root[data-nova-transparency="reduced"],
 :root[data-nova-contrast="high"] {
   --nova-blur: none !important;
+  --nova-bg-elevated: var(--nova-bg) !important;
 }
 
 [hidden] { display: none !important; }

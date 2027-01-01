@@ -259,8 +259,8 @@ transparency preferences.
 |---|---|
 | `tokens` | A map from the OS variable names of [2. Design tokens](./tokens.md) to values. Only the names in that table are applied. |
 | `reduceMotion` | `true` switches animations off. |
-| `highContrast` | `true` switches to the high-contrast colors. |
-| `transparentSurfaces` | `false` removes transparent backgrounds. |
+| `highContrast` | `true` marks the page as high contrast: panels lose their blur and become opaque. The colors themselves come from the theme tokens. |
+| `transparentSurfaces` | `false` removes panel blur and transparency: panels take the opaque base background instead of a see-through one. |
 | `novaStyle` | `'flat'` selects the flat style; any other value selects the default style. |
 
 ```js
@@ -290,7 +290,10 @@ if (typeof NovaUI.applyAppearance === 'function') {
 
 The preferences are written to the page as data attributes that the
 stylesheet reacts to: `data-nova-motion="reduced"`, `data-nova-contrast="high"`,
-`data-nova-transparency="reduced"` and `data-nova-style="flat"`. An empty or
+`data-nova-transparency="reduced"` and `data-nova-style="flat"`. The stylesheet
+reads them from the document root only, so pass `reduceMotion`, `highContrast`,
+`transparentSurfaces` and `novaStyle` without a second argument; an element
+passed as `root` receives the token overrides alone. An empty or
 missing appearance object changes nothing.
 
 ## applyNativeControls

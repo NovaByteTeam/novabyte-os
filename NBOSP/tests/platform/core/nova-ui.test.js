@@ -504,6 +504,27 @@ describe('selected segment focus', () => {
   });
 });
 
+describe('reduced transparency and high contrast', () => {
+  // jsdom computes no styles, so the stylesheet is read as text like the
+  // other CSS-only tests. The OS themes give --bg-elevated an alpha (nova-dark
+  // is 80% opaque), so a panel that loses its blur must also lose that alpha.
+  const css = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+
+  it('collapses elevated panels onto the opaque base surface', () => {
+    expect(css).toMatch(
+      /:root\[data-nova-transparency="reduced"\],\s*:root\[data-nova-contrast="high"\]\s*\{[^}]*--nova-bg-elevated:\s*var\(--nova-bg\)\s*!important/,
+    );
+    expect(css).toMatch(
+      /:root\[data-nova-transparency="reduced"\],\s*:root\[data-nova-contrast="high"\]\s*\{[^}]*--nova-blur:\s*none\s*!important/,
+    );
+  });
+
+  it('keeps the frosted panel surface translucent when neither flag is set', () => {
+    expect(css).toMatch(/:root\s*\{[^}]*--nova-bg-elevated:\s*var\(--bg-elevated,\s*rgba\(/);
+  });
+});
+
 describe('nova-radio focus', () => {
   it('draws the focus ring inside the row so hover fill stays separate', () => {
     const css = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
