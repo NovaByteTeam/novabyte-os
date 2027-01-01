@@ -1732,6 +1732,8 @@ nova-segmented {
   background: var(--nova-bg-sunken);
 }
 nova-segment {
+  flex: 1 0 auto;
+  text-align: center;
   padding: calc(var(--nova-space-2) - 1px) var(--nova-space-6);
   border-radius: calc(var(--nova-r-control) - var(--nova-space-2));
   color: var(--nova-text);
