@@ -181,15 +181,13 @@
     text-align: start;
   }
 
-  /* About: the logo beside the product name; the version row is a kit
-     button laid out like the rows around it. */
+  /* About: the logo beside the product name; the version value is a
+     chromeless button so its row matches the others. */
   .nk-about-logo { align-items: center; }
   .nk-about-logo-img { border-radius: var(--nova-r-md); }
-  .nk-version-row {
-    flex: 1 1 0;
-    min-width: 0;
-    justify-content: space-between;
-    padding-inline: 0;
+  .nk-version-value {
+    min-height: 0;
+    padding: 0;
     border: 0;
     background: transparent;
   }
