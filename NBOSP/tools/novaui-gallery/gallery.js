@@ -241,7 +241,8 @@
         el('div', { class: 'ng-token-type' },
           el('span', { class: 'nova-title', text: 'Title text' }),
           el('span', { text: 'Body text follows the current theme font and size.' }),
-          el('span', { class: 'nova-caption', style: 'font-weight:var(--nova-font-weight-selected)', text: 'Caption text - selected weight 500' })))));
+          el('span', { class: 'nova-caption', style: 'font-weight:var(--nova-font-weight-selected)', text: 'Caption text - selected weight 500' }),
+          el('span', { style: 'font-family:var(--nova-font-mono)', text: 'Mono text - 0O 1lI {} => --nova-font-mono' })))));
   }
 
   function buttonsSection() {

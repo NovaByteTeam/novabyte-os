@@ -53,6 +53,11 @@ overridden in app CSS when a component needs a deliberate size adjustment:
 | Layout and overlays | `--nova-toolbar-height`, `--nova-sidebar-width`, `--nova-row-text-min`, `--nova-overlay`, `--nova-blur` |
 | Focus, motion and disabled state | `--nova-disabled-opacity`, `--nova-focus-ring-width`, `--nova-focus-ring-offset`, `--nova-focus-ring-offset-field`, `--nova-focus-ring-inset`, `--nova-focus-ring-color`, `--nova-t-slow` |
 
+Use `--nova-font-mono` for code, paths, logs and other fixed-width text, rather
+than writing a monospace stack. It follows the theme's `--font-mono` and needs
+`os.nova-ui` in the app's `uses`. In app CSS, write
+`font-family: var(--nova-font-mono)`.
+
 `NovaUI.tokens` lists the kit side of that map, and
 `NovaUI.applyAppearance(overrides, root?)` writes appearance overrides as
 inline custom properties on a root element. Sandboxed apps get the theme
