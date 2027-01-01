@@ -1259,7 +1259,11 @@ if (hasDom) {
     static get observedAttributes() { return ['open', 'heading']; }
 
     connectedCallback() {
-      if (this.__novaReady) return;
+      if (this.__novaReady) {
+        // A sheet moved while it is open keeps the focus inside it.
+        if (this.open && !this.contains(document.activeElement)) this.__panel.focus();
+        return;
+      }
       this.__novaReady = true;
       const panel = document.createElement('div');
       panel.className = 'nova-sheet-panel';
@@ -1316,12 +1320,19 @@ if (hasDom) {
         }
       });
       this.__panelObserver.observe(this, { childList: true });
-      if (this.open) this.__panel.focus();
+      if (this.open) {
+        this.__rememberOpener();
+        this.__panel.focus();
+      }
     }
 
     disconnectedCallback() {
       this.__panelObserver?.disconnect();
       this.__panelObserver = null;
+      // A sheet taken out of the page while it is open is closed for the
+      // user. The opener is kept: a sheet that is only moved opens again
+      // with the same one.
+      if (this.open) this.__restoreFocus(true);
     }
 
     attributeChangedCallback(name) {
@@ -1330,7 +1341,33 @@ if (hasDom) {
       if (name === 'heading') {
         this.__heading.textContent = this.getAttribute('heading') ?? '';
         this.__panel.setAttribute('aria-label', this.getAttribute('heading') ?? '');
-      } else if (this.open) this.__panel.focus();
+      } else if (this.open) {
+        this.__rememberOpener();
+        this.__panel.focus();
+      } else {
+        this.__restoreFocus(false);
+      }
+    }
+
+    // The element that has the focus when the sheet opens gets it back when
+    // the sheet closes, as with a native dialog. Nothing is remembered when
+    // no element has the focus, or when it is inside the sheet already.
+    __rememberOpener() {
+      const active = document.activeElement;
+      if (active && active !== document.body && active !== document.documentElement && !this.contains(active)) {
+        this.__opener = active;
+      }
+    }
+
+    // The focus goes back to the opener unless the app has already moved it
+    // somewhere else on the page; where it is now is inside the closing
+    // sheet, or nowhere because the closing sheet took it along.
+    __restoreFocus(keepOpener) {
+      const opener = this.__opener;
+      if (!keepOpener) this.__opener = null;
+      const active = document.activeElement;
+      const lost = !active || active === document.body || active === document.documentElement || this.contains(active);
+      if (opener && lost && opener.isConnected && typeof opener.focus === 'function') opener.focus();
     }
 
     __render() {

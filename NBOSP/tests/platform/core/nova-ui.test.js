@@ -1346,6 +1346,66 @@ describe('nova-sheet', () => {
     expect(document.activeElement).toBe(sheet.querySelector('.nova-sheet-panel'));
   });
 
+  it('gives the focus back to the element that had it when the sheet opened', () => {
+    const host = mount('<button id="share">Share</button><nova-sheet heading="Share"></nova-sheet>');
+    const opener = host.querySelector('#share');
+    const sheet = host.querySelector('nova-sheet');
+    opener.focus();
+    sheet.open = true;
+    expect(document.activeElement).toBe(sheet.querySelector('.nova-sheet-panel'));
+    sheet.open = false;
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('leaves the focus where the app has put it when the sheet closes', () => {
+    const host = mount('<button id="share">Share</button><nova-sheet heading="Share"></nova-sheet><input id="elsewhere">');
+    const sheet = host.querySelector('nova-sheet');
+    host.querySelector('#share').focus();
+    sheet.open = true;
+    const elsewhere = host.querySelector('#elsewhere');
+    elsewhere.focus();
+    sheet.open = false;
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it('returns the focus when it leaves the page while open, and keeps the opener across a move', () => {
+    const host = mount('<button id="share">Share</button><nova-sheet heading="Share"></nova-sheet>');
+    const opener = host.querySelector('#share');
+    const sheet = host.querySelector('nova-sheet');
+    opener.focus();
+    sheet.open = true;
+
+    // Moved: out of the page and back.
+    sheet.remove();
+    expect(document.activeElement).toBe(opener);
+    host.append(sheet);
+    expect(document.activeElement).toBe(sheet.querySelector('.nova-sheet-panel'));
+    sheet.open = false;
+    expect(document.activeElement).toBe(opener);
+
+    // Removed for good.
+    sheet.open = true;
+    sheet.remove();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('leaves the focus alone when there is no element to return it to', () => {
+    document.activeElement?.blur?.();
+    const host = mount('<button id="gone">Gone</button><nova-sheet heading="Share"></nova-sheet><input id="untouched">');
+    const opener = host.querySelector('#gone');
+    const sheet = host.querySelector('nova-sheet');
+    sheet.open = true;
+    sheet.open = false;
+    expect(document.activeElement).not.toBe(host.querySelector('#untouched'));
+
+    opener.focus();
+    sheet.open = true;
+    opener.remove();
+    sheet.open = false;
+    expect(document.activeElement).not.toBe(host.querySelector('#untouched'));
+    expect(sheet.__opener).toBeNull();
+  });
+
   it('traps Tab between the panel and its focusable controls', () => {
     const [sheet] = mount(`<nova-sheet heading="Open file" open><button>Action</button></nova-sheet>`).children;
     const panel = sheet.querySelector('.nova-sheet-panel');

@@ -995,7 +995,10 @@ sheet.addEventListener('close', () => {
 The sheet does not close itself. Handle `close` and set `open` to `false`,
 as above, after saving any pending work. The panel takes the focus when it
 opens, and Tab and Shift+Tab stay inside it while it is open, skipping
-controls that are hidden.
+controls that are hidden. When the sheet closes, or is taken out of the page
+while it is open, the focus returns to the element that had it before the
+sheet opened. If your code has already moved the focus somewhere else, it
+stays there.
 
 ### nova-modal
 
@@ -1636,8 +1639,8 @@ pages, so an app can rely on them.
 - Menus, listboxes and radio groups keep a roving Tab stop: one item is
   tabbable, arrows move within the group, and disabled items are
   skipped. Overlays return the focus to the element that opened them
-  (`nova-menu` to its trigger, `nova-modal` and `nova-sheet` hold the
-  focus while open).
+  (`nova-menu` to its trigger; `nova-modal` and `nova-sheet` hold the
+  focus while they are open and give it back when they close).
 - Events bubble, so one listener on a container can serve many
   elements. Re-dispatched events (`input`, `change` on the input
   controls) have the element itself as target — you hear exactly one
