@@ -114,7 +114,7 @@ pointer, so that it stays on screen.
 | Argument | Purpose |
 |---|---|
 | `target` | The element to attach the menu to. A `null` target throws a `TypeError`. |
-| `items` | Array of entries. An entry is `{ label, action, disabled }` or the string `'separator'`. |
+| `items` | Array of entries, or a function `(event) => entries` that runs on each right-click. An entry is `{ label, action, disabled }` or the string `'separator'`. |
 
 ```js
 const { NovaUI } = await NovaLibraries.import('os.nova-ui');
@@ -136,6 +136,22 @@ The returned object has `element` (a `nova-popover` with a list of
 `nova-list-item` rows), `hide()` and `destroy()`. The helper does not put
 the menu on the page, so append `element` yourself, as above. A disabled
 entry runs no action.
+
+Pass a function when the entries depend on what was clicked. The helper then
+puts each menu on the page itself, and `element` is `null` until the first one
+opens. Return `null` or an empty array to leave the browser's menu in place.
+
+```js
+const { NovaUI } = await NovaLibraries.import('os.nova-ui');
+const list = document.querySelector('#file-list');
+
+if (typeof NovaUI.createNovaContextMenu === 'function') {
+  NovaUI.createNovaContextMenu(list, event => {
+    const row = event.target.closest('nova-list-item');
+    return row && [{ label: `Open ${row.textContent}`, action: () => openFile(row.textContent) }];
+  });
+}
+```
 
 Give an entry its own `items` array to make a submenu. Arrow Right opens it,
 and Arrow Left or Escape goes back.

@@ -1754,6 +1754,33 @@ describe('NovaUI.createNovaContextMenu (experimental)', () => {
     };
   }
 
+  it('builds a fresh menu from a function on each right-click', () => {
+    const host = menuHost();
+    let entries = [{ label: 'First' }];
+    const controls = NovaUI.createNovaContextMenu(host, () => entries);
+    const rightClick = () => {
+      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      host.dispatchEvent(event);
+      return event;
+    };
+    try {
+      expect(controls.element).toBeNull();
+      rightClick();
+      const first = controls.element;
+      expect(first.isConnected).toBe(true);
+      entries = [{ label: 'Second' }];
+      rightClick();
+      expect(first.isConnected).toBe(false);
+      expect(controls.element.textContent).toBe('Second');
+      entries = [];
+      expect(rightClick().defaultPrevented).toBe(false);
+      expect(controls.element).toBeNull();
+    } finally {
+      controls.destroy();
+      host.remove();
+    }
+  });
+
   it('opens at the pointer with the kit menu primitives', () => {
     const host = menuHost();
     const { done, items } = menuItems();

@@ -6494,8 +6494,9 @@ const ready = (async () => {
     if (!target || target.nodeType !== Node.ELEMENT_NODE) {
       throw new TypeError('createNovaContextMenu: target must be an element');
     }
-    if (!Array.isArray(items) || items.length === 0) {
-      throw new TypeError('createNovaContextMenu: items must be a non-empty array');
+    const dynamic = typeof items === 'function';
+    if (!dynamic && (!Array.isArray(items) || items.length === 0)) {
+      throw new TypeError('createNovaContextMenu: items must be a non-empty array or a function');
     }
     let open = false;
 
@@ -6586,8 +6587,19 @@ const ready = (async () => {
       return popover;
     }
 
-    const menu = build(items, 'Context menu');
+    let menu = dynamic ? null : build(items, 'Context menu');
     function onContextMenu(event) {
+      if (dynamic) {
+        const entries = items(event);
+        hide();
+        menu?.remove();
+        menu = null;
+        // Nothing to offer here, so the browser's own menu is left alone.
+        if (!entries?.length) return;
+        menu = build(entries, 'Context menu');
+        // The caller cannot append a menu that does not exist yet.
+        document.body.append(menu);
+      }
       event.preventDefault();
       menu.__novaCloseChild();
       // Fixed coordinates inside the top layer: the pointer is the anchor.
@@ -6605,9 +6617,9 @@ const ready = (async () => {
     function destroy() {
       target.removeEventListener('contextmenu', onContextMenu);
       hide();
-      menu.remove();
+      menu?.remove();
     }
-    return Object.freeze({ element: menu, hide, destroy });
+    return Object.freeze({ get element() { return menu; }, hide, destroy });
   }
 
   // Pointer-plus-keyboard reordering of a container's direct children.
