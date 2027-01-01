@@ -1092,7 +1092,7 @@ name is given.
 | `padding`, `padding-inline`, `padding-block` | `nova-vstack`, `nova-hstack`, `nova-zstack`, `nova-grid`, `nova-center`, `nova-layout`, `nova-page`, `nova-scroll` | One to four values for `padding`, one or two for axis attributes; `tight`, `normal`, `loose`, a number of pixels or any CSS length | Insets around the element or along one axis. |
 | `width`, `height`, `min-width`, `max-width`, `min-height`, `max-height` | `nova-vstack`, `nova-hstack`, `nova-zstack`, `nova-grid`, `nova-center`, `nova-layout`, `nova-page`, `nova-scroll` | A CSS length or supported CSS sizing keyword | Size constraints. Bare numbers are pixels. |
 | `align`, `justify` | `nova-vstack`, `nova-hstack`, `nova-zstack`, `nova-grid`, `nova-center` | Any value of `align-items` and `justify-content`, such as `center`, `start`, `end` or `stretch` | Alignment of the children. |
-| `min-item-size` (`minItemSize`) | `nova-vstack`, `nova-hstack`, `nova-grid` | A CSS length | Smallest width of a child before the row wraps. |
+| `min-item-size` (`minItemSize`) | `nova-vstack`, `nova-hstack`, `nova-grid` | A number of pixels or any CSS length | Smallest width of a child before the row wraps. |
 | `wrap` | `nova-hstack` | `nowrap`, `reverse` or absent for `wrap` | Whether children wrap onto several rows. |
 | `collapse` | `nova-hstack` | Boolean | Stacks the children vertically while an ancestor `container` is 480 pixels wide or less. |
 | `axis` | `nova-scroll` | `vertical`, `horizontal` or absent for both axes | Limits which direction the region scrolls. |

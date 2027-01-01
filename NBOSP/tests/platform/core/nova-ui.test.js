@@ -2462,6 +2462,13 @@ describe('forced-state classes', () => {
 });
 
 describe('layout primitives', () => {
+  it('takes a bare number of pixels for min-item-size', () => {
+    const [row] = mount('<nova-hstack min-item-size="120"></nova-hstack>').children;
+    expect(row.style.getPropertyValue('--nova-hstack-min-item')).toBe('120px');
+    row.minItemSize = '3rem';
+    expect(row.style.getPropertyValue('--nova-hstack-min-item')).toBe('3rem');
+  });
+
   // Same stylesheet-as-text approach as the forced-state test above.
   const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const primitiveRules = [...stylesheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)]

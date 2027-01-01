@@ -176,9 +176,9 @@ fix. Hashes are filled in on the update after the fix commit.
 | F-24 | medium | nova-sheet | nova-ui.js `NovaSheet` Tab handler | a `display:none` control still reports tabIndex 0, so Tab left the `aria-modal` panel for the page behind it (real key presses in Chromium) | fixed in e51ffc8c |
 | F-25 | low | nova-slider | nova-ui.js `NovaSlider.__syncProgress` | a slider without `min`/`max` showed the thumb at the native 50% but no filled track; an existing test expected the empty fill | fixed in d49306e9 |
 | D-05 | low | docs | docs/ui/nova-ui/components.md nova-button, nova-slider | `primary` was documented as white text (it is the on-accent color); the slider's 0–100 default range was undocumented | fixed in d49306e9 |
-| F-26 | medium | nova-popover | nova-ui.css `nova-popover[popover]` | anchored within its own height of any window edge, the popover opened entirely off screen (measured in Chromium at five edges) | fixed |
-| F-27 | medium | createNovaContextMenu | nova-ui.js `onContextMenu` | a right-click near the right or bottom edge put the menu off screen; it now opens leftwards or upwards from the pointer | fixed |
-| F-28 | low | nova-hstack, nova-vstack | nova-ui.js `NovaLayoutBase.__applyAttribute` | `min-item-size="120"` was passed through as the unitless `120`, which made the `flex` declaration invalid and the attribute inert; `120px` worked | open |
+| F-26 | medium | nova-popover | nova-ui.css `nova-popover[popover]` | anchored within its own height of any window edge, the popover opened entirely off screen (measured in Chromium at five edges) | fixed in 15f392cb |
+| F-27 | medium | createNovaContextMenu | nova-ui.js `onContextMenu` | a right-click near the right or bottom edge put the menu off screen; it now opens leftwards or upwards from the pointer | fixed in 15f392cb |
+| F-28 | low | nova-hstack, nova-vstack | nova-ui.js `NovaLayoutBase.__applyAttribute` | `min-item-size="120"` was passed through as the unitless `120`, which made the `flex` declaration invalid and the attribute inert; `120px` worked | fixed |
 | F-29 | low | nova-hstack `collapse` | nova-ui.css container query | in a collapsed row of auto height the content `nova-pane` gets `flex: 1 1 0%` and `overflow: auto`, so it shows nothing; needs a definite height; no app uses `collapse` | left alone |
 | D-04 | low | docs | docs/ui/nova-ui/components.md nova-tree | "your objects are never mutated" did not hold for an uncancelled `nodemove`, whose default reparents the array passed as `items`; the tree section now says so | fixed in d5013fb3 |
 | D-01 | low | docs | docs/ui/nova-ui/components.md nova-combobox | text said the list closes after each choice with `multiple`; the code keeps it open. Backspace shortcut undocumented | fixed in 5343a0e7 |
@@ -200,8 +200,7 @@ listed here with the reason.
 
 ## Next step
 
-Amend the popover and context menu edge fix (F-26, F-27) with this file,
-then commit the min-item-size fix (F-28), then restore the charts
-keyboard activation and the rich-text NovaUI prompt (F-19, F-20), fix
-the conformance allowlist (F-21) and the screenshot tool's gallery styles
+Commit the min-item-size fix (F-28), then restore the charts keyboard
+activation and the rich-text NovaUI prompt (F-19, F-20), fix the
+conformance allowlist (F-21) and the screenshot tool's gallery styles
 (F-22).

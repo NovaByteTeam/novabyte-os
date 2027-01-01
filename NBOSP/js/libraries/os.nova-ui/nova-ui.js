@@ -3673,7 +3673,9 @@ if (hasDom) {
         ? layoutWrap(raw)
         : LAYOUT_SPACE_ATTRIBUTES.has(name)
           ? layoutSpacing(raw)
-          : LAYOUT_BASE_ATTRIBUTES.includes(name)
+          : LAYOUT_BASE_ATTRIBUTES.includes(name) || name === 'min-item-size'
+            // A bare number is pixels here too: passed through as "120" it
+            // made the flex declaration invalid and the attribute inert.
             ? layoutDimension(raw)
             : raw;
       if (value === null) this.style.removeProperty(property);
