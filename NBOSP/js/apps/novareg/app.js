@@ -686,7 +686,7 @@ function keyInfo(path, resolveAppName) {
 
     function popoverItem(pop, label, onClick, danger) {
       const item = el('nova-list-item', danger ? { className: 'novareg-danger' } : {}, label);
-      item.addEventListener('click', () => { dismissTransient(pop); onClick(); }, { signal: ac.signal });
+      item.addEventListener('click', () => { dismissTransient(activePopover); onClick(); }, { signal: ac.signal });
       pop.appendChild(item);
       return item;
     }
@@ -1223,7 +1223,7 @@ function keyInfo(path, resolveAppName) {
 
       if (entry) {
         typeSelect.value = entry.type;
-        if (entry.type === 'REG_BOOL') boolSelect.value = entry.data ? 'true' : 'false';
+        if (entry.type === 'REG_BOOL') boolWrap.value = entry.data ? 'true' : 'false';
         else if (entry.type === 'REG_JSON') dataInput.value = JSON.stringify(entry.data, null, 2);
         else if (entry.type === 'REG_MULTI_SZ') dataInput.value = (entry.data || []).join('\n');
         else if (entry.type === 'REG_DWORD' || entry.type === 'REG_QWORD') {

@@ -1,10 +1,11 @@
 /* Packages-only layout; controls and theming come from os.nova-ui. */
 .app-window[data-app-id="com.nbosp.packages"] {
   .window-content { min-width: 0; min-height: 0; overflow: hidden; }
-  .packages-panel[hidden], .packages-panel .hidden, .packages-result[hidden] { display: none; }
+  .packages-panel[hidden], .packages-panel .hidden, .packages-result[hidden], .packages-actions[hidden] { display: none; }
   .packages-mono { font-family: ui-monospace, monospace; }
   .packages-note, .packages-section-title { margin: 0; }
   .packages-section-title { color: var(--nova-text-2); font-size: 11px; font-weight: 600; }
+  .packages-panel > .packages-section-title { margin-block-start: var(--nova-space-5); }
   .packages-actions, .packages-block, .packages-options { margin-block: var(--nova-space-2) 0; }
   .packages-block { margin-block-end: var(--nova-space-6); }
   .packages-primary { align-self: flex-start; margin-block-start: var(--nova-space-2); }

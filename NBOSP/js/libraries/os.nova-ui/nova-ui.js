@@ -3988,7 +3988,8 @@ const ready = (async () => {
     const [side, align] = String(placement ?? 'bottom').split('-');
     if (!align) return side;
     const along = side === 'left' || side === 'right';
-    const span = along ? (align === 'start' ? 'top' : 'bottom') : (align === 'start' ? 'left' : 'right');
+    // span-* names the way the panel grows, away from the edge it lines up with.
+    const span = along ? (align === 'start' ? 'bottom' : 'top') : (align === 'start' ? 'right' : 'left');
     return `${side} span-${span}`;
   }
 

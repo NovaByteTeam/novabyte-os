@@ -3,6 +3,9 @@
   .window-content { min-width: 0; min-height: 0; overflow: hidden; }
   [hidden] { display: none; }
   .novareg-toolbar { flex-wrap: wrap; }
+  /* A tall tree or audit list must not squeeze the wrapped toolbar or status line. */
+  .novareg-toolbar, .novareg-status { flex: none; }
+  .novareg-main { flex-basis: 0; min-height: 6rem; }
   .novareg-ellipsis { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   /* Registry key names and value data are identifiers and bytes; they read
      best in a monospace face. */
@@ -20,7 +23,9 @@
   .novareg-value { display: grid; grid-template-columns: minmax(8rem, 1.1fr) auto minmax(0, 2fr) auto; }
   .novareg-note { padding: var(--nova-space-4) 0; }
 
-  .novareg-audit { border-block-start: var(--nova-border-width) solid var(--nova-border-subtle); }
+  .novareg-audit { flex: 0 1 180px; min-height: 7rem; border-block-start: var(--nova-border-width) solid var(--nova-border-subtle); }
+  .novareg-audit nova-data-table { flex: 1; min-height: 0; overflow: auto; }
+  .novareg-info > strong { flex: none; }
   .novareg-status {
     padding: var(--nova-space-3) var(--nova-space-6);
     border-block-start: var(--nova-border-width) solid var(--nova-border-subtle);
@@ -28,7 +33,7 @@
 
   .novareg-dialog { min-width: min(22rem, 80vw); }
   .novareg-confirm-text { white-space: pre-wrap; }
-  .novareg-data { --nova-textarea-min-height: 6rem; }
+  .novareg-data { box-sizing: border-box; width: 100%; --nova-textarea-min-height: 6rem; }
   .novareg-hex {
     margin: 0;
     padding: var(--nova-space-4);

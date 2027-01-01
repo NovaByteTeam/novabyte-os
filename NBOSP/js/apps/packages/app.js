@@ -309,6 +309,9 @@
       const signBtn = createEl('nova-button', { className: 'packages-primary', variant: 'primary', textContent: _t('apps.packages.createSignBtn') });
       const box = resultBox();
 
+      const signedExports = exportButtons(() => lastSignedPackage, 'signed');
+      signedExports.hidden = true;
+
       signBtn.addEventListener('click', async () => {
         signBtn.disabled = true;
         signBtn.textContent = _t('apps.packages.signingBtn');
@@ -379,6 +382,7 @@
           }
           const intOk = await AppPackage.verifyIntegrity(pkg);
           lastSignedPackage = pkg;
+          signedExports.hidden = false;
           lastSignedPackage.__devPublicJwk = devKeyPair?.publicJwk || null;
           showResult(box, true, {
             info, verified, verifyDetail, integrityVerified: intOk,
@@ -398,7 +402,7 @@
 
       panel.appendChild(signBtn);
       panel.appendChild(box);
-      panel.appendChild(exportButtons(() => lastSignedPackage, 'signed'));
+      panel.appendChild(signedExports);
     })();
 
     // ── Verify tab ────────────────────────────────────────────────────────
@@ -502,6 +506,9 @@
       const verifyBtn = createEl('nova-button', { className: 'packages-primary', variant: 'primary', textContent: _t('apps.packages.validateVerifyBtn') });
       const box = resultBox();
 
+      const verifiedExports = exportButtons(() => lastVerifiedPackage, 'verified');
+      verifiedExports.hidden = true;
+
       verifyBtn.addEventListener('click', async () => {
         const raw = textarea.value.trim();
         if (!raw) {
@@ -584,6 +591,7 @@
           }
 
           lastVerifiedPackage = pkg; // handed to Install tab below
+          verifiedExports.hidden = false;
         } catch (e) {
           showResult(box, false, { error: e.message });
         }
@@ -591,7 +599,7 @@
 
       panel.appendChild(verifyBtn);
       panel.appendChild(box);
-      panel.appendChild(exportButtons(() => lastVerifiedPackage, 'verified'));
+      panel.appendChild(verifiedExports);
 
       const filesPreview = createEl('nova-vstack', { className: 'packages-block', gap: '8' });
       panel.appendChild(filesPreview);
@@ -606,7 +614,7 @@
       const panel = panels.install;
       panel.appendChild(createEl('p', { className: 'nova-caption packages-note', textContent: _t('apps.packages.installTabNote') }));
 
-      const sourceRow = createEl('nova-hstack', { className: 'packages-actions', gap: '8', wrap: 'nowrap' });
+      const sourceRow = createEl('nova-hstack', { className: 'packages-actions', gap: '8', wrap: 'wrap' });
       const useSignedBtn = createEl('nova-button', { textContent: _t('apps.packages.useSignedBtn') });
       const useVerifiedBtn = createEl('nova-button', { textContent: _t('apps.packages.useVerifiedBtn') });
       sourceRow.appendChild(useSignedBtn);
