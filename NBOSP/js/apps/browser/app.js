@@ -4661,6 +4661,7 @@
         return row;
       }
       const mkSubHdr = (title) => {
+        rows = null;
         panelInner.appendChild(createEl('div', { className: 'nova-title br-pref-subheader', textContent: title }));
       };
 
