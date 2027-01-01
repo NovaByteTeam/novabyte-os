@@ -15,6 +15,7 @@
     display: flex; align-items: center; justify-content: flex-start; gap: var(--nova-space-5);
     box-sizing: border-box; width: 100%; max-width: 360px; height: auto;
     padding: var(--nova-space-3) var(--nova-space-5); margin-block-end: var(--nova-space-3);
+    white-space: normal;
   }
   .contacts-info-icon { flex: none; color: var(--nova-text-2); }
 }
