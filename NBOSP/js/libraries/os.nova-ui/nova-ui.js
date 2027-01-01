@@ -5158,6 +5158,151 @@ if (hasDom) {
     }
   }
 
+  // Layout: tile grid, adaptive regions, navigation view, list/detail, dock,
+  // canvas, view box and relative panel.
+  class NovaSized extends NovaSimple {
+    connectedCallback() {
+      super.connectedCallback();
+      if (typeof ResizeObserver === 'function') {
+        this.__observer ??= new ResizeObserver(() => this.render());
+        this.__observer.observe(this);
+        for (const child of this.children) this.__observer.observe(child);
+      }
+    }
+    disconnectedCallback() { this.__observer?.disconnect(); }
+    // A width of 0 means not laid out yet, which counts as wide.
+    below(name, fallback) {
+      return this.clientWidth > 0 && this.clientWidth < this.number(name, fallback);
+    }
+  }
+
+  class NovaTileGrid extends NovaSimple {
+    static get observedAttributes() { return ['columns', 'row-height']; }
+    render() {
+      const columns = this.getAttribute('columns') ?? '4';
+      this.style.gridTemplateColumns = /^\d+$/.test(columns) ? `repeat(${columns}, minmax(0, 1fr))` : columns;
+      this.style.gridAutoRows = `minmax(${this.number('row-height', 80)}px, auto)`;
+      for (const child of this.children) {
+        for (const [attribute, property] of [['col-span', 'gridColumn'], ['row-span', 'gridRow']]) {
+          const span = child.getAttribute(attribute);
+          if (span) child.style[property] = `span ${span}`;
+        }
+      }
+    }
+  }
+
+  class NovaAdaptive extends NovaSized {
+    static get observedAttributes() { return ['breakpoint']; }
+    render() {
+      const narrow = this.below('breakpoint', 640);
+      const changed = narrow !== this.hasAttribute('narrow');
+      this.toggleAttribute('narrow', narrow);
+      for (const child of this.children) {
+        const when = child.getAttribute('show-when');
+        if (when) child.hidden = (when === 'narrow') !== narrow;
+      }
+      if (changed) novaEmit(this, 'breakpointchange', { narrow });
+    }
+  }
+
+  class NovaNavigationView extends NovaSized {
+    static get observedAttributes() { return ['rail-below', 'drawer-below', 'open']; }
+    setup() {
+      this.__toggle = novaEl('button', { type: 'button', class: 'nova-nav-toggle', 'aria-label': 'Navigation' }, '☰');
+      this.__toggle.addEventListener('click', () => this.toggleAttribute('open'));
+      this.prepend(this.__toggle);
+      this.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || !this.hasAttribute('open')) return;
+        this.removeAttribute('open');
+        this.__toggle.focus();
+      });
+      this.addEventListener('click', event => {
+        if (event.target.closest('nova-sidebar > nova-list-item')) this.removeAttribute('open');
+      });
+    }
+    render() {
+      const mode = this.below('drawer-below', 520) ? 'drawer' : this.below('rail-below', 860) ? 'rail' : 'full';
+      this.setAttribute('mode', mode);
+      this.__toggle.hidden = mode !== 'drawer';
+      this.__toggle.setAttribute('aria-expanded', String(this.hasAttribute('open')));
+      for (const item of this.querySelectorAll(':scope > nova-sidebar > nova-list-item')) {
+        const name = item.textContent.trim();
+        if (!item.hasAttribute('icon')) item.setAttribute('icon', name.charAt(0));
+        item.title = mode === 'rail' ? name : '';
+      }
+    }
+  }
+
+  // First child is the list, second the detail.
+  class NovaListDetail extends NovaSized {
+    static get observedAttributes() { return ['breakpoint', 'show-detail']; }
+    setup() {
+      this.__back = novaEl('button', { type: 'button', class: 'nova-back' }, '‹ Back');
+      this.__back.addEventListener('click', () => {
+        this.removeAttribute('show-detail');
+        novaEmit(this, 'back', {});
+      });
+      this.prepend(this.__back);
+    }
+    render() {
+      const [, list, detail] = this.children;
+      const narrow = this.below('breakpoint', 640);
+      const open = this.hasAttribute('show-detail');
+      this.toggleAttribute('narrow', narrow);
+      this.__back.hidden = !(narrow && open);
+      if (list) list.hidden = narrow && open;
+      if (detail) detail.hidden = narrow && !open;
+    }
+  }
+
+  // Children marked slot="header" and slot="footer" stay put; the rest scrolls.
+  class NovaDock extends NovaSimple {
+    setup() {
+      const body = novaEl('div', { class: 'nova-dock-body' });
+      const header = this.querySelector(':scope > [slot="header"]');
+      const footer = this.querySelector(':scope > [slot="footer"]');
+      body.append(...[...this.childNodes].filter(node => node !== header && node !== footer));
+      this.append(...[header, body, footer].filter(Boolean));
+    }
+  }
+
+  class NovaCanvas extends NovaSimple {
+    render() {
+      for (const child of this.children) {
+        child.style.left = `${Number(child.getAttribute('x')) || 0}px`;
+        child.style.top = `${Number(child.getAttribute('y')) || 0}px`;
+      }
+    }
+  }
+
+  // Scales its first child to fit, keeping the proportions.
+  class NovaViewbox extends NovaSized {
+    render() {
+      const child = this.firstElementChild;
+      if (!child?.offsetWidth || !child.offsetHeight || !this.clientWidth) return;
+      const scale = Math.min(this.clientWidth / child.offsetWidth,
+        this.clientHeight ? this.clientHeight / child.offsetHeight : Infinity);
+      child.style.transform = `translate(-50%, -50%) scale(${scale})`;
+    }
+  }
+
+  // Children are placed in order: right-of="id" and below="id" name earlier
+  // siblings; align-right and align-bottom pin to the panel's edges.
+  class NovaRelativePanel extends NovaSized {
+    render() {
+      for (const child of this.children) {
+        const other = name => [...this.children].find(c => c.id && c.id === child.getAttribute(name));
+        const right = other('right-of'), above = other('below');
+        let x = right ? right.offsetLeft + right.offsetWidth + 8 : above ? above.offsetLeft : 0;
+        let y = above ? above.offsetTop + above.offsetHeight + 8 : right ? right.offsetTop : 0;
+        if (child.hasAttribute('align-right')) x = this.clientWidth - child.offsetWidth;
+        if (child.hasAttribute('align-bottom')) y = this.clientHeight - child.offsetHeight;
+        child.style.left = `${x}px`;
+        child.style.top = `${y}px`;
+      }
+    }
+  }
+
   const ELEMENTS = {
     'nova-button': NovaButton,
     'nova-toggle': NovaToggle,
@@ -5220,6 +5365,14 @@ if (hasDom) {
     'nova-rating': NovaRating,
     'nova-pips-pager': NovaPipsPager,
     'nova-teaching-tip': NovaTeachingTip,
+    'nova-tile-grid': NovaTileGrid,
+    'nova-adaptive': NovaAdaptive,
+    'nova-navigation-view': NovaNavigationView,
+    'nova-list-detail': NovaListDetail,
+    'nova-dock': NovaDock,
+    'nova-canvas': NovaCanvas,
+    'nova-viewbox': NovaViewbox,
+    'nova-relative-panel': NovaRelativePanel,
   };
   for (const [name, constructor] of Object.entries(ELEMENTS)) {
     if (!customElements.get(name)) customElements.define(name, constructor);

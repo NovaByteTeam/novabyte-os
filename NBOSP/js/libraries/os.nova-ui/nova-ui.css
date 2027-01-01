@@ -2647,3 +2647,31 @@ nova-pips-pager button:focus-visible, nova-pips-pager button.nova-focus { outlin
   nova-progress-ring span { background: Canvas; color: CanvasText; }
 }
 nova-color-picker input[type="text"] { font: inherit; color: var(--nova-text); background: var(--nova-bg-sunken); border: var(--nova-border-width) solid var(--nova-border); border-radius: var(--nova-r-control); padding: var(--nova-space-3) var(--nova-space-4); }
+
+/* Layout */
+nova-tile-grid { display: grid; gap: var(--nova-space-4); }
+nova-adaptive, nova-canvas, nova-viewbox, nova-relative-panel { display: block; }
+nova-adaptive > [hidden], nova-list-detail > [hidden], .nova-nav-toggle[hidden] { display: none !important; }
+nova-navigation-view { display: flex; position: relative; min-height: 200px; overflow: hidden; }
+nova-navigation-view > nova-sidebar { flex: 0 0 200px; }
+nova-navigation-view > :not(nova-sidebar, .nova-nav-toggle) { flex: 1; min-width: 0; padding: var(--nova-space-6); }
+nova-navigation-view[mode="rail"] > nova-sidebar { flex-basis: 56px; min-width: 0; }
+nova-navigation-view[mode="rail"] > nova-sidebar > nova-list-item { font-size: 0; justify-content: center; }
+nova-navigation-view[mode="rail"] > nova-sidebar > nova-list-item::before { content: attr(icon); font-size: 16px; }
+nova-navigation-view[mode="drawer"] > nova-sidebar { position: absolute; inset: 0 auto 0 0; width: 200px; z-index: 5; background: var(--nova-bg); box-shadow: var(--nova-elevation-3); padding-top: 40px; }
+nova-navigation-view[mode="drawer"]:not([open]) > nova-sidebar { display: none; }
+nova-navigation-view[mode="drawer"] > :not(nova-sidebar, .nova-nav-toggle) { padding-top: 40px; }
+.nova-nav-toggle, .nova-back { font: inherit; color: inherit; background: var(--nova-bg); border: var(--nova-border-width) solid var(--nova-border); border-radius: var(--nova-r-control); cursor: pointer; }
+.nova-nav-toggle { position: absolute; top: 4px; left: 4px; z-index: 6; padding: var(--nova-space-2) var(--nova-space-4); }
+.nova-back { align-self: flex-start; flex: none; padding: var(--nova-space-2) var(--nova-space-4); }
+nova-list-detail { display: flex; gap: var(--nova-space-6); min-width: 0; }
+nova-list-detail > :nth-child(2) { flex: 0 0 35%; }
+nova-list-detail > :nth-child(3) { flex: 1; min-width: 0; }
+nova-list-detail[narrow] { flex-direction: column; }
+nova-list-detail[narrow] > :is(:nth-child(2), :nth-child(3)) { flex: 1 1 auto; }
+nova-dock { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.nova-dock-body { flex: 1; min-height: 0; overflow: auto; }
+nova-canvas, nova-relative-panel { position: relative; min-height: 100px; }
+nova-canvas > *, nova-relative-panel > * { position: absolute; }
+nova-viewbox { position: relative; overflow: hidden; min-height: 60px; }
+nova-viewbox > :first-child { position: absolute; left: 50%; top: 50%; width: max-content; transform: translate(-50%, -50%); }

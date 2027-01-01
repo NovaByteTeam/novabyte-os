@@ -770,6 +770,24 @@
     ];
   }
 
+  function layoutPanelSections() {
+    const demo = (name, markup) => {
+      const host = el('div', { style: 'width:100%' });
+      host.innerHTML = markup;
+      return group(name, name, '', state(host));
+    };
+    return [
+      demo('tile-grid', "<nova-tile-grid columns=\"1fr 2fr 1fr\">\n  <nova-card row-span=\"2\">Tall</nova-card>\n  <nova-card col-span=\"2\">Wide</nova-card>\n  <nova-card>One</nova-card>\n  <nova-card>Two</nova-card>\n</nova-tile-grid>"),
+      demo('adaptive', "<nova-adaptive breakpoint=\"500\">\n  <span show-when=\"wide\">Wide view</span>\n  <span show-when=\"narrow\">Narrow view</span>\n</nova-adaptive>"),
+      demo('navigation-view', "<nova-navigation-view>\n  <nova-sidebar aria-label=\"Sections\">\n    <nova-list-item value=\"home\" icon=\"\u2302\" selected>Home</nova-list-item>\n    <nova-list-item value=\"files\" icon=\"\u25a4\">Files</nova-list-item>\n  </nova-sidebar>\n  <div>Content</div>\n</nova-navigation-view>"),
+      demo('list-detail', "<nova-list-detail>\n  <nova-list aria-label=\"Mail\">\n    <nova-list-item value=\"a\" selected>Invoice</nova-list-item>\n  </nova-list>\n  <div>Message body</div>\n</nova-list-detail>"),
+      demo('dock', "<nova-dock style=\"height:140px\">\n  <strong slot=\"header\">Header</strong>\n  <p>Scrolling content</p>\n  <small slot=\"footer\">Footer</small>\n</nova-dock>"),
+      demo('canvas', "<nova-canvas style=\"height:100px\">\n  <nova-button x=\"10\" y=\"10\">A</nova-button>\n  <nova-button x=\"90\" y=\"50\">B</nova-button>\n</nova-canvas>"),
+      demo('viewbox', "<nova-viewbox style=\"height:90px\">\n  <strong>Scale to fit</strong>\n</nova-viewbox>"),
+      demo('relative-panel', "<nova-relative-panel style=\"height:110px\">\n  <nova-button id=\"rp-a\">First</nova-button>\n  <nova-button right-of=\"rp-a\">Right of first</nova-button>\n  <nova-button below=\"rp-a\">Below first</nova-button>\n  <nova-button align-right align-bottom>Corner</nova-button>\n</nova-relative-panel>"),
+    ];
+  }
+
   function edgeCasesSection() {
     const table = el('nova-data-table', { 'aria-label': 'Boundary values table', 'row-height': '32' });
     table.columns = [
@@ -1563,7 +1581,7 @@
       avatarsSection(), bannersSection(), emptyStatesSection(), sheetsSection(), tabsSection(),
       disclosuresSection(), ...desktopSections(), navsSection(), modalsSection(), popoversSection(), feedbackSection(),
       breadcrumbsSection(), cardsSection(), rowsSection(), inputsSection(), layoutSection(), stacksSection(),
-      layoutWorkletSection(), splitSection(), dataSection(), interactionsSection(), formsSection(),
+      layoutWorkletSection(), splitSection(), ...layoutPanelSections(), dataSection(), interactionsSection(), formsSection(),
       edgeCasesSection(), variableListSection(), helpersSection(), paletteSection(), chartsSection(), richTextSection(), iconsSection()]) {
       pane.append(section);
       sections.push(section);

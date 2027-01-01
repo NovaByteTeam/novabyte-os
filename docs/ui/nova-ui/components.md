@@ -21,6 +21,7 @@ the rows of a table, is set as a property from script.
 | [Layout](#layout) | `nova-vstack`, `nova-hstack`, `nova-zstack`, `nova-spacer`, `nova-grid`, `nova-center`, `nova-page`, `nova-scroll`, `nova-layout`, `nova-split`, `nova-pane` |
 | [Data](#data) | `nova-virtual-list`, `nova-data-table`, `nova-tree` |
 | [Desktop controls](#desktop-controls) | `nova-command-bar`, `nova-menu-bar`, `nova-grid-view`, `nova-toggle-button`, `nova-split-button`, `nova-calendar-view`, `nova-color-picker`, `nova-progress-ring`, `nova-rating`, `nova-pips-pager`, `nova-teaching-tip` |
+| [Adaptive and panel layouts](#adaptive-and-panel-layouts) | `nova-tile-grid`, `nova-adaptive`, `nova-navigation-view`, `nova-list-detail`, `nova-dock`, `nova-canvas`, `nova-viewbox`, `nova-relative-panel` |
 | [CSS-only primitives](#css-only-primitives) | `nova-spinner`, `nova-badge`, `nova-card`, `nova-stack`, `nova-toolbar`, `nova-group`, `nova-row` |
 | [Lifecycle and contracts](#lifecycle-and-contracts) | how the elements behave when moved, given odd data, or thrown errors |
 
@@ -1649,6 +1650,107 @@ your app.
   <nova-tab value="notes" selected closable>Notes.txt</nova-tab>
   <nova-tab value="todo" closable>Todo.txt</nova-tab>
 </nova-tabs>
+```
+
+## Adaptive and panel layouts
+
+Resize-driven behavior needs `ResizeObserver`.
+
+### nova-tile-grid
+
+Uneven columns; children take `col-span` and `row-span`, read when the grid connects or its attributes change. Attributes: `columns` (a count or a CSS track list), `row-height`. Events: —.
+
+```html
+<nova-tile-grid columns="1fr 2fr 1fr">
+  <nova-card row-span="2">Tall</nova-card>
+  <nova-card col-span="2">Wide</nova-card>
+  <nova-card>One</nova-card>
+  <nova-card>Two</nova-card>
+</nova-tile-grid>
+```
+
+### nova-adaptive
+
+Shows children marked `show-when="wide"` or `"narrow"` by its own width. Attributes: `breakpoint` (default 640). Events: `breakpointchange`.
+
+```html
+<nova-adaptive breakpoint="500">
+  <span show-when="wide">Wide view</span>
+  <span show-when="narrow">Narrow view</span>
+</nova-adaptive>
+```
+
+### nova-navigation-view
+
+`nova-sidebar` plus content: full sidebar, then icon rail (`icon` on items), then slide-out drawer. Attributes: `rail-below` (860), `drawer-below` (520), `open`. Events: —.
+
+```html
+<nova-navigation-view>
+  <nova-sidebar aria-label="Sections">
+    <nova-list-item value="home" icon="⌂" selected>Home</nova-list-item>
+    <nova-list-item value="files" icon="▤">Files</nova-list-item>
+  </nova-sidebar>
+  <div>Content</div>
+</nova-navigation-view>
+```
+
+### nova-list-detail
+
+List then detail. When narrow, one shows at a time; your app sets `show-detail` on selection. Attributes: `breakpoint` (640), `show-detail`. Events: `back`.
+
+```html
+<nova-list-detail>
+  <nova-list aria-label="Mail">
+    <nova-list-item value="a" selected>Invoice</nova-list-item>
+  </nova-list>
+  <div>Message body</div>
+</nova-list-detail>
+```
+
+### nova-dock
+
+Fixed header and footer with scrolling content. Give it a height. Attributes: `slot="header"` / `"footer"` on children. Events: —.
+
+```html
+<nova-dock style="height:140px">
+  <strong slot="header">Header</strong>
+  <p>Scrolling content</p>
+  <small slot="footer">Footer</small>
+</nova-dock>
+```
+
+### nova-canvas
+
+Free positioning in pixels, read when it connects. Attributes: `x`, `y` on children. Events: —.
+
+```html
+<nova-canvas style="height:100px">
+  <nova-button x="10" y="10">A</nova-button>
+  <nova-button x="90" y="50">B</nova-button>
+</nova-canvas>
+```
+
+### nova-viewbox
+
+Scales its first child to fit. Attributes: —. Events: —.
+
+```html
+<nova-viewbox style="height:90px">
+  <strong>Scale to fit</strong>
+</nova-viewbox>
+```
+
+### nova-relative-panel
+
+Places children relative to earlier siblings or the panel. Attributes: `right-of`, `below`, `align-right`, `align-bottom` on children. Events: —.
+
+```html
+<nova-relative-panel style="height:110px">
+  <nova-button id="rp-a">First</nova-button>
+  <nova-button right-of="rp-a">Right of first</nova-button>
+  <nova-button below="rp-a">Below first</nova-button>
+  <nova-button align-right align-bottom>Corner</nova-button>
+</nova-relative-panel>
 ```
 
 ## CSS-only primitives

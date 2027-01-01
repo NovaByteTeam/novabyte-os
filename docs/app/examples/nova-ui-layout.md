@@ -237,4 +237,57 @@ Empty forms of each element. See the NovaUI components page for their children a
 <nova-teaching-tip target="#save" heading="Tip"></nova-teaching-tip>
 ```
 
+## Adaptive and panel layouts
+
+```html
+<nova-tile-grid columns="1fr 2fr 1fr">
+  <nova-card row-span="2">Tall</nova-card>
+  <nova-card col-span="2">Wide</nova-card>
+  <nova-card>One</nova-card>
+  <nova-card>Two</nova-card>
+</nova-tile-grid>
+
+<nova-adaptive breakpoint="500">
+  <span show-when="wide">Wide view</span>
+  <span show-when="narrow">Narrow view</span>
+</nova-adaptive>
+
+<nova-navigation-view>
+  <nova-sidebar aria-label="Sections">
+    <nova-list-item value="home" icon="⌂" selected>Home</nova-list-item>
+    <nova-list-item value="files" icon="▤">Files</nova-list-item>
+  </nova-sidebar>
+  <div>Content</div>
+</nova-navigation-view>
+
+<nova-list-detail>
+  <nova-list aria-label="Mail">
+    <nova-list-item value="a" selected>Invoice</nova-list-item>
+  </nova-list>
+  <div>Message body</div>
+</nova-list-detail>
+
+<nova-dock style="height:140px">
+  <strong slot="header">Header</strong>
+  <p>Scrolling content</p>
+  <small slot="footer">Footer</small>
+</nova-dock>
+
+<nova-canvas style="height:100px">
+  <nova-button x="10" y="10">A</nova-button>
+  <nova-button x="90" y="50">B</nova-button>
+</nova-canvas>
+
+<nova-viewbox style="height:90px">
+  <strong>Scale to fit</strong>
+</nova-viewbox>
+
+<nova-relative-panel style="height:110px">
+  <nova-button id="rp-a">First</nova-button>
+  <nova-button right-of="rp-a">Right of first</nova-button>
+  <nova-button below="rp-a">Below first</nova-button>
+  <nova-button align-right align-bottom>Corner</nova-button>
+</nova-relative-panel>
+```
+
 ---
