@@ -6,6 +6,9 @@
   .nk-icon-plain,
   .nk-app-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; }
 
+  /* Fill the window, so the sidebar doesn't stop where a short page ends. */
+  .nk-container { height: 100%; }
+
   /* Sidebar of kit rows beside the scrolling page. The page is a grid of
      cards that wraps from one column to two as the window widens; titles,
      hints and wide cards span every column. */
@@ -40,7 +43,10 @@
   .nk-group > nova-empty-state { padding: var(--nova-space-6) var(--nova-space-4); }
 
   /* Rows pair a label over a description with the control on the right. */
-  .nk-row-text { flex: 1 1 0; min-width: 0; }
+  /* Wide controls drop below their label instead of crushing it. */
+  .nk-content nova-row { flex-wrap: wrap; }
+  .nk-content nova-row > :not(.nk-row-text):last-child { margin-inline-start: auto; max-width: 100%; }
+  .nk-row-text { flex: 1 1 6rem; min-width: 0; }
   .nk-row-desc { overflow-wrap: anywhere; }
   .nk-row-value {
     flex: 0 1 auto;
@@ -49,7 +55,7 @@
     text-align: end;
     overflow-wrap: anywhere;
   }
-  .nk-controls { flex: none; justify-content: flex-end; }
+  .nk-controls { flex: 0 1 auto; justify-content: flex-end; }
   .nk-controls > nova-select { min-width: 10rem; max-width: 100%; }
   /* A group that belongs to the bundled launcher is switched off while
      another app is the home app; its controls are disabled, its text muted. */
@@ -68,7 +74,7 @@
   .nk-field { min-width: 0; }
   .nk-field-short { flex: 0 1 14rem; }
   .nk-field-full { flex: 1 1 auto; }
-  .nk-field-grow,
+  .nk-field-grow { flex: 1 1 9rem; min-width: 0; }
   .nk-field-row { flex: 1 1 0; min-width: 0; }
   .nk-field-row > nova-text-field { flex: 1 1 0; min-width: 0; }
 

@@ -2150,7 +2150,8 @@
         value: currentIconSize,
         ariaLabel: _t('settings.accessibility.iconSize'),
         onChange: next => {
-          systemSettings.set('desktopIconSize', next);
+          // The segmented control reports strings; the setting takes an integer.
+          systemSettings.set('desktopIconSize', Number(next));
           renderContent();
         },
       })));
@@ -3362,7 +3363,7 @@
       if (!devMode || !rootEnabled) {
         mainContent.appendChild(createEl('nova-empty-state', {
           className: 'nk-wide nk-empty-inline',
-          heading: !devMode ? _t('settings.root.executionDisabledDevMode') : _t('settings.root.executionDisabled'),
+          hint: !devMode ? _t('settings.root.executionDisabledDevMode') : _t('settings.root.executionDisabled'),
         }));
         return;
       }
