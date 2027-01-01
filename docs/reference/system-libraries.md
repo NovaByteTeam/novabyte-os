@@ -12,13 +12,13 @@ API version, not the package version.
 |---|---|---|---:|---:|
 | `os.date-time-popup` | NovaByte Date and Time Popup | Native date and time popup helpers for app inputs. | 3.0.2 | 1 |
 | `os.lit-html` | lit-html | HTML templates and rendering directives for app interfaces. | 3.3.3 | 1 |
-| `os.lucide` | lucide | Lucide icon data and helpers for rendering SVG icons. | 1.97.0 | 1 |
+| `os.lucide` | lucide | Lucide icon data and helpers for rendering SVG icons. | 1.98.0 | 1 |
 | `os.nitpicky-md` | nitpicky-md | Markdown parsing, diagnostics, and sanitized HTML rendering. | 0.1.2 | 1 |
 | `os.nova-charts` | nova-charts | The `<nova-chart>` data visualization element ([guide](../ui/nova-charts.md)). | 1.6.32 | 1 |
-| `os.nova-rich-text` | nova-rich-text | The `<nova-rich-text>` editor element ([guide](../ui/nova-rich-text.md)). | 3.35.3 | 1 |
+| `os.nova-rich-text` | nova-rich-text | The `<nova-rich-text>` editor element ([guide](../ui/nova-rich-text.md)). | 3.35.4 | 1 |
 | `os.nova-store` | nova-store | Helpers for binding reactive state to element lifecycles. | 1.0.0 | 1 |
 | `os.nova-ui` | NovaUI | NovaByte UI components, design tokens, and helpers ([guide](../ui/nova-ui/index.md)). | 3.0.2 | 1 |
-| `os.nova-vlist` | nova-vlist | Variable-height virtual lists for large collections. | 3.22.4 | 1 |
+| `os.nova-vlist` | nova-vlist | Variable-height virtual lists for large collections. | 3.22.5 | 1 |
 | `os.papaparse` | papaparse | CSV parsing and generation. | 5.7.2 | 1 |
 | `os.select-popup` | NovaByte Select Popup | Native select popup helpers for app controls. | 3.0.2 | 1 |
 | `os.signals-core` | signals-core | Signals, computed values, and effects for reactive state. | 1.15.0 | 1 |
