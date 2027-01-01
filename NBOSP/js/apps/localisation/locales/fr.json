@@ -482,7 +482,7 @@
     "privacy": {
       "title": "Vos informations",
       "sub": "NovaByte est multi-utilisateurs : chaque compte dispose de son propre système de fichiers, de son propre registre et de ses propres applications. Un compte ne peut jamais lire les fichiers d'un autre compte.",
-      "note": "Chaque compte se trouve dans son propre répertoire : users/<username>/ est le système de fichiers du compte (fichiers, dossiers, corbeille et données des applications s'y trouvent tous), users/<username>/registry contient ses paramètres, avec une boîte de dépôt partagée à l'échelle de la machine entre les deux. Le compte que vous créez ensuite devient le propriétaire (administrateur) de cette machine.",
+      "note": "Chaque compte se trouve dans son propre répertoire : users/<username>/ est le système de fichiers du compte (fichiers, dossiers, corbeille et données des applications s'y trouvent tous), ~/.config/novabyte/users/<username>/registry contient ses paramètres, avec une boîte de dépôt partagée à l'échelle de la machine entre les deux. Le compte que vous créez ensuite devient le propriétaire (administrateur) de cette machine.",
       "guestAccess": "accès invité",
       "guestAccessSub": "Permettre aux utilisateurs d'utiliser cette machine sans compte (sessions éphémères)"
     },
@@ -513,7 +513,7 @@
     },
     "done": {
       "title": "Le tour est joué",
-      "sub": "Bienvenue dans NovaByte OS, {{name}}. Les fichiers de votre compte se trouvent dans users/{{username}}/home — Ajoutez d'autres comptes à tout moment depuis l'application Utilisateurs.",
+      "sub": "Bienvenue dans NovaByte OS, {{name}}. Les fichiers de votre compte se trouvent dans users/{{username}} — Ajoutez d'autres comptes à tout moment depuis l'application Utilisateurs.",
       "finish": "Terminer"
     },
     "completed": {

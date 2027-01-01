@@ -482,7 +482,7 @@
     "privacy": {
       "title": "Seus dados",
       "sub": "NovaByte é multiusuário: cada conta recebe seu próprio sistema de arquivos, registro e aplicativos – uma conta nunca lê os arquivos de outra.",
-      "note": "Cada conta reside em seu próprio diretório - users/<username>/ é o sistema de arquivos da conta (arquivos, pastas, Lixeira e dados de aplicativos, todos dentro dele), users/<username>/registry mantém suas configurações - com uma caixa suspensa compartilhada em toda a máquina no meio. A conta que você criar a seguir se tornará o proprietário (administrador) desta máquina.",
+      "note": "Cada conta reside em seu próprio diretório - users/<username>/ é o sistema de arquivos da conta (arquivos, pastas, Lixeira e dados de aplicativos, todos dentro dele), ~/.config/novabyte/users/<username>/registry mantém suas configurações - com uma caixa suspensa compartilhada em toda a máquina no meio. A conta que você criar a seguir se tornará o proprietário (administrador) desta máquina.",
       "guestAccess": "Acesso de convidado",
       "guestAccessSub": "Permitir que as pessoas usem esta máquina sem uma conta (sessões efêmeras)"
     },

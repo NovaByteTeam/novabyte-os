@@ -560,7 +560,7 @@
     "privacy": {
       "title": "Your data",
       "sub": "NovaByte is multi-user: every account gets its own filesystem, registry and apps — one account never reads another’s files.",
-      "note": "Each account lives under its own directory — users/<username>/ is the account’s filesystem (files, folders, Trash and app data all inside it), users/<username>/registry holds its settings — with a machine-wide Shared drop box in between. The account you create next becomes this machine’s owner (administrator).",
+      "note": "Each account lives under its own directory — users/<username>/ is the account’s filesystem (files, folders, Trash and app data all inside it), ~/.config/novabyte/users/<username>/registry holds its settings — with a machine-wide Shared drop box in between. The account you create next becomes this machine’s owner (administrator).",
       "guestAccess": "Guest access",
       "guestAccessSub": "Let people use this machine without an account (ephemeral sessions)"
     },
@@ -591,7 +591,7 @@
     },
     "done": {
       "title": "You’re all set",
-      "sub": "Welcome to NovaByte OS, {{name}}. Your account’s files live under users/{{username}}/home — add more accounts any time from the Users app.",
+      "sub": "Welcome to NovaByte OS, {{name}}. Your account’s files live under users/{{username}} — add more accounts any time from the Users app.",
       "finish": "Finish"
     },
     "completed": {
