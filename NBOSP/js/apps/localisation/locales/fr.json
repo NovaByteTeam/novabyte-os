@@ -2170,6 +2170,9 @@
       "clearCompleted": "Effacer terminé",
       "unnamed": "(anonyme)",
       "removeAria": "Retirer {{name}}",
+      "statusDone": "Terminé",
+      "statusDownloading": "Téléchargement",
+      "statusFailed": "Échec",
       "noDownloads": "Aucun téléchargement pour l'instant",
       "emptyHint": "Les fichiers enregistrés depuis le navigateur apparaissent ici"
     },

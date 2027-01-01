@@ -2170,6 +2170,9 @@
       "clearCompleted": "クリア完了",
       "unnamed": "(名前なし)",
       "removeAria": "取り除く {{name}}",
+      "statusDone": "完了",
+      "statusDownloading": "ダウンロード中",
+      "statusFailed": "失敗",
       "noDownloads": "まだダウンロードはありません",
       "emptyHint": "ブラウザから保存したファイルがここに表示されます"
     },

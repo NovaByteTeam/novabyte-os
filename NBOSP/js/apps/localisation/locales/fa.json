@@ -2170,6 +2170,9 @@
       "clearCompleted": "پاک کردن کامل شد",
       "unnamed": "(بی نام)",
       "removeAria": "حذف کنید {{name}}",
+      "statusDone": "انجام شد",
+      "statusDownloading": "در حال دانلود",
+      "statusFailed": "ناموفق",
       "noDownloads": "هنوز دانلود نشده است",
       "emptyHint": "فایل های ذخیره شده از مرورگر در اینجا ظاهر می شوند"
     },

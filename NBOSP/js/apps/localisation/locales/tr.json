@@ -2170,6 +2170,9 @@
       "clearCompleted": "Tamamlananları temizle",
       "unnamed": "(isimsiz)",
       "removeAria": "Kaldırmak {{name}}",
+      "statusDone": "Tamamlandı",
+      "statusDownloading": "İndiriliyor",
+      "statusFailed": "Başarısız",
       "noDownloads": "Henüz indirme yok",
       "emptyHint": "Tarayıcıdan kaydedilen dosyalar burada görünür"
     },

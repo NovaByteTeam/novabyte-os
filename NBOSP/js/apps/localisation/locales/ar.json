@@ -2170,6 +2170,9 @@
       "clearCompleted": "مسح المكتملة",
       "unnamed": "(بدون اسم)",
       "removeAria": "إزالة {{name}}",
+      "statusDone": "اكتمل",
+      "statusDownloading": "جارٍ التنزيل",
+      "statusFailed": "فشل",
       "noDownloads": "لا توجد تنزيلات بعد",
       "emptyHint": "تظهر الملفات المحفوظة من المتصفح هنا"
     },

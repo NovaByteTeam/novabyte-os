@@ -2170,6 +2170,9 @@
       "clearCompleted": "Xóa hoàn thành",
       "unnamed": "(vô danh)",
       "removeAria": "Di dời {{name}}",
+      "statusDone": "Hoàn tất",
+      "statusDownloading": "Đang tải xuống",
+      "statusFailed": "Thất bại",
       "noDownloads": "Chưa có lượt tải xuống nào",
       "emptyHint": "Các tập tin được lưu từ trình duyệt sẽ xuất hiện ở đây"
     },

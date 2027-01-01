@@ -66,6 +66,12 @@
       return s === 'failed' ? 'danger' : 'neutral';
     };
 
+    const statusLabel = (s) => {
+      if (s === 'done') return _t('apps.downloads.statusDone');
+      if (s === 'downloading') return _t('apps.downloads.statusDownloading');
+      return s === 'failed' ? _t('apps.downloads.statusFailed') : s;
+    };
+
     // ── Root layout ────────────────────────────────────────────────────────────
     const root = createEl('nova-vstack', { height: '100%', gap: '0' });
     content.appendChild(root);
@@ -103,7 +109,7 @@
 
       const badge = createEl('nova-badge', {
         variant: statusVariant(item.status),
-        textContent: item.status ?? 'done',
+        textContent: statusLabel(item.status ?? 'done'),
       });
 
       const delBtn = createEl('nova-button', {

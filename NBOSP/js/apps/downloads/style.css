@@ -4,4 +4,5 @@
   .dl-icon { flex: none; color: var(--nova-accent); }
   .dl-info { flex: 1; min-width: 0; }
   .dl-info > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  nova-button[data-del]:not(:hover, .nova-hover) { border-color: transparent; background: transparent; }
 }

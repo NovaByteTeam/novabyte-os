@@ -2170,6 +2170,9 @@
       "clearCompleted": "Cancella completato",
       "unnamed": "(senza nome)",
       "removeAria": "Rimuovere {{name}}",
+      "statusDone": "Completato",
+      "statusDownloading": "Download in corso",
+      "statusFailed": "Non riuscito",
       "noDownloads": "Nessun download ancora",
       "emptyHint": "I file salvati dal browser vengono visualizzati qui"
     },

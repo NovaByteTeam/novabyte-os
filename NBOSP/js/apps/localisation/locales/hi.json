@@ -2170,6 +2170,9 @@
       "clearCompleted": "स्पष्टतः पूरा",
       "unnamed": "(अनाम)",
       "removeAria": "निकालना {{name}}",
+      "statusDone": "पूरा हुआ",
+      "statusDownloading": "डाउनलोड हो रहा है",
+      "statusFailed": "विफल",
       "noDownloads": "अभी तक कोई डाउनलोड नहीं",
       "emptyHint": "ब्राउज़र से सहेजी गई फ़ाइलें यहां दिखाई देती हैं"
     },

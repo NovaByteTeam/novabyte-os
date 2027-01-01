@@ -2170,6 +2170,9 @@
       "clearCompleted": "Jelas selesai",
       "unnamed": "(tidak disebutkan namanya)",
       "removeAria": "Menghapus {{name}}",
+      "statusDone": "Selesai",
+      "statusDownloading": "Mengunduh",
+      "statusFailed": "Gagal",
       "noDownloads": "Belum ada unduhan",
       "emptyHint": "File yang disimpan dari browser muncul di sini"
     },

@@ -2170,6 +2170,9 @@
       "clearCompleted": "Очистить завершено",
       "unnamed": "(безымянный)",
       "removeAria": "Удалять {{name}}",
+      "statusDone": "Готово",
+      "statusDownloading": "Загружается",
+      "statusFailed": "Ошибка",
       "noDownloads": "Пока нет загрузок",
       "emptyHint": "Здесь отображаются файлы, сохраненные из браузера"
     },

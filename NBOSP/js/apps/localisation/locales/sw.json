@@ -2170,6 +2170,9 @@
       "clearCompleted": "Kufuta kumekamilika",
       "unnamed": "(bila jina)",
       "removeAria": "Ondoa {{name}}",
+      "statusDone": "Imekamilika",
+      "statusDownloading": "Inapakua",
+      "statusFailed": "Imeshindikana",
       "noDownloads": "Bado hakuna vipakuliwa",
       "emptyHint": "Faili zilizohifadhiwa kutoka kwa kivinjari zitaonekana hapa"
     },

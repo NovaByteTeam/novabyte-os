@@ -2170,6 +2170,9 @@
       "clearCompleted": "클리어 완료",
       "unnamed": "(이름 없음)",
       "removeAria": "제거하다 {{name}}",
+      "statusDone": "완료",
+      "statusDownloading": "다운로드 중",
+      "statusFailed": "실패",
       "noDownloads": "아직 다운로드가 없습니다",
       "emptyHint": "브라우저에서 저장된 파일이 여기에 표시됩니다"
     },

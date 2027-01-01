@@ -2339,6 +2339,9 @@
       "clearCompleted": "Clear completed",
       "unnamed": "(unnamed)",
       "removeAria": "Remove {{name}}",
+      "statusDone": "Done",
+      "statusDownloading": "Downloading",
+      "statusFailed": "Failed",
       "noDownloads": "No downloads yet",
       "emptyHint": "Files saved from the browser appear here"
     },

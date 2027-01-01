@@ -2170,6 +2170,9 @@
       "clearCompleted": "清除完成",
       "unnamed": "（未命名）",
       "removeAria": "消除 {{name}}",
+      "statusDone": "已完成",
+      "statusDownloading": "下载中",
+      "statusFailed": "失败",
       "noDownloads": "还没有下载",
       "emptyHint": "从浏览器保存的文件显示在此处"
     },

@@ -2170,6 +2170,9 @@
       "clearCompleted": "Klar abgeschlossen",
       "unnamed": "(unbenannt)",
       "removeAria": "Entfernen {{name}}",
+      "statusDone": "Fertig",
+      "statusDownloading": "Wird heruntergeladen",
+      "statusFailed": "Fehlgeschlagen",
       "noDownloads": "Noch keine Downloads",
       "emptyHint": "Hier werden vom Browser gespeicherte Dateien angezeigt"
     },

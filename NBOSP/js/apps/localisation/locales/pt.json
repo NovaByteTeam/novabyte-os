@@ -2170,6 +2170,9 @@
       "clearCompleted": "Limpeza concluída",
       "unnamed": "(sem nome)",
       "removeAria": "Remover {{name}}",
+      "statusDone": "Concluído",
+      "statusDownloading": "Baixando",
+      "statusFailed": "Falhou",
       "noDownloads": "Ainda não há downloads",
       "emptyHint": "Os arquivos salvos do navegador aparecem aqui"
     },

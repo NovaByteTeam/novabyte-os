@@ -2170,6 +2170,9 @@
       "clearCompleted": "صاف مکمل ہو گیا",
       "unnamed": "(بے نام)",
       "removeAria": "ہٹا دیں۔ {{name}}",
+      "statusDone": "مکمل",
+      "statusDownloading": "ڈاؤن لوڈ ہو رہا ہے",
+      "statusFailed": "ناکام",
       "noDownloads": "ابھی تک کوئی ڈاؤن لوڈ نہیں ہے",
       "emptyHint": "براؤزر سے محفوظ کردہ فائلیں یہاں ظاہر ہوتی ہیں"
     },
