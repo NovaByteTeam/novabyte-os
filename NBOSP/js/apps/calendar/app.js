@@ -163,7 +163,7 @@
     VALID_VIEWS.forEach(v => {
       viewSeg.appendChild(createEl('nova-segment', { value: v, 'data-view': v, textContent: VIEW_LABELS[v] }));
     });
-    viewSeg.addEventListener('select', e => { view = e.detail.value; renderMain(); updateViewBtns(); });
+    viewSeg.addEventListener('change', () => { view = viewSeg.value; renderMain(); updateViewBtns(); });
 
     toolbar.append(prevBtn, nextBtn, todayBtn, mainTitle, viewSeg);
 
