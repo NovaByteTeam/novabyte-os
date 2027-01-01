@@ -138,10 +138,11 @@
 .nova-gallery .ng-table-events { min-height: 1.2em; font-size: 0.86em; color: var(--nova-text-2); max-width: 340px; }
 .nova-gallery .ng-interactive-table { height: 200px; width: 340px; }
 .nova-gallery .ng-interactive-table nova-virtual-list { width: 100%; }
-.nova-gallery .ng-edge-cases { display: flex; flex-direction: column; gap: var(--nova-space-5); }
+.nova-gallery .ng-edge-cases { display: flex; flex-direction: column; gap: var(--nova-space-5); padding: var(--nova-space-5) var(--nova-space-7); }
 .nova-gallery .ng-edge-cases > * { min-width: 0; }
 .nova-gallery .ng-edge-row { display: flex; align-items: flex-start; gap: var(--nova-space-5); flex-wrap: wrap; }
 .nova-gallery .ng-edge-row > .ng-cell { flex: 1 1 180px; min-width: min(180px, 100%); overflow-wrap: anywhere; }
+.nova-gallery .ng-edge-row nova-button { max-width: 100%; white-space: normal; }
 .nova-gallery .ng-edge-row nova-data-table { width: min(100%, 420px); height: 170px; }
 .nova-gallery .ng-edge-row nova-tree { width: min(100%, 240px); }
 .nova-gallery .ng-edge-row nova-tree .nova-tree-row { align-items: flex-start; padding-block: var(--nova-space-2); }
