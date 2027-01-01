@@ -2991,7 +2991,7 @@
           const managed = isPathWithin(path, home, parent) ||
             isPathWithin(path, FS?.specialFolders?.shared, parent);
           if (managed && typeof FS?.createFile === 'function') {
-            await FS.createFile(parent, file.name, bytes, mime);
+            await FS.createFile(parent, uniqueNameFor(parent, file.name), bytes, mime);
           } else {
             if (isPathWithin(path, home, parent)) {
               await FS?.assertStorageQuota?.(bytes.length);

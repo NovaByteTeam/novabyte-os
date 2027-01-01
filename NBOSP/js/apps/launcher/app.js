@@ -1115,7 +1115,7 @@ async function _handleDesktopDrop(e, desktopEl) {
         // Binary content is stored as raw base64 so filesystem consumers can decode
         // the original bytes without a data-URL wrapper.
         content = useText ? result : extractBase64FromDataUrl(result);
-        await FS.createFile(desktopId, file.name, content, file.type || 'application/octet-stream');
+        await FS.createFile(desktopId, FS.uniqueName(desktopId, file.name), content, file.type || 'application/octet-stream');
         return true;
       } catch (error) {
         console.error('[Desktop Drop] File read or save failed:', file.name, error);

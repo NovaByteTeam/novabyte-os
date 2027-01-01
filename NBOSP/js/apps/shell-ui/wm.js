@@ -615,9 +615,10 @@ const WM = window.WM = (() => {
               };
               mime = extMap[ext] ?? 'application/octet-stream';
             }
+            const parentId = FS.specialFolders.desktop ?? FS.rootId;
             const fileNode = await FS.createFile(
-              FS.specialFolders.desktop ?? FS.rootId,
-              file.name,
+              parentId,
+              FS.uniqueName(parentId, file.name),
               new Uint8Array(fileData),
               mime
             );
