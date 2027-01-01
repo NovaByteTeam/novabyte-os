@@ -2593,7 +2593,7 @@ nova-command-bar > * { flex: none; white-space: nowrap; }
 nova-command-bar > [hidden] { display: none !important; }
 nova-menu-bar .nova-menu-trigger { background: transparent; border-color: transparent; }
 nova-menu-bar .nova-menu-chevron { display: none; }
-nova-toggle-button { display: inline-block; padding: var(--nova-space-3) var(--nova-space-6); border: var(--nova-border-width) solid var(--nova-border); border-radius: var(--nova-r-control); cursor: pointer; user-select: none; }
+nova-toggle-button { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: var(--nova-control-height); padding: 0 var(--nova-space-7); background: var(--nova-bg-elevated); color: var(--nova-text); font-family: var(--nova-font); font-size: var(--nova-font-size); white-space: nowrap; border: var(--nova-border-width) solid var(--nova-border); border-radius: var(--nova-r-control); cursor: pointer; user-select: none; }
 nova-toggle-button[pressed] { background: var(--nova-accent); color: var(--nova-on-accent); }
 nova-toggle-button[disabled] { opacity: .5; cursor: default; }
 nova-split-button { display: inline-flex; gap: var(--nova-space-1); }
