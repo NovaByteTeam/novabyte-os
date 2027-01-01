@@ -168,17 +168,17 @@ describe('Files app (js/apps/files)', () => {
     await settle();
     expect(state._linuxPath).toBe('/mnt/data');
 
-    await content._linuxFilesApp.navigate('/home/nbosp/Documents');
+    await content._filesApp.navigate('/home/nbosp/Documents');
     await settle();
     expect(state._linuxPath).toBe('/home/nbosp/Documents');
     expect(fsPromises.stat).toHaveBeenCalledWith('/home/nbosp/Documents');
 
-    await content._linuxFilesApp.navigate(usersRoot);
+    await content._filesApp.navigate(usersRoot);
     await settle();
     expect(content.querySelectorAll('[data-path$="/sam"]')).toHaveLength(1);
     expect(content.querySelector('[data-path$="/alex"]')).toBeNull();
 
-    await content._linuxFilesApp.navigate(`${usersRoot}/alex/Documents`);
+    await content._filesApp.navigate(`${usersRoot}/alex/Documents`);
     await settle();
     expect(state._linuxPath).toBe(usersRoot);
     expect(fsPromises.stat).not.toHaveBeenCalledWith(`${usersRoot}/alex/Documents`);
@@ -217,7 +217,7 @@ describe('Files app (js/apps/files)', () => {
     const content = initApp(loaded.app, { window: loaded.window, state });
     await settle();
 
-    await content._linuxFilesApp.navigate(`${linkPath}/Documents`);
+    await content._filesApp.navigate(`${linkPath}/Documents`);
     await settle();
     expect(state._linuxPath).toBe(userHome);
     expect(fsPromises.stat).not.toHaveBeenCalledWith(`${linkPath}/Documents`);
@@ -308,7 +308,7 @@ describe('Files app (js/apps/files)', () => {
     const entry = content.querySelector('[data-path$="deploy.sh"]')._entry;
     expect(entry.executable).toBe(true);
     expect(content.querySelector('[data-path$="deploy.sh"] span:nth-child(2)').textContent).toBe('Shell script');
-    await content._linuxFilesApp.openEntry(entry);
+    await content._filesApp.openEntry(entry);
 
     expect(fsPromises.access).toHaveBeenCalledWith(entry.path, 1);
     expect(showModal).toHaveBeenCalledTimes(1);
@@ -339,7 +339,7 @@ describe('Files app (js/apps/files)', () => {
     });
     window.showOpenWithDialog = vi.fn();
     await settle();
-    const linuxFiles = content._linuxFilesApp;
+    const linuxFiles = content._filesApp;
     const hostEntries = [...content.querySelectorAll('[data-path]')].map(row => row._entry);
     const script = hostEntries.find(entry => entry.name === 'deploy.sh');
     const report = hostEntries.find(entry => entry.name === 'report.bin');
@@ -433,7 +433,7 @@ describe('Files app (js/apps/files)', () => {
     });
     await settle();
     showPromptValue.current = 'too-large.txt';
-    await content._linuxFilesApp.createEntry(false);
+    await content._filesApp.createEntry(false);
     expect(FS.assertStorageQuota).toHaveBeenCalledWith(0, 0);
     expect(fsPromises.writeFile).not.toHaveBeenCalled();
 
@@ -443,7 +443,7 @@ describe('Files app (js/apps/files)', () => {
       linuxModules: { fs: { promises: fsPromises, constants: {} } },
     });
     await settle();
-    await viewOnly.content._linuxFilesApp.createEntry(false);
+    await viewOnly.content._filesApp.createEntry(false);
     expect(viewOnly.showPrompt).not.toHaveBeenCalled();
     expect(viewOnly.Notify.show).toHaveBeenCalledWith(expect.objectContaining({ title: 'Blocked' }));
   });
@@ -492,7 +492,7 @@ describe('Files app (js/apps/files)', () => {
     const content = initApp(loaded.app, { window: loaded.window, state: { cleanups: [] } });
     await settle();
 
-    const linuxApp = content._linuxFilesApp;
+    const linuxApp = content._filesApp;
     expect(linuxApp).toBeTruthy();
     await linuxApp.installPackage('/home/nbosp/Downloads/MyApp.NovaApp');
 

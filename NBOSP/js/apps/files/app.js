@@ -1,23 +1,10 @@
-// Files app for NovaByte OS. A browser-style file manager: icon/list views,
+// Files app for NovaByte OS. A file manager on the host filesystem: icon/list views,
 // navigation history, context menus, drag-and-drop and keyboard shortcuts.
 // Registered as the "files" app.
 
 (() => {
-  const FILES_DATA_DIR = 'files';
   const MAX_NAV_HISTORY = 100;
   const SEARCH_DEBOUNCE_MS = 150;
-  const PATH_ERROR_FLASH_MS = 800;
-
-  // Tag colour token used for the small status dot on file icons. Anything
-  // outside this map falls back to the warning colour.
-  // Tag colour token used for the small status dot on file icons. Anything
-  // outside this map falls back to the warning colour.
-  const TAG_COLOR_TOKEN = {
-    red: 'danger',
-    green: 'success',
-    blue: 'accent',
-    yellow: 'warning',
-  };
 
   // Characters we refuse in file names. Slashes are path separators; the
   // rest confuse shells or file systems on at least one major platform.
@@ -116,9 +103,7 @@
     ttf: 'font/ttf', otf: 'font/otf', woff: 'font/woff', woff2: 'font/woff2',
   };
 
-  const DEFAULT_SYSTEM_FOLDERS = ['Downloads', 'Documents', 'Pictures', 'Music', 'Videos', 'System'];
-  const LIST_HEADER_LABELS = ['Name', 'Size', 'Type', 'Modified'];
-  const LIST_HEADER_SORT_KEYS = ['name', 'size', 'mime', 'modified'];
+  const LIST_HEADER_SORT_KEYS = ['name', 'size', 'type', 'modified'];
   // i18n keys for the list-view column headers (labels + sort aria-labels).
   const LIST_HEADER_I18N = [
     'apps.files.list.name',
@@ -206,37 +191,6 @@
     return FS.uniqueName(destParentId, name, excludeId);
   }
 
-  // Host-disk counterpart to FS.uniqueName, for exportToHost's bulk path.
-  // Same " (1)", " (2)"... convention, but driven by a plain Set of names
-  // already seen (populated from fs.readdir, then grown in-place as the
-  // batch claims names) instead of a Files listing.
-  function uniqueHostName(existingNames, name) {
-    if (!existingNames.has(name)) return name;
-
-    const dot = name.lastIndexOf('.');
-    const hasExt = dot > 0;
-    const base = hasExt ? name.slice(0, dot) : name;
-    const ext = hasExt ? name.slice(dot) : '';
-
-    let i = 1;
-    let candidate;
-    do {
-      candidate = `${base} (${i})${ext}`;
-      i++;
-    } while (existingNames.has(candidate));
-    return candidate;
-  }
-
-  function mimeToTypeLabel(mimeType, name = '') {
-    // Office MIME subtypes are unreadable, so the extension wins when there is one.
-    const extension = /[^.]\.([a-z0-9]{1,8})$/i.exec(name)?.[1];
-    if (extension) return extension.toUpperCase();
-    if (mimeType === 'text/plain') return 'TEXT';
-    if (!mimeType) return 'FILE';
-    const sub = mimeType.split('/')[1];
-    return sub ? sub.toUpperCase() : 'FILE';
-  }
-
   function linuxFileTypeLabel(entry) {
     if (entry.isDirectory) return _t('apps.files.list.folder');
     if (isNovaPackage(entry.name)) return _t('apps.files.linux.typePackage');
@@ -309,13 +263,6 @@
     }
     if (mimeType.startsWith('text/')) return `${extension.toUpperCase()} text file`;
     return `${extension.toUpperCase()} file`;
-  }
-
-  // Show "—" for missing or non-numeric timestamps instead of today's date,
-  // which is what `new Date(undefined).toLocaleDateString()` would produce.
-  function formatModifiedDate(ts) {
-    if (typeof ts !== 'number' || !Number.isFinite(ts) || ts <= 0) return '—';
-    return new Date(ts).toLocaleDateString();
   }
 
   function detectMimeFromName(name) {
@@ -444,1370 +391,9 @@
 
     persistViewState() {
       const bag = FilesApp.readViewBag() || {};
-      const next = { ...bag, viewMode: this.viewMode, sortBy: this.sortBy, sortAsc: this.sortAsc };
-      if (this.quickAccessEdited || Array.isArray(bag.pinnedFolderIds)) {
-        next.pinnedFolderIds = [...this.pinnedFolderIds];
-      }
-      if (this.hostQuickAccessEdited || Array.isArray(bag.pinnedHostPaths)) {
-        next.pinnedHostPaths = [...this.pinnedHostPaths];
-      }
-      return FilesApp.writeViewBag(next);
+      return FilesApp.writeViewBag({ ...bag, viewMode: this.viewMode, sortBy: this.sortBy, sortAsc: this.sortAsc });
     }
 
-    constructor(content, state, options = {}) {
-      this.content = content;
-      this.state = state;
-      this.options = options;
-
-      // The OS calls every function in state.cleanups when the window
-      // closes. We push a single dispose() so all teardown paths go through
-      // one place.
-      if (!Array.isArray(state.cleanups)) state.cleanups = [];
-      state.cleanups.push(() => this.dispose());
-
-      // One AbortController governs every listener we attach. dispose() is
-      // just `ac.abort()` — no per-listener bookkeeping.
-      this.ac = new AbortController();
-      this.signal = this.ac.signal;
-
-      // Pending setTimeout handles. Cleared on dispose so we never fire a
-      // callback into a detached DOM tree.
-      this.timers = new Set();
-      this.searchTimer = null;
-
-      // UI state — view mode + sort are Shell Bags (HKNU/shell/bags/files):
-      // Explorer-"Bags" persistence so the Files app reopens the way the
-      // user left it. Validated against the allowed values; when the
-      // registry engine is down the defaults below simply apply.
-      this.viewMode = 'icon';
-      this.sortBy = 'name';
-      this.sortAsc = true;
-      const filesBag = FilesApp.readViewBag();
-      this.pinnedFolderIds = Array.isArray(filesBag?.pinnedFolderIds)
-        ? [...new Set(filesBag.pinnedFolderIds.filter(id => typeof id === 'string'))]
-        : [];
-      this.pinnedHostPaths = Array.isArray(filesBag?.pinnedHostPaths)
-        ? [...new Set(filesBag.pinnedHostPaths.filter(target => typeof target === 'string'))]
-        : [];
-      this.quickAccessEdited = false;
-      this.hostQuickAccessEdited = false;
-      if (filesBag) {
-        if (filesBag.viewMode === 'icon' || filesBag.viewMode === 'list') this.viewMode = filesBag.viewMode;
-        if (['name', 'size', 'mime', 'modified'].includes(filesBag.sortBy)) this.sortBy = filesBag.sortBy;
-        if (typeof filesBag.sortAsc === 'boolean') this.sortAsc = filesBag.sortAsc;
-      }
-      this.selectedIds = new Set();
-      this.clipboardOp = null;
-      this.isRenaming = false;
-      this.currentFilesCache = [];
-      this._disposed = false;
-
-      // Navigation history, capped to avoid unbounded growth in long
-      // browsing sessions.
-      const startFolder = options.folderId || FS.rootId;
-      this.nav = { cwd: startFolder, history: [startFolder], historyIdx: 0 };
-      // Exposed for the onDrop handler so it knows which folder to drop into.
-      state._nav = this.nav;
-      // Exposed for tests and host tooling — the descriptor's init() creates
-      // the instance internally, so this is the only handle to it.
-      state.filesApp = this;
-    }
-
-    // setTimeout that auto-cancels on dispose.
-    later(fn, ms) {
-      const id = setTimeout(() => {
-        this.timers.delete(id);
-        fn();
-      }, ms);
-      this.timers.add(id);
-      return id;
-    }
-
-    cancelTimer(id) {
-      clearTimeout(id);
-      this.timers.delete(id);
-    }
-
-    dispose() {
-      if (this._disposed) return;
-      this._disposed = true;
-      this.ac.abort();
-      for (const id of this.timers) clearTimeout(id);
-      this.timers.clear();
-      this.searchTimer = null;
-      if (this.state) this.state._nav = null;
-    }
-
-    mount() {
-      // NovaByte runtime guard — refuse to launch without AppDirs.
-      if (!window.AppDirs?.getAppDataPath?.('com.nbosp.files', FILES_DATA_DIR)) {
-        this.renderMissingRuntimeNotice();
-        return;
-      }
-      this.buildUI();
-      this.wireToolbar();
-      this.wireFileArea();
-      this.wireGlobalShortcuts();
-      this.wireFsChangeListeners();
-      this.wireLocaleListener();
-      // Default folders are best-effort: failures are logged but do not
-      // block the initial paint.
-      this.ensureDefaultSystemFolders()
-        .catch(err => console.error('[Files] ensureDefaultSystemFolders failed:', err))
-        .finally(() => {
-          try { this.renderFiles(); }
-          catch (err) { console.error('[Files] initial renderFiles failed:', err); }
-        });
-    }
-
-    // Hard-fail screen shown when the NovaByte runtime isn't present.
-    // Built with DOM APIs rather than innerHTML so there's no string-built
-    // markup to leak into the page.
-    renderMissingRuntimeNotice() {
-      this.content.replaceChildren();
-      const warn = createEl('nova-center', { fill: true });
-      warn.appendChild(createEl('nova-empty-state', {
-        heading: 'com.nbosp.files',
-        hint: _t('apps.files.runtime.appDataMissing') + ' ' + _t('apps.files.runtime.requiresNovaByte'),
-      }));
-      this.content.appendChild(warn);
-    }
-
-    buildUI() {
-      const root = createEl('nova-vstack', { className: 'nova-app vault-app-root', height: '100%', gap: '0' });
-      this.content.appendChild(root);
-      this.root = root;
-
-      // Toolbar: account chip · back · up · path bar · search · empty trash
-      const toolbar = createEl('nova-toolbar', { className: 'vault-toolbar' });
-      this.toolbar = toolbar;
-      this.backBtn = iconButton('chevron-left', _t('common.back'));
-      this.upBtn = createEl('nova-button', { title: _t('shell.files.up'), 'aria-label': _t('shell.files.parentFolder') });
-      this.upBtn.appendChild(iconEl('chevron-up'));
-
-      this.pathBar = createEl('nova-text-field', {
-        className: 'vault-path',
-        id: 'file-browser-path-input',
-        name: 'file-browser-path',
-      });
-      fieldAttr(this.pathBar, 'aria-label', _t('apps.files.toolbar.pathAria'));
-      fieldAttr(this.pathBar, 'placeholder', '/');
-      fieldAttr(this.pathBar, 'spellcheck', 'false');
-
-      this.searchInput = createEl('nova-text-field', {
-        className: 'vault-search',
-        id: 'file-browser-search-input',
-        name: 'file-browser-search',
-        type: 'search',
-      });
-      fieldAttr(this.searchInput, 'placeholder', _t('apps.files.toolbar.searchPlaceholder'));
-      fieldAttr(this.searchInput, 'aria-label', _t('apps.files.toolbar.searchAria'));
-
-      // Empty Trash: only shown while browsing the Trash folder itself.
-      this.emptyTrashBtn = iconButton('trash', _t('apps.files.toolbar.emptyTrash'));
-      this.emptyTrashBtn.hidden = true;
-
-      // Account chip: whose tree is mounted. Multi-user machines show the
-      // signed-in account's username beside the navigation, so the app makes
-      // it visible which account's filesystem (~/users/<username>/) you are
-      // browsing; single-user and guest sessions show nothing.
-      this.accountChip = createEl('nova-badge', {
-        className: 'vault-account',
-        variant: 'neutral',
-        title: _t('apps.files.toolbar.accountChip'),
-      });
-      this.updateAccountChip();
-
-      toolbar.append(this.accountChip, this.backBtn, this.upBtn, this.pathBar, this.searchInput, this.emptyTrashBtn);
-      root.appendChild(toolbar);
-
-      // Files area: icon view + list view (only one visible at a time)
-      const filesWrap = createEl('nova-vstack', { className: 'vault-main', expand: true, gap: '0' });
-
-      this.filesScroll = createEl('nova-scroll', { className: 'vault-files-scroll', axis: 'vertical', expand: true });
-      this.filesGrid = createEl('div', {
-        className: 'vault-files',
-        role: 'grid',
-        'aria-label': _t('shell.files.filesAria'),
-        tabindex: '0',
-      });
-      this.filesScroll.appendChild(this.filesGrid);
-
-      this.listView = createEl('nova-vstack', { className: 'vault-list', expand: true, hidden: true, gap: '0' });
-      const listHeader = createEl('nova-hstack', { className: 'vault-list-header', role: 'row', wrap: 'nowrap' });
-      LIST_HEADER_LABELS.forEach((label, i) => {
-        const key = LIST_HEADER_SORT_KEYS[i];
-        const th = createEl('nova-button', {
-          className: 'vault-col-' + key,
-          textContent: _t(LIST_HEADER_I18N[i]),
-          'aria-label': _t(LIST_HEADER_SORT_I18N[i]),
-        });
-        th.addEventListener('click', () => {
-          if (this.sortBy === key) this.sortAsc = !this.sortAsc;
-          else { this.sortBy = key; this.sortAsc = true; }
-          this.persistViewState();
-          this.renderFiles();
-        }, { signal: this.signal });
-        listHeader.appendChild(th);
-      });
-      this.listBody = createEl('nova-scroll', {
-        className: 'vault-list-body',
-        axis: 'vertical',
-        expand: true,
-        role: 'listbox',
-      });
-      this.listView.append(listHeader, this.listBody);
-
-      filesWrap.append(this.filesScroll, this.listView);
-
-      // Windows-Explorer body row: quick-access sidebar + the file area.
-      this.sidebar = createEl('nova-sidebar', {
-        className: 'vault-sidebar',
-        'aria-label': _t('apps.sysdialog.quickAccess'),
-      });
-      const bodyRow = createEl('nova-hstack', {
-        className: 'vault-body',
-        wrap: 'nowrap',
-        align: 'stretch',
-        gap: '0',
-        expand: true,
-      });
-      bodyRow.append(this.sidebar, filesWrap);
-      root.appendChild(bodyRow);
-
-      // Status bar — implicit aria-live polite via role="status".
-      const statusBar = createEl('nova-hstack', { className: 'vault-statusbar', wrap: 'nowrap' });
-      this.statusBar = createEl('span', { className: 'nova-caption', role: 'status' });
-      statusBar.appendChild(this.statusBar);
-      root.appendChild(statusBar);
-
-      this.buildQuickAccess();
-    }
-
-    // Quick-access sidebar (Windows Explorer / sysdialog design): Home plus
-    // the account's special folders in Windows order, with the active
-    // location highlighted. Labels are the folders' real VFS names so the
-    // sidebar never disagrees with what the grid shows.
-    buildQuickAccess() {
-      this.sidebar.replaceChildren();
-      this.sideTargets = [];
-      this.sidebar.appendChild(sideHeader(_t('apps.sysdialog.quickAccess')));
-      const push = (label, folderId, icon, pinned = false) => {
-        if (!folderId) return;
-        const btn = sideItem(label, icon);
-        btn.addEventListener('click', () => {
-          if (this.nav.cwd !== folderId) this.navigateTo(folderId);
-        }, { signal: this.signal });
-        if (pinned) {
-          btn.addEventListener('contextmenu', event => {
-            event.preventDefault();
-            event.stopPropagation();
-            ContextMenu.show(event.clientX, event.clientY, [{
-              label: _t('apps.files.contextMenu.unpinFromQuickAccess'),
-              action: () => this.setPinnedFolder(folderId, false),
-            }]);
-          }, { signal: this.signal });
-        }
-        this.sidebar.appendChild(btn);
-        this.sideTargets.push({ el: btn, id: folderId });
-      };
-      const SPECIAL_ICONS = {
-        desktop: 'monitor', documents: 'file-text', downloads: 'download',
-        pictures: 'image', music: 'music', videos: 'play',
-      };
-      push(_t('apps.sysdialog.home'), FS.rootId, 'folder-open');
-      const namesById = new Map((FS.listDir(FS.rootId) || []).map(n => [n.id, n.name]));
-      for (const key of ['desktop', 'documents', 'downloads', 'pictures', 'music', 'videos']) {
-        const folderId = FS.specialFolders?.[key];
-        if (!folderId) continue;
-        push(namesById.get(folderId) || key, folderId, SPECIAL_ICONS[key] || 'folder');
-      }
-      const pinnedFolderIds = this.pinnedFolderIds.filter(id => {
-        const node = FS.files.get(id);
-        return node?.type === 'folder' && !this.sideTargets.some(target => target.id === id);
-      });
-      if (pinnedFolderIds.length) {
-        this.sidebar.appendChild(sideHeader(_t('apps.sysdialog.pinned')));
-        for (const id of pinnedFolderIds) {
-          const node = FS.files.get(id);
-          push(node.name, id, 'folder', true);
-        }
-      }
-      this.updateSidebarActive();
-    }
-
-    setPinnedFolder(folderId, pinned) {
-      if (pinned && FS.files.get(folderId)?.type !== 'folder') {
-        Notify.show({
-          title: _t('apps.files.notifications.quickAccessFailed'),
-          body: _t('apps.files.notifications.quickAccessNotFolder'),
-          type: 'error',
-          appName: 'Files',
-        });
-        return;
-      }
-      const next = pinned
-        ? [...new Set([...this.pinnedFolderIds, folderId])]
-        : this.pinnedFolderIds.filter(id => id !== folderId);
-      const previous = this.pinnedFolderIds;
-      this.pinnedFolderIds = next;
-      this.quickAccessEdited = true;
-      if (!this.persistViewState()) {
-        this.pinnedFolderIds = previous;
-        Notify.show({
-          title: _t('apps.files.notifications.quickAccessFailed'),
-          body: _t('apps.files.notifications.quickAccessNotSaved'),
-          type: 'error',
-          appName: 'Files',
-        });
-        return;
-      }
-      this.buildQuickAccess();
-    }
-
-    updateSidebarActive() {
-      for (const { el, id } of this.sideTargets || []) {
-        const on = id === this.nav.cwd;
-        el.toggleAttribute('selected', on);
-        el.setAttribute('aria-current', on ? 'true' : 'false');
-      }
-    }
-
-    // Targeted re-label pass for the toolbar/list-header chrome that
-    // buildUI() bakes once in the active language. Pure text and attribute
-    // writes — no listeners, no DOM rebuild — so the pass is idempotent and
-    // never disturbs user input. renderFiles() covers every other surface.
-    relabelChrome() {
-      this.backBtn.title = _t('common.back');
-      this.backBtn.setAttribute('aria-label', _t('common.back'));
-      this.upBtn.title = _t('shell.files.up');
-      this.upBtn.setAttribute('aria-label', _t('shell.files.parentFolder'));
-      fieldAttr(this.pathBar, 'aria-label', _t('apps.files.toolbar.pathAria'));
-      fieldAttr(this.searchInput, 'placeholder', _t('apps.files.toolbar.searchPlaceholder'));
-      fieldAttr(this.searchInput, 'aria-label', _t('apps.files.toolbar.searchAria'));
-      this.backBtn.title = _t('common.back');
-      this.backBtn.setAttribute('aria-label', _t('common.back'));
-      this.upBtn.title = _t('shell.files.up');
-      this.upBtn.setAttribute('aria-label', _t('shell.files.parentFolder'));
-      this.emptyTrashBtn.title = _t('apps.files.toolbar.emptyTrash');
-      this.emptyTrashBtn.setAttribute('aria-label', _t('apps.files.toolbar.emptyTrash'));
-      this.filesGrid.setAttribute('aria-label', _t('shell.files.filesAria'));
-      // The sidebar carries localized chrome (Quick access header, Home) —
-      // a full rebuild re-reads them through the live catalogue.
-      try { if (this.sidebar) this.buildQuickAccess(); } catch (_) { /* cosmetic */ }
-      const listHeader = this.listView.firstElementChild;
-      if (listHeader) {
-        [...listHeader.children].forEach((th, i) => {
-          th.textContent = _t(LIST_HEADER_I18N[i]);
-          th.setAttribute('aria-label', _t(LIST_HEADER_SORT_I18N[i]));
-        });
-      }
-      this.updateAccountChip();
-    }
-
-    wireToolbar() {
-      this.backBtn.addEventListener('click', () => this.goBack(), { signal: this.signal });
-      this.upBtn.addEventListener('click', () => this.goUp(), { signal: this.signal });
-      this.emptyTrashBtn.addEventListener('click', () => this.emptyTrash(), { signal: this.signal });
-
-      this.pathBar.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          const trimmed = this.pathBar.value.trim();
-          const node = FS.getByPath(trimmed);
-          if (node) {
-            this.navigateTo(node.id);
-          } else {
-            this.pathBar.invalid = true;
-            this.later(() => { this.pathBar.invalid = false; }, PATH_ERROR_FLASH_MS);
-          }
-          this.filesGrid.focus();
-        } else if (e.key === 'Escape') {
-          this.updatePathBar();
-          this.filesGrid.focus();
-        }
-      }, { signal: this.signal });
-
-      // Debounced search input — avoids re-rendering on every keystroke.
-      this.searchInput.addEventListener('input', () => {
-        if (this.searchTimer) this.cancelTimer(this.searchTimer);
-        this.searchTimer = this.later(() => {
-          this.searchTimer = null;
-          this.renderFiles(this.searchInput.value.trim());
-        }, SEARCH_DEBOUNCE_MS);
-      }, { signal: this.signal });
-    }
-
-    // Navigation
-    navigateTo(folderId) {
-      if (!folderId || folderId === this.nav.cwd) {
-        // Even a no-op navigation refreshes selection state for safety.
-        this.selectedIds.clear();
-        this.renderFiles();
-        return;
-      }
-      this.nav.cwd = folderId;
-      // Reaching the account root is also the sidebar refresh point: the
-      // special folders live there, and ensureDefaultSystemFolders() may
-      // have created missing ones since the sidebar was last built.
-      if (folderId === FS.rootId) {
-        try { this.buildQuickAccess(); } catch (_) { /* sidebar is cosmetic */ }
-      }
-      // Drop any forward history when navigating to a new location.
-      if (this.nav.historyIdx < this.nav.history.length - 1) {
-        this.nav.history = this.nav.history.slice(0, this.nav.historyIdx + 1);
-      }
-      this.nav.history.push(folderId);
-      // Cap history to keep memory bounded over a long browsing session.
-      while (this.nav.history.length > MAX_NAV_HISTORY) {
-        this.nav.history.shift();
-        this.nav.historyIdx = Math.max(0, this.nav.historyIdx - 1);
-      }
-      this.nav.historyIdx = this.nav.history.length - 1;
-      this.selectedIds.clear();
-      this.renderFiles();
-    }
-
-    goBack() {
-      if (this.nav.historyIdx <= 0) return;
-      this.nav.historyIdx--;
-      this.nav.cwd = this.nav.history[this.nav.historyIdx];
-      this.selectedIds.clear();
-      this.renderFiles();
-    }
-
-    goUp() {
-      const node = FS.files.get(this.nav.cwd);
-      if (node?.parentId) this.navigateTo(node.parentId);
-    }
-
-    updatePathBar() {
-      // Don't clobber the user's in-progress input.
-      if (!this.pathBar.contains(document.activeElement)) {
-        this.pathBar.value = FS.getPath(this.nav.cwd);
-      }
-    }
-
-    // Refresh the account chip from the trusted scope module. The username
-    // is what the per-user filesystem root is keyed by (users/<username>),
-    // so the chip IS the detection of "which account's files am I in".
-    updateAccountChip() {
-      if (!this.accountChip) return;
-      const scope = (typeof NovaUserScope !== 'undefined' && NovaUserScope) || null;
-      const uname = scope && typeof scope.activeUsername === 'function'
-        ? String(scope.activeUsername() || '') : '';
-      if (!uname) {
-        this.accountChip.hidden = true;
-        return;
-      }
-      this.accountChip.textContent = uname;
-      this.accountChip.title = _t('apps.files.toolbar.accountChipTitle', { username: uname });
-      this.accountChip.hidden = false;
-    }
-
-    // Ensure the canonical system folders exist at the root. Best-effort:
-    // a failure on one folder does not abort the rest.
-    async ensureDefaultSystemFolders() {
-      if (this.nav.cwd !== FS.rootId) return;
-      const existing = FS.listDir(FS.rootId);
-      for (const name of DEFAULT_SYSTEM_FOLDERS) {
-        const exists = existing.some(item => item.name === name && item.type === 'folder');
-        if (exists) continue;
-        try {
-          await FS.createFolder(FS.rootId, name);
-        } catch (err) {
-          console.error(`[Files] Could not create default folder "${name}":`, err);
-        }
-      }
-    }
-
-    // Sort folders above files, then by the active key in the active
-    // direction.
-    sortFiles(files) {
-      return [...files].sort((a, b) => {
-        if (a.type !== b.type) return a.type === 'folder' ? -1 : 1;
-        let cmp = 0;
-        switch (this.sortBy) {
-          case 'name': cmp = a.name.localeCompare(b.name); break;
-          case 'size': cmp = (a.size || 0) - (b.size || 0); break;
-          case 'mime': cmp = (a.mimeType || '').localeCompare(b.mimeType || ''); break;
-          case 'modified': cmp = (a.modified || 0) - (b.modified || 0); break;
-        }
-        return this.sortAsc ? cmp : -cmp;
-      });
-    }
-
-    // Inline rename. Commit is idempotent: Enter and blur can both fire and
-    // would otherwise double-apply the rename.
-    async inlineRename(fileNode, nameEl) {
-      if (isViewOnly()) {
-        notifyBlocked(_t('apps.files.notifications.renameDisabled'));
-        return;
-      }
-      if (this.isRenaming || !nameEl) return;
-      this.isRenaming = true;
-
-      const oldName = fileNode.name;
-      const input = createEl('nova-text-field', {
-        className: 'vault-rename',
-        id: 'file-rename-input',
-        name: 'file-rename',
-        'aria-label': _t('apps.files.list.renameAria'),
-      });
-      input.value = oldName;
-
-      nameEl.replaceChildren(input);
-      input.focus();
-      input.select();
-
-      let committed = false;
-      const commit = async () => {
-        if (committed) return;
-        committed = true;
-        const newName = input.value.trim();
-        this.isRenaming = false;
-        if (!newName || newName === oldName) {
-          this.renderFiles();
-          return;
-        }
-        if (!isValidFileName(newName)) {
-          Notify.show({
-            title: _t('apps.files.notifications.invalidName'),
-            body: _t('apps.files.notifications.nameNotAllowed'),
-            type: 'warning', appName: 'Files',
-          });
-          this.renderFiles();
-          return;
-        }
-        try {
-          await FS.rename(fileNode.id, newName);
-          if (typeof renderDesktopIcons === 'function') renderDesktopIcons();
-        } catch (err) {
-          console.error('[Files] rename failed:', err);
-          notifyError(_t('apps.files.notifications.renameFailed'), err);
-        }
-        this.renderFiles();
-      };
-
-      input.addEventListener('blur', commit, { signal: this.signal });
-      input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          commit();
-        } else if (e.key === 'Escape') {
-          e.preventDefault();
-          committed = true;
-          this.isRenaming = false;
-          this.renderFiles();
-        }
-      }, { signal: this.signal });
-    }
-
-    updateSelectionVisuals() {
-      if (this.viewMode === 'icon') {
-        for (const item of this.filesGrid.children) {
-          const node = item._fileNode;
-          if (!node) continue;
-          const selected = this.selectedIds.has(node.id);
-          item.classList.toggle('selected', selected);
-          // The kit's rubber band reads this to extend an existing selection.
-          item.setAttribute('aria-selected', String(selected));
-        }
-      } else {
-        for (const row of this.listBody.children) {
-          const node = row._fileNode;
-          if (!node) continue;
-          row.toggleAttribute('selected', this.selectedIds.has(node.id));
-        }
-      }
-
-      const selCount = this.selectedIds.size;
-      const total = this.currentFilesCache.length;
-      if (selCount > 0) {
-        let totalSize = 0;
-        for (const f of this.currentFilesCache) {
-          if (this.selectedIds.has(f.id)) totalSize += (f.size || 0);
-        }
-        this.statusBar.textContent = _t('apps.files.status.selected', { count: selCount, total }) + (totalSize > 0 ? ' — ' + formatBytes(totalSize) : '');
-      } else {
-        this.statusBar.textContent = total === 1
-          ? _t('apps.files.status.itemOne', { count: total })
-          : _t('apps.files.status.items', { count: total });
-      }
-    }
-
-    // Single-click toggles selection (with modifier) or selects only the
-    // clicked file (without modifier). Clicking an already-selected file
-    // without a modifier preserves the current selection.
-    toggleSelection(fileId, additive) {
-      if (additive) {
-        if (this.selectedIds.has(fileId)) this.selectedIds.delete(fileId);
-        else this.selectedIds.add(fileId);
-      } else if (!this.selectedIds.has(fileId)) {
-        this.selectedIds.clear();
-        this.selectedIds.add(fileId);
-      }
-      this.updateSelectionVisuals();
-    }
-
-    // Resolve the icon to show for a file. App-shortcut .lnk files store the
-    // pinned app's icon in their JSON content (see desktop.js), so use that
-    // instead of FS.getMimeIcon(), which has no case for
-    // 'application/x-app-shortcut' and would otherwise fall back to the
-    // generic file icon for every shortcut.
-    resolveFileIcon(f) {
-      if (/\.nvreg$/i.test(f.name || '')) {
-        const icon = OS.apps?.['com.nbosp.novareg']?.icon;
-        const match = typeof icon === 'string'
-          ? icon.match(/^data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)$/)
-          : null;
-        if (match) {
-          try {
-            const svg = window.atob(match[1]);
-            const mark = svg.replace(
-              /<!-- background -->[\s\S]*?<!-- registry database cylinder -->/,
-              '<!-- registry database cylinder -->',
-            );
-            if (mark !== svg) {
-              return `data:image/svg+xml;base64,${window.btoa(mark)}`;
-            }
-          } catch (error) {
-            console.warn('[Files] Could not derive the NovaReg file icon:', error);
-          }
-        }
-        return 'registry';
-      }
-      if (f.name?.endsWith('.lnk') && f.mimeType === 'application/x-app-shortcut') {
-        try {
-          const data = JSON.parse(f.content);
-          if (data?.type === 'app-shortcut' && data.icon) return data.icon;
-        } catch { /* not a valid shortcut, fall through to mime icon */ }
-      }
-      return FS.getMimeIcon(f.mimeType, f.name);
-    }
-
-    // Icon view
-    renderFileList(files) {
-      this.filesGrid.replaceChildren();
-      if (!files.length) {
-        const empty = emptyState(_t('apps.files.status.folderEmpty'));
-        empty.classList.add('vault-empty');
-        this.filesGrid.appendChild(empty);
-        this.statusBar.textContent = _t('apps.files.status.empty');
-        return;
-      }
-
-      const fragment = document.createDocumentFragment();
-      for (const f of files) {
-        const item = createEl('div', {
-          className: 'vault-file' + (this.selectedIds.has(f.id) ? ' selected' : ''),
-          role: 'gridcell',
-          tabindex: '0',
-        });
-        item._fileNode = f;
-
-        const iconDiv = createEl('div', { className: 'vault-file-icon' });
-        iconDiv.appendChild(iconEl(f.type === 'folder' ? 'folder' : this.resolveFileIcon(f), 36));
-        const tag = f.tags?.[0];
-        if (tag) {
-          iconDiv.appendChild(createEl('span', {
-            className: 'vault-tag-dot vault-tag-' + (TAG_COLOR_TOKEN[tag] || 'warning'),
-            'aria-hidden': 'true',
-          }));
-        }
-
-        const nameDiv = createEl('div', { className: 'vault-file-name', textContent: f.name });
-        item.append(iconDiv, nameDiv);
-        fragment.appendChild(item);
-      }
-      this.filesGrid.appendChild(fragment);
-      this.updateSelectionVisuals();
-    }
-
-    // List view. The kit's data table virtualises its rows and sorts them
-    // its own way, which does not fit folders-first sorting, multi-selection
-    // by row click or the inline rename; the rows are kit list items whose
-    // selection this app sets itself.
-    renderListView(files) {
-      this.listBody.replaceChildren();
-      const fragment = document.createDocumentFragment();
-      for (const f of files) {
-        const row = createEl('nova-list-item', { className: 'vault-list-row' });
-        row._fileNode = f;
-
-        const nameCell = createEl('nova-hstack', { className: 'vault-col-name vault-list-name', wrap: 'nowrap', gap: 'normal' });
-        nameCell.append(
-          iconEl(f.type === 'folder' ? 'folder' : this.resolveFileIcon(f)),
-          createEl('span', { className: 'vault-list-row-name', textContent: f.name }),
-        );
-        const cell = (column, text) => createEl('span', {
-          className: `nova-caption vault-col-${column}`,
-          textContent: text,
-        });
-        row.append(
-          nameCell,
-          cell('size', f.type === 'folder' ? '—' : formatBytes(f.size || 0)),
-          cell('type', f.type === 'folder' ? _t('apps.files.list.folder') : mimeToTypeLabel(f.mimeType, f.name)),
-          cell('modified', formatModifiedDate(f.modified)),
-        );
-        fragment.appendChild(row);
-      }
-      this.listBody.appendChild(fragment);
-      this.updateSelectionVisuals();
-    }
-
-    wireFileArea() {
-      // Single delegated handler set per parent, torn down via AbortController.
-      this.attachDelegatedHandlers(this.filesGrid);
-      this.attachDelegatedHandlers(this.listBody);
-      this.wireSelectionKit().catch(error => console.error('[Files] Kit helpers unavailable:', error));
-
-      // Empty-area (background) context menu — only when the click lands on
-      // the grid itself, not on a file item.
-      this.filesGrid.addEventListener('contextmenu', (e) => {
-        if (e.target !== this.filesGrid) return;
-        e.preventDefault();
-        this.showEmptyAreaContextMenu(e.clientX, e.clientY);
-      }, { signal: this.signal });
-
-      // Forward list-view empty-area context menu to the same handler.
-      this.listBody.addEventListener('contextmenu', (e) => {
-        if (e.target !== this.listBody) return;
-        e.preventDefault();
-        this.showEmptyAreaContextMenu(e.clientX, e.clientY);
-      }, { signal: this.signal });
-    }
-
-    async wireSelectionKit() {
-      const kit = await this.options.novaLibraries?.import('os.nova-ui');
-      if (!kit || this.signal.aborted) return;
-      const onChange = items => {
-        this.selectedIds = new Set(items.map(item => item._fileNode.id));
-        this.updateSelectionVisuals();
-      };
-      const areas = [[this.filesScroll, '.vault-file'], [this.listBody, '.vault-list-row']];
-      for (const [area, selector] of areas) {
-        const helpers = [
-          kit.NovaUI.createNovaRubberBand(area, { selector, onChange }),
-          kit.NovaUI.createNovaQuickLook(area, item => this.renderPreview(item._fileNode), { selector }),
-        ];
-        this.signal.addEventListener('abort', () => helpers.forEach(helper => helper.destroy()), { once: true });
-      }
-    }
-
-    renderPreview(f) {
-      const preview = createEl('nova-vstack', { gap: 'normal' });
-      preview.append(
-        iconEl(f.type === 'folder' ? 'folder' : this.resolveFileIcon(f), 48),
-        createEl('strong', { textContent: f.name }),
-        createEl('span', {
-          className: 'nova-caption',
-          textContent: f.type === 'folder'
-            ? _t('apps.files.list.folder')
-            : `${mimeToTypeLabel(f.mimeType, f.name)} · ${formatBytes(f.size || 0)}`,
-        }),
-      );
-      return preview;
-    }
-
-    attachDelegatedHandlers(parent) {
-      parent.addEventListener('click', (e) => {
-        const item = e.target.closest?.('.vault-file, .vault-list-row');
-        if (!item?._fileNode) return;
-        this.toggleSelection(item._fileNode.id, e.shiftKey || e.ctrlKey || e.metaKey);
-      }, { signal: this.signal });
-
-      parent.addEventListener('dblclick', (e) => {
-        const item = e.target.closest?.('.vault-file, .vault-list-row');
-        if (!item?._fileNode) return;
-        const f = item._fileNode;
-        if (f.type === 'folder') this.navigateTo(f.id);
-        else openFile(f);
-      }, { signal: this.signal });
-
-      parent.addEventListener('contextmenu', (e) => {
-        const item = e.target.closest?.('.vault-file, .vault-list-row');
-        if (!item?._fileNode) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const f = item._fileNode;
-        // Right-click selects only the clicked file if it isn't already
-        // part of the selection (Windows-like behaviour). If it is already
-        // selected, leave the multi-selection intact so bulk actions still
-        // work.
-        if (!this.selectedIds.has(f.id)) {
-          this.selectedIds.clear();
-          this.selectedIds.add(f.id);
-          this.updateSelectionVisuals();
-        }
-        this.showFileContextMenu(e.clientX, e.clientY, f, [...this.selectedIds]);
-      }, { signal: this.signal });
-    }
-
-    // Main render. Called whenever the cwd, sort, view mode, selection, or
-    // search query changes.
-    renderFiles(searchQuery) {
-      this.updatePathBar();
-      this.updateSidebarActive();
-      let files = FS.listDir(this.nav.cwd);
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        files = files.filter(f => f.name.toLowerCase().includes(q));
-      }
-      this.currentFilesCache = this.sortFiles(files);
-
-      const inTrash = this.nav.cwd === FS.specialFolders.trash;
-      this.emptyTrashBtn.hidden = !inTrash;
-      if (inTrash) this.emptyTrashBtn.disabled = FS.listDir(this.nav.cwd).length === 0;
-
-      this.filesScroll.hidden = this.viewMode !== 'icon';
-      this.listView.hidden = this.viewMode !== 'list';
-
-      if (this.viewMode === 'icon') this.renderFileList(this.currentFilesCache);
-      else this.renderListView(this.currentFilesCache);
-    }
-
-    // Per-file context menu
-    showFileContextMenu(x, y, f, selectedIds = [...this.selectedIds]) {
-      const inTrash = this.nav.cwd === FS.specialFolders.trash;
-      const items = [
-        {
-          label: _t('common.open'), icon: 'eye',
-          action: () => {
-            if (f.type === 'folder') this.navigateTo(f.id);
-            else openFile(f);
-          },
-        },
-      ];
-      if (f.type === 'file') {
-        items.push({
-          label: _t('apps.files.contextMenu.editInTextEditor'), icon: 'pen',
-          action: () => WM.createWindow('com.nbosp.textedit', { fileId: f.id }),
-        });
-        items.push({
-          label: _t('apps.files.contextMenu.openWith'), icon: 'external-link',
-          action: () => window.showOpenWithDialog(f),
-        });
-        const selectedFileIds = new Set(
-          [...this.selectedIds].filter(id => {
-            const n = FS.files.get(id);
-            return n && n.type === 'file';
-          })
-        );
-        selectedFileIds.add(f.id);
-        const count = selectedFileIds.size;
-        items.push({
-          label: count > 1 ? _t('apps.files.contextMenu.exportMany', { count }) : _t('apps.files.contextMenu.exportOne'),
-          icon: 'download',
-          action: () => this.exportToHost([...selectedFileIds]),
-        });
-      }
-      if (f.type === 'folder' && !inTrash) {
-        const pinned = this.pinnedFolderIds.includes(f.id);
-        items.push({
-          label: _t(pinned ? 'apps.files.contextMenu.unpinFromQuickAccess' : 'apps.files.contextMenu.pinToQuickAccess'),
-          action: () => this.setPinnedFolder(f.id, !pinned),
-        });
-      }
-      items.push({ separator: true });
-      items.push({
-         label: _t('common.rename'), icon: 'rename', shortcut: 'F2',
-        action: () => this.startRename(f),
-      });
-      items.push({
-        label: _t('apps.files.contextMenu.copy'), icon: 'copy', shortcut: 'Ctrl+C',
-        action: () => this.copyFile(f),
-      });
-      items.push({
-        label: _t('apps.files.contextMenu.move'), icon: 'move', shortcut: 'Ctrl+X',
-        action: () => this.cutFile(f),
-      });
-      items.push({ separator: true });
-      if (inTrash) {
-        items.push(
-          { label: _t('apps.files.contextMenu.restore'), icon: 'refresh', action: () => this.restoreFromTrash(f) },
-          {
-            label: _t('apps.files.contextMenu.deletePermanently'), icon: 'trash', danger: true,
-            action: () => this.permanentlyDelete(f),
-          }
-        );
-      } else {
-        items.push({
-          label: _t('apps.files.contextMenu.moveToTrash'), icon: 'trash', danger: true, shortcut: 'Del',
-          action: () => this.trashSelected(f, selectedIds),
-        });
-      }
-      ContextMenu.show(x, y, items);
-    }
-
-    // Find the inline name element for a given file node across whichever
-    // view is active. Returns null if the node isn't currently rendered.
-    findRenameTargetForNode(node) {
-      if (!node) return null;
-      if (this.viewMode === 'icon') {
-        for (const item of this.filesGrid.children) {
-          if (item._fileNode?.id === node.id) return item.querySelector('.vault-file-name');
-        }
-        return null;
-      }
-      for (const row of this.listBody.children) {
-        if (row._fileNode?.id === node.id) return row.querySelector('.vault-list-row-name');
-      }
-      return null;
-    }
-
-    // Find the inline name element for the first selected file. Used by the
-    // F2 keyboard shortcut.
-    findRenameTargetForSelection() {
-      if (this.viewMode === 'icon') {
-        const item = this.filesGrid.querySelector('.vault-file.selected');
-        if (!item?._fileNode) return null;
-        const nameEl = item.querySelector('.vault-file-name');
-        return nameEl ? { node: item._fileNode, nameEl } : null;
-      }
-      const row = this.listBody.querySelector('.vault-list-row[selected]');
-      if (!row?._fileNode) return null;
-      const nameEl = row.querySelector('.vault-list-row-name');
-      return nameEl ? { node: row._fileNode, nameEl } : null;
-    }
-
-    startRename(f) {
-      if (isViewOnly()) {
-        notifyBlocked(_t('apps.files.notifications.renameDisabledShort'));
-        return;
-      }
-      const nameEl = this.findRenameTargetForNode(f);
-      if (nameEl) {
-        this.inlineRename(f, nameEl);
-        return;
-      }
-      // Fall back to a prompt if the file's DOM node can't be found (e.g.
-      // it was scrolled out of view in list mode and the query missed).
-      showPrompt(_t('common.rename'), f.name)
-        .then(async (name) => {
-          if (!name || name === f.name) return;
-          if (!isValidFileName(name)) {
-            notifyBlocked(_t('apps.files.notifications.thatNameInvalid'));
-            return;
-          }
-          try {
-            await FS.rename(f.id, name);
-            this.renderFiles();
-            if (typeof renderDesktopIcons === 'function') renderDesktopIcons();
-          } catch (err) {
-            console.error('[Files] rename failed:', err);
-            notifyError(_t('apps.files.notifications.renameFailed'), err);
-          }
-        })
-        .catch(err => console.error('[Files] rename prompt failed:', err));
-    }
-
-    copyFile(f) {
-      if (isCopyDisabled()) {
-        notifyBlocked(_t('apps.files.notifications.copyDisabled'));
-        return;
-      }
-      this.clipboardOp = { type: 'copy', fileId: f.id };
-      OS.clipboard = this.clipboardOp;
-      Notify.show({ title: _t('apps.files.notifications.copied'), body: _t('apps.files.notifications.copiedBody', { name: f.name }), type: 'info', appName: 'Files' });
-    }
-
-    cutFile(f) {
-      this.clipboardOp = { type: 'cut', fileId: f.id };
-      OS.clipboard = this.clipboardOp;
-      Notify.show({ title: _t('apps.files.notifications.cut'), body: _t('apps.files.notifications.cutBody', { name: f.name }), type: 'info', appName: 'Files' });
-    }
-
-    // Writes one or more files' bytes out to the real host filesystem.
-    // This runs in the Files app's own top-level shell window (a real Node
-    // frame — unlike a .novaapp's sandboxed <webview>), so it can drive
-    // NW.js's native dialogs + Node's fs module directly instead of going
-    // through the nova:download IPC bridge that sandboxed apps need.
-    //
-    // Single file: SystemDialogs' Save As — lets the user
-    // rename on the way out; we confirm before overwriting.
-    // Multiple files: a single SystemDialogs folder chooser picks one destination
-    // folder, then every file is written into it. Before writing, the
-    // destination folder is listed once (fs.readdir) so a name that
-    // already exists there — or that collides with another file in this
-    // same batch — gets suffixed " (1)", " (2)", etc., the same convention
-    // FS.uniqueName uses for its storage backend. Nothing at the destination is ever
-    // silently overwritten.
-    async exportToHost(target) {
-      const ids = Array.isArray(target) ? target : [target.id];
-      const nodes = ids
-        .map(id => (typeof id === 'string' ? FS.files.get(id) : id))
-        .filter(n => n && n.type === 'file');
-      if (!nodes.length) return;
-
-      if (nodes.length === 1) {
-        const ok = await this.exportOneToHost(nodes[0]);
-        if (ok) {
-          Notify.show({ title: _t('apps.files.notifications.exported'), body: _t('apps.files.notifications.exportedBody', { name: nodes[0].name }), type: 'success', appName: 'Files' });
-        }
-        return;
-      }
-
-      const destDir = await this.pickHostDirectory();
-      if (!destDir) return; // user cancelled the folder picker
-
-      const path = require('path');
-      const fs = require('fs');
-
-      // One directory listing up front, rather than a stat-per-file — also
-      // lets us dedupe against names claimed earlier in this same loop.
-      let existingNames;
-      try {
-        existingNames = new Set(await new Promise((resolve, reject) => {
-          fs.readdir(destDir, (err, entries) => (err ? reject(err) : resolve(entries)));
-        }));
-      } catch (err) {
-        console.error('[Files] could not list destination directory:', err);
-        notifyError(_t('apps.files.notifications.exportFailed'), err);
-        return;
-      }
-
-      let saved = 0;
-      let failed = 0;
-      for (const node of nodes) {
-        let buffer;
-        try {
-          buffer = Buffer.from(node.content ?? '');
-        } catch {
-          failed++;
-          continue;
-        }
-        const finalName = uniqueHostName(existingNames, node.name);
-        existingNames.add(finalName); // claimed for the rest of this batch too
-        const destPath = path.join(destDir, finalName);
-        try {
-          // eslint-disable-next-line no-await-in-loop -- writes must not race each other under the same directory handle
-          await new Promise((resolve, reject) => {
-            fs.writeFile(destPath, buffer, (err) => (err ? reject(err) : resolve()));
-          });
-          saved++;
-        } catch (err) {
-          console.error('[Files] export failed for', node.name, err);
-          failed++;
-        }
-      }
-
-      const parts = [_t('apps.files.notifications.savedCount', { count: saved })];
-      if (failed) parts.push(_t('apps.files.notifications.failedCount', { count: failed }));
-      Notify.show({
-        title: _t('apps.files.notifications.exportComplete'), body: parts.join(', '),
-        type: failed && !saved ? 'error' : (failed ? 'warning' : 'success'),
-        appName: 'Files',
-      });
-    }
-
-    // Folder chooser via the in-shell SystemDialogs (no native OS dialog).
-    // Resolves the chosen absolute path, or null if the user cancelled.
-    async pickHostDirectory() {
-      const picked = await SystemDialogs.open({ title: _t('apps.files.dialogs.chooseDestinationFolder'), directory: true });
-      return picked ? picked.path : null;
-    }
-
-    // Exports a single file node through SystemDialogs' Save As, resolving
-    // true on success, false on cancel/error. node.content is either a
-    // string (text files) or a Uint8Array (binary files dropped in from
-    // the host) — Buffer.from handles both. SystemDialogs doesn't prompt on
-    // overwrite, so the check lives here.
-    async exportOneToHost(node) {
-      let buffer;
-      try {
-        buffer = Buffer.from(node.content ?? '');
-      } catch (err) {
-        notifyError(_t('apps.files.notifications.exportFailed'), err);
-        return false;
-      }
-
-      const dest = await SystemDialogs.save({
-        title: _t('apps.files.dialogs.exportFile'),
-        suggestedName: node.name || 'export',
-      });
-      if (!dest) return false;
-
-      const fs = require('fs');
-      if (fs.existsSync(dest.path)) {
-        const ok = await showModal(_t('apps.files.dialogs.replaceTitle'), _t('apps.files.dialogs.replaceBody', { name: dest.name }), [
-          { label: _t('common.cancel'), value: false },
-          { label: _t('apps.files.dialogs.replace'), value: true, primary: true },
-        ]);
-        if (!ok) return false;
-      }
-      try {
-        await fs.promises.writeFile(dest.path, buffer);
-        return true;
-      } catch (err) {
-        notifyError(_t('apps.files.notifications.exportFailed'), err);
-        return false;
-      }
-    }
-
-    // Restore from trash: persist first, then update the UI. If persistence
-    // fails, roll back the in-memory mutation so the UI stays consistent
-    // with storage.
-    async restoreFromTrash(f) {
-      if (isViewOnly()) {
-        notifyBlocked(_t('apps.files.notifications.writeDisabled'));
-        return;
-      }
-      const desktop = FS.specialFolders.desktop;
-      if (!desktop) {
-        Notify.show({ title: _t('apps.files.notifications.cannotRestore'), body: _t('apps.files.notifications.desktopUnavailable'), type: 'error', appName: 'Files' });
-        return;
-      }
-      const originalParentId = f.parentId;
-      f.parentId = desktop;
-      try {
-        FS.files.set(f.id, f);
-        await OS.workers.fs.call('putFiles', [f]);
-        this.renderFiles();
-        if (typeof renderDesktopIcons === 'function') renderDesktopIcons();
-        Notify.show({ title: _t('apps.files.notifications.restored'), body: _t('apps.files.notifications.restoredBody', { name: f.name }), type: 'success', appName: 'Files' });
-      } catch (err) {
-        f.parentId = originalParentId;
-        FS.files.set(f.id, f);
-        console.error('[Files] restore failed:', err);
-        notifyError(_t('apps.files.notifications.restoreFailed'), err);
-      }
-    }
-
-    async permanentlyDelete(f) {
-      if (isViewOnly()) {
-        notifyBlocked(_t('apps.files.notifications.deleteDisabled'));
-        return;
-      }
-      const ok = await showModal(
-        _t('apps.files.contextMenu.deletePermanently'),
-        _t('apps.files.dialogs.deletePermanentlyBody'),
-        [{ label: _t('common.cancel') }, { label: _t('apps.files.contextMenu.delete'), style: 'danger' }]
-      );
-      if (ok !== _t('apps.files.contextMenu.delete')) return;
-      try {
-        await FS.permanentDelete(f.id);
-        this.renderFiles();
-        if (typeof renderDesktopIcons === 'function') renderDesktopIcons();
-      } catch (err) {
-        console.error('[Files] permanent delete failed:', err);
-        notifyError(_t('apps.files.notifications.deleteFailed'), err);
-      }
-    }
-
-    // Empty Trash: permanently deletes everything currently in the Trash
-    // folder. Only reachable via the toolbar button, which is only shown
-    // while the Trash folder itself is open.
-    async emptyTrash() {
-      if (isViewOnly()) {
-        notifyBlocked(_t('apps.files.notifications.deleteDisabled'));
-        return;
-      }
-      const ok = await showModal(
-        _t('apps.files.toolbar.emptyTrash'),
-        _t('apps.files.dialogs.emptyTrashBody'),
-        [{ label: _t('common.cancel') }, { label: _t('apps.files.toolbar.emptyTrash'), style: 'danger' }]
-      );
-      if (ok !== _t('apps.files.toolbar.emptyTrash')) return;
-      try {
-        await FS.emptyTrash();
-        this.selectedIds.clear();
-        this.renderFiles();
-        if (typeof renderDesktopIcons === 'function') renderDesktopIcons();
-      } catch (err) {
-        console.error('[Files] empty trash failed:', err);
-        notifyError(_t('apps.files.notifications.emptyTrashFailed'), err);
-      }
-    }
-
-    // Move the current selection (plus the optional context-clicked file) to
-    // trash. Sequential await avoids races against the trash worker; if any
-    // item fails we abort and surface the error.
-    async trashSelected(contextFile, selectedIds = this.selectedIds) {
-      if (isViewOnly()) {
-        notifyBlocked(_t('apps.files.notifications.deleteDisabled'));
-        return;
-      }
-      const ids = new Set(selectedIds);
-      if (contextFile) ids.add(contextFile.id);
-      if (!ids.size) return;
-      try {
-        for (const id of ids) {
-          await FS.deleteToTrash(id);
-        }
-        this.selectedIds.clear();
-        this.renderFiles();
-        if (typeof renderDesktopIcons === 'function') renderDesktopIcons();
-      } catch (err) {
-        console.error('[Files] move to trash failed:', err);
-        notifyError(_t('apps.files.notifications.deleteFailed'), err);
-        this.renderFiles();
-      }
-    }
-
-    showEmptyAreaContextMenu(x, y) {
-      const items = [
-        {
-          label: _t('apps.files.contextMenu.newFile'), icon: 'file', shortcut: 'Ctrl+N',
-          action: () => this.promptCreate('untitled.txt', true),
-        },
-        {
-          label: _t('apps.files.contextMenu.newFolder'), icon: 'folder', shortcut: 'Ctrl+Shift+N',
-          action: () => this.promptCreate('New Folder', false),
-        },
-        { separator: true },
-      ];
-      if (OS.clipboard?.fileId) {
-        items.push({ label: _t('apps.files.contextMenu.paste'), icon: 'paste', shortcut: 'Ctrl+V', action: () => this.pasteFromClipboard() });
-        items.push({ separator: true });
-      }
-      items.push(
-        { label: _t('apps.files.list.sortByName'), action: () => { this.sortBy = 'name'; this.sortAsc = !this.sortAsc; this.persistViewState(); this.renderFiles(); } },
-        { label: _t('apps.files.list.sortBySize'), action: () => { this.sortBy = 'size'; this.sortAsc = !this.sortAsc; this.persistViewState(); this.renderFiles(); } },
-        { label: _t('apps.files.list.sortByType'), action: () => { this.sortBy = 'mime'; this.sortAsc = !this.sortAsc; this.persistViewState(); this.renderFiles(); } },
-        { label: _t('apps.files.contextMenu.sortByDate'), action: () => { this.sortBy = 'modified'; this.sortAsc = !this.sortAsc; this.persistViewState(); this.renderFiles(); } },
-        { separator: true },
-        { label: _t('apps.files.contextMenu.viewIcons'), action: () => { this.viewMode = 'icon'; this.persistViewState(); this.renderFiles(); } },
-        { label: _t('apps.files.contextMenu.viewList'), action: () => { this.viewMode = 'list'; this.persistViewState(); this.renderFiles(); } },
-        { separator: true },
-        { label: _t('apps.files.contextMenu.selectAll'), action: () => this.selectAll() }
-      );
-      ContextMenu.show(x, y, items);
-    }
-
-    async promptCreate(defaultName, isFile) {
-      if (isViewOnly()) {
-        notifyBlocked(_t('apps.files.notifications.writeDisabled'));
-        return;
-      }
-      const name = await showPrompt(isFile ? _t('apps.files.dialogs.newFileName') : _t('apps.files.contextMenu.newFolder'), defaultName);
-      if (!name) return;
-      if (!isValidFileName(name)) {
-        notifyBlocked(_t('apps.files.notifications.thatNameInvalid'));
-        return;
-      }
-      try {
-        const finalName = uniqueNameFor(this.nav.cwd, name);
-        if (isFile) await FS.createFile(this.nav.cwd, finalName, '', 'text/plain');
-        else await FS.createFolder(this.nav.cwd, finalName);
-        this.renderFiles();
-        if (typeof renderDesktopIcons === 'function') renderDesktopIcons();
-      } catch (err) {
-        console.error('[Files] create failed:', err);
-        notifyError(_t('apps.files.notifications.createFailed'), err);
-      }
-    }
-
-    async pasteFromClipboard() {
-      if (isViewOnly()) {
-        notifyBlocked(_t('apps.files.notifications.writeDisabled'));
-        return;
-      }
-      if (isPasteDisabled()) {
-        notifyBlocked(_t('apps.files.notifications.pasteDisabled'));
-        return;
-      }
-      const clip = OS.clipboard;
-      if (!clip?.fileId) return;
-      try {
-        await FS.pasteInto(clip, this.nav.cwd);
-        OS.clipboard = null;
-        this.clipboardOp = null;
-        this.renderFiles();
-        if (typeof renderDesktopIcons === 'function') renderDesktopIcons();
-      } catch (err) {
-        console.error('[Files] paste failed:', err);
-        notifyError(_t('apps.files.notifications.pasteFailed'), err);
-      }
-    }
-
-    selectAll() {
-      for (const f of FS.listDir(this.nav.cwd)) this.selectedIds.add(f.id);
-      this.updateSelectionVisuals();
-    }
-
-    // Global keyboard shortcuts. Filtered to only fire when this app's
-    // window is focused, so two open vault windows don't both react to the
-    // same keypress.
-    wireGlobalShortcuts() {
-      document.addEventListener('keydown', (e) => {
-        const win = this.content.closest('.app-window');
-        if (win?.dataset.appId !== 'com.nbosp.files') return;
-        // Only handle if focus is inside this Files window's content.
-        if (!this.content.contains(document.activeElement)) return;
-        const ae = document.activeElement;
-        if (this.pathBar.contains(ae) || this.searchInput.contains(ae)) return;
-        if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable)) return;
-
-        if ((e.key === 'Backspace' && !e.altKey) || (e.key === 'ArrowLeft' && e.altKey)) {
-          e.preventDefault();
-          this.goBack();
-        } else if (e.key === 'ArrowUp' && e.altKey) {
-          e.preventDefault();
-          this.goUp();
-        } else if (e.key === 'F2') {
-          const target = this.findRenameTargetForSelection();
-          if (target) this.inlineRename(target.node, target.nameEl);
-        } else if (e.key === 'Delete') {
-          e.preventDefault();
-          this.trashSelected();
-        } else if (e.ctrlKey && (e.key === 'a' || e.key === 'A')) {
-          e.preventDefault();
-          this.selectAll();
-        } else if (e.ctrlKey && (e.key === 'l' || e.key === 'L')) {
-          e.preventDefault();
-          this.pathBar.focus();
-          this.pathBar.select();
-        } else if (e.ctrlKey && (e.key === 'f' || e.key === 'F')) {
-          e.preventDefault();
-          this.searchInput.focus();
-        }
-      }, { signal: this.signal });
-    }
-
-    // Live re-localisation — rebuild this window's UI when the OS language
-    // changes, so an already-open Files window follows the switch in real
-    // time. renderFiles() re-derives the grid/list from app state without
-    // attaching listeners (delegation lives on the permanent parents), so
-    // the call is idempotent; the search filter is replayed from the input
-    // so an active search survives.
-    wireLocaleListener() {
-      const localeHandler = () => {
-        try {
-          if (this._disposed) return;
-          window.NovaI18n?.applyStaticDom?.(this.content);
-          this.relabelChrome();
-          // Same suppression the FS change listeners use: re-rendering
-          // mid-rename would destroy the inline rename input and strand
-          // this.isRenaming. The rename's own re-render picks up the new
-          // language once it commits.
-          if (!this.isRenaming) this.renderFiles(this.searchInput.value.trim());
-        } catch (error) {
-          console.warn('[Files] Language change re-render failed:', error);
-        }
-      };
-      typeof OS !== 'undefined' && OS.events?.on?.('languageChanged', localeHandler);
-      this.state.cleanups.push(() => typeof OS !== 'undefined' && OS.events?.off?.('languageChanged', localeHandler));
-    }
-
-    // FS change listeners — refresh the view when another app or worker
-    // mutates the file system. Suppressed during inline rename so we don't
-    // blow away the user's in-progress input.
-    wireFsChangeListeners() {
-      const onFsChange = () => {
-        if (!this.isRenaming && !this._disposed) this.renderFiles();
-      };
-      OS.events.on('fs:created', onFsChange);
-      OS.events.on('fs:updated', onFsChange);
-      OS.events.on('fs:deleted', onFsChange);
-      this.state.cleanups.push(
-        () => OS.events.off('fs:created', onFsChange),
-        () => OS.events.off('fs:updated', onFsChange),
-        () => OS.events.off('fs:deleted', onFsChange)
-      );
-    }
-  }
-
-  class LinuxFilesApp {
     constructor(content, state, options = {}) {
       this.content = content;
       this.state = state;
@@ -1825,7 +411,9 @@
           try { return this.fsSync.statSync(target).isDirectory(); } catch { return false; }
         }).map(target => this.path.resolve(target)))]
         : [];
-      this.hostQuickAccessEdited = false;
+      this.viewMode = filesBag?.viewMode === 'list' ? 'list' : 'icon';
+      this.sortBy = ['name', 'size', 'type', 'modified'].includes(filesBag?.sortBy) ? filesBag.sortBy : 'name';
+      this.sortAsc = filesBag?.sortAsc !== false;
       this.homePath = typeof FS !== 'undefined' && typeof FS.rootId === 'string'
         ? FS.rootId
         : this.os.homedir();
@@ -1840,19 +428,20 @@
       );
       this.currentPath = this.isOtherAccountPath(requestedPath) ? this.homePath : requestedPath;
       this.state._linuxPath = this.currentPath;
-      this.selectedPath = null;
+      this.history = [this.currentPath];
+      this.historyIndex = 0;
       this.selectedPaths = new Set();
+      this.entries = [];
+      this.isRenaming = false;
+      this.searchTimer = null;
       this.clipboard = null;
       this.renderVersion = 0;
       this.controller = new AbortController();
-      // Toolbar buttons, recorded as { el, labelKey, titleKey } when mount()
-      // builds them, so the live re-localisation pass can re-label the
-      // chrome without rebuilding the toolbar (and re-attaching its
-      // listeners).
       this.chromeButtons = [];
       if (!Array.isArray(state.cleanups)) state.cleanups = [];
       state.cleanups.push(() => {
         this.controller.abort();
+        clearTimeout(this.searchTimer);
         this.state._linuxPath = null;
       });
     }
@@ -1999,62 +588,90 @@
       notifyBlocked(_t('apps.files.notifications.writeDisabled'));
       return true;
     }
-
     mount() {
       this.content.replaceChildren();
+      this.buildUI();
+      this.wireFileArea();
+      this.wireShortcuts();
+      this.wireFsChangeListeners();
+      this.wireLocaleListener();
+      this.render();
+    }
+
+    buildUI() {
+      const { signal } = this.controller;
       const root = createEl('nova-vstack', { className: 'nova-app vault-app-root', height: '100%', gap: '0' });
       this.root = root;
+
       const toolbar = createEl('nova-toolbar', { className: 'vault-toolbar' });
-      const button = (labelKey, titleKey, action) => {
-        const el = createEl('nova-button', {
-          textContent: _t(labelKey),
-          title: _t(titleKey),
-          'aria-label': _t(titleKey),
-        });
-        el.addEventListener('click', action, { signal: this.controller.signal });
-        // Recorded so the live re-localisation pass can re-label these
-        // buttons without rebuilding the toolbar (which would re-attach
-        // its listeners).
-        this.chromeButtons.push({ el, labelKey, titleKey });
+      const button = (icon, labelKey, action) => {
+        const el = iconButton(icon, _t(labelKey));
+        el.addEventListener('click', action, { signal });
+        this.chromeButtons.push({ el, labelKey });
         return el;
       };
-      toolbar.append(
-        button('shell.files.up', 'apps.files.linux.openParentFolder', () => this.goUp()),
-        button('apps.files.linux.home', 'apps.files.linux.openHomeFolder', () => this.navigate(this.homePath)),
-        button('apps.files.linux.newFolder', 'apps.files.linux.createFolder', () => this.createEntry(true)),
-        button('apps.files.linux.newFile', 'apps.files.linux.createFile', () => this.createEntry(false)),
-        button('common.refresh', 'apps.files.linux.refreshFolder', () => this.render())
-      );
-      this.pathInput = createEl('nova-text-field', {
-        className: 'vault-path',
-        value: this.currentPath,
-        'aria-label': _t('apps.files.linux.pathAria'),
+      this.accountChip = createEl('nova-badge', {
+        className: 'vault-account',
+        variant: 'neutral',
+        title: _t('apps.files.toolbar.accountChip'),
       });
-      this.pathInput.addEventListener('keydown', event => {
-        if (event.key !== 'Enter') return;
-        this.navigate(this.pathInput.value);
-      }, { signal: this.controller.signal });
-      this.searchInput = createEl('nova-text-field', {
-        className: 'vault-search',
-        type: 'search',
-        'aria-label': _t('apps.files.toolbar.searchAria'),
-      });
-      fieldAttr(this.searchInput, 'placeholder', _t('apps.files.linux.searchThisFolder'));
-      this.searchInput.addEventListener('input', () => this.render(), { signal: this.controller.signal });
-      toolbar.append(this.pathInput, this.searchInput);
+      this.updateAccountChip();
 
-      this.list = createEl('nova-scroll', {
-        className: 'vault-linux-list',
+      this.backBtn = button('chevron-left', 'common.back', () => this.goBack());
+      this.upBtn = button('chevron-up', 'apps.files.linux.openParentFolder', () => this.goUp());
+      this.pathInput = createEl('nova-text-field', { className: 'vault-path', value: this.currentPath });
+      fieldAttr(this.pathInput, 'aria-label', _t('apps.files.linux.pathAria'));
+      fieldAttr(this.pathInput, 'spellcheck', 'false');
+      this.pathInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter') this.navigate(this.pathInput.value);
+        else if (event.key === 'Escape') this.pathInput.value = this.currentPath;
+      }, { signal });
+      this.searchInput = createEl('nova-text-field', { className: 'vault-search', type: 'search' });
+      fieldAttr(this.searchInput, 'aria-label', _t('apps.files.toolbar.searchAria'));
+      fieldAttr(this.searchInput, 'placeholder', _t('apps.files.linux.searchThisFolder'));
+      this.searchInput.addEventListener('input', () => {
+        clearTimeout(this.searchTimer);
+        this.searchTimer = setTimeout(() => this.render(), SEARCH_DEBOUNCE_MS);
+      }, { signal });
+      toolbar.append(
+        this.accountChip, this.backBtn, this.upBtn, this.pathInput, this.searchInput,
+        button('folder', 'apps.files.linux.createFolder', () => this.createEntry(true)),
+        button('file', 'apps.files.linux.createFile', () => this.createEntry(false))
+      );
+
+      const filesWrap = createEl('nova-vstack', { className: 'vault-main', expand: true, gap: '0' });
+      this.filesScroll = createEl('nova-scroll', { className: 'vault-files-scroll', axis: 'vertical', expand: true });
+      this.filesGrid = createEl('div', {
+        className: 'vault-files',
+        role: 'grid',
+        'aria-label': _t('apps.files.linux.listAria'),
+        tabindex: '0',
+      });
+      this.filesScroll.appendChild(this.filesGrid);
+
+      this.listView = createEl('nova-vstack', { className: 'vault-list', expand: true, hidden: true, gap: '0' });
+      const listHeader = createEl('nova-hstack', { className: 'vault-list-header', role: 'row', wrap: 'nowrap' });
+      this.headerButtons = LIST_HEADER_SORT_KEYS.map((key, i) => {
+        const th = createEl('nova-button', {
+          className: 'vault-col-' + key,
+          textContent: _t(LIST_HEADER_I18N[i]),
+          'aria-label': _t(LIST_HEADER_SORT_I18N[i]),
+        });
+        th.addEventListener('click', () => this.sortEntries(key), { signal });
+        listHeader.appendChild(th);
+        return th;
+      });
+      this.listBody = createEl('nova-scroll', {
+        className: 'vault-list-body',
+        axis: 'vertical',
+        expand: true,
         role: 'listbox',
         'aria-label': _t('apps.files.linux.listAria'),
         tabIndex: 0,
-        axis: 'vertical',
-        expand: true,
       });
-      const statusBar = createEl('nova-hstack', { className: 'vault-statusbar', wrap: 'nowrap' });
-      this.status = createEl('span', { className: 'nova-caption', role: 'status' });
-      statusBar.appendChild(this.status);
-      // Windows-Explorer body row: quick-access sidebar + the file listing.
+      this.listView.append(listHeader, this.listBody);
+      filesWrap.append(this.filesScroll, this.listView);
+
       this.sidebar = createEl('nova-sidebar', {
         className: 'vault-sidebar',
         'aria-label': _t('apps.sysdialog.quickAccess'),
@@ -2066,91 +683,244 @@
         gap: '0',
         expand: true,
       });
-      bodyRow.append(this.sidebar, this.list);
+      bodyRow.append(this.sidebar, filesWrap);
+
+      const statusBar = createEl('nova-hstack', { className: 'vault-statusbar', wrap: 'nowrap' });
+      this.status = createEl('span', { className: 'nova-caption', role: 'status' });
+      statusBar.appendChild(this.status);
       root.append(toolbar, bodyRow, statusBar);
       this.content.appendChild(root);
       this.buildQuickAccess();
-
-      this.list.addEventListener('contextmenu', event => {
-        const row = event.target.closest('[data-path]');
-        event.preventDefault();
-        if (!row || !this.list.contains(row)) {
-          ContextMenu.show(event.clientX, event.clientY, [
-            { label: _t('apps.files.linux.newFolder'), action: () => this.createEntry(true) },
-            { label: _t('apps.files.linux.newFile'), action: () => this.createEntry(false) },
-            { label: _t('apps.files.contextMenu.paste'), disabled: !this.clipboard, action: () => this.pasteClipboard() },
-            { label: _t('common.refresh'), action: () => this.render() }
-          ]);
-          return;
-        }
-        if (!this.selectedPaths.has(row.dataset.path)) {
-          this.selectedPaths = new Set([row.dataset.path]);
-          this.updateSelection();
-        }
-        this.selectedPath = row.dataset.path;
-        this.showContextMenu(event, row._entry);
-      }, { signal: this.controller.signal });
-      this.list.addEventListener('dblclick', event => {
-        const row = event.target.closest('[data-path]');
-        if (row?._entry) void this.openEntry(row._entry);
-      }, { signal: this.controller.signal });
-      this.list.addEventListener('click', event => {
-        const row = event.target.closest('[data-path]');
-        if (!row || !this.list.contains(row)) return;
-        const path = row.dataset.path;
-        if (event.ctrlKey || event.metaKey) {
-          if (this.selectedPaths.has(path)) this.selectedPaths.delete(path);
-          else this.selectedPaths.add(path);
-        } else {
-          this.selectedPaths = new Set([path]);
-        }
-        this.selectedPath = this.selectedPaths.has(path) ? path : null;
-        this.updateSelection();
-      }, { signal: this.controller.signal });
-      this.list.addEventListener('keydown', event => {
-        if (event.ctrlKey || event.metaKey) {
-          const key = event.key.toLowerCase();
-          if (key === 'c' || key === 'x') {
-            event.preventDefault();
-            this.copyOrMoveSelection(key === 'x' ? 'cut' : 'copy');
-          } else if (key === 'v') {
-            event.preventDefault();
-            this.pasteClipboard();
-          }
-        }
-        if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'a') return;
-        event.preventDefault();
-        this.selectedPaths = new Set(
-          [...this.list.querySelectorAll('[data-path]')].map(row => row.dataset.path)
-        );
-        this.selectedPath = null;
-        this.updateSelection();
-      }, { signal: this.controller.signal });
-      this.wireLocaleListener();
-      this.render();
     }
 
-    updateSelection() {
-      for (const row of this.list.querySelectorAll('[data-path]')) {
-        row.toggleAttribute('selected', this.selectedPaths.has(row.dataset.path));
+
+    updateAccountChip() {
+      if (!this.accountChip) return;
+      const scope = (typeof NovaUserScope !== 'undefined' && NovaUserScope) || null;
+      const uname = scope && typeof scope.activeUsername === 'function'
+        ? String(scope.activeUsername() || '') : '';
+      if (!uname) {
+        this.accountChip.hidden = true;
+        return;
+      }
+      this.accountChip.textContent = uname;
+      this.accountChip.title = _t('apps.files.toolbar.accountChipTitle', { username: uname });
+      this.accountChip.hidden = false;
+    }
+
+    // Ensure the canonical system folders exist at the root. Best-effort:
+    // a failure on one folder does not abort the rest.
+
+    wireFileArea() {
+      const { signal } = this.controller;
+      const entryAt = target => target.closest?.('[data-path]');
+      for (const area of [this.filesScroll, this.listBody]) {
+        area.addEventListener('click', event => {
+          const item = entryAt(event.target);
+          if (!item || this.isRenaming) return;
+          const path = item.dataset.path;
+          if (event.ctrlKey || event.metaKey || event.shiftKey) {
+            if (this.selectedPaths.has(path)) this.selectedPaths.delete(path);
+            else this.selectedPaths.add(path);
+          } else {
+            this.selectedPaths = new Set([path]);
+          }
+          this.updateSelection();
+        }, { signal });
+        area.addEventListener('dblclick', event => {
+          const item = entryAt(event.target);
+          if (item && !this.isRenaming) void this.openEntry(item._entry);
+        }, { signal });
+        area.addEventListener('contextmenu', event => {
+          event.preventDefault();
+          const item = entryAt(event.target);
+          if (!item) {
+            this.showFolderMenu(event.clientX, event.clientY);
+            return;
+          }
+          if (!this.selectedPaths.has(item.dataset.path)) {
+            this.selectedPaths = new Set([item.dataset.path]);
+            this.updateSelection();
+          }
+          this.showContextMenu(event, item._entry);
+        }, { signal });
+      }
+      this.wireSelectionKit().catch(error => console.error('[Files] Kit helpers unavailable:', error));
+    }
+
+    async wireSelectionKit() {
+      const { signal } = this.controller;
+      const kit = await this.options.novaLibraries?.import('os.nova-ui');
+      if (!kit || signal.aborted) return;
+      const onChange = items => {
+        this.selectedPaths = new Set(items.map(item => item.dataset.path));
+        this.updateSelection();
+      };
+      for (const [area, selector] of [[this.filesScroll, '.vault-file'], [this.listBody, '.vault-list-row']]) {
+        const helpers = [
+          kit.NovaUI.createNovaRubberBand(area, { selector, onChange }),
+          kit.NovaUI.createNovaQuickLook(area, item => this.renderPreview(item._entry), { selector }),
+        ];
+        signal.addEventListener('abort', () => helpers.forEach(helper => helper.destroy()), { once: true });
       }
     }
 
-    async navigate(target) {
+    renderPreview(entry) {
+      const preview = createEl('nova-vstack', { gap: 'normal' });
+      preview.append(
+        iconEl(this.entryIcon(entry), 48),
+        createEl('strong', { textContent: entry.name }),
+        createEl('span', {
+          className: 'nova-caption',
+          textContent: entry.isDirectory
+            ? linuxFileTypeLabel(entry)
+            : `${linuxFileTypeLabel(entry)} · ${formatBytes(entry.size)}`,
+        }),
+      );
+      return preview;
+    }
+
+    wireShortcuts() {
+      this.content.addEventListener('keydown', event => {
+        // Text fields keep their own Backspace, Delete and clipboard keys.
+        if (this.isRenaming || event.target.closest?.('nova-text-field, input, textarea')) return;
+        const key = event.key.toLowerCase();
+        const command = event.ctrlKey || event.metaKey;
+        if ((event.key === 'Backspace' && !event.altKey) || (event.key === 'ArrowLeft' && event.altKey)) {
+          this.goBack();
+        } else if (event.key === 'ArrowUp' && event.altKey) {
+          this.goUp();
+        } else if (event.key === 'F2') {
+          const [entry] = this.selectedEntries();
+          if (entry) this.renameEntry(entry);
+        } else if (event.key === 'Delete') {
+          const [entry] = this.selectedEntries();
+          if (entry) void this.deleteEntry(entry);
+        } else if (command && (key === 'c' || key === 'x')) {
+          this.copyOrMoveSelection(key === 'x' ? 'cut' : 'copy');
+        } else if (command && key === 'v') {
+          void this.pasteClipboard();
+        } else if (command && key === 'a') {
+          this.selectAll();
+        } else if (command && key === 'l') {
+          this.pathInput.focus();
+          this.pathInput.select?.();
+        } else if (command && key === 'f') {
+          this.searchInput.focus();
+        } else {
+          return;
+        }
+        event.preventDefault();
+      }, { signal: this.controller.signal });
+    }
+
+    showFolderMenu(x, y) {
+      const sortItem = (labelKey, key) => ({ label: _t(labelKey), action: () => this.sortEntries(key) });
+      const viewItem = (labelKey, mode) => ({
+        label: _t(labelKey),
+        action: () => {
+          this.viewMode = mode;
+          this.persistViewState();
+          this.render();
+        },
+      });
+      ContextMenu.show(x, y, [
+        { label: _t('apps.files.linux.newFolder'), action: () => this.createEntry(true) },
+        { label: _t('apps.files.linux.newFile'), action: () => this.createEntry(false) },
+        { label: _t('apps.files.contextMenu.paste'), disabled: !this.clipboard, action: () => this.pasteClipboard() },
+        { label: _t('common.refresh'), action: () => this.render() },
+        { separator: true },
+        sortItem('apps.files.list.sortByName', 'name'),
+        sortItem('apps.files.list.sortBySize', 'size'),
+        sortItem('apps.files.list.sortByType', 'type'),
+        sortItem('apps.files.contextMenu.sortByDate', 'modified'),
+        { separator: true },
+        viewItem('apps.files.contextMenu.viewIcons', 'icon'),
+        viewItem('apps.files.contextMenu.viewList', 'list'),
+        { separator: true },
+        { label: _t('apps.files.contextMenu.selectAll'), action: () => this.selectAll() },
+      ]);
+    }
+
+    sortEntries(key) {
+      if (this.sortBy === key) this.sortAsc = !this.sortAsc;
+      else { this.sortBy = key; this.sortAsc = true; }
+      this.persistViewState();
+      this.render();
+    }
+
+    compareEntries(a, b) {
+      if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1;
+      let order = 0;
+      if (this.sortBy === 'size') order = a.size - b.size;
+      else if (this.sortBy === 'modified') order = a.mtime - b.mtime;
+      else if (this.sortBy === 'type') order = linuxFileTypeLabel(a).localeCompare(linuxFileTypeLabel(b));
+      order ||= a.name.localeCompare(b.name);
+      return this.sortAsc ? order : -order;
+    }
+
+    selectedEntries() {
+      return this.entries.filter(entry => this.selectedPaths.has(entry.path));
+    }
+
+    selectAll() {
+      this.selectedPaths = new Set(this.entries.map(entry => entry.path));
+      this.updateSelection();
+    }
+
+    updateSelection() {
+      for (const item of this.filesGrid.querySelectorAll('[data-path]')) {
+        const selected = this.selectedPaths.has(item.dataset.path);
+        item.classList.toggle('selected', selected);
+        // The kit's rubber band reads this to extend an existing selection.
+        item.setAttribute('aria-selected', String(selected));
+      }
+      for (const row of this.listBody.querySelectorAll('[data-path]')) {
+        row.toggleAttribute('selected', this.selectedPaths.has(row.dataset.path));
+      }
+      this.updateStatus();
+    }
+
+    updateStatus() {
+      const total = this.entries.length;
+      const selected = this.selectedEntries();
+      if (selected.length) {
+        const bytes = selected.reduce((sum, entry) => sum + (entry.isDirectory ? 0 : entry.size), 0);
+        this.status.textContent = _t('apps.files.status.selected', { count: selected.length, total })
+          + (bytes > 0 ? ' — ' + formatBytes(bytes) : '');
+      } else {
+        this.status.textContent = total === 1
+          ? _t('apps.files.status.linuxItemOne', { count: total, path: this.currentPath })
+          : _t('apps.files.status.linuxItems', { count: total, path: this.currentPath });
+      }
+    }
+
+    async navigate(target, { record = true } = {}) {
       try {
         const nextPath = this.assertBrowsablePath(this.path.resolve(this.currentPath, target || '.'));
         const stat = await this.fs.stat(nextPath);
         if (!stat.isDirectory()) throw new Error(_t('apps.files.linux.notAFolder'));
+        if (record && nextPath !== this.currentPath) {
+          this.history = [...this.history.slice(0, this.historyIndex + 1), nextPath].slice(-MAX_NAV_HISTORY);
+          this.historyIndex = this.history.length - 1;
+        }
         this.currentPath = nextPath;
         this.state._linuxPath = nextPath;
         this.pathInput.value = nextPath;
         this.searchInput.value = '';
-        this.selectedPath = null;
         this.selectedPaths.clear();
         await this.render();
+        return true;
       } catch (error) {
         Notify.show({ title: _t('apps.files.notifications.cannotOpenFolder'), body: fsErrorMessage(error), type: 'error', appName: 'Files' });
+        return false;
       }
+    }
+
+    async goBack() {
+      if (this.historyIndex <= 0) return;
+      // A folder deleted since the visit leaves the index where it was.
+      if (await this.navigate(this.history[this.historyIndex - 1], { record: false })) this.historyIndex--;
     }
 
     goUp() {
@@ -2162,12 +932,19 @@
       const version = ++this.renderVersion;
       this.pathInput.value = this.currentPath;
       this.updateSidebarActive();
-      this.list.replaceChildren(emptyState(_t('apps.files.linux.loading')));
+      this.backBtn.disabled = this.historyIndex <= 0;
+      const container = this.viewMode === 'icon' ? this.filesGrid : this.listBody;
+      this.filesScroll.hidden = this.viewMode !== 'icon';
+      this.listView.hidden = this.viewMode !== 'list';
+      if (this.renderedPath !== this.currentPath) {
+        this.entries = [];
+        container.replaceChildren(emptyState(_t('apps.files.linux.loading')));
+      }
       try {
         this.assertBrowsablePath(this.currentPath);
         const entries = await this.fs.readdir(this.currentPath, { withFileTypes: true });
         if (version !== this.renderVersion) return;
-        const query = this.searchInput.value.trim().toLocaleLowerCase();
+        const query = (this.searchInput.value ?? '').trim().toLocaleLowerCase();
         const rows = await Promise.all(entries
           .filter(entry => !query || entry.name.toLocaleLowerCase().includes(query))
           .filter(entry => !this.isOtherAccountPath(this.path.join(this.currentPath, entry.name)))
@@ -2193,36 +970,31 @@
               executable: stat !== null && entry.isFile() && (stat.mode & 0o111) !== 0
                 && !/\.(?:mp3|mp4|m4a|ogg|wav|flac|aac|opus|weba|webm|jpg|jpeg|png|gif|webp|bmp|svg|avif|tif|tiff)$/i.test(entry.name),
               size: stat?.size ?? 0,
+              mtime: stat?.mtime?.getTime() ?? 0,
               modified: stat ? stat.mtime.toLocaleString() : _t('apps.files.linux.unavailable')
             };
           }))
           .then(items => items.filter(Boolean));
         if (version !== this.renderVersion) return;
-        rows.sort((a, b) => Number(b.isDirectory) - Number(a.isDirectory) || a.name.localeCompare(b.name));
+        rows.sort((x, y) => this.compareEntries(x, y));
+        this.entries = rows;
+        this.renderedPath = this.currentPath;
+        const present = new Set(rows.map(entry => entry.path));
+        this.selectedPaths = new Set([...this.selectedPaths].filter(path => present.has(path)));
+
         const fragment = document.createDocumentFragment();
         for (const entry of rows) {
-          const kind = entry.isDirectory ? 'folder'
-            : isNovaPackage(entry.name) ? 'archive'
-              : entry.executable ? 'settings' : 'file';
-          const row = createEl('nova-list-item', {
-            className: 'vault-row',
-            'data-path': entry.path,
-            selected: this.selectedPaths.has(entry.path),
-          });
-          row._entry = entry;
-          row.append(
-            iconEl(kind),
-            createEl('span', { className: 'vault-row-name', textContent: entry.name }),
-            createEl('span', { className: 'nova-caption vault-row-type', textContent: linuxFileTypeLabel(entry) }),
-            createEl('span', { className: 'nova-caption vault-row-modified', textContent: entry.modified })
-          );
-          fragment.appendChild(row);
+          fragment.appendChild(this.viewMode === 'icon' ? this.gridItem(entry) : this.listRow(entry));
         }
-        this.list.replaceChildren(fragment);
-        if (!rows.length) this.list.appendChild(emptyState(_t('apps.files.linux.folderEmpty')));
-        this.status.textContent = rows.length === 1
-          ? _t('apps.files.status.linuxItemOne', { count: rows.length, path: this.currentPath })
-          : _t('apps.files.status.linuxItems', { count: rows.length, path: this.currentPath });
+        this.filesGrid.replaceChildren();
+        this.listBody.replaceChildren();
+        container.appendChild(fragment);
+        if (!rows.length) {
+          const empty = emptyState(_t('apps.files.linux.folderEmpty'));
+          empty.classList.add('vault-empty');
+          container.appendChild(empty);
+        }
+        this.updateSelection();
       } catch (error) {
         if (version !== this.renderVersion) return;
         const banner = createEl('nova-banner', {
@@ -2232,34 +1004,90 @@
         });
         const center = createEl('nova-center', { fill: true });
         center.appendChild(banner);
-        this.list.replaceChildren(center);
+        this.entries = [];
+        this.renderedPath = null;
+        container.replaceChildren(center);
         this.status.textContent = this.currentPath;
       }
     }
 
-    // Targeted re-label pass for the toolbar chrome mount() bakes once in
-    // the active language. Pure text/attribute writes — no listeners, no
-    // DOM rebuild — so the pass is idempotent and never disturbs the path
-    // bar or search input. render() covers the list and status bar.
-    relabelChrome() {
-      for (const { el, labelKey, titleKey } of this.chromeButtons) {
-        el.textContent = _t(labelKey);
-        el.title = _t(titleKey);
-        el.setAttribute('aria-label', _t(titleKey));
+    entryIcon(entry) {
+      if (entry.isDirectory) return 'folder';
+      if (isNovaPackage(entry.name)) return 'archive';
+      if (entry.executable) return 'settings';
+      if (/\.nvreg$/i.test(entry.name)) return this.registryIcon();
+      return FS?.getMimeIcon?.(detectMimeFromName(entry.name), entry.name) || 'file';
+    }
+
+    registryIcon() {
+      const icon = OS.apps?.['com.nbosp.novareg']?.icon;
+      const match = typeof icon === 'string'
+        ? icon.match(/^data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)$/)
+        : null;
+      if (match) {
+        try {
+          const svg = window.atob(match[1]);
+          const mark = svg.replace(
+            /<!-- background -->[\s\S]*?<!-- registry database cylinder -->/,
+            '<!-- registry database cylinder -->',
+          );
+          if (mark !== svg) {
+            return `data:image/svg+xml;base64,${window.btoa(mark)}`;
+          }
+        } catch (error) {
+          console.warn('[Files] Could not derive the NovaReg file icon:', error);
+        }
       }
+      return 'registry';
+    }
+
+    gridItem(entry) {
+      const item = createEl('div', { className: 'vault-file', role: 'gridcell', tabindex: '0', 'data-path': entry.path });
+      item._entry = entry;
+      const icon = createEl('div', { className: 'vault-file-icon' });
+      icon.appendChild(iconEl(this.entryIcon(entry), 36));
+      item.append(icon, createEl('div', { className: 'vault-file-name', textContent: entry.name }));
+      return item;
+    }
+
+    // The kit's data table sorts its own way, which does not fit folders-first
+    // sorting or the inline rename, so rows are plain kit list items.
+    listRow(entry) {
+      const row = createEl('nova-list-item', { className: 'vault-list-row', 'data-path': entry.path });
+      row._entry = entry;
+      const nameCell = createEl('nova-hstack', { className: 'vault-col-name vault-list-name', wrap: 'nowrap', gap: 'normal' });
+      nameCell.append(
+        iconEl(this.entryIcon(entry)),
+        createEl('span', { className: 'vault-list-row-name', textContent: entry.name })
+      );
+      const cell = (column, text) => createEl('span', { className: `nova-caption vault-col-${column}`, textContent: text });
+      row.append(
+        nameCell,
+        cell('size', entry.isDirectory ? '—' : formatBytes(entry.size)),
+        cell('type', linuxFileTypeLabel(entry)),
+        cell('modified', entry.modified)
+      );
+      return row;
+    }
+
+    relabelChrome() {
+      for (const { el, labelKey } of this.chromeButtons) {
+        el.title = _t(labelKey);
+        el.setAttribute('aria-label', _t(labelKey));
+      }
+      this.headerButtons.forEach((th, i) => {
+        th.textContent = _t(LIST_HEADER_I18N[i]);
+        th.setAttribute('aria-label', _t(LIST_HEADER_SORT_I18N[i]));
+      });
+      this.accountChip.title = _t('apps.files.toolbar.accountChip');
       fieldAttr(this.pathInput, 'aria-label', _t('apps.files.linux.pathAria'));
       fieldAttr(this.searchInput, 'placeholder', _t('apps.files.linux.searchThisFolder'));
       fieldAttr(this.searchInput, 'aria-label', _t('apps.files.toolbar.searchAria'));
-      this.list.setAttribute('aria-label', _t('apps.files.linux.listAria'));
-      // The sidebar carries localized chrome (Quick access header, Home) —
-      // a rebuild re-reads them through the live catalogue.
-      try { if (this.sidebar) this.buildQuickAccess(); } catch (_) { /* cosmetic */ }
+      this.filesGrid.setAttribute('aria-label', _t('apps.files.linux.listAria'));
+      this.listBody.setAttribute('aria-label', _t('apps.files.linux.listAria'));
+      try { this.buildQuickAccess(); } catch (error) { console.warn('[Files] Sidebar re-label failed:', error); }
     }
 
-    // Quick-access sidebar (Windows Explorer / sysdialog design): Home plus
-    // the common folders that exist under the account root, with the active
-    // location highlighted. Folder names stay literal — they are the on-disk
-    // artifact names, matching the system dialog's convention.
     buildQuickAccess() {
       const fsSync = require('fs');
       this.sidebar.replaceChildren();
@@ -2377,11 +1205,6 @@
       }
     }
 
-    // Live re-localisation — rebuild this window's UI when the OS language
-    // changes, so an already-open Files window follows the switch in real
-    // time. render() re-reads the directory from disk (its renderVersion
-    // guard makes overlapping calls safe) and attaches no listeners — rows
-    // are rebuilt under the delegated parents — so the call is idempotent.
     wireLocaleListener() {
       const localeHandler = () => {
         try {
@@ -2390,7 +1213,8 @@
           // render() resets the path bar to the current directory; snapshot
           // any in-progress edit first so user input survives the switch.
           const pathEdit = this.pathInput.value;
-          this.render();
+          // The open rename field would be destroyed by a re-render.
+          if (!this.isRenaming) this.render();
           this.pathInput.value = pathEdit;
         } catch (error) {
           console.warn('[Files] Language change re-render failed:', error);
@@ -2398,6 +1222,13 @@
       };
       typeof OS !== 'undefined' && OS.events?.on?.('languageChanged', localeHandler);
       this.state.cleanups.push(() => typeof OS !== 'undefined' && OS.events?.off?.('languageChanged', localeHandler));
+    }
+    wireFsChangeListeners() {
+      const onChange = () => { if (!this.isRenaming) this.render(); };
+      for (const name of ['fs:created', 'fs:updated', 'fs:deleted']) {
+        OS?.events?.on?.(name, onChange);
+        this.state.cleanups.push(() => OS?.events?.off?.(name, onChange));
+      }
     }
 
     hostFileNode(entry) {
@@ -2656,6 +1487,10 @@
     }
 
     copyOrMove(entry, type) {
+      if (isCopyDisabled()) {
+        notifyBlocked(_t('apps.files.notifications.copyDisabled'));
+        return;
+      }
       this.clipboard = { type, paths: this.actionTargets(entry) };
       Notify.show({
         title: type === 'copy' ? _t('apps.files.notifications.copied') : _t('apps.files.notifications.readyToMove'),
@@ -2668,8 +1503,11 @@
     }
 
     copyOrMoveSelection(type) {
+      if (isCopyDisabled()) {
+        notifyBlocked(_t('apps.files.notifications.copyDisabled'));
+        return;
+      }
       const paths = [...this.selectedPaths];
-      if (!paths.length && this.selectedPath) paths.push(this.selectedPath);
       if (!paths.length) return;
       this.clipboard = { type, paths };
       Notify.show({
@@ -2894,8 +1732,7 @@
         Notify.show({ title: _t('apps.files.notifications.cannotRunProgram'), body: fsErrorMessage(error), type: 'error', appName: 'Files' });
       }
     }
-
-    async renameEntry(entry) {
+    renameEntry(entry) {
       if (this.guardWrite()) return;
       try {
         this.assertWritablePath(entry.path);
@@ -2904,10 +1741,52 @@
         Notify.show({ title: _t('apps.files.notifications.renameFailed'), body: fsErrorMessage(error), type: 'error', appName: 'Files' });
         return;
       }
-      const name = await showPrompt(_t('common.rename'), entry.name);
-      if (!name || name === entry.name || name === '.' || name === '..' || /[\\/]/.test(name)) return;
+
+      const container = this.viewMode === 'icon' ? this.filesGrid : this.listBody;
+      const item = [...container.querySelectorAll('[data-path]')].find(el => el.dataset.path === entry.path);
+      const nameEl = item?.querySelector('.vault-file-name, .vault-list-row-name');
+      if (this.isRenaming || !nameEl) return;
+      this.isRenaming = true;
+      const input = createEl('nova-text-field', { className: 'vault-rename', 'aria-label': _t('apps.files.list.renameAria') });
+      input.value = entry.name;
+      nameEl.replaceChildren(input);
+      input.focus();
+      input.select?.();
+
+      // Enter and blur can both fire; only the first one counts.
+      let finished = false;
+      const finish = async save => {
+        if (finished) return;
+        finished = true;
+        this.isRenaming = false;
+        const name = input.value.trim();
+        if (save && name && name !== entry.name) {
+          if (isValidFileName(name)) await this.applyRename(entry, name);
+          else {
+            Notify.show({
+              title: _t('apps.files.notifications.invalidName'),
+              body: _t('apps.files.notifications.nameNotAllowed'),
+              type: 'warning', appName: 'Files',
+            });
+          }
+        }
+        await this.render();
+      };
+      const { signal } = this.controller;
+      input.addEventListener('blur', () => finish(true), { signal });
+      input.addEventListener('keydown', event => {
+        // Stops Enter, Escape and editing keys reaching the file area.
+        event.stopPropagation();
+        if (event.key !== 'Enter' && event.key !== 'Escape') return;
+        event.preventDefault();
+        finish(event.key === 'Enter');
+      }, { signal });
+      input.addEventListener('click', event => event.stopPropagation(), { signal });
+    }
+
+    async applyRename(entry, name) {
       try {
-        const target = this.path.join(this.currentPath, name);
+        const target = this.path.join(this.path.dirname(entry.path), name);
         this.assertWritablePath(target);
         if (this.isProtectedSystemPath(target)) throw new Error('This NovaByte system file is protected from filesystem changes.');
         try {
@@ -2925,12 +1804,10 @@
           if (this.isSharedPath(entry.path)) FS?._forgetSharedCreator?.(entry.path);
           if (this.isSharedPath(target)) FS?._noteSharedCreator?.(target);
         }
-        await this.render();
       } catch (error) {
         Notify.show({ title: _t('apps.files.notifications.renameFailed'), body: fsErrorMessage(error), type: 'error', appName: 'Files' });
       }
     }
-
     async deleteEntry(entry) {
       if (this.guardWrite()) return;
       let targets;
@@ -2962,7 +1839,6 @@
           }
           this.selectedPaths.delete(target);
         }
-        this.selectedPath = null;
         await this.render();
       } catch (error) {
         Notify.show({ title: _t('apps.files.notifications.deleteFailed'), body: fsErrorMessage(error), type: 'error', appName: 'Files' });
@@ -2979,15 +1855,18 @@
     defaultSize: [780, 520],
     minSize: [480, 340],
     async init(content, state, options = {}) {
-      if (typeof process !== 'undefined' && process.platform === 'linux') {
-        const app = new LinuxFilesApp(content, state, options);
-        // Test/hook affordance for the Linux backend (mirrors App Manager's
-        // content._novaAppProcessFile hook) — no other consumer.
-        content._linuxFilesApp = app;
-        app.mount();
+      if (typeof require !== 'function') {
+        const warn = createEl('nova-center', { fill: true });
+        warn.appendChild(createEl('nova-empty-state', {
+          heading: 'com.nbosp.files',
+          hint: _t('apps.files.runtime.requiresNovaByte'),
+        }));
+        content.replaceChildren(warn);
         return;
       }
       const app = new FilesApp(content, state, options);
+      // The descriptor creates the instance internally, so tests reach it here.
+      content._filesApp = app;
       app.mount();
     },
     _extMap: EXT_TO_MIME,
@@ -3013,55 +1892,34 @@
           return;
         }
       }
-      if (typeof process !== 'undefined' && process.platform === 'linux') {
-        try {
-          if (!isValidFileName(file.name)) throw new Error(_t('apps.files.linux.invalidDropName'));
-          const fs = require('fs').promises;
-          const path = require('path');
-          const home = typeof FS !== 'undefined' && typeof FS.rootId === 'string'
-            ? FS.rootId
-            : require('os').homedir();
-          const parent = path.resolve(state?._linuxPath || home);
-          const destination = path.resolve(parent, file.name);
-          const bytes = Buffer.from(await file.arrayBuffer());
-          const mime = file.type || this._extMap[file.name.split('.').pop()?.toLowerCase()] || 'application/octet-stream';
-          const managed = isPathWithin(path, home, parent) ||
-            isPathWithin(path, FS?.specialFolders?.shared, parent);
-          if (managed && typeof FS?.createFile === 'function') {
-            await FS.createFile(parent, uniqueNameFor(parent, file.name), bytes, mime);
-          } else {
-            if (isPathWithin(path, home, parent)) {
-              await FS?.assertStorageQuota?.(bytes.length);
-            }
-            await fs.writeFile(destination, bytes, { flag: 'wx' });
-            if (isPathWithin(path, FS?.specialFolders?.shared, parent)) {
-              FS?._noteSharedCreator?.(destination);
-            }
-          }
-          Notify.show({ title: _t('apps.files.notifications.fileAdded'), body: file.name, type: 'success', appName: 'Files' });
-        } catch (err) {
-          console.error('[Files] Linux file drop failed:', err);
-          Notify.show({ title: _t('common.error'), body: fsErrorMessage(err) || _t('apps.files.notifications.failedToAdd'), type: 'error', appName: 'Files' });
-        }
-        return;
-      }
       try {
-        const buffer = await file.arrayBuffer();
-        const bytes = new Uint8Array(buffer);
-        let mime = file.type;
-        if (!mime) {
-          const ext = file.name.split('.').pop()?.toLowerCase();
-          mime = (ext && this._extMap[ext]) || 'application/octet-stream';
+        if (!isValidFileName(file.name)) throw new Error(_t('apps.files.linux.invalidDropName'));
+        const fs = require('fs').promises;
+        const path = require('path');
+        const home = typeof FS !== 'undefined' && typeof FS.rootId === 'string'
+          ? FS.rootId
+          : require('os').homedir();
+        const parent = path.resolve(state?._linuxPath || home);
+        const destination = path.resolve(parent, file.name);
+        const bytes = Buffer.from(await file.arrayBuffer());
+        const mime = file.type || this._extMap[file.name.split('.').pop()?.toLowerCase()] || 'application/octet-stream';
+        const managed = isPathWithin(path, home, parent) ||
+          isPathWithin(path, FS?.specialFolders?.shared, parent);
+        if (managed && typeof FS?.createFile === 'function') {
+          await FS.createFile(parent, uniqueNameFor(parent, file.name), bytes, mime);
+        } else {
+          if (isPathWithin(path, home, parent)) {
+            await FS?.assertStorageQuota?.(bytes.length);
+          }
+          await fs.writeFile(destination, bytes, { flag: 'wx' });
+          if (isPathWithin(path, FS?.specialFolders?.shared, parent)) {
+            FS?._noteSharedCreator?.(destination);
+          }
         }
-        const parentId = state?._nav?.cwd || FS.specialFolders?.desktop || FS.rootId;
-        if (!isValidFileName(file.name)) throw new Error(_t('apps.files.notifications.thatNameInvalid'));
-        const name = uniqueNameFor(parentId, file.name);
-        await FS.createFile(parentId, name, bytes, mime);
-        if (typeof renderDesktopIcons === 'function') renderDesktopIcons();
         Notify.show({ title: _t('apps.files.notifications.fileAdded'), body: file.name, type: 'success', appName: 'Files' });
       } catch (err) {
-        console.error('[Files] onDrop failed:', err);
-        Notify.show({ title: _t('common.error'), body: _t('apps.files.notifications.failedToAdd'), type: 'error', appName: 'Files' });
+        console.error('[Files] Linux file drop failed:', err);
+        Notify.show({ title: _t('common.error'), body: fsErrorMessage(err) || _t('apps.files.notifications.failedToAdd'), type: 'error', appName: 'Files' });
       }
     },
   });

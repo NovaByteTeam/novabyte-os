@@ -74,20 +74,6 @@
   .vault-empty { grid-column: 1 / -1; }
   .vault-rename { width: 100%; padding-inline: var(--nova-space-2); }
 
-  /* A file's tag is a small dot in the corner of its icon. */
-  .vault-tag-dot {
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    width: var(--nova-space-4);
-    height: var(--nova-space-4);
-    border-radius: 50%;
-    background: var(--nova-warning);
-  }
-  .vault-tag-danger { background: var(--nova-danger); }
-  .vault-tag-success { background: var(--nova-success); }
-  .vault-tag-accent { background: var(--nova-accent); }
-
   /* List view: a header row of sort buttons over kit rows. The columns
      keep a shared width so cells line up. */
   .vault-list-header {
@@ -101,24 +87,16 @@
   .vault-list-header nova-button { justify-content: flex-start; min-width: 0; padding-inline: 0; border-color: transparent; background: transparent; }
   .vault-list-header nova-button:is(:hover, .nova-hover) { background: var(--nova-bg-hover); }
   .vault-list { container-type: inline-size; }
-  @container (max-width: 30rem) { .vault-col-type, .vault-col-mime { display: none; } }
+  @container (max-width: 30rem) { .vault-col-type { display: none; } }
   @container (max-width: 20rem) { .vault-col-modified { display: none; } }
   .vault-list-body { padding: var(--nova-space-1); }
   .vault-col-name { flex: 1 1 0; min-width: 0; }
   .vault-col-size { flex: none; width: 5rem; }
-  /* The header's class follows the sort key, "mime". */
-  .vault-col-type,
-  .vault-col-mime { flex: none; width: 8rem; }
+  .vault-col-type { flex: none; width: 8rem; }
   .vault-col-modified { flex: none; width: 7rem; }
   .vault-list-name { min-width: 0; }
   .vault-list-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .vault-col-size,
   .vault-col-type,
   .vault-col-modified { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-  /* Linux disk backend: one list of three columns. */
-  .vault-linux-list { padding: var(--nova-space-1); }
-  .vault-row-name { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .vault-row-type { flex: none; width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .vault-row-modified { flex: none; width: 10rem; }
 }

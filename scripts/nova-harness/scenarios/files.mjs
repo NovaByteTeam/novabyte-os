@@ -1,67 +1,8 @@
-// Files: a populated home (special folders, documents with tags, a full
-// Trash and an empty folder), seen in the icon view, the list view, with a
-// multi-selection, inside the Trash and inside the empty folder.
-const NODES = {
-  desktop: { name: 'Desktop', type: 'folder' },
-  documents: { name: 'Documents', type: 'folder' },
-  downloads: { name: 'Downloads', type: 'folder' },
-  pictures: { name: 'Pictures', type: 'folder' },
-  music: { name: 'Music', type: 'folder' },
-  videos: { name: 'Videos', type: 'folder' },
-  empty: { name: 'Empty Folder', type: 'folder' },
-  trash: { name: 'Trash', type: 'folder' },
-  'doc-report': { parentId: 'documents', name: 'Quarterly Report.pdf', type: 'file', mimeType: 'application/pdf', size: 182_000, tags: ['red'] },
-  'doc-notes': { parentId: 'documents', name: 'Meeting notes.md', type: 'file', mimeType: 'text/markdown', size: 4200, tags: ['blue'] },
-  'doc-budget': { parentId: 'documents', name: 'Budget 2027.xlsx', type: 'file', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', size: 96_000, tags: ['green'] },
-  'doc-photo': { parentId: 'documents', name: 'team-offsite.png', type: 'file', mimeType: 'image/png', size: 2_400_000, tags: ['yellow'] },
-  'doc-readme': { parentId: 'documents', name: 'README', type: 'file', mimeType: 'text/plain', size: 318 },
-  'pic-harbour': { parentId: 'pictures', name: 'harbour.jpg', type: 'file', mimeType: 'image/jpeg', size: 1_900_000 },
-  'dl-iso': { parentId: 'downloads', name: 'NovaByte-3.0.2-linux-x64.iso', type: 'file', mimeType: 'application/x-iso9660-image', size: 842_132_100 },
-  'music-track': { parentId: 'music', name: 'sample-track.mp3', type: 'file', mimeType: 'audio/mpeg', size: 5_300_000 },
-  'trash-old': { parentId: 'trash', name: 'old-resume.docx', type: 'file', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 54_000 },
-  'trash-log': { parentId: 'trash', name: 'debug.log', type: 'file', mimeType: 'text/plain', size: 12_000 },
-};
-
-const MIME_ICONS = {
-  'inode/directory': 'folder',
-  'application/pdf': 'file-text',
-  'text/markdown': 'file-text',
-};
-
-// setup() travels to the page as source, so the seed is inlined into the
-// function rather than read from this module's scope.
-function seed(viewMode) {
-  return new Function(`
-    return async function setup(window) {
-      window.__novaHarnessSetup = async (window, harness) => {
-        const { createMemoryFs } = await import('/harness/stubs.js');
-        window.FS = createMemoryFs({
-          specialFolders: { desktop: 'desktop', documents: 'documents', downloads: 'downloads', pictures: 'pictures', music: 'music', videos: 'videos', trash: 'trash', shared: 'shared' },
-          trashId: 'trash',
-          nodes: ${JSON.stringify(NODES)},
-        });
-        const mimeIcons = ${JSON.stringify(MIME_ICONS)};
-        window.FS.getMimeIcon = (mimeType, name) => {
-          if (!mimeType) return 'file';
-          if (mimeType.startsWith('image/')) return 'image';
-          if (mimeType.startsWith('audio/')) return 'music';
-          if (mimeType.startsWith('video/')) return 'play';
-          return mimeIcons[mimeType] || (name && name.endsWith('.md') ? 'file-text' : 'file');
-        };
-        const bag = ${JSON.stringify(viewMode ? { viewMode, sortBy: 'name', sortAsc: true } : {})};
-        window.NovaRegistry = {
-          get: path => (path === 'HKNU/shell/bags/files' ? bag : null),
-          set: (path, value) => { if (path === 'HKNU/shell/bags/files') Object.assign(bag, value); return true; },
-        };
-      };
-    };
-  `)();
-}
-
-// The Linux disk backend talks to Node's fs and path through require(); a
-// small in-memory stand-in lets the harness render that variant too. The
+// Files on a faked Linux host: grid, list, selection, rename, quick look and drag select.
+// Files talks to Node's fs and path through require(); a small in-memory
+// stand-in lets the harness render it. The
 // body is self-contained because setup() travels to the page as source.
-async function linuxSetup(window) {
+async function setup(window) {
   window.__novaHarnessSetup = async (window) => {
     const path = {
       sep: '/',
@@ -127,85 +68,60 @@ async function linuxSetup(window) {
   };
 }
 
+const inDocuments = async page => {
+  await page.locator('.vault-side-item', { hasText: 'Documents' }).click();
+  await page.waitForTimeout(300);
+};
+
+// The view bag is the only way to open in list view.
+const listSetup = new Function(`
+  return async function (window) {
+    await (${setup})(window);
+    const host = window.__novaHarnessSetup;
+    window.__novaHarnessSetup = async (window, harness) => {
+      await host(window, harness);
+      window.NovaRegistry = { get: () => ({ viewMode: 'list' }), set: () => true };
+    };
+  };
+`)();
+
 export default {
   scenarios: {
-    default: { setup: seed() },
-    linux: { setup: linuxSetup },
-    'linux-documents': {
-      setup: linuxSetup,
-      async run(page) {
-        await page.locator('.vault-side-item', { hasText: 'Documents' }).click();
-        await page.waitForTimeout(300);
-        await page.locator('.vault-row', { hasText: 'report' }).click();
-        await page.locator('.vault-row', { hasText: 'budget' }).click({ modifiers: ['Control'] });
-        await page.mouse.move(40, 560);
-        await page.waitForTimeout(200);
-      },
-    },
+    default: { setup },
+    list: { setup: listSetup },
     selected: {
-      setup: seed(),
+      setup,
       async run(page) {
-        await page.locator('.vault-file', { hasText: 'Documents' }).click();
-        await page.locator('.vault-file', { hasText: 'Downloads' }).click({ modifiers: ['Control'] });
-        await page.locator('.vault-file', { hasText: 'Music' }).click({ modifiers: ['Control'] });
-        await page.waitForTimeout(200);
-      },
-    },
-    list: { setup: seed('list') },
-    'list-documents': {
-      setup: seed('list'),
-      async run(page) {
-        await page.locator('.vault-side-item', { hasText: 'Documents' }).click();
-        await page.waitForTimeout(300);
-      },
-    },
-    documents: {
-      setup: seed(),
-      async run(page) {
-        await page.locator('.vault-side-item', { hasText: 'Documents' }).click();
-        await page.waitForTimeout(300);
+        await inDocuments(page);
+        await page.locator('.vault-file', { hasText: 'report' }).click();
+        await page.locator('.vault-file', { hasText: 'budget' }).click({ modifiers: ['Control'] });
       },
     },
     rename: {
-      setup: seed(),
+      setup,
       async run(page) {
-        await page.locator('.vault-side-item', { hasText: 'Documents' }).click();
-        await page.waitForTimeout(200);
-        await page.locator('.vault-file', { hasText: 'README' }).click();
+        await inDocuments(page);
+        await page.locator('.vault-file', { hasText: 'draft' }).click();
         await page.keyboard.press('F2');
         await page.waitForTimeout(200);
       },
     },
-    'list-selected': {
-      setup: seed('list'),
+    'quick-look': {
+      setup,
       async run(page) {
-        await page.locator('.vault-side-item', { hasText: 'Documents' }).click();
-        await page.waitForTimeout(200);
-        await page.locator('.vault-list-row', { hasText: 'README' }).click();
-        await page.locator('.vault-list-row', { hasText: 'Budget' }).click({ modifiers: ['Control'] });
-        await page.mouse.move(40, 560);
-        await page.waitForTimeout(200);
-      },
-    },
-    trash: {
-      setup: seed(),
-      async run(page) {
-        await page.locator('#file-browser-path-input input').fill('/Trash');
-        await page.locator('#file-browser-path-input input').press('Enter');
+        await page.locator('.vault-file', { hasText: 'notes' }).click();
+        await page.keyboard.press('Space');
         await page.waitForTimeout(300);
       },
     },
-    empty: {
-      setup: seed(),
+    'drag-select': {
+      setup,
       async run(page) {
-        await page.locator('.vault-side-item', { hasText: 'Documents' }).click();
-        await page.waitForTimeout(200);
-        await page.locator('.vault-side-item', { hasText: 'Home' }).click();
-        await page.locator('.vault-file', { hasText: 'Empty Folder' }).dblclick();
-        await page.waitForTimeout(300);
+        await page.mouse.move(700, 450);
+        await page.mouse.down();
+        await page.mouse.move(220, 100, { steps: 10 });
+        await page.mouse.up();
       },
     },
   },
 };
-
-export { NODES };
