@@ -2012,7 +2012,7 @@ nova-wizard-step[hidden] { display: none; }
 .nova-wizard-actions { display: flex; justify-content: flex-end; gap: var(--nova-space-4); }
 
 /* clip, not hidden: focusing an off-screen action must not scroll the row. */
-.nova-swipe-row { position: relative; overflow: clip; touch-action: pan-y; }
+.nova-swipe-row { position: relative; overflow: clip; touch-action: pan-y; user-select: none; }
 .nova-swipe-content { flex: 1; min-width: 0; }
 /* The tray slides over the row, so the row's own text stays where it can be read. */
 .nova-swipe-actions {
