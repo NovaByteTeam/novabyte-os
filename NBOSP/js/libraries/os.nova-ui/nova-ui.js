@@ -6537,6 +6537,7 @@ const ready = (async () => {
         }
         const entry = document.createElement('nova-list-item');
         entry.setAttribute('role', 'menuitem');
+        if (item.danger) entry.classList.add('nova-menu-danger');
         // A copy, so one node can serve every menu built from these entries.
         if (item.icon) {
           const icon = item.icon.cloneNode(true);

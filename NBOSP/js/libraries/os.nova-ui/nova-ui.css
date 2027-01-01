@@ -1635,6 +1635,7 @@ nova-popover::backdrop { background: transparent; }
   background: var(--nova-border);
 }
 .nova-menu-shortcut { margin-inline-start: auto; padding-inline-start: var(--nova-space-6); color: var(--nova-text-2); }
+.nova-menu-danger { color: var(--nova-danger); }
 .nova-dragging { opacity: 0.55; }
 
 /* Page and typography. Opt in with class="nova-app" on <body>. */
