@@ -2802,7 +2802,7 @@ nova-navigation-view { display: flex; position: relative; min-height: 200px; ove
 nova-navigation-view > nova-sidebar { flex: 0 0 200px; }
 nova-navigation-view > :not(nova-sidebar, .nova-nav-toggle) { flex: 1; min-width: 0; padding: var(--nova-space-6); }
 nova-navigation-view[mode="rail"] > nova-sidebar { flex-basis: 56px; min-width: 0; }
-nova-navigation-view[mode="rail"] > nova-sidebar > nova-list-item { font-size: 0; justify-content: center; }
+nova-navigation-view[mode="rail"] > nova-sidebar > nova-list-item { font-size: 0; justify-content: center; gap: 0; }
 nova-navigation-view[mode="rail"] > nova-sidebar > nova-list-item::before { content: attr(icon); font-size: 16px; }
 nova-navigation-view[mode="drawer"] > nova-sidebar { position: absolute; inset: 0 auto 0 0; width: 200px; z-index: 5; background: var(--nova-bg); box-shadow: var(--nova-elevation-3); padding-top: 40px; }
 nova-navigation-view[mode="drawer"]:not([open]) > nova-sidebar { display: none; }
