@@ -504,6 +504,73 @@ describe('selected segment focus', () => {
   });
 });
 
+describe('names of wrapped inputs', () => {
+  // The wrapper is a plain element, so a name written on it must reach the
+  // native control inside, which is what assistive technology reads.
+  const mountHost = html => {
+    const host = document.createElement('div');
+    host.innerHTML = html;
+    document.body.append(host);
+    return host;
+  };
+
+  it('passes aria-label and aria-labelledby from the wrapper to the control inside', () => {
+    const host = mountHost(`<label id="visible-label">Visible</label>
+      <nova-text-field aria-label="Name"></nova-text-field>
+      <nova-select aria-label="Colour"><option value="a">A</option></nova-select>
+      <nova-stepper aria-label="Quantity" value="1"></nova-stepper>
+      <nova-slider aria-label="Volume" value="1"></nova-slider>
+      <nova-text-field aria-labelledby="visible-label"></nova-text-field>`);
+    expect(host.querySelector('nova-text-field input').getAttribute('aria-label')).toBe('Name');
+    expect(host.querySelector('nova-select select').getAttribute('aria-label')).toBe('Colour');
+    expect(host.querySelector('nova-stepper input').getAttribute('aria-label')).toBe('Quantity');
+    expect(host.querySelector('nova-slider input').getAttribute('aria-label')).toBe('Volume');
+    expect(host.querySelectorAll('nova-text-field input')[1].getAttribute('aria-labelledby')).toBe('visible-label');
+
+    // A name given or changed later follows, and only a name the wrapper
+    // wrote itself is removed again.
+    const field = host.querySelector('nova-text-field');
+    field.setAttribute('aria-label', 'Renamed');
+    expect(field.querySelector('input').getAttribute('aria-label')).toBe('Renamed');
+    field.removeAttribute('aria-label');
+    expect(field.querySelector('input').hasAttribute('aria-label')).toBe(false);
+    host.remove();
+  });
+
+  it('keeps the name nova-row gave the control when the wrapper has none of its own', async () => {
+    const host = mountHost('<nova-group><nova-row label="Wi-Fi"><nova-text-field></nova-text-field></nova-row></nova-group>');
+    const wrapper = host.querySelector('nova-text-field');
+    const inner = wrapper.querySelector('input');
+    // The row names controls from its observer, once they are on the page.
+    await settle();
+    expect(inner.getAttribute('aria-labelledby')).toBe(host.querySelector('.nova-row-label').id);
+
+    wrapper.setAttribute('aria-label', 'Passphrase');
+    expect(inner.getAttribute('aria-label')).toBe('Passphrase');
+    wrapper.removeAttribute('aria-label');
+    expect(inner.hasAttribute('aria-label')).toBe(false);
+    host.remove();
+  });
+
+  it('names a stepper inside a field after the field label', () => {
+    // A <label> names its first labelable descendant, which for a stepper is
+    // the minus button, so the field points the input at its label directly.
+    const host = mountHost('<nova-field label="Quantity"><nova-stepper value="1"></nova-stepper></nova-field>');
+    const inner = host.querySelector('nova-stepper input');
+    const label = host.querySelector('nova-field > label');
+    expect(label.id).toBeTruthy();
+    expect(inner.getAttribute('aria-labelledby')).toBe(label.id);
+    // A click on the label must focus the input, not the stepper's button.
+    expect(label.htmlFor).toBe(inner.id);
+
+    // A name the app gives the stepper itself wins over the field label.
+    host.querySelector('nova-stepper').setAttribute('aria-label', 'How many');
+    expect(inner.getAttribute('aria-label')).toBe('How many');
+    expect(inner.hasAttribute('aria-labelledby')).toBe(false);
+    host.remove();
+  });
+});
+
 describe('wrapper focus rings', () => {
   // The wrapper (field, select, stepper, slider) draws the kit ring; the
   // native control inside must not add the browser's own ring within it.

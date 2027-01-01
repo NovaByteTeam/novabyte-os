@@ -85,7 +85,35 @@ function applyNativeControls(root) {
   };
 }
 
-function syncDisabled(element) {
+  // The host of a wrapped input is a plain element, so aria-label and
+  // aria-labelledby written on it name nothing: assistive technology reads
+  // the native control inside. Both are mirrored onto that control. Only a
+  // value written here is removed again, so a name that nova-row or nova-field
+  // put on the control directly is left alone; a name written here does take
+  // precedence over the label a field wrote (aria-labelledby outranks
+  // aria-label, so that label is dropped first).
+  const NOVA_LABEL_ATTRIBUTES = ['aria-label', 'aria-labelledby'];
+  function novaMirrorLabel(host, control) {
+    if (!control) return;
+    const written = control.__novaMirroredLabel ?? (control.__novaMirroredLabel = {});
+    for (const name of NOVA_LABEL_ATTRIBUTES) {
+      const value = host.getAttribute(name);
+      if (value !== null) {
+        const fieldLabel = control.__novaFieldLabel;
+        if (fieldLabel) {
+          if (control.getAttribute('aria-labelledby') === fieldLabel) control.removeAttribute('aria-labelledby');
+          control.__novaFieldLabel = null;
+        }
+        control.setAttribute(name, value);
+        written[name] = value;
+      } else if (written[name] !== undefined && control.getAttribute(name) === written[name]) {
+        control.removeAttribute(name);
+        delete written[name];
+      }
+    }
+  }
+
+  function syncDisabled(element) {
   const disabled = element.hasAttribute('disabled');
   element.setAttribute('aria-disabled', String(disabled));
   if (disabled) element.removeAttribute('tabindex');
@@ -503,7 +531,8 @@ if (hasDom) {
   class NovaTextField extends HTMLElement {
     static get observedAttributes() {
       return ['type', 'value', 'placeholder', 'disabled', 'invalid', 'readonly', 'maxlength',
-        'name', 'required', 'pattern', 'min', 'max', 'step', 'reveal', 'reveal-label', 'hide-label'];
+        'name', 'required', 'pattern', 'min', 'max', 'step', 'reveal', 'reveal-label', 'hide-label',
+        ...NOVA_LABEL_ATTRIBUTES];
     }
 
     get value() { return this.__input ? this.__input.value : (this.getAttribute('value') ?? ''); }
@@ -549,6 +578,7 @@ if (hasDom) {
       this.__novaReady = true;
       const input = document.createElement('input');
       this.__input = input;
+      novaMirrorLabel(this, input);
       if (!this.hasAttribute('type')) input.setAttribute('type', 'text');
       for (const name of ['type', 'value', 'placeholder', 'readonly', 'maxlength', 'min', 'max', 'step',
         'name', 'required', 'pattern']) {
@@ -585,7 +615,8 @@ if (hasDom) {
         else input.removeAttribute('aria-invalid');
       } else if (name === 'value') {
         if (input.value !== (this.getAttribute('value') ?? '')) input.value = this.getAttribute('value') ?? '';
-      } else if (this.hasAttribute(name)) input.setAttribute(name, this.getAttribute(name));
+      } else if (NOVA_LABEL_ATTRIBUTES.includes(name)) novaMirrorLabel(this, input);
+      else if (this.hasAttribute(name)) input.setAttribute(name, this.getAttribute(name));
       else input.removeAttribute(name);
       this.__syncSearchClear();
       this.__syncReveal();
@@ -668,7 +699,7 @@ if (hasDom) {
   // <option> appended to the host, before or after connection, is moved in.
   // store and system-dialogs build raw selects with option children today.
   class NovaSelect extends HTMLElement {
-    static get observedAttributes() { return ['value', 'disabled', 'name', 'required']; }
+    static get observedAttributes() { return ['value', 'disabled', 'name', 'required', ...NOVA_LABEL_ATTRIBUTES]; }
 
     get value() { return this.__select ? this.__select.value : (this.getAttribute('value') ?? ''); }
     set value(next) {
@@ -689,6 +720,7 @@ if (hasDom) {
       this.__novaReady = true;
       const select = document.createElement('select');
       this.__select = select;
+      novaMirrorLabel(this, select);
       for (const name of ['name', 'required']) {
         if (this.hasAttribute(name)) select.setAttribute(name, this.getAttribute(name));
       }
@@ -732,7 +764,8 @@ if (hasDom) {
       else if (name === 'required') {
         if (this.hasAttribute('required')) select.setAttribute('required', '');
         else select.removeAttribute('required');
-      } else select.value = this.getAttribute('value') ?? '';
+      } else if (NOVA_LABEL_ATTRIBUTES.includes(name)) novaMirrorLabel(this, select);
+      else select.value = this.getAttribute('value') ?? '';
     }
   }
   novaProxyValidation(NovaSelect, element => element.__select);
@@ -744,7 +777,7 @@ if (hasDom) {
   // fractional steps never produce float garbage.
   class NovaStepper extends HTMLElement {
     static get observedAttributes() {
-      return ['value', 'min', 'max', 'step', 'disabled', 'invalid', 'placeholder', 'name', 'required'];
+      return ['value', 'min', 'max', 'step', 'disabled', 'invalid', 'placeholder', 'name', 'required', ...NOVA_LABEL_ATTRIBUTES];
     }
 
     get value() { return this.__input ? this.__input.value : (this.getAttribute('value') ?? ''); }
@@ -780,6 +813,7 @@ if (hasDom) {
       plus.tabIndex = -1;
       plus.setAttribute('aria-hidden', 'true');
       this.__input = input;
+      novaMirrorLabel(this, input);
       for (const name of ['value', 'placeholder', 'min', 'max', 'step', 'name', 'required']) {
         if (this.hasAttribute(name)) input.setAttribute(name, this.getAttribute(name));
       }
@@ -825,7 +859,8 @@ if (hasDom) {
         else input.removeAttribute('aria-invalid');
       } else if (name === 'value') {
         if (input.value !== (this.getAttribute('value') ?? '')) input.value = this.getAttribute('value') ?? '';
-      } else if (this.hasAttribute(name)) input.setAttribute(name, this.getAttribute(name));
+      } else if (NOVA_LABEL_ATTRIBUTES.includes(name)) novaMirrorLabel(this, input);
+      else if (this.hasAttribute(name)) input.setAttribute(name, this.getAttribute(name));
       else input.removeAttribute(name);
     }
   }
@@ -853,20 +888,46 @@ if (hasDom) {
       for (const child of [...this.childNodes]) {
         if (child !== label) label.append(child);
       }
+      // Without an id of its own the field takes a serial, so two fields never
+      // share an id and aria-describedby finds the right text.
+      const serial = this.id ? null : ++novaFieldSerial;
+      label.id = this.id ? `${this.id}-label` : `nova-field-${serial}-label`;
       this.__message = document.createElement('div');
       this.__message.className = 'nova-field-message';
-      // Without an id of its own the field takes a serial, so two fields
-      // never share a message id and aria-describedby finds the right text.
-      this.__message.id = this.id ? `${this.id}-message` : `nova-field-${++novaFieldSerial}-message`;
+      this.__message.id = this.id ? `${this.id}-message` : `nova-field-${serial}-message`;
       this.append(this.__message);
       this.__syncMessage();
     }
 
     attributeChangedCallback(name) {
       if (!this.__novaReady || !this.__text) return;
-      if (name === 'id' && this.id) this.__message.id = `${this.id}-message`;
+      if (name === 'id' && this.id) {
+        this.__label.id = `${this.id}-label`;
+        this.__message.id = `${this.id}-message`;
+      }
       if (name === 'label') this.__text.textContent = this.getAttribute('label') ?? '';
-      else this.__syncMessage();
+      // Every change can move the name or the description of a control.
+      this.__syncMessage();
+    }
+
+    // A <label> names its first labelable descendant. For a kit control whose
+    // input is not that descendant — the stepper's minus button comes first —
+    // the input is pointed at the label directly. A name the app gave the
+    // control, now or later, wins.
+    __pointAtLabel(target) {
+      const previous = target.__novaFieldLabel;
+      if (previous) {
+        if (target.getAttribute('aria-labelledby') === previous) target.removeAttribute('aria-labelledby');
+        target.__novaFieldLabel = null;
+      }
+      // A click on the label focuses the control the label names, so the label
+      // is bound to the input with `for` as well; otherwise it would focus the
+      // stepper's minus button.
+      this.__label.htmlFor = target.id || (target.id = `${this.__label.id}-control`);
+      if (target.hasAttribute('aria-label') || target.hasAttribute('aria-labelledby')) return;
+      if (!this.__text.textContent) return;
+      target.setAttribute('aria-labelledby', this.__label.id);
+      target.__novaFieldLabel = this.__label.id;
     }
 
     // The control inside is described by the message element; error also
@@ -891,6 +952,8 @@ if (hasDom) {
         const target = inner && control.tagName?.startsWith('NOVA-') ? control.querySelector('input, select, textarea') ?? control : control;
         if (describedby) target.setAttribute('aria-describedby', describedby);
         else target.removeAttribute('aria-describedby');
+        // The combobox names its own search field from the host.
+        if (target !== control && control.tagName !== 'NOVA-COMBOBOX') this.__pointAtLabel(target);
         if (control.matches?.('nova-text-field')) {
           if (error !== null) control.setAttribute('invalid', '');
           else if (!this.hasAttribute('data-nova-field-keep-invalid')) control.removeAttribute('invalid');
@@ -987,7 +1050,7 @@ if (hasDom) {
   // element keeps in sync with value, min and max. browser's preference
   // sliders and music's volume control are the use sites.
   class NovaSlider extends HTMLElement {
-    static get observedAttributes() { return ['value', 'min', 'max', 'step', 'disabled', 'name']; }
+    static get observedAttributes() { return ['value', 'min', 'max', 'step', 'disabled', 'name', ...NOVA_LABEL_ATTRIBUTES]; }
 
     get disabled() { return this.hasAttribute('disabled'); }
     set disabled(value) { this.toggleAttribute('disabled', Boolean(value)); }
@@ -1014,6 +1077,7 @@ if (hasDom) {
       const input = document.createElement('input');
       input.type = 'range';
       this.__input = input;
+      novaMirrorLabel(this, input);
       for (const name of ['value', 'min', 'max', 'step', 'name']) {
         if (this.hasAttribute(name)) input.setAttribute(name, this.getAttribute(name));
       }
@@ -1048,6 +1112,7 @@ if (hasDom) {
       if (!this.__novaReady || !this.__input) return;
       const input = this.__input;
       if (name === 'disabled') input.disabled = this.hasAttribute('disabled');
+      else if (NOVA_LABEL_ATTRIBUTES.includes(name)) novaMirrorLabel(this, input);
       else if (this.hasAttribute(name)) input.setAttribute(name, this.getAttribute(name));
       else input.removeAttribute(name);
       if (name === 'value' || name === 'min' || name === 'max') this.__syncProgress();
