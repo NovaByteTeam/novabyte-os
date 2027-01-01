@@ -3309,7 +3309,11 @@ if (hasDom) {
     show() {
       if (!this.isConnected) NovaToast.region()?.append(this);
       this.setAttribute('open', '');
-      const duration = Number(this.getAttribute('duration'));
+      // Five seconds is the documented default. A missing attribute must not
+      // read as 0, which pins the toast: only an explicit 0 (or a value that
+      // is not a positive number) keeps it.
+      const raw = this.getAttribute('duration');
+      const duration = raw === null ? 5000 : Number(raw);
       clearTimeout(this.__novaToastTimer);
       if (Number.isFinite(duration) && duration > 0) {
         this.__novaToastTimer = setTimeout(() => this.dismiss(), duration);

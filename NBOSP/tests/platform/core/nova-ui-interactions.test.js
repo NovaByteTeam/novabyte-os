@@ -270,6 +270,24 @@ describe('nova-toast', () => {
     expect(toast.isConnected).toBe(false);
     vi.useRealTimers();
   });
+
+  it('dismisses a toast written in markup without a duration after five seconds', () => {
+    vi.useFakeTimers();
+    // Five seconds is the documented default of the duration attribute. On
+    // the markup path nothing writes the attribute before show().
+    const toast = document.createElement('nova-toast');
+    toast.textContent = 'Saved';
+    document.body.append(toast);
+    const dismissed = vi.fn();
+    toast.addEventListener('dismiss', dismissed);
+    toast.show();
+    vi.advanceTimersByTime(4999);
+    expect(dismissed).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(dismissed).toHaveBeenCalledTimes(1);
+    expect(toast.isConnected).toBe(false);
+    vi.useRealTimers();
+  });
 });
 
 describe('nova-tooltip', () => {
