@@ -511,9 +511,13 @@ nova-text-field input {
   font-family: var(--nova-font);
   font-size: var(--nova-font-size);
 }
-/* The field draws the focus ring; without this the global :focus-visible rule
-   outranks the outline reset above and draws a second one inside it. */
-nova-text-field input:focus { outline: 0; }
+/* The wrapper draws the focus ring; without this the global :focus-visible rule
+   outranks the outline reset above and draws a second one inside it. The
+   same goes for the native control inside the select, stepper and slider. */
+nova-text-field input:focus,
+nova-select select:focus,
+nova-stepper input:focus,
+nova-slider input:focus { outline: 0; }
 nova-text-field input[type="search"]::-webkit-search-cancel-button {
   -webkit-appearance: none;
   appearance: none;
@@ -859,6 +863,15 @@ nova-stepper input {
   font-family: var(--nova-font);
   font-size: var(--nova-font-size);
   text-align: center;
+}
+/* The stepper has its own buttons; the browser's spin buttons would be a
+   second set inside the narrow field and push the number off centre. */
+nova-stepper input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+nova-stepper input::-webkit-outer-spin-button,
+nova-stepper input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
 }
 nova-stepper:focus-within,
 nova-stepper.nova-focus {

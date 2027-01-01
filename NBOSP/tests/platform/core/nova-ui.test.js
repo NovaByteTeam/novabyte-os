@@ -504,6 +504,27 @@ describe('selected segment focus', () => {
   });
 });
 
+describe('wrapper focus rings', () => {
+  // The wrapper (field, select, stepper, slider) draws the kit ring; the
+  // native control inside must not add the browser's own ring within it.
+  it('resets the inner outline of every wrapper that carries the ring', () => {
+    const css = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    const rules = css.match(/[^{}]+\{[^{}]*\}/g) ?? [];
+    const reset = rules.find(text => /nova-text-field\s+input:focus/.test(text) && /outline:\s*0/.test(text));
+    expect(reset).toBeTruthy();
+    for (const inner of ['nova-text-field input', 'nova-select select', 'nova-stepper input', 'nova-slider input']) {
+      expect(reset).toMatch(new RegExp(`${inner.replace(' ', '\\s+')}\\:focus`));
+    }
+  });
+
+  it('hides the browser spin buttons inside the stepper, which has its own', () => {
+    const css = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).toMatch(/nova-stepper input::-webkit-inner-spin-button\s*\{[^}]*-webkit-appearance:\s*none/);
+  });
+});
+
 describe('reduced transparency and high contrast', () => {
   // jsdom computes no styles, so the stylesheet is read as text like the
   // other CSS-only tests. The OS themes give --bg-elevated an alpha (nova-dark
