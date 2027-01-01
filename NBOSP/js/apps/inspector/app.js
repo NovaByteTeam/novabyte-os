@@ -49,6 +49,34 @@
     const expandedApps = new Set(); // app ids currently showing detail panel
     const expandedWins = new Set(); // window ids currently showing detail panel
 
+    // Everything the list shows, as one string. The poll below uses it to
+    // leave the DOM alone (focus, text selection) when nothing changed.
+    let lastSnapshot = '';
+    function snapshot(apps, wins, q) {
+      const plain = (key, value) => (typeof Node !== 'undefined' && value instanceof Node ? undefined : value);
+      const encode = (value) => {
+        try { return JSON.stringify(value, plain); } catch { return String(value?.id); }
+      };
+      return [
+        q, OS.focusedWindowId, _t('apps.inspector.focus'), [...expandedApps].join(), [...expandedWins].join(),
+        encode(apps), ...wins.map(encode),
+      ].join('\n');
+    }
+
+    // Row titles toggle their detail panel from the keyboard too; the click
+    // bubbles to the row header's listener.
+    function makeToggle(el, key, expanded) {
+      el.setAttribute('role', 'button');
+      el.setAttribute('tabindex', '0');
+      el.setAttribute('aria-expanded', String(expanded));
+      el.dataset.key = key;
+      el.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        el.click();
+      }, { signal: ac.signal });
+    }
+
     function render() {
       const apps = Array.isArray(window.APP_REGISTRY) ? window.APP_REGISTRY : [];
       const wins = typeof OS !== 'undefined' && OS.windows ? [...OS.windows.values()] : [];
@@ -62,7 +90,10 @@
       const filteredApps = q ? apps.filter(a => (a.id || '').toLowerCase().includes(q) || (a.name || '').toLowerCase().includes(q)) : apps;
       const filteredWins = q ? wins.filter(w => (w.appId || '').toLowerCase().includes(q) || (w.id || '').toLowerCase().includes(q)) : wins;
 
-      scroll.replaceChildren();
+      const next = snapshot(apps, wins, q);
+      if (next === lastSnapshot) return;
+      lastSnapshot = next;
+
       const sections = createEl('nova-vstack', { gap: '24' });
 
       const appsSection = createEl('nova-vstack', { gap: '8' });
@@ -77,6 +108,7 @@
           createEl('span', { className: 'inspector-chevron', textContent: expandedApps.has(app.id) ? '▾' : '▸' }),
           createEl('strong', { textContent: app.name || app.id }),
         );
+        makeToggle(titleWrap, `app:${app.id}`, expandedApps.has(app.id));
         header.appendChild(titleWrap);
         const badges = createEl('nova-hstack', { gap: '6', wrap: 'nowrap' });
         if (app.verified) badges.appendChild(createEl('nova-badge', { textContent: _t('apps.inspector.verifiedBadge') }));
@@ -87,6 +119,15 @@
           render();
         }, { signal: ac.signal });
         row.appendChild(header);
+
+        const meta = createEl('div', { className: 'nova-caption inspector-mono' });
+        meta.textContent = _t('apps.inspector.appMeta', { id: app.id, version: app.version || '?', launchCount: app.launchCount || 0 });
+        row.appendChild(meta);
+
+        if (app.permissions?.length) {
+          const permStr = app.permissions.map(p => typeof p === 'string' ? p : p.permission || p).join(', ');
+          row.appendChild(createEl('div', { className: 'nova-caption', textContent: _t('apps.inspector.permissionsLine', { permissions: permStr }) }));
+        }
 
         // Close All — uses the same window.WM.closeWindow(id) call the
         // per-window Close button already uses (see Open Windows section
@@ -105,15 +146,6 @@
             appWinIds.forEach(id => window.WM?.closeWindow?.(id));
           }, { signal: ac.signal });
           row.appendChild(closeAllBtn);
-        }
-
-        const meta = createEl('div', { className: 'nova-caption inspector-mono' });
-        meta.textContent = _t('apps.inspector.appMeta', { id: app.id, version: app.version || '?', launchCount: app.launchCount || 0 });
-        row.appendChild(meta);
-
-        if (app.permissions?.length) {
-          const permStr = app.permissions.map(p => typeof p === 'string' ? p : p.permission || p).join(', ');
-          row.appendChild(createEl('div', { className: 'nova-caption', textContent: _t('apps.inspector.permissionsLine', { permissions: permStr }) }));
         }
 
         // Detail panel — fields that exist on every registerApp() call in
@@ -173,12 +205,11 @@
         titleWrap.append(
           createEl('span', { className: 'inspector-chevron', textContent: expandedWins.has(win.id) ? '▾' : '▸' }),
           createEl('strong', { textContent: appNameById.get(win.appId) || win.appId || _t('apps.inspector.unknownApp') }),
-          createEl('span', { className: 'nova-caption', textContent: win.appId }),
-          createEl('span', { className: 'nova-caption inspector-mono', textContent: win.id }),
         );
         if (OS.focusedWindowId === win.id) {
           titleWrap.appendChild(createEl('nova-badge', { textContent: _t('apps.inspector.focusedBadge') }));
         }
+        makeToggle(titleWrap, `win:${win.id}`, expandedWins.has(win.id));
         header.appendChild(titleWrap);
         // Clicking the row toggles detail, but the Focus/Close buttons
         // below need to not also trigger that — handled via stopPropagation
@@ -219,7 +250,7 @@
         // Confirmed against wm.js: x/y/width/height/minimized/maximized are
         // flat on the state object itself (OS.windows.set(id, state)), not
         // nested under a .state property.
-        row.appendChild(createEl('div', { className: 'nova-caption inspector-mono', textContent: `${win.x || 0},${win.y || 0} ${win.width || '?'}x${win.height || '?'}${win.minimized ? ' [min]' : ''}${win.maximized ? ' [max]' : ''}` }));
+        row.appendChild(createEl('div', { className: 'nova-caption inspector-mono', textContent: `${win.appId} · ${win.id} · ${win.x || 0},${win.y || 0} ${win.width || '?'}x${win.height || '?'}${win.minimized ? ' [min]' : ''}${win.maximized ? ' [max]' : ''}` }));
 
         // Detail panel — the confirmed-real fields above plus a generic
         // dump of any other own-enumerable keys on the state object. Not
@@ -231,7 +262,7 @@
         // node) is excluded since it isn't meaningfully displayable as text.
         if (expandedWins.has(win.id)) {
           const detail = createEl('nova-group', { className: 'inspector-detail' });
-          const known = new Set(['appId', 'id', 'x', 'y', 'width', 'height', 'minimized', 'maximized', 'content', 'cleanups']);
+          const known = new Set(['appId', 'id', 'x', 'y', 'width', 'height', 'minimized', 'maximized', 'content', 'element', 'cleanups']);
           const otherKeys = Object.keys(win).filter(k => !known.has(k));
           if (otherKeys.length) {
             otherKeys.forEach(k => {
@@ -265,7 +296,12 @@
       }
       winsSection.appendChild(winsList);
       sections.appendChild(winsSection);
-      scroll.appendChild(sections);
+
+      const focusedKey = scroll.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+      scroll.replaceChildren(sections);
+      if (focusedKey) {
+        [...scroll.querySelectorAll('[data-key]')].find(el => el.dataset.key === focusedKey)?.focus({ preventScroll: true });
+      }
     }
 
     filterInput.addEventListener('input', render, { signal: ac.signal });

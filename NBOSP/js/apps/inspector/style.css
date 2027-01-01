@@ -7,7 +7,10 @@
   .inspector-card > nova-button { align-self: flex-start; }
   .inspector-row-header { cursor: pointer; }
   .inspector-chevron { flex: none; width: 10px; color: var(--nova-text-muted); font-size: 10px; }
-  .inspector-title { overflow: hidden; white-space: nowrap; }
+  .inspector-title { min-width: 0; overflow: hidden; white-space: nowrap; }
+  .inspector-title > strong { overflow: hidden; text-overflow: ellipsis; }
+  .inspector-card .nova-caption { overflow-wrap: anywhere; }
+  [role="button"]:focus-visible { outline: 2px solid var(--nova-accent); outline-offset: 2px; border-radius: var(--nova-r-sm); }
   .inspector-mono { font-family: ui-monospace, monospace; }
   .inspector-detail { margin: 0; }
   .inspector-detail-row { justify-content: flex-start; padding: var(--nova-space-2) var(--nova-space-5); }
