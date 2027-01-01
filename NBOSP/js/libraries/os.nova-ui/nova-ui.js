@@ -3617,17 +3617,28 @@ if (hasDom) {
       const rect = this.getBoundingClientRect();
       const popup = this.__popup;
       popup.style.setProperty('min-width', `${Math.max(rect.width, 0)}px`);
+      // A transformed ancestor (every app window) makes `fixed` relative to
+      // itself, so measure where 0,0 lands and subtract it.
+      popup.style.setProperty('left', '0px');
+      popup.style.setProperty('top', '0px');
+      popup.style.setProperty('bottom', 'auto');
+      const origin = popup.getBoundingClientRect();
       const height = popup.offsetHeight;
       const margin = 4;
-      const below = rect.bottom + 4 + height <= window.innerHeight - 4;
-      const top = below ? rect.bottom + 4 : Math.max(rect.top - height - 4, margin);
+      // The same ancestor also clips the popup, so keep it inside that box.
+      let bounds = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+      for (let el = this.parentElement; el; el = el.parentElement) {
+        const { transform } = getComputedStyle(el);
+        if (transform && transform !== 'none') { bounds = el.getBoundingClientRect(); break; }
+      }
+      const below = rect.bottom + 4 + height <= bounds.bottom - margin;
+      const top = below ? rect.bottom + 4 : Math.max(rect.top - height - 4, bounds.top + margin);
       const left = Math.min(
-        Math.max(rect.left, margin),
-        Math.max(window.innerWidth - popup.offsetWidth - margin, margin),
+        Math.max(rect.left, bounds.left + margin),
+        Math.max(bounds.right - popup.offsetWidth - margin, bounds.left + margin),
       );
-      popup.style.setProperty('left', `${left}px`);
-      popup.style.setProperty('top', `${top}px`);
-      popup.style.setProperty('bottom', 'auto');
+      popup.style.setProperty('left', `${left - origin.left}px`);
+      popup.style.setProperty('top', `${top - origin.top}px`);
     }
 
     __onKeydown(event) {

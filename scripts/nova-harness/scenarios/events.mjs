@@ -53,6 +53,8 @@ async function setup(window) {
 export default {
   scenarios: {
     default: { setup, run: pushCurrentEvents },
+    menu: { setup, async run(page) { await page.locator('.events-more .nova-menu-trigger').click();
+      await page.locator('.nova-menu-item').nth(1).hover(); } },
     session: {
       setup,
       async run(page) {
@@ -73,7 +75,8 @@ export default {
       setup,
       async run(page) {
         await pushCurrentEvents(page);
-        await page.locator('nova-button', { hasText: 'Compare' }).click();
+        await page.locator('.events-more .nova-menu-trigger').click();
+        await page.locator('.nova-menu-item', { hasText: 'Compare' }).click();
         await page.waitForTimeout(200);
         await page.locator('.modal-dialog nova-list-item').last().click();
         await page.waitForTimeout(300);

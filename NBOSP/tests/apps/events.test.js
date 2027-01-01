@@ -216,7 +216,7 @@ describe('Events app (js/apps/events)', () => {
     const { content, window } = await loadEvents({ withEventLog: log });
     const Notify = window.Notify;
 
-    const alertsBtn = [...content.querySelectorAll('button')].find((b) => b.textContent === '⚡ Alerts');
+    const alertsBtn = [...content.querySelectorAll('.nova-menu-item')].find((b) => b.textContent === '⚡ Alerts');
     alertsBtn.click();
     await settle();
     const modal = window.document.querySelector('[data-test-modal="Alert rules"]');
@@ -252,7 +252,7 @@ describe('Events app (js/apps/events)', () => {
     searchInput.value = 'needle';
     searchInput.dispatchEvent(new window.Event('input', { bubbles: true }));
 
-    const saveViewBtn = [...content.querySelectorAll('button')].find((b) => b.textContent === '+ Save view');
+    const saveViewBtn = [...content.querySelectorAll('.nova-menu-item')].find((b) => b.textContent === '+ Save view');
     saveViewBtn.click();
     await settle();
     expect(showPrompt).toHaveBeenCalledTimes(1);

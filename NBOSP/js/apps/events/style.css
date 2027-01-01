@@ -13,11 +13,14 @@
 .app-window[data-app-id="com.nbosp.events"] {
   .window-content { min-width: 0; min-height: 0; overflow: hidden; }
   /* Chrome above the list keeps its height; only the list gives way. */
-  .events-toolbar, nova-hstack.nova-caption, .events-detail { flex: none; }
-  .events-search { flex: 1 1 140px; min-width: 140px; }
-  .events-select { min-height: var(--nova-control-height); padding-inline: var(--nova-space-5); }
+  .events-toolbar, nova-hstack.nova-caption { flex: none; }
+  .events-filters { flex: 1 0 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .events-more .nova-menu-chevron { display: none; }
+  .events-list { container-type: inline-size; min-height: 64px; }
+  .events-search { flex: 1 1 140px; min-width: 0; }
+  .events-select { width: 100%; min-width: 0; min-height: var(--nova-control-height); padding-inline: var(--nova-space-5); }
   .events-toolbar nova-button[aria-pressed="true"] { color: var(--nova-accent); border-color: var(--nova-accent); }
-  .events-detail { max-height: 180px; overflow: auto; padding: var(--nova-space-5) var(--nova-space-6); font-family: monospace; font-size: 11px; }
+  .events-detail { flex: 0 1 auto; min-height: 0; max-height: min(180px, 45%); overflow: auto; padding: var(--nova-space-5) var(--nova-space-6); font-family: monospace; font-size: 11px; }
   .events-detail-title { color: var(--nova-accent); font-weight: 600; font-size: 12px; overflow-wrap: anywhere; }
   .events-related { margin-inline-start: var(--nova-space-5); padding-inline-start: var(--nova-space-6); border-inline-start: 1px solid var(--nova-border-subtle); }
   .events-payload {
@@ -36,6 +39,16 @@
   .events-message { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .events-data { flex: none; font-size: 10px; color: var(--nova-text-muted); }
   .events-cluster { margin-inline-start: 20px; padding-inline-start: var(--nova-space-5); border-inline-start: 2px solid var(--nova-border-subtle); }
+  @container (max-width: 520px) {
+    .events-row { flex-wrap: wrap; row-gap: 2px; }
+    .events-message { order: 1; flex-basis: 100%; }
+  }
+  /* A short window has no room for both: the open detail takes the list's place. */
+  .events-root { container-type: size; }
+  @container (max-height: 320px) {
+    .events-detail:not([hidden]) { flex: 1 1 0; max-height: none; }
+    .events-detail:not([hidden]) ~ .events-list { display: none; }
+  }
 }
 
 .events-dialog {

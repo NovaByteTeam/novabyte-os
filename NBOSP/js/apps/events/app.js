@@ -33,7 +33,7 @@
       return;
     }
 
-    const root = createEl('nova-vstack', { height: '100%', gap: '8', padding: '16' });
+    const root = createEl('nova-vstack', { className: 'events-root', height: '100%', gap: '8', padding: '16' });
     content.appendChild(root);
 
     const ac = new AbortController();
@@ -132,15 +132,19 @@
     const savedViewSelect = createEl('select', { className: 'events-select' });
     refreshViewOptions();
 
-    const saveViewBtn = createEl('nova-button', { textContent: _t('apps.events.toolbar.saveView'), title: _t('apps.events.toolbar.saveViewTitle') });
-    const manageViewsBtn = createEl('nova-button', { textContent: _t('apps.events.toolbar.manage'), title: _t('apps.events.toolbar.manageTitle') });
+    const saveViewBtn = { value: 'saveView', label: _t('apps.events.toolbar.saveView'), hint: _t('apps.events.toolbar.saveViewTitle') };
+    const manageViewsBtn = { value: 'manage', label: _t('apps.events.toolbar.manage'), hint: _t('apps.events.toolbar.manageTitle') };
 
     const pauseBtn = createEl('nova-button', { textContent: _t('apps.events.toolbar.pause'), title: _t('apps.events.toolbar.pauseTitle') });
     const clearBtn = createEl('nova-button', { textContent: _t('apps.events.toolbar.clear'), title: _t('apps.events.toolbar.clearTitle') });
-    const exportBtn = createEl('nova-button', { textContent: _t('apps.events.toolbar.export'), title: _t('apps.events.toolbar.exportTitle') });
+    const exportBtn = { value: 'export', label: _t('apps.events.toolbar.export'), hint: _t('apps.events.toolbar.exportTitle') };
 
-    toolbar.append(searchInput, appSelect, categorySelect, severitySelect, timeRangeSelect, sortSelect, savedViewSelect,
-      saveViewBtn, manageViewsBtn, pauseBtn, clearBtn, exportBtn);
+    // Occasional actions live in a menu so the toolbar leaves room for the
+    // log at the minimum window size.
+    const moreMenu = createEl('nova-menu', { className: 'events-more', label: '⋯' });
+    const filters = createEl('div', { className: 'events-filters' });
+    filters.append(appSelect, categorySelect, severitySelect, timeRangeSelect, sortSelect, savedViewSelect);
+    toolbar.append(searchInput, pauseBtn, clearBtn, moreMenu, filters);
     root.appendChild(toolbar);
 
     const countLine = createEl('nova-hstack', { className: 'nova-caption', justify: 'space-between' });
@@ -547,7 +551,7 @@
       render();
     }, { signal: ac.signal });
 
-    exportBtn.addEventListener('click', async () => {
+    const exportEvents = async () => {
       if (!lastFiltered.length) return;
       const lines = lastFiltered.map(e => `${new Date(e.timestamp).toISOString()} [${SEVERITY_LABEL[e.severity] || 'INFO'}] [${e.app}] ${e.message}`);
       try {
@@ -560,7 +564,7 @@
         console.error('[Events] Export failed:', error);
         Notify.show({ title: _t('apps.sysdialog.saveFailed'), body: error.message, type: 'error', appName: 'Events' });
       }
-    }, { signal: ac.signal });
+    };
 
     // ── Saved views ─────────────────────────────────────────────────────
     async function promptViewName(existing) {
@@ -571,7 +575,7 @@
       return trimmed;
     }
 
-    saveViewBtn.addEventListener('click', async () => {
+    const saveView = async () => {
       const name = await promptViewName(null);
       if (!name) return;
       const view = {
@@ -584,7 +588,7 @@
       saveViews();
       refreshViewOptions();
       savedViewSelect.value = view.id;
-    }, { signal: ac.signal });
+    };
 
     savedViewSelect.addEventListener('change', () => {
       const id = savedViewSelect.value;
@@ -638,11 +642,8 @@
       await showModal(_t('apps.events.views.manageTitle'), body, [{ label: _t('common.close'), primary: true }]);
     }
 
-    manageViewsBtn.addEventListener('click', () => { openManageViewsModal(); }, { signal: ac.signal });
-
     // ── Alert rules (quick inline) ──────────────────────────────────────
-    const alertsBtn = createEl('nova-button', { textContent: _t('apps.events.toolbar.alerts'), title: _t('apps.events.toolbar.alertsTitle') });
-    toolbar.appendChild(alertsBtn);
+    const alertsBtn = { value: 'alerts', label: _t('apps.events.toolbar.alerts'), hint: _t('apps.events.toolbar.alertsTitle') };
 
     async function openAlertsModal() {
       const body = createEl('nova-vstack', { className: 'events-dialog', gap: '10' });
@@ -689,7 +690,7 @@
 
       const form = createEl('nova-vstack', { gap: '6' });
       const nameInput = createEl('nova-text-field', { placeholder: _t('apps.events.alerts.ruleNamePlaceholder') });
-      const fieldsRow = createEl('nova-hstack', { gap: '6', 'min-item-size': '160', wrap: 'wrap' });
+      const fieldsRow = createEl('nova-vstack', { gap: '6' });
       const sevInput = createEl('nova-select');
       for (const [value, label] of [['', _t('apps.events.filter.anySeverity')], ['info', _t('apps.events.severity.info')], ['warn', _t('apps.events.severity.warn')], ['error', _t('common.error')]]) {
         sevInput.appendChild(createEl('option', { value, textContent: label }));
@@ -728,8 +729,6 @@
       await showModal(_t('apps.events.alerts.title'), body, [{ label: _t('common.close'), primary: true }]);
     }
 
-    alertsBtn.addEventListener('click', () => { openAlertsModal(); }, { signal: ac.signal });
-
     // ── Session tracking ────────────────────────────────────────────────
     function recordSessionStart() {
       const sid = getCurrentSessionId();
@@ -749,8 +748,7 @@
     }
     recordSessionStart();
 
-    const compareBtn = createEl('nova-button', { textContent: _t('apps.events.toolbar.compare'), title: _t('apps.events.toolbar.compareTitle') });
-    toolbar.appendChild(compareBtn);
+    const compareBtn = { value: 'compare', label: _t('apps.events.toolbar.compare'), hint: _t('apps.events.toolbar.compareTitle') };
 
     function renderDiffColumn(label, entries) {
       const col = createEl('nova-vstack', { className: 'events-diff-col', gap: '4' });
@@ -807,7 +805,15 @@
       await showModal(_t('apps.events.compare.title'), picker, [{ label: _t('common.cancel') }]);
     }
 
-    compareBtn.addEventListener('click', () => { openCompareModal(); }, { signal: ac.signal });
+    moreMenu.items = [saveViewBtn, manageViewsBtn, exportBtn, alertsBtn, compareBtn];
+    const menuActions = {
+      saveView,
+      manage: openManageViewsModal,
+      export: exportEvents,
+      alerts: openAlertsModal,
+      compare: openCompareModal,
+    };
+    moreMenu.addEventListener('select', (event) => { menuActions[event.detail.value]?.(); }, { signal: ac.signal });
 
     // Live language switch — render() is the app's pure re-render entry point
     // (the same path EventLog.subscribe drives on every log change), so a

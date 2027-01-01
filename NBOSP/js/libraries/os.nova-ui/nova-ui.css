@@ -922,8 +922,9 @@ nova-menu { display: inline-block; position: relative; }
   bottom: auto;
   z-index: var(--nova-elevation-z, 40);
   min-width: 100%;
+  width: max-content;
   box-sizing: border-box;
-  padding: var(--nova-space-1) 0;
+  padding: var(--nova-space-2);
   background: var(--nova-bg-elevated);
   backdrop-filter: var(--nova-blur);
   border: var(--nova-border-width) solid var(--nova-border-subtle);
