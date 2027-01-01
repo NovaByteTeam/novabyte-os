@@ -1170,6 +1170,22 @@ describe('nova-sheet', () => {
     }));
     expect(document.activeElement).toBe(action);
   });
+
+  it('does not count a hidden control as the last Tab stop', () => {
+    const [sheet] = mount(`<nova-sheet heading="Open file" open><button id="visible">Visible</button><button id="hidden" style="display:none">Hidden</button></nova-sheet>`).children;
+    const panel = sheet.querySelector('.nova-sheet-panel');
+    // Stand in for layout: the panel is on screen, the hidden button is not.
+    panel.getClientRects = () => [{}];
+    for (const button of panel.querySelectorAll('button')) button.getClientRects = () => [{}];
+    panel.querySelector('#hidden').getClientRects = () => [];
+    const close = panel.querySelector('button[data-nova-dismiss]');
+    const visible = panel.querySelector('#visible');
+    visible.focus();
+    visible.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(close);
+    close.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(visible);
+  });
 });
 
 describe('nova-tabs and nova-tab', () => {
@@ -1311,6 +1327,32 @@ describe('nova-modal (experimental)', () => {
     // A click inside the panel is not a backdrop click.
     dialog.querySelector('.nova-caption').dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(closed).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not treat a click on the panel padding as a backdrop click', () => {
+    const [modal] = mount(modalMarkup(true)).children;
+    const dialog = modal.querySelector('dialog');
+    dialog.getBoundingClientRect = () => ({ left: 100, top: 100, right: 500, bottom: 400, width: 400, height: 300 });
+    const closed = vi.fn();
+    modal.addEventListener('close', closed);
+    dialog.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 104, clientY: 104 }));
+    dialog.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 480, clientY: 380 }));
+    expect(closed).not.toHaveBeenCalled();
+    dialog.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 50, clientY: 250 }));
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not report a close for a modal closed and reopened in one tick', async () => {
+    const [modal] = mount(modalMarkup(false)).children;
+    const closed = vi.fn();
+    modal.addEventListener('close', closed);
+    modal.open = true;
+    modal.open = false;
+    modal.open = true;
+    // The dialog's own close event is queued, not fired at once.
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(closed).not.toHaveBeenCalled();
+    expect(modal.open).toBe(true);
   });
 
   it('closes the dialog once when the app honours close by clearing open', () => {

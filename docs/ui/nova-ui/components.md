@@ -977,7 +977,9 @@ sheet.addEventListener('close', () => {
 ```
 
 The sheet does not close itself. Handle `close` and set `open` to `false`,
-as above, after saving any pending work.
+as above, after saving any pending work. The panel takes the focus when it
+opens, and Tab and Shift+Tab stay inside it while it is open, skipping
+controls that are hidden.
 
 ### nova-modal
 

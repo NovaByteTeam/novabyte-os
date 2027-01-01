@@ -90,8 +90,8 @@ Paths: `NBOSP/js/libraries/os.nova-ui/nova-ui.js` (4,972 lines) and
 | nova-breadcrumb / nova-crumb | [ ] | [ ] | [ ] | [ ] | |
 | nova-disclosure | [ ] | [ ] | [ ] | [ ] | |
 | nova-row | [x] | [x] | [x] | [ ] | no defects so far; a11y naming checked in code, docs pending |
-| nova-sheet | [ ] | [ ] | [ ] | [ ] | |
-| nova-modal | [ ] | [ ] | [ ] | [ ] | |
+| nova-sheet | [x] | [x] | [x] | [x] | F-24 fixed; focus is not restored to the opener on close (not promised by the docs, left alone) |
+| nova-modal | [x] | [x] | [x] | [x] | F-14, F-15 fixed; a move in the DOM while open keeps it open |
 | nova-toast | [ ] | [ ] | [ ] | [ ] | |
 | nova-tooltip | [ ] | [ ] | [ ] | [ ] | |
 | nova-popover | [ ] | [ ] | [ ] | [ ] | |
@@ -153,8 +153,8 @@ fix. Hashes are filled in on the update after the fix commit.
 |----|-----|-----------|-------|----------------|--------|
 | F-01 | high | nova-select | nova-ui.js `NovaSelect.attributeChangedCallback` | choose option B, set `disabled` → value became "" | fixed in b60ea6d6 |
 | F-02 | medium | nova-select | nova-ui.js `NovaSelect.__moveOptions` | `value="b"` with option B appended after connection → first option selected | fixed in b60ea6d6 |
-| F-03 | high | nova-combobox | nova-ui.js `NovaCombobox.connectedCallback` (keydown on input and host) | ArrowDown moves two options; Backspace removes two pills; confirmed in Chromium | fixed (hash next update) |
-| F-04 | medium | nova-combobox | nova-ui.js `NovaCombobox.connectedCallback` (document click) | listener added on connect, never removed | fixed (hash next update) |
+| F-03 | high | nova-combobox | nova-ui.js `NovaCombobox.connectedCallback` (keydown on input and host) | ArrowDown moves two options; Backspace removes two pills; confirmed in Chromium | fixed in 5343a0e7 |
+| F-04 | medium | nova-combobox | nova-ui.js `NovaCombobox.connectedCallback` (document click) | listener added on connect, never removed | fixed in 5343a0e7 |
 | F-05 | medium | nova-tooltip | nova-ui.js `NovaTooltip.connectedCallback` (document keydown) | listener added on connect, never removed | open |
 | F-06 | medium | nova-radio-group | nova-ui.js `NovaRadioGroup.connectedCallback` | move the group in the DOM → arrow keys stop working | open |
 | F-07 | low | nova-radio | nova-ui.js `NovaRadio.attributeChangedCallback` | `disabled` added after connection → `aria-disabled="false"` | open |
@@ -164,8 +164,8 @@ fix. Hashes are filled in on the update after the fix commit.
 | F-11 | low | nova-data-table | nova-ui.js `NovaDataTable.__initColumnResize` | ArrowRight on a resize handle also moves the cell cursor | open |
 | F-12 | low | nova-field | nova-ui.js `NovaField.connectedCallback` | two fields without `id` share the message id `nova-field-message` | open |
 | F-13 | low | nova-crumb | nova-ui.js `NovaCrumb.connectedCallback` | `current` removed after connection → no role, not focusable | open |
-| F-14 | high | nova-modal | nova-ui.js `NovaModal` dialog click handler | click on the panel's own padding fires `close` (Chromium) | open |
-| F-15 | medium | nova-modal | nova-ui.js `NovaModal.__syncShow` | `open=false; open=true` in one tick → `close` fires while open (Chromium) | open |
+| F-14 | high | nova-modal | nova-ui.js `NovaModal` dialog click handler | click on the panel's own padding fires `close` (Chromium) | fixed |
+| F-15 | medium | nova-modal | nova-ui.js `NovaModal.__syncShow` | `open=false; open=true` in one tick → `close` fires while open (Chromium) | fixed |
 | F-16 | medium | nova-segment | nova-ui.css focus rule | selected segment: inset accent ring on an accent fill → no visible focus ring (screenshot + computed style) | open |
 | F-17 | low | nova-text-field | nova-ui.css `nova-text-field input:focus-visible { outline: 0 }` | baseline B1: no `.nova-focus` pair (test red on main) | open |
 | F-18 | low | layout test | nova-ui.test.js gap-token regex | baseline B2: `--nova-stack-gap: initial` read as `gap: initial` | open |
@@ -173,7 +173,8 @@ fix. Hashes are filled in on the update after the fix commit.
 | F-20 | medium | os.nova-charts | nova-charts.js | baseline B4: keyboard `chartclick` removed (e49e7335) while docs and test still promise it | open |
 | F-21 | low | conformance allowlist | tools/novaui-conformance-allowlist.json | baseline B5: stale `appmanager modal-overlay` entry | open |
 | F-22 | medium | screenshot tool | tools/novaui-screenshots.mjs `--gallery` | gallery fixture declares no `uses`, so the launcher injects no kit stylesheet; every gallery capture is unstyled (screenshot + document probe) | open |
-| D-01 | low | docs | docs/ui/nova-ui/components.md nova-combobox | text said the list closes after each choice with `multiple`; the code keeps it open. Backspace shortcut undocumented | fixed (hash next update) |
+| F-24 | medium | nova-sheet | nova-ui.js `NovaSheet` Tab handler | a `display:none` control still reports tabIndex 0, so Tab left the `aria-modal` panel for the page behind it (real key presses in Chromium) | fixed |
+| D-01 | low | docs | docs/ui/nova-ui/components.md nova-combobox | text said the list closes after each choice with `multiple`; the code keeps it open. Backspace shortcut undocumented | fixed in 5343a0e7 |
 | D-02 | low | docs | docs/reference/system-libraries.md | generated catalog stale after dependency bumps (lucide, rich-text, vlist); the docs suite CI runs is red on main | fixed |
 | F-23 | low | nova-segmented | nova-ui.css | stretched control with long labels overflows its container | unconfirmed — no doc claim; left alone unless a consumer hits it |
 
@@ -191,5 +192,5 @@ listed here with the reason.
 
 ## Next step
 
-Commit the combobox fix (F-03, F-04, D-01), then regenerate the stale library
-catalog (D-02), then fix nova-modal (F-14, F-15).
+Commit the overlay fixes (F-14, F-15, F-24), then fix nova-data-table
+(F-10, F-11) and nova-tree (F-09).

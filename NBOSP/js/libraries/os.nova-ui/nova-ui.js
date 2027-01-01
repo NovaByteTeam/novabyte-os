@@ -1155,6 +1155,16 @@ if (hasDom) {
     }
   }
 
+  // Whether an element is laid out and so can take focus. A display:none
+  // button still reports tabIndex 0, so a trap that only reads tabIndex
+  // would count it and let Tab leave the panel. Engines without layout
+  // (jsdom) give the panel no rects either; there the check is skipped.
+  function novaTakesSpace(panel, element) {
+    if (panel.getClientRects().length === 0) return true;
+    if (element.getClientRects().length === 0) return false;
+    return getComputedStyle(element).visibility !== 'hidden';
+  }
+
   // system-dialogs' file dialog is the pattern: a dimmed overlay with one
   // dialog panel. Escape, the backdrop and the close button all ask the app
   // to close by dispatching `close` — the app owns the open attribute.
@@ -1193,7 +1203,7 @@ if (hasDom) {
           const focusable = [...panel.querySelectorAll(
             'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), '
             + 'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-          )].filter(element => element.tabIndex >= 0);
+          )].filter(element => element.tabIndex >= 0 && novaTakesSpace(panel, element));
           if (focusable.length === 0) {
             event.preventDefault();
             panel.focus();
@@ -1625,14 +1635,25 @@ if (hasDom) {
         this.dispatchEvent(new CustomEvent('close', { bubbles: true }));
       });
       dialog.addEventListener('click', event => {
-        // Clicks on ::backdrop land on the dialog element itself.
-        if (event.target === dialog) this.dispatchEvent(new CustomEvent('close', { bubbles: true }));
+        // Clicks on ::backdrop land on the dialog element itself, and so do
+        // clicks on the panel's own padding or the gaps between its
+        // children; only a point outside the panel is the backdrop.
+        if (event.target !== dialog) return;
+        const rect = dialog.getBoundingClientRect();
+        const inside = event.clientX > rect.left && event.clientX < rect.right
+          && event.clientY > rect.top && event.clientY < rect.bottom;
+        if (!inside) this.dispatchEvent(new CustomEvent('close', { bubbles: true }));
       });
       dialog.addEventListener('close', () => {
         // A close the kit did not cause (a UA-internal close, another
-        // script closing the dialog) still means "close me"; the kit's own
-        // programmatic close passes through with __suppressClose set.
-        if (this.__suppressClose) return;
+        // script closing the dialog) still means "close me". The kit's own
+        // programmatic close sets __suppressClose, and this event, which
+        // the browser queues rather than fires at once, consumes it: a
+        // modal closed and reopened in one tick must not report a close.
+        if (this.__suppressClose) {
+          this.__suppressClose = false;
+          return;
+        }
         if (this.open) this.dispatchEvent(new CustomEvent('close', { bubbles: true }));
       });
       if (this.open) this.__syncShow();
@@ -1667,8 +1688,9 @@ if (hasDom) {
         try {
           if (typeof this.__dialog.close === 'function') this.__dialog.close();
           else this.__dialog.removeAttribute('open');
-        } finally {
+        } catch (error) {
           this.__suppressClose = false;
+          throw error;
         }
       }
     }
