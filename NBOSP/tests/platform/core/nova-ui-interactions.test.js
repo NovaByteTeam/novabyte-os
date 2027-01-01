@@ -825,3 +825,59 @@ describe('batch three and follow-ups', () => {
     binding.destroy();
   });
 });
+
+describe('tag input forms, undo and long press', () => {
+  it('submits, validates and resets with a form', async () => {
+    document.body.innerHTML = '<form><nova-tag-input name="tags" required value=\'["a"]\'></nova-tag-input></form>';
+    const form = document.querySelector('form');
+    const tags = form.querySelector('nova-tag-input');
+    const field = tags.querySelector('.nova-tag-field');
+    expect(new FormData(form).get('tags')).toBe('["a"]');
+    tags.values = [];
+    expect(field.required).toBe(true);
+    field.value = 'b';
+    field.dispatchEvent(new FocusEvent('blur'));
+    expect(new FormData(form).get('tags')).toBe('["b"]');
+    expect(field.required).toBe(false);
+    form.reset();
+    await Promise.resolve();
+    expect(tags.values).toEqual(['a']);
+  });
+
+  it('undoes, redoes, and keeps an entry whose undo failed', async () => {
+    const stack = NovaUI.createNovaUndoStack();
+    let count = 1;
+    let fail = true;
+    stack.push({
+      label: 'Add',
+      undo: () => { if (fail) throw new Error('disk'); count -= 1; },
+      redo: () => { count += 1; },
+    });
+    await expect(stack.undo()).rejects.toThrow('disk');
+    expect(stack.canUndo).toBe(true);
+    fail = false;
+    expect(await stack.undo()).toBe(true);
+    expect(stack.redoLabel).toBe('Add');
+    await stack.redo();
+    expect(count).toBe(1);
+  });
+
+  it('fires a held touch but not a held mouse', () => {
+    vi.useFakeTimers();
+    try {
+      const target = document.createElement('div');
+      const action = vi.fn();
+      const press = NovaUI.createNovaLongPress(target, action);
+      for (const pointerType of ['mouse', 'touch']) {
+        const event = new MouseEvent('pointerdown');
+        Object.defineProperty(event, 'pointerType', { value: pointerType });
+        target.dispatchEvent(event);
+        vi.advanceTimersByTime(600);
+      }
+      expect(action).toHaveBeenCalledTimes(1);
+      press.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

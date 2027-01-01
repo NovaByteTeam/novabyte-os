@@ -278,6 +278,37 @@ if (typeof NovaUI.createNovaShortcut === 'function') {
 }
 ```
 
+## createNovaUndoStack
+
+Records actions your app has already carried out. Options are `limit` (100) and
+`onChange`. The stack has `push({ label, undo, redo })`, `undo()`, `redo()`,
+`clear()`, `canUndo`, `canRedo`, `undoLabel` and `redoLabel`. `undo` and `redo`
+resolve to `false` when there is nothing to do or a step is still running. If
+your function throws, the entry stays put and the error reaches the caller.
+
+```js
+const { NovaUI } = await NovaLibraries.import('os.nova-ui');
+
+if (typeof NovaUI.createNovaUndoStack === 'function') {
+  const files = ['notes.txt'];
+  const history = NovaUI.createNovaUndoStack();
+  files.pop();
+  history.push({ label: 'Delete', undo: () => files.push('notes.txt'), redo: () => files.pop() });
+  NovaUI.createNovaShortcut('Mod+Z', () => history.undo());
+}
+```
+
+## Touch gestures
+
+Each helper returns an object with `destroy()`. Gestures are invisible, so keep
+a button or menu that does the same thing.
+
+| Helper | Behavior |
+|---|---|
+| `createNovaLongPress(target, action, { delay, slop })` | Runs `action` after a held touch or pen press; ignores the mouse. |
+| `createNovaSwipeActions(row, actions)` | Swiping left reveals buttons built from `{ label, action, variant }`. Also has `open()` and `close()`. Use it on a `nova-row` or your own element, not a list option. |
+| `createNovaPullToRefresh(scroller, onRefresh, { threshold, label })` | Pulling down at the top runs `onRefresh` and shows a spinner until its promise settles. Touch only. |
+
 ## applyAppearance
 
 Applies a theme: colors, radii, fonts and the user's motion, contrast and

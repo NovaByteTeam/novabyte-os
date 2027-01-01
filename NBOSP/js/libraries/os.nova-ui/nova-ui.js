@@ -5060,12 +5060,44 @@ if (hasDom) {
   }
 
   class NovaTagInput extends NovaSimple {
-    static get observedAttributes() { return ['placeholder', 'disabled']; }
+    static get observedAttributes() { return ['placeholder', 'disabled', 'name', 'required', 'value']; }
+
+    // The same JSON-array `value` as the other multiple-choice controls.
+    get value() { return this.values.length ? JSON.stringify(this.values) : ''; }
+    set value(next) {
+      let parsed = [];
+      try {
+        parsed = JSON.parse(next || '[]');
+      } catch {
+        // An unparsable value selects nothing, as in nova-segmented.
+      }
+      this.values = Array.isArray(parsed) ? parsed : [];
+    }
+
+    attributeChangedCallback(name) {
+      if (!this.__ready) return;
+      if (name === 'value') this.value = this.getAttribute('value');
+      else this.render();
+    }
+
+    connectedCallback() {
+      super.connectedCallback();
+      this.__form = this.closest('form');
+      // reset fires before the browser restores fields, and can be cancelled.
+      this.__onReset ??= event => queueMicrotask(() => {
+        if (!event.defaultPrevented) this.value = this.getAttribute('value');
+      });
+      this.__form?.addEventListener('reset', this.__onReset);
+    }
+
+    disconnectedCallback() {
+      this.__form?.removeEventListener('reset', this.__onReset);
+    }
 
     get values() { return [...(this.__values ?? [])]; }
     set values(next) {
       this.__values = [...new Set((next ?? []).map(value => String(value).trim()).filter(Boolean))];
-      if (this.__ready) this.render();
+      if (this.__input) this.render();
     }
 
     setup() {
@@ -5076,12 +5108,23 @@ if (hasDom) {
         this.values = early;
       }
       this.__values ??= [];
+      if (!this.__values.length && this.hasAttribute('value')) this.value = this.getAttribute('value');
+      this.__hidden = novaEl('input', {
+        type: 'text', class: 'nova-form-participant', 'aria-hidden': 'true', tabindex: '-1',
+      });
       this.__list = novaEl('span', { class: 'nova-tag-list' });
       this.__input = novaEl('input', { type: 'text', class: 'nova-tag-field' });
       this.__input.setAttribute('aria-label', this.getAttribute('aria-label') || 'Add tag');
-      this.append(this.__list, this.__input);
+      this.append(this.__list, this.__input, this.__hidden);
       // The inner field's own change event would pass for the element's.
       this.__input.addEventListener('change', event => event.stopPropagation());
+      // Text still in the field when the user heads for Submit counts as a tag.
+      this.__input.addEventListener('blur', event => {
+        const text = this.__input.value.trim();
+        if (!text || this.contains(event.relatedTarget)) return;
+        this.__input.value = '';
+        if (!this.__values.includes(text)) this.__commit([...this.__values, text]);
+      });
       this.__input.addEventListener('keydown', event => {
         if (event.isComposing) return;
         const text = this.__input.value.trim();
@@ -5105,6 +5148,11 @@ if (hasDom) {
       const disabled = this.hasAttribute('disabled');
       this.__input.disabled = disabled;
       this.__input.placeholder = this.getAttribute('placeholder') ?? '';
+      // Validation sits on the visible field: a read-only input is exempt from it.
+      this.__input.required = this.hasAttribute('required') && this.__values.length === 0;
+      this.__hidden.name = this.getAttribute('name') ?? '';
+      this.__hidden.value = this.value;
+      this.__hidden.disabled = disabled;
       this.__list.replaceChildren(...this.__values.map(value => {
         const tag = novaEl('span', { class: 'nova-tag' }, value);
         const remove = novaEl('button', { type: 'button', 'aria-label': `Remove ${value}` }, '\u00d7');
@@ -6057,6 +6105,270 @@ const ready = (async () => {
     return Object.freeze({ destroy });
   }
 
+  // Records actions the app has already carried out. A failed undo or redo
+  // leaves the entry where it was, so it can be retried.
+  function createNovaUndoStack({ limit = 100, onChange } = {}) {
+    const done = [];
+    const undone = [];
+    let busy = false;
+    let generation = 0;
+    const changed = () => onChange?.();
+
+    async function step(from, to, method) {
+      const entry = from.at(-1);
+      if (busy || !entry) return false;
+      busy = true;
+      const startedAt = generation;
+      try {
+        await entry[method]();
+      } finally {
+        busy = false;
+      }
+      // A push or clear while the action ran makes this entry stale.
+      if (startedAt === generation) to.push(from.pop());
+      changed();
+      return true;
+    }
+
+    return Object.freeze({
+      push(entry) {
+        if (typeof entry?.undo !== 'function' || typeof entry.redo !== 'function') {
+          throw new TypeError('createNovaUndoStack: an entry needs undo and redo functions');
+        }
+        generation += 1;
+        done.push(entry);
+        if (done.length > limit) done.shift();
+        undone.length = 0;
+        changed();
+      },
+      undo: () => step(done, undone, 'undo'),
+      redo: () => step(undone, done, 'redo'),
+      clear() {
+        generation += 1;
+        done.length = 0;
+        undone.length = 0;
+        changed();
+      },
+      get canUndo() { return done.length > 0; },
+      get canRedo() { return undone.length > 0; },
+      get undoLabel() { return done.at(-1)?.label ?? ''; },
+      get redoLabel() { return undone.at(-1)?.label ?? ''; },
+    });
+  }
+
+  function listenNova(target, handlers) {
+    const controller = new AbortController();
+    for (const [type, handler, options] of handlers) {
+      target.addEventListener(type, handler, { ...options, signal: controller.signal });
+    }
+    return controller;
+  }
+
+  // Touch and pen only: a mouse has a right button for this.
+  function createNovaLongPress(target, action, { delay = 500, slop = 10 } = {}) {
+    if (!target?.addEventListener || typeof action !== 'function') {
+      throw new TypeError('createNovaLongPress: needs a target and an action');
+    }
+    let timer = null;
+    let start = null;
+    let fired = false;
+    const cancel = () => {
+      clearTimeout(timer);
+      start = null;
+    };
+    const listeners = listenNova(target, [
+      ['pointerdown', event => {
+        fired = false;
+        cancel();
+        if (event.pointerType === 'mouse' || event.isPrimary === false) return;
+        start = { x: event.clientX, y: event.clientY };
+        timer = setTimeout(() => {
+          fired = true;
+          action(event);
+        }, delay);
+      }],
+      ['pointermove', event => {
+        if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > slop) cancel();
+      }],
+      ['pointerup', cancel],
+      ['pointercancel', cancel],
+      // The lift after a long press must not also count as a tap.
+      ['click', event => {
+        if (!fired) return;
+        fired = false;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }, { capture: true }],
+      ['contextmenu', event => { if (fired) event.preventDefault(); }],
+    ]);
+    return Object.freeze({
+      destroy() {
+        cancel();
+        listeners.abort();
+      },
+    });
+  }
+
+  // Swipe a row left to reveal its actions. They are real buttons, so Tab
+  // reaches them too and focus reveals them.
+  function createNovaSwipeActions(row, actions) {
+    if (!row?.append || !Array.isArray(actions) || actions.length === 0) {
+      throw new TypeError('createNovaSwipeActions: needs a row and a non-empty array of actions');
+    }
+    const content = document.createElement('div');
+    content.className = 'nova-swipe-content';
+    content.append(...row.childNodes);
+    const tray = document.createElement('div');
+    tray.className = 'nova-swipe-actions';
+    let open = false;
+    let drag = null;
+    let swiped = false;
+    const offset = px => row.style.setProperty('--nova-swipe', `${px}px`);
+    const settle = next => {
+      open = next;
+      offset(next ? -tray.offsetWidth : 0);
+    };
+    for (const { label, action, variant } of actions) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      if (variant) button.dataset.variant = variant;
+      button.addEventListener('click', event => {
+        event.stopPropagation();
+        settle(false);
+        action?.();
+      });
+      // Enter on an action must not also activate the row around it.
+      button.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+      });
+      tray.append(button);
+    }
+    row.classList.add('nova-swipe-row');
+    row.append(content, tray);
+
+    const release = () => {
+      if (!drag) return;
+      const { moved } = drag;
+      drag = null;
+      row.classList.remove('nova-swiping');
+      if (moved !== null) settle(-moved > tray.offsetWidth / 2);
+    };
+    const listeners = listenNova(row, [
+      ['pointerdown', event => {
+        swiped = false;
+        if (event.button !== 0 || tray.contains(event.target)) return;
+        drag = { x: event.clientX, y: event.clientY, base: open ? -tray.offsetWidth : 0, moved: null };
+      }],
+      ['pointermove', event => {
+        if (!drag) return;
+        const dx = event.clientX - drag.x;
+        if (drag.moved === null) {
+          if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(event.clientY - drag.y)) return;
+          row.setPointerCapture?.(event.pointerId);
+          row.classList.add('nova-swiping');
+          swiped = true;
+        }
+        drag.moved = Math.max(Math.min(drag.base + dx, 0), -tray.offsetWidth);
+        offset(drag.moved);
+      }],
+      ['pointerup', release],
+      ['pointercancel', release],
+      ['click', event => {
+        if (!swiped) return;
+        swiped = false;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }, { capture: true }],
+      ['focusin', event => { if (tray.contains(event.target)) settle(true); }],
+      ['focusout', event => { if (!row.contains(event.relatedTarget)) settle(false); }],
+    ]);
+
+    return Object.freeze({
+      open: () => settle(true),
+      close: () => settle(false),
+      destroy() {
+        listeners.abort();
+        row.classList.remove('nova-swipe-row', 'nova-swiping');
+        row.style.removeProperty('--nova-swipe');
+        tray.remove();
+        content.replaceWith(...content.childNodes);
+      },
+    });
+  }
+
+  // Touch events rather than pointer events: the browser cancels a pointer as
+  // soon as it scrolls, and only touchmove can stop that.
+  function createNovaPullToRefresh(scroller, onRefresh, { threshold = 56, label = 'Refreshing' } = {}) {
+    if (!scroller?.prepend || typeof onRefresh !== 'function') {
+      throw new TypeError('createNovaPullToRefresh: needs a scroll container and a refresh function');
+    }
+    const indicator = document.createElement('div');
+    indicator.className = 'nova-pull-indicator';
+    indicator.setAttribute('role', 'status');
+    const spinner = document.createElement('nova-spinner');
+    spinner.setAttribute('aria-hidden', 'true');
+    indicator.append(spinner);
+    scroller.prepend(indicator);
+    scroller.classList.add('nova-pull-scroller');
+    let startY = null;
+    let pulled = 0;
+    let refreshing = false;
+    const height = px => indicator.style.setProperty('height', `${px}px`);
+
+    async function finish() {
+      startY = null;
+      if (refreshing) return;
+      if (pulled < threshold) {
+        pulled = 0;
+        height(0);
+        return;
+      }
+      pulled = 0;
+      refreshing = true;
+      height(threshold);
+      indicator.setAttribute('aria-label', label);
+      try {
+        await onRefresh();
+      } finally {
+        refreshing = false;
+        indicator.removeAttribute('aria-label');
+        height(0);
+      }
+    }
+    const listeners = listenNova(scroller, [
+      ['touchstart', event => {
+        startY = !refreshing && scroller.scrollTop <= 0 && event.touches.length === 1
+          ? event.touches[0].clientY : null;
+      }, { passive: true }],
+      ['touchmove', event => {
+        if (startY === null) return;
+        const distance = event.touches[0].clientY - startY;
+        if (distance <= 0) {
+          pulled = 0;
+          height(0);
+          return;
+        }
+        event.preventDefault();
+        // Half speed gives the pull some resistance.
+        pulled = Math.min(distance / 2, threshold * 1.5);
+        height(pulled);
+      }, { passive: false }],
+      ['touchend', finish],
+      ['touchcancel', () => {
+        pulled = 0;
+        finish();
+      }],
+    ]);
+    return Object.freeze({
+      destroy() {
+        listeners.abort();
+        indicator.remove();
+        scroller.classList.remove('nova-pull-scroller');
+      },
+    });
+  }
+
   function createNovaContextMenu(target, items) {
     if (!target || target.nodeType !== Node.ELEMENT_NODE) {
       throw new TypeError('createNovaContextMenu: target must be an element');
@@ -6550,6 +6862,10 @@ const ready = (async () => {
     createNovaDragReorder,
     createNovaToast,
     createNovaShortcut,
+    createNovaUndoStack,
+    createNovaLongPress,
+    createNovaSwipeActions,
+    createNovaPullToRefresh,
     createNovaPrompt,
     createNovaCommandPalette,
     ready,

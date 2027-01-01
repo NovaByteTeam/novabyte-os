@@ -624,7 +624,8 @@ Filter chips that toggle. `change` reports `detail.values`; the group also has
 
 Free-text tags. Enter or a comma adds one, and Backspace in an empty field
 removes the last. Read or assign `values`; `change` reports `detail.values`.
-It does not take part in form submission.
+In a form, `name` submits the tags as a JSON array, `required` needs at least
+one, and reset restores the `value` attribute.
 
 ```html
 <nova-tag-input aria-label="Tags" placeholder="Add a tag"></nova-tag-input>

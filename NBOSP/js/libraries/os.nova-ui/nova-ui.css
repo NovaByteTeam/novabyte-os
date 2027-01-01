@@ -2010,6 +2010,37 @@ nova-wizard-step { display: block; }
 nova-wizard-step[hidden] { display: none; }
 .nova-wizard-actions { display: flex; justify-content: flex-end; gap: var(--nova-space-4); }
 
+/* clip, not hidden: focusing an off-screen action must not scroll the row. */
+.nova-swipe-row { position: relative; overflow: clip; touch-action: pan-y; }
+.nova-swipe-content { flex: 1; min-width: 0; }
+/* The tray slides over the row, so the row's own text stays where it can be read. */
+.nova-swipe-actions {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 100%;
+  display: flex;
+  background: var(--nova-bg);
+  transform: translateX(var(--nova-swipe, 0px));
+  transition: transform var(--nova-t-fast);
+}
+.nova-swiping > .nova-swipe-actions { transition: none; }
+.nova-swipe-actions button {
+  border: 0;
+  padding: 0 var(--nova-space-8);
+  background: var(--nova-bg-elevated);
+  color: var(--nova-text);
+  font: inherit;
+}
+.nova-swipe-actions button[data-variant="danger"] { color: var(--nova-danger); }
+.nova-swipe-actions button:focus-visible,
+.nova-swipe-actions button.nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: calc(-1 * var(--nova-focus-ring-width));
+}
+.nova-pull-scroller { overscroll-behavior-y: contain; }
+.nova-pull-indicator { display: flex; align-items: center; justify-content: center; height: 0; overflow: hidden; }
+
 /* CSS-only layout fallbacks and the legacy column/grid primitives. */
 nova-stack {
   display: flex;

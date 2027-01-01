@@ -94,7 +94,8 @@ documented properties are supported property APIs.
 | `nova-teaching-tip` | overlay | `target`, `heading`, `open` | `close` | Tip placed below a target element. |
 
 The `NovaUI` namespace additionally exposes the composition helpers —
-`applyAppearance`, `applyNativeControls`, `createNovaPopover`, `createNovaContextMenu`, `createNovaShortcut`,
+`applyAppearance`, `applyNativeControls`, `createNovaPopover`, `createNovaContextMenu`, `createNovaShortcut`, `createNovaUndoStack`, `createNovaLongPress`,
+`createNovaSwipeActions`, `createNovaPullToRefresh`,
 `createNovaToggle`, `createNovaDragReorder`, `createNovaToast`,
 `createNovaPrompt`, `createNovaCommandPalette`, `ready`, and the `tokens`
 array — whose signatures are documented in §4 of
