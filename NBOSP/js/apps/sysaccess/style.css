@@ -8,6 +8,7 @@
   .sysaccess-row { padding: var(--nova-space-2) 0; }
   .sysaccess-row > .nova-caption { flex: none; }
   .sysaccess-history { max-height: 140px; overflow: auto; margin: 0; }
+  .sysaccess-history > .nova-caption { padding: var(--nova-space-4) var(--nova-space-6); }
   .sysaccess-mono { font-family: ui-monospace, monospace; font-size: var(--nova-font-size-caption); }
   .sysaccess-ok { color: var(--nova-success); }
   .sysaccess-fail { color: var(--nova-danger); }
@@ -17,7 +18,9 @@
   .sysaccess-node[aria-selected="true"] { background: var(--nova-accent-muted); }
   .sysaccess-node > .nova-caption { margin-left: var(--nova-space-3); }
   .sysaccess-caret { flex: none; width: 14px; color: var(--nova-text-muted); }
-  .sysaccess-detail { flex: none; width: 320px; }
+  .sysaccess-detail { flex: 0 0 min(320px, 45%); min-width: 0; }
+  .sysaccess-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .sysaccess-node > :not(.sysaccess-name) { flex: none; white-space: nowrap; }
   .sysaccess-detail-card { gap: var(--nova-space-5); }
   .sysaccess-field { display: flex; flex-direction: column; gap: var(--nova-space-1); }
   .sysaccess-value { overflow-wrap: anywhere; }

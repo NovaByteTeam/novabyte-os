@@ -92,6 +92,7 @@
 
       const statusEl = createEl('p', { className: 'nova-caption sysaccess-desc' });
       statusEl.textContent = _t('apps.sysaccess.network.clickToProbe');
+      body.append(actions, statusEl);
 
       // Proxy status — these are server-side Express routes (proxies.js,
       // module.exports, req/res/next signatures), not browser globals.
@@ -229,8 +230,6 @@
           Notify.show({ title: _t('apps.sysdialog.saveFailed'), body: error.message, type: 'error', appName: 'System Access' });
         }
       }, { signal: ac.signal });
-
-      body.append(actions, statusEl);
 
       // CORS origins
       const corsCard = createEl('nova-card', { className: 'sysaccess-card' });
@@ -454,7 +453,7 @@
         // entirely, since textContent can never be interpreted as markup.
         row.appendChild(createEl('span', { className: 'sysaccess-caret', textContent: caret }));
         row.appendChild(createEl('span', { textContent: icon + ' ' }));
-        row.appendChild(createEl('span', { textContent: node.name }));
+        row.appendChild(createEl('span', { className: 'sysaccess-name', textContent: node.name, title: node.name }));
         if (!isFolder) {
           row.appendChild(createEl('span', { className: 'nova-caption', textContent: ' ' + fmtBytes(node.size || 0) }));
         }
