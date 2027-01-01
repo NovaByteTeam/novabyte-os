@@ -555,6 +555,22 @@ menu.items = [
 ];
 ```
 
+Nest `nova-menu-item` elements to make a submenu, or give an entry of `items`
+its own `items` array. Arrow Right opens it; Arrow Left and Escape go back one
+level. `shortcut` shows a key combination but does not bind it: use
+[`createNovaShortcut`](./helpers.md#createnovashortcut) for that. Later changes
+to the markup, nested or not, rebuild the menu.
+
+```html
+<nova-menu label="File" aria-label="File">
+  <nova-menu-item value="save" shortcut="Mod+S">Save</nova-menu-item>
+  <nova-menu-item>Export
+    <nova-menu-item value="pdf">PDF</nova-menu-item>
+    <nova-menu-item value="text">Plain text</nova-menu-item>
+  </nova-menu-item>
+</nova-menu>
+```
+
 ### nova-file-drop
 
 A surface for choosing files: clicking it opens the NovaByte OS file picker
@@ -591,6 +607,43 @@ upload.addEventListener('filechoose', event => {
 
 The zone has the `button` role and is a Tab stop; Enter and Space open the
 picker, and the zone is highlighted while a drag hovers over it.
+
+### nova-chip-group and nova-chip
+
+Filter chips that toggle. `change` reports `detail.values`; the group also has
+`selectedValues`.
+
+```html
+<nova-chip-group aria-label="Filters">
+  <nova-chip value="images" selected>Images</nova-chip>
+  <nova-chip value="video">Video</nova-chip>
+</nova-chip-group>
+```
+
+### nova-tag-input
+
+Free-text tags. Enter or a comma adds one, and Backspace in an empty field
+removes the last. Read or assign `values`; `change` reports `detail.values`.
+It does not take part in form submission.
+
+```html
+<nova-tag-input aria-label="Tags" placeholder="Add a tag"></nova-tag-input>
+```
+
+### nova-wizard and nova-wizard-step
+
+One step at a time with Back and Next. Cancel `beforenext` to block on invalid
+input. `stepchange` reports `detail.index` and `finish` fires on the last step.
+`back-label`, `next-label` and `finish-label` rename the buttons.
+
+```html
+<nova-wizard>
+  <nova-wizard-step heading="Name">
+    <nova-text-field aria-label="Name"></nova-text-field>
+  </nova-wizard-step>
+  <nova-wizard-step heading="Done">Ready to create.</nova-wizard-step>
+</nova-wizard>
+```
 
 ### nova-field
 
@@ -957,6 +1010,17 @@ The list has the `listbox` role and each row has the `option` role. Arrow
 Down and Arrow Up move the keyboard focus from row to row, wrapping at the
 ends; Home and End go to the first and last row; Enter or Space selects the
 focused row. Choosing the row that is already selected fires no event.
+
+Add `multi-select` to a `nova-list` or `nova-sidebar` for Ctrl or Cmd+click,
+Shift+click, Shift+arrows and Ctrl or Cmd+A. Enter and Space toggle a row.
+`selectedValues` holds the choice, and `select` reports it as `detail.values`.
+
+```html
+<nova-list multi-select aria-label="Files">
+  <nova-list-item value="a">a.txt</nova-list-item>
+  <nova-list-item value="b">b.txt</nova-list-item>
+</nova-list>
+```
 
 ### nova-disclosure
 

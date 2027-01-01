@@ -703,3 +703,125 @@ describe('createNovaCommandPalette', () => {
     palette.destroy();
   });
 });
+
+describe('nova-menu submenus', () => {
+  const press = (el, key) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+
+  it('walks into a submenu and back, and selects only leaf rows', () => {
+    document.body.innerHTML = '<nova-menu label="File"><nova-menu-item>Export<nova-menu-item value="pdf" shortcut="Ctrl+P">PDF</nova-menu-item></nova-menu-item></nova-menu>';
+    const menu = document.querySelector('nova-menu');
+    const onSelect = vi.fn();
+    menu.addEventListener('select', onSelect);
+    menu.show();
+    const parent = document.activeElement;
+    expect(parent.textContent).toBe('Export');
+    parent.click();
+    expect(onSelect).not.toHaveBeenCalled();
+    press(document.activeElement, 'ArrowLeft');
+    expect(document.activeElement).toBe(parent);
+    press(parent, 'ArrowRight');
+    press(document.activeElement, 'Enter');
+    expect(onSelect.mock.calls[0][0].detail).toEqual({ value: 'pdf', label: 'PDF' });
+    expect(menu.open).toBe(false);
+    expect(parent.getAttribute('aria-expanded')).toBe('false');
+    menu.remove();
+  });
+});
+
+describe('createNovaShortcut', () => {
+  it('matches exact modifiers, leaves text fields alone and unbinds', () => {
+    document.body.innerHTML = '<input>';
+    const action = vi.fn();
+    const binding = NovaUI.createNovaShortcut('Ctrl+S', action);
+    const press = (el, extra) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, ...extra }));
+    press(document.body);
+    press(document.body, { shiftKey: true });
+    press(document.querySelector('input'));
+    expect(action).toHaveBeenCalledTimes(1);
+    binding.destroy();
+    press(document.body);
+    expect(action).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('batch three and follow-ups', () => {
+  const press = (el, key, extra) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...extra }));
+  const mount = markup => {
+    document.body.innerHTML = markup;
+    return document.body.firstElementChild;
+  };
+
+  it('toggles, ranges and selects all in a multi-select list', () => {
+    const list = mount('<nova-list multi-select><nova-list-item value="a">a</nova-list-item><nova-list-item value="b">b</nova-list-item><nova-list-item value="c">c</nova-list-item></nova-list>');
+    const [a, , c] = list.children;
+    const click = (el, extra) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, ...extra }));
+    click(a);
+    click(c, { shiftKey: true });
+    expect(list.selectedValues).toEqual(['a', 'b', 'c']);
+    click(c, { ctrlKey: true });
+    expect(list.selectedValues).toEqual(['a', 'b']);
+    click(c);
+    expect(list.selectedValues).toEqual(['c']);
+    c.focus();
+    press(c, 'a', { ctrlKey: true });
+    expect(list.selectedValues).toEqual(['a', 'b', 'c']);
+  });
+
+  it('adds and removes tags from the keyboard', () => {
+    const tags = mount('<nova-tag-input></nova-tag-input>');
+    const input = tags.querySelector('input');
+    for (const text of ['one', 'one', 'two']) {
+      input.value = text;
+      press(input, 'Enter');
+    }
+    expect(tags.values).toEqual(['one', 'two']);
+    press(input, 'Backspace');
+    expect(tags.values).toEqual(['one']);
+  });
+
+  it('lets beforenext block a wizard and finishes on the last step', () => {
+    const wizard = mount('<nova-wizard><nova-wizard-step heading="A"></nova-wizard-step><nova-wizard-step heading="B"></nova-wizard-step></nova-wizard>');
+    const next = wizard.querySelector('nova-button[variant="primary"]');
+    wizard.addEventListener('beforenext', event => event.preventDefault(), { once: true });
+    next.click();
+    expect(wizard.index).toBe(0);
+    next.click();
+    expect(wizard.index).toBe(1);
+    const onFinish = vi.fn();
+    wizard.addEventListener('finish', onFinish);
+    next.click();
+    expect(onFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it('rebuilds a menu when nested markup changes', async () => {
+    const menu = mount('<nova-menu label="F"><nova-menu-item>Export<nova-menu-item>PDF</nova-menu-item></nova-menu-item></nova-menu>');
+    menu.querySelector('nova-menu-item nova-menu-item').textContent = 'PNG';
+    await Promise.resolve();
+    expect(menu.querySelector('.nova-menu-submenu').textContent).toBe('PNG');
+  });
+
+  it('opens a context submenu and runs its action', () => {
+    const host = mount('<div></div>');
+    const action = vi.fn();
+    const controls = NovaUI.createNovaContextMenu(host, [{ label: 'More', items: [{ label: 'Deep', action }] }]);
+    host.append(controls.element);
+    host.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    const [parent, deep] = controls.element.querySelectorAll('nova-list-item');
+    press(parent, 'ArrowRight');
+    expect(parent.getAttribute('aria-expanded')).toBe('true');
+    deep.click();
+    expect(action).toHaveBeenCalledTimes(1);
+    controls.destroy();
+  });
+
+  it('keeps page shortcuts quiet while a modal is open', () => {
+    mount('<nova-modal open></nova-modal>');
+    const action = vi.fn();
+    const binding = NovaUI.createNovaShortcut('Ctrl+S', action);
+    press(document.body, 's', { ctrlKey: true });
+    document.body.innerHTML = '';
+    press(document.body, 's', { ctrlKey: true });
+    expect(action).toHaveBeenCalledTimes(1);
+    binding.destroy();
+  });
+});

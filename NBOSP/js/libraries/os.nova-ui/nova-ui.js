@@ -1844,11 +1844,67 @@ if (hasDom) {
     connectedCallback() {
       if (!this.hasAttribute('role')) this.setAttribute('role', 'listbox');
       this.__novaStop = rovingGroup(this, 'nova-list-item');
+      if (this.__novaWired) return;
+      this.__novaWired = true;
+      if (this.hasAttribute('multi-select')) this.setAttribute('aria-multiselectable', 'true');
+      // Capture runs before the row's own activation, which has no event.
+      this.addEventListener('click', event => { this.__novaClick = event; }, true);
+      this.addEventListener('keydown', event => this.__onMultiKey(event));
     }
 
     disconnectedCallback() {
       this.__novaStop?.();
       this.__novaStop = null;
+    }
+
+    get selectedValues() {
+      return this.__rows().filter(row => row.hasAttribute('selected')).map(row => row.getAttribute('value'));
+    }
+
+    __rows() {
+      return [...this.querySelectorAll('nova-list-item:not([disabled])')];
+    }
+
+    __pick(row) {
+      const click = this.__novaClick;
+      this.__novaClick = null;
+      const anchor = this.__rows().includes(this.__anchor) ? this.__anchor : null;
+      if (click?.shiftKey && anchor) this.__selectRange(anchor, row);
+      // detail 0 is Enter or Space, which toggle like Ctrl+click.
+      else if (click?.ctrlKey || click?.metaKey || click?.detail === 0) {
+        row.toggleAttribute('selected');
+        this.__anchor = row;
+      } else {
+        exclusiveSelect(this, 'nova-list-item', row);
+        this.__anchor = row;
+      }
+      this.__announce(row);
+    }
+
+    __selectRange(from, to) {
+      const rows = this.__rows();
+      const [start, end] = [rows.indexOf(from), rows.indexOf(to)].sort((x, y) => x - y);
+      rows.forEach((row, index) => row.toggleAttribute('selected', index >= start && index <= end));
+    }
+
+    __onMultiKey(event) {
+      if (!this.hasAttribute('multi-select')) return;
+      const row = document.activeElement;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
+        event.preventDefault();
+        for (const each of this.__rows()) each.setAttribute('selected', '');
+        this.__announce(row);
+      } else if (event.shiftKey && ['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)
+        && this.__rows().includes(row)) {
+        // The roving handler has already moved focus to the new end.
+        this.__anchor ??= row;
+        this.__selectRange(this.__anchor, row);
+        this.__announce(row);
+      }
+    }
+
+    __announce(row) {
+      novaEmit(this, 'select', { value: row?.getAttribute('value') ?? null, values: this.selectedValues });
     }
   }
   class NovaList extends NovaListBase {}
@@ -1866,9 +1922,12 @@ if (hasDom) {
 
     // Selection is single-choice within the nearest list or sidebar.
     choose() {
-      if (this.hasAttribute('selected')) return;
       const group = this.closest('nova-list, nova-sidebar');
-      if (!group) return;
+      if (group?.hasAttribute('multi-select')) {
+        group.__pick(this);
+        return;
+      }
+      if (this.hasAttribute('selected') || !group) return;
       exclusiveSelect(group, 'nova-list-item', this);
       this.dispatchEvent(new CustomEvent('select', {
         bubbles: true,
@@ -4146,6 +4205,11 @@ if (hasDom) {
       popup.setAttribute('aria-label', this.getAttribute('aria-label') || this.getAttribute('label') || 'Menu');
       this.__popup = popup;
       this.append(popup);
+      // Submenus live beside the popup, not inside it: its backdrop-filter and
+      // scrolling would trap and clip them.
+      this.__submenus = document.createElement('div');
+      this.__submenus.className = 'nova-menu-submenus';
+      this.append(this.__submenus);
       this.__renderItems();
       // The popup state belongs on the button that opens it: aria-haspopup
       // and aria-expanded are not allowed on the host's group role, so there
@@ -4159,16 +4223,29 @@ if (hasDom) {
       this.addEventListener('click', event => {
         const item = event.target.closest?.('.nova-menu-item');
         if (!item || !this.contains(item)) return;
-        this.__choose(item);
+        if (item.__novaSubmenu) this.__openSubmenu(item, true);
+        else this.__choose(item);
+      });
+      // The delay lets the pointer cross a sibling row on its way diagonally
+      // into an open submenu.
+      this.addEventListener('pointerover', event => {
+        const item = event.target.closest?.('.nova-menu-item');
+        clearTimeout(this.__submenuTimer);
+        if (!item || item.getAttribute('aria-disabled') === 'true') return;
+        this.__submenuTimer = setTimeout(() => {
+          if (item.__novaSubmenu) this.__openSubmenu(item, false);
+          else this.__closeSubmenus(item.parentElement);
+        }, 200);
       });
       this.__onDocClick = event => {
         if (this.isConnected && !this.contains(event.target)) this.hide();
       };
       this.__onScroll = event => {
-        if (!this.open || this.__popup?.contains(event.target)) return;
+        if (!this.open || this.__popup?.contains(event.target) || this.__submenus.contains(event.target)) return;
         // The focused item disappears with the popup, so the focus goes back
         // to the trigger, as it does for Escape.
-        const hadFocus = this.__popup.contains(document.activeElement);
+        const hadFocus = this.__popup.contains(document.activeElement)
+          || this.__submenus.contains(document.activeElement);
         this.hide();
         if (hadFocus && this.isConnected) this.__trigger?.focus();
       };
@@ -4194,15 +4271,54 @@ if (hasDom) {
     // with the focus kept on the item at the same position.
     __observeItems() {
       if (this.__itemsObserver) return;
-      this.__itemsObserver = new MutationObserver(() => {
-        const focused = this.open ? this.__menuItems().indexOf(document.activeElement) : -1;
+      this.__itemsObserver = new MutationObserver(records => {
+        // Rendering writes into the trigger and popups; only the app's own
+        // markup should trigger a rebuild.
+        const generated = [this.__trigger, this.__popup, this.__submenus];
+        const fromApp = record => (record.target === this
+          ? record.type === 'childList'
+          : !generated.some(part => part.contains(record.target)));
+        if (!records.some(fromApp)) return;
+        const path = this.open ? this.__focusPath() : [];
         this.__renderItems();
         if (this.open) {
           this.__place();
-          this.__menuItems()[focused]?.focus();
+          this.__restorePath(path);
         }
       });
-      this.__itemsObserver.observe(this, { childList: true });
+      this.__itemsObserver.observe(this, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ['value', 'hint', 'shortcut', 'label', 'disabled'],
+      });
+    }
+
+    // Row indexes from the root popup down to the focused row.
+    __focusPath() {
+      const path = [];
+      let item = document.activeElement;
+      while (item?.classList?.contains('nova-menu-item') && this.contains(item)) {
+        path.unshift(this.__menuItems(item.parentElement).indexOf(item));
+        item = item.parentElement.__novaParent;
+      }
+      return path;
+    }
+
+    __restorePath(path) {
+      let popup = this.__popup;
+      let item = null;
+      for (const index of path) {
+        if (item) {
+          if (!item.__novaSubmenu) break;
+          this.__openSubmenu(item, false);
+          popup = item.__novaSubmenu;
+        }
+        item = this.__menuItems(popup)[index];
+        if (!item) break;
+        item.focus();
+      }
     }
 
     __attachDocumentListeners() {
@@ -4242,39 +4358,92 @@ if (hasDom) {
     __renderItems() {
       if (!this.__popup) return;
       this.__popup.textContent = '';
-      const fromProperty = this.__novaItems;
-      if (Array.isArray(fromProperty)) {
-        for (const entry of fromProperty) {
-          if (entry === 'separator') { this.__popup.append(this.__separator()); continue; }
-          this.__popup.append(this.__itemNode({
-            value: String(entry?.value ?? entry?.label ?? ''),
-            label: String(entry?.label ?? entry?.value ?? ''),
-            disabled: entry?.disabled === true,
-            hint: entry?.hint,
-          }));
-        }
+      this.__submenus.textContent = '';
+      if (Array.isArray(this.__novaItems)) this.__fillFromEntries(this.__popup, this.__novaItems);
+      this.__fillFromMarkup(this.__popup, this);
+    }
+
+    __fillFromEntries(popup, entries) {
+      for (const entry of entries) {
+        if (entry === 'separator') { popup.append(this.__separator()); continue; }
+        const node = this.__itemNode({
+          value: String(entry?.value ?? entry?.label ?? ''),
+          label: String(entry?.label ?? entry?.value ?? ''),
+          disabled: entry?.disabled === true,
+          hint: entry?.hint,
+          shortcut: entry?.shortcut,
+        });
+        popup.append(node);
+        if (entry?.items?.length) this.__fillFromEntries(this.__submenu(node), entry.items);
       }
-      for (const child of [...this.children]) {
-        if (child === this.__trigger || child === this.__popup) continue;
-        if (child.classList?.contains('nova-menu-separator')) {
-          this.__popup.append(this.__separator());
+    }
+
+    // The declarative children stay in the DOM (display:none) and the popup
+    // mirrors them, so the app's markup remains the source of truth.
+    __fillFromMarkup(popup, source) {
+      for (const child of [...source.children]) {
+        if (child.classList.contains('nova-menu-separator')) {
+          popup.append(this.__separator());
           continue;
         }
         if (child.tagName !== 'NOVA-MENU-ITEM') continue;
-        // The declarative child stays in the DOM (display:none) and the
-        // popup mirrors it, so the markup an app wrote remains its source
-        // of truth and survives re-rendering of the popup.
         child.style.display = 'none';
+        // A submenu parent's textContent would include its children's labels.
+        const label = [...child.childNodes]
+          .filter(part => part.nodeType === Node.TEXT_NODE)
+          .map(part => part.textContent).join('').trim() || child.getAttribute('label') || child.textContent.trim();
         const node = this.__itemNode({
-          value: child.getAttribute('value') ?? child.textContent.trim(),
-          label: child.textContent.trim(),
+          value: child.getAttribute('value') ?? label,
+          label,
           disabled: child.hasAttribute('disabled'),
           hint: child.getAttribute('hint') ?? undefined,
+          shortcut: child.getAttribute('shortcut') ?? undefined,
         });
         node.dataset.novaSource = '';
         child.__novaMirror = node;
-        this.__popup.append(node);
+        popup.append(node);
+        if (child.querySelector(':scope > nova-menu-item')) this.__fillFromMarkup(this.__submenu(node), child);
       }
+    }
+
+    __submenu(parent) {
+      const popup = document.createElement('div');
+      popup.className = 'nova-menu-popup nova-menu-submenu';
+      popup.setAttribute('role', 'menu');
+      popup.setAttribute('aria-label', parent.textContent);
+      popup.id = `nova-menu-${++novaMenuSerial}-submenu`;
+      popup.__novaParent = parent;
+      parent.__novaSubmenu = popup;
+      parent.setAttribute('aria-haspopup', 'menu');
+      parent.setAttribute('aria-expanded', 'false');
+      parent.setAttribute('aria-controls', popup.id);
+      this.__submenus.append(popup);
+      return popup;
+    }
+
+    __openSubmenu(item, takeFocus) {
+      if (item.getAttribute('aria-disabled') === 'true') return;
+      this.__closeSubmenus(item.parentElement);
+      const popup = item.__novaSubmenu;
+      popup.setAttribute('open', '');
+      item.setAttribute('aria-expanded', 'true');
+      this.__placeSubmenu(item, popup);
+      if (takeFocus) this.__enabledItems(popup)[0]?.focus();
+    }
+
+    // Closes every submenu opened from a row of `popup`, however deep.
+    __closeSubmenus(popup) {
+      for (const item of this.__menuItems(popup)) {
+        const child = item.__novaSubmenu;
+        if (!child?.hasAttribute('open')) continue;
+        this.__closeSubmenus(child);
+        child.removeAttribute('open');
+        item.setAttribute('aria-expanded', 'false');
+      }
+    }
+
+    __enabledItems(popup) {
+      return this.__menuItems(popup).filter(item => item.getAttribute('aria-disabled') !== 'true');
     }
 
     __separator() {
@@ -4284,7 +4453,7 @@ if (hasDom) {
       return line;
     }
 
-    __itemNode({ value, label, disabled, hint }) {
+    __itemNode({ value, label, disabled, hint, shortcut }) {
       const node = document.createElement('div');
       node.className = 'nova-menu-item';
       node.setAttribute('role', 'menuitem');
@@ -4295,12 +4464,17 @@ if (hasDom) {
         node.classList.add('nova-menu-item-disabled');
       }
       if (hint) node.setAttribute('title', String(hint));
+      // Drawn by CSS so it stays out of the label reported by `select`.
+      if (shortcut) {
+        node.dataset.shortcut = formatNovaShortcut(shortcut);
+        node.setAttribute('aria-keyshortcuts', ariaNovaShortcut(shortcut));
+      }
       node.tabIndex = -1;
       return node;
     }
 
-    __menuItems() {
-      return [...this.__popup.querySelectorAll('.nova-menu-item')];
+    __menuItems(popup = this.__popup) {
+      return [...popup.querySelectorAll(':scope > .nova-menu-item')];
     }
 
     show() {
@@ -4314,6 +4488,8 @@ if (hasDom) {
     }
 
     hide() {
+      clearTimeout(this.__submenuTimer);
+      if (this.__popup) this.__closeSubmenus(this.__popup);
       this.__popup?.removeAttribute('open');
       this.__trigger?.setAttribute('aria-expanded', 'false');
       // Keep the declarative open attribute in sync, like the sheet does.
@@ -4340,12 +4516,7 @@ if (hasDom) {
       const origin = popup.getBoundingClientRect();
       const height = popup.offsetHeight;
       const margin = 4;
-      // The same ancestor also clips the popup, so keep it inside that box.
-      let bounds = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
-      for (let el = this.parentElement; el; el = el.parentElement) {
-        const { transform } = getComputedStyle(el);
-        if (transform && transform !== 'none') { bounds = el.getBoundingClientRect(); break; }
-      }
+      const bounds = this.__bounds();
       const below = rect.bottom + 4 + height <= bounds.bottom - margin;
       const top = below ? rect.bottom + 4 : Math.max(rect.top - height - 4, bounds.top + margin);
       const left = Math.min(
@@ -4356,35 +4527,71 @@ if (hasDom) {
       popup.style.setProperty('top', `${top - origin.top}px`);
     }
 
+    // The transformed ancestor that re-anchors `fixed` also clips the popup.
+    __bounds() {
+      for (let el = this.parentElement; el; el = el.parentElement) {
+        const { transform } = getComputedStyle(el);
+        if (transform && transform !== 'none') return el.getBoundingClientRect();
+      }
+      return { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+    }
+
+    __placeSubmenu(item, popup) {
+      popup.style.setProperty('left', '0px');
+      popup.style.setProperty('top', '0px');
+      const origin = popup.getBoundingClientRect();
+      const row = item.getBoundingClientRect();
+      const bounds = this.__bounds();
+      const margin = 4;
+      const fitsRight = row.right + popup.offsetWidth <= bounds.right - margin;
+      const left = fitsRight ? row.right : Math.max(row.left - popup.offsetWidth, bounds.left + margin);
+      const top = Math.max(Math.min(row.top, bounds.bottom - popup.offsetHeight - margin), bounds.top + margin);
+      popup.style.setProperty('left', `${left - origin.left}px`);
+      popup.style.setProperty('top', `${top - origin.top}px`);
+    }
+
     __onKeydown(event) {
-      const items = this.__menuItems();
+      const focused = document.activeElement;
+      const popup = focused?.classList?.contains('nova-menu-item') ? focused.parentElement : this.__popup;
+      const parent = popup.__novaParent;
       if (event.key === 'Escape') {
-        if (this.open) {
-          event.preventDefault();
-          this.close();
-        }
+        if (!this.open) return;
+        event.preventDefault();
+        // Escape leaves one level; a surrounding sheet must not see it.
+        event.stopPropagation();
+        if (parent) {
+          this.__closeSubmenus(parent.parentElement);
+          parent.focus();
+        } else this.close();
         return;
       }
       if (!this.open) return;
-      const active = items.indexOf(document.activeElement);
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      const enabled = this.__enabledItems(popup);
+      if (event.key === 'ArrowRight' && focused?.__novaSubmenu) {
         event.preventDefault();
-        const enabled = items.filter(item => item.getAttribute('aria-disabled') !== 'true');
+        event.stopPropagation();
+        this.__openSubmenu(focused, true);
+      } else if (event.key === 'ArrowLeft' && parent) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.__closeSubmenus(parent.parentElement);
+        parent.focus();
+      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
         if (enabled.length === 0) return;
-        const current = enabled.indexOf(document.activeElement);
+        const current = enabled.indexOf(focused);
         const next = event.key === 'ArrowDown'
           ? enabled[(current + 1) % enabled.length]
           : enabled[(current - 1 + enabled.length) % enabled.length];
         next.focus();
-      } else if ((event.key === 'Home' || event.key === 'End') && items.length) {
+      } else if (event.key === 'Home' || event.key === 'End') {
         event.preventDefault();
-        const enabled = items.filter(item => item.getAttribute('aria-disabled') !== 'true');
         (event.key === 'Home' ? enabled[0] : enabled[enabled.length - 1])?.focus();
       } else if (event.key === 'Enter' || event.key === ' ') {
-        const item = document.activeElement;
-        if (item?.classList?.contains('nova-menu-item')) {
+        if (focused?.classList?.contains('nova-menu-item')) {
           event.preventDefault();
-          this.__choose(item);
+          if (focused.__novaSubmenu) this.__openSubmenu(focused, true);
+          else this.__choose(focused);
         }
       } else if (event.key === 'Tab') {
         this.close();
@@ -4816,6 +5023,161 @@ if (hasDom) {
       this.__more.items = this.__hidden.map((c, i) => ({
         label: c.textContent.trim(), value: String(i), disabled: c.hasAttribute('disabled'),
       }));
+    }
+  }
+
+  class NovaChip extends HTMLElement {
+    static get observedAttributes() { return ['selected', 'disabled']; }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      this.setAttribute('aria-pressed', String(this.hasAttribute('selected')));
+      if (!this.hasAttribute('tabindex')) this.tabIndex = 0;
+      makeActivatable(this, {
+        role: 'button',
+        activate: () => {
+          this.toggleAttribute('selected');
+          const values = [...(this.closest('nova-chip-group')?.querySelectorAll('nova-chip[selected]') ?? [this])]
+            .filter(chip => chip.hasAttribute('selected')).map(chip => chip.getAttribute('value'));
+          novaEmit(this, 'change', { values });
+        },
+      });
+    }
+
+    attributeChangedCallback(name) {
+      if (!this.__novaReady) return;
+      if (name === 'selected') this.setAttribute('aria-pressed', String(this.hasAttribute('selected')));
+      else syncDisabled(this);
+    }
+  }
+
+  class NovaChipGroup extends NovaSimple {
+    get selectedValues() {
+      return [...this.querySelectorAll('nova-chip[selected]')].map(chip => chip.getAttribute('value'));
+    }
+    setup() { this.setAttribute('role', 'group'); }
+  }
+
+  class NovaTagInput extends NovaSimple {
+    static get observedAttributes() { return ['placeholder', 'disabled']; }
+
+    get values() { return [...(this.__values ?? [])]; }
+    set values(next) {
+      this.__values = [...new Set((next ?? []).map(value => String(value).trim()).filter(Boolean))];
+      if (this.__ready) this.render();
+    }
+
+    setup() {
+      // A value assigned before the upgrade sits on the instance and hides the setter.
+      if (Object.hasOwn(this, 'values')) {
+        const early = this.values;
+        delete this.values;
+        this.values = early;
+      }
+      this.__values ??= [];
+      this.__list = novaEl('span', { class: 'nova-tag-list' });
+      this.__input = novaEl('input', { type: 'text', class: 'nova-tag-field' });
+      this.__input.setAttribute('aria-label', this.getAttribute('aria-label') || 'Add tag');
+      this.append(this.__list, this.__input);
+      // The inner field's own change event would pass for the element's.
+      this.__input.addEventListener('change', event => event.stopPropagation());
+      this.__input.addEventListener('keydown', event => {
+        if (event.isComposing) return;
+        const text = this.__input.value.trim();
+        if (event.key === 'Enter' || event.key === ',') {
+          event.preventDefault();
+          if (!text) return;
+          this.__input.value = '';
+          if (!this.__values.includes(text)) this.__commit([...this.__values, text]);
+        } else if (event.key === 'Backspace' && !this.__input.value && this.__values.length) {
+          this.__commit(this.__values.slice(0, -1));
+        }
+      });
+    }
+
+    __commit(values) {
+      this.values = values;
+      novaEmit(this, 'change', { values: this.values });
+    }
+
+    render() {
+      const disabled = this.hasAttribute('disabled');
+      this.__input.disabled = disabled;
+      this.__input.placeholder = this.getAttribute('placeholder') ?? '';
+      this.__list.replaceChildren(...this.__values.map(value => {
+        const tag = novaEl('span', { class: 'nova-tag' }, value);
+        const remove = novaEl('button', { type: 'button', 'aria-label': `Remove ${value}` }, '\u00d7');
+        remove.disabled = disabled;
+        remove.addEventListener('click', () => {
+          this.__commit(this.__values.filter(other => other !== value));
+          this.__input.focus();
+        });
+        tag.append(remove);
+        return tag;
+      }));
+    }
+  }
+
+  class NovaWizardStep extends HTMLElement {}
+
+  class NovaWizard extends NovaSimple {
+    static get observedAttributes() { return ['back-label', 'next-label', 'finish-label']; }
+
+    get index() { return this.__index ?? 0; }
+    set index(next) { this.__go(Number(next) || 0); }
+
+    __steps() { return [...this.querySelectorAll(':scope > nova-wizard-step')]; }
+
+    setup() {
+      this.__index ??= 0;
+      this.__title = novaEl('div', { class: 'nova-title', tabindex: '-1', 'aria-live': 'polite' });
+      this.__footer = novaEl('div', { class: 'nova-wizard-actions' });
+      this.__back = novaEl('nova-button');
+      this.__next = novaEl('nova-button', { variant: 'primary' });
+      this.__footer.append(this.__back, this.__next);
+      this.prepend(this.__title);
+      this.append(this.__footer);
+      this.__back.addEventListener('click', () => this.__go(this.index - 1));
+      this.__next.addEventListener('click', () => {
+        const proceed = this.dispatchEvent(new CustomEvent('beforenext', {
+          bubbles: true, cancelable: true, detail: { index: this.index },
+        }));
+        if (!proceed) return;
+        if (this.index === this.__steps().length - 1) novaEmit(this, 'finish', {});
+        else this.__go(this.index + 1);
+      });
+      // Steps added later belong above the buttons.
+      this.__observer = new MutationObserver(() => {
+        if (this.lastElementChild !== this.__footer) this.append(this.__footer);
+        this.render();
+      });
+      this.__observer.observe(this, { childList: true });
+    }
+
+    __go(index) {
+      const last = Math.max(this.__steps().length - 1, 0);
+      const next = Math.min(Math.max(index, 0), last);
+      if (next === this.index) return;
+      this.__index = next;
+      if (!this.__ready) return;
+      this.render();
+      this.__title.focus();
+      novaEmit(this, 'stepchange', { index: next });
+    }
+
+    render() {
+      const steps = this.__steps();
+      this.__index = Math.min(this.index, Math.max(steps.length - 1, 0));
+      steps.forEach((step, at) => { step.hidden = at !== this.index; });
+      const heading = steps[this.index]?.getAttribute('heading') ?? '';
+      this.__title.textContent = `${this.index + 1}/${steps.length} ${heading}`.trim();
+      this.__back.textContent = this.getAttribute('back-label') || 'Back';
+      this.__back.toggleAttribute('disabled', this.index === 0);
+      const final = this.index === steps.length - 1;
+      this.__next.textContent = final
+        ? this.getAttribute('finish-label') || 'Finish'
+        : this.getAttribute('next-label') || 'Next';
     }
   }
 
@@ -5464,6 +5826,11 @@ if (hasDom) {
     'nova-file-drop': NovaFileDrop,
     'nova-command-bar': NovaCommandBar,
     'nova-menu-bar': NovaMenuBar,
+    'nova-chip': NovaChip,
+    'nova-chip-group': NovaChipGroup,
+    'nova-tag-input': NovaTagInput,
+    'nova-wizard-step': NovaWizardStep,
+    'nova-wizard': NovaWizard,
     'nova-grid-view': NovaGridView,
     'nova-toggle-button': NovaToggleButton,
     'nova-split-button': NovaSplitButton,
@@ -5633,6 +6000,63 @@ const ready = (async () => {
   // inside the top layer), the native popover gives light dismiss and
   // Escape, and choosing an item runs its action and closes the menu.
   // items: [{ label, action, disabled }, 'separator'].
+  // Declarations are hoisted, which matters: menus already in the page upgrade
+  // before this point in the module runs.
+  function isNovaApple() {
+    return /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '');
+  }
+
+  // "Mod" is Command on Apple hardware and Ctrl elsewhere.
+  function parseNovaShortcut(combo) {
+    const parts = String(combo).split('+').map(part => part.trim()).filter(Boolean);
+    const key = parts.pop();
+    const mods = new Set(parts.map(part => part.toLowerCase()));
+    if (mods.delete('mod')) mods.add(isNovaApple() ? 'meta' : 'ctrl');
+    if (!key || [...mods].some(mod => !['ctrl', 'meta', 'alt', 'shift'].includes(mod))) {
+      throw new TypeError(`NovaUI shortcut: cannot read "${combo}"`);
+    }
+    return { key, mods };
+  }
+
+  function formatNovaShortcut(combo) {
+    const { key, mods } = parseNovaShortcut(combo);
+    const names = isNovaApple()
+      ? { ctrl: '⌃', alt: '⌥', shift: '⇧', meta: '⌘' }
+      : { ctrl: 'Ctrl+', alt: 'Alt+', shift: 'Shift+', meta: 'Meta+' };
+    const prefix = Object.keys(names).filter(mod => mods.has(mod)).map(mod => names[mod]).join('');
+    return prefix + (key.length === 1 ? key.toUpperCase() : key);
+  }
+
+  function ariaNovaShortcut(combo) {
+    const { key, mods } = parseNovaShortcut(combo);
+    const names = { ctrl: 'Control', meta: 'Meta', alt: 'Alt', shift: 'Shift' };
+    return [...mods].map(mod => names[mod]).concat(key).join('+');
+  }
+
+  function createNovaShortcut(combo, action, { target = document, allowInFields = false, signal } = {}) {
+    if (typeof action !== 'function') throw new TypeError('createNovaShortcut: action must be a function');
+    const { key, mods } = parseNovaShortcut(combo);
+    function onKeydown(event) {
+      if (event.defaultPrevented || event.repeat || event.isComposing) return;
+      if (event.key.toLowerCase() !== key.toLowerCase()) return;
+      if (['ctrl', 'meta', 'alt', 'shift'].some(mod => event[`${mod}Key`] !== mods.has(mod))) return;
+      // Ctrl+Z, Ctrl+A and friends belong to the field unless the app opts in.
+      const origin = event.composedPath()[0];
+      if (!allowInFields && (origin?.isContentEditable || origin?.closest?.('input, textarea, select, [contenteditable]'))) return;
+      // A binding whose target is inside the dialog still works there.
+      const dialogs = [...document.querySelectorAll('nova-sheet[open], nova-modal[open]')];
+      if (dialogs.length && !dialogs.some(dialog => dialog.contains(target))) return;
+      event.preventDefault();
+      action(event);
+    }
+    const destroy = () => target.removeEventListener('keydown', onKeydown);
+    if (!signal?.aborted) {
+      target.addEventListener('keydown', onKeydown);
+      signal?.addEventListener('abort', destroy, { once: true });
+    }
+    return Object.freeze({ destroy });
+  }
+
   function createNovaContextMenu(target, items) {
     if (!target || target.nodeType !== Node.ELEMENT_NODE) {
       throw new TypeError('createNovaContextMenu: target must be an element');
@@ -5640,53 +6064,108 @@ const ready = (async () => {
     if (!Array.isArray(items) || items.length === 0) {
       throw new TypeError('createNovaContextMenu: items must be a non-empty array');
     }
-    const menu = document.createElement('nova-popover');
-    menu.setAttribute('popover', '');
-    menu.setAttribute('role', 'menu');
-    menu.style.setProperty('position', 'fixed');
-    const list = document.createElement('nova-list');
-    list.setAttribute('aria-label', 'Context menu');
-    for (const item of items) {
-      if (item === 'separator') {
-        const line = document.createElement('div');
-        line.className = 'nova-menu-separator';
-        line.setAttribute('role', 'separator');
-        list.append(line);
-        continue;
-      }
-      const entry = document.createElement('nova-list-item');
-      entry.setAttribute('role', 'menuitem');
-      entry.textContent = item.label;
-      if (item.disabled) entry.setAttribute('disabled', '');
-      else entry.addEventListener('click', event => {
-        event.stopImmediatePropagation();
-        menu.hide();
-        item.action?.();
-      });
-      list.append(entry);
-    }
-    menu.append(list);
     let open = false;
+
+    // Keeps a popover on screen, flipping to the other side of its anchor.
+    function place(popover, x, y, flipX) {
+      popover.style.setProperty('left', `${x}px`);
+      popover.style.setProperty('top', `${y}px`);
+      popover.show();
+      const box = popover.getBoundingClientRect();
+      if (box.right > window.innerWidth) popover.style.setProperty('left', `${Math.max(flipX - box.width, 0)}px`);
+      if (box.bottom > window.innerHeight) popover.style.setProperty('top', `${Math.max(y - box.height, 0)}px`);
+    }
+
+    const firstEntry = popover => popover.querySelector(':scope > nova-list > nova-list-item:not([disabled])');
+
+    function build(entries, label) {
+      const popover = document.createElement('nova-popover');
+      popover.setAttribute('popover', '');
+      popover.setAttribute('role', 'menu');
+      popover.style.setProperty('position', 'fixed');
+      const list = document.createElement('nova-list');
+      list.setAttribute('aria-label', label);
+      popover.append(list);
+      let openChild = null;
+      const closeChild = () => {
+        openChild?.popover.hide();
+        openChild?.entry.setAttribute('aria-expanded', 'false');
+        openChild = null;
+      };
+      popover.__novaCloseChild = closeChild;
+      for (const item of entries) {
+        if (item === 'separator') {
+          const line = document.createElement('div');
+          line.className = 'nova-menu-separator';
+          line.setAttribute('role', 'separator');
+          list.append(line);
+          continue;
+        }
+        const entry = document.createElement('nova-list-item');
+        entry.setAttribute('role', 'menuitem');
+        entry.textContent = item.label;
+        list.append(entry);
+        if (item.disabled) {
+          entry.setAttribute('disabled', '');
+          continue;
+        }
+        // Submenus are children of this popover, not of its list, so the
+        // list's arrow keys stay on its own rows.
+        const child = item.items?.length ? build(item.items, item.label) : null;
+        const openSubmenu = takeFocus => {
+          if (openChild?.entry !== entry) {
+            closeChild();
+            openChild = { popover: child, entry };
+            const row = entry.getBoundingClientRect();
+            place(child, row.right, row.top, row.left);
+            entry.setAttribute('aria-expanded', 'true');
+          }
+          if (takeFocus) firstEntry(child)?.focus();
+        };
+        if (child) {
+          popover.append(child);
+          entry.setAttribute('aria-haspopup', 'menu');
+          entry.setAttribute('aria-expanded', 'false');
+          child.addEventListener('keydown', event => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'Escape') return;
+            event.preventDefault();
+            event.stopPropagation();
+            closeChild();
+            entry.focus();
+          });
+          entry.addEventListener('keydown', event => {
+            if (event.key !== 'ArrowRight') return;
+            event.preventDefault();
+            openSubmenu(true);
+          });
+        }
+        entry.addEventListener('pointerenter', () => (child ? openSubmenu(false) : closeChild()));
+        entry.addEventListener('click', event => {
+          event.stopImmediatePropagation();
+          if (child) {
+            openSubmenu(true);
+            return;
+          }
+          hide();
+          item.action?.();
+        });
+      }
+      return popover;
+    }
+
+    const menu = build(items, 'Context menu');
     function onContextMenu(event) {
       event.preventDefault();
+      menu.__novaCloseChild();
       // Fixed coordinates inside the top layer: the pointer is the anchor.
-      menu.style.setProperty('left', `${event.clientX}px`);
-      menu.style.setProperty('top', `${event.clientY}px`);
-      menu.show();
-      // Keep the menu on screen: open upwards or leftwards from the pointer
-      // when there is no room below or to the right of it.
-      const box = menu.getBoundingClientRect();
-      if (box.right > window.innerWidth) {
-        menu.style.setProperty('left', `${Math.max(event.clientX - box.width, 0)}px`);
-      }
-      if (box.bottom > window.innerHeight) {
-        menu.style.setProperty('top', `${Math.max(event.clientY - box.height, 0)}px`);
-      }
+      place(menu, event.clientX, event.clientY, event.clientX);
       open = true;
+      firstEntry(menu)?.focus();
     }
     function hide() {
       if (!open) return;
       open = false;
+      menu.__novaCloseChild();
       menu.hide();
     }
     target.addEventListener('contextmenu', onContextMenu);
@@ -6070,6 +6549,7 @@ const ready = (async () => {
     createNovaToggle,
     createNovaDragReorder,
     createNovaToast,
+    createNovaShortcut,
     createNovaPrompt,
     createNovaCommandPalette,
     ready,

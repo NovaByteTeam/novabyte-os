@@ -132,6 +132,9 @@ The returned object has `element` (a `nova-popover` with a list of
 the menu on the page, so append `element` yourself, as above. A disabled
 entry runs no action.
 
+Give an entry its own `items` array to make a submenu. Arrow Right opens it,
+and Arrow Left or Escape goes back.
+
 ## createNovaPopover
 
 A popover with your own content, anchored to an element.
@@ -251,6 +254,29 @@ if (typeof NovaUI.createNovaToast === 'function') {
 
 The toast is added to the notification region of the window. The returned
 element has a `dismiss()` method to close it from code.
+
+## createNovaShortcut
+
+Binds a key combination and returns `{ destroy }`.
+
+| Argument or option | Default | Purpose |
+|---|---|---|
+| `combo` | required | For example `Mod+S` or `Alt+Shift+N`. `Mod` is Cmd on Apple hardware and Ctrl elsewhere. |
+| `action` | required | Runs with the `keydown` event. |
+| `target` | `document` | Where to listen. |
+| `allowInFields` | `false` | Also fire while the user is typing in a field. |
+| `signal` | none | Aborting it removes the binding. |
+
+While a `nova-sheet` or `nova-modal` is open, only bindings whose `target` is
+inside it fire. The browser keeps some combinations such as `Mod+W` to itself.
+
+```js
+const { NovaUI } = await NovaLibraries.import('os.nova-ui');
+
+if (typeof NovaUI.createNovaShortcut === 'function') {
+  NovaUI.createNovaShortcut('Mod+S', () => console.log('Saved'), { allowInFields: true });
+}
+```
 
 ## applyAppearance
 

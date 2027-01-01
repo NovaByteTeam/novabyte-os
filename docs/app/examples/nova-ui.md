@@ -171,3 +171,21 @@ wired for you:
 ```
 
 ---
+
+## Filters, tags and a wizard
+
+Chips toggle, the tag input takes free text, and the wizard shows one step at
+a time.
+
+```html
+<nova-chip-group aria-label="Show">
+  <nova-chip value="open" selected>Open</nova-chip>
+  <nova-chip value="done">Done</nova-chip>
+</nova-chip-group>
+<nova-wizard>
+  <nova-wizard-step heading="Labels">
+    <nova-tag-input aria-label="Labels" placeholder="Add a label"></nova-tag-input>
+  </nova-wizard-step>
+  <nova-wizard-step heading="Confirm">Create the project?</nova-wizard-step>
+</nova-wizard>
+```

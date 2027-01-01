@@ -83,13 +83,18 @@ documented properties are supported property APIs.
 | `nova-split-button` | action | `label` | `primary`, `select` | Main button beside a menu of `nova-menu-item` children. |
 | `nova-calendar-view` | input | `value` | `change` | Always-visible month grid. |
 | `nova-color-picker` | input | `value` | `change` | Color area, hue slider and hex field. |
+| `nova-chip-group` | input | — | `change` | Group of filter chips. |
+| `nova-chip` | input | `value`, `selected`, `disabled` | `change` | Toggle button with `aria-pressed`. |
+| `nova-tag-input` | input | `placeholder`, `disabled` | `change` | Free-text tags; `values` property. |
+| `nova-wizard` | navigation | `back-label`, `next-label`, `finish-label` | `beforenext`, `stepchange`, `finish` | Step-by-step flow. |
+| `nova-wizard-step` | navigation | `heading` | — | One step of a wizard. |
 | `nova-progress-ring` | feedback | `value`, `max` | — | Circular percentage. |
 | `nova-rating` | input | `value`, `max` | `change` | Star rating. |
 | `nova-pips-pager` | navigation | `count`, `selected` | `change` | Dots for moving between pages. |
 | `nova-teaching-tip` | overlay | `target`, `heading`, `open` | `close` | Tip placed below a target element. |
 
 The `NovaUI` namespace additionally exposes the composition helpers —
-`applyAppearance`, `applyNativeControls`, `createNovaPopover`, `createNovaContextMenu`,
+`applyAppearance`, `applyNativeControls`, `createNovaPopover`, `createNovaContextMenu`, `createNovaShortcut`,
 `createNovaToggle`, `createNovaDragReorder`, `createNovaToast`,
 `createNovaPrompt`, `createNovaCommandPalette`, `ready`, and the `tokens`
 array — whose signatures are documented in §4 of

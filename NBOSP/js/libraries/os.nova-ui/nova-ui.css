@@ -968,6 +968,21 @@ nova-menu { display: inline-block; position: relative; }
   box-shadow: var(--nova-elevation-2);
 }
 .nova-menu-popup[open] { display: block; }
+.nova-menu-submenus { display: contents; }
+/* The popup's min-width: 100% means the trigger; a submenu has none. */
+.nova-menu-submenu { min-width: 160px; }
+.nova-menu-item[data-shortcut],
+.nova-menu-item[aria-haspopup] { display: flex; align-items: center; gap: var(--nova-space-8); }
+.nova-menu-item[data-shortcut]::after {
+  content: attr(data-shortcut);
+  margin-left: auto;
+  color: var(--nova-text-2);
+}
+.nova-menu-item[aria-haspopup]::after {
+  content: "\25B8";
+  margin-left: auto;
+  color: var(--nova-text-2);
+}
 .nova-menu-item {
   display: flex;
   align-items: center;
@@ -1943,6 +1958,57 @@ nova-skeleton[shape="block"] { height: 96px; }
 @media (forced-colors: active) {
   nova-skeleton { border: 1px solid GrayText; }
 }
+
+nova-popover nova-list-item[aria-haspopup]::after { content: "\25B8"; margin-left: auto; padding-left: var(--nova-space-8); }
+nova-chip-group { display: flex; flex-wrap: wrap; gap: var(--nova-space-3); }
+nova-chip,
+.nova-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nova-space-2);
+  padding: var(--nova-space-2) var(--nova-space-5);
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: 999px;
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+  color: var(--nova-text);
+}
+nova-chip:hover,
+nova-chip.nova-hover { background: var(--nova-bg-hover); }
+nova-chip[selected] {
+  border-color: var(--nova-accent);
+  background: color-mix(in srgb, var(--nova-accent) 22%, transparent);
+}
+nova-chip:focus-visible,
+nova-chip.nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
+}
+nova-chip[disabled] { opacity: var(--nova-disabled-opacity); }
+nova-tag-input {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nova-space-3);
+  padding: var(--nova-space-2);
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-control);
+}
+nova-tag-input:focus-within { border-color: var(--nova-accent); }
+.nova-tag-list { display: contents; }
+.nova-tag button { border: 0; padding: 0; background: transparent; color: var(--nova-text-2); font: inherit; }
+.nova-tag-field {
+  flex: 1;
+  min-width: 100px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--nova-text);
+  font: inherit;
+}
+nova-wizard { display: flex; flex-direction: column; gap: var(--nova-space-6); }
+nova-wizard-step { display: block; }
+nova-wizard-step[hidden] { display: none; }
+.nova-wizard-actions { display: flex; justify-content: flex-end; gap: var(--nova-space-4); }
 
 /* CSS-only layout fallbacks and the legacy column/grid primitives. */
 nova-stack {
