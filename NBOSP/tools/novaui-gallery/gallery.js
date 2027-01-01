@@ -528,8 +528,14 @@
     const trigger = el('nova-button', { text: 'Open sheet' });
     trigger.addEventListener('click', () => sheet.setAttribute('open', ''));
     sheet.addEventListener('close', () => sheet.removeAttribute('open'));
+    const bottomSheet = el('nova-sheet', { heading: 'Export', placement: 'bottom' },
+      el('nova-button', { variant: 'primary', text: 'Save as PDF' }));
+    const bottomTrigger = el('nova-button', { text: 'Open bottom sheet' });
+    bottomTrigger.addEventListener('click', () => bottomSheet.setAttribute('open', ''));
+    bottomSheet.addEventListener('close', () => bottomSheet.removeAttribute('open'));
     return group('sheets', 'Sheet', 'Escape, backdrop and the close button all dispatch close',
       el('div', { class: 'ng-sheet-demo' }, trigger, sheet),
+      el('div', { class: 'ng-sheet-demo' }, bottomTrigger, bottomSheet),
       state(cell('Closed on gallery load to preserve the starting scroll position.')));
   }
 
@@ -629,7 +635,11 @@
         cell('nova-sidebar', el('nova-sidebar', {},
           el('nova-list-item', { text: 'Library' }),
           el('nova-list-item', { selected: '', text: 'Media' }),
-          el('nova-list-item', { text: 'Devices' })))));
+          el('nova-list-item', { text: 'Devices' }))),
+        cell('multi-select: Ctrl/Cmd or Shift+click', el('nova-list', { 'multi-select': '', 'aria-label': 'Files' },
+          el('nova-list-item', { value: 'a', selected: '', text: 'a.txt' }),
+          el('nova-list-item', { value: 'b', selected: '', text: 'b.txt' }),
+          el('nova-list-item', { value: 'c', text: 'c.txt' })))));
   }
 
   function segmentedSection() {
@@ -704,7 +714,12 @@
             { label: 'Delete', value: 'delete', disabled: true },
           ];
           return menu;
-        })())));
+        })()),
+        cell('submenu and shortcut label', el('nova-menu', { label: 'File actions', 'aria-label': 'File actions' },
+          el('nova-menu-item', { value: 'save', shortcut: 'Mod+S', text: 'Save' }),
+          el('nova-menu-item', { text: 'Export' },
+            el('nova-menu-item', { value: 'pdf', text: 'PDF' }),
+            el('nova-menu-item', { value: 'text', text: 'Plain text' }))))));
   }
 
   function fileDropSection() {
@@ -734,6 +749,48 @@
         cell('value=80', el('nova-progress', { value: '80' })),
         cell('no value (loading)', el('nova-progress', {})),
         cell('value=120 clamps', el('nova-progress', { value: '120' }))));
+  }
+
+  function chipsSection() {
+    return group('chips', 'Chips and tag input', 'chips toggle; Enter or a comma adds a tag',
+      state(
+        cell('nova-chip-group', el('nova-chip-group', { 'aria-label': 'Filters' },
+          el('nova-chip', { value: 'images', selected: '', text: 'Images' }),
+          el('nova-chip', { value: 'video', text: 'Video' }),
+          el('nova-chip', { value: 'audio', disabled: '', text: 'Audio' }))),
+        cell('forced states', el('nova-chip-group', { 'aria-label': 'Forced chip states' },
+          el('nova-chip', { value: 'hover', class: 'nova-hover', text: 'Hover' }),
+          el('nova-chip', { value: 'focus', class: 'nova-focus', text: 'Focus' })))),
+      state(
+        cell('empty', el('nova-tag-input', { 'aria-label': 'Empty tags', placeholder: 'Add a tag' })),
+        cell('with values', el('nova-tag-input', { 'aria-label': 'Tags', value: '["design","docs"]' })),
+        cell('disabled', el('nova-tag-input', { 'aria-label': 'Disabled tags', value: '["locked"]', disabled: '' }))));
+  }
+
+  function wizardSection() {
+    const name = el('nova-text-field', { 'aria-label': 'Project name', placeholder: 'Project name' });
+    const readout = el('span', { class: 'nova-caption', 'aria-live': 'polite', text: 'Next is blocked until the name is filled in.' });
+    const wizard = el('nova-wizard', { 'finish-label': 'Create' },
+      el('nova-wizard-step', { heading: 'Name' }, name),
+      el('nova-wizard-step', { heading: 'Confirm', text: 'Ready to create.' }));
+    wizard.addEventListener('beforenext', event => {
+      if (event.detail.index !== 0 || name.value.trim()) return;
+      event.preventDefault();
+      readout.textContent = 'Enter a name first.';
+    });
+    wizard.addEventListener('stepchange', event => { readout.textContent = `stepchange: ${event.detail.index}`; });
+    wizard.addEventListener('finish', () => { readout.textContent = 'finish'; });
+    return group('wizard', 'Wizard', 'one step at a time; cancel beforenext to block',
+      state(cell('nova-wizard', wizard), cell('last event', readout)));
+  }
+
+  function skeletonSection() {
+    const shape = attributes => el('nova-skeleton', { 'aria-hidden': 'true', ...attributes });
+    return group('skeleton', 'Skeleton', 'placeholder while content loads; the container carries aria-busy',
+      el('div', { class: 'ng-fill', 'aria-busy': 'true' },
+        cell('shape="circle"', shape({ shape: 'circle' })),
+        cell('default line', shape({ style: 'width:200px' })),
+        cell('shape="block"', shape({ shape: 'block', style: 'width:200px' }))));
   }
 
   function desktopSections() {
@@ -782,7 +839,7 @@
       demo('navigation-view', "<nova-navigation-view>\n  <nova-sidebar aria-label=\"Sections\">\n    <nova-list-item value=\"home\" icon=\"\u2302\" selected>Home</nova-list-item>\n    <nova-list-item value=\"files\" icon=\"\u25a4\">Files</nova-list-item>\n  </nova-sidebar>\n  <div>Content</div>\n</nova-navigation-view>"),
       demo('list-detail', "<nova-list-detail>\n  <nova-list aria-label=\"Mail\">\n    <nova-list-item value=\"a\" selected>Invoice</nova-list-item>\n  </nova-list>\n  <div>Message body</div>\n</nova-list-detail>"),
       demo('dock', "<nova-dock style=\"height:140px\">\n  <strong slot=\"header\">Header</strong>\n  <p>Scrolling content</p>\n  <small slot=\"footer\">Footer</small>\n</nova-dock>"),
-      demo('canvas', "<nova-canvas style=\"height:100px\">\n  <nova-button x=\"10\" y=\"10\">A</nova-button>\n  <nova-button x=\"90\" y=\"50\">B</nova-button>\n</nova-canvas>"),
+      demo('canvas', "<nova-canvas style=\"height:100px\">\n  <nova-button x=\"10\" y=\"10\">A</nova-button>\n  <nova-button x=\"90\" y=\"50\">B</nova-button>\n  <nova-button x=\"110\" y=\"60\" z=\"1\" solid>Solid, on top</nova-button>\n</nova-canvas>"),
       demo('viewbox', "<nova-viewbox style=\"height:90px\">\n  <strong>Scale to fit</strong>\n</nova-viewbox>"),
       demo('relative-panel', "<nova-relative-panel style=\"height:110px\">\n  <nova-button id=\"rp-a\">First</nova-button>\n  <nova-button right-of=\"rp-a\">Right of first</nova-button>\n  <nova-button below=\"rp-a\">Below first</nova-button>\n  <nova-button align-right align-bottom>Corner</nova-button>\n</nova-relative-panel>"),
     ];
@@ -1038,6 +1095,11 @@
     success.addEventListener('click', () => toastKit()?.createNovaToast?.({ message: 'Item archived.', variant: 'success' }));
     const pinned = el('nova-button', { text: 'Pinned (no timeout)' });
     pinned.addEventListener('click', () => toastKit()?.createNovaToast?.({ message: 'Dismiss me with the ×.', duration: 0 }));
+    const undoable = el('nova-button', { text: 'Toast with action' });
+    // The toast takes focus with it when it goes, so hand focus back to the trigger.
+    undoable.addEventListener('click', () => toastKit()?.createNovaToast?.({
+      message: 'File deleted.', actionLabel: 'Undo', onAction: () => undoable.querySelector('button')?.focus(),
+    }));
     // A statically rendered toast shows the element itself (and exercises
     // createNovaToast once the kit resolves, so the coverage guard sees it).
     const spec = el('nova-toast', {
@@ -1052,7 +1114,7 @@
 
     const node = group('feedback', 'Toasts and tooltips', 'floating feedback: a timed stack and hover/focus hints',
       state(
-        cell('createNovaToast', el('div', { class: 'ng-feedback-row' }, info, success, pinned)),
+        cell('createNovaToast', el('div', { class: 'ng-feedback-row' }, info, success, pinned, undoable)),
         cell('nova-toast element (open, duration=0)', spec),
         cell('nova-tooltip on hover or focus', el('div', { class: 'ng-tip-host' }, save, saveTip, undo, undoTip))));
     return node;
@@ -1235,6 +1297,7 @@
 
   function fillHelpers(body, kit) {
     body.replaceChildren();
+    const disposers = [];
     const last = el('span', { class: 'nova-caption', text: 'No change yet' });
 
     const toggleRow = kit.createNovaToggle({
@@ -1319,7 +1382,63 @@
         cell('native controls, plain', plainBox),
         cell('applyNativeControls(root)', nativeBox),
         cell('applyAppearance(tokens, root): scoped accent', tokenBox)),
+      ...historyAndGestureDemos(kit, last, disposers),
       state(el('span', { class: 'nova-caption', text: 'Last helper event:' }), last));
+    return () => disposers.forEach(dispose => dispose());
+  }
+
+  function historyAndGestureDemos(kit, last, disposers) {
+    const report = message => { last.textContent = message; };
+    const keep = helper => {
+      disposers.push(() => helper.destroy());
+      return helper;
+    };
+
+    let count = 0;
+    const counter = el('span', { text: '0' });
+    const show = () => { counter.textContent = String(count); };
+    const history = kit.createNovaUndoStack();
+    const add = el('nova-button', { text: 'Add one' });
+    add.addEventListener('click', () => {
+      count += 1;
+      show();
+      history.push({ label: 'Add one', undo: () => { count -= 1; show(); }, redo: () => { count += 1; show(); } });
+    });
+    const undo = el('nova-button', { text: 'Undo' });
+    undo.addEventListener('click', () => history.undo());
+    const redo = el('nova-button', { text: 'Redo' });
+    redo.addEventListener('click', () => history.redo());
+    // Bound to the box, not the document, so the gallery never steals Mod+Z from the shell.
+    const historyBox = el('div', { class: 'ng-box ng-feedback-row', role: 'group', tabindex: '0', 'aria-label': 'Undo demo' },
+      add, undo, redo, counter);
+    keep(kit.createNovaShortcut('Mod+Z', event => { event.preventDefault(); history.undo(); }, { target: historyBox }));
+    keep(kit.createNovaShortcut('Mod+Shift+Z', event => { event.preventDefault(); history.redo(); }, { target: historyBox }));
+
+    const pressTarget = el('nova-button', { text: 'Hold me (touch or pen)' });
+    keep(kit.createNovaLongPress(pressTarget, () => report('createNovaLongPress fired')));
+
+    const swipeRow = el('div', { class: 'ng-box', style: 'width:220px', text: 'Swipe me left' });
+    keep(kit.createNovaSwipeActions(swipeRow, [
+      { label: 'Archive', action: () => report('Swipe: Archive') },
+      { label: 'Delete', variant: 'danger', action: () => report('Swipe: Delete') },
+    ]));
+
+    const scroller = el('div', { class: 'ng-box', style: 'height:110px;width:220px;overflow:auto' }, ...tiles('One', 'Two', 'Three'));
+    let refreshTimer = null;
+    const refresh = () => new Promise(resolve => {
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => { report('createNovaPullToRefresh: refreshed'); resolve(); }, 800);
+    });
+    keep(kit.createNovaPullToRefresh(scroller, refresh));
+    disposers.push(() => clearTimeout(refreshTimer));
+
+    return [
+      state(cell('createNovaUndoStack + createNovaShortcut (Mod+Z, Mod+Shift+Z while focused)', historyBox)),
+      state(
+        cell('createNovaLongPress', pressTarget),
+        cell('createNovaSwipeActions', swipeRow),
+        cell('createNovaPullToRefresh (touch only)', scroller)),
+    ];
   }
 
   // Companion libraries add elements the shell only defines when an app
@@ -1576,10 +1695,10 @@
 
     for (const section of [flagGroup, tokensSection(), buttonsSection(), togglesSection(), checkboxesSection(),
       textFieldsSection(), selectsSection(), comboboxSection(), steppersSection(), slidersSection(), fieldsSection(),
-      listsSection(), segmentedSection(), radiosSection(), swatchesSection(), menusSection(), fileDropSection(), progressSection(),
-      spinnersSection(), badgesSection(),
+      listsSection(), segmentedSection(), chipsSection(), radiosSection(), swatchesSection(), menusSection(), fileDropSection(), progressSection(),
+      spinnersSection(), skeletonSection(), badgesSection(),
       avatarsSection(), bannersSection(), emptyStatesSection(), sheetsSection(), tabsSection(),
-      disclosuresSection(), ...desktopSections(), navsSection(), modalsSection(), popoversSection(), feedbackSection(),
+      disclosuresSection(), ...desktopSections(), wizardSection(), navsSection(), modalsSection(), popoversSection(), feedbackSection(),
       breadcrumbsSection(), cardsSection(), rowsSection(), inputsSection(), layoutSection(), stacksSection(),
       layoutWorkletSection(), splitSection(), ...layoutPanelSections(), dataSection(), interactionsSection(), formsSection(),
       edgeCasesSection(), variableListSection(), helpersSection(), paletteSection(), chartsSection(), richTextSection(), iconsSection()]) {
@@ -1640,7 +1759,10 @@
 
     const helpers = sections.find(section => section.__fillHelpers);
     resolveKit().then(kit => {
-      if (kit && helpers) helpers.__fillHelpers(kit);
+      if (kit && helpers) {
+        const dispose = helpers.__fillHelpers(kit);
+        windowState?.cleanups?.push(dispose);
+      }
       // The feedback and palette sections use the same resolved kit; the
       // toast buttons read it lazily through window.NovaUI so the demos
       // work in both the fixture host and a real app page.

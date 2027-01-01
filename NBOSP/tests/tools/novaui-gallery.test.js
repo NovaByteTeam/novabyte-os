@@ -732,7 +732,7 @@ const KIT_CSS = readFileSync(path.join(KIT_DIR, 'nova-ui.css'), 'utf8');
 // animation and state names.
 const NOT_ELEMENTS = new Set([
   'nova-dark', 'nova-indeterminate', 'nova-spin', 'nova-busy-spin',
-  'nova-busy-spin-checked', 'nova-ui',
+  'nova-busy-spin-checked', 'nova-skeleton-pulse', 'nova-ui',
 ]);
 
 function registeredElements() {
