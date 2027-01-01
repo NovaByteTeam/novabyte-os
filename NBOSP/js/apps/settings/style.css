@@ -46,6 +46,7 @@
   .nk-group > nova-row { padding-inline: 0; }
   /* Card rows have no side padding, so widen the highlight without moving text. */
   .nk-group > nova-row[action]:hover {
+    border-radius: var(--nova-r-sm);
     box-shadow: -0.5rem 0 0 var(--nova-bg-hover), 0.5rem 0 0 var(--nova-bg-hover);
   }
   .nk-group > nova-row[action]:focus-visible { outline-offset: var(--nova-space-2); }

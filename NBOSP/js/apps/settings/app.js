@@ -3553,7 +3553,7 @@
 
       const logoRow = createEl('nova-hstack', { className: 'nk-about-logo', gap: 'loose' });
       logoRow.appendChild(createEl('img', { src: '/assets/icon.svg', width: 64, height: 64, alt: '', draggable: false, className: 'nk-about-logo-img' }));
-      const logoMeta = createEl('nova-vstack', { gap: '1' });
+      const logoMeta = createEl('nova-vstack', { gap: '1', align: 'start' });
       logoMeta.append(
         createEl('div', { className: 'nova-title', textContent: 'NovaByte' }),
         createEl('nova-badge', { 'data-os-version': '', 'data-os-version-prefix': 'v', textContent: 'v' + OS.version }),
