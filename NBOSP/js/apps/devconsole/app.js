@@ -51,7 +51,7 @@
     outputToolbar.appendChild(clearBtn);
     outputToolbar.appendChild(exportBtn);
 
-    const inputRow = createEl('nova-hstack', { gap: '8', align: 'start', wrap: 'nowrap' });
+    const inputRow = createEl('nova-hstack', { className: 'devconsole-input-row', gap: '8', align: 'start', wrap: 'nowrap' });
     // textarea instead of <input> so Shift+Enter can insert a newline for
     // multi-line snippets (e.g. a small for-loop). Enter alone still runs.
     // It stays a native element: it is the editor itself.
@@ -80,7 +80,7 @@
     function renderOutput() {
       const q = outputSearch.trim().toLowerCase();
       const visible = q ? entries.filter(e => e.toLowerCase().includes(q)) : entries;
-      output.textContent = visible.length ? visible.join('') : (q ? _t('apps.devconsole.noOutputMatches', { query: outputSearch }) : '');
+      output.textContent = visible.length ? visible.join('').replace(/^\n/, '') : (q ? _t('apps.devconsole.noOutputMatches', { query: outputSearch }) : '');
       output.scrollTop = output.scrollHeight;
     }
 
@@ -181,8 +181,7 @@
     // silently shows no output even though the code succeeded. Awaiting a
     // thenable result here keeps capture active until the async code is
     // actually done running.
-    async function withCapturedConsole(fn) {
-      const captured = [];
+    async function withCapturedConsole(fn, captured) {
       const wrap = (level) => (...args) => {
         captured.push({ level, text: args.map(a => {
           if (typeof a === 'string') return a;
@@ -199,7 +198,7 @@
         if (result && typeof result.then === 'function') {
           result = await result;
         }
-        return { result, captured };
+        return result;
       } finally {
         console.log = REAL_CONSOLE.log;
         console.warn = REAL_CONSOLE.warn;
@@ -275,17 +274,16 @@
         }
         pushEntry(`\n> ${code}\n${text}\n`);
       } else {
+        // Owned here so logs made before a throw still reach the output.
+        const captured = [];
+        let outcome;
         try {
-          const { result, captured } = await withCapturedConsole(() => eval(code));
-          let out = `\n> ${code}\n`;
-          if (captured.length) {
-            out += captured.map(c => `${c.level === 'error' ? '✗' : c.level === 'warn' ? '⚠' : '·'} ${c.text}`).join('\n') + '\n';
-          }
-          out += formatResult(result) + '\n';
-          pushEntry(out);
+          outcome = formatResult(await withCapturedConsole(() => eval(code), captured));
         } catch (e) {
-          pushEntry(`\n> ${code}\nError: ${e.message}\n`);
+          outcome = `Error: ${e.message}`;
         }
+        const logs = captured.map(c => `${c.level === 'error' ? '✗' : c.level === 'warn' ? '⚠' : '·'} ${c.text}\n`).join('');
+        pushEntry(`\n> ${code}\n${logs}${outcome}\n`);
       }
 
       // Push to history unless it's an exact repeat of the last command —
@@ -340,19 +338,15 @@
       }
       const matches = [...names]
         .filter(n => n.startsWith(prefix) && n !== prefix && !/^\d+$/.test(n)) // skip array-index-like keys, noisy for arrays
+        .filter(n => prefix.startsWith('_') || !n.startsWith('__')) // dunders would fill the capped list
         .sort()
         .slice(0, 12); // cap suggestion list length, not a full IDE
       return matches.length ? { base, lastDot, prefix, matches } : null;
     }
 
-    // Appended to document.body, so outside the app's scoped stylesheet: the
-    // box is styled inline from kit tokens and holds kit rows.
-    const acBox = createEl('div', {
-      role: 'listbox',
-      style: 'position:absolute;display:none;z-index:20;max-height:160px;overflow:auto;padding:var(--nova-space-1) 0;background:var(--nova-bg-elevated);backdrop-filter:var(--nova-blur);border:var(--nova-border-width) solid var(--nova-border);border-radius:var(--nova-r-md);box-shadow:var(--nova-elevation-2);font-family:monospace;font-size:11px;'
-    });
-    document.body.appendChild(acBox);
-    state.cleanups.push(() => acBox.remove());
+    // Lives in the input row, not on document.body: window z-indexes would
+    // cover a body-level popup.
+    const acBox = createEl('div', { className: 'devconsole-completions', role: 'listbox' });
 
     let acState = null; // { matches, base, lastDot, selected }
 
@@ -377,11 +371,8 @@
         item.addEventListener('mousedown', (e) => { e.preventDefault(); applyCompletion(name); }, { signal: ac.signal });
         acBox.appendChild(item);
       });
-      const rect = input.getBoundingClientRect();
-      acBox.style.left = rect.left + 'px';
-      acBox.style.width = Math.min(rect.width, 260) + 'px';
       acBox.style.display = 'block';
-      acBox.style.top = (rect.top - acBox.offsetHeight - 8) + 'px'; // above the input, textarea can grow downward into the output pane
+      acBox.children[acState.selected]?.scrollIntoView({ block: 'nearest' });
     }
 
     function updateCompletions() {
@@ -499,6 +490,7 @@
 
     inputRow.appendChild(input);
     inputRow.appendChild(runBtn);
+    inputRow.appendChild(acBox);
     root.appendChild(outputToolbar);
     root.appendChild(inputRow);
     root.appendChild(output);

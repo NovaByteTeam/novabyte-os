@@ -14,4 +14,14 @@
     color: var(--nova-text-muted);
     font-family: monospace; font-size: 12px;
   }
+  .devconsole-input-row { position: relative; }
+  .devconsole-completions {
+    display: none; position: absolute; top: 100%; left: 0; z-index: 1;
+    width: min(260px, 100%); max-height: 160px; overflow: auto;
+    padding: var(--nova-space-1) 0;
+    background: var(--nova-bg-elevated); backdrop-filter: var(--nova-blur);
+    border: var(--nova-border-width) solid var(--nova-border);
+    border-radius: var(--nova-r-md); box-shadow: var(--nova-elevation-2);
+    font-family: monospace; font-size: 11px;
+  }
 }
