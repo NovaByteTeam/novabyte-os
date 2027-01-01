@@ -95,9 +95,9 @@
   --nova-sidebar-width: 200px;
   /* Narrowest text column of a labelled nova-row before its control wraps. */
   --nova-row-text-min: 12rem;
-  --nova-switch-width: 38px;
-  --nova-switch-height: 22px;
-  --nova-switch-inset: 1px;
+  --nova-switch-width: 40px;
+  --nova-switch-height: 24px;
+  --nova-switch-inset: 2px;
   --nova-switch-thumb: #fff;
   --nova-progress-height: 6px;
   --nova-progress-indeterminate: 35%;
