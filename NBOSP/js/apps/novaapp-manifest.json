@@ -2,127 +2,127 @@
   {
     "id": "com.nbosp.appmanager",
     "file": "js/apps/com.nbosp.appmanager.novaapp",
-    "cacheKey": "33b230427e20cb4e8f01020a1ef0949e98fa612e85cc781a79114cd02d638a7a"
+    "cacheKey": "76881b3d55d72dc7cc57bd314ab61f70fbd0f6a2d86dadba7482706b90f4fb21"
   },
   {
     "id": "com.nbosp.browser",
     "file": "js/apps/com.nbosp.browser.novaapp",
-    "cacheKey": "bb674db08cd7f3da272b6e5ca2d50ebe28d0b5f4ba44af1896ed86e3a2e37f04"
+    "cacheKey": "00c0b832080376d3b4fa3730a95f35222bd2e4daf82615784a9e230fd36244a1"
   },
   {
     "id": "com.nbosp.calculator",
     "file": "js/apps/com.nbosp.calculator.novaapp",
-    "cacheKey": "a9e6b102159ccae2ca28fa69e6eab3dc4854982aa36ba99fd011abe85cff6f22"
+    "cacheKey": "1be77bd4292e20064fa10c8f901ee7e13be71a07617ea752fd9529df0f4ae468"
   },
   {
     "id": "com.nbosp.calendar",
     "file": "js/apps/com.nbosp.calendar.novaapp",
-    "cacheKey": "1e26ac30df09066f1d6c3f2071479e721b2916662d0a448dd78b8e4e0c0c1594"
+    "cacheKey": "068ad6ef6a554dc28eeda81fc85a0f982a88abeae89280255eff4831f4a27f14"
   },
   {
     "id": "com.nbosp.clock",
     "file": "js/apps/com.nbosp.clock.novaapp",
-    "cacheKey": "f09ee18217b1e4dd2f4ff7f68ca592bb1ad0aa269c4b92e1383e025cfbbf5822"
+    "cacheKey": "45577cfc285e568652e69c1f68edc9e5f3a64b5e14690b364bf81de22a6a2c82"
   },
   {
     "id": "com.nbosp.contacts",
     "file": "js/apps/com.nbosp.contacts.novaapp",
-    "cacheKey": "e517720cfeeec96cfd98735cd30896c97131606239f1c335e57ae5d30595cc3e"
+    "cacheKey": "a527063833a8f573b696eaf119271c70173deab53917663c5db7cb1534036781"
   },
   {
     "id": "com.nbosp.devconsole",
     "file": "js/apps/com.nbosp.devconsole.novaapp",
-    "cacheKey": "182e01b98622dfd9fe0f5e5b5dc4c8ffc23902c3b9d9e5905d91c5773cac3e67"
+    "cacheKey": "6fce347cba106e9eb108b3d6b2c857cbe2d91293ae77ead76cc34faedb181f36"
   },
   {
     "id": "com.nbosp.downloads",
     "file": "js/apps/com.nbosp.downloads.novaapp",
-    "cacheKey": "4251dde6330d908df876972c1b2fb958d9106aaf86c272f882d977ea9dd98a70"
+    "cacheKey": "f607b4c71f8dc0232796d27cfb0cd1e269dd188da43f1a1655b4260f1f8c6953"
   },
   {
     "id": "com.nbosp.email",
     "file": "js/apps/com.nbosp.email.novaapp",
-    "cacheKey": "fe16c2c3319840147321b0d7b802d439971830c348450f4a498deb6798b1fe95"
+    "cacheKey": "cbe4424d1bee08586a6841e74aa918201287594d14ef7a3b99e5482b982a380f"
   },
   {
     "id": "com.nbosp.events",
     "file": "js/apps/com.nbosp.events.novaapp",
-    "cacheKey": "08411299029e530c7e3d739f0668d6bb50b9537debb9a02382528fbc393453c6"
+    "cacheKey": "760cd226741e9643fb250aff6a0afe044fa91506dd997414b665bea2d4e105a0"
   },
   {
     "id": "com.nbosp.gallery",
     "file": "js/apps/com.nbosp.gallery.novaapp",
-    "cacheKey": "d44dcee57d7ad4d0b04f2cfa6b77a099ca495d0f195be4b8442d8f6ac72fa21b"
+    "cacheKey": "63fd55415067ca3cab940bbc08f82581566edb747ab545dc954b1f8141e5b400"
   },
   {
     "id": "com.nbosp.inspector",
     "file": "js/apps/com.nbosp.inspector.novaapp",
-    "cacheKey": "f8c8a1e5195ac3444c5fcadc1b44aac922ff6ddd9fc3600300f1dd356e3fe20a"
+    "cacheKey": "bb2fcfd2cd648b4cdfcfbd80ab5e82e265746508656ffb50e4773dd41c879975"
   },
   {
     "id": "com.nbosp.install",
     "file": "js/apps/com.nbosp.install.novaapp",
-    "cacheKey": "a3ec1ca0731fecd4f102a66444a5d9b6c988e102f4a9bf45f73f9534873e8af9"
+    "cacheKey": "7fdaf9972dab6832658cd973fd313c1521bcffb81710a406e9905cb4bbaca8d5"
   },
   {
     "id": "com.nbosp.modules",
     "file": "js/apps/com.nbosp.modules.novaapp",
-    "cacheKey": "a1ef6e5cf18eae0e6d762035e3fc4c0f1acd00386e4bb5ee902dcd9c5192dccf"
+    "cacheKey": "51b34515e422e750ec902315a6acc01841e5e842b42a30c0bac5390c2822c271"
   },
   {
     "id": "com.nbosp.music",
     "file": "js/apps/com.nbosp.music.novaapp",
-    "cacheKey": "39fc200d5eacc1bb402b904bd74e605d93935828bb5dd2282f846bc44ff86225"
+    "cacheKey": "08e1ceccd281b189df099fccadb416a5741645a0f07841ea63186bb6883cab62"
   },
   {
     "id": "com.nbosp.packages",
     "file": "js/apps/com.nbosp.packages.novaapp",
-    "cacheKey": "0aea776b19c83eea1429b5208eed5a1cab0e2f62b71392a193ca7dcefd8c3e4f"
+    "cacheKey": "fcd32bf075e2a87a298b8be42796c3eeece4f98b53c8362dabaa8c64f0bcc865"
   },
   {
     "id": "com.nbosp.perf",
     "file": "js/apps/com.nbosp.perf.novaapp",
-    "cacheKey": "e7a4db3c62c39f4bc105678367f5f80f54ffffab5247a997f8db129a8a3757b2"
+    "cacheKey": "ef0ca956cb15637226d56310bf75bc135cab0ce029222667d3f7579519d45c85"
   },
   {
     "id": "com.nbosp.permissions",
     "file": "js/apps/com.nbosp.permissions.novaapp",
-    "cacheKey": "a09a3d9ccae2d3c57d39792098850050a0cd8977f0948927a00bd1c53bfeb339"
+    "cacheKey": "466d12657e9cc7f78f8d08656ba94154a8d3a34647c2faa5e0d0633ba5709cef"
   },
   {
     "id": "com.nbosp.textedit",
     "file": "js/apps/com.nbosp.textedit.novaapp",
-    "cacheKey": "2b20444e9d83d3fcafcb50ae18471915d473d6011f3e47352fec3426d06173c1"
+    "cacheKey": "088168207102019eceb6570873f362ef5a2504a7144390fb0b3ea91ea7cb2941"
   },
   {
     "id": "com.nbosp.search",
     "file": "js/apps/com.nbosp.search.novaapp",
-    "cacheKey": "8c3b8bd3db994420e0890ed688ae665d03e39ad3e6952c9189b275ac8fcc93eb"
+    "cacheKey": "b3af44e48d240914eb90f27b0e36777b8a51117e46dfc3bebcaf867d0125d306"
   },
   {
     "id": "com.nbosp.settings",
     "file": "js/apps/com.nbosp.settings.novaapp",
-    "cacheKey": "ff0dc102f1cf71f72154e6d61850938630d6ca65bc4f25531936601b3082bc1b"
+    "cacheKey": "274c79a3e4ee1cc9f1f828261b6dc3e7d3eefd31093b9dd43038e21dc44b873e"
   },
   {
     "id": "com.nbosp.terminal",
     "file": "js/apps/com.nbosp.terminal.novaapp",
-    "cacheKey": "c3ad9163f18a4ff5af699e723509ea95826d4ebb9b448b2c9c0cfb0bc9746ddd"
+    "cacheKey": "3b33b10c02ee0333186d026d473a3913ef797836d771130fac6eaaad642020f3"
   },
   {
     "id": "com.nbosp.sysaccess",
     "file": "js/apps/com.nbosp.sysaccess.novaapp",
-    "cacheKey": "cea79b994fc9f5828b6374795718d3661241d164148fd8ae7b6a16edce58057d"
+    "cacheKey": "39c3b9250c64d332624d9dfbc7967b4fc3e667763cee07b4cfed87540d541018"
   },
   {
     "id": "com.nbosp.files",
     "file": "js/apps/com.nbosp.files.novaapp",
-    "cacheKey": "9641e3f8d6e9ca005ffa6637103be31878b28cc9028fb69b9c02cef48ea11998"
+    "cacheKey": "9f58713dc79599d7decdb007e0f7b200d7eb1b0a72e51527e0bef26e0b971060"
   },
   {
     "id": "com.nbosp.store",
     "file": "js/apps/com.nbosp.store.novaapp",
-    "cacheKey": "70056f674ec1d5e5e95dce4997e2f73aa60d004f7b9fa60186ae7247939cfbe2"
+    "cacheKey": "2d3836d1883493ab0ed5c538a453704c33d5170e7871329058f9c969b1dbc214"
   },
   {
     "id": "com.nbosp.service.app-loader-optimiser",
@@ -133,25 +133,25 @@
   {
     "id": "com.nbosp.service.background-apps",
     "file": "js/apps/com.nbosp.service.background-apps.novaapp",
-    "cacheKey": "dc4a46083b93c6d38a794e24ddd5217fed5a8aaea2c5c9ed7a7bcb263c2f5ef2",
+    "cacheKey": "78422035c666ad67a27f67650e203227756173f45b1d6c95874b9ccb1f82a4b0",
     "systemService": true
   },
   {
     "id": "com.nbosp.service.calendar-notifier",
     "file": "js/apps/com.nbosp.service.calendar-notifier.novaapp",
-    "cacheKey": "507c5114e79665a7d26e2530db295b1b3f40168bd84940a24a705ea65f0ee52a",
+    "cacheKey": "677e508753ce6fe6c57bbb455e61c21de6360a154f359dc4259f152646f54293",
     "systemService": true
   },
   {
     "id": "com.nbosp.service.debug-overlay",
     "file": "js/apps/com.nbosp.service.debug-overlay.novaapp",
-    "cacheKey": "5ba02978647eabf68a408ec822879097133cb2f04776be22e614c2f454962e9f",
+    "cacheKey": "9cba10fc75cf94ae624fb5cb0d3e001918f48cc4f6785cb7a9fb6168192cfb76",
     "systemService": true
   },
   {
     "id": "com.nbosp.service.default-apps",
     "file": "js/apps/com.nbosp.service.default-apps.novaapp",
-    "cacheKey": "a283c3c6dfa93d180f3d1f27071a107e592afbf474d444b4c7377a62b3b1ce2b",
+    "cacheKey": "f65fd6972d6174d3e9e99cb5f6cb120da1dbfecf557e0303af0e60f289a0863e",
     "systemService": true
   },
   {
@@ -163,18 +163,18 @@
   {
     "id": "com.nbosp.service.event-log",
     "file": "js/apps/com.nbosp.service.event-log.novaapp",
-    "cacheKey": "3c3babf17aaac31e4ddcbe783ef391760cb8f4f8f6f29ce6db2798c8f66c3ec7",
+    "cacheKey": "139bdd95b8e62e15105081e0dc40abd783f80402342654be050c7c3998375628",
     "systemService": true
   },
   {
     "id": "com.nbosp.launcher",
     "file": "js/apps/com.nbosp.launcher.novaapp",
-    "cacheKey": "c5dfe8036e9f548459c380e472681084683e6c83e268b994a8ca5fe5d1f63bc1"
+    "cacheKey": "336be55812de87c1bed5aad34e1535b79c9221df14ee6417c6216d55d95dd596"
   },
   {
     "id": "com.nbosp.service.lock-screen",
     "file": "js/apps/com.nbosp.service.lock-screen.novaapp",
-    "cacheKey": "f369a7872d2d4bca9e13c15c817002628df84c341d0cdec7ffd2125a10aa3687",
+    "cacheKey": "9ac13da656e084c88b6bf5bd861fed630dacefeae7d0fb0036b41a829df31826",
     "systemService": true
   },
   {
@@ -186,25 +186,25 @@
   {
     "id": "com.nbosp.service.notifications",
     "file": "js/apps/com.nbosp.service.notifications.novaapp",
-    "cacheKey": "9df15b87e8f81410edbd3f2aef9c4a8550038bec98e4d40a41ef17ac2fce7865",
+    "cacheKey": "f62fcb7841064c55ddc3246339adb4ec01b80bbb770573e8832f7a2baf11aa2c",
     "systemService": true
   },
   {
     "id": "com.nbosp.service.registry",
     "file": "js/apps/com.nbosp.service.registry.novaapp",
-    "cacheKey": "d9a2114d6f04f3bd8098e096b3704aaecf782e216f1b560e32ff2909be3bb2f6",
+    "cacheKey": "5a9223aa04c21b85a49af19e4133ee542711921e4ca329896ff230181b115c13",
     "systemService": true
   },
   {
     "id": "com.nbosp.service.scanner",
     "file": "js/apps/com.nbosp.service.scanner.novaapp",
-    "cacheKey": "34bc0f4c43a0abbfc50795b468d282e47c5bb6d6735e5d9c951c95fe2ebe8f3e",
+    "cacheKey": "24be4a74aae0126ee9ea5fcb49939ca5ad3a59ebc9ef2b1ebc676b35df6d7fb8",
     "systemService": true
   },
   {
     "id": "com.nbosp.service.screenshots",
     "file": "js/apps/com.nbosp.service.screenshots.novaapp",
-    "cacheKey": "b4cbc06bf3dfd84f4b1dd5e5f99fffeb0a76645510f8b825d73c020b502d2daa",
+    "cacheKey": "6d112ab2d4146b1dd56d2357174443c3bac239a62145f3475c440355bc70db7a",
     "systemService": true
   },
   {
@@ -222,31 +222,31 @@
   {
     "id": "com.nbosp.shell-ui",
     "file": "js/apps/com.nbosp.shell-ui.novaapp",
-    "cacheKey": "74f8f413911490d32138eb558fba4b61fc397609a2bef41a1245b4b163da9c45",
+    "cacheKey": "803b58a07963235ad04ad0eed99e086cdc39caf50a3bd6238347a843629afcc9",
     "systemService": true
   },
   {
     "id": "com.nbosp.service.store-updates",
     "file": "js/apps/com.nbosp.service.store-updates.novaapp",
-    "cacheKey": "a92fff03a470292d8d87fd2afe6d22f9265137bc979789406db3335b6e746906",
+    "cacheKey": "d1649ad81fc77aa7a7c8ad857579725e21e288e7a14f06747dd8e4086b8a525f",
     "systemService": true
   },
   {
     "id": "com.nbosp.service.system-dialogs",
     "file": "js/apps/com.nbosp.service.system-dialogs.novaapp",
-    "cacheKey": "fe322b536ba9e876e5d6947f20e9578f51073ed5edc41d9ab5cab9ae54cc17df",
+    "cacheKey": "1a32e08cd6ffa398932c46cae13c4e1b0f3ba6084d07287556e971c0bd2d3024",
     "systemService": true
   },
   {
     "id": "com.nbosp.service.system-events",
     "file": "js/apps/com.nbosp.service.system-events.novaapp",
-    "cacheKey": "70068a69c0650a1212dbf54f5c56327eac2404544cb016b174ec5a82910f68b0",
+    "cacheKey": "cf09a4d727b370adc1d7809ae2223d885c2bd536ebff21c36534a4beb27ae979",
     "systemService": true
   },
   {
     "id": "com.nbosp.service.tray",
     "file": "js/apps/com.nbosp.service.tray.novaapp",
-    "cacheKey": "c2c49305cd028f349ad6831501a64c74415f49f472abf9a4dc4516da2712622b",
+    "cacheKey": "1fe8de523f9af2a3bdfca3b4f6ca2ff04febe1ca38c72baffc672964c9706aee",
     "systemService": true
   },
   {
@@ -258,19 +258,19 @@
   {
     "id": "com.nbosp.service.system-webview",
     "file": "js/apps/com.nbosp.service.system-webview.novaapp",
-    "cacheKey": "78736b33f74de0b2604ed4fb868c5e9d7d3c6d4debfb31edb3b7d30c80976914",
+    "cacheKey": "07fd017cf83d1317bfed18d45dddbb6a4bd9120478a681010df5ccbd6bcdd428",
     "systemService": true
   },
   {
     "id": "com.nbosp.service.novabyte-system",
     "file": "js/apps/com.nbosp.service.novabyte-system.novaapp",
-    "cacheKey": "c539204d9ed810d2eaba8f10eecbcbe46f075606e110b36ab0d3de98e9f58142",
+    "cacheKey": "51589f661fd02fda01615eecf24648d46dc31726a851bf9372ebb72d84b0d39d",
     "systemService": true
   },
   {
     "id": "com.nbosp.service.easteregg",
     "file": "js/apps/com.nbosp.service.easteregg.novaapp",
-    "cacheKey": "13d5f329f706a996804abff0c7188d2e61b801644a363175a4bd1deffd01c973",
+    "cacheKey": "9dcd7973c43c72493991087b2868fbf1122951504a22075781d1798346c565b5",
     "systemService": true
   },
   {
@@ -282,34 +282,34 @@
   {
     "id": "com.nbosp.novareg",
     "file": "js/apps/com.nbosp.novareg.novaapp",
-    "cacheKey": "e1cfaf33055b4c95f1c4e82393cb5674f7e8554ada0c65742d22c793be65d660"
+    "cacheKey": "6122b85eed42a10b694a01ea6e1e80c1685e9a5a1313905b13b1e1a75973022d"
   },
   {
     "id": "com.nbosp.service.session",
     "file": "js/apps/com.nbosp.service.session.novaapp",
-    "cacheKey": "1d92a4e8453874d85e7edcb2da3931630b27a63e24a69a07e00776ff6c7aacd6",
+    "cacheKey": "8bbe7bf88c525afac3105b5c729b3bcbed704ef5ce7d44776ab2e66926f71841",
     "systemService": true
   },
   {
     "id": "com.nbosp.users",
     "file": "js/apps/com.nbosp.users.novaapp",
-    "cacheKey": "57701c3fee751f008229f1d760e9d0501c2ae6236c1704738a631e540a534db7"
+    "cacheKey": "88f21f5e08b68b253f89ed84cf1a932ea0c81f2c040fcf457df02e7cf1946772"
   },
   {
     "id": "com.nbosp.setup",
     "file": "js/apps/com.nbosp.setup.novaapp",
-    "cacheKey": "7cac29fb90257285ea500eb168bff8337576dd71ab236ae05c1a149dbee90589"
+    "cacheKey": "160c9b81d8c61cbb9f8eff903c435f0604c4aff8d74e3386dfe68b7b89677cda"
   },
   {
     "id": "com.nbosp.localisation",
     "file": "js/apps/com.nbosp.localisation.novaapp",
-    "cacheKey": "c84ac40b87ef9835d02c3a23b811b43a6ef4114d25a075fc00a1b40cf2ebec5d",
+    "cacheKey": "eddbdc9a8a97ef18fa21c09ba742750ded9acb40eb05c13134be0db2b9331431",
     "systemService": true
   },
   {
     "id": "com.nbosp.service.vpn",
     "file": "js/apps/com.nbosp.service.vpn.novaapp",
-    "cacheKey": "31df102e66462afb4d0e0a9a475b95faec871dbca942e185c2d7442fc0cfc9d1",
+    "cacheKey": "39c6bc992bb5241aecd383a8be2a52474c7ad269c08fcbea181335292b7ae4b4",
     "systemService": true
   }
 ]
