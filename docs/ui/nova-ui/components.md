@@ -20,6 +20,7 @@ the rows of a table, is set as a property from script.
 | [Overlays](#overlays) | `nova-sheet`, `nova-modal`, `nova-popover`, `nova-tooltip` |
 | [Layout](#layout) | `nova-vstack`, `nova-hstack`, `nova-zstack`, `nova-spacer`, `nova-grid`, `nova-center`, `nova-page`, `nova-scroll`, `nova-layout`, `nova-split`, `nova-pane` |
 | [Data](#data) | `nova-virtual-list`, `nova-data-table`, `nova-tree` |
+| [Desktop controls](#desktop-controls) | `nova-command-bar`, `nova-menu-bar`, `nova-grid-view`, `nova-toggle-button`, `nova-split-button`, `nova-calendar-view`, `nova-color-picker`, `nova-progress-ring`, `nova-rating`, `nova-pips-pager`, `nova-teaching-tip` |
 | [CSS-only primitives](#css-only-primitives) | `nova-spinner`, `nova-badge`, `nova-card`, `nova-stack`, `nova-toolbar`, `nova-group`, `nova-row` |
 | [Lifecycle and contracts](#lifecycle-and-contracts) | how the elements behave when moved, given odd data, or thrown errors |
 
@@ -1533,6 +1534,122 @@ Enter or Space selects a node. Nodes are expanded when the tree first
 draws, unless the item says `expanded: false`; `expand(id)` opens such a
 node as well. With `multi-select`, the checkbox selects without moving
 the focus and Ctrl-clicking adds to the selection.
+
+## Desktop controls
+
+### nova-command-bar
+
+A toolbar that moves the commands that do not fit into a "⋯" menu, starting
+from the end. Put `nova-button` children in it. Choosing a command in the menu
+clicks the original button. Left and right arrows move between commands.
+Where `ResizeObserver` is missing, overflow is measured only once.
+
+```html
+<nova-command-bar aria-label="Files">
+  <nova-button>New folder</nova-button>
+  <nova-button>Rename</nova-button>
+</nova-command-bar>
+```
+
+### nova-menu-bar
+
+A row of `nova-menu` children. Left and right arrows move between menus, and
+if a menu is open the next one opens. Listen for `select` as on `nova-menu`.
+
+```html
+<nova-menu-bar aria-label="Application">
+  <nova-menu label="File"><nova-menu-item value="new">New</nova-menu-item></nova-menu>
+  <nova-menu label="Edit"><nova-menu-item value="copy">Copy</nova-menu-item></nova-menu>
+</nova-menu-bar>
+```
+
+### nova-grid-view
+
+A selectable grid of tiles. Each child is a tile and needs a `value`. The
+tiles are read when the grid first connects; later additions are not set up.
+
+| Attribute, property or event | Behavior |
+|---|---|
+| `multi-select` | Boolean. Ctrl-click, Cmd-click or Space adds or removes a tile. |
+| `selectedValues` | Read-only array of the selected values. |
+| `selectionchange` event | `event.detail.values`. |
+| `activate` event | Double-click or Enter. `event.detail.value`. |
+
+```html
+<nova-grid-view multi-select aria-label="Folders">
+  <div value="photos">Photos</div>
+  <div value="music">Music</div>
+</nova-grid-view>
+```
+
+### nova-toggle-button and nova-split-button
+
+`nova-toggle-button` stays pressed until activated again. It has `pressed` and
+`disabled` attributes and fires `change` with `event.detail.pressed`.
+
+`nova-split-button` is a main button, named by `label`, beside a menu of its
+`nova-menu-item` children. The main button fires `primary`; the menu fires
+`select`. The attributes and items are read once.
+
+```html
+<nova-toggle-button>Bold</nova-toggle-button>
+<nova-split-button label="Save">
+  <nova-menu-item value="save-as">Save as</nova-menu-item>
+</nova-split-button>
+```
+
+### nova-calendar-view and nova-color-picker
+
+Both have a `value` attribute and property and fire `change` with
+`event.detail.value`. The calendar takes `YYYY-MM-DD`, starts weeks on Monday
+and moves between days with the arrow keys. The color picker takes `#rrggbb`.
+Neither takes part in form submission.
+
+```html
+<nova-calendar-view value="2027-01-14" aria-label="Date"></nova-calendar-view>
+<nova-color-picker value="#58a6ff" aria-label="Color"></nova-color-picker>
+```
+
+### nova-progress-ring, nova-rating and nova-pips-pager
+
+| Element | Attributes | Event |
+|---|---|---|
+| `nova-progress-ring` | `value`, `max` (default `100`) | none |
+| `nova-rating` | `value`, `max` (default `5`); arrow keys change it | `change`, `detail.value` |
+| `nova-pips-pager` | `count`, `selected` (counted from 0) | `change`, `detail.selected` |
+
+```html
+<nova-progress-ring value="65" aria-label="Upload"></nova-progress-ring>
+<nova-rating value="3" aria-label="Rating"></nova-rating>
+<nova-pips-pager count="5" selected="1" aria-label="Pages"></nova-pips-pager>
+```
+
+### nova-teaching-tip
+
+A tip placed below the element that `target` (a CSS selector) names. `heading`
+is its title and its content is the body. `open` shows it. The close button or
+Escape inside the tip removes `open` and fires `close`.
+
+```html
+<nova-button id="search">Search</nova-button>
+<nova-teaching-tip target="#search" heading="Find anything" open>
+  Type to search your files.
+</nova-teaching-tip>
+```
+
+### Closable tabs
+
+Add `closable` to a `nova-tab` to show a close mark; Delete on the focused tab
+does the same. A cancelable `close` event fires with `event.detail.value`.
+Unless you cancel it, the tab is removed. Removing your tab's content is up to
+your app.
+
+```html
+<nova-tabs>
+  <nova-tab value="notes" selected closable>Notes.txt</nova-tab>
+  <nova-tab value="todo" closable>Todo.txt</nova-tab>
+</nova-tabs>
+```
 
 ## CSS-only primitives
 
