@@ -835,8 +835,12 @@ if (hasDom) {
   // the label text comes from the attribute, the control from the light DOM.
   // hint shows helper text under the control, error shows a message in the
   // danger color and marks the control invalid for assistive technology.
+  let novaFieldSerial = 0;
+
   class NovaField extends HTMLElement {
-    static get observedAttributes() { return ['label', 'hint', 'error']; }
+    // `id` is observed so the message id, which is derived from it, follows
+    // an id the app gives the field after connection.
+    static get observedAttributes() { return ['label', 'hint', 'error', 'id']; }
 
     connectedCallback() {
       if (this.__novaReady) return;
@@ -851,13 +855,16 @@ if (hasDom) {
       }
       this.__message = document.createElement('div');
       this.__message.className = 'nova-field-message';
-      this.__message.id = (this.id || 'nova-field') + '-message';
+      // Without an id of its own the field takes a serial, so two fields
+      // never share a message id and aria-describedby finds the right text.
+      this.__message.id = this.id ? `${this.id}-message` : `nova-field-${++novaFieldSerial}-message`;
       this.append(this.__message);
       this.__syncMessage();
     }
 
     attributeChangedCallback(name) {
       if (!this.__novaReady || !this.__text) return;
+      if (name === 'id' && this.id) this.__message.id = `${this.id}-message`;
       if (name === 'label') this.__text.textContent = this.getAttribute('label') ?? '';
       else this.__syncMessage();
     }
@@ -1125,9 +1132,15 @@ if (hasDom) {
       if (this.__novaReady) return;
       this.__novaReady = true;
       this.__syncCurrent();
-      if (!this.hasAttribute('current') && !this.hasAttribute('disabled')) {
-        makeActivatable(this, { role: 'link', activate: () => this.choose() });
-      }
+      this.__syncActivatable();
+    }
+
+    // A crumb is a link unless it is the current page. The state can change
+    // after connection, so this is not decided at connection alone.
+    __syncActivatable() {
+      if (this.hasAttribute('current') || this.__novaActivatable) return;
+      this.__novaActivatable = true;
+      makeActivatable(this, { role: 'link', activate: () => this.choose() });
     }
 
     choose() {
@@ -1140,13 +1153,21 @@ if (hasDom) {
 
     attributeChangedCallback(name) {
       if (!this.__novaReady) return;
-      if (name === 'current') this.__syncCurrent();
-      else syncDisabled(this);
+      if (name === 'current') {
+        this.__syncCurrent();
+        this.__syncActivatable();
+      } else syncDisabled(this);
     }
 
     __syncCurrent() {
-      if (this.hasAttribute('current')) this.setAttribute('aria-current', 'page');
+      const current = this.hasAttribute('current');
+      if (current) this.setAttribute('aria-current', 'page');
       else this.removeAttribute('aria-current');
+      // The current page is not a destination, so it leaves the Tab order.
+      if (this.__novaActivatable) {
+        if (current) this.setAttribute('tabindex', '-1');
+        else syncDisabled(this);
+      }
     }
   }
 

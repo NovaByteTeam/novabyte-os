@@ -615,8 +615,9 @@ document.querySelector('#contact-email').addEventListener('change', event => {
 ```
 
 Removing `error` brings the hint back. The message element keeps an
-`id` derived from the field's `id`, so screen readers read it with the
-control without any wiring from the app.
+`id` derived from the field's `id`, or its own serial when the field has
+none, so screen readers read it with the control without any wiring from
+the app.
 
 ## Forms
 
@@ -845,7 +846,7 @@ chosen.
 
 | Element | Attribute | Behavior |
 |---|---|---|
-| `nova-crumb` | `current` | Boolean. Marks the page the user is on. It is not clickable. |
+| `nova-crumb` | `current` | Boolean. Marks the page the user is on. It is not clickable and leaves the Tab order. It can be set or removed after the element connects. |
 | `nova-crumb` | `disabled` | Boolean. The segment cannot be chosen. |
 | `nova-breadcrumb` | `select` event | Fires when the user picks a segment. `event.detail.value` is the segment's `value`. |
 

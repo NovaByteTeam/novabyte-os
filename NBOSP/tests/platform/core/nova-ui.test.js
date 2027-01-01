@@ -980,6 +980,18 @@ describe('nova-stepper', () => {
 });
 
 describe('nova-field', () => {
+  it('gives every field its own message id and follows a later id', () => {
+    const host = mount('<nova-field label="A" hint="First hint"></nova-field><nova-field label="B" hint="Second hint"></nova-field>');
+    const [first, second] = host.children;
+    const firstMessage = first.querySelector('.nova-field-message').id;
+    const secondMessage = second.querySelector('.nova-field-message').id;
+    expect(firstMessage).not.toBe(secondMessage);
+    expect(firstMessage).toMatch(/^nova-field-\d+-message$/);
+    expect(document.getElementById(secondMessage).textContent).toBe('Second hint');
+    second.id = 'later-field';
+    expect(second.querySelector('.nova-field-message').id).toBe('later-field-message');
+  });
+
   it('wraps the control in a label carrying the label attribute', () => {
     const [field] = mount('<nova-field label="Display name"><nova-text-field></nova-text-field></nova-field>').children;
     const label = field.querySelector('label');
@@ -1115,6 +1127,23 @@ describe('nova-banner', () => {
 });
 
 describe('nova-breadcrumb and nova-crumb', () => {
+  it('becomes a link when current is removed after connection', () => {
+    const [crumb] = mount('<nova-crumb current>Here</nova-crumb>').children;
+    expect(crumb.hasAttribute('tabindex')).toBe(false);
+    crumb.removeAttribute('current');
+    expect(crumb.getAttribute('role')).toBe('link');
+    expect(crumb.getAttribute('tabindex')).toBe('0');
+    expect(crumb.hasAttribute('aria-current')).toBe(false);
+    const chosen = vi.fn();
+    crumb.addEventListener('select', chosen);
+    crumb.click();
+    expect(chosen).toHaveBeenCalledTimes(1);
+    // And the current page leaves the Tab order again.
+    crumb.setAttribute('current', '');
+    expect(crumb.getAttribute('aria-current')).toBe('page');
+    expect(crumb.getAttribute('tabindex')).toBe('-1');
+  });
+
   const crumbMarkup = `
     <nova-breadcrumb aria-label="Current folder">
       <nova-crumb value="/home">Home</nova-crumb>
