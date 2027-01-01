@@ -1650,10 +1650,11 @@ pages, so an app can rely on them.
   `--nova-*` token with a built-in fallback, listed in
   [2. Design tokens](./tokens.md). Override a token to restyle a part of
   the page; no value is hardcoded in an element.
-- Overlays stack by how they are placed, ascending: dropdown lists and
-  menu popups sit in the page with `z-index: var(--nova-elevation-z, 40)`,
-  tooltips and the toast region are fixed overlays at the browser's
-  maximum, and popovers, sheets and modals use the platform's top layer
+- Overlays stack by how they are placed, ascending: menu popups sit in the
+  page with `z-index: var(--nova-elevation-z, 40)`, the dropdown lists of
+  the select, date-time and combobox, tooltips and the toast region are
+  fixed overlays at the browser's maximum, and popovers, sheets and modals
+  use the platform's top layer
   (the `popover` attribute and the native `<dialog>`), which is above
   every z-index. An element that opens upward when there is no room below
   (menu, popover) flips without extra code.
