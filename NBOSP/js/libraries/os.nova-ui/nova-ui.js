@@ -108,6 +108,31 @@ function createNovaCloseIcon() {
   return svg;
 }
 
+// The eye on a password field's reveal button. `hidden` adds the slash of
+// the eye-off form, for the state in which the text is showing.
+function createNovaEyeIcon(hidden) {
+  const namespace = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(namespace, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  svg.classList.add('nova-reveal-icon');
+  const stroke = d => {
+    const path = document.createElementNS(namespace, 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '2');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.append(path);
+  };
+  stroke('M2 12c2.7-5 6-7 10-7s7.3 2 10 7c-2.7 5-6 7-10 7s-7.3-2-10-7z');
+  stroke('M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z');
+  if (hidden) stroke('M4 4l16 16');
+  return svg;
+}
+
 // A user-initiated flip of a checked control. `beforechange` fires first
 // with the proposed state and is cancelable — an app can veto the flip with
 // event.preventDefault(), or a factory-provided onBeforeChange returning
@@ -478,7 +503,7 @@ if (hasDom) {
   class NovaTextField extends HTMLElement {
     static get observedAttributes() {
       return ['type', 'value', 'placeholder', 'disabled', 'invalid', 'readonly', 'maxlength',
-        'name', 'required', 'pattern', 'min', 'max', 'step'];
+        'name', 'required', 'pattern', 'min', 'max', 'step', 'reveal', 'reveal-label', 'hide-label'];
     }
 
     get value() { return this.__input ? this.__input.value : (this.getAttribute('value') ?? ''); }
@@ -514,6 +539,11 @@ if (hasDom) {
     focus(options) { this.__input?.focus(options); }
     select() { this.__input?.select(); }
 
+    // Whether a password field's text is showing. Assign it to show or hide
+    // the text from script; the reveal button does the same.
+    get revealed() { return this.__revealed === true; }
+    set revealed(value) { this.__syncReveal(Boolean(value)); }
+
     connectedCallback() {
       if (this.__novaReady) return;
       this.__novaReady = true;
@@ -543,6 +573,7 @@ if (hasDom) {
         if (!this.hasAttribute('disabled')) input.focus();
       });
       this.__syncSearchClear();
+      this.__syncReveal();
     }
 
     attributeChangedCallback(name) {
@@ -557,6 +588,7 @@ if (hasDom) {
       } else if (this.hasAttribute(name)) input.setAttribute(name, this.getAttribute(name));
       else input.removeAttribute(name);
       this.__syncSearchClear();
+      this.__syncReveal();
     }
 
     __syncSearchClear() {
@@ -586,6 +618,48 @@ if (hasDom) {
       }
       this.__searchClear.hidden = input.value === '';
       this.__searchClear.disabled = input.disabled || input.readOnly;
+    }
+
+    // With `reveal`, a password field carries an eye button that shows or
+    // hides its text. The host keeps type="password"; only the inner input
+    // switches to text while the text is showing. The button is named after
+    // the action it is about to take, from the labels the app supplies so
+    // they follow the language.
+    __syncReveal(show = this.__revealed === true) {
+      // The state is kept even before the field has its input, so a value
+      // set early applies when the field connects.
+      this.__revealed = show;
+      const input = this.__input;
+      if (!input) return;
+      const applicable = this.hasAttribute('reveal') && this.getAttribute('type') === 'password';
+      if (!applicable) {
+        this.__revealButton?.remove();
+        this.__revealButton = null;
+        this.__revealed = false;
+        if (input.type === 'text' && this.getAttribute('type') === 'password') input.type = 'password';
+        return;
+      }
+      if (!this.__revealButton) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'nova-reveal';
+        button.addEventListener('click', event => {
+          event.stopPropagation();
+          this.__syncReveal(!this.__revealed);
+          input.focus();
+        });
+        this.__revealButton = button;
+        this.append(button);
+      }
+      this.__revealed = show;
+      input.type = show ? 'text' : 'password';
+      const label = show
+        ? (this.getAttribute('hide-label') || 'Hide password')
+        : (this.getAttribute('reveal-label') || 'Show password');
+      this.__revealButton.setAttribute('aria-label', label);
+      this.__revealButton.title = label;
+      this.__revealButton.replaceChildren(createNovaEyeIcon(show));
+      this.__revealButton.disabled = input.disabled || input.readOnly;
     }
   }
   novaProxyValidation(NovaTextField, element => element.__input);

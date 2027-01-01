@@ -69,6 +69,8 @@ attributes behave as they do on a native `<input>`.
 | `placeholder`, `maxlength`, `min`, `max`, `step` | Passed to the input unchanged. `maxlength` limits typing; it does not cut a value set from script. |
 | `disabled`, `readonly`, `invalid` | Disable the field, make it read-only, or mark it invalid with `aria-invalid="true"`. |
 | `name`, `required`, `pattern` | Form participation, see [Forms](#forms). |
+| `reveal`, `reveal-label`, `hide-label` | With `type="password"`, `reveal` adds a button inside the field that shows or hides the text. The other two name that button in each state; see below. |
+| `revealed` | Property. Whether a password field's text is showing. Assign it to show or hide the text from script. |
 | `focus()`, `select()` | Move the keyboard focus to the field and select its text. |
 | `checkValidity()`, `reportValidity()`, `validity`, `validationMessage`, `form` | The browser's own validation for the field. |
 
@@ -100,6 +102,31 @@ title.addEventListener('change', () => {
 With `type="search"` the field shows a clear button while it has text. The
 button is labelled `Clear search`; activating it empties the field and fires
 `input` and `change` in the same way as typing.
+
+A password field can show its text. With `reveal`, the field carries an
+eye button inside it; activating the button shows the text and turns the
+icon into a crossed-out eye, and activating it again hides the text. The
+button is named after what it is about to do, so give it both labels in the
+user's language; it also shows the label as a tooltip. The field keeps its
+own `type="password"`, and only the text inside is shown, so a form still
+submits the field as a password. Nothing fires when the text is shown or
+hidden: it is not an edit.
+
+```html
+<nova-text-field id="wifi-passphrase" type="password" reveal
+  reveal-label="Show passphrase" hide-label="Hide passphrase"
+  autocomplete="off" aria-label="Wi-Fi passphrase"></nova-text-field>
+```
+
+```js
+const passphrase = document.querySelector('#wifi-passphrase');
+
+// Show the text from script, as the button does.
+passphrase.revealed = true;
+```
+
+Without labels the button is called `Show password` and `Hide password`.
+The button is disabled while the field is disabled or read-only.
 
 `type="date"`, `time`, `datetime-local`, `month` and `week` keep the native value
 format. Clicking the field opens NovaByte's calendar and clock instead of

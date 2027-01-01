@@ -65,6 +65,8 @@ carry the meaning:
     <nova-radio value="medium" checked>Every 15 minutes</nova-radio>
     <nova-radio value="fast">Continuous</nova-radio>
   </nova-radio-group>
+  <nova-text-field type="password" value="hunter2" reveal
+    reveal-label="Show password" hide-label="Hide password" aria-label="Password"></nova-text-field>
   <nova-swatch-picker aria-label="Accent colour">
     <nova-swatch value="#58a6ff" label="Blue"></nova-swatch>
     <nova-swatch value="#3fb950" label="Green" checked></nova-swatch>

@@ -610,6 +610,87 @@ describe('nova-text-field', () => {
     expect(stylesheet).toMatch(/nova-text-field\[type="color"\] input::-webkit-color-swatch\s*\{[^}]*border:\s*0/);
   });
 
+  describe('reveal', () => {
+    const mountField = attributes => {
+      const field = document.createElement('nova-text-field');
+      field.setAttribute('type', 'password');
+      field.setAttribute('value', 'hunter2');
+      for (const [name, value] of Object.entries(attributes)) field.setAttribute(name, value);
+      document.body.append(field);
+      return field;
+    };
+
+    it('adds a button only to a password field with reveal', () => {
+      expect(mountField({}).querySelector('.nova-reveal')).toBeNull();
+      expect(mountField({ reveal: '', type: 'text' }).querySelector('.nova-reveal')).toBeNull();
+      expect(mountField({ reveal: '', type: 'search' }).querySelector('.nova-search-clear')).not.toBeNull();
+    });
+
+    it('shows an eye button named by the app that toggles the inner input only', () => {
+      const field = mountField({ reveal: '', 'reveal-label': 'Passwort anzeigen', 'hide-label': 'Passwort verbergen' });
+      const input = field.querySelector('input');
+      const button = field.querySelector('.nova-reveal');
+      expect(button.tagName.toLowerCase()).toBe('button');
+      expect(button.getAttribute('aria-label')).toBe('Passwort anzeigen');
+      expect(button.title).toBe('Passwort anzeigen');
+      expect(button.querySelectorAll('svg.nova-reveal-icon path').length).toBe(2);
+      expect(input.type).toBe('password');
+      expect(field.revealed).toBe(false);
+
+      button.click();
+      expect(input.type).toBe('text');
+      expect(field.getAttribute('type')).toBe('password');
+      expect(field.revealed).toBe(true);
+      expect(button.getAttribute('aria-label')).toBe('Passwort verbergen');
+      // The eye gains its slash while the text is showing.
+      expect(button.querySelectorAll('path').length).toBe(3);
+
+      button.click();
+      expect(input.type).toBe('password');
+      expect(button.getAttribute('aria-label')).toBe('Passwort anzeigen');
+      expect(button.querySelectorAll('path').length).toBe(2);
+    });
+
+    it('falls back to English labels and follows the revealed property', () => {
+      const field = mountField({ reveal: '' });
+      const button = field.querySelector('.nova-reveal');
+      expect(button.getAttribute('aria-label')).toBe('Show password');
+      field.revealed = true;
+      expect(field.querySelector('input').type).toBe('text');
+      expect(button.getAttribute('aria-label')).toBe('Hide password');
+      field.revealed = false;
+      expect(field.querySelector('input').type).toBe('password');
+    });
+
+    it('follows later changes to the labels, the type, the switch and disabled', () => {
+      const field = mountField({ reveal: '', 'reveal-label': 'Show' });
+      const input = field.querySelector('input');
+      const button = field.querySelector('.nova-reveal');
+      field.setAttribute('reveal-label', 'Zeigen');
+      expect(button.getAttribute('aria-label')).toBe('Zeigen');
+      field.setAttribute('disabled', '');
+      expect(button.disabled).toBe(true);
+      field.removeAttribute('disabled');
+      field.revealed = true;
+      field.removeAttribute('reveal');
+      expect(field.querySelector('.nova-reveal')).toBeNull();
+      expect(input.type).toBe('password');
+      expect(field.revealed).toBe(false);
+      field.setAttribute('reveal', '');
+      expect(field.querySelector('.nova-reveal')).not.toBeNull();
+      field.setAttribute('type', 'search');
+      expect(field.querySelector('.nova-reveal')).toBeNull();
+    });
+
+    it('keeps the field editable and its value intact across a reveal', () => {
+      const field = mountField({ reveal: '', name: 'secret' });
+      field.revealed = true;
+      expect(field.value).toBe('hunter2');
+      expect(field.querySelector('input').name).toBe('secret');
+      expect(field.getAttribute('type')).toBe('password');
+    });
+  });
+
   it('is a text input wrapper that mirrors value both ways', () => {
     const [field] = mount('<nova-text-field placeholder="Display name">').children;
     const input = field.querySelector('input');

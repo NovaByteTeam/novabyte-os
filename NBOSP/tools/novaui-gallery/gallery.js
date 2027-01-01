@@ -312,7 +312,14 @@
         cell('empty', el('nova-text-field', { placeholder: 'Display name', 'aria-label': 'Display name' })),
         cell('with value', el('nova-text-field', { value: 'Zoe', 'aria-label': 'Named field' })),
         cell('type=search', el('nova-text-field', { type: 'search', placeholder: 'Search shortcuts...', 'aria-label': 'Search shortcuts' })),
-        cell('type=password', el('nova-text-field', { type: 'password', value: '1234', 'aria-label': 'PIN field' }))),
+        cell('type=password', el('nova-text-field', { type: 'password', value: '1234', 'aria-label': 'PIN field' })),
+        cell('type=password reveal', el('nova-text-field', {
+          type: 'password', value: 'hunter2', reveal: '', 'reveal-label': 'Show password', 'hide-label': 'Hide password', 'aria-label': 'Password field',
+        })),
+        cell('reveal, showing', el('nova-text-field', {
+          type: 'password', value: 'hunter2', reveal: '', 'reveal-label': 'Show password', 'hide-label': 'Hide password', 'aria-label': 'Revealed password field',
+          class: 'ng-revealed',
+        }))),
       state(
         cell('disabled', el('nova-text-field', { disabled: '', placeholder: 'Disabled', 'aria-label': 'Disabled name' })),
         cell('invalid', el('nova-text-field', { invalid: '', value: 'not an email', 'aria-label': 'Invalid name' })),
@@ -1526,6 +1533,9 @@
       pane.append(section);
       sections.push(section);
     }
+    // The "showing" password specimen starts revealed; the fields exist
+    // only once their sections are in the pane.
+    pane.querySelectorAll('.ng-revealed').forEach(field => { field.revealed = true; });
 
     const navItems = sections.map(section => {
       const item = el('nova-list-item', { text: section.querySelector('.nova-title').textContent });

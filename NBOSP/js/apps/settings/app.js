@@ -2278,8 +2278,9 @@
       return names.join(' · ');
     }
 
-    // One editable field: a labelled kit text field; secret fields can be
-    // revealed. Returns the field so callers can read its value.
+    // One editable field: a labelled kit text field. A secret field carries
+    // the kit's own reveal button, named in the UI language. Returns the
+    // field so callers can read its value.
     function autofillFieldInput(field, value, signal) {
       const wrap = createEl('nova-field', { label: _t(field.labelKey) });
       const input = kitField({
@@ -2291,22 +2292,11 @@
       });
       if (field.name !== '__title') fieldAttr(input, 'data-autofill-field', field.name);
       if (field.secret) {
-        const row = createEl('nova-hstack', { className: 'nk-field-row', gap: 'tight' });
-        const reveal = kitButton(_t('settings.autofill.reveal'), {
-          pressed: false,
-          onClick: () => {
-            const show = input.querySelector('input').type === 'password';
-            input.querySelector('input').type = show ? 'text' : 'password';
-            input.setAttribute('type', show ? 'text' : 'password');
-            reveal.textContent = _t(show ? 'settings.autofill.hide' : 'settings.autofill.reveal');
-            reveal.setAttribute('aria-pressed', String(show));
-          },
-        });
-        row.append(input, reveal);
-        wrap.appendChild(row);
-      } else {
-        wrap.appendChild(input);
+        input.setAttribute('reveal', '');
+        input.setAttribute('reveal-label', _t('settings.autofill.reveal'));
+        input.setAttribute('hide-label', _t('settings.autofill.hide'));
       }
+      wrap.appendChild(input);
       return { wrap, input };
     }
 

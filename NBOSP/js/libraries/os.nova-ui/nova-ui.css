@@ -529,7 +529,10 @@ nova-text-field[type="color"] input::-moz-color-swatch {
   border: 0;
   border-radius: var(--nova-r-sm);
 }
-nova-text-field .nova-search-clear {
+/* The search field's clear button and the password field's reveal button
+   share one small icon button inside the field. */
+nova-text-field .nova-search-clear,
+nova-text-field .nova-reveal {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -544,7 +547,9 @@ nova-text-field .nova-search-clear {
 }
 nova-text-field .nova-search-clear[hidden] { display: none; }
 nova-text-field .nova-search-clear:hover,
-nova-text-field .nova-search-clear.nova-hover { color: var(--nova-text); }
+nova-text-field .nova-search-clear.nova-hover,
+nova-text-field .nova-reveal:hover,
+nova-text-field .nova-reveal.nova-hover { color: var(--nova-text); }
 nova-text-field:focus-within,
 nova-text-field.nova-focus {
   outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
@@ -1259,7 +1264,8 @@ nova-banner > button[data-nova-dismiss].nova-focus {
   outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
   outline-offset: var(--nova-focus-ring-offset);
 }
-.nova-close-icon {
+.nova-close-icon,
+.nova-reveal-icon {
   display: block;
   width: 1em;
   height: 1em;

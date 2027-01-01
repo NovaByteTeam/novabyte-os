@@ -79,8 +79,6 @@
   .nk-field-short { flex: 0 1 14rem; }
   .nk-field-full { flex: 1 1 auto; }
   .nk-field-grow { flex: 1 1 9rem; min-width: 0; }
-  .nk-field-row { min-width: 0; }
-  .nk-field-row > nova-text-field { flex: 1 1 0; min-width: 0; }
 
   .nk-hint { margin: 0; }
   .nk-caption { margin-block: var(--nova-space-4) var(--nova-space-3); }
