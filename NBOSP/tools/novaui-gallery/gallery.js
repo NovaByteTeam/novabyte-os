@@ -834,6 +834,16 @@
       // These layouts react to their own width, so the row must not shrink-wrap them.
       const row = state(host);
       row.firstElementChild.style.flex = '1';
+      // Showing the detail is the app's job; without it the narrow layout never leaves the list.
+      const listDetail = host.querySelector('nova-list-detail');
+      // Not `select`: the list stays silent when the row is already selected.
+      const openDetail = event => {
+        if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;
+        if (event.target.closest('nova-list-item')) listDetail.setAttribute('show-detail', '');
+      };
+      listDetail?.addEventListener('click', openDetail);
+      listDetail?.addEventListener('keydown', openDetail);
+      listDetail?.addEventListener('back', () => listDetail.removeAttribute('show-detail'));
       return group(name, name, '', row);
     };
     return [
