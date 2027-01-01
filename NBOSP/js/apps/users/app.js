@@ -367,17 +367,13 @@
       return false;
     }
 
-    let toastTimer = 0;
-    function toast(message, isError) {
-      let el = root.querySelector('.nbusers-toast');
-      if (!el) {
-        el = createEl('div', { className: 'nbusers-toast' });
-        root.appendChild(el);
+    async function toast(message, isError) {
+      const kit = await options?.novaLibraries?.import('os.nova-ui');
+      if (!kit) {
+        console.warn('[Users]', message);
+        return;
       }
-      el.textContent = message;
-      el.classList.toggle('error', !!isError);
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.remove(), 5000);
+      kit.NovaUI.createNovaToast({ message, variant: isError ? 'danger' : 'success' });
     }
 
     // Add-user wizard (Table 9): account → credentials → review.

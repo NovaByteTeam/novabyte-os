@@ -1006,7 +1006,11 @@
       if (this.viewMode === 'icon') {
         for (const item of this.filesGrid.children) {
           const node = item._fileNode;
-          if (node) item.classList.toggle('selected', this.selectedIds.has(node.id));
+          if (!node) continue;
+          const selected = this.selectedIds.has(node.id);
+          item.classList.toggle('selected', selected);
+          // The kit's rubber band reads this to extend an existing selection.
+          item.setAttribute('aria-selected', String(selected));
         }
       } else {
         for (const row of this.listBody.children) {
@@ -1155,6 +1159,7 @@
       // Single delegated handler set per parent, torn down via AbortController.
       this.attachDelegatedHandlers(this.filesGrid);
       this.attachDelegatedHandlers(this.listBody);
+      this.wireSelectionKit().catch(error => console.error('[Files] Kit helpers unavailable:', error));
 
       // Empty-area (background) context menu — only when the click lands on
       // the grid itself, not on a file item.
@@ -1170,6 +1175,38 @@
         e.preventDefault();
         this.showEmptyAreaContextMenu(e.clientX, e.clientY);
       }, { signal: this.signal });
+    }
+
+    async wireSelectionKit() {
+      const kit = await this.options.novaLibraries?.import('os.nova-ui');
+      if (!kit || this.signal.aborted) return;
+      const onChange = items => {
+        this.selectedIds = new Set(items.map(item => item._fileNode.id));
+        this.updateSelectionVisuals();
+      };
+      const areas = [[this.filesScroll, '.vault-file'], [this.listBody, '.vault-list-row']];
+      for (const [area, selector] of areas) {
+        const helpers = [
+          kit.NovaUI.createNovaRubberBand(area, { selector, onChange }),
+          kit.NovaUI.createNovaQuickLook(area, item => this.renderPreview(item._fileNode), { selector }),
+        ];
+        this.signal.addEventListener('abort', () => helpers.forEach(helper => helper.destroy()), { once: true });
+      }
+    }
+
+    renderPreview(f) {
+      const preview = createEl('nova-vstack', { gap: 'normal' });
+      preview.append(
+        iconEl(f.type === 'folder' ? 'folder' : this.resolveFileIcon(f), 48),
+        createEl('strong', { textContent: f.name }),
+        createEl('span', {
+          className: 'nova-caption',
+          textContent: f.type === 'folder'
+            ? _t('apps.files.list.folder')
+            : `${mimeToTypeLabel(f.mimeType, f.name)} · ${formatBytes(f.size || 0)}`,
+        }),
+      );
+      return preview;
     }
 
     attachDelegatedHandlers(parent) {
