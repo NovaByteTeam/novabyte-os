@@ -2048,6 +2048,33 @@ nova-wizard-step[hidden] { display: none; }
 .nova-pull-scroller { overscroll-behavior-y: contain; }
 .nova-pull-indicator { display: flex; align-items: center; justify-content: center; height: 0; overflow: hidden; }
 
+.nova-band-host { user-select: none; }
+.nova-band {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  border: var(--nova-border-width) solid var(--nova-accent);
+  background: var(--nova-accent-muted);
+  pointer-events: none;
+}
+.nova-band-selected { background: var(--nova-accent-muted); }
+nova-popover[popover].nova-hover-card,
+nova-popover[popover].nova-quick-look {
+  position: fixed;
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--nova-space-6);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  max-height: 80vh;
+}
+nova-popover[popover].nova-hover-card { max-width: min(20rem, 100vw); }
+nova-popover[popover].nova-quick-look { inset: 0; margin: auto; width: min(40rem, 90vw); height: fit-content; }
+.nova-inspector { min-width: 0; padding: var(--nova-space-6); overflow-wrap: anywhere; }
+.nova-inspector h2 { margin: 0 0 var(--nova-space-5); font: inherit; font-weight: var(--nova-font-weight-title); }
+.nova-inspector dt { color: var(--nova-text-2); }
+.nova-inspector dd { margin: 0 0 var(--nova-space-5); }
+
 /* CSS-only layout fallbacks and the legacy column/grid primitives. */
 nova-stack {
   display: flex;

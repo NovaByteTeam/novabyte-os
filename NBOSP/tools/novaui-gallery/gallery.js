@@ -1396,8 +1396,44 @@
         cell('applyNativeControls(root)', nativeBox),
         cell('applyAppearance(tokens, root): scoped accent', tokenBox)),
       ...historyAndGestureDemos(kit, last, disposers),
+      desktopDemos(kit, last, disposers),
       state(el('span', { class: 'nova-caption', text: 'Last helper event:' }), last));
     return () => disposers.forEach(dispose => dispose());
+  }
+
+  function desktopDemos(kit, last, disposers) {
+    const keep = helper => {
+      disposers.push(() => helper.destroy());
+      return helper;
+    };
+    const names = ['Reports', 'Recipes', 'Music'];
+    const files = el('nova-list', { 'multi-select': '', 'aria-label': 'Desktop demo files', style: 'width:220px' },
+      ...names.map(name => el('nova-list-item', { value: name, text: name })));
+    keep(kit.createNovaQuickLook(files, row => el('p', { text: `Preview of ${row.textContent}` })));
+    const inspector = keep(kit.createNovaInspector(items => ({
+      title: `${items.length} selected`,
+      fields: [{ label: 'Names', value: items.join(', ') }],
+    })));
+    files.addEventListener('select', event => inspector.update(event.detail.values));
+
+    const band = el('div', { class: 'ng-box', style: 'width:220px;height:120px;display:flex;gap:16px;padding:16px' },
+      ...tiles('A', 'B', 'C'));
+    keep(kit.createNovaRubberBand(band, { onChange: items => { last.textContent = `Rubber band: ${items.length} selected`; } }));
+
+    const icon = el('nova-button', { text: 'Right-click for jump list' });
+    keep(kit.createNovaJumpList(icon, {
+      recent: () => names.map(name => ({ label: name, action: () => { last.textContent = `Open ${name}`; } })),
+      tasks: [{ label: 'New window', action: () => { last.textContent = 'New window'; } }],
+    }));
+    const hover = el('nova-button', { text: 'Hover for details' });
+    keep(kit.createNovaHoverCard(hover, () => el('p', { text: 'Reports, 12 items' })));
+
+    return state(
+      cell('Type a name, or Space to preview', files),
+      cell('createNovaInspector', inspector.element),
+      cell('createNovaRubberBand: drag from empty space', band),
+      cell('createNovaJumpList', icon),
+      cell('createNovaHoverCard', hover));
   }
 
   function historyAndGestureDemos(kit, last, disposers) {

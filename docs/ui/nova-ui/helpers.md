@@ -9,6 +9,11 @@ from code.
 |---|---|---|
 | `createNovaPrompt(options)` | `Promise` of a string or `null` | Ask the user for one value. |
 | `createNovaCommandPalette(options)` | `{ element, open, close, toggle, destroy }` | A searchable list of commands. |
+| `createNovaRubberBand(container, options)` | `{ selected, clear, destroy }` | Drag a box to select. |
+| `createNovaQuickLook(container, render, options)` | `{ isOpen, close, destroy }` | Space previews the focused item. |
+| `createNovaInspector(describe, options)` | `{ element, update, destroy }` | A side panel for the selection. |
+| `createNovaJumpList(target, options)` | `{ close, destroy }` | Recent items and tasks on right-click. |
+| `createNovaHoverCard(target, render, options)` | `{ hide, destroy }` | A card on hover or focus. |
 | `createNovaContextMenu(target, items)` | `{ element, hide, destroy }` | A menu that opens on a right-click. |
 | `createNovaPopover(target, options)` | `{ element, show, hide, toggle, destroy }` | A popover anchored to an element. |
 | `createNovaToggle(options)` | An element | A labelled switch in one call. |
@@ -297,6 +302,57 @@ if (typeof NovaUI.createNovaUndoStack === 'function') {
   NovaUI.createNovaShortcut('Mod+Z', () => history.undo());
 }
 ```
+
+## createNovaRubberBand
+
+Drag from empty space to draw a selection box. Ctrl or Cmd toggles what the box
+touches, Shift adds to the selection, and Escape restores it. The container
+scrolls when the pointer nears an edge.
+
+Options are `selector` (default `:scope > *`) and `onChange(selected)`.
+`nova-list-item` rows get `selected`; other items get `aria-selected` and the
+`nova-band-selected` class.
+
+It does not start on an item, a form control or a link, and it ignores touch.
+A container with no empty space has nowhere to start a drag, and rows that a
+virtualized list has not rendered cannot be selected.
+
+## createNovaQuickLook
+
+`render(item)` returns the preview, or `null` for none. Space opens and closes
+it, Escape closes it, and it follows focus while open. Items must be focusable.
+Options are `selector` (default `nova-list-item`) and `label`.
+
+## createNovaInspector
+
+`describe(items)` returns `{ title, fields: [{ label, value }] }`. A value is
+shown as text unless it is a DOM node. Call `update(selection)` with an item, an
+array, or `null`. Place `element` yourself. Options are `label` and `empty`.
+
+## createNovaJumpList
+
+Right-click or the Menu key on `target` opens the entries from `recent()`,
+then `tasks`. Each entry is `{ label, action }`. `recent()` runs on every open,
+and `limit` (default 10) caps it. With nothing to show, the event is left alone.
+The helper does not record recent items; the app supplies them.
+
+## createNovaHoverCard
+
+`render(element)` returns the card content, or `null` for none. The card opens
+after `delay` ms on mouse hover or focus, stays while the pointer is on it, and
+closes on Escape, scroll or a press on the target. Pass `selector` to share one
+card between many elements. It does not open for touch, so do not put anything
+in it that is available nowhere else.
+
+`nova-data-table` uses one to show cells cut off by their column. The table keeps
+focus on itself, so this is a pointer feature.
+
+## Type-to-jump
+
+`nova-list`, `nova-sidebar`, `nova-tree` and `nova-data-table` need no setup:
+typing moves to the next name that starts with what you typed. The buffer clears
+after a short pause, and tapping one letter repeatedly cycles through matches.
+A table matches on its first column.
 
 ## Touch gestures
 

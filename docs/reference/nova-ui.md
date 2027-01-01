@@ -97,7 +97,9 @@ The `NovaUI` namespace additionally exposes the composition helpers —
 `applyAppearance`, `applyNativeControls`, `createNovaPopover`, `createNovaContextMenu`, `createNovaShortcut`, `createNovaUndoStack`, `createNovaLongPress`,
 `createNovaSwipeActions`, `createNovaPullToRefresh`,
 `createNovaToggle`, `createNovaDragReorder`, `createNovaToast`,
-`createNovaPrompt`, `createNovaCommandPalette`, `ready`, and the `tokens`
+`createNovaPrompt`, `createNovaCommandPalette`, `createNovaRubberBand`,
+`createNovaQuickLook`, `createNovaInspector`, `createNovaJumpList`,
+`createNovaHoverCard`, `ready`, and the `tokens`
 array — whose signatures are documented in §4 of
 [`nova-ui.md`](../ui/nova-ui/index.md). UI-building helpers validate required targets
 and throw `TypeError` for invalid arguments. `applyAppearance` ignores a

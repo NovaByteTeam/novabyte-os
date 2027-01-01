@@ -1840,6 +1840,33 @@ if (hasDom) {
   }
 
   // nova-list and nova-sidebar share behaviour; they only differ in styling.
+  // Type-to-jump for lists, trees and tables. match() returns null when the key
+  // is not typing, otherwise the row to move to (-1 when nothing matches).
+  function createTypeAhead(timeout = 600) {
+    let buffer = '';
+    let typedAt = 0;
+    const pending = () => buffer !== '' && Date.now() - typedAt < timeout;
+    function match(event, labels, current) {
+      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey
+        || event.key.length !== 1 || event.target.closest?.('input, textarea, select, [contenteditable]')) return null;
+      // A leading space still selects; inside a word it is part of the name.
+      if (event.key === ' ' && !pending()) return null;
+      if (!pending()) buffer = '';
+      buffer += event.key.toLocaleLowerCase();
+      typedAt = Date.now();
+      // Tapping one letter repeatedly steps through the names starting with it.
+      const repeated = [...buffer].every(letter => letter === buffer[0]);
+      const needle = repeated ? buffer[0] : buffer;
+      const start = repeated ? current + 1 : Math.max(current, 0);
+      for (let step = 0; step < labels.length; step += 1) {
+        const index = (start + step) % labels.length;
+        if (String(labels[index] ?? '').trim().toLocaleLowerCase().startsWith(needle)) return index;
+      }
+      return -1;
+    }
+    return { match, pending };
+  }
+
   class NovaListBase extends HTMLElement {
     connectedCallback() {
       if (!this.hasAttribute('role')) this.setAttribute('role', 'listbox');
@@ -1850,6 +1877,20 @@ if (hasDom) {
       // Capture runs before the row's own activation, which has no event.
       this.addEventListener('click', event => { this.__novaClick = event; }, true);
       this.addEventListener('keydown', event => this.__onMultiKey(event));
+      // Capture, so a space inside a typed name never reaches the row.
+      this.__typeAhead = createTypeAhead();
+      this.addEventListener('keydown', event => this.__onType(event), true);
+    }
+
+    __onType(event) {
+      const rows = this.__rows().filter(row => !row.hidden);
+      const current = rows.indexOf(event.target.closest?.('nova-list-item'));
+      if (current < 0) return;
+      const index = this.__typeAhead.match(event, rows.map(row => row.textContent), current);
+      if (index === null) return;
+      event.preventDefault();
+      event.stopPropagation();
+      rows[index]?.focus();
     }
 
     disconnectedCallback() {
@@ -2401,8 +2442,14 @@ if (hasDom) {
       this.__body = body;
 
       this.append(header, body);
-      this.addEventListener('keydown', event => this.__navigate(event));
+      this.__typeAhead = createTypeAhead();
+      this.addEventListener('keydown', event => this.__jumpByTyping(event) || this.__navigate(event));
       this.addEventListener('click', event => this.__onClick(event));
+      // Cells cut off by their column show the full text on hover.
+      this.__truncationCard = createNovaHoverCard(this, cell => {
+        const text = cell.querySelector('.nova-table-cell-text');
+        return text && text.scrollWidth > text.clientWidth ? text.textContent : null;
+      }, { selector: '.nova-table-cell' });
       // Double-click on an editable cell opens the inline editor directly.
       this.addEventListener('dblclick', event => {
         if (!this.editable) return;
@@ -2418,6 +2465,25 @@ if (hasDom) {
       });
       this.__initColumnResize();
       scheduleNovaRender(this);
+    }
+
+    disconnectedCallback() {
+      this.__truncationCard?.hide();
+    }
+
+    // Matches against the first column, which is where names live.
+    __jumpByTyping(event) {
+      const key = this.__orderedColumns()[0]?.key;
+      const current = this.__cursor?.row ?? 0;
+      const row = this.__typeAhead.match(event, this.__sortedItems().map(item => item?.[key]), current);
+      if (row === null) return false;
+      event.preventDefault();
+      if (row >= 0) {
+        this.__cursor = { row, col: this.__cursor?.col ?? 0 };
+        this.__list.scrollToIndex(row);
+        scheduleNovaRender(this);
+      }
+      return true;
     }
 
     __orderedColumns() {
@@ -3078,6 +3144,16 @@ if (hasDom) {
       const rows = this.__visible();
       if (rows.length === 0) return;
       const active = Math.min(Math.max(this.__active, 0), rows.length - 1);
+      this.__typeAhead ??= createTypeAhead();
+      const typed = this.__typeAhead.match(event, rows.map(entry => entry.item.label ?? entry.item.id), active);
+      if (typed !== null) {
+        event.preventDefault();
+        if (typed < 0) return;
+        this.__active = typed;
+        scheduleNovaRender(this);
+        this.__focusActive();
+        return;
+      }
       if (event.key === 'ArrowDown') this.__active = Math.min(active + 1, rows.length - 1);
       else if (event.key === 'ArrowUp') this.__active = Math.max(active - 1, 0);
       else if (event.key === 'Home') this.__active = 0;
@@ -6896,6 +6972,411 @@ const ready = (async () => {
     return Object.freeze({ element: overlay, open, close, toggle, destroy });
   }
 
+  // Drag a box from empty space to select. Ctrl/Cmd toggles, Shift adds,
+  // Escape puts the old selection back. Virtualized rows that are not in the
+  // DOM cannot be hit.
+  function createNovaRubberBand(container, { selector = ':scope > *', onChange } = {}) {
+    if (!container?.addEventListener || !container.querySelectorAll) {
+      throw new TypeError('createNovaRubberBand: needs a container element');
+    }
+    const band = document.createElement('div');
+    band.className = 'nova-band';
+    band.setAttribute('aria-hidden', 'true');
+    const madeRelative = ['', 'static'].includes(getComputedStyle(container).position);
+    if (madeRelative) container.style.setProperty('position', 'relative');
+    container.classList.add('nova-band-host');
+    const items = () => [...container.querySelectorAll(selector)]
+      .filter(item => item !== band && !item.hidden && !item.hasAttribute('disabled'));
+    const isListRow = item => item.localName === 'nova-list-item';
+    const isSelected = item => (isListRow(item)
+      ? item.hasAttribute('selected') : item.getAttribute('aria-selected') === 'true');
+    const selected = () => items().filter(isSelected);
+    let drag = null;
+
+    function select(wanted) {
+      let changed = false;
+      for (const item of items()) {
+        const on = wanted(item);
+        if (on === isSelected(item)) continue;
+        changed = true;
+        if (isListRow(item)) item.toggleAttribute('selected', on);
+        else {
+          item.setAttribute('aria-selected', String(on));
+          item.classList.toggle('nova-band-selected', on);
+        }
+      }
+      if (changed) onChange?.(selected());
+    }
+
+    // Content coordinates, so the box stays anchored while the container scrolls.
+    function toContent(clientX, clientY) {
+      const box = container.getBoundingClientRect();
+      return {
+        x: clientX - box.left - container.clientLeft + container.scrollLeft,
+        y: clientY - box.top - container.clientTop + container.scrollTop,
+      };
+    }
+
+    function draw() {
+      const end = toContent(drag.clientX, drag.clientY);
+      const clamp = (value, max) => Math.max(0, max ? Math.min(value, max) : value);
+      const x = clamp(end.x, drag.maxX);
+      const y = clamp(end.y, drag.maxY);
+      const left = Math.min(drag.start.x, x);
+      const top = Math.min(drag.start.y, y);
+      const right = Math.max(drag.start.x, x);
+      const bottom = Math.max(drag.start.y, y);
+      for (const [name, value] of [['left', left], ['top', top], ['width', right - left], ['height', bottom - top]]) {
+        band.style.setProperty(name, `${value}px`);
+      }
+      select(item => {
+        const box = item.getBoundingClientRect();
+        const from = toContent(box.left, box.top);
+        const hit = from.x < right && from.x + box.width > left && from.y < bottom && from.y + box.height > top;
+        if (drag.toggle) return hit !== drag.base.has(item);
+        return hit || (drag.add && drag.base.has(item));
+      });
+    }
+
+    // Holding the pointer near an edge keeps scrolling toward it.
+    function autoScroll() {
+      const box = container.getBoundingClientRect();
+      const speed = (point, start, end) => (point > end - 24 ? 12 : point < start + 24 ? -12 : 0);
+      const before = [container.scrollLeft, container.scrollTop];
+      container.scrollLeft += speed(drag.clientX, box.left, box.right);
+      container.scrollTop += speed(drag.clientY, box.top, box.bottom);
+      if (before[0] !== container.scrollLeft || before[1] !== container.scrollTop) draw();
+      drag.frame = requestAnimationFrame(autoScroll);
+    }
+
+    function finish(cancelled) {
+      if (!drag) return;
+      const { started, base, add, toggle, controller, frame } = drag;
+      drag = null;
+      controller.abort();
+      cancelAnimationFrame(frame);
+      band.remove();
+      if (cancelled) {
+        if (started) select(item => base.has(item));
+        return;
+      }
+      if (!started) {
+        if (!add && !toggle) select(() => false);
+        return;
+      }
+      // The click that ends a drag must not reach anything under it.
+      const swallow = event => event.stopPropagation();
+      container.addEventListener('click', swallow, { capture: true, once: true });
+      setTimeout(() => container.removeEventListener('click', swallow, { capture: true }), 0);
+    }
+
+    function onPointerDown(event) {
+      if (drag || event.button !== 0 || event.pointerType === 'touch') return;
+      const hit = event.target.closest?.(`${selector.replace(':scope > ', '')}, button, input, select, textarea, a`);
+      if (hit && hit !== container && container.contains(hit)) return;
+      const box = container.getBoundingClientRect();
+      // A press on the scrollbar is a scroll, not a selection.
+      if (container.clientWidth && (event.clientX - box.left - container.clientLeft >= container.clientWidth
+        || event.clientY - box.top - container.clientTop >= container.clientHeight)) return;
+      const controller = new AbortController();
+      drag = {
+        controller,
+        clientX: event.clientX,
+        clientY: event.clientY,
+        start: toContent(event.clientX, event.clientY),
+        base: new Set(selected()),
+        add: event.shiftKey,
+        toggle: event.ctrlKey || event.metaKey,
+        maxX: container.scrollWidth,
+        maxY: container.scrollHeight,
+        started: false,
+      };
+      const { signal } = controller;
+      window.addEventListener('pointermove', move => {
+        const distance = Math.hypot(move.clientX - drag.clientX, move.clientY - drag.clientY);
+        if (!drag.started && distance < 4) return;
+        drag.clientX = move.clientX;
+        drag.clientY = move.clientY;
+        if (!drag.started) {
+          drag.started = true;
+          container.append(band);
+          drag.frame = requestAnimationFrame(autoScroll);
+        }
+        draw();
+      }, { signal });
+      window.addEventListener('pointerup', () => finish(false), { signal });
+      window.addEventListener('pointercancel', () => finish(true), { signal });
+      window.addEventListener('blur', () => finish(true), { signal });
+      window.addEventListener('keydown', press => {
+        if (press.key !== 'Escape' || !drag.started) return;
+        press.preventDefault();
+        press.stopPropagation();
+        finish(true);
+      }, { signal, capture: true });
+      container.addEventListener('scroll', () => { if (drag.started) draw(); }, { signal });
+    }
+
+    container.addEventListener('pointerdown', onPointerDown);
+    return Object.freeze({
+      get selected() { return selected(); },
+      clear: () => select(() => false),
+      destroy() {
+        finish(true);
+        container.removeEventListener('pointerdown', onPointerDown);
+        container.classList.remove('nova-band-host');
+        if (madeRelative) container.style.removeProperty('position');
+      },
+    });
+  }
+
+  // Space previews the focused item and Space or Escape closes it. Focus stays
+  // in the list, so the arrow keys move the preview along.
+  function createNovaQuickLook(container, render, { selector = 'nova-list-item', label = 'Preview' } = {}) {
+    if (!container?.addEventListener || typeof render !== 'function') {
+      throw new TypeError('createNovaQuickLook: needs a container and a render function');
+    }
+    let panel = null;
+    function close() {
+      panel?.hide();
+      panel?.remove();
+      panel = null;
+    }
+    function show(item) {
+      const content = render(item);
+      if (content === null || content === undefined) {
+        close();
+        return false;
+      }
+      if (!panel) {
+        panel = document.createElement('nova-popover');
+        panel.setAttribute('popover', 'manual');
+        panel.setAttribute('role', 'region');
+        panel.setAttribute('aria-label', label);
+        panel.setAttribute('aria-live', 'polite');
+        panel.className = 'nova-quick-look';
+        document.body.append(panel);
+        panel.show();
+      }
+      panel.replaceChildren(content);
+      return true;
+    }
+    const listeners = listenNova(container, [
+      ['keydown', event => {
+        if (event.key === 'Escape' && panel) {
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+          return;
+        }
+        if (event.key !== ' ' || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey
+          || event.target.closest?.('input, textarea, select, [contenteditable]')) return;
+        const item = event.target.closest?.(selector);
+        if (!item) return;
+        // A held key must not flicker the panel open and shut.
+        if (!event.repeat) {
+          if (panel) close();
+          else if (!show(item)) return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+      }, { capture: true }],
+      ['focusin', event => {
+        const item = event.target.closest?.(selector);
+        if (panel && item) show(item);
+      }],
+      ['focusout', event => {
+        if (!container.contains(event.relatedTarget) && !panel?.contains(event.relatedTarget)) close();
+      }],
+    ]);
+    return Object.freeze({
+      get isOpen() { return panel !== null; },
+      close,
+      destroy() {
+        close();
+        listeners.abort();
+      },
+    });
+  }
+
+  // A side panel describing the selection. The caller decides what to show:
+  // describe(items) returns { title, fields: [{ label, value }] }.
+  function createNovaInspector(describe, { label = 'Inspector', empty = 'Nothing selected' } = {}) {
+    if (typeof describe !== 'function') throw new TypeError('createNovaInspector: describe must be a function');
+    const element = document.createElement('aside');
+    element.className = 'nova-inspector';
+    element.setAttribute('aria-label', label);
+    function update(selection) {
+      const items = selection === null || selection === undefined ? [] : [selection].flat();
+      if (items.length === 0) {
+        const note = document.createElement('p');
+        note.textContent = empty;
+        element.replaceChildren(note);
+        return;
+      }
+      const { title, fields = [] } = describe(items);
+      const heading = document.createElement('h2');
+      heading.textContent = title;
+      const list = document.createElement('dl');
+      for (const field of fields) {
+        const term = document.createElement('dt');
+        term.textContent = field.label;
+        const detail = document.createElement('dd');
+        if (field.value instanceof Node) detail.append(field.value);
+        else detail.textContent = String(field.value ?? '—');
+        list.append(term, detail);
+      }
+      element.replaceChildren(heading, list);
+    }
+    update(null);
+    return Object.freeze({ element, update, destroy: () => element.remove() });
+  }
+
+  // Right-click menu of recent items and tasks, for a dock or launcher icon.
+  // recent() is read on every open so the list is never stale.
+  function createNovaJumpList(target, { recent = () => [], tasks = [], limit = 10 } = {}) {
+    if (!target?.addEventListener || typeof recent !== 'function') {
+      throw new TypeError('createNovaJumpList: needs a target and a recent function');
+    }
+    let menu = null;
+    const close = () => {
+      menu?.destroy();
+      menu = null;
+    };
+    const listeners = listenNova(target, [
+      ['contextmenu', event => {
+        if (event.defaultPrevented) return;
+        const opened = recent().slice(0, limit);
+        const entries = [...opened, ...(opened.length && tasks.length ? ['separator'] : []), ...tasks];
+        close();
+        if (entries.length === 0) return;
+        event.preventDefault();
+        const anchor = document.createElement('div');
+        menu = createNovaContextMenu(anchor, entries);
+        document.body.append(menu.element);
+        // The Menu key reports 0,0: anchor to the icon instead.
+        const box = target.getBoundingClientRect();
+        const fromKeyboard = event.clientX === 0 && event.clientY === 0;
+        anchor.dispatchEvent(new MouseEvent('contextmenu', {
+          cancelable: true,
+          clientX: fromKeyboard ? box.left : event.clientX,
+          clientY: fromKeyboard ? box.top : event.clientY,
+        }));
+      }],
+    ]);
+    return Object.freeze({
+      close,
+      destroy() {
+        close();
+        listeners.abort();
+      },
+    });
+  }
+
+  // A richer tooltip that stays open while the pointer is on it and closes on
+  // Escape. With a selector, one card serves every match inside the target.
+  function createNovaHoverCard(target, render, { selector = null, delay = 500, closeDelay = 150 } = {}) {
+    if (!target?.addEventListener || typeof render !== 'function') {
+      throw new TypeError('createNovaHoverCard: needs a target and a render function');
+    }
+    let card = null;
+    let anchor = null;
+    let openTimer = null;
+    let closeTimer = null;
+    let cardEvents = null;
+    let describedBy = null;
+
+    function hide() {
+      clearTimeout(openTimer);
+      clearTimeout(closeTimer);
+      cardEvents?.abort();
+      if (card) {
+        if (describedBy === null) anchor.removeAttribute('aria-describedby');
+        else anchor.setAttribute('aria-describedby', describedBy);
+        card.hide();
+        card.remove();
+      }
+      card = null;
+      anchor = null;
+    }
+    const hideSoon = () => {
+      clearTimeout(openTimer);
+      clearTimeout(closeTimer);
+      closeTimer = setTimeout(hide, closeDelay);
+    };
+
+    function show(element) {
+      hide();
+      if (!element.isConnected) return;
+      const content = render(element);
+      if (content === null || content === undefined) return;
+      anchor = element;
+      card = document.createElement('nova-popover');
+      card.setAttribute('popover', 'manual');
+      card.setAttribute('role', 'tooltip');
+      card.className = 'nova-hover-card';
+      card.append(content);
+      document.body.append(card);
+      describedBy = anchor.getAttribute('aria-describedby');
+      anchor.setAttribute('aria-describedby', card.id);
+      const box = anchor.getBoundingClientRect();
+      card.show();
+      const size = card.getBoundingClientRect();
+      const left = Math.max(Math.min(box.left, window.innerWidth - size.width), 0);
+      const above = box.bottom + size.height > window.innerHeight;
+      card.style.setProperty('left', `${left}px`);
+      card.style.setProperty('top', `${above ? Math.max(box.top - size.height, 0) : box.bottom}px`);
+      cardEvents = listenNova(card, [
+        ['pointerenter', () => clearTimeout(closeTimer)],
+        ['pointerleave', hideSoon],
+      ]);
+      document.addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        hide();
+      }, { capture: true, signal: cardEvents.signal });
+      document.addEventListener('scroll', event => {
+        if (!card.contains(event.target)) hide();
+      }, { capture: true, signal: cardEvents.signal });
+    }
+
+    const match = node => {
+      if (!selector) return target;
+      const found = node?.closest?.(selector);
+      return found && target.contains(found) ? found : null;
+    };
+    function enter(element, wait) {
+      clearTimeout(closeTimer);
+      if (element === anchor) return;
+      clearTimeout(openTimer);
+      openTimer = setTimeout(() => show(element), wait);
+    }
+    const leave = event => {
+      const from = match(event.target);
+      if (from && !from.contains(event.relatedTarget) && !card?.contains(event.relatedTarget)) hideSoon();
+    };
+    const listeners = listenNova(target, [
+      ['pointerover', event => {
+        const element = match(event.target);
+        if (element && event.pointerType !== 'touch') enter(element, delay);
+      }],
+      ['pointerout', leave],
+      ['focusin', event => {
+        const element = match(event.target);
+        if (element) enter(element, delay);
+      }],
+      ['focusout', leave],
+      ['pointerdown', hide],
+    ]);
+    return Object.freeze({
+      hide,
+      destroy() {
+        hide();
+        listeners.abort();
+      },
+    });
+  }
+
   const NovaUI = Object.freeze({
     api: API_VERSION,
     tokens: Object.freeze(Object.values(TOKEN_MAP)),
@@ -6913,6 +7394,11 @@ const ready = (async () => {
     createNovaPullToRefresh,
     createNovaPrompt,
     createNovaCommandPalette,
+    createNovaRubberBand,
+    createNovaQuickLook,
+    createNovaInspector,
+    createNovaJumpList,
+    createNovaHoverCard,
     ready,
   });
 
