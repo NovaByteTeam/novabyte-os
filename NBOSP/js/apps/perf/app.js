@@ -43,24 +43,6 @@
 
     let paused = false;
 
-    const canvas = document.createElement('canvas');
-    canvas.id = 'perf-chart-fps';
-    canvas.className = 'perf-chart perf-chart-fps';
-    body.appendChild(canvas);
-    body.appendChild(createEl('div', { className: 'nova-caption perf-caption', textContent: _t('apps.perf.fps') }));
-
-    const memCanvas = document.createElement('canvas');
-    memCanvas.id = 'perf-chart-mem';
-    memCanvas.className = 'perf-chart perf-chart-small';
-    body.appendChild(memCanvas);
-    body.appendChild(createEl('div', { className: 'nova-caption perf-caption', textContent: _t('apps.perf.memoryMb') }));
-
-    const domCanvas = document.createElement('canvas');
-    domCanvas.id = 'perf-chart-dom';
-    domCanvas.className = 'perf-chart perf-chart-small';
-    body.appendChild(domCanvas);
-    body.appendChild(createEl('div', { className: 'nova-caption perf-caption', textContent: _t('apps.perf.domNodes') }));
-
     // Threshold alerts. FPS uses a *sustained* check (N consecutive
     // sub-threshold samples, not one dip) since a single low reading during
     // e.g. a window open animation is normal and not worth flagging. DOM
@@ -72,7 +54,7 @@
     let fpsBelowThresholdStreak = 0;
     let domBaseline = null;
 
-    const stats = createEl('nova-grid', { className: 'perf-stats', gap: '8', 'min-item-size': '180px' });
+    const stats = createEl('nova-grid', { className: 'perf-stats', gap: '8', 'min-item-size': '120px' });
     const addStat = (label, valueEl) => {
       const card = createEl('nova-card', { className: 'perf-stat' });
       card.appendChild(createEl('div', { className: 'nova-caption', textContent: label }));
@@ -93,6 +75,24 @@
     addStat(_t('apps.perf.longTasks'), longEl);
 
     body.appendChild(stats);
+
+    const canvas = document.createElement('canvas');
+    canvas.id = 'perf-chart-fps';
+    canvas.className = 'perf-chart perf-chart-fps';
+    body.appendChild(createEl('div', { className: 'nova-caption perf-caption', textContent: _t('apps.perf.fps') }));
+    body.appendChild(canvas);
+
+    const memCanvas = document.createElement('canvas');
+    memCanvas.id = 'perf-chart-mem';
+    memCanvas.className = 'perf-chart perf-chart-small';
+    body.appendChild(createEl('div', { className: 'nova-caption perf-caption', textContent: _t('apps.perf.memoryMb') }));
+    body.appendChild(memCanvas);
+
+    const domCanvas = document.createElement('canvas');
+    domCanvas.id = 'perf-chart-dom';
+    domCanvas.className = 'perf-chart perf-chart-small';
+    body.appendChild(createEl('div', { className: 'nova-caption perf-caption', textContent: _t('apps.perf.domNodes') }));
+    body.appendChild(domCanvas);
 
     // Per-window DOM node breakdown. state.content (each window's own
     // .window-content div) is stored directly on the OS.windows Map entry
@@ -189,7 +189,7 @@
     let netSearch = '';
 
     const networkSection = createEl('nova-vstack', { className: 'perf-section', gap: '8' });
-    const netHeader = createEl('nova-hstack', { align: 'center', gap: '8', wrap: 'nowrap' });
+    const netHeader = createEl('nova-hstack', { align: 'center', gap: '8', wrap: 'wrap' });
     netHeader.appendChild(createEl('h4', { className: 'nova-title perf-section-title', textContent: _t('apps.perf.network') }));
     const netSourceSelect = createEl('nova-select', { className: 'perf-source', 'aria-label': _t('apps.perf.sourceAll') });
     [['all', _t('apps.perf.sourceAll')], ['os', _t('apps.perf.sourceOsApps')], ['browser', _t('apps.perf.sourceBrowserTabs')]].forEach(([val, label]) => {

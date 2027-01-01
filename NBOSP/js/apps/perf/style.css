@@ -2,13 +2,13 @@
 .app-window[data-app-id="com.nbosp.perf"] {
   .window-content { min-width: 0; min-height: 0; overflow: hidden; }
   .perf-toolbar, .perf-stats, .perf-section { margin-block-end: var(--nova-space-6); }
-  .perf-chart { display: block; box-sizing: border-box; width: 100%; background: var(--nova-bg-elevated); border: 1px solid var(--nova-border-subtle); border-radius: var(--nova-r-sm); }
+  .perf-chart { display: block; margin-block-end: var(--nova-space-5); box-sizing: border-box; width: 100%; background: var(--nova-bg-elevated); border: 1px solid var(--nova-border-subtle); border-radius: var(--nova-r-sm); }
   .perf-chart-fps { height: 120px; }
   .perf-chart-small { height: 80px; }
-  .perf-caption { margin: var(--nova-space-1) 0 var(--nova-space-5); }
+  .perf-caption { margin-block-end: var(--nova-space-2); }
   .perf-stat { padding: var(--nova-space-5); }
-  .perf-value { font-size: 13px; }
-  .perf-fps { color: var(--nova-success); font-size: 20px; font-weight: 700; }
+  .perf-value { font-size: 20px; }
+  .perf-fps { color: var(--nova-success); font-weight: 700; }
   .perf-section-title { margin: 0; font-size: 13px; color: var(--nova-accent); }
   .perf-list { margin: 0; font-size: 11px; }
   .perf-list-tall { max-height: 180px; overflow: auto; }
@@ -21,7 +21,7 @@
   .perf-link { cursor: pointer; color: var(--nova-accent); }
   .perf-body { margin: var(--nova-space-2) 0 0; padding: var(--nova-space-4); border-radius: var(--nova-r-control); background: var(--nova-bg-sunken); max-height: 160px; overflow: auto; white-space: pre-wrap; overflow-wrap: break-word; font-size: 10px; }
   .perf-mono { font-family: ui-monospace, monospace; }
-  .perf-search { flex: 1; min-width: 100px; }
+  .perf-search { flex: 1; min-width: 140px; }
   .perf-ok { color: var(--nova-success); }
   .perf-warn { color: var(--nova-warning); }
   .perf-bad { color: var(--nova-danger); }
