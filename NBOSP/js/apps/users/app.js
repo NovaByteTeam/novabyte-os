@@ -277,13 +277,12 @@
 
       const table = createEl('table', { className: 'nbusers-table' });
       const head = createEl('tr');
-      for (const label of [_t('apps.users.table.account'), _t('apps.users.table.username'), _t('apps.users.table.role'), _t('apps.users.table.status'), _t('apps.users.table.lastSignIn'), _t('apps.users.table.storage'), _t('apps.users.table.actions')]) {
+      for (const label of [_t('apps.users.table.account'), _t('apps.users.table.role'), _t('apps.users.table.status'), _t('apps.users.table.lastSignIn'), _t('apps.users.table.storage')]) {
         head.appendChild(createEl('th', { textContent: label }));
       }
       const thead = createEl('thead');
       thead.appendChild(head);
       table.appendChild(thead);
-      const tbody = createEl('tbody');
 
       for (const user of usersCache) {
         const usage = usageFor(user.uid);
@@ -292,6 +291,7 @@
         const pct = quota ? Math.min(100, Math.round(used / quota * 100)) : 0;
 
         const row = createEl('tr');
+        const group = createEl('tbody', { className: 'nbusers-account' });
 
         const cellAccount = createEl('td');
         const accountInfo = createEl('div', { className: 'nbusers-account-info' });
@@ -299,11 +299,11 @@
         const nameWrap = createEl('nova-vstack', { gap: '1' });
         nameWrap.appendChild(createEl('div', { className: 'nbusers-account-name', textContent: user.displayName || user.username }));
         if (user.locked) nameWrap.appendChild(createEl('div', { className: 'nova-caption nbusers-locked-note', textContent: _t('apps.users.lockedNeedsUnlock') }));
+        nameWrap.insertBefore(createEl('div', { className: 'nova-caption', textContent: user.username }), nameWrap.children[1] || null);
         accountInfo.appendChild(nameWrap);
         cellAccount.appendChild(accountInfo);
         row.appendChild(cellAccount);
 
-        row.appendChild(createEl('td', { textContent: user.username }));
         row.appendChild(createEl('td', null, [
           createEl('nova-badge', { className: `nbusers-chip ${user.role}`, variant: user.role === 'standard' ? 'neutral' : null, textContent: user.roleLabel || user.role }),
         ]));
@@ -321,7 +321,8 @@
         row.appendChild(cellQuota);
 
         const cellActions = createEl('td');
-        const actions = createEl('nova-hstack', { className: 'nbusers-rowactions' });
+        cellActions.colSpan = head.children.length;
+        const actions = createEl('nova-hstack', { className: 'nbusers-rowactions', gap: '6', wrap: 'wrap' });
 
         const mkBtn = (label, className, handler, title) => {
           const btn = createEl('nova-button', { className, variant: className === 'danger' ? 'danger' : null, textContent: label });
@@ -349,11 +350,9 @@
           actions.appendChild(mkBtn(_t('apps.users.actions.delete'), 'danger', () => renderDeleteUser(user), _t('apps.users.actions.deleteTitle')));
         }
         cellActions.appendChild(actions);
-        row.appendChild(cellActions);
-
-        tbody.appendChild(row);
+        group.append(row, createEl('tr', null, [cellActions]));
+        table.appendChild(group);
       }
-      table.appendChild(tbody);
       body.appendChild(table);
     }
 
@@ -387,7 +386,7 @@
       body.appendChild(createEl('h2', { className: 'nova-title nbusers-heading', textContent: _t('apps.users.addAccount') }));
       body.appendChild(createEl('p', { className: 'nova-caption nbusers-subtitle', textContent: _t('apps.users.add.subtitle') }));
 
-      const form = createEl('nova-vstack', { className: 'nbusers-form', gap: '10' });
+      const form = createEl('nova-vstack', { className: 'nbusers-form', gap: '4' });
       const fields = [
         { id: 'nu-display', label: _t('apps.users.fields.displayName'), type: 'text', placeholder: _t('apps.users.fields.displayNamePlaceholder') },
         { id: 'nu-username', label: _t('apps.users.fields.usernameLabel'), type: 'text', placeholder: _t('apps.users.fields.usernamePlaceholder') },
@@ -466,7 +465,7 @@
       body.appendChild(createEl('h2', { className: 'nova-title nbusers-heading', textContent: _t('apps.users.editTitle', { name: user.displayName || user.username }) }));
       body.appendChild(createEl('p', { className: 'nova-caption nbusers-subtitle', textContent: _t('apps.users.edit.subtitle') }));
 
-      const form = createEl('nova-vstack', { className: 'nbusers-form', gap: '10' });
+      const form = createEl('nova-vstack', { className: 'nbusers-form', gap: '4' });
       const displayNameInput = createEl('nova-text-field', { type: 'text', value: user.displayName || '' });
       const roleSelect = createEl('nova-select');
       roleSelect.appendChild(createEl('option', { value: 'standard', textContent: _t('apps.users.roles.standard') }));
@@ -602,11 +601,19 @@
       const status = createEl('div', { className: 'nbusers-status' });
       const row = createEl('nova-vstack', { className: 'nbusers-delete-modes', gap: '10' });
 
-      const mk = (title, description, mode, className) => {
-        const card = createEl('nova-card', { className: 'nbusers-delete-card', role: 'button' });
+      let deleting = false;
+      const mk = (title, description, mode) => {
+        const card = createEl('nova-card', { className: 'nbusers-delete-card', role: 'button', tabindex: '0' });
         card.appendChild(createEl('div', { className: 'nbusers-delete-title', textContent: title }));
         card.appendChild(createEl('div', { className: 'nova-caption nbusers-delete-desc', textContent: description }));
+        card.addEventListener('keydown', (event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          if (!event.repeat) card.click();
+        }, { signal });
         card.addEventListener('click', async () => {
+          if (deleting) return;
+          deleting = true;
           card.classList.add('selected');
           status.textContent = '';
           const result = await adminUsers('accounts.delete', { uid: user.uid, mode });
@@ -616,6 +623,8 @@
             selectTab('users');
             toast(data.archivedTo ? _t('apps.users.archivedTo', { path: String(data.archivedTo).split('admin-backups')[1] || '' }) : _t('apps.users.accountDeleted'));
           } else {
+            deleting = false;
+            card.classList.remove('selected');
             status.textContent = result?.message || result?.error || _t('apps.users.deletionRefused');
           }
         }, { signal });
