@@ -1,8 +1,11 @@
 /* Modules-only layout; controls and theming come from os.nova-ui. */
 .app-window[data-app-id="com.nbosp.modules"] {
   .window-content { min-width: 0; min-height: 0; overflow: hidden; }
-  .modules-list[hidden], .modules-add[hidden], .modules-io[hidden] { display: none; }
+  .nova-caption[hidden], .modules-toolbar[hidden], .modules-list[hidden], .modules-add[hidden], .modules-io[hidden] { display: none; }
   .modules-path { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .modules-summary { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  /* Undo and full reload drop to their own line when the summary has no room. */
+  .modules-history > .nova-caption { flex: 1 1 12rem; }
   .modules-row nova-badge[role="button"] { cursor: pointer; }
   /* The kit has no success badge; the tint comes from the success token. */
   .modules-badge-safe { background: color-mix(in srgb, var(--nova-success) 18%, transparent); color: var(--nova-success); }

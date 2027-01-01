@@ -1874,6 +1874,9 @@ nova-spacer[expand] {
   min-width: 0;
   min-height: 0;
 }
+/* A scroll region takes the leftover height. Sized from its content, a long
+   one squeezes the toolbars and footers beside it. */
+nova-vstack > nova-scroll[expand] { flex-basis: 0; }
 nova-vstack[fixed],
 nova-hstack[fixed] {
   flex: none;

@@ -278,7 +278,7 @@
     const ac = new AbortController();
     state.cleanups.push(() => ac.abort());
 
-    const toolbar = createEl('nova-hstack', { wrap: 'nowrap', gap: '8' });
+    const toolbar = createEl('nova-hstack', { wrap: 'nowrap', className: 'modules-toolbar', gap: '8' });
     const reloadAllBtn = createEl('nova-button', { textContent: _t('apps.modules.toolbar.reloadAll') });
     const filterInput = createEl('nova-text-field', {
       placeholder: _t('apps.modules.toolbar.filterPlaceholder'),
@@ -292,8 +292,7 @@
     toolbar.append(reloadAllBtn, filterWrap);
     root.appendChild(toolbar);
 
-    const reloadSummaryEl = createEl('div', { className: 'nova-caption modules-status', role: 'status' });
-    root.appendChild(reloadSummaryEl);
+    const reloadSummaryEl = createEl('div', { className: 'nova-caption modules-status modules-summary', role: 'status' });
     function setTone(element, tone) {
       if (tone) element.dataset.tone = tone;
       else delete element.dataset.tone;
@@ -329,7 +328,7 @@
     const ioRow = createEl('nova-hstack', { wrap: 'nowrap', className: 'modules-io', gap: '8' });
     const exportBtn = createEl('nova-button', { textContent: _t('apps.modules.io.exportList') });
     const importBtn = createEl('nova-button', { textContent: _t('apps.modules.io.importList') });
-    ioRow.append(exportBtn, importBtn);
+    ioRow.append(exportBtn, importBtn, reloadSummaryEl);
     root.appendChild(ioRow);
 
     exportBtn.addEventListener('click', async () => {
@@ -438,6 +437,8 @@
       editorEl?.remove();
       editorEl = null;
       editorState = null;
+      desc.hidden = false;
+      toolbar.hidden = false;
       list.hidden = false;
       addRow.hidden = false;
       ioRow.hidden = false;
@@ -457,6 +458,8 @@
         return;
       }
 
+      desc.hidden = true;
+      toolbar.hidden = true;
       list.hidden = true;
       addRow.hidden = true;
       ioRow.hidden = true;
@@ -707,7 +710,7 @@
         const body = createEl('nova-vstack', { className: 'modules-body', expand: true, gap: '4' });
         const topLine = createEl('nova-hstack', { wrap: 'nowrap', gap: '8' });
         const info = createEl('nova-vstack', { className: 'modules-info', gap: '2', expand: true });
-        const idLine = createEl('nova-hstack', { wrap: 'nowrap', gap: '6' });
+        const idLine = createEl('nova-hstack', { wrap: 'wrap', gap: '6' });
         idLine.appendChild(createEl('strong', { textContent: mod.id }));
 
         // Safety badge — reflects the manual override if set, otherwise
@@ -746,7 +749,7 @@
         }, { signal: ac.signal });
         idLine.appendChild(badge);
         info.appendChild(idLine);
-        info.appendChild(createEl('div', { className: 'nova-caption modules-path', textContent: mod.path }));
+        info.appendChild(createEl('div', { className: 'nova-caption modules-path', textContent: mod.path, title: mod.path }));
 
         const btns = createEl('nova-hstack', { className: 'modules-actions', fixed: true, gap: '6' });
         const btn = createEl('nova-button', { variant: 'primary', textContent: _t('apps.modules.row.reload') });
@@ -782,7 +785,7 @@
         // for this path.
         const hist = reloadHistory[mod.path];
         if (hist) {
-          const metaLine = createEl('nova-hstack', { wrap: 'nowrap', className: 'modules-history', gap: '6', align: 'start' });
+          const metaLine = createEl('nova-hstack', { wrap: 'wrap', className: 'modules-history', gap: '6' });
           const summary = diffSummary(hist.prevCode, hist.newCode);
           metaLine.appendChild(createEl('span', {
             className: 'nova-caption',
@@ -790,7 +793,7 @@
           }));
 
           if (hist.prevCode !== null && hist.prevCode !== undefined && hist.prevCode !== hist.newCode) {
-            const undoRow = createEl('nova-hstack', { fixed: true, gap: '6' });
+            const undoRow = createEl('nova-hstack', { wrap: 'wrap', gap: '6' });
             const undoBtn = createEl('nova-button', {
               textContent: _t('apps.modules.row.undo'),
               title: _t('apps.modules.row.undoTitle'),
@@ -807,7 +810,7 @@
             fullReloadBtn.addEventListener('click', () => location.reload(), { signal: ac.signal });
             undoRow.appendChild(fullReloadBtn);
 
-            metaLine.append(createEl('nova-spacer'), undoRow);
+            metaLine.appendChild(undoRow);
           }
           body.appendChild(metaLine);
         }
