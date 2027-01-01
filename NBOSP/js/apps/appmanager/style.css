@@ -96,6 +96,9 @@
 
   /* Empty states: the icon sits in a dashed box above the message. */
   .am-empty-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     order: -1;
     box-sizing: border-box;
     width: 3.5rem;
@@ -125,13 +128,14 @@
     border-color: transparent;
     background: color-mix(in srgb, var(--nova-danger) 30%, transparent);
   }
-  .am-info-label { flex: none; }
-  .am-info-value {
-    min-width: 0;
-    text-align: end;
-    overflow-wrap: anywhere;
-  }
-
   /* Web apps: the add form is a card centred in the detail area. */
   .am-web-card { width: 100%; max-width: 26rem; margin: 0 auto; }
+}
+
+/* Unscoped: the install gates open as shell modals, outside the app window. */
+.am-info-label { flex: none; }
+.am-info-value {
+  min-width: 0;
+  text-align: end;
+  overflow-wrap: anywhere;
 }

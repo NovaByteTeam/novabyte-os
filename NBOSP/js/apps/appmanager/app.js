@@ -253,8 +253,8 @@ function gateDetails(rows) {
   for (const [label, value] of rows) {
     if (value === null) continue;
     group.appendChild(createEl('nova-row', {}, [
-      createEl('span', { className: 'nova-caption', textContent: label }),
-      createEl('span', { textContent: value }),
+      createEl('span', { className: 'nova-caption am-info-label', textContent: label }),
+      createEl('span', { className: 'am-info-value', textContent: value }),
     ]));
   }
   card.appendChild(group);
@@ -1439,7 +1439,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
     // The window is a column of kit elements: the tab row over the active
     // panel. The content area is the window's scroll container, so the root
     // fills it.
-    const root = createEl('nova-vstack', { className: 'nova-app am-root', height: '100%' });
+    const root = createEl('nova-vstack', { className: 'nova-app am-root', height: '100%', gap: '0' });
     content.appendChild(root);
 
     // ── Tab bar ────────────────────────────────────────────────────
@@ -1504,7 +1504,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
       sidebar.appendChild(listEl);
 
       // ── Detail panel ───────────────────────────────────────────
-      const detail = createEl('nova-vstack', { className: 'am-detail', expand: true });
+      const detail = createEl('nova-vstack', { className: 'am-detail', expand: true, gap: '0' });
 
       // Pick paths only, then read one package at a time in processFile. Returning
       // full file contents here duplicates large package buffers in the UI.
@@ -1553,7 +1553,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
       // saw on boot.
       // Returns the kit badges for an app's trust state, in the order the
       // comment above sets: revoked before verified, tampered independent.
-      function verifyBadges(app) {
+      function verifyBadges(app, { compact = false } = {}) {
         const badges = [];
         const isSystemSigned = app?.verified === true &&
           app?.signer === 'NovaByte System' &&
@@ -1568,6 +1568,9 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
           badges.push(createEl('nova-badge', { variant: 'danger', textContent: _t('apps.appmanager.badgeRevoked'), title: _t('apps.appmanager.badgeRevokedTitle') }));
         }
         if (app.verified && !app.revoked) {
+          // System already implies a verified signature, and a narrow list row
+          // has no room to say it twice.
+          if (compact && isSystemSigned) return badges;
           badges.push(createEl('nova-badge', {
             className: 'am-badge-success',
             textContent: _t('apps.appmanager.badgeVerified'),
@@ -1649,7 +1652,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
           subtitle.appendChild(createEl('span', {
             textContent: `v${app.version || '1.0.0'}${isDis ? _t('apps.appmanager.disabledTag') : ''}`,
           }));
-          subtitle.append(...verifyBadges(app));
+          subtitle.append(...verifyBadges(app, { compact: true }));
           // The name is package data: it goes in as text.
           meta.append(createEl('span', { className: 'am-item-name', textContent: app.name }), subtitle);
           item.append(appIcon(app, 'am-item-icon', 17), meta);
@@ -2745,7 +2748,7 @@ function showUntrustedAppDialog(appData, { onLaunchAnyway } = {}) {
       sidebar.appendChild(listEl);
 
       // ── Right panel ──────────────────────────────────────────────
-      const right = createEl('nova-vstack', { className: 'am-detail', expand: true });
+      const right = createEl('nova-vstack', { className: 'am-detail', expand: true, gap: '0' });
 
       let selectedWebId = null;
 
