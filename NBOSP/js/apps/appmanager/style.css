@@ -45,9 +45,11 @@
   .am-item-icon { width: 2.25rem; height: 2.25rem; border-radius: var(--nova-r-control); }
   .am-detail-icon { width: 4rem; height: 4rem; border-radius: var(--nova-r-md); }
   .am-icon-preview { width: 2.5rem; height: 2.5rem; border-radius: var(--nova-r-control); }
-  .am-item-icon img,
-  .am-detail-icon img,
-  .am-icon-preview img {
+  /* Direct children only: svgIcon() wraps its own <img>, which has to keep
+     the size it was asked for. */
+  .am-item-icon > img,
+  .am-detail-icon > img,
+  .am-icon-preview > img {
     width: 100%;
     height: 100%;
     border-radius: inherit;
