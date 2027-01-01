@@ -68,6 +68,17 @@ documented properties are supported property APIs.
 | `nova-data-table` | data | `row-height`, `selectable`, `editable`, `resizable-columns`, `reorderable-columns` | `sortchange`, `cellactivate`, `selectionchange`, `cellchange`, `cellcancel`, `columnresize`, `columnreorder` | Sortable `role="grid"` on top of the virtual list: `columns`/`items` properties, sticky header, `aria-sort` announcements, keyboard cursor via `aria-activedescendant`. `selectable` adds a checkbox column, `editable` (per column) inline cell editing (`cellchange` on commit, `cellcancel` on Escape, focus returns to the table), `renderCell` renders nodes into cells, and the column attributes add resize handles and header drag reordering. |
 | `nova-tree` | data | `draggable-tree`, `multi-select` | `select`, `expand`, `nodemove` | `role="tree"` from nested `items` objects (`{ id, label, children, expanded, icon }`); arrows move, expand and collapse, Enter/Space select; `selectedId`/`selectedIds` properties plus `expand(id)`/`collapse(id)`/`toggle(id)`, which also act on a node that started collapsed. `multi-select` adds per-row checkboxes; `draggable-tree` adds drag-and-drop reparenting with a cancelable `nodemove`. |
 | `nova-split` | layout | `resizable`, `vertical`, `step`, `min`, `max` | `resize` | Fill-height split with `nova-pane` children; `resizable` grows a keyboard-accessible drag divider that fires `resize` with `detail.pixels`. |
+| `nova-command-bar` | action | — | — | Toolbar that moves commands that do not fit into a "⋯" menu; left/right arrows move. |
+| `nova-menu-bar` | action | — | — | Row of `nova-menu` children with left/right arrow navigation. |
+| `nova-grid-view` | data | `multi-select` | `selectionchange`, `activate` | Selectable tiles; each child needs a `value`. |
+| `nova-toggle-button` | action | `pressed`, `disabled` | `change` | Button that stays pressed until activated again. |
+| `nova-split-button` | action | `label` | `primary`, `select` | Main button beside a menu of `nova-menu-item` children. |
+| `nova-calendar-view` | input | `value` | `change` | Always-visible month grid. |
+| `nova-color-picker` | input | `value` | `change` | Color area, hue slider and hex field. |
+| `nova-progress-ring` | feedback | `value`, `max` | — | Circular percentage. |
+| `nova-rating` | input | `value`, `max` | `change` | Star rating. |
+| `nova-pips-pager` | navigation | `count`, `selected` | `change` | Dots for moving between pages. |
+| `nova-teaching-tip` | overlay | `target`, `heading`, `open` | `close` | Tip placed below a target element. |
 
 The `NovaUI` namespace additionally exposes the composition helpers —
 `applyAppearance`, `applyNativeControls`, `createNovaPopover`, `createNovaContextMenu`,

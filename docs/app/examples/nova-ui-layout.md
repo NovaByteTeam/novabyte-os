@@ -219,4 +219,22 @@ serialized HTML); charts re-render whenever `labels`, `series` or `slices`
 change, and `chartclick` / `charthover` carry the clicked or hovered data
 point back to the app.
 
+## Desktop controls
+
+Empty forms of each element. See the NovaUI components page for their children and events.
+
+```html
+<nova-command-bar></nova-command-bar>
+<nova-menu-bar></nova-menu-bar>
+<nova-grid-view></nova-grid-view>
+<nova-toggle-button></nova-toggle-button>
+<nova-split-button label="Save"></nova-split-button>
+<nova-calendar-view value="2027-01-14"></nova-calendar-view>
+<nova-color-picker value="#58a6ff"></nova-color-picker>
+<nova-progress-ring value="65"></nova-progress-ring>
+<nova-rating value="3"></nova-rating>
+<nova-pips-pager count="5"></nova-pips-pager>
+<nova-teaching-tip target="#save" heading="Tip"></nova-teaching-tip>
+```
+
 ---
