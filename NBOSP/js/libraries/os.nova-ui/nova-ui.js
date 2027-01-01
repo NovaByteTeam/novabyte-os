@@ -6689,7 +6689,7 @@ const ready = (async () => {
       throw new TypeError('createNovaToggle: onBeforeChange must be a function');
     }
     const row = document.createElement('div');
-    if (rowClass) row.className = rowClass;
+    row.className = rowClass || 'nova-toggle-row';
     const labelEl = document.createElement('span');
     if (labelClass) labelEl.className = labelClass;
     labelEl.textContent = label;

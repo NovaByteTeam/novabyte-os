@@ -350,6 +350,8 @@ nova-toggle[checked].nova-hover {
 nova-toggle:active,
 nova-toggle.nova-pressed { opacity: 0.8; }
 
+.nova-toggle-row { display: flex; align-items: center; gap: var(--nova-space-5); }
+
 nova-toggle[disabled] {
   opacity: var(--nova-disabled-opacity);
   pointer-events: none;
