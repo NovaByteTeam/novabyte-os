@@ -90,12 +90,11 @@ describe('Calendar app (js/apps/calendar)', () => {
 
     titleInp.value = 'Release review';
     titleInp.dispatchEvent(new window.Event('input', { bubbles: true }));
-    // Pick the 3rd colour swatch (Yellow)
-    const swatches = [...overlay.querySelectorAll('button[aria-label]')].filter((b) =>
-      ['Blue', 'Green', 'Yellow', 'Red', 'Purple', 'Salmon', 'Sky', 'Lime'].includes(b.getAttribute('aria-label')));
+    // Pick the 3rd colour swatch (Yellow) in the kit swatch picker
+    const swatches = [...overlay.querySelectorAll('nova-swatch')];
     expect(swatches).toHaveLength(8);
     swatches[2].click();
-    expect(swatches[2].style.borderColor).toBe('var(--text-primary)'); // selected ring
+    expect(swatches[2].getAttribute('aria-checked')).toBe('true'); // selected ring
 
     const saveBtn = [...overlay.querySelectorAll('button')].find((b) => b.textContent === 'Add Event');
     saveBtn.click();

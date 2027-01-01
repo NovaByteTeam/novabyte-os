@@ -46,6 +46,4 @@
   .calendar-event-desc { margin-block-start: var(--nova-space-1); }
   .calendar-time-row > nova-field { flex: 1; }
   .calendar-colors-label { color: var(--nova-text-2); font-size: 12px; font-weight: 600; }
-  .calendar-swatch { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
-  .calendar-swatch.on { border-color: var(--nova-text); }
 }

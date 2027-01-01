@@ -446,23 +446,14 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
       }
 
       const accentLabel = createEl('div', { className: 'nvsetup-label', textContent: _t('setup.appearance.accent') });
-      const swatches = createEl('nova-hstack', { className: 'nvsetup-swatches', gap: '10', justify: 'center', role: 'radiogroup', 'aria-label': _t('setup.appearance.accentAria') });
-      for (const accent of ACCENTS) {
-        const sw = createEl('button', {
-          className: 'nvsetup-swatch' + (accent === pending.accent ? ' on' : ''),
-          type: 'button',
-          role: 'radio',
-          'aria-checked': String(accent === pending.accent),
-          'aria-label': `Accent ${accent}`,
-        });
-        sw.style.background = accent;
-        sw.addEventListener('click', () => {
-          pending.accent = accent;
-          for (const other of swatches.children) other.classList.remove('on');
-          sw.classList.add('on');
-        });
-        swatches.appendChild(sw);
-      }
+      // The colour is the choice: a kit swatch picker, large for the
+      // full-screen wizard, centred under its label like the theme grid.
+      const swatches = createEl('nova-swatch-picker', {
+        size: 'large',
+        justify: 'center',
+        'aria-label': _t('setup.appearance.accentAria'),
+      }, ACCENTS.map(accent => createEl('nova-swatch', { value: accent, checked: accent === pending.accent })));
+      swatches.addEventListener('change', () => { pending.accent = swatches.value; });
 
       card.append(title, sub, themeLabel, themeRows, accentLabel, swatches);
       body.replaceChildren(card);

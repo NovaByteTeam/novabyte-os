@@ -49,6 +49,8 @@ documented properties are supported property APIs.
 | `nova-segment` | input | `value`, `selected`, `disabled` | — | One mutually exclusive button inside `nova-segmented`. |
 | `nova-radio-group` | input | — | `change` | Vertical radiogroup for `nova-radio` children; the `value` property reads or sets the checked radio, arrows move and check together. |
 | `nova-radio` | input | `value`, `checked`, `disabled` | — | One mutually exclusive choice inside `nova-radio-group`; the label is its text. |
+| `nova-swatch-picker` | input | `size`, `justify`, `disabled` | `change` | Radiogroup of colour swatches for `nova-swatch` children; the `value` property reads or sets the checked swatch, every arrow key moves and checks. |
+| `nova-swatch` | input | `value`, `checked`, `label`, `disabled` | — | One colour choice inside `nova-swatch-picker`; `value` is the colour and `label` its accessible name. |
 | `nova-menu` | action | `label`, `disabled`, `open` | `select` | Button-triggered action menu: `nova-menu-item` children or an `items` array of `{ label, value, disabled, hint }` plus `'separator'` entries; arrows navigate, focus returns to the trigger, choosing or Escape auto-closes. |
 | `nova-menu-item` | action | `value`, `disabled`, `hint` | — | One entry of a `nova-menu`, written in markup. |
 | `nova-file-drop` | input | `accept`, `multiple`, `disabled`, `label`, `hint` | `filechoose` | File picker and drop zone: click or Enter opens the system picker, drops are collected directly; `filechoose` carries `detail.files`, the `files` property lists the chosen `File` objects. |

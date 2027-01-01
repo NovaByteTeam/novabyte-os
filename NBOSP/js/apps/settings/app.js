@@ -99,11 +99,10 @@
       return settingsRow(labelText, desc, kitToggle({ checked, ariaLabel, onChange, onBeforeChange }));
     }
 
-    // A kit push button. `pressed` marks it as a toggle button.
-    function kitButton(label, { id = null, variant = null, disabled = false, title = null, pressed = null, ariaLabel = null, onClick } = {}) {
+    // A kit push button.
+    function kitButton(label, { id = null, variant = null, disabled = false, title = null, ariaLabel = null, onClick } = {}) {
       const button = createEl('nova-button', { id, variant, disabled, title });
       if (ariaLabel) button.setAttribute('aria-label', ariaLabel);
-      if (pressed !== null) button.setAttribute('aria-pressed', String(pressed));
       button.textContent = label;
       if (onClick) button.addEventListener('click', onClick, { signal: lifecycle.signal });
       return button;
@@ -894,30 +893,25 @@
       themeGroup.appendChild(themeChoices);
       mainContent.appendChild(themeGroup);
 
-      // Accent color
+      // Accent color: one choice out of eight, and the colour is the choice,
+      // so it is a kit swatch picker. A policy lock disables the whole group.
       const accentGroup = settingsGroup(_t('settings.appearance.accentColor'));
       if (wallpaperLocked) {
         accentGroup.appendChild(createEl('nova-banner', { variant: 'warning', textContent: _t('settings.appearance.accentRestricted') }));
       }
-      const colorRow = createEl('nova-hstack', { className: 'nk-row nk-accent-swatches', gap: 'normal', wrap: 'wrap' });
-      for (const c of ACCENT_COLORS) {
-        const selected = currentAccent === c;
-        // The swatch is the colour itself; selection and lock state ride on
-        // the kit button's attributes.
-        const btn = kitButton('', {
-          disabled: !!wallpaperLocked,
-          pressed: selected,
-          ariaLabel: _t('settings.appearance.colorAria', { color: c }),
-          onClick: () => {
-            systemSettings.set('accentColor', c);
-            renderContent();
-          },
-        });
-        btn.classList.add('nk-accent-swatch');
-        btn.style.setProperty('--nk-swatch', c);
-        colorRow.appendChild(btn);
-      }
-      accentGroup.appendChild(colorRow);
+      const accentPicker = createEl('nova-swatch-picker', {
+        'aria-label': _t('settings.appearance.accentColor'),
+        disabled: !!wallpaperLocked,
+      }, ACCENT_COLORS.map(c => createEl('nova-swatch', {
+        value: c,
+        checked: currentAccent === c,
+        label: _t('settings.appearance.colorAria', { color: c }),
+      })));
+      accentPicker.addEventListener('change', () => {
+        systemSettings.set('accentColor', accentPicker.value);
+        renderContent();
+      }, { signal: lifecycle.signal });
+      accentGroup.appendChild(accentPicker);
       mainContent.appendChild(accentGroup);
 
       // Clock format

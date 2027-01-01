@@ -13,7 +13,7 @@ the rows of a table, is set as a property from script.
 
 | Section | Components |
 |---|---|
-| [Actions and input](#actions-and-input) | `nova-button`, `nova-text-field`, `nova-select`, `nova-combobox`, `nova-stepper`, `nova-slider`, `nova-checkbox`, `nova-toggle`, `nova-segmented`, `nova-segment`, `nova-radio-group`, `nova-radio`, `nova-menu`, `nova-field`, `nova-file-drop` |
+| [Actions and input](#actions-and-input) | `nova-button`, `nova-text-field`, `nova-select`, `nova-combobox`, `nova-stepper`, `nova-slider`, `nova-checkbox`, `nova-toggle`, `nova-segmented`, `nova-segment`, `nova-radio-group`, `nova-radio`, `nova-swatch-picker`, `nova-swatch`, `nova-menu`, `nova-field`, `nova-file-drop` |
 | [Forms](#forms) | names, required fields and validation for the controls above |
 | [Feedback and status](#feedback-and-status) | `nova-banner`, `nova-toast`, `nova-progress`, `nova-avatar`, `nova-empty-state` |
 | [Navigation](#navigation) | `nova-tabs`, `nova-tab`, `nova-breadcrumb`, `nova-crumb`, `nova-nav`, `nova-nav-item`, `nova-list`, `nova-sidebar`, `nova-list-item`, `nova-disclosure` |
@@ -381,6 +381,49 @@ The group has the `radiogroup` role and each radio has the `radio` role.
 Arrow Down and Arrow Up move through the radios and check the one that
 gets focus; Home and End jump to the first and last radio; disabled
 radios are skipped and the ends wrap around.
+
+### nova-swatch-picker and nova-swatch
+
+A row of colour swatches with one choice, for accent colours and event
+colours. The contract is the radio group's: each `nova-swatch` is one
+choice, its `value` attribute is the colour itself and also what the
+picker reports. The colour is all a sighted user sees, so give every
+swatch a `label` for assistive technology.
+
+| Element | Attribute or property | Behavior |
+|---|---|---|
+| `nova-swatch-picker` | `value` | The `value` of the checked swatch, or `null` when none is checked. Assign it to check a swatch; a value that matches no swatch clears the choice. |
+| `nova-swatch-picker` | `change` | Fires when the choice changes. It carries no detail. |
+| `nova-swatch-picker` | `size` | `small` is a 22 pixel swatch and `large` is 34 pixels. Without `size` a swatch is 28 pixels. |
+| `nova-swatch-picker` | `justify` | A `justify-content` value such as `center`, for a row that should not start at the left edge. |
+| `nova-swatch-picker` | `disabled` | Boolean. Every swatch is dimmed, leaves the Tab order and refuses clicks. Each swatch keeps its own state for when the picker is enabled again. |
+| `nova-swatch` | `checked` | Boolean. Checks this swatch at start. One swatch is checked at a time. |
+| `nova-swatch` | `label` | The swatch's accessible name and tooltip. Without it the colour value is the name. |
+| `nova-swatch` | `disabled` | Boolean. Skips this swatch in the keyboard order and ignores clicks. |
+
+```html
+<nova-swatch-picker id="accent" aria-label="Accent colour">
+  <nova-swatch value="#58a6ff" label="Blue"></nova-swatch>
+  <nova-swatch value="#3fb950" label="Green" checked></nova-swatch>
+  <nova-swatch value="#d29922" label="Yellow"></nova-swatch>
+  <nova-swatch value="#f85149" label="Red" disabled></nova-swatch>
+</nova-swatch-picker>
+```
+
+```js
+const accent = document.querySelector('#accent');
+
+accent.addEventListener('change', () => {
+  document.querySelector('#status').textContent = `Accent colour: ${accent.value}`;
+});
+```
+
+A checked swatch wears a ring in the text colour around its disc, so the
+choice reads on any surface. The picker has the `radiogroup` role and each
+swatch has the `radio` role with `aria-checked`. Because swatches wrap onto
+several rows in a narrow window, all four arrow keys move through them and
+check the swatch that gets focus; Home and End jump to the first and last
+swatch; disabled swatches are skipped and the ends wrap around.
 
 ### nova-menu
 

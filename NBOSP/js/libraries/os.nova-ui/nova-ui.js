@@ -151,9 +151,13 @@ function makeActivatable(element, { role, activate }) {
 
 // Roving tabindex plus arrow-key navigation for list-like containers. Only
 // one item is in the tab order (the selected one, else the first enabled).
-function rovingGroup(container, selector, { horizontal = false, followFocus = false } = {}) {
-  const enabled = () => Array.from(container.querySelectorAll(selector))
-    .filter(item => !item.hasAttribute('disabled'));
+// `vertical` adds ArrowUp/ArrowDown beside the horizontal pair, for a row
+// that wraps; `isDisabled` lets a group speak for its items as well.
+function rovingGroup(container, selector, {
+  horizontal = false, vertical = false, followFocus = false,
+  isDisabled = item => item.hasAttribute('disabled'),
+} = {}) {
+  const enabled = () => Array.from(container.querySelectorAll(selector)).filter(item => !isDisabled(item));
 
   const setStop = stop => {
     for (const item of enabled()) item.setAttribute('tabindex', item === stop ? '0' : '-1');
@@ -166,18 +170,20 @@ function rovingGroup(container, selector, { horizontal = false, followFocus = fa
 
   const onFocusIn = event => {
     const item = event.target.closest?.(selector);
-    if (item && !item.hasAttribute('disabled')) setStop(item);
+    if (item && !isDisabled(item)) setStop(item);
   };
 
-  const next = horizontal ? 'ArrowRight' : 'ArrowDown';
-  const previous = horizontal ? 'ArrowLeft' : 'ArrowUp';
+  const forward = [], backward = [];
+  if (horizontal) forward.push('ArrowRight'), backward.push('ArrowLeft');
+  if (vertical) forward.push('ArrowDown'), backward.push('ArrowUp');
+  if (!forward.length) forward.push('ArrowDown'), backward.push('ArrowUp');
   const onKeyDown = event => {
     const items = enabled();
     const index = items.indexOf(event.target.closest?.(selector));
     if (index < 0) return;
     let target;
-    if (event.key === next) target = items[(index + 1) % items.length];
-    else if (event.key === previous) target = items[(index - 1 + items.length) % items.length];
+    if (forward.includes(event.key)) target = items[(index + 1) % items.length];
+    else if (backward.includes(event.key)) target = items[(index - 1 + items.length) % items.length];
     else if (event.key === 'Home') target = items[0];
     else if (event.key === 'End') target = items[items.length - 1];
     else return;
@@ -3765,6 +3771,113 @@ if (hasDom) {
     }
   }
 
+  // ── Colour swatch picker ───────────────────────────────────────────────
+  // settings, setup and calendar each drew a row of coloured buttons and
+  // kept their own selection state; this is the kit's. The contract is the
+  // radio group's — children carry value + checked, the group reports
+  // through change (no detail) and the arrows follow focus and select
+  // together — except that the colour is the choice and the label is only
+  // for assistive technology.
+  class NovaSwatchPicker extends HTMLElement {
+    static get observedAttributes() { return ['disabled', 'justify']; }
+
+    get value() {
+      const swatch = this.querySelector('nova-swatch[checked]');
+      return swatch ? swatch.getAttribute('value') : null;
+    }
+
+    set value(next) {
+      for (const swatch of this.querySelectorAll('nova-swatch')) {
+        swatch.toggleAttribute('checked', swatch.getAttribute('value') === String(next));
+      }
+    }
+
+    get disabled() { return this.hasAttribute('disabled'); }
+    set disabled(value) { this.toggleAttribute('disabled', Boolean(value)); }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      if (!this.hasAttribute('role')) this.setAttribute('role', 'radiogroup');
+      // Swatches wrap onto several rows in a narrow window, so every arrow
+      // key moves through them; a disabled picker takes its swatches out of
+      // the tab order without touching their own state.
+      this.__novaStop = rovingGroup(this, 'nova-swatch', {
+        horizontal: true, vertical: true, followFocus: true,
+        isDisabled: swatch => swatch.hasAttribute('disabled') || this.disabled,
+      });
+      this.__sync();
+    }
+
+    disconnectedCallback() {
+      this.__novaStop?.();
+      this.__novaStop = null;
+    }
+
+    attributeChangedCallback() {
+      if (!this.__novaReady) return;
+      this.__sync();
+    }
+
+    __sync() {
+      this.setAttribute('aria-disabled', String(this.disabled));
+      const justify = this.getAttribute('justify');
+      if (justify) this.style.justifyContent = justify;
+      else this.style.removeProperty('justify-content');
+      // A disabled picker leaves no tab stop behind; rovingGroup then
+      // restores the stop on the checked swatch once it is enabled again,
+      // since it observes `disabled` on the picker as well as the swatches.
+      if (this.disabled) {
+        for (const swatch of this.querySelectorAll('nova-swatch')) swatch.removeAttribute('tabindex');
+      }
+    }
+
+    choose(swatch) {
+      if (this.disabled || swatch.hasAttribute('checked') || swatch.disabled) return;
+      for (const entry of this.querySelectorAll('nova-swatch')) {
+        entry.toggleAttribute('checked', entry === swatch);
+      }
+      this.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+
+  class NovaSwatch extends HTMLElement {
+    static get observedAttributes() { return ['checked', 'disabled', 'value', 'label']; }
+
+    get disabled() { return this.hasAttribute('disabled'); }
+    set disabled(value) { this.toggleAttribute('disabled', Boolean(value)); }
+
+    connectedCallback() {
+      if (this.__novaReady) return;
+      this.__novaReady = true;
+      makeActivatable(this, {
+        role: 'radio',
+        activate: () => this.closest('nova-swatch-picker')?.choose(this),
+      });
+      this.__sync();
+    }
+
+    attributeChangedCallback(name) {
+      if (!this.__novaReady) return;
+      if (name === 'disabled') syncDisabled(this);
+      this.__sync();
+    }
+
+    __sync() {
+      this.setAttribute('aria-checked', String(this.hasAttribute('checked')));
+      // The colour reaches the stylesheet as a custom property, so the disc
+      // is drawn in CSS and an unparsable colour simply leaves it empty.
+      this.style.setProperty('--nova-swatch-color', this.getAttribute('value') ?? '');
+      // A swatch is never unnamed: without a label the colour value is the
+      // name. The label doubles as the tooltip, since the disc itself shows
+      // only the colour.
+      const label = this.getAttribute('label') || this.getAttribute('value') || '';
+      this.setAttribute('aria-label', label);
+      if (this.getAttribute('label')) this.setAttribute('title', this.getAttribute('label'));
+      else this.removeAttribute('title');
+    }
+  }
+
   // ── File picker and drop zone ──────────────────────────────────────────
   // A styled surface for choosing files: click opens the NovaByte picker
   // when available, while drag-and-drop remains browser-native. The element
@@ -3965,6 +4078,8 @@ if (hasDom) {
     'nova-menu-item': NovaMenuItem,
     'nova-radio-group': NovaRadioGroup,
     'nova-radio': NovaRadio,
+    'nova-swatch-picker': NovaSwatchPicker,
+    'nova-swatch': NovaSwatch,
     'nova-file-drop': NovaFileDrop,
   };
   for (const [name, constructor] of Object.entries(ELEMENTS)) {

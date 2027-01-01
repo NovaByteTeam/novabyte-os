@@ -66,6 +66,13 @@
      surface, so the track derives from the text colour instead. */
   --nova-spinner-track: color-mix(in srgb, var(--nova-text) 35%, transparent);
   --nova-avatar-size: 34px;
+  /* Colour swatches: the disc diameters for the default, small and large
+     sizes, and the edge that keeps a swatch visible on a surface of the
+     same lightness. */
+  --nova-swatch-size: 28px;
+  --nova-swatch-size-small: 22px;
+  --nova-swatch-size-large: 34px;
+  --nova-swatch-edge: color-mix(in srgb, var(--nova-text) 30%, transparent);
   --nova-overlay: rgba(0, 0, 0, 0.55);
   /* Frosted-glass filter for floating panels. --nova-bg-elevated is mostly
      transparent, so without this the page behind a sheet shows straight
@@ -1003,6 +1010,60 @@ nova-radio.nova-focus {
   outline-offset: var(--nova-focus-ring-inset);
 }
 nova-radio[disabled] { opacity: var(--nova-disabled-opacity); }
+
+/* Colour swatch picker. A swatch is a transparent ring around a disc of its
+   colour (--nova-swatch-color, set from its value). The ring takes the text
+   colour when the swatch is checked, and the gap between ring and disc lets
+   the surface through, so selection reads on any surface without the kit
+   knowing the surface colour. The focus ring sits outside the ring. */
+nova-swatch-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nova-space-4);
+  /* The ring and its gap take room outside the disc; pulling the row back
+     by the same amount lines the first disc up with the text above it. */
+  margin-inline: calc(var(--nova-space-1) * -2);
+  min-width: 0;
+  color: var(--nova-text);
+  font-family: var(--nova-font);
+}
+nova-swatch-picker[size="small"] { --nova-swatch-size: var(--nova-swatch-size-small); }
+nova-swatch-picker[size="large"] { --nova-swatch-size: var(--nova-swatch-size-large); }
+nova-swatch-picker[disabled] nova-swatch {
+  opacity: var(--nova-disabled-opacity);
+  pointer-events: none;
+}
+nova-swatch {
+  display: inline-flex;
+  flex: none;
+  padding: var(--nova-space-1);
+  border: var(--nova-space-1) solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  cursor: default;
+  transition: border-color var(--nova-t-fast);
+}
+nova-swatch::before {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  width: var(--nova-swatch-size);
+  height: var(--nova-swatch-size);
+  border-radius: 50%;
+  background: var(--nova-swatch-color, transparent);
+  box-shadow: inset 0 0 0 var(--nova-border-width) var(--nova-swatch-edge);
+}
+nova-swatch:hover,
+nova-swatch.nova-hover { border-color: var(--nova-border-strong); }
+nova-swatch[checked],
+nova-swatch[checked]:hover,
+nova-swatch[checked].nova-hover { border-color: var(--nova-text); }
+nova-swatch:focus-visible,
+nova-swatch.nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
+}
+nova-swatch[disabled] { opacity: var(--nova-disabled-opacity); }
 
 /* File picker and drop zone. A bordered surface that highlights while a
    drag hovers it; the hidden input does the actual choosing. */

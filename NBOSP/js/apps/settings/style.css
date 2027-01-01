@@ -104,18 +104,8 @@
   .nk-group > nova-row + .nk-usage { margin-block-start: var(--nova-space-5); }
   .nk-group > nova-progress { margin-block: var(--nova-space-3) var(--nova-space-2); }
 
-  /* Appearance choices are the colour or picture itself; selection rides
-     on the kit button's pressed state and shows as an accent ring. */
-  .nk-accent-swatches { row-gap: var(--nova-space-5); padding-block: var(--nova-space-2); }
-  .nk-accent-swatch {
-    width: 1.75rem;
-    height: 1.75rem;
-    min-height: 0;
-    padding: 0;
-    border-color: var(--nova-border-strong);
-    border-radius: 50%;
-    background: var(--nk-swatch);
-  }
+  /* Wallpaper choices are the picture itself; selection rides on the kit
+     button's pressed state and shows as an accent ring. */
   .nk-wallpaper-card {
     width: 8rem;
     height: 5rem;
@@ -127,7 +117,6 @@
     background-position: center;
     background-size: cover;
   }
-  .nk-accent-swatch[aria-pressed="true"],
   .nk-wallpaper-card[aria-pressed="true"] {
     border-color: transparent;
     outline: var(--nova-focus-ring-width) solid var(--nova-accent);

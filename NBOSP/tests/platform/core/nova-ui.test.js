@@ -1738,6 +1738,134 @@ describe('nova-segmented', () => {
   });
 });
 
+describe('nova-swatch-picker', () => {
+  const markup = `
+    <nova-swatch-picker aria-label="Accent colour">
+      <nova-swatch value="#58a6ff" label="Blue"></nova-swatch>
+      <nova-swatch value="#3fb950" label="Green" checked></nova-swatch>
+      <nova-swatch value="#d29922"></nova-swatch>
+    </nova-swatch-picker>`;
+
+  it('is a radio group whose swatches are named and coloured from their attributes', () => {
+    const picker = mount(markup).querySelector('nova-swatch-picker');
+    const swatches = [...picker.querySelectorAll('nova-swatch')];
+    expect(picker.getAttribute('role')).toBe('radiogroup');
+    expect(picker.getAttribute('aria-disabled')).toBe('false');
+    for (const swatch of swatches) expect(swatch.getAttribute('role')).toBe('radio');
+    expect(swatches.map(swatch => swatch.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false']);
+    expect(swatches.map(swatch => swatch.tabIndex)).toEqual([-1, 0, -1]);
+    expect(swatches.map(swatch => swatch.getAttribute('aria-label'))).toEqual(['Blue', 'Green', '#d29922']);
+    expect(swatches.map(swatch => swatch.getAttribute('title'))).toEqual(['Blue', 'Green', null]);
+    expect(swatches[0].style.getPropertyValue('--nova-swatch-color')).toBe('#58a6ff');
+    expect(picker.value).toBe('#3fb950');
+  });
+
+  it('chooses a swatch on click and reports the change once', async () => {
+    const picker = mount(markup).querySelector('nova-swatch-picker');
+    const swatches = [...picker.querySelectorAll('nova-swatch')];
+    const changes = vi.fn();
+    picker.addEventListener('change', changes);
+
+    swatches[2].click();
+    await settle();
+    expect(picker.value).toBe('#d29922');
+    expect(swatches.map(swatch => swatch.hasAttribute('checked'))).toEqual([false, false, true]);
+    expect(swatches.map(swatch => swatch.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true']);
+    expect(swatches.map(swatch => swatch.tabIndex)).toEqual([-1, -1, 0]);
+    expect(changes).toHaveBeenCalledTimes(1);
+
+    swatches[2].click();
+    expect(changes).toHaveBeenCalledTimes(1);
+  });
+
+  it('sets the value from a property without reporting a change', () => {
+    const picker = mount(markup).querySelector('nova-swatch-picker');
+    const swatches = [...picker.querySelectorAll('nova-swatch')];
+    const changes = vi.fn();
+    picker.addEventListener('change', changes);
+
+    picker.value = '#58a6ff';
+    expect(swatches.map(swatch => swatch.hasAttribute('checked'))).toEqual([true, false, false]);
+    picker.value = '#ffffff';
+    expect(picker.value).toBeNull();
+    expect(changes).not.toHaveBeenCalled();
+  });
+
+  it('selects while moving with every arrow key, wrapping at the ends', async () => {
+    const picker = mount(markup).querySelector('nova-swatch-picker');
+    const swatches = [...picker.querySelectorAll('nova-swatch')];
+    const changes = vi.fn();
+    picker.addEventListener('change', changes);
+
+    swatches[1].focus();
+    key(swatches[1], 'ArrowRight');
+    expect(picker.value).toBe('#d29922');
+    key(swatches[2], 'ArrowDown');
+    expect(document.activeElement).toBe(swatches[0]);
+    expect(picker.value).toBe('#58a6ff');
+    key(swatches[0], 'ArrowLeft');
+    expect(picker.value).toBe('#d29922');
+    key(swatches[2], 'ArrowUp');
+    expect(picker.value).toBe('#3fb950');
+    key(swatches[1], 'Home');
+    expect(picker.value).toBe('#58a6ff');
+    key(swatches[0], 'End');
+    expect(picker.value).toBe('#d29922');
+    expect(changes).toHaveBeenCalledTimes(6);
+  });
+
+  it('skips a disabled swatch', async () => {
+    const picker = mount(markup).querySelector('nova-swatch-picker');
+    const swatches = [...picker.querySelectorAll('nova-swatch')];
+    swatches[2].setAttribute('disabled', '');
+    await settle();
+    const changes = vi.fn();
+    picker.addEventListener('change', changes);
+
+    swatches[2].click();
+    expect(picker.value).toBe('#3fb950');
+    key(swatches[1], 'ArrowRight');
+    expect(document.activeElement).toBe(swatches[0]);
+    expect(picker.value).toBe('#58a6ff');
+    expect(changes).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes every swatch out of the tab order while the picker is disabled', async () => {
+    const picker = mount(markup).querySelector('nova-swatch-picker');
+    const swatches = [...picker.querySelectorAll('nova-swatch')];
+    const changes = vi.fn();
+    picker.addEventListener('change', changes);
+
+    picker.disabled = true;
+    await settle();
+    expect(picker.getAttribute('aria-disabled')).toBe('true');
+    expect(swatches.map(swatch => swatch.tabIndex)).toEqual([-1, -1, -1]);
+    swatches[0].click();
+    key(swatches[1], 'ArrowRight');
+    expect(picker.value).toBe('#3fb950');
+    expect(changes).not.toHaveBeenCalled();
+
+    picker.disabled = false;
+    await settle();
+    expect(picker.getAttribute('aria-disabled')).toBe('false');
+    expect(swatches.map(swatch => swatch.tabIndex)).toEqual([-1, 0, -1]);
+    swatches[0].click();
+    expect(picker.value).toBe('#58a6ff');
+    expect(changes).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws the colour and the selection ring from tokens', () => {
+    const css = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).toMatch(/--nova-swatch-size:\s*\d+px;/);
+    expect(css).toMatch(/--nova-swatch-size-small:\s*\d+px;/);
+    expect(css).toMatch(/--nova-swatch-size-large:\s*\d+px;/);
+    expect(css).toMatch(/nova-swatch::before\s*\{[^}]*background:\s*var\(--nova-swatch-color, transparent\)/);
+    expect(css).toMatch(/nova-swatch\[checked\],[^{]*\{[^}]*border-color:\s*var\(--nova-text\)/);
+    expect(css).toMatch(/nova-swatch:focus-visible,\s*nova-swatch\.nova-focus\s*\{/);
+  });
+});
+
 describe('nova-progress', () => {
   it('is indeterminate without a value', () => {
     const [bar] = mount('<nova-progress></nova-progress>').children;

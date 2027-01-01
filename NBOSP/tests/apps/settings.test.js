@@ -325,12 +325,13 @@ describe("'Settings' app (js/apps/settings)", () => {
     expect(clockToggle.getAttribute('aria-checked')).toBe('true');
   });
 
-  it('keeps accent swatches from shrinking in narrow Settings windows', async () => {
+  it('shows the accent colours as a kit swatch picker', async () => {
     const { content } = await loadSettings();
     sidebarBtn(content, 'Appearance').click();
-    const swatches = content.querySelector('.nook-accent-swatches');
-    expect(swatches).toBeTruthy();
-    expect(swatches.querySelectorAll('.nook-accent-swatch')).toHaveLength(8);
+    const picker = content.querySelector('nova-swatch-picker');
+    expect(picker).toBeTruthy();
+    expect(picker.querySelectorAll('nova-swatch')).toHaveLength(8);
+    expect(picker.querySelectorAll('nova-swatch[checked]')).toHaveLength(1);
   });
 
   it('renders region names using the UI locale instead of script-dependent autonyms', async () => {

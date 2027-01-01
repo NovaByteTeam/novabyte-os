@@ -627,6 +627,27 @@
           el('nova-radio', { value: 'checked', checked: '', text: 'Checked' })))));
   }
 
+  const SWATCH_COLORS = ['#58a6ff', '#3fb950', '#d29922', '#f85149', '#bc8cff'];
+
+  // A picker over the sample colours; `onThird` marks the middle swatch.
+  const swatchRow = (pickerAttributes = {}, onThird = {}) => el('nova-swatch-picker', { 'aria-label': 'Accent colour', ...pickerAttributes },
+    ...SWATCH_COLORS.map((color, index) => el('nova-swatch', { value: color, label: color, ...(index === 2 ? onThird : {}) })));
+
+  function swatchesSection() {
+    return group('swatches', 'Swatch picker', 'radiogroup of colours; value follows the checked swatch',
+      state(
+        cell('checked and disabled', swatchRow({}, { checked: '' }), swatchRow({}, { checked: '', disabled: '' })),
+        cell('sizes', swatchRow({ size: 'small', 'aria-label': 'Small swatches' }, { checked: '' }),
+          swatchRow({ size: 'large', 'aria-label': 'Large swatches' }, { checked: '' }))),
+      state(
+        cell('forced states', el('nova-swatch-picker', { 'aria-label': 'Forced states' },
+          el('nova-swatch', { value: '#58a6ff', label: 'Hover', class: 'nova-hover' }),
+          el('nova-swatch', { value: '#3fb950', label: 'Focus', class: 'nova-focus' }),
+          el('nova-swatch', { value: '#d29922', label: 'Checked', checked: '' }))),
+        cell('disabled picker', swatchRow({ disabled: '' }, { checked: '' })),
+        cell('justify=center', swatchRow({ justify: 'center', style: 'width: 220px' }, { checked: '' }))));
+  }
+
   function menusSection() {
     return group('menus', 'Action menu', 'click to open; Escape, scrolling or an outside click closes',
       state(
@@ -1463,7 +1484,7 @@
 
     for (const section of [flagGroup, tokensSection(), buttonsSection(), togglesSection(), checkboxesSection(),
       textFieldsSection(), selectsSection(), comboboxSection(), steppersSection(), slidersSection(), fieldsSection(),
-      listsSection(), segmentedSection(), radiosSection(), menusSection(), fileDropSection(), progressSection(),
+      listsSection(), segmentedSection(), radiosSection(), swatchesSection(), menusSection(), fileDropSection(), progressSection(),
       spinnersSection(), badgesSection(),
       avatarsSection(), bannersSection(), emptyStatesSection(), sheetsSection(), tabsSection(),
       disclosuresSection(), navsSection(), modalsSection(), popoversSection(), feedbackSection(),
@@ -2075,13 +2096,11 @@
       })));
     style.value = read('novaStyle') === 'flat' ? 'flat' : 'default';
     const storedAccent = read('accentColor');
-    const accent = el('nova-text-field', {
-      type: 'color',
-      value: typeof storedAccent === 'string' && /^#[\da-f]{6}$/i.test(storedAccent)
-        ? storedAccent
-        : defaults.accentColor,
-      'aria-label': 'Accent color',
-    });
+    const accentColours = ['#58a6ff', '#3fb950', '#f85149', '#d29922', '#bc8cff', '#ff7b72', '#79c0ff', '#56d4dd'];
+    // The colour is the choice: a swatch picker over the OS accent colours.
+    const accent = el('nova-swatch-picker', { 'aria-label': 'Accent color' },
+      ...accentColours.map(color => el('nova-swatch', { value: color, label: color })));
+    accent.value = accentColours.includes(storedAccent) ? storedAccent : defaults.accentColor;
     const doNotDisturb = el('nova-toggle', {
       'aria-label': 'Do not disturb',
       ...(read('doNotDisturb') ? { checked: '' } : {}),
@@ -2151,10 +2170,12 @@
       text: 'Save changes', variant: 'primary', 'data-settings-save': '',
     });
     const resetButton = el('nova-button', { text: 'Reset defaults', 'data-settings-reset': '' });
+    // An accent the OS stored from outside the preset row stays as it is;
+    // the picker only reports one of its own swatches, or null.
     const getValues = () => ({
       theme: theme.value,
       novaStyle: style.value,
-      accentColor: accent.value,
+      accentColor: accent.value ?? read('accentColor'),
       reduceMotion: reduceMotion.checked,
       highContrast: highContrast.checked,
       removeTransparency: removeTransparency.checked,

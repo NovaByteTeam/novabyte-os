@@ -476,27 +476,17 @@
       descInp.value = existing?.desc ?? '';
       modal.appendChild(field(_t('apps.calendar.descLabel'), `evt-dc-${uid}`, descInp));
 
-      // Color picker
-      const colorWrap = createEl('nova-vstack', { className: 'calendar-colors', gap: '6' });
-      colorWrap.appendChild(createEl('div', { className: 'calendar-colors-label', textContent: _t('apps.calendar.colorLabel') }));
-      const colorRow = createEl('nova-hstack', { gap: '6' });
+      // Color picker: the colour is the choice, so it is a kit swatch picker.
       // SECURITY: validate color from existing event against known COLORS
       let selectedColor = (existing?.color && COLORS.includes(existing.color)) ? existing.color : COLORS[0];
-      const colorBtns = COLORS.map((c, i) => {
-        const cb = createEl('button', {
-          className: 'calendar-swatch' + (c === selectedColor ? ' on' : ''),
-          title: COLOR_NAMES[i],
-          style: `background:${c};`,
-        });
-        cb.setAttribute('aria-label', COLOR_NAMES[i]);
-        cb.addEventListener('click', () => {
-          selectedColor = c;
-          colorBtns.forEach((b, j) => b.classList.toggle('on', COLORS[j] === c));
-        }, { signal: sig });
-        colorRow.appendChild(cb);
-        return cb;
-      });
-      colorWrap.appendChild(colorRow);
+      const colorWrap = createEl('nova-vstack', { className: 'calendar-colors', gap: '6' });
+      colorWrap.appendChild(createEl('div', { className: 'calendar-colors-label', textContent: _t('apps.calendar.colorLabel') }));
+      const colorPicker = createEl('nova-swatch-picker', {
+        size: 'small',
+        'aria-label': _t('apps.calendar.colorLabel'),
+      }, COLORS.map((c, i) => createEl('nova-swatch', { value: c, checked: c === selectedColor, label: COLOR_NAMES[i] })));
+      colorPicker.addEventListener('change', () => { selectedColor = colorPicker.value; }, { signal: sig });
+      colorWrap.appendChild(colorPicker);
       modal.appendChild(colorWrap);
 
       // Save handler — shared between button click and Enter key

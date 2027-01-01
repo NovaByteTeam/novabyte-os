@@ -311,15 +311,26 @@ describe('the built surface', () => {
     expect(app.querySelector('[aria-label="Reduce motion"]').parentElement.querySelector('nova-vstack[align="start"]'))
       .not.toBeNull();
     expect(app.querySelector('[data-settings-section="accessibility"]').hidden).toBe(true);
-    expect(app.querySelector('[aria-label="Accent color"]').value).toBe('#3fbf9f');
-    app.querySelector('[aria-label="Accent color"]').value = '#123456';
+    // The accent is a swatch picker over the OS presets: an accent stored
+    // from outside the row shows the default preset, and choosing a swatch
+    // saves its colour.
+    const accentPicker = app.querySelector('nova-swatch-picker[aria-label="Accent color"]');
+    expect(accentPicker.querySelectorAll('nova-swatch')).toHaveLength(8);
+    expect(accentPicker.value).toBe('#58a6ff');
+    accentPicker.value = '#3fb950';
     app.querySelector('[data-settings-save]').click();
     expect(settings.set).toHaveBeenCalledWith('theme', 'nord');
     expect(settings.set).toHaveBeenCalledWith('novaStyle', 'flat');
-    expect(settings.set).toHaveBeenCalledWith('accentColor', '#123456');
+    expect(settings.set).toHaveBeenCalledWith('accentColor', '#3fb950');
     expect(settings.set).toHaveBeenCalledWith('reduceMotion', true);
     expect(settings.set).toHaveBeenCalledWith('doNotDisturb', false);
     expect(app.querySelector('[data-settings-status]').textContent).toBe('Settings saved.');
+    // An accent from outside the row (the picker then reports null) is not
+    // written over: the save keeps what the settings service already holds.
+    settings.set.mockClear();
+    accentPicker.value = '#123456';
+    app.querySelector('[data-settings-save]').click();
+    expect(settings.set).toHaveBeenCalledWith('accentColor', '#3fb950');
     app.querySelector('[value="accessibility"]').click();
     expect(app.querySelector('[data-settings-section="accessibility"]').hidden).toBe(false);
     expect(app.querySelector('[data-settings-section="appearance"]').hidden).toBe(true);

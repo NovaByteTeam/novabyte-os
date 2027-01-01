@@ -60,6 +60,11 @@ carry the meaning:
     <nova-radio value="medium" checked>Every 15 minutes</nova-radio>
     <nova-radio value="fast">Continuous</nova-radio>
   </nova-radio-group>
+  <nova-swatch-picker aria-label="Accent colour">
+    <nova-swatch value="#58a6ff" label="Blue"></nova-swatch>
+    <nova-swatch value="#3fb950" label="Green" checked></nova-swatch>
+    <nova-swatch value="#d29922" label="Yellow"></nova-swatch>
+  </nova-swatch-picker>
   <nova-menu label="Actions" aria-label="Actions for this device">
     <nova-menu-item value="pair">Pair</nova-menu-item>
     <nova-menu-item value="rename">Rename…</nova-menu-item>

@@ -76,8 +76,6 @@ html, body {
   .nvsetup-status.ok { color: var(--nova-success); }
   .nvsetup-neticon { font-size: 34px; text-align: center; margin: 0; }
   .nvsetup-bottom { flex: none; padding: 16px 34px 22px; border-top: 1px solid var(--nova-border-subtle); }
-  .nvsetup-swatch { width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
-  .nvsetup-swatch.on { border-color: var(--nova-text); transform: scale(1.1); }
   .nvsetup-big { font-size: 44px; margin: 8px 0; }
   .nvsetup-done { width: min(430px, 100%); }
 }
