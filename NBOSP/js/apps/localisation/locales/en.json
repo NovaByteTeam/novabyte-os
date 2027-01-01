@@ -560,7 +560,7 @@
     "privacy": {
       "title": "Your data",
       "sub": "NovaByte is multi-user: every account gets its own filesystem, registry and apps — one account never reads another’s files.",
-      "note": "Each account lives under its own directory — users/<username>/ is the account’s filesystem (files, folders, Trash and app data all inside it), ~/.config/novabyte/users/<username>/registry holds its settings — with a machine-wide Shared drop box in between. The account you create next becomes this machine’s owner (administrator).",
+      "note": "Each account lives under its own directory — ~/users/<username>/ is the account’s filesystem (files, folders, Trash and app data all inside it), ~/.config/novabyte/users/<username>/registry holds its settings — with a machine-wide Shared drop box in between. The account you create next becomes this machine’s owner (administrator).",
       "guestAccess": "Guest access",
       "guestAccessSub": "Let people use this machine without an account (ephemeral sessions)"
     },
@@ -573,7 +573,7 @@
       "confirmPinPlaceholder": "Confirm PIN",
       "passphrasePlaceholder": "Optional — 8+ characters",
       "yourName": "Your name",
-      "usernameLabel": "Username — your storage directory (users/<username>)",
+      "usernameLabel": "Username — your storage directory (~/users/<username>)",
       "pin": "PIN",
       "confirmPin": "Confirm PIN",
       "passphraseLabel": "Passphrase (optional, for recovery-grade sign-in)",
@@ -591,7 +591,7 @@
     },
     "done": {
       "title": "You’re all set",
-      "sub": "Welcome to NovaByte OS, {{name}}. Your account’s files live under users/{{username}} — add more accounts any time from the Users app.",
+      "sub": "Welcome to NovaByte OS, {{name}}. Your account’s files live under ~/users/{{username}} — add more accounts any time from the Users app.",
       "finish": "Finish"
     },
     "completed": {
@@ -1501,7 +1501,7 @@
         "searchAria": "Search files",
         "emptyTrash": "Empty Trash",
         "accountChip": "Signed-in account",
-        "accountChipTitle": "Browsing {{username}}'s account tree (users/{{username}})"
+        "accountChipTitle": "Browsing {{username}}'s account tree (~/users/{{username}})"
       },
       "list": {
         "name": "Name",

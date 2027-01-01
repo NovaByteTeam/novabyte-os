@@ -482,7 +482,7 @@
     "privacy": {
       "title": "Tus datos",
       "sub": "NovaByte es multiusuario: cada cuenta tiene su propio sistema de archivos, registro y aplicaciones. Una cuenta nunca lee los archivos de otra.",
-      "note": "Cada cuenta se encuentra en su propio directorio: users/<username>/ es el sistema de archivos de la cuenta (archivos, carpetas, papelera y datos de aplicaciones, todo dentro de él), ~/.config/novabyte/users/<username>/registry contiene su configuración, con un buzón compartido para todo el equipo entre ambos. La siguiente cuenta que cree se convertirá en la propietaria (administradora) de este equipo.",
+      "note": "Cada cuenta se encuentra en su propio directorio: ~/users/<username>/ es el sistema de archivos de la cuenta (archivos, carpetas, papelera y datos de aplicaciones, todo dentro de él), ~/.config/novabyte/users/<username>/registry contiene su configuración, con un buzón compartido para todo el equipo entre ambos. La siguiente cuenta que cree se convertirá en la propietaria (administradora) de este equipo.",
       "guestAccess": "Acceso de invitados",
       "guestAccessSub": "Permitir que la gente use este equipo sin una cuenta (sesiones efímeras)"
     },
@@ -495,7 +495,7 @@
       "confirmPinPlaceholder": "Confirma el PIN",
       "passphrasePlaceholder": "Opcional: más de 8 caracteres",
       "yourName": "Su nombre",
-      "usernameLabel": "Nombre de usuario: su directorio de almacenamiento (users/<username>)",
+      "usernameLabel": "Nombre de usuario: su directorio de almacenamiento (~/users/<username>)",
       "pin": "PIN",
       "confirmPin": "Confirma el PIN",
       "passphraseLabel": "Contraseña larga (opcional, para el inicio de sesión con posibilidad de recuperación)",
@@ -513,7 +513,7 @@
     },
     "done": {
       "title": "Ya está todo listo",
-      "sub": "Te damos la bienvenida a NovaByte OS, {{name}}. Los archivos de tu cuenta se encuentran en users/{{username}} — Añade más cuentas en cualquier momento desde la aplicación Usuarios.",
+      "sub": "Te damos la bienvenida a NovaByte OS, {{name}}. Los archivos de tu cuenta se encuentran en ~/users/{{username}} — Añade más cuentas en cualquier momento desde la aplicación Usuarios.",
       "finish": "Terminar"
     },
     "completed": {

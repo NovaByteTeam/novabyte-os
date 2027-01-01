@@ -482,7 +482,7 @@
     "privacy": {
       "title": "Ihre Daten",
       "sub": "NovaByte ist mandantenfähig: Jedes Konto erhält sein eigenes Dateisystem, seine eigene Registrierung und seine eigenen Apps – ein Konto liest niemals die Dateien eines anderen Kontos.",
-      "note": "Jedes Konto befindet sich in seinem eigenen Verzeichnis – users/<username>/ ist das Dateisystem des Kontos (Dateien, Ordner, Papierkorb und App-Daten befinden sich alle darin), ~/.config/novabyte/users/<username>/registry enthält seine Einstellungen – mit einer geräteübergreifenden freigegebenen Ablagebox dazwischen. Das Konto, das Sie als Nächstes erstellen, wird zum Eigentümer (Administrator) dieses Geräts.",
+      "note": "Jedes Konto befindet sich in seinem eigenen Verzeichnis – ~/users/<username>/ ist das Dateisystem des Kontos (Dateien, Ordner, Papierkorb und App-Daten befinden sich alle darin), ~/.config/novabyte/users/<username>/registry enthält seine Einstellungen – mit einer geräteübergreifenden freigegebenen Ablagebox dazwischen. Das Konto, das Sie als Nächstes erstellen, wird zum Eigentümer (Administrator) dieses Geräts.",
       "guestAccess": "Gastzugang",
       "guestAccessSub": "Personen erlauben, dieses Gerät ohne Konto zu verwenden (kurzlebige Sitzungen)"
     },
@@ -495,7 +495,7 @@
       "confirmPinPlaceholder": "PIN bestätigen",
       "passphrasePlaceholder": "Optional – mindestens 8 Zeichen",
       "yourName": "Ihr Name",
-      "usernameLabel": "Benutzername – Ihr Speicherverzeichnis (users/<username>)",
+      "usernameLabel": "Benutzername – Ihr Speicherverzeichnis (~/users/<username>)",
       "pin": "PIN",
       "confirmPin": "PIN bestätigen",
       "passphraseLabel": "Passphrase (optional, für die Anmeldung mit Wiederherstellungsfunktion)",
@@ -513,7 +513,7 @@
     },
     "done": {
       "title": "Sie sind startklar",
-      "sub": "Willkommen bei NovaByte OS, {{name}}. Die Dateien Ihres Kontos befinden sich unter users/{{username}} – Fügen Sie jederzeit weitere Konten über die Benutzer-App hinzu.",
+      "sub": "Willkommen bei NovaByte OS, {{name}}. Die Dateien Ihres Kontos befinden sich unter ~/users/{{username}} – Fügen Sie jederzeit weitere Konten über die Benutzer-App hinzu.",
       "finish": "Fertigstellen"
     },
     "completed": {
