@@ -1025,8 +1025,9 @@ if (hasDom) {
 
     __syncProgress() {
       const input = this.__input;
-      const min = parseFloat(input.min);
-      const max = parseFloat(input.max);
+      // Without the attributes a native range spans 0 to 100.
+      const min = input.min === '' ? 0 : parseFloat(input.min);
+      const max = input.max === '' ? 100 : parseFloat(input.max);
       const value = parseFloat(input.value);
       if (Number.isFinite(min) && Number.isFinite(max) && max > min && Number.isFinite(value)) {
         const percent = ((value - min) / (max - min)) * 100;

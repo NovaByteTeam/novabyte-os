@@ -35,7 +35,7 @@ activates on click, Enter or Space.
 | `disabled` | Boolean | Blocks activation, including a scripted `click()`, and removes the button from the Tab order. |
 | `busy` | Boolean | Blocks activation, sets `aria-busy="true"` and shows a spinner before the label. |
 | `invalid` | Boolean | Adds a danger border and sets `aria-invalid="true"`. The button stays clickable. |
-| `variant` | `primary`, `danger` | `primary` fills the button with the accent color and white text; `danger` colors the label with the danger color. Without `variant` the button is neutral. |
+| `variant` | `primary`, `danger` | `primary` fills the button with the accent color and the on-accent text color; `danger` colors the label with the danger color. Without `variant` the button is neutral. |
 
 ```html
 <nova-button id="save" variant="primary">Save</nova-button>
@@ -289,7 +289,7 @@ the accent color.
 | Attribute or property | Behavior |
 |---|---|
 | `value` | A number between `min` and `max`, as a string. |
-| `min`, `max`, `step` | Limits and increment of the range. |
+| `min`, `max`, `step` | Limits and increment of the range, as on a native range input; without `min` and `max` the range is 0 to 100. |
 | `disabled` | Disables the slider. |
 | `name` | Form participation, see [Forms](#forms). |
 
@@ -375,6 +375,8 @@ view.addEventListener('change', () => {
 The group has the `radiogroup` role and each segment has the `radio` role.
 Arrow Left and Arrow Right move through the segments and select the one
 that gets focus; disabled segments are skipped and the ends wrap around.
+Tab lands on the selected segment; its focus ring is drawn in the
+on-accent color so that it stays visible on the accent fill.
 
 With `multiple` the row is a set of toggle chips, for choices that are not
 mutually exclusive such as the weekdays of a repeating alarm. The group then

@@ -496,6 +496,14 @@ describe('nova-radio-group and nova-radio', () => {
   });
 });
 
+describe('selected segment focus', () => {
+  it('draws the focus ring in the on-accent colour over the accent fill', () => {
+    const css = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).toMatch(/nova-segment\[selected\]:focus-visible,\s*nova-segment\[selected\]\.nova-focus\s*\{[^}]*outline-color:\s*var\(--nova-on-accent\)/);
+  });
+});
+
 describe('nova-radio focus', () => {
   it('draws the focus ring inside the row so hover fill stays separate', () => {
     const css = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
@@ -993,6 +1001,12 @@ describe('nova-field', () => {
 });
 
 describe('nova-slider', () => {
+  it('fills the track of a slider without min and max', () => {
+    const [slider] = mount('<nova-slider></nova-slider>').children;
+    expect(slider.value).toBe('50');
+    expect(slider.style.getPropertyValue('--nova-slider-progress')).toBe('50%');
+  });
+
   it('wraps a native range input with the app attributes', () => {
     const [slider] = mount('<nova-slider value="0.5" min="0" max="1" step="0.02">').children;
     const input = slider.querySelector('input');
@@ -1039,9 +1053,12 @@ describe('nova-slider', () => {
     expect(slider.style.getPropertyValue('--nova-slider-progress')).toBe('42%');
   });
 
-  it('clears the progress when min and max leave the value meaningless', () => {
+  it('clears the progress only when min and max leave the value meaningless', () => {
     const [slider] = mount('<nova-slider value="40" min="0" max="100">').children;
+    // Without the attributes a native range spans 0 to 100, so the fill stays.
     slider.removeAttribute('max');
+    expect(slider.style.getPropertyValue('--nova-slider-progress')).toBe('40%');
+    slider.setAttribute('min', '200');
     expect(slider.style.getPropertyValue('--nova-slider-progress')).toBe('');
   });
 
@@ -2413,7 +2430,8 @@ describe('layout primitives', () => {
   it('takes every stack and grid gap from the spacing tokens', () => {
     expect(primitiveRules.length).toBeGreaterThan(3);
     for (const rule of primitiveRules) {
-      const gap = rule.body.match(/gap:\s*([^;]+);/);
+      // A declaration, not the tail of a custom property such as --nova-stack-gap.
+      const gap = rule.body.match(/(?:^|[;\s])gap:\s*([^;]+);/);
       // A gap is either the bare spacing token or an attribute-mapped custom
       // property (layout elements) whose fallback is the spacing token, so
       // the scale still governs every default.

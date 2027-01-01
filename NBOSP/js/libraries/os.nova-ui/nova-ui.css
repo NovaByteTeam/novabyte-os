@@ -504,7 +504,7 @@ nova-text-field input {
 }
 /* The field draws the focus ring; without this the global :focus-visible rule
    outranks the outline reset above and draws a second one inside it. */
-nova-text-field input:focus-visible { outline: 0; }
+nova-text-field input:focus { outline: 0; }
 nova-text-field input[type="search"]::-webkit-search-cancel-button {
   -webkit-appearance: none;
   appearance: none;
@@ -1810,6 +1810,11 @@ nova-segment.nova-focus {
   outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
   outline-offset: var(--nova-focus-ring-inset);
 }
+/* An inset accent ring on the accent fill of a selected segment was
+   invisible: Tab lands on the selected segment, so the ring takes the
+   on-accent colour there. */
+nova-segment[selected]:focus-visible,
+nova-segment[selected].nova-focus { outline-color: var(--nova-on-accent); }
 
 /* Segmented control. */
 nova-segmented {
