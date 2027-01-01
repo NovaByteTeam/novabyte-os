@@ -1,133 +1,3 @@
-function initLinuxTextEdit(content, state, options = {}) {
-  const fs = require('fs').promises;
-  const path = require('path');
-  const os = require('os');
-  const controller = new AbortController();
-  state.cleanups = Array.isArray(state.cleanups) ? state.cleanups : [];
-  state.cleanups.push(() => controller.abort());
-
-  // Bugfix: desktop-opened files arrived with only options.fileId, and on Linux
-  // the FS node id IS the absolute path — without this fallback TextEdit showed
-  // an empty untitled editor instead of the file the user clicked.
-  let currentPath = options.path || options.filePath
-    || (typeof options.fileId === 'string' && options.fileId.startsWith('/') ? options.fileId : null);
-  let modified = false;
-  const root = createEl('nova-vstack', { gap: '0', style: 'position:absolute;inset:0;overflow:hidden;' });
-  const toolbar = createEl('nova-toolbar');
-  const editor = createEl('textarea', {
-    className: 'quill-textarea',
-    'aria-label': _t('apps.textedit.editorAria'),
-    spellcheck: 'false',
-    // .quill-textarea is absolutely positioned at z-index 10 for the wrapped
-    // layout below; here it sits in a flex column, so undo that or it covers the toolbar.
-    style: 'flex:1;resize:none;min-height:0;width:100%;box-sizing:border-box;position:static;height:auto;z-index:auto;padding-left:12px;'
-  });
-  const status = createEl('div', { className: 'quill-statusbar', role: 'status' });
-  const setStatus = () => {
-    const name = currentPath ? path.basename(currentPath) : _t('apps.textedit.untitled');
-    status.textContent = `${name}${modified ? _t('apps.textedit.modifiedIndicator') : ''}`;
-  };
-  // Toolbar buttons keep their i18n key so a live language switch can
-  // re-translate them in place. The editor textarea — the user's unsaved
-  // document — is never re-rendered or touched by the relabel pass.
-  const toolbarButtons = [];
-  const addButton = (key, action) => {
-    const button = createEl('nova-button', { textContent: _t(key) });
-    button.addEventListener('click', action, { signal: controller.signal });
-    toolbar.appendChild(button);
-    toolbarButtons.push({ button, key });
-  };
-  const selectPath = async (saveAs, suggestedName = 'untitled.txt') => {
-    const startPath = currentPath ? path.dirname(currentPath) : os.homedir();
-    if (saveAs) {
-      const picked = await SystemDialogs.save({ title: _t('apps.textedit.saveAsDialogTitle'), suggestedName, startPath });
-      return picked ? picked.path : null;
-    } else {
-      const picked = await SystemDialogs.open({ title: _t('apps.textedit.openFileDialogTitle'), startPath });
-      return picked ? picked.path : null;
-    }
-  };
-
-  const save = async saveAs => {
-    try {
-      const target = saveAs || !currentPath ? await selectPath(true, path.basename(currentPath || 'untitled.txt')) : currentPath;
-      if (!target) return;
-      await fs.writeFile(target, editor.value, 'utf8');
-      currentPath = target;
-      modified = false;
-      setStatus();
-      Notify.show({ title: _t('apps.textedit.savedTitle'), body: path.basename(target), type: 'success', appName: 'TextEdit' });
-    } catch (error) {
-      Notify.show({ title: _t('apps.textedit.saveFailedLinux'), body: error.message, type: 'error', appName: 'TextEdit' });
-    }
-  };
-
-  const open = async () => {
-    const target = await selectPath(false);
-    if (!target) return;
-    try {
-      editor.value = await fs.readFile(target, 'utf8');
-      currentPath = target;
-      modified = false;
-      setStatus();
-    } catch (error) {
-      Notify.show({ title: _t('apps.textedit.openFailedLinux'), body: error.message, type: 'error', appName: 'TextEdit' });
-    }
-  };
-
-  addButton('apps.textedit.openButton', open);
-  addButton('common.save', () => save(false));
-  addButton('apps.textedit.saveAsButton', () => save(true));
-  editor.addEventListener('input', () => {
-    modified = true;
-    setStatus();
-  }, { signal: controller.signal });
-  editor.addEventListener('keydown', event => {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-      event.preventDefault();
-      save(event.shiftKey);
-    }
-  }, { signal: controller.signal });
-  root.append(toolbar, editor, status);
-  content.replaceChildren(root);
-  content.style.cssText = 'padding:0;height:100%;overflow:hidden;position:relative;';
-
-  // Live re-localisation — re-translate ONLY the toolbar buttons, the status
-  // bar text and the editor's aria label. The editor's content and the
-  // modified flag are never touched.
-  const relabelUI = () => {
-    editor.setAttribute('aria-label', _t('apps.textedit.editorAria'));
-    for (const { button, key } of toolbarButtons) button.textContent = _t(key);
-    setStatus();
-  };
-  const localeHandler = () => {
-    try {
-      window.NovaI18n?.applyStaticDom?.(content);
-      relabelUI();
-    } catch (error) {
-      console.warn('[TextEdit] Language change re-render failed:', error);
-    }
-  };
-  typeof OS !== 'undefined' && OS.events?.on?.('languageChanged', localeHandler);
-  state.cleanups.push(() => typeof OS !== 'undefined' && OS.events?.off?.('languageChanged', localeHandler));
-
-  if (Object.prototype.hasOwnProperty.call(options, 'initialContent')) {
-    editor.value = String(options.initialContent ?? '');
-    setStatus();
-  } else if (currentPath) {
-    fs.readFile(currentPath, 'utf8').then(text => {
-      editor.value = text;
-      modified = false;
-      setStatus();
-    }).catch(error => {
-      console.error('[TextEdit] Could not open requested file:', error);
-      Notify.show({ title: _t('apps.textedit.openFailedLinux'), body: error.message, type: 'error', appName: 'TextEdit' });
-    });
-  } else {
-    setStatus();
-  }
-}
-
 (window.__novaLink?.registerApp ?? registerApp)({
   id: 'com.nbosp.textedit',
   name: 'TextEdit',
@@ -138,10 +8,9 @@ function initLinuxTextEdit(content, state, options = {}) {
   minSize: [360, 260],
 
   init(content, state, options) {
-    if (typeof process !== 'undefined' && process.platform === 'linux') {
-      initLinuxTextEdit(content, state, options);
-      return;
-    }
+    const fs = require('fs').promises;
+    const path = require('path');
+    const os = require('os');
     const ctrl = new AbortController();
     const { signal } = ctrl;
     let rafId = 0;
@@ -151,16 +20,8 @@ function initLinuxTextEdit(content, state, options = {}) {
       ctrl.abort();
       if (rafId) cancelAnimationFrame(rafId);
     };
-
-    if (!window.AppDirs?.getAppDataPath('com.nbosp.textedit', 'files')) {
-      const warn = createEl('nova-center', { fill: true });
-      warn.appendChild(createEl('nova-empty-state', {
-        heading: 'com.nbosp.textedit',
-        hint: _t('apps.textedit.guard.appDataMissing') + ' ' + _t('apps.textedit.guard.requiresOs'),
-      }));
-      content.appendChild(warn);
-      return;
-    }
+    state.cleanups = Array.isArray(state.cleanups) ? state.cleanups : [];
+    state.cleanups.push(content._destroy);
 
     const PAIRS = Object.freeze({
       '(': ')', '{': '}', '[': ']', "'": "'", '"': '"', '`': '`'
@@ -170,7 +31,7 @@ function initLinuxTextEdit(content, state, options = {}) {
       Object.values(PAIRS).filter(c => !OPENERS.has(c))
     );
 
-    const file = { id: null, name: 'untitled.txt', content: '', modified: false };
+    const file = { path: null, name: 'untitled.txt', modified: false };
 
     const container = createEl('nova-vstack', { className: 'quill-container', height: '100%', gap: '0' });
     const toolbar = createEl('nova-toolbar', { className: 'quill-toolbar' });
@@ -336,7 +197,9 @@ function initLinuxTextEdit(content, state, options = {}) {
       const col = pos - lastNL;
       const words = countWords(val);
 
-      statusBar.textContent = _t('apps.textedit.statusPosition', { line, col, words });
+      const name = file.path ? file.name : _t('apps.textedit.untitled');
+      const marker = file.modified ? _t('apps.textedit.modifiedIndicator') : '';
+      statusBar.textContent = `${name}${marker}  ·  ${_t('apps.textedit.statusPosition', { line, col, words })}`;
     }
 
     // Batch UI updates into the next animation frame to avoid layout thrashing on fast input
@@ -347,10 +210,6 @@ function initLinuxTextEdit(content, state, options = {}) {
         syncGutter();
         syncStatus();
       });
-    }
-
-    function getFilesDir() {
-      return AppDirs.getAppDataPath('com.nbosp.textedit', 'files') ?? FS.specialFolders.documents;
     }
 
     function spliceText(start, end, insert) {
@@ -464,9 +323,10 @@ function initLinuxTextEdit(content, state, options = {}) {
     function onKeydown(e) {
       const { key, ctrlKey, metaKey, shiftKey } = e;
 
-      if ((ctrlKey || metaKey) && key === 's') {
+      if ((ctrlKey || metaKey) && key.toLowerCase() === 's') {
         e.preventDefault();
-        saveFile();
+        if (shiftKey) saveFileAs();
+        else saveFile();
         return;
       }
 
@@ -493,87 +353,52 @@ function initLinuxTextEdit(content, state, options = {}) {
       }
     }
 
+    const failed = (title, error) => Notify.show({ title: _t(title), body: error.message, type: 'error', appName: 'TextEdit' });
+
+    async function writeTo(target) {
+      await fs.writeFile(target, textarea.value, 'utf8');
+      file.path = target;
+      file.name = path.basename(target);
+      file.modified = false;
+      syncStatus();
+      Notify.show({ title: _t('apps.textedit.savedTitle'), body: file.name, type: 'success', appName: 'TextEdit' });
+    }
+
+    async function load(target) {
+      textarea.value = await fs.readFile(target, 'utf8');
+      file.path = target;
+      file.name = path.basename(target);
+      file.modified = false;
+      syncGutter();
+      syncStatus();
+    }
+
+    const dialogFolder = () => (file.path ? path.dirname(file.path) : os.homedir());
+
     async function saveFile() {
       try {
-        if (file.id) {
-          await FS.writeFile(file.id, textarea.value);
-          file.content = textarea.value;
-          file.modified = false;
-          Notify.show({ title: _t('apps.textedit.savedTitle'), body: file.name, type: 'success', appName: 'TextEdit' });
-        } else {
-          await saveFileAs();
-        }
-      } catch (err) {
-        Notify.show({
-          title: _t('apps.textedit.saveFailed'),
-          body: err?.message ?? _t('apps.textedit.saveUnknownError'),
-          type: 'error',
-          appName: 'TextEdit'
-        });
+        if (file.path) await writeTo(file.path);
+        else await saveFileAs();
+      } catch (error) {
+        failed('apps.textedit.saveFailed', error);
       }
     }
 
     async function saveFileAs() {
       try {
-        const picked = await SystemDialogs.save({
-          title: _t('apps.textedit.saveAsDialogTitle'),
-          suggestedName: file.name,
-          startFolderId: getFilesDir()
-        });
-        if (!picked || !picked.name?.trim()) return;
-
-        const node = await FS.createFile(picked.folderId, picked.name.trim(), textarea.value, 'text/plain');
-        file.id = node.id;
-        file.name = picked.name.trim();
-        file.content = textarea.value;
-        file.modified = false;
-
-        // Optional call handles non-desktop window targets safely
-        if (typeof renderDesktopIcons === 'function') {
-          renderDesktopIcons();
-        }
-
-        Notify.show({ title: _t('apps.textedit.savedTitle'), body: file.name, type: 'success', appName: 'TextEdit' });
-      } catch (err) {
-        Notify.show({
-          title: _t('apps.textedit.saveFailed'),
-          body: err?.message ?? _t('apps.textedit.saveUnknownError'),
-          type: 'error',
-          appName: 'TextEdit'
-        });
+        const picked = await SystemDialogs.save({ title: _t('apps.textedit.saveAsDialogTitle'), suggestedName: file.name, startPath: dialogFolder() });
+        if (picked) await writeTo(picked.path);
+      } catch (error) {
+        failed('apps.textedit.saveFailed', error);
       }
     }
 
     async function openFile() {
       try {
-        const picked = await SystemDialogs.open({
-          title: _t('common.open'),
-          startFolderId: getFilesDir(),
-          filter: (node) => (node.mimeType || '').startsWith('text/') || node.mimeType === 'application/json'
-        });
-        // v8 ignore: guard-return with no else — the v8 provider merges this
-        // alternate path as a negative count across module loads; both paths
-        // run in the e2e suite (open succeeds and open cancels).
-        /* v8 ignore start */
-        if (!picked) return;
-        /* v8 ignore stop */
-
-        file.id = picked.id;
-        file.name = picked.name;
-        file.content = picked.content ?? '';
-        file.modified = false;
-
-        textarea.value = file.content;
-        syncGutter();
-        syncStatus();
-        Notify.show({ title: _t('apps.textedit.openedTitle'), body: picked.name, type: 'success', appName: 'TextEdit' });
-      } catch (err) {
-        Notify.show({
-          title: _t('apps.textedit.openFailedTitle'),
-          body: err?.message ?? _t('apps.textedit.openUnknownError'),
-          type: 'error',
-          appName: 'TextEdit'
-        });
+        const picked = await SystemDialogs.open({ title: _t('apps.textedit.openFileDialogTitle'), startPath: dialogFolder() });
+        if (picked) await load(picked.path);
+      } catch (error) {
+        failed('apps.textedit.openFailedTitle', error);
       }
     }
 
@@ -637,19 +462,13 @@ function initLinuxTextEdit(content, state, options = {}) {
       signal.addEventListener('abort', () => gutterResizeObserver.disconnect(), { once: true });
     }
 
-    if (options?.fileId) {
-      const f = FS.files.get(options.fileId);
-      // v8 ignore: if-block ending its enclosing block — v8 cannot see the
-      // miss path; hit and miss both run in the e2e suite.
-      /* v8 ignore start */
-      if (f) {
-      /* v8 ignore stop */
-        file.id = f.id;
-        file.name = f.name;
-        file.content = f.content ?? '';
-        file.modified = false;
-        textarea.value = file.content;
-      }
+    // Desktop-opened files can arrive with only a fileId, which is the absolute path.
+    const requested = options?.path || options?.filePath
+      || (options?.fileId?.startsWith?.('/') ? options.fileId : null);
+    if (options && Object.hasOwn(options, 'initialContent')) {
+      textarea.value = String(options.initialContent ?? '');
+    } else if (requested) {
+      load(requested).catch(error => failed('apps.textedit.openFailedTitle', error));
     }
 
     // Live re-localisation — re-translate ONLY the toolbar buttons, the status
@@ -676,7 +495,6 @@ function initLinuxTextEdit(content, state, options = {}) {
         console.warn('[TextEdit] Language change re-render failed:', error);
       }
     };
-    state.cleanups = Array.isArray(state.cleanups) ? state.cleanups : [];
     typeof OS !== 'undefined' && OS.events?.on?.('languageChanged', localeHandler);
     state.cleanups.push(() => typeof OS !== 'undefined' && OS.events?.off?.('languageChanged', localeHandler));
 
@@ -688,29 +506,14 @@ function initLinuxTextEdit(content, state, options = {}) {
 
   async onDrop(droppedFile, _state) {
     try {
-      const text = await droppedFile.text();
-      if (typeof process !== 'undefined' && process.platform === 'linux') {
-        const fs = require('fs').promises;
-        const path = require('path');
-        if (!droppedFile.name || path.basename(droppedFile.name) !== droppedFile.name) {
-          throw new Error(_t('apps.textedit.invalidDropName'));
-        }
-        const destination = path.join(require('os').homedir(), droppedFile.name);
-        await fs.writeFile(destination, text, { encoding: 'utf8', flag: 'wx' });
-        WM.createWindow('com.nbosp.textedit', { path: destination });
-        Notify.show({ title: _t('apps.textedit.fileOpened'), body: droppedFile.name, type: 'success', appName: 'TextEdit' });
-        return;
+      const fs = require('fs').promises;
+      const path = require('path');
+      if (!droppedFile.name || path.basename(droppedFile.name) !== droppedFile.name) {
+        throw new Error(_t('apps.textedit.invalidDropName'));
       }
-      const fileId = globalThis.generateId?.() ?? crypto.randomUUID();
-      FS.files.set(fileId, {
-        id: fileId,
-        name: droppedFile.name,
-        type: 'text/plain',
-        size: droppedFile.size,
-        content: text,
-        mimeType: droppedFile.type || 'text/plain'
-      });
-      WM.createWindow('com.nbosp.textedit', { fileId });
+      const destination = path.join(require('os').homedir(), droppedFile.name);
+      await fs.writeFile(destination, await droppedFile.text(), { encoding: 'utf8', flag: 'wx' });
+      WM.createWindow('com.nbosp.textedit', { path: destination });
       Notify.show({ title: _t('apps.textedit.fileOpened'), body: droppedFile.name, type: 'success', appName: 'TextEdit' });
     } catch (err) {
       Notify.show({

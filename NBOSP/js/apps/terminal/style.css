@@ -28,7 +28,6 @@
   }
   .shell-input-line { border-block-start: var(--nova-border-width) solid var(--nova-border-subtle); }
   .shell-prompt { flex: none; color: var(--nova-success); white-space: nowrap; }
-  .shell-linux .shell-prompt { color: var(--nova-accent); }
   .shell-input {
     flex: 1;
     min-width: 0;
@@ -42,21 +41,8 @@
     caret-color: var(--nova-accent);
   }
 
-  /* Colours the shell's own commands emit into the scrollback. */
-  .shell-green   { color: var(--nova-success); }
-  .shell-blue    { color: var(--nova-accent); }
-  .shell-red     { color: var(--nova-danger); }
-  .shell-yellow  { color: var(--nova-warning); }
-  .shell-cyan    { color: var(--nova-accent); }
-  .shell-magenta { color: var(--nova-accent); }
-  .shell-bold    { font-weight: 700; }
-  .shell-dim     { opacity: 0.6; }
-  .shell-cmd     { color: var(--nova-accent); font-weight: 600; }
-  .shell-flag    { color: var(--nova-warning); }
-  .shell-string  { color: var(--nova-success); }
-  .shell-var     { color: var(--nova-danger); }
-  .shell-pipe    { color: var(--nova-danger); font-weight: 700; }
-  .shell-operator{ color: var(--nova-danger); font-weight: 700; }
-  .shell-path    { color: var(--nova-accent); }
-  .shell-number  { color: var(--nova-accent); }
+  .shell-blue { color: var(--nova-accent); }
+  .shell-bold { font-weight: 700; }
+  .shell-dim  { opacity: 0.6; }
+  .shell-banner { margin-block-end: var(--nova-space-4); }
 }
