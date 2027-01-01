@@ -578,7 +578,7 @@
     // re-importing code the user already had running isn't a new risk
     // decision, it's reverting one they already made.
     async function reloadOne(mod, btn, { skipDangerCheck = false, codeOverride = null } = {}) {
-      const prevText = btn.textContent;
+      const prevText = btn.textContent === '✓' ? _t('apps.modules.row.reload') : btn.textContent;
       btn.setAttribute('busy', '');
       try {
         let code;
@@ -650,7 +650,14 @@
         btn.removeAttribute('busy');
         btn.textContent = '✓';
         btn.title = '';
-        render(); // refresh row to show/update the diff + undo affordances
+        // render() replaces the row, so the tick has to be part of what it draws.
+        justReloaded.add(mod.path);
+        render();
+        setTimeout(() => {
+          justReloaded.delete(mod.path);
+          const current = list.querySelector(`[data-mod-path="${CSS.escape(mod.path)}"] [data-role="reload"]`);
+          if (current) current.textContent = _t('apps.modules.row.reload');
+        }, 1500);
         return { ok: true };
       } catch (e) {
         btn.removeAttribute('busy');
@@ -690,6 +697,7 @@
     }
 
     let filterValue = '';
+    const justReloaded = new Set();
 
     function render() {
       list.replaceChildren();
@@ -752,7 +760,7 @@
         info.appendChild(createEl('div', { className: 'nova-caption modules-path', textContent: mod.path, title: mod.path }));
 
         const btns = createEl('nova-hstack', { className: 'modules-actions', fixed: true, gap: '6' });
-        const btn = createEl('nova-button', { variant: 'primary', textContent: _t('apps.modules.row.reload') });
+        const btn = createEl('nova-button', { variant: 'primary', textContent: justReloaded.has(mod.path) ? '✓' : _t('apps.modules.row.reload') });
         btn.dataset.role = 'reload';
         btn.addEventListener('click', () => reloadOne(mod, btn), { signal: ac.signal });
         btns.appendChild(btn);
