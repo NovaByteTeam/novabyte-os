@@ -147,6 +147,9 @@ all dispatch `close`:
 </nova-disclosure>
 ```
 
+The disclosure is the exception: it is not modal, has no backdrop, and
+fires `toggle` rather than `close`.
+
 App-level navigation reuses the list contract, and anchored popovers are
 created through the helper so positioning and outside-click dismissal are
 wired for you:

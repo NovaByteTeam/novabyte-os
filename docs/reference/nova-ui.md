@@ -33,7 +33,7 @@ documented properties are supported property APIs.
 | `nova-tooltip` | feedback | `for`, `placement`, `delay` | — | Hover/focus hint anchored to the `for` element; `placement` picks the side, `delay` delays the show. |
 | `nova-avatar` | status | `size`, `label` | — | Initials in a circle (`role="img"`, named from `label` or the initials). |
 | `nova-list` | navigation | — | — | Selectable list shell for `nova-list-item` children. |
-| `nova-list-item` | navigation | `selected`, `disabled` | `select` | Selectable row with exclusive selection inside its list. |
+| `nova-list-item` | navigation | `selected`, `disabled`, `value` | `select` | Selectable row with exclusive selection inside its list; `select` carries the row's `value` as `detail.value`. |
 | `nova-sidebar` | navigation | — | — | Vertical listbox shell for single-choice rows in windowed apps. |
 | `nova-tabs` | navigation | — | — | Tab row with roving tabindex for `nova-tab` children. |
 | `nova-tab` | navigation | `selected`, `disabled` | `select` | Arrow keys move focus; click, Enter or Space activates and selects exclusively. |
@@ -66,14 +66,14 @@ documented properties are supported property APIs.
 | `nova-scroll` | layout | `axis` | — | Region that scrolls on its own (`overscroll-behavior: contain`); `axis="vertical"` or `axis="horizontal"` limits it to one direction. |
 | `nova-virtual-list` | data | `row-height`, `overscan` | — | Fixed-row-height windowing over the `items` property with a `renderItem` callback; only the visible window plus overscan exists in the DOM. |
 | `nova-data-table` | data | `row-height`, `selectable`, `editable`, `resizable-columns`, `reorderable-columns` | `sortchange`, `cellactivate`, `selectionchange`, `cellchange`, `cellcancel`, `columnresize`, `columnreorder` | Sortable `role="grid"` on top of the virtual list: `columns`/`items` properties, sticky header, `aria-sort` announcements, keyboard cursor via `aria-activedescendant`. `selectable` adds a checkbox column, `editable` (per column) inline cell editing (`cellchange` on commit, `cellcancel` on Escape, focus returns to the table), `renderCell` renders nodes into cells, and the column attributes add resize handles and header drag reordering. |
-| `nova-tree` | data | `draggable-tree`, `multi-select` | `select`, `expand`, `nodemove` | `role="tree"` from nested `items` objects (`{ id, label, children, expanded, icon }`); arrows move, expand and collapse, Enter/Space select; `selectedId`/`selectedIds` properties plus `expand(id)`/`collapse(id)`/`toggle(id)`, which open collapsed nodes too. `multi-select` adds per-row checkboxes; `draggable-tree` adds drag-and-drop reparenting with a cancelable `nodemove`. |
+| `nova-tree` | data | `draggable-tree`, `multi-select` | `select`, `expand`, `nodemove` | `role="tree"` from nested `items` objects (`{ id, label, children, expanded, icon }`); arrows move, expand and collapse, Enter/Space select; `selectedId`/`selectedIds` properties plus `expand(id)`/`collapse(id)`/`toggle(id)`, which also act on a node that started collapsed. `multi-select` adds per-row checkboxes; `draggable-tree` adds drag-and-drop reparenting with a cancelable `nodemove`. |
 | `nova-split` | layout | `resizable`, `vertical`, `step`, `min`, `max` | `resize` | Fill-height split with `nova-pane` children; `resizable` grows a keyboard-accessible drag divider that fires `resize` with `detail.pixels`. |
 
 The `NovaUI` namespace additionally exposes the composition helpers —
 `applyAppearance`, `applyNativeControls`, `createNovaPopover`, `createNovaContextMenu`,
 `createNovaToggle`, `createNovaDragReorder`, `createNovaToast`,
 `createNovaPrompt`, `createNovaCommandPalette`, `ready`, and the `tokens`
-map — whose signatures are documented in §4 of
+array — whose signatures are documented in §4 of
 [`nova-ui.md`](../ui/nova-ui/index.md). UI-building helpers validate required targets
 and throw `TypeError` for invalid arguments. `applyAppearance` ignores a
 missing or invalid appearance object, and `ready` resolves to a boolean.
