@@ -4311,6 +4311,8 @@ uPlot.sync = _sync;
 
 // tools/vendored-src/nova-charts.js
 var SVG_NS = "http://www.w3.org/2000/svg";
+var LEGEND_DISP2 = "--";
+var fmtNum2 = new Intl.NumberFormat().format;
 function novaTokens() {
   const styles = getComputedStyle(document.documentElement);
   const read = (name, fallback) => (styles.getPropertyValue(name) || "").trim() || fallback;
@@ -4448,13 +4450,16 @@ function renderSparkline(body, values, { tokens, width, height }) {
   body.append(svg);
 }
 function toXValues(labels) {
-  if (labels.every((value) => Number.isFinite(Number(value)))) return labels.map(Number);
+  const categoryLabel = (index) => Number.isInteger(index) && index >= 0 && index < labels.length ? String(labels[index]) : "";
+  if (labels.every((value) => Number.isFinite(Number(value)))) {
+    return { values: labels.map(Number), time: false, numeric: true, categoryLabel };
+  }
   const parsed = labels.map((value) => Date.parse(value));
-  if (parsed.every((value) => Number.isFinite(value))) return { values: parsed, time: true };
-  return { values: labels.map((_2, index) => index), time: false };
+  if (parsed.every((value) => Number.isFinite(value))) return { values: parsed, time: true, numeric: false, categoryLabel: () => "" };
+  return { values: labels.map((_2, index) => index), time: false, numeric: false, categoryLabel };
 }
 function renderUPlot(body, config) {
-  const { type, labels, series, width, height, palette, tokens, barGrouping, onHover, onClick } = config;
+  const { type, labels, series, width, height, palette, tokens, barGrouping, onHover, onClick, onLegend } = config;
   const x = toXValues(labels);
   const tokens_ = tokens;
   const seriesCount = series.length;
@@ -4462,7 +4467,16 @@ function renderUPlot(body, config) {
   const groupWidth = grouped ? 0.9 / seriesCount : 0.7;
   const bandOffset = (index) => grouped ? (index / Math.max(seriesCount, 1) - 0.5) * (0.9 - groupWidth) : 0;
   const uPlotSeries = [
-    {},
+    // The x series' legend cell shows the app's own label for the point.
+    {
+      value: (_self, val) => {
+        if (val == null) return LEGEND_DISP2;
+        if (x.time === true) return new Date(val).toLocaleDateString();
+        if (x.numeric === true) return fmtNum2(val);
+        return x.categoryLabel(val);
+      },
+      label: x.time === true ? "Date" : "X"
+    },
     ...series.map((entry, index) => {
       const stroke = entry.stroke ?? palette[index % palette.length];
       return {
@@ -4485,6 +4499,10 @@ function renderUPlot(body, config) {
     legend: { show: type !== "sparkline" },
     cursor: {
       show: type !== "sparkline",
+      // uPlot's drag-click handler swallows the click that ends a drag, so
+      // an ordinary click on the plot never reaches the element. Drag zoom
+      // keeps its own events; a plain click bubbles to chartclick.
+      drag: { setScale: true, x: true, y: false, dist: 0, uni: null, click: null },
       move: (plot2, left, top) => {
         if (left < 0) return [left, top];
         const index = plot2.posToIdx(left);
@@ -4499,7 +4517,11 @@ function renderUPlot(body, config) {
         stroke: tokens_.text2,
         grid: { stroke: tokens_.border },
         ticks: { stroke: tokens_.border },
-        font: `10px ${tokens_.font}`
+        font: `10px ${tokens_.font}`,
+        // Categorical labels plot as indexes; the axis shows the app's
+        // own strings. Numeric labels keep uPlot's number ticks; dates
+        // stay in the app's timezone.
+        values: x.numeric === true ? void 0 : (_self, splits) => splits.map((split) => x.categoryLabel(split))
       },
       {
         stroke: tokens_.text2,
@@ -4542,9 +4564,22 @@ function renderUPlot(body, config) {
   }
   if (onClick) {
     body.addEventListener("click", (event) => {
+      if (event.target.closest?.(".u-legend")) return;
       const rect2 = plot.over.getBoundingClientRect();
       const left = event.clientX - rect2.left;
       if (left >= 0 && left <= rect2.width) report(left, onClick);
+    });
+  }
+  const legendTable = body.querySelector(".u-legend");
+  if (legendTable && typeof onLegend === "function") {
+    legendTable.addEventListener("click", (event) => {
+      const labelCell = event.target.closest("tr th");
+      if (!labelCell || !legendTable.contains(labelCell)) return;
+      const row = labelCell.parentElement;
+      const index = [...row.parentElement.children].indexOf(row);
+      const entry = plot.series[index];
+      if (!entry || index === 0) return;
+      onLegend({ index: index - 1, label: entry.label, show: entry.show !== false });
     });
   }
   if (typeof ResizeObserver === "function") {
@@ -4613,6 +4648,8 @@ var NovaChart = class extends (hasDom ? HTMLElement : class {
     if (this.__novaReady) return;
     this.__novaReady = true;
     if (!this.hasAttribute("role")) this.setAttribute("role", "img");
+    this.__novaChartCursor = 0;
+    if (this.type !== "pie" && this.type !== "donut") this.tabIndex = 0;
     this.__body = document.createElement("div");
     this.__body.className = "nova-chart-body";
     this.__body.addEventListener("click", (event) => {
@@ -4624,6 +4661,34 @@ var NovaChart = class extends (hasDom ? HTMLElement : class {
         bubbles: true,
         detail: { kind: "slice", index, label: slice.label ?? "", value: slice.value ?? null }
       }));
+    });
+    this.__body.addEventListener("keydown", (event) => {
+      const path = event.target.closest?.("path[data-nova-slice-index]");
+      if (!path || !this.__body.contains(path)) return;
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      path.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    this.addEventListener("keydown", (event) => {
+      if (this.type === "pie" || this.type === "donut") return;
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        const count = Math.max((this.__novaLabels ?? []).length, 1);
+        const direction = event.key === "ArrowRight" ? 1 : -1;
+        this.__novaChartCursor = (this.__novaChartCursor + direction + count) % count;
+        return;
+      }
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      const index = this.__novaChartCursor;
+      const label = (this.__novaLabels ?? [])[index] ?? index;
+      const values = (this.__novaSeries ?? []).map((entry, seriesIndex) => ({
+        label: entry.label ?? `Series ${seriesIndex + 1}`,
+        value: entry.values?.[index] ?? null
+      }));
+      if (values.length > 0) {
+        this.dispatchEvent(new CustomEvent("chartclick", { bubbles: true, detail: { index, label, values } }));
+      }
     });
     this.append(this.__body);
     this.__schedule();
@@ -4673,7 +4738,8 @@ var NovaChart = class extends (hasDom ? HTMLElement : class {
         // translated data points. chartclick drives drill-downs (filter a
         // table by the clicked bar); charthover feeds readouts.
         onHover: (detail) => this.dispatchEvent(new CustomEvent("charthover", { bubbles: true, detail })),
-        onClick: (detail) => this.dispatchEvent(new CustomEvent("chartclick", { bubbles: true, detail }))
+        onClick: (detail) => this.dispatchEvent(new CustomEvent("chartclick", { bubbles: true, detail })),
+        onLegend: (detail) => this.dispatchEvent(new CustomEvent("legendtoggle", { bubbles: true, detail }))
       }) ?? null;
     }
   }

@@ -137,7 +137,7 @@ Paths: `NBOSP/js/libraries/os.nova-ui/nova-ui.js` (4,972 lines) and
 | docs/ui/nova-ui/* | [ ] | |
 | docs/reference/nova-ui.md | [ ] | |
 | docs/app/examples/nova-ui*.md | [ ] | |
-| Consumers of the kit in js/apps and js/libraries | [ ] | |
+| Consumers of the kit in js/apps and js/libraries | [ ] | charts and rich-text bundles regenerated from their sources (F-19, F-20); consumer scan pending |
 
 ## Findings
 
@@ -169,8 +169,8 @@ fix. Hashes are filled in on the update after the fix commit.
 | F-16 | medium | nova-segment | nova-ui.css focus rule | selected segment: inset accent ring on an accent fill → no visible focus ring (screenshot + computed style) | fixed in d49306e9 |
 | F-17 | low | nova-text-field | nova-ui.css inner input outline reset | baseline B1: the reset was keyed on `:focus-visible`, which the forced-state test cannot pair; it is keyed on `:focus` now | fixed in d49306e9 |
 | F-18 | low | layout test | nova-ui.test.js gap-token regex | baseline B2: `--nova-stack-gap: initial` read as `gap: initial` (test false positive) | fixed in d49306e9 |
-| F-19 | medium | os.nova-rich-text | nova-rich-text.js toolbar link/image | baseline B3: native `prompt()` used although docs promise the NovaUI prompt (reverted in e49e7335) | open |
-| F-20 | medium | os.nova-charts | nova-charts.js | baseline B4: keyboard `chartclick` removed (e49e7335) while docs and test still promise it | open |
+| F-19 | medium | os.nova-rich-text | js/libraries/os.nova-rich-text/nova-rich-text.js (generated from tools/vendored-src/nova-rich-text.js) | baseline B3: native `prompt()` used although docs promise the NovaUI prompt. Cause: the bundle is generated from tools/vendored-src, earlier fixes were made in the built bundle only, and the regeneration in e49e7335 discarded them (also the content kept across a move in the DOM). Ported to the source and regenerated | fixed |
+| F-20 | medium | os.nova-charts | js/libraries/os.nova-charts/nova-charts.js (generated from tools/vendored-src/nova-charts.js) | baseline B4: keyboard `chartclick` removed (e49e7335) while docs and test still promise it. Same cause as F-19; also lost and now restored: `legendtoggle`, categorical axis labels, plain clicks reaching `chartclick`, and the focus outline on a slice | fixed |
 | F-21 | low | conformance allowlist | tools/novaui-conformance-allowlist.json | baseline B5: stale `appmanager modal-overlay` entry | open |
 | F-22 | medium | screenshot tool | tools/novaui-screenshots.mjs `--gallery` | gallery fixture declares no `uses`, so the launcher injects no kit stylesheet; every gallery capture is unstyled (screenshot + document probe) | open |
 | F-24 | medium | nova-sheet | nova-ui.js `NovaSheet` Tab handler | a `display:none` control still reports tabIndex 0, so Tab left the `aria-modal` panel for the page behind it (real key presses in Chromium) | fixed in e51ffc8c |
@@ -178,7 +178,7 @@ fix. Hashes are filled in on the update after the fix commit.
 | D-05 | low | docs | docs/ui/nova-ui/components.md nova-button, nova-slider | `primary` was documented as white text (it is the on-accent color); the slider's 0–100 default range was undocumented | fixed in d49306e9 |
 | F-26 | medium | nova-popover | nova-ui.css `nova-popover[popover]` | anchored within its own height of any window edge, the popover opened entirely off screen (measured in Chromium at five edges) | fixed in 15f392cb |
 | F-27 | medium | createNovaContextMenu | nova-ui.js `onContextMenu` | a right-click near the right or bottom edge put the menu off screen; it now opens leftwards or upwards from the pointer | fixed in 15f392cb |
-| F-28 | low | nova-hstack, nova-vstack | nova-ui.js `NovaLayoutBase.__applyAttribute` | `min-item-size="120"` was passed through as the unitless `120`, which made the `flex` declaration invalid and the attribute inert; `120px` worked | fixed |
+| F-28 | low | nova-hstack, nova-vstack | nova-ui.js `NovaLayoutBase.__applyAttribute` | `min-item-size="120"` was passed through as the unitless `120`, which made the `flex` declaration invalid and the attribute inert; `120px` worked | fixed in 594f82db |
 | F-29 | low | nova-hstack `collapse` | nova-ui.css container query | in a collapsed row of auto height the content `nova-pane` gets `flex: 1 1 0%` and `overflow: auto`, so it shows nothing; needs a definite height; no app uses `collapse` | left alone |
 | D-04 | low | docs | docs/ui/nova-ui/components.md nova-tree | "your objects are never mutated" did not hold for an uncancelled `nodemove`, whose default reparents the array passed as `items`; the tree section now says so | fixed in d5013fb3 |
 | D-01 | low | docs | docs/ui/nova-ui/components.md nova-combobox | text said the list closes after each choice with `multiple`; the code keeps it open. Backspace shortcut undocumented | fixed in 5343a0e7 |
@@ -200,7 +200,6 @@ listed here with the reason.
 
 ## Next step
 
-Commit the min-item-size fix (F-28), then restore the charts keyboard
-activation and the rich-text NovaUI prompt (F-19, F-20), fix the
+Commit the charts and rich-text regeneration (F-19, F-20), then fix the
 conformance allowlist (F-21) and the screenshot tool's gallery styles
-(F-22).
+(F-22), then audit forms participation, the helpers and the consumers.

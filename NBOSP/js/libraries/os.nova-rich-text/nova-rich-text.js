@@ -23453,16 +23453,26 @@ var NovaRichText = class extends (hasDom ? HTMLElement : class {
       const item = TOOLBAR_ITEMS.find((candidate) => candidate.command === entry);
       if (!item) continue;
       const button = makeToolbarButton(item);
-      button.addEventListener("click", () => {
+      button.addEventListener("click", async () => {
         if (this.disabled || !this.__editor) return;
         if (item.command === "link") {
-          const href = prompt("Link URL (empty removes the link):", "");
+          const href = await this.__askUrl({
+            heading: "Link URL",
+            label: "Link URL",
+            initialValue: "",
+            confirmLabel: "Apply"
+          });
           if (href === null) return;
           this.setLink({ href });
           return;
         }
         if (item.command === "image") {
-          const src = prompt("Image URL:", "");
+          const src = await this.__askUrl({
+            heading: "Image URL",
+            label: "Image URL",
+            initialValue: "",
+            confirmLabel: "Insert"
+          });
           if (src) this.insertImage({ src, alt: "" });
           return;
         }
@@ -23473,9 +23483,24 @@ var NovaRichText = class extends (hasDom ? HTMLElement : class {
       this.__toolbar.append(button);
     }
   }
+  // The link and image commands ask for a URL. With os.nova-ui loaded the
+  // question appears in a NovaUI prompt; otherwise the browser's prompt()
+  // is used.
+  async __askUrl(options) {
+    const NovaUI = globalThis.NovaUI ?? (await globalThis.NovaLibraries?.import?.("os.nova-ui"))?.NovaUI;
+    if (NovaUI?.createNovaPrompt) return NovaUI.createNovaPrompt(options);
+    return prompt(options.heading, options.initialValue);
+  }
   disconnectedCallback() {
-    this.__editor?.destroy();
-    this.__editor = null;
+    if (this.__editor) {
+      try {
+        this.setAttribute("value", this.__editor.getHTML());
+      } catch {
+        this.setAttribute("value", this.innerHTML);
+      }
+      this.__editor.destroy();
+      this.__editor = null;
+    }
     this.__novaReady = false;
   }
   attributeChangedCallback(name) {

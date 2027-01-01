@@ -12,6 +12,10 @@ import uPlot from 'uplot';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const PALETTE_FALLBACK = ['#58a6ff', '#3fb950', '#d29922', '#f85149', '#79b8ff', '#8b949e'];
+// What uPlot's legend shows for a missing value, and a plain number
+// formatter for numeric x labels (uPlot's own are not exported).
+const LEGEND_DISP = '--';
+const fmtNum = new Intl.NumberFormat().format;
 
 function novaTokens() {
   const styles = getComputedStyle(document.documentElement);
@@ -164,15 +168,23 @@ function renderSparkline(body, values, { tokens, width, height }) {
 
 // Labels may be numbers, date-parseable strings (time series) or arbitrary
 // categories; uPlot needs numeric x values either way.
+// The x axis takes numbers, date strings or plain categories. Numeric
+// labels plot on a linear axis; categories plot as indexes and the axis
+// shows the app's own strings through categoryLabel.
 function toXValues(labels) {
-  if (labels.every(value => Number.isFinite(Number(value)))) return labels.map(Number);
+  const categoryLabel = index => (Number.isInteger(index) && index >= 0 && index < labels.length
+    ? String(labels[index])
+    : '');
+  if (labels.every(value => Number.isFinite(Number(value)))) {
+    return { values: labels.map(Number), time: false, numeric: true, categoryLabel };
+  }
   const parsed = labels.map(value => Date.parse(value));
-  if (parsed.every(value => Number.isFinite(value))) return { values: parsed, time: true };
-  return { values: labels.map((_, index) => index), time: false };
+  if (parsed.every(value => Number.isFinite(value))) return { values: parsed, time: true, numeric: false, categoryLabel: () => '' };
+  return { values: labels.map((_, index) => index), time: false, numeric: false, categoryLabel };
 }
 
 function renderUPlot(body, config) {
-  const { type, labels, series, width, height, palette, tokens, barGrouping, onHover, onClick } = config;
+  const { type, labels, series, width, height, palette, tokens, barGrouping, onHover, onClick, onLegend } = config;
   const x = toXValues(labels);
   const tokens_ = tokens;
   const seriesCount = series.length;
@@ -186,7 +198,16 @@ function renderUPlot(body, config) {
     : 0);
 
   const uPlotSeries = [
-    {},
+    // The x series' legend cell shows the app's own label for the point.
+    {
+      value: (_self, val) => {
+        if (val == null) return LEGEND_DISP;
+        if (x.time === true) return new Date(val).toLocaleDateString();
+        if (x.numeric === true) return fmtNum(val);
+        return x.categoryLabel(val);
+      },
+      label: x.time === true ? 'Date' : 'X',
+    },
     ...series.map((entry, index) => {
       const stroke = entry.stroke ?? palette[index % palette.length];
       return {
@@ -212,6 +233,10 @@ function renderUPlot(body, config) {
     legend: { show: type !== 'sparkline' },
     cursor: {
       show: type !== 'sparkline',
+      // uPlot's drag-click handler swallows the click that ends a drag, so
+      // an ordinary click on the plot never reaches the element. Drag zoom
+      // keeps its own events; a plain click bubbles to chartclick.
+      drag: { setScale: true, x: true, y: false, dist: 0, uni: null, click: null },
       move: (plot, left, top) => {
         if (left < 0) return [left, top];
         const index = plot.posToIdx(left);
@@ -228,6 +253,12 @@ function renderUPlot(body, config) {
         grid: { stroke: tokens_.border },
         ticks: { stroke: tokens_.border },
         font: `10px ${tokens_.font}`,
+        // Categorical labels plot as indexes; the axis shows the app's
+        // own strings. Numeric labels keep uPlot's number ticks; dates
+        // stay in the app's timezone.
+        values: x.numeric === true
+          ? undefined
+          : (_self, splits) => splits.map(split => x.categoryLabel(split)),
       },
       {
         stroke: tokens_.text2,
@@ -279,12 +310,30 @@ function renderUPlot(body, config) {
   }
   if (onClick) {
     body.addEventListener('click', event => {
+      // A legend click toggles a series; it is not a chart click.
+      if (event.target.closest?.('.u-legend')) return;
       const rect = plot.over.getBoundingClientRect();
       const left = event.clientX - rect.left;
       if (left >= 0 && left <= rect.width) report(left, onClick);
     });
   }
 
+  // Legend labels toggle their series: uPlot keeps the hidden state in
+  // series[i].show; a hidden series reports null until shown again.
+  // uPlot's own legend handler runs first (toggle + isolate); this layer
+  // only reports the resulting state through legendtoggle.
+  const legendTable = body.querySelector('.u-legend');
+  if (legendTable && typeof onLegend === 'function') {
+    legendTable.addEventListener('click', event => {
+      const labelCell = event.target.closest('tr th');
+      if (!labelCell || !legendTable.contains(labelCell)) return;
+      const row = labelCell.parentElement;
+      const index = [...row.parentElement.children].indexOf(row);
+      const entry = plot.series[index];
+      if (!entry || index === 0) return;
+      onLegend({ index: index - 1, label: entry.label, show: entry.show !== false });
+    });
+  }
   if (typeof ResizeObserver === 'function') {
     const observer = new ResizeObserver(() => {
       const nextWidth = body.clientWidth || width;
@@ -341,6 +390,10 @@ class NovaChart extends (hasDom ? HTMLElement : class {}) {
     if (this.__novaReady) return;
     this.__novaReady = true;
     if (!this.hasAttribute('role')) this.setAttribute('role', 'img');
+    // Line, area and bar charts are one Tab stop with a keyboard cursor;
+    // pie and donut charts are reached through their slices.
+    this.__novaChartCursor = 0;
+    if (this.type !== 'pie' && this.type !== 'donut') this.tabIndex = 0;
     this.__body = document.createElement('div');
     this.__body.className = 'nova-chart-body';
     // Slice paths are clickable drill-down targets: clicking a pie or
@@ -354,6 +407,36 @@ class NovaChart extends (hasDom ? HTMLElement : class {}) {
         bubbles: true,
         detail: { kind: 'slice', index, label: slice.label ?? '', value: slice.value ?? null },
       }));
+    });
+    this.__body.addEventListener('keydown', event => {
+      const path = event.target.closest?.('path[data-nova-slice-index]');
+      if (!path || !this.__body.contains(path)) return;
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      path.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    // Arrow Left and Right move the cursor along the labels; Enter or
+    // Space reports the labelled point through chartclick.
+    this.addEventListener('keydown', event => {
+      if (this.type === 'pie' || this.type === 'donut') return;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        const count = Math.max((this.__novaLabels ?? []).length, 1);
+        const direction = event.key === 'ArrowRight' ? 1 : -1;
+        this.__novaChartCursor = (this.__novaChartCursor + direction + count) % count;
+        return;
+      }
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      const index = this.__novaChartCursor;
+      const label = (this.__novaLabels ?? [])[index] ?? index;
+      const values = (this.__novaSeries ?? []).map((entry, seriesIndex) => ({
+        label: entry.label ?? `Series ${seriesIndex + 1}`,
+        value: entry.values?.[index] ?? null,
+      }));
+      if (values.length > 0) {
+        this.dispatchEvent(new CustomEvent('chartclick', { bubbles: true, detail: { index, label, values } }));
+      }
     });
     this.append(this.__body);
     this.__schedule();
@@ -407,6 +490,7 @@ class NovaChart extends (hasDom ? HTMLElement : class {}) {
         // table by the clicked bar); charthover feeds readouts.
         onHover: detail => this.dispatchEvent(new CustomEvent('charthover', { bubbles: true, detail })),
         onClick: detail => this.dispatchEvent(new CustomEvent('chartclick', { bubbles: true, detail })),
+        onLegend: detail => this.dispatchEvent(new CustomEvent('legendtoggle', { bubbles: true, detail })),
       }) ?? null;
     }
   }
