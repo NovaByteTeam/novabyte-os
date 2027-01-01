@@ -102,7 +102,9 @@ is already empty.
 
 ## createNovaContextMenu
 
-A menu that opens where the user right-clicks an element.
+A menu that opens where the user right-clicks an element. Near the right
+or bottom edge of the window it opens leftwards or upwards from the
+pointer, so that it stays on screen.
 
 | Argument | Purpose |
 |---|---|

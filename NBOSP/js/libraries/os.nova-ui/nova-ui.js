@@ -4653,6 +4653,15 @@ const ready = (async () => {
       menu.style.setProperty('left', `${event.clientX}px`);
       menu.style.setProperty('top', `${event.clientY}px`);
       menu.show();
+      // Keep the menu on screen: open upwards or leftwards from the pointer
+      // when there is no room below or to the right of it.
+      const box = menu.getBoundingClientRect();
+      if (box.right > window.innerWidth) {
+        menu.style.setProperty('left', `${Math.max(event.clientX - box.width, 0)}px`);
+      }
+      if (box.bottom > window.innerHeight) {
+        menu.style.setProperty('top', `${Math.max(event.clientY - box.height, 0)}px`);
+      }
       open = true;
     }
     function hide() {

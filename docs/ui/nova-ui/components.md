@@ -1046,7 +1046,8 @@ document.querySelector('#help-button').addEventListener('click', () => {
 ```
 
 A click outside the popover, the Escape key or a scroll anywhere on the page
-closes it.
+closes it. When the anchor is near an edge of the window and the popover
+would not fit on its side, it opens on the opposite side.
 
 ### nova-tooltip
 

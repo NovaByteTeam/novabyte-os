@@ -1569,6 +1569,9 @@ nova-popover[popover] {
   font-size: var(--nova-font-size);
   /* The gap between the panel and its anchor. */
   margin: var(--nova-space-2);
+  /* Near an edge the panel would open off the screen: try the other
+     side, then the other inline side, then both. */
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
 }
 nova-popover::backdrop { background: transparent; }
 

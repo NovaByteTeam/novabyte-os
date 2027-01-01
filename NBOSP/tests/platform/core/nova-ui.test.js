@@ -1453,6 +1453,11 @@ describe('nova-modal (experimental)', () => {
 });
 
 describe('NovaUI.createNovaPopover (experimental)', () => {
+  it('falls back to the other side when the anchor is near an edge', () => {
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8');
+    expect(stylesheet).toMatch(/nova-popover\[popover\]\s*\{[^}]*position-try-fallbacks:\s*flip-block, flip-inline, flip-block flip-inline;/);
+  });
+
   function anchoredPopover(placement) {
     const anchor = document.createElement('nova-button');
     document.body.append(anchor);
@@ -1513,6 +1518,24 @@ describe('NovaUI.createNovaPopover (experimental)', () => {
 });
 
 describe('NovaUI.createNovaContextMenu (experimental)', () => {
+  it('keeps the menu on screen when opened near the right and bottom edges', () => {
+    const target = document.createElement('div');
+    document.body.append(target);
+    const controls = NovaUI.createNovaContextMenu(target, [{ label: 'Open', action: () => {} }]);
+    const menu = controls.element;
+    menu.getBoundingClientRect = () => ({ right: 760, bottom: 590, width: 160, height: 90, left: 600, top: 500 });
+    window.innerWidth = 700;
+    window.innerHeight = 560;
+    try {
+      target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 600, clientY: 500 }));
+      expect(menu.style.left).toBe('440px');
+      expect(menu.style.top).toBe('410px');
+    } finally {
+      window.innerWidth = 1024;
+      window.innerHeight = 768;
+    }
+  });
+
   function menuHost() {
     const host = document.createElement('div');
     document.body.append(host);

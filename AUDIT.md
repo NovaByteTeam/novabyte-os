@@ -84,26 +84,26 @@ Paths: `NBOSP/js/libraries/os.nova-ui/nova-ui.js` (4,972 lines) and
 | nova-swatch-picker / nova-swatch | [x] | [x] | [x] | [x] | no defects |
 | nova-combobox | [x] | [ ] | [ ] | [x] | F-03, F-04, D-01 |
 | nova-menu / nova-menu-item | [x] | [x] | [ ] | [ ] | screenshots taken; code and docs check pending |
-| nova-tabs / nova-tab | [ ] | [ ] | [ ] | [ ] | |
-| nova-list / nova-sidebar / nova-list-item | [ ] | [ ] | [ ] | [ ] | |
-| nova-nav / nova-nav-item | [ ] | [ ] | [ ] | [ ] | |
+| nova-tabs / nova-tab | [x] | [x] | [x] | [x] | no defects |
+| nova-list / nova-sidebar / nova-list-item | [x] | [x] | [x] | [x] | no defects |
+| nova-nav / nova-nav-item | [x] | [x] | [x] | [x] | no defects |
 | nova-breadcrumb / nova-crumb | [x] | [ ] | [x] | [x] | F-13 |
-| nova-disclosure | [ ] | [ ] | [ ] | [ ] | |
+| nova-disclosure | [x] | [x] | [x] | [ ] | screenshots taken; docs check pending |
 | nova-row | [x] | [x] | [x] | [ ] | no defects so far; a11y naming checked in code, docs pending |
 | nova-sheet | [x] | [x] | [x] | [x] | F-24 fixed; focus is not restored to the opener on close (not promised by the docs, left alone) |
 | nova-modal | [x] | [x] | [x] | [x] | F-14, F-15 fixed; a move in the DOM while open keeps it open |
 | nova-toast | [ ] | [ ] | [ ] | [ ] | |
-| nova-tooltip | [x] | [ ] | [x] | [x] | F-05 |
-| nova-popover | [ ] | [ ] | [ ] | [ ] | |
-| nova-banner | [ ] | [ ] | [ ] | [ ] | |
-| nova-empty-state | [ ] | [ ] | [ ] | [ ] | |
-| nova-progress | [ ] | [ ] | [ ] | [ ] | |
-| nova-avatar | [ ] | [ ] | [ ] | [ ] | |
+| nova-tooltip | [x] | [x] | [x] | [x] | F-05; flips below the anchor at the top edge (screenshot) |
+| nova-popover | [x] | [x] | [x] | [x] | F-26 |
+| nova-banner | [x] | [x] | [x] | [ ] | screenshots taken; docs check pending |
+| nova-empty-state | [x] | [x] | [x] | [ ] | screenshots taken; docs check pending |
+| nova-progress | [x] | [x] | [x] | [ ] | screenshots taken (rest and reduced motion); docs check pending |
+| nova-avatar | [x] | [x] | [x] | [ ] | screenshots taken; docs check pending |
 | nova-file-drop | [x] | [x] | [x] | [x] | F-08 |
-| nova-split | [ ] | [ ] | [ ] | [ ] | |
-| nova-vstack / nova-hstack / nova-zstack | [ ] | [ ] | [ ] | [ ] | |
-| nova-grid / nova-center / nova-spacer | [ ] | [ ] | [ ] | [ ] | |
-| nova-layout / nova-page / nova-scroll | [ ] | [ ] | [ ] | [ ] | |
+| nova-split | [x] | [x] | [ ] | [ ] | screenshots taken; code check pending |
+| nova-vstack / nova-hstack / nova-zstack | [x] | [x] | n/a | [ ] | F-28, F-29 |
+| nova-grid / nova-center / nova-spacer | [x] | [x] | n/a | [ ] | screenshots taken; docs check pending |
+| nova-layout / nova-page / nova-scroll | [x] | [x] | n/a | [ ] | screenshots taken; docs check pending |
 | nova-virtual-list | [x] | [x] | [x] | [x] | key handler now leaves keys pressed in row controls alone; rows clip long text without an ellipsis (cosmetic, left alone) |
 | nova-data-table | [x] | [x] | [x] | [x] | F-10, F-11, D-03 |
 | nova-tree | [x] | [x] | [x] | [x] | F-09 |
@@ -112,7 +112,7 @@ Paths: `NBOSP/js/libraries/os.nova-ui/nova-ui.js` (4,972 lines) and
 
 | Area | Code | Screenshots | a11y | Docs | Notes / findings |
 |------|:----:|:-----------:|:----:|:----:|------------------|
-| createNovaPopover / createNovaContextMenu | [ ] | [ ] | [ ] | [ ] | |
+| createNovaPopover / createNovaContextMenu | [x] | [x] | [x] | [x] | F-27 |
 | createNovaDragReorder | [ ] | [ ] | [ ] | [ ] | |
 | createNovaToggle / createNovaToast | [ ] | [ ] | [ ] | [ ] | |
 | createNovaPrompt / createNovaCommandPalette | [ ] | [ ] | [ ] | [ ] | |
@@ -162,8 +162,8 @@ fix. Hashes are filled in on the update after the fix commit.
 | F-09 | medium | nova-tree | nova-ui.js `NovaTree.__onClick` | numeric ids → click sets the active row to 0, ArrowDown starts from the top | fixed in 08e28539 |
 | F-10 | high | nova-data-table | nova-ui.js `NovaDataTable.__navigate`, `NovaVirtualList.__scrollByKey` | ArrowLeft in the inline editor closes it; Home/End/arrows in it reached the virtual list's scroll handler, which rebuilt the rows; Enter fired a second `cellactivate` | fixed in 08e28539 |
 | F-11 | low | nova-data-table | nova-ui.js `NovaDataTable.__navigate` | ArrowRight on a resize handle also moved the cell cursor; Enter on a sort button fired `cellactivate` | fixed in 08e28539 |
-| F-12 | low | nova-field | nova-ui.js `NovaField.connectedCallback` | two fields without `id` shared the message id `nova-field-message`, so `aria-describedby` on the second control named the first field's text; an `id` given after connection was not followed | fixed |
-| F-13 | low | nova-crumb | nova-ui.js `NovaCrumb.connectedCallback` | `current` removed after connection → no role, not focusable; a crumb made current later kept its Tab stop | fixed |
+| F-12 | low | nova-field | nova-ui.js `NovaField.connectedCallback` | two fields without `id` shared the message id `nova-field-message`, so `aria-describedby` on the second control named the first field's text; an `id` given after connection was not followed | fixed in 6ab078e7 |
+| F-13 | low | nova-crumb | nova-ui.js `NovaCrumb.connectedCallback` | `current` removed after connection → no role, not focusable; a crumb made current later kept its Tab stop | fixed in 6ab078e7 |
 | F-14 | high | nova-modal | nova-ui.js `NovaModal` dialog click handler | click on the panel's own padding fires `close` (Chromium) | fixed in e51ffc8c |
 | F-15 | medium | nova-modal | nova-ui.js `NovaModal.__syncShow` | `open=false; open=true` in one tick → `close` fires while open (Chromium) | fixed in e51ffc8c |
 | F-16 | medium | nova-segment | nova-ui.css focus rule | selected segment: inset accent ring on an accent fill → no visible focus ring (screenshot + computed style) | fixed in d49306e9 |
@@ -176,6 +176,10 @@ fix. Hashes are filled in on the update after the fix commit.
 | F-24 | medium | nova-sheet | nova-ui.js `NovaSheet` Tab handler | a `display:none` control still reports tabIndex 0, so Tab left the `aria-modal` panel for the page behind it (real key presses in Chromium) | fixed in e51ffc8c |
 | F-25 | low | nova-slider | nova-ui.js `NovaSlider.__syncProgress` | a slider without `min`/`max` showed the thumb at the native 50% but no filled track; an existing test expected the empty fill | fixed in d49306e9 |
 | D-05 | low | docs | docs/ui/nova-ui/components.md nova-button, nova-slider | `primary` was documented as white text (it is the on-accent color); the slider's 0–100 default range was undocumented | fixed in d49306e9 |
+| F-26 | medium | nova-popover | nova-ui.css `nova-popover[popover]` | anchored within its own height of any window edge, the popover opened entirely off screen (measured in Chromium at five edges) | fixed |
+| F-27 | medium | createNovaContextMenu | nova-ui.js `onContextMenu` | a right-click near the right or bottom edge put the menu off screen; it now opens leftwards or upwards from the pointer | fixed |
+| F-28 | low | nova-hstack, nova-vstack | nova-ui.js `NovaLayoutBase.__applyAttribute` | `min-item-size="120"` was passed through as the unitless `120`, which made the `flex` declaration invalid and the attribute inert; `120px` worked | open |
+| F-29 | low | nova-hstack `collapse` | nova-ui.css container query | in a collapsed row of auto height the content `nova-pane` gets `flex: 1 1 0%` and `overflow: auto`, so it shows nothing; needs a definite height; no app uses `collapse` | left alone |
 | D-04 | low | docs | docs/ui/nova-ui/components.md nova-tree | "your objects are never mutated" did not hold for an uncancelled `nodemove`, whose default reparents the array passed as `items`; the tree section now says so | fixed in d5013fb3 |
 | D-01 | low | docs | docs/ui/nova-ui/components.md nova-combobox | text said the list closes after each choice with `multiple`; the code keeps it open. Backspace shortcut undocumented | fixed in 5343a0e7 |
 | D-03 | low | docs | docs/ui/nova-ui/components.md nova-data-table | text said sorting is done by the app and to reassign `items`; the table sorts its own view, and reassigning `items` clears the selection | fixed in 08e28539 |
@@ -196,7 +200,8 @@ listed here with the reason.
 
 ## Next step
 
-Commit the field and crumb fixes (F-12, F-13), then audit the
-navigation group (tabs, list, sidebar, nav, breadcrumb, disclosure) and
-the feedback group (banner, toast, progress, avatar, empty state,
-tooltip, popover) with screenshots.
+Amend the popover and context menu edge fix (F-26, F-27) with this file,
+then commit the min-item-size fix (F-28), then restore the charts
+keyboard activation and the rich-text NovaUI prompt (F-19, F-20), fix
+the conformance allowlist (F-21) and the screenshot tool's gallery styles
+(F-22).
