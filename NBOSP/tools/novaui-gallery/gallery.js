@@ -1427,10 +1427,10 @@
     keep(kit.createNovaShortcut('Mod+Z', event => { event.preventDefault(); history.undo(); }, { target: historyBox }));
     keep(kit.createNovaShortcut('Mod+Shift+Z', event => { event.preventDefault(); history.redo(); }, { target: historyBox }));
 
-    const pressTarget = el('nova-button', { text: 'Hold me (touch or pen)' });
+    const pressTarget = el('nova-button', { text: 'Hold or right-click me' });
     keep(kit.createNovaLongPress(pressTarget, () => report('createNovaLongPress fired')));
 
-    const swipeRow = el('div', { class: 'ng-box', style: 'width:220px', text: 'Swipe me left' });
+    const swipeRow = el('div', { class: 'ng-box', style: 'width:220px', text: 'Swipe or right-click me' });
     keep(kit.createNovaSwipeActions(swipeRow, [
       { label: 'Archive', action: () => report('Swipe: Archive') },
       { label: 'Delete', variant: 'danger', action: () => report('Swipe: Delete') },
