@@ -170,6 +170,25 @@
       return { row, inp };
     }
 
+    function makeRecipientField(label, placeholder) {
+      const row = createEl('nova-hstack', { className: 'em-cfield', wrap: 'nowrap' });
+      row.appendChild(createEl('span', { className: 'em-cfield-lbl', textContent: label }));
+      const tags = createEl('nova-tag-input', { className: 'em-cinput', placeholder, 'aria-label': label });
+      row.appendChild(tags);
+      const pending = () => tags.querySelector('.nova-tag-field');
+      return {
+        row,
+        inp: {
+          // Includes an address still being typed, which is not a chip yet.
+          get value() {
+            return [...(tags.values ?? []), pending()?.value.trim()].filter(Boolean).join(', ');
+          },
+          set value(text) { tags.values = String(text).split(/[,;]/); },
+          focus() { pending()?.focus(); },
+        },
+      };
+    }
+
     // State
     let accounts = [];
     let activeAcctId = 'all';
@@ -411,9 +430,13 @@
       sidebar.hidden = sidebarHidden;
     }, { signal: appSignal });
 
+    // Shows one pane at a time when the window is too narrow for both.
+    const panes = createEl('nova-list-detail', { className: 'em-panes', breakpoint: '560' });
+    mainEl.appendChild(panes);
+
     // List column
     const listCol = createEl('nova-vstack', { className: 'em-list-col', wrap: 'nowrap', width: '20rem' });
-    mainEl.appendChild(listCol);
+    panes.appendChild(listCol);
 
     const listTb = createEl('nova-hstack', { className: 'em-list-tb', wrap: 'nowrap', gap: 'normal' });
     const selectAllChk = createEl('nova-checkbox', {
@@ -465,7 +488,7 @@
 
     // Reader pane
     const readerEl = createEl('nova-vstack', { className: 'em-reader', wrap: 'nowrap', expand: true });
-    mainEl.appendChild(readerEl);
+    panes.appendChild(readerEl);
 
     // Setup screen (overlays main)
     const setupScreen = createEl('nova-scroll', {
@@ -1130,6 +1153,7 @@
       readerMode = 'empty';
       readerMsgCtx = null;
       readerEl.replaceChildren();
+      panes.removeAttribute('show-detail');
       const w = createEl('nova-center', { fill: true });
       w.appendChild(createEl('nova-empty-state', {
         heading: _t('apps.email.reader.selectPrompt'),
@@ -1150,6 +1174,7 @@
       readerMode = 'loading';
       readerMsgCtx = null;
       readerEl.replaceChildren();
+      panes.setAttribute('show-detail', '');
       const sp = createEl('nova-center', { fill: true, className: 'em-loading' });
       const label = createEl('nova-hstack', { wrap: 'nowrap', gap: 'normal' });
       label.append(
@@ -1443,9 +1468,9 @@
 
       // Fields
       const fieldsEl = createEl('nova-vstack', { className: 'em-compose-fields' });
-      const { row: toRow, inp: toInp } = makeComposeField(_t('apps.email.compose.to'), 'email', 'recipient@example.com');
-      const { row: ccRow, inp: ccInp } = makeComposeField(_t('apps.email.compose.cc'), 'email', '');
-      const { row: bccRow, inp: bccInp } = makeComposeField(_t('apps.email.compose.bcc'), 'email', '');
+      const { row: toRow, inp: toInp } = makeRecipientField(_t('apps.email.compose.to'), 'recipient@example.com');
+      const { row: ccRow, inp: ccInp } = makeRecipientField(_t('apps.email.compose.cc'), '');
+      const { row: bccRow, inp: bccInp } = makeRecipientField(_t('apps.email.compose.bcc'), '');
       const { row: subjRow, inp: subjInp } = makeComposeField(_t('apps.email.compose.subject'), 'text', _t('apps.email.compose.subjectPlaceholder'));
 
       if (prefill.to) toInp.value = prefill.to;

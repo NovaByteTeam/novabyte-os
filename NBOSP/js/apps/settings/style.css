@@ -13,9 +13,12 @@
      cards that wraps from one column to two as the window widens; titles,
      hints and wide cards span every column. */
   .nk-sidebar { --nova-sidebar-width: 12.5rem; }
+  .nk-container { flex: 1; min-height: 0; }
+  .nk-container > .nk-content { padding: var(--nova-space-8); }
+  .nk-container[mode="rail"] > .nk-sidebar { flex-basis: 56px; }
+  .nk-container[mode="rail"] :is(.nk-sidebar-label, .nk-brand .nova-title, .nk-sidebar-lock) { display: none; }
   .nk-brand { flex: none; padding: var(--nova-space-2) var(--nova-space-5); font-weight: var(--nova-font-weight-title); }
   .nk-sidebar-lock { margin-inline-start: auto; color: var(--nova-text-muted); }
-  .nk-content { padding: var(--nova-space-8); }
   .nk-page { align-content: start; }
   /* Three short cards side by side stretch to the tallest; one column reads cleaner. */
   .nk-page[data-current-tab="appearance"] { grid-template-columns: minmax(0, 36rem); }

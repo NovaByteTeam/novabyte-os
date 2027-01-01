@@ -23,6 +23,11 @@
   .em-sb-acct { color: color-mix(in srgb, var(--em-accent) 70%, var(--nova-text)); }
   .em-sb-badge { margin-left: auto; }
 
+  /* The list keeps a fixed width; the kit would give it 35%. */
+  .em-panes { flex: 1; min-height: 0; gap: 0; }
+  .em-panes > .em-list-col { flex: 0 0 20rem; }
+  .em-panes[narrow] > .em-list-col { flex: 1 1 auto; width: 100%; }
+
   /* List column. */
   /* A kit text field is not a layout element; these two fill their row. */
   .em-search,

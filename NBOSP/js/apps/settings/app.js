@@ -763,7 +763,12 @@
     // DOM skeleton: a sidebar of kit rows beside the scrolling page. The
     // page is a grid of cards that wraps from one column to two as the
     // window widens; titles, hints and wide cards span every column.
-    const container   = createEl('nova-hstack', { className: 'nova-app nk-container', expand: true, wrap: 'nowrap', align: 'stretch', gap: '0' });
+    // The kit collapses below 860px, wider than this window opens.
+    const container   = createEl('nova-navigation-view', {
+      className: 'nova-app nk-container',
+      'rail-below': '640',
+      'drawer-below': '440',
+    });
     const sidebar     = createEl('nova-sidebar', { className: 'nk-sidebar', 'aria-label': _t('settings.shared.sectionsAria') });
     const pageScroll  = createEl('nova-scroll', { className: 'nk-content', expand: true, axis: 'vertical' });
     const mainContent = createEl('nova-grid', { className: 'nk-page', 'min-item-size': '18rem', gap: 'normal' });
@@ -793,6 +798,8 @@
       for (const s of SECTIONS) {
         const item = createEl('nova-list-item', {
           value: s.id,
+          // Stops the rail drawing a first-letter glyph beside the section icon.
+          icon: '',
           selected: currentSection === s.id,
           'aria-label': _t(s.nameKey),
         });
