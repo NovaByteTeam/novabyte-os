@@ -3342,9 +3342,10 @@ if (hasDom) {
       this.__positionTooltip = () => this.__placeTooltip();
       window.addEventListener('resize', this.__positionTooltip);
       document.addEventListener('scroll', this.__positionTooltip, true);
-      document.addEventListener('keydown', event => {
+      this.__onEscapeKey = event => {
         if (event.key === 'Escape') this.hide();
-      });
+      };
+      document.addEventListener('keydown', this.__onEscapeKey);
     }
 
     disconnectedCallback() {
@@ -3352,6 +3353,7 @@ if (hasDom) {
       this.__teardown();
       window.removeEventListener('resize', this.__positionTooltip);
       document.removeEventListener('scroll', this.__positionTooltip, true);
+      document.removeEventListener('keydown', this.__onEscapeKey);
     }
 
     attributeChangedCallback() {
@@ -4074,11 +4076,13 @@ if (hasDom) {
       }
     }
 
+    // Rebuilt on every connection, without an "already set up" guard: a
+    // modal moves its children, which disconnects and reconnects the group,
+    // and the arrow keys have to come back after such a move.
     connectedCallback() {
-      if (this.__novaReady) return;
-      this.__novaReady = true;
       if (!this.hasAttribute('role')) this.setAttribute('role', 'radiogroup');
       // The roving order tracks `checked`, the radio equivalent of selected.
+      this.__novaStop?.();
       this.__novaStop = rovingGroup(this, 'nova-radio', { horizontal: false, followFocus: true });
     }
 
@@ -4109,8 +4113,9 @@ if (hasDom) {
       this.__sync();
     }
 
-    attributeChangedCallback() {
+    attributeChangedCallback(name) {
       if (!this.__novaReady) return;
+      if (name === 'disabled') syncDisabled(this);
       this.__sync();
     }
 
@@ -4316,7 +4321,8 @@ if (hasDom) {
 
     attributeChangedCallback(name) {
       if (!this.__novaReady) return;
-      if (name === 'accept' && this.__input) {
+      if (name === 'disabled') syncDisabled(this);
+      else if (name === 'accept' && this.__input) {
         if (this.hasAttribute('accept')) this.__input.accept = this.getAttribute('accept');
         else this.__input.removeAttribute('accept');
       } else if (name === 'multiple' && this.__input) {

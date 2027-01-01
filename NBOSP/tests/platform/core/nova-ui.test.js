@@ -470,6 +470,32 @@ describe('nova-checkbox', () => {
   });
 });
 
+describe('nova-radio-group and nova-radio', () => {
+  it('keeps its arrow keys after a move in the DOM', async () => {
+    const host = mount('<nova-radio-group><nova-radio value="a">A</nova-radio><nova-radio value="b">B</nova-radio></nova-radio-group>');
+    const group = host.firstElementChild;
+    const other = document.createElement('div');
+    document.body.append(other);
+    other.append(group);
+    await settle();
+    key(group.querySelector('nova-radio'), 'ArrowDown');
+    await settle();
+    expect(document.activeElement?.getAttribute('value')).toBe('b');
+    expect(group.value).toBe('b');
+  });
+
+  it('reflects disabled to assistive technology when it is set later', () => {
+    const [radio] = mount('<nova-radio value="a">A</nova-radio>').children;
+    expect(radio.getAttribute('aria-disabled')).toBe('false');
+    radio.setAttribute('disabled', '');
+    expect(radio.getAttribute('aria-disabled')).toBe('true');
+    expect(radio.hasAttribute('tabindex')).toBe(false);
+    radio.removeAttribute('disabled');
+    expect(radio.getAttribute('aria-disabled')).toBe('false');
+    expect(radio.getAttribute('tabindex')).toBe('0');
+  });
+});
+
 describe('nova-radio focus', () => {
   it('draws the focus ring inside the row so hover fill stays separate', () => {
     const css = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
@@ -874,6 +900,16 @@ describe('nova-toast', () => {
 });
 
 describe('nova-tooltip', () => {
+  it('releases its document keydown listener on disconnect', () => {
+    const hide = vi.fn();
+    const host = mount('<button id="tip-anchor">Anchor</button><nova-tooltip for="tip-anchor">Tip</nova-tooltip>');
+    const tip = host.querySelector('nova-tooltip');
+    tip.hide = hide;
+    host.remove();
+    key(document, 'Escape');
+    expect(hide).not.toHaveBeenCalled();
+  });
+
   it('uses a viewport-fixed blurred surface', () => {
     const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '');
@@ -3010,6 +3046,18 @@ describe('nova-tree', () => {
 });
 
 describe('nova-file-drop', () => {
+  it('reflects disabled set after connection', () => {
+    const [drop] = mount('<nova-file-drop label="Drop here"></nova-file-drop>').children;
+    expect(drop.getAttribute('tabindex')).toBe('0');
+    drop.setAttribute('disabled', '');
+    expect(drop.getAttribute('aria-disabled')).toBe('true');
+    expect(drop.hasAttribute('tabindex')).toBe(false);
+    drop.removeAttribute('disabled');
+    expect(drop.getAttribute('aria-disabled')).toBe('false');
+    expect(drop.getAttribute('tabindex')).toBe('0');
+  });
+
+
   it('uses the NovaByte picker and preserves the File-based event contract', async () => {
     const pickOpen = vi.fn().mockResolvedValue({
       success: true,

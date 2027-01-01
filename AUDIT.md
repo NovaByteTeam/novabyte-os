@@ -80,7 +80,7 @@ Paths: `NBOSP/js/libraries/os.nova-ui/nova-ui.js` (4,972 lines) and
 | nova-slider | [ ] | [ ] | [ ] | [ ] | |
 | nova-field | [ ] | [ ] | [ ] | [ ] | |
 | nova-segmented / nova-segment | [x] | [x] | [ ] | [ ] | F-16, F-23 |
-| nova-radio-group / nova-radio | [ ] | [ ] | [ ] | [ ] | |
+| nova-radio-group / nova-radio | [x] | [ ] | [x] | [x] | F-06, F-07 |
 | nova-swatch-picker / nova-swatch | [x] | [x] | [x] | [x] | no defects |
 | nova-combobox | [x] | [ ] | [ ] | [x] | F-03, F-04, D-01 |
 | nova-menu / nova-menu-item | [ ] | [ ] | [ ] | [ ] | |
@@ -93,13 +93,13 @@ Paths: `NBOSP/js/libraries/os.nova-ui/nova-ui.js` (4,972 lines) and
 | nova-sheet | [x] | [x] | [x] | [x] | F-24 fixed; focus is not restored to the opener on close (not promised by the docs, left alone) |
 | nova-modal | [x] | [x] | [x] | [x] | F-14, F-15 fixed; a move in the DOM while open keeps it open |
 | nova-toast | [ ] | [ ] | [ ] | [ ] | |
-| nova-tooltip | [ ] | [ ] | [ ] | [ ] | |
+| nova-tooltip | [x] | [ ] | [x] | [x] | F-05 |
 | nova-popover | [ ] | [ ] | [ ] | [ ] | |
 | nova-banner | [ ] | [ ] | [ ] | [ ] | |
 | nova-empty-state | [ ] | [ ] | [ ] | [ ] | |
 | nova-progress | [ ] | [ ] | [ ] | [ ] | |
 | nova-avatar | [ ] | [ ] | [ ] | [ ] | |
-| nova-file-drop | [ ] | [ ] | [ ] | [ ] | |
+| nova-file-drop | [x] | [ ] | [x] | [x] | F-08 |
 | nova-split | [ ] | [ ] | [ ] | [ ] | |
 | nova-vstack / nova-hstack / nova-zstack | [ ] | [ ] | [ ] | [ ] | |
 | nova-grid / nova-center / nova-spacer | [ ] | [ ] | [ ] | [ ] | |
@@ -155,10 +155,10 @@ fix. Hashes are filled in on the update after the fix commit.
 | F-02 | medium | nova-select | nova-ui.js `NovaSelect.__moveOptions` | `value="b"` with option B appended after connection → first option selected | fixed in b60ea6d6 |
 | F-03 | high | nova-combobox | nova-ui.js `NovaCombobox.connectedCallback` (keydown on input and host) | ArrowDown moves two options; Backspace removes two pills; confirmed in Chromium | fixed in 5343a0e7 |
 | F-04 | medium | nova-combobox | nova-ui.js `NovaCombobox.connectedCallback` (document click) | listener added on connect, never removed | fixed in 5343a0e7 |
-| F-05 | medium | nova-tooltip | nova-ui.js `NovaTooltip.connectedCallback` (document keydown) | listener added on connect, never removed | open |
-| F-06 | medium | nova-radio-group | nova-ui.js `NovaRadioGroup.connectedCallback` | move the group in the DOM → arrow keys stop working | open |
-| F-07 | low | nova-radio | nova-ui.js `NovaRadio.attributeChangedCallback` | `disabled` added after connection → `aria-disabled="false"` | open |
-| F-08 | low | nova-file-drop | nova-ui.js `NovaFileDrop.attributeChangedCallback` | `disabled` added after connection → still a Tab stop, no `aria-disabled` | open |
+| F-05 | medium | nova-tooltip | nova-ui.js `NovaTooltip.connectedCallback` (document keydown) | listener added on connect, never removed | fixed |
+| F-06 | medium | nova-radio-group | nova-ui.js `NovaRadioGroup.connectedCallback` | move the group in the DOM → arrow keys stop working | fixed |
+| F-07 | low | nova-radio | nova-ui.js `NovaRadio.attributeChangedCallback` | `disabled` added after connection → `aria-disabled="false"` | fixed |
+| F-08 | low | nova-file-drop | nova-ui.js `NovaFileDrop.attributeChangedCallback` | `disabled` added after connection → still a Tab stop, no `aria-disabled` | fixed |
 | F-09 | medium | nova-tree | nova-ui.js `NovaTree.__onClick` | numeric ids → click sets the active row to 0, ArrowDown starts from the top | fixed |
 | F-10 | high | nova-data-table | nova-ui.js `NovaDataTable.__navigate`, `NovaVirtualList.__scrollByKey` | ArrowLeft in the inline editor closes it; Home/End/arrows in it reached the virtual list's scroll handler, which rebuilt the rows; Enter fired a second `cellactivate` | fixed |
 | F-11 | low | nova-data-table | nova-ui.js `NovaDataTable.__navigate` | ArrowRight on a resize handle also moved the cell cursor; Enter on a sort button fired `cellactivate` | fixed |
@@ -174,6 +174,7 @@ fix. Hashes are filled in on the update after the fix commit.
 | F-21 | low | conformance allowlist | tools/novaui-conformance-allowlist.json | baseline B5: stale `appmanager modal-overlay` entry | open |
 | F-22 | medium | screenshot tool | tools/novaui-screenshots.mjs `--gallery` | gallery fixture declares no `uses`, so the launcher injects no kit stylesheet; every gallery capture is unstyled (screenshot + document probe) | open |
 | F-24 | medium | nova-sheet | nova-ui.js `NovaSheet` Tab handler | a `display:none` control still reports tabIndex 0, so Tab left the `aria-modal` panel for the page behind it (real key presses in Chromium) | fixed in e51ffc8c |
+| D-04 | low | docs | docs/ui/nova-ui/components.md nova-tree | "your objects are never mutated" did not hold for an uncancelled `nodemove`, whose default reparents the array passed as `items`; the tree section now says so | fixed |
 | D-01 | low | docs | docs/ui/nova-ui/components.md nova-combobox | text said the list closes after each choice with `multiple`; the code keeps it open. Backspace shortcut undocumented | fixed in 5343a0e7 |
 | D-03 | low | docs | docs/ui/nova-ui/components.md nova-data-table | text said sorting is done by the app and to reassign `items`; the table sorts its own view, and reassigning `items` clears the selection | fixed |
 | D-02 | low | docs | docs/reference/system-libraries.md | generated catalog stale after dependency bumps (lucide, rich-text, vlist); the docs suite CI runs is red on main | fixed |
@@ -193,5 +194,7 @@ listed here with the reason.
 
 ## Next step
 
-Commit the data widget fixes (F-09, F-10, F-11, D-03), then fix the
-radio group and radio (F-06, F-07), file drop (F-08) and tooltip (F-05).
+Commit the radio group and radio (F-06, F-07), file drop (F-08), tooltip
+(F-05) and tree doc (D-04) fixes, then screenshot radio, file drop,
+tooltip, menu, tabs, list and nav, and fix the selected segment's focus
+ring (F-16).

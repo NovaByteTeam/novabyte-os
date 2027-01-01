@@ -1480,7 +1480,7 @@ A tree of expandable nodes, such as a file list.
 |---|---|
 | `select` | `{ id, item, ids, items }` after the user selects. `id`/`item` name the primary choice; `ids`/`items` list every selected node, so one shape serves single and multi-select. |
 | `expand` | `{ id, expanded }` after the user expands or collapses a node with the keyboard. |
-| `nodemove` | `{ id, from, to }` before a dragged node is moved. Cancelable. |
+| `nodemove` | `{ id, from, to }` before a dragged node is moved. Cancelable. Unless you cancel it, the tree then moves the node inside the array you passed as `items`. |
 
 ```html
 <nova-tree id="files" multi-select draggable-tree aria-label="Files"
