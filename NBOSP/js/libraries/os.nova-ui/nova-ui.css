@@ -1660,6 +1660,14 @@ nova-row {
   padding: var(--nova-space-5) var(--nova-space-7);
 }
 nova-row + nova-row { border-top: var(--nova-border-width) solid var(--nova-border-subtle); }
+nova-row[action] { cursor: pointer; }
+nova-row[action]:hover,
+nova-row[action].nova-hover { background: var(--nova-bg-hover); }
+nova-row[action]:focus-visible,
+nova-row[action].nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-inset);
+}
 
 /* Lists and sidebar. */
 nova-list {

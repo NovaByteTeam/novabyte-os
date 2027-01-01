@@ -44,6 +44,11 @@
   .nk-group > .nk-card-header { margin-block-end: var(--nova-space-4); }
   .nk-card-header .nk-group-title { margin: 0; }
   .nk-group > nova-row { padding-inline: 0; }
+  /* Card rows have no side padding, so widen the highlight without moving text. */
+  .nk-group > nova-row[action]:hover {
+    box-shadow: -0.5rem 0 0 var(--nova-bg-hover), 0.5rem 0 0 var(--nova-bg-hover);
+  }
+  .nk-group > nova-row[action]:focus-visible { outline-offset: var(--nova-space-2); }
   .nk-group > nova-empty-state { padding: var(--nova-space-6) var(--nova-space-4); }
 
   /* Rows pair a label over a description with the control on the right. */
@@ -181,14 +186,7 @@
     text-align: start;
   }
 
-  /* About: the logo beside the product name; the version value is a
-     chromeless button so its row matches the others. */
+  /* About: the logo beside the product name. */
   .nk-about-logo { align-items: center; }
   .nk-about-logo-img { border-radius: var(--nova-r-md); }
-  .nk-version-value {
-    min-height: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-  }
 }

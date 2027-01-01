@@ -1282,6 +1282,16 @@ if (hasDom) {
     }
   }
 
+  // A plain row stays inert; [action] makes the whole row a button, so it
+  // must not contain other controls.
+  class NovaRow extends HTMLElement {
+    connectedCallback() {
+      if (this.__novaReady || !this.hasAttribute('action')) return;
+      this.__novaReady = true;
+      makeActivatable(this, { role: 'button', activate: () => {} });
+    }
+  }
+
   class NovaNavItem extends HTMLElement {
     static get observedAttributes() { return ['selected', 'disabled']; }
     connectedCallback() {
@@ -3934,6 +3944,7 @@ if (hasDom) {
     'nova-nav': NovaNav,
     'nova-nav-item': NovaNavItem,
     'nova-modal': NovaModal,
+    'nova-row': NovaRow,
     'nova-vstack': NovaVStack,
     'nova-hstack': NovaHStack,
     'nova-zstack': NovaZStack,

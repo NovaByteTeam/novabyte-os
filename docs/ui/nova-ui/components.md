@@ -1361,7 +1361,7 @@ properties.
 | `nova-card` | A surface with a border and a shadow for a group of content. |
 | `nova-stack` | A column of content; `gap="tight"` or `gap="loose"` sets the spacing. |
 | `nova-toolbar` | A bar for a row of buttons and fields. |
-| `nova-group`, `nova-row` | A group of rows separated by lines, for settings and detail lists. |
+| `nova-group`, `nova-row` | A group of rows separated by lines, for settings and detail lists. `<nova-row action>` is clickable across its width and with Enter or Space; listen for `click`, and put no other controls inside. |
 | `nova-pane` | One area of a `nova-split`. |
 
 ```html

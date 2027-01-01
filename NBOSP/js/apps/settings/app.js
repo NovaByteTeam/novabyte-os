@@ -3614,7 +3614,10 @@
 
       // Version row — easter egg: 7 clicks launches Snake
       const novaVerValue = createEl('span', { 'data-os-version': '', 'data-os-version-prefix': 'v', textContent: 'v' + OS.version });
-      const novaVerButton = createEl('nova-button', { className: 'nk-row-value nk-version-value', 'aria-label': _t('settings.about.versionAria') }, [novaVerValue]);
+      const novaVersionRow = mkRow(_t('settings.about.novabyteVersion'), '');
+      novaVersionRow.setAttribute('action', '');
+      novaVersionRow.setAttribute('aria-label', _t('settings.about.versionAria'));
+      novaVersionRow.querySelector('.nk-row-value').appendChild(novaVerValue);
 
       let clickCount = 0;
       let clickTimeout = null;
@@ -3629,8 +3632,8 @@
         if (clickTimeout) clearTimeout(clickTimeout);
         clickTimeout = setTimeout(() => { clickCount = 0; clickTimeout = null; }, 1500);
       }
-      novaVerButton.addEventListener('click', handleVersionClick, { signal: lifecycle.signal });
-      swRows.append(settingsRow(_t('settings.about.novabyteVersion'), null, novaVerButton), mkRow(_t('settings.about.buildDate'),  '2027-01-01'));
+      novaVersionRow.addEventListener('click', handleVersionClick, { signal: lifecycle.signal });
+      swRows.append(novaVersionRow, mkRow(_t('settings.about.buildDate'),  '2027-01-01'));
 
       // Platform signature tier — the AOSP ro.build.tags-style label for
       // the active System signing key: 'test-keys' when the OS runs on the
