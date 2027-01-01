@@ -114,7 +114,7 @@ pointer, so that it stays on screen.
 | Argument | Purpose |
 |---|---|
 | `target` | The element to attach the menu to. A `null` target throws a `TypeError`. |
-| `items` | Array of entries, or a function `(event) => entries` that runs on each right-click. An entry is `{ label, action, disabled }` or the string `'separator'`. |
+| `items` | Array of entries, or a function `(event) => entries` that runs on each right-click. An entry is `{ label, action, disabled, icon, shortcut }` or the string `'separator'`. `icon` is a DOM node, which is copied into the row. `shortcut` is a hint shown at the end of the row and binds no keys. |
 
 ```js
 const { NovaUI } = await NovaLibraries.import('os.nova-ui');

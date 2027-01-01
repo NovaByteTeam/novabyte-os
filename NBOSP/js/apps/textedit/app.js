@@ -577,20 +577,20 @@ function initLinuxTextEdit(content, state, options = {}) {
       }
     }
 
-    function onContextMenu(e) {
-      e.preventDefault();
-      ContextMenu.show(e.clientX, e.clientY, [
-        { label: _t('apps.textedit.context.cut'), icon: 'scissors', shortcut: 'Ctrl+X', action: doCut },
-        { label: _t('apps.textedit.context.copy'), icon: 'copy', shortcut: 'Ctrl+C', action: doCopy },
-        { label: _t('apps.textedit.context.paste'), icon: 'documents', shortcut: 'Ctrl+V', action: doPaste },
-        { separator: true },
+    const menuIcon = name => createEl('span', { innerHTML: svgIcon(name, 14) });
+    function menuEntries() {
+      return [
+        { label: _t('apps.textedit.context.cut'), icon: menuIcon('scissors'), shortcut: 'Ctrl+X', action: doCut },
+        { label: _t('apps.textedit.context.copy'), icon: menuIcon('copy'), shortcut: 'Ctrl+C', action: doCopy },
+        { label: _t('apps.textedit.context.paste'), icon: menuIcon('documents'), shortcut: 'Ctrl+V', action: doPaste },
+        'separator',
         {
-          label: _t('apps.textedit.context.selectAll'), icon: 'maximize', shortcut: 'Ctrl+A',
+          label: _t('apps.textedit.context.selectAll'), icon: menuIcon('maximize'), shortcut: 'Ctrl+A',
           action: () => { textarea.focus(); textarea.select(); }
         },
-        { separator: true },
+        'separator',
         {
-          label: _t('apps.textedit.context.wordCount'), icon: 'info',
+          label: _t('apps.textedit.context.wordCount'), icon: menuIcon('info'),
           action: () => {
             const n = countWords(textarea.value);
             Notify.show({
@@ -600,13 +600,17 @@ function initLinuxTextEdit(content, state, options = {}) {
             });
           }
         }
-      ]);
+      ];
     }
 
     saveBtn.addEventListener('click', saveFile, { signal });
     saveAsBtn.addEventListener('click', saveFileAs, { signal });
     openBtn.addEventListener('click', openFile, { signal });
-    editorWrap.addEventListener('contextmenu', onContextMenu, { signal });
+    options?.novaLibraries?.import('os.nova-ui').then(kit => {
+      if (signal.aborted) return;
+      const menu = kit.NovaUI.createNovaContextMenu(editorWrap, menuEntries);
+      signal.addEventListener('abort', menu.destroy, { once: true });
+    }).catch(error => console.error('[TextEdit] Context menu unavailable:', error));
     editorWrap.addEventListener('click', e => {
       // v8 ignore: trailing if in a callback — v8 block coverage cannot see the
       // false path (no following statement); both paths run in the e2e suite.

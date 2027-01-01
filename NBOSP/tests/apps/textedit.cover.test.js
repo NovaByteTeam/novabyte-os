@@ -716,16 +716,21 @@ describe('TextEdit app (js/apps/textedit/app.js) — e2e coverage', () => {
 
   it('main path: context menu cut/copy/paste/select-all/word-count actions', async () => {
     const menu = { shows: [] };
-    const contextMenu = { show: (x, y, items) => { menu.shows.push({ x, y, items }); } };
+    const novaLibraries = {
+      import: async () => ({ NovaUI: { createNovaContextMenu: (target, entries) => {
+        target.addEventListener('contextmenu', () => menu.shows.push({ items: entries() }));
+        return { destroy() {} };
+      } } }),
+    };
     const notify = makeNotify();
-    const ctx = await mountTextedit({ platform: 'win32', contextMenu, notify });
-    const content = launch(ctx, {});
+    const ctx = await mountTextedit({ platform: 'win32', notify });
+    const content = launch(ctx, { options: { novaLibraries } });
+    await settle(0);
     const editor = tolerateIgnoreMode(content.querySelector('#quill-text-editor'));
     const wrap = content.querySelector('.quill-editor-wrap');
 
     wrap.dispatchEvent(new ctx.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 11, clientY: 13 }));
     expect(menu.shows).toHaveLength(1);
-    expect(menu.shows[0].x).toBe(11);
     const items = menu.shows[0].items;
     const byLabel = (label) => items.find((i) => i.label === label);
     expect(byLabel('Select All')).toBeTruthy();

@@ -6,7 +6,7 @@
   "description": "Edit plain-text files with line numbers, bracket matching, and word count.",
   "entry": "index.html",
   "unrestrictedEntry": "app.js",
-  "hostLink": ["AppDirs", "ContextMenu", "FS", "Notify", "OS", "SystemDialogs", "WM", "_t", "createEl", "registerApp"],
+  "hostLink": ["AppDirs", "FS", "Notify", "OS", "SystemDialogs", "WM", "_t", "createEl", "registerApp", "svgIcon"],
   "icon": "assets/icon.svg",
   "type": "blank",
   "defaultSize": [

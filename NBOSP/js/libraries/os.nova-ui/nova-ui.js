@@ -6537,7 +6537,19 @@ const ready = (async () => {
         }
         const entry = document.createElement('nova-list-item');
         entry.setAttribute('role', 'menuitem');
-        entry.textContent = item.label;
+        // A copy, so one node can serve every menu built from these entries.
+        if (item.icon) {
+          const icon = item.icon.cloneNode(true);
+          icon.setAttribute('aria-hidden', 'true');
+          entry.append(icon);
+        }
+        entry.append(item.label);
+        if (item.shortcut) {
+          const hint = document.createElement('span');
+          hint.className = 'nova-menu-shortcut';
+          hint.textContent = item.shortcut;
+          entry.append(hint);
+        }
         list.append(entry);
         if (item.disabled) {
           entry.setAttribute('disabled', '');
