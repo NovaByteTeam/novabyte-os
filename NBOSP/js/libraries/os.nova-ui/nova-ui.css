@@ -90,7 +90,7 @@
   --nova-line-height: 1.4;
 
   /* Control geometry. */
-  --nova-control-height: 28px;
+  --nova-control-height: 32px;
   --nova-toolbar-height: 44px;
   --nova-sidebar-width: 200px;
   /* Narrowest text column of a labelled nova-row before its control wraps. */
