@@ -322,7 +322,11 @@ nova-toggle {
 nova-toggle::before {
   content: "";
   position: absolute;
-  top: var(--nova-switch-inset);
+  /* Auto margins, not a fixed top: display scaling can round the track border
+     thinner than --nova-border-width, which would leave the thumb high. */
+  top: 0;
+  bottom: 0;
+  margin-block: auto;
   left: var(--nova-switch-inset);
   width: calc(var(--nova-switch-height) - 2 * var(--nova-switch-inset) - 2 * var(--nova-border-width));
   height: calc(var(--nova-switch-height) - 2 * var(--nova-switch-inset) - 2 * var(--nova-border-width));
