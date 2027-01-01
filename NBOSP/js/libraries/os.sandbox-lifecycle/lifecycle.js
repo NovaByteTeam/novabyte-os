@@ -806,6 +806,8 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       }
     }
 
+    const launcherInit = typeof OS !== 'undefined' ? OS.apps?.[app.id]?.init : undefined;
+
     if (!reuseEntry) {
       const encoded = entryName && app?.files?.[entryName];
       const source = decodeBase64Utf8(encoded);
@@ -897,11 +899,19 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
       allowNestedWebview: app.allowNestedWebview === true,
     });
 
+    // The entry's registerApp() replaced the launcher entry. Put its init back,
+    // or the next window calls the app directly and gets no library styles.
+    const appInit = registered.__novaAppInit || registered.init;
+    if (typeof launcherInit === 'function') {
+      registered.__novaAppInit = appInit;
+      registered.init = launcherInit;
+    }
+
     const appOptions = { ...options };
     delete appOptions.novaLibraries;
     if (libraryApi) appOptions.novaLibraries = libraryApi;
     try {
-      await registered.init.call(registered, container, state, appOptions);
+      await appInit.call(registered, container, state, appOptions);
     } catch (error) {
       restoreNativeControls?.();
       libraryApi?.dispose();
