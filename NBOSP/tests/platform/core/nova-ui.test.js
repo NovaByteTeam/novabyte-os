@@ -1750,6 +1750,20 @@ describe('NovaUI.createNovaDragReorder (experimental)', () => {
     }
   });
 
+  it('keeps the keyboard focus on the item it moved', () => {
+    const container = dragList();
+    const controls = NovaUI.createNovaDragReorder(container);
+    try {
+      const last = container.children[2];
+      const refocus = vi.spyOn(last, 'focus');
+      last.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true, cancelable: true }));
+      expect(refocus).toHaveBeenCalledTimes(1);
+    } finally {
+      controls.destroy();
+      container.remove();
+    }
+  });
+
   it('clears the lifted item when the window loses focus', () => {
     const container = dragList();
     const controls = NovaUI.createNovaDragReorder(container);

@@ -219,8 +219,9 @@ if (typeof NovaUI.createNovaDragReorder === 'function') {
 The container fires a `reorder` event after each move. `event.detail` has
 `item` (the element that moved), `from` and `to` (its old and new position)
 and `order` (the children in their new order). With the keyboard, hold Alt
-and press Arrow Up or Arrow Down to move the focused child. Call
-`destroy()` to switch the behavior off.
+and press Arrow Up or Arrow Down to move the focused child; the focus
+stays on that child, so the keys can be repeated. Call `destroy()` to
+switch the behavior off.
 
 ## createNovaToast
 

@@ -113,13 +113,13 @@ Paths: `NBOSP/js/libraries/os.nova-ui/nova-ui.js` (4,972 lines) and
 | Area | Code | Screenshots | a11y | Docs | Notes / findings |
 |------|:----:|:-----------:|:----:|:----:|------------------|
 | createNovaPopover / createNovaContextMenu | [x] | [x] | [x] | [x] | F-27 |
-| createNovaDragReorder | [ ] | [ ] | [ ] | [ ] | |
-| createNovaToggle / createNovaToast | [ ] | [ ] | [ ] | [ ] | |
-| createNovaPrompt / createNovaCommandPalette | [ ] | [ ] | [ ] | [ ] | |
+| createNovaDragReorder | [x] | n/a | [x] | [x] | F-30 |
+| createNovaToggle / createNovaToast | [x] | [x] | [x] | [x] | no defects |
+| createNovaPrompt / createNovaCommandPalette | [x] | n/a | [x] | [x] | no defects: palette opens focused, filters, runs on Enter, closes on Escape (Chromium) |
 | applyAppearance / applyNativeControls / token bridge | [ ] | [ ] | [ ] | [ ] | |
 | Reactive core (defineNovaReactiveProperty, scheduleNovaRender) | [ ] | [ ] | [ ] | [ ] | |
 | rovingGroup / makeActivatable / requestFlip | [ ] | [ ] | [ ] | [ ] | |
-| Form participation (hidden participants, validation proxy) | [ ] | [ ] | [ ] | [ ] | |
+| Form participation (hidden participants, validation proxy) | [x] | n/a | [x] | [x] | real form in Chromium: FormData, required toggle and field, reportValidity focus, requestSubmit all correct |
 | Seven themes, reduceMotion, highContrast, removeTransparency | [ ] | [ ] | [ ] | [ ] | |
 | default and flat styles, custom accent (light and dark) | [ ] | [ ] | [ ] | [ ] | |
 | Disconnect / reconnect cleanup across all elements | [ ] | n/a | [ ] | [ ] | |
@@ -169,10 +169,10 @@ fix. Hashes are filled in on the update after the fix commit.
 | F-16 | medium | nova-segment | nova-ui.css focus rule | selected segment: inset accent ring on an accent fill → no visible focus ring (screenshot + computed style) | fixed in d49306e9 |
 | F-17 | low | nova-text-field | nova-ui.css inner input outline reset | baseline B1: the reset was keyed on `:focus-visible`, which the forced-state test cannot pair; it is keyed on `:focus` now | fixed in d49306e9 |
 | F-18 | low | layout test | nova-ui.test.js gap-token regex | baseline B2: `--nova-stack-gap: initial` read as `gap: initial` (test false positive) | fixed in d49306e9 |
-| F-19 | medium | os.nova-rich-text | js/libraries/os.nova-rich-text/nova-rich-text.js (generated from tools/vendored-src/nova-rich-text.js) | baseline B3: native `prompt()` used although docs promise the NovaUI prompt. Cause: the bundle is generated from tools/vendored-src, earlier fixes were made in the built bundle only, and the regeneration in e49e7335 discarded them (also the content kept across a move in the DOM). Ported to the source and regenerated | fixed |
-| F-20 | medium | os.nova-charts | js/libraries/os.nova-charts/nova-charts.js (generated from tools/vendored-src/nova-charts.js) | baseline B4: keyboard `chartclick` removed (e49e7335) while docs and test still promise it. Same cause as F-19; also lost and now restored: `legendtoggle`, categorical axis labels, plain clicks reaching `chartclick`, and the focus outline on a slice | fixed |
-| F-21 | low | conformance allowlist | tools/novaui-conformance-allowlist.json | baseline B5: three entries (appmanager modal-overlay and modal-title, settings empty-state) no longer matched the tree after conversions; the allowlist is rewritten from the tree, which only removes entries | fixed (hash next update) |
-| F-22 | medium | screenshot tool | tools/novaui-screenshots.mjs `--gallery` | gallery fixture declares no `uses`, so the launcher injects no kit stylesheet; every gallery capture was unstyled (screenshot + document probe). The tool now installs the kit stylesheets and exposes window.NovaUI before opening the gallery, as live.html does | fixed |
+| F-19 | medium | os.nova-rich-text | js/libraries/os.nova-rich-text/nova-rich-text.js (generated from tools/vendored-src/nova-rich-text.js) | baseline B3: native `prompt()` used although docs promise the NovaUI prompt. Cause: the bundle is generated from tools/vendored-src, earlier fixes were made in the built bundle only, and the regeneration in e49e7335 discarded them (also the content kept across a move in the DOM). Ported to the source and regenerated | fixed in 9e4b0953 |
+| F-20 | medium | os.nova-charts | js/libraries/os.nova-charts/nova-charts.js (generated from tools/vendored-src/nova-charts.js) | baseline B4: keyboard `chartclick` removed (e49e7335) while docs and test still promise it. Same cause as F-19; also lost and now restored: `legendtoggle`, categorical axis labels, plain clicks reaching `chartclick`, and the focus outline on a slice | fixed in 9e4b0953 |
+| F-21 | low | conformance allowlist | tools/novaui-conformance-allowlist.json | baseline B5: three entries (appmanager modal-overlay and modal-title, settings empty-state) no longer matched the tree after conversions; the allowlist is rewritten from the tree, which only removes entries | fixed in e851bd87 |
+| F-22 | medium | screenshot tool | tools/novaui-screenshots.mjs `--gallery` | gallery fixture declares no `uses`, so the launcher injects no kit stylesheet; every gallery capture was unstyled (screenshot + document probe). The tool now installs the kit stylesheets and exposes window.NovaUI before opening the gallery, as live.html does | fixed in c6a65bec |
 | F-24 | medium | nova-sheet | nova-ui.js `NovaSheet` Tab handler | a `display:none` control still reports tabIndex 0, so Tab left the `aria-modal` panel for the page behind it (real key presses in Chromium) | fixed in e51ffc8c |
 | F-25 | low | nova-slider | nova-ui.js `NovaSlider.__syncProgress` | a slider without `min`/`max` showed the thumb at the native 50% but no filled track; an existing test expected the empty fill | fixed in d49306e9 |
 | D-05 | low | docs | docs/ui/nova-ui/components.md nova-button, nova-slider | `primary` was documented as white text (it is the on-accent color); the slider's 0–100 default range was undocumented | fixed in d49306e9 |
@@ -180,6 +180,7 @@ fix. Hashes are filled in on the update after the fix commit.
 | F-27 | medium | createNovaContextMenu | nova-ui.js `onContextMenu` | a right-click near the right or bottom edge put the menu off screen; it now opens leftwards or upwards from the pointer | fixed in 15f392cb |
 | F-28 | low | nova-hstack, nova-vstack | nova-ui.js `NovaLayoutBase.__applyAttribute` | `min-item-size="120"` was passed through as the unitless `120`, which made the `flex` declaration invalid and the attribute inert; `120px` worked | fixed in 594f82db |
 | F-29 | low | nova-hstack `collapse` | nova-ui.css container query | in a collapsed row of auto height the content `nova-pane` gets `flex: 1 1 0%` and `overflow: auto`, so it shows nothing; needs a definite height; no app uses `collapse` | left alone |
+| F-30 | low | createNovaDragReorder | nova-ui.js `onKeyDown` | moving a focused node in the DOM drops its focus, so an Alt+Arrow reorder left the user on the page body (Chromium); the moved child is refocused | fixed |
 | D-04 | low | docs | docs/ui/nova-ui/components.md nova-tree | "your objects are never mutated" did not hold for an uncancelled `nodemove`, whose default reparents the array passed as `items`; the tree section now says so | fixed in d5013fb3 |
 | D-01 | low | docs | docs/ui/nova-ui/components.md nova-combobox | text said the list closes after each choice with `multiple`; the code keeps it open. Backspace shortcut undocumented | fixed in 5343a0e7 |
 | D-03 | low | docs | docs/ui/nova-ui/components.md nova-data-table | text said sorting is done by the app and to reassign `items`; the table sorts its own view, and reassigning `items` clears the selection | fixed in 08e28539 |
@@ -200,5 +201,6 @@ listed here with the reason.
 
 ## Next step
 
-Commit the screenshot tool fix (F-22), then audit forms participation,
-the helpers and the consumers.
+Commit the drag reorder focus fix (F-30), then sweep the seven themes and
+the three flags across a strip of every control, read the remaining docs
+against the source, and scan the consumers.

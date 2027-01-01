@@ -4789,9 +4789,13 @@ const ready = (async () => {
       if (event.key === 'ArrowUp' && index > 0) {
         event.preventDefault();
         move(item, index - 1);
+        // Moving a focused node in the DOM drops its focus; keep it on
+        // the item so the next arrow continues the reorder.
+        item.focus();
       } else if (event.key === 'ArrowDown' && index < items().length - 1) {
         event.preventDefault();
         move(item, index + 1);
+        item.focus();
       }
     }
 
