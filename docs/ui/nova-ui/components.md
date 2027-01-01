@@ -1658,7 +1658,7 @@ Resize-driven behavior needs `ResizeObserver`.
 
 ### nova-tile-grid
 
-Uneven columns; children take `col-span` and `row-span`, read when the grid connects or its attributes change. Attributes: `columns` (a count or a CSS track list), `row-height`. Events: —.
+Uneven columns and rows; children take `col`, `row` (counted from 1), `col-span` and `row-span`, and changes apply at once. Attributes: `columns`, `rows` (a count or a CSS track list), `row-height`. Events: —.
 
 ```html
 <nova-tile-grid columns="1fr 2fr 1fr">
@@ -1721,7 +1721,7 @@ Fixed header and footer with scrolling content. Give it a height. Attributes: `s
 
 ### nova-canvas
 
-Free positioning in pixels, read when it connects. Attributes: `x`, `y` on children. Events: —.
+Free positioning in pixels; `z` sets stacking order, and changes apply at once. Attributes: `x`, `y`, `z` on children. Events: —.
 
 ```html
 <nova-canvas style="height:100px">
@@ -1742,7 +1742,7 @@ Scales its first child to fit. Attributes: —. Events: —.
 
 ### nova-relative-panel
 
-Places children relative to earlier siblings or the panel. Attributes: `right-of`, `below`, `align-right`, `align-bottom` on children. Events: —.
+Places children by rules. `right-of`, `left-of`, `below` and `above` name a sibling `id`. `align-left`, `align-top`, `align-right`, `align-bottom`, `center-x` and `center-y` name a sibling, or mean the panel when empty. Opposite rules stretch a child; a loop of rules falls back to the panel edge. `gap` (default 8) is the space between siblings. Give the panel a height for bottom and vertical center rules. Events: —.
 
 ```html
 <nova-relative-panel style="height:110px">

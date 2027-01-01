@@ -5176,16 +5176,41 @@ if (hasDom) {
     }
   }
 
-  class NovaTileGrid extends NovaSimple {
-    static get observedAttributes() { return ['columns', 'row-height']; }
+  // Lays out again when a child is added or removed, or when one of the
+  // layout attributes on a child changes.
+  class NovaPlaced extends NovaSized {
+    static childAttributes = [];
+    connectedCallback() {
+      super.connectedCallback();
+      this.__children ??= new MutationObserver(records => {
+        if (!records.some(r => r.type === 'childList' ? r.target === this : r.target.parentElement === this)) return;
+        for (const child of this.children) this.__observer?.observe(child);
+        this.render();
+      });
+      this.__children.observe(this, {
+        childList: true, subtree: true, attributeFilter: this.constructor.childAttributes,
+      });
+    }
+    disconnectedCallback() {
+      super.disconnectedCallback();
+      this.__children?.disconnect();
+    }
+  }
+
+  class NovaTileGrid extends NovaPlaced {
+    static get observedAttributes() { return ['columns', 'rows', 'row-height']; }
+    static childAttributes = ['col', 'row', 'col-span', 'row-span'];
     render() {
-      const columns = this.getAttribute('columns') ?? '4';
-      this.style.gridTemplateColumns = /^\d+$/.test(columns) ? `repeat(${columns}, minmax(0, 1fr))` : columns;
-      this.style.gridAutoRows = `minmax(${this.number('row-height', 80)}px, auto)`;
+      const tracks = (value, size) => /^\d+$/.test(value) ? `repeat(${value}, ${size})` : value;
+      this.style.gridTemplateColumns = tracks(this.getAttribute('columns') ?? '4', 'minmax(0, 1fr)');
+      const auto = `minmax(${this.number('row-height', 80)}px, auto)`;
+      this.style.gridTemplateRows = tracks(this.getAttribute('rows') ?? '', auto);
+      this.style.gridAutoRows = auto;
       for (const child of this.children) {
-        for (const [attribute, property] of [['col-span', 'gridColumn'], ['row-span', 'gridRow']]) {
-          const span = child.getAttribute(attribute);
-          if (span) child.style[property] = `span ${span}`;
+        for (const [axis, property] of [['col', 'gridColumn'], ['row', 'gridRow']]) {
+          const start = child.getAttribute(axis);
+          const span = child.getAttribute(`${axis}-span`);
+          child.style[property] = start || span ? `${start || 'auto'} / span ${span || 1}` : '';
         }
       }
     }
@@ -5266,11 +5291,13 @@ if (hasDom) {
     }
   }
 
-  class NovaCanvas extends NovaSimple {
+  class NovaCanvas extends NovaPlaced {
+    static childAttributes = ['x', 'y', 'z'];
     render() {
       for (const child of this.children) {
         child.style.left = `${Number(child.getAttribute('x')) || 0}px`;
         child.style.top = `${Number(child.getAttribute('y')) || 0}px`;
+        child.style.zIndex = child.getAttribute('z') ?? '';
       }
     }
   }
@@ -5286,19 +5313,62 @@ if (hasDom) {
     }
   }
 
-  // Children are placed in order: right-of="id" and below="id" name earlier
-  // siblings; align-right and align-bottom pin to the panel's edges.
-  class NovaRelativePanel extends NovaSized {
+  // Each rule names a sibling by id. The align and center rules use the panel
+  // itself when left empty. Rules may name later siblings.
+  const NOVA_AXES = [
+    { after: 'right-of', before: 'left-of', start: 'align-left', end: 'align-right', center: 'center-x',
+      cross: ['below', 'above'], pos: 'left', size: 'width', offset: 'offsetLeft', length: 'offsetWidth', panel: 'clientWidth' },
+    { after: 'below', before: 'above', start: 'align-top', end: 'align-bottom', center: 'center-y',
+      cross: ['right-of', 'left-of'], pos: 'top', size: 'height', offset: 'offsetTop', length: 'offsetHeight', panel: 'clientHeight' },
+  ];
+
+  class NovaRelativePanel extends NovaPlaced {
+    static get observedAttributes() { return ['gap']; }
+    static childAttributes = ['id', ...NOVA_AXES.flatMap(a => [a.after, a.before, a.start, a.end, a.center])];
     render() {
-      for (const child of this.children) {
-        const other = name => [...this.children].find(c => c.id && c.id === child.getAttribute(name));
-        const right = other('right-of'), above = other('below');
-        let x = right ? right.offsetLeft + right.offsetWidth + 8 : above ? above.offsetLeft : 0;
-        let y = above ? above.offsetTop + above.offsetHeight + 8 : right ? right.offsetTop : 0;
-        if (child.hasAttribute('align-right')) x = this.clientWidth - child.offsetWidth;
-        if (child.hasAttribute('align-bottom')) y = this.clientHeight - child.offsetHeight;
-        child.style.left = `${x}px`;
-        child.style.top = `${y}px`;
+      const children = [...this.children];
+      const gap = this.number('gap', 8);
+      // Back to natural sizes, and drop only the sizes this panel set.
+      for (const child of children) {
+        for (const size of child.__novaStretched ?? []) child.style[size] = '';
+        child.__novaStretched = [];
+      }
+      for (const axis of NOVA_AXES) {
+        const done = new Map();
+        const busy = new Set();
+        const place = child => {
+          if (done.has(child)) return done.get(child);
+          // A loop of rules falls back to the panel's edge.
+          if (busy.has(child)) return { at: 0, length: child[axis.length] };
+          busy.add(child);
+          const find = name => {
+            const id = child.getAttribute(name);
+            const found = id && children.find(c => c !== child && c.id === id);
+            return found ? place(found) : null;
+          };
+          const panel = { at: 0, length: this[axis.panel] };
+          const aligned = name => child.getAttribute(name) === '' ? panel : find(name);
+          const after = find(axis.after), before = find(axis.before);
+          const start = aligned(axis.start), end = aligned(axis.end), center = aligned(axis.center);
+          const low = after ? after.at + after.length + gap : start?.at;
+          const high = before ? before.at - gap : end && end.at + end.length;
+          let length = child[axis.length];
+          let at = low ?? (high !== undefined && high !== null ? high - length : undefined);
+          if (low !== undefined && high !== undefined && high !== null) {
+            length = Math.max(0, high - low);
+            child.style[axis.size] = `${length}px`;
+            child.__novaStretched.push(axis.size);
+          }
+          if (at === undefined && center) at = center.at + (center.length - length) / 2;
+          // With no rule on this axis, line up with the neighbour on the other.
+          at ??= (find(axis.cross[0]) ?? find(axis.cross[1]))?.at ?? 0;
+          child.style[axis.pos] = `${at}px`;
+          busy.delete(child);
+          const box = { at, length };
+          done.set(child, box);
+          return box;
+        };
+        children.forEach(place);
       }
     }
   }
