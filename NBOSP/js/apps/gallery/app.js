@@ -211,17 +211,21 @@
     const lbResize = new ResizeObserver(fitLbImage);
     lbResize.observe(lb);
 
-    async function openLb(idx) {
+    function setLbCaption() {
+      lbCaption.textContent = _t('apps.gallery.imagePosition', { name: images[lbIdx].name, index: lbIdx + 1, count: images.length });
+    }
+
+    async function openLb(idx, { focus = true } = {}) {
       if (!images.length) return;
       lbIdx = Math.max(0, Math.min(idx, images.length - 1));
       const f = images[lbIdx];
       const loadVersion = ++imageLoadVersion;
       lbImg.alt = f.name;
       lbImg.src = '';
-      lbCaption.textContent = _t('apps.gallery.imagePosition', { name: f.name, index: lbIdx + 1, count: images.length });
+      setLbCaption();
       setLbNavState();
       lb.style.display = 'flex';
-      lbClose.focus();
+      if (focus) lbClose.focus();
       const url = await getUrl(f);
       if (loadVersion !== imageLoadVersion || lb.style.display === 'none') return;
       if (!url) {
@@ -251,6 +255,19 @@
       if (e.key === 'Escape')     closeLb();
     };
     content.addEventListener('keydown', onKey);
+
+    // The library can change under an open viewer. Follow the shown picture to
+    // its new position, or move to its neighbour if it is gone.
+    function syncLb(shownId) {
+      if (lb.style.display === 'none') return;
+      if (!images.length) { closeLb(); return; }
+      const idx = images.findIndex(f => f.id === shownId);
+      // Not a user action, so leave focus wherever it is.
+      if (idx === -1) { void openLb(Math.min(lbIdx, images.length - 1), { focus: false }); return; }
+      lbIdx = idx;
+      setLbCaption();
+      setLbNavState();
+    }
 
     // ── render ───────────────────────────────────────────────────────────────
     function queryAllMedia() {
@@ -290,7 +307,9 @@
         }
       }
 
+      const shownId = images[lbIdx]?.id;
       images = filtered;
+      syncLb(shownId);
 
       // Rebuild grid using a DocumentFragment to avoid repeated reflows.
       const frag = document.createDocumentFragment();
@@ -391,9 +410,8 @@
     // render() re-scans and rebuilds the grid from the media store — the
     // same call the refresh button and the fs events make (idempotent; the
     // per-card listeners die with the replaced nodes, nothing global is
-    // re-attached). The lightbox is untouched by render(), so its caption
-    // and ARIA labels get a targeted re-label pass and the open image +
-    // position survive the switch.
+    // re-attached). The lightbox's ARIA labels get a targeted re-label pass;
+    // render() re-labels its caption and keeps the open image.
     if (typeof OS !== 'undefined' && OS.events?.on) {
       const localeHandler = () => {
         try {
@@ -405,11 +423,6 @@
           lbClose.setAttribute('aria-label', _t('common.close'));
           lbPrev.setAttribute('aria-label', _t('apps.gallery.previousImageAria'));
           lbNext.setAttribute('aria-label', _t('apps.gallery.nextImageAria'));
-          if (lb.style.display !== 'none' && images[lbIdx]) {
-            lbCaption.textContent = _t('apps.gallery.imagePosition', {
-              name: images[lbIdx].name, index: lbIdx + 1, count: images.length,
-            });
-          }
           void render();
         } catch (error) {
           console.warn('[Gallery] Language change re-render failed:', error);
