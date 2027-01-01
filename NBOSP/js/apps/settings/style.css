@@ -86,6 +86,10 @@
   .nk-group > nova-row + .nk-stack,
   .nk-group > .nk-hint + .nk-stack,
   .nk-group > nova-progress + .nk-stack { margin-block-start: var(--nova-space-5); }
+  .nk-group > .nk-stack + .nk-field { margin-block-start: var(--nova-space-5); }
+  /* A byte count is short, so it stays on its label's line in a narrow card. */
+  .nk-group > nova-row > .nova-row-text:has(+ .nk-stat) { min-width: 0; }
+  .nk-usage > nova-hstack > span:last-child { flex: none; }
   .nk-status-error { color: var(--nova-danger); }
   .nk-stack { align-items: center; }
   .nk-stack-top { align-items: flex-start; }

@@ -148,7 +148,7 @@
     // A line of secondary text under a group or a row.
     const hint = text => createEl('p', { className: 'nova-caption nk-hint nk-wide', textContent: text });
     // A live region for service status lines.
-    const statusLine = () => createEl('div', { className: 'nova-caption nk-status', role: 'status', 'aria-live': 'polite' });
+    const statusLine = () => createEl('div', { className: 'nova-caption nk-status nk-wide', role: 'status', 'aria-live': 'polite' });
     // A kit progress bar for a ratio between 0 and 1.
     function meter(ratio) {
       const progress = createEl('nova-progress', { max: '100', value: String(Math.round(Math.min(100, Math.max(0, ratio * 100)))) });
@@ -1666,8 +1666,8 @@
 
         const usageGroup = settingsGroup(_t('settings.storage.usage'));
         usageGroup.append(
-          settingsRow(_t('settings.storage.used'), null, createEl('span', { textContent: formatBytes(est.usage || 0) })),
-          settingsRow(_t('settings.storage.quota'), null, createEl('span', { textContent: formatBytes(est.quota || 0) })),
+          settingsRow(_t('settings.storage.used'), null, createEl('span', { className: 'nk-stat', textContent: formatBytes(est.usage || 0) })),
+          settingsRow(_t('settings.storage.quota'), null, createEl('span', { className: 'nk-stat', textContent: formatBytes(est.quota || 0) })),
           meter((est.usage || 0) / (est.quota || 1)),
         );
         mainContent.appendChild(usageGroup);
