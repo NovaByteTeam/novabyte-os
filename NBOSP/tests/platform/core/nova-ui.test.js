@@ -813,6 +813,46 @@ describe('nova-select', () => {
     select.removeAttribute('disabled');
     expect(select.querySelector('select').disabled).toBe(false);
   });
+
+  it('keeps the chosen option when disabled, name or required changes', () => {
+    const [select] = mount('<nova-select name="unit"><option value="15">15 minutes</option><option value="60">1 hour</option></nova-select>').children;
+    const inner = select.querySelector('select');
+    select.value = '60';
+    select.disabled = true;
+    expect(inner.disabled).toBe(true);
+    expect(select.value).toBe('60');
+    select.disabled = false;
+    select.required = true;
+    select.name = 'other';
+    expect(select.value).toBe('60');
+    expect(inner.value).toBe('60');
+  });
+
+  it('applies a value written before its option exists', async () => {
+    const [select] = mount('<nova-select value="60"><option value="15">15 minutes</option></nova-select>').children;
+    expect(select.value).toBe('');
+    const option = document.createElement('option');
+    option.value = '60';
+    option.textContent = '1 hour';
+    select.append(option);
+    await settle();
+    expect(select.value).toBe('60');
+    expect(select.querySelector('select').selectedOptions[0].textContent).toBe('1 hour');
+  });
+
+  it("mirrors the user's choice to the value attribute, so options added later keep it", async () => {
+    const [select] = mount('<nova-select value="15"><option value="15">15 minutes</option><option value="60">1 hour</option></nova-select>').children;
+    const inner = select.querySelector('select');
+    inner.value = '60';
+    inner.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(select.getAttribute('value')).toBe('60');
+    const option = document.createElement('option');
+    option.value = '1440';
+    option.textContent = '24 hours';
+    select.append(option);
+    await settle();
+    expect(inner.value).toBe('60');
+  });
 });
 
 describe('nova-combobox', () => {

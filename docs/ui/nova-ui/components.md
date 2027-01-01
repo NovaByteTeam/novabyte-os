@@ -148,8 +148,8 @@ A single-choice menu. Put `<option>` elements inside it, as for a native
 
 | Attribute or property | Behavior |
 |---|---|
-| `value` | The `value` of the chosen option. Writing it selects that option. |
-| `disabled` | Disables the select. |
+| `value` | The `value` of the chosen option. Writing it selects that option. A value written before its option exists is applied when that option arrives, and a choice made in the popup is written back to the `value` attribute. |
+| `disabled` | Disables the select. The chosen option is kept. |
 | `name`, `required` | Form participation, see [Forms](#forms). |
 | `checkValidity()`, `reportValidity()`, `validity`, `validationMessage`, `form` | The browser's own validation. |
 

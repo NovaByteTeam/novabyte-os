@@ -696,7 +696,12 @@ if (hasDom) {
       this.__moveOptions();
       if (this.hasAttribute('value')) select.value = this.getAttribute('value');
       if (this.hasAttribute('disabled')) select.disabled = true;
-      select.addEventListener('change', () => this.dispatchEvent(new Event('change', { bubbles: true })));
+      select.addEventListener('change', () => {
+        // The attribute mirrors the choice, so options adopted later re-apply
+        // the value the app or the user last set instead of the first option.
+        if (this.getAttribute('value') !== select.value) this.setAttribute('value', select.value);
+        this.dispatchEvent(new Event('change', { bubbles: true }));
+      });
       this.addEventListener('change', event => { if (event.target === select) event.stopImmediatePropagation(); });
       this.__optionsObserver = new MutationObserver(() => this.__moveOptions());
       this.__optionsObserver.observe(this, { childList: true });
@@ -707,6 +712,11 @@ if (hasDom) {
         if (child.nodeType === Node.ELEMENT_NODE && child !== this.__select
           && child.getAttribute?.('aria-hidden') !== 'true') this.__select.append(child);
       }
+      // A value written before its option existed could not select anything;
+      // the browser then selects the first option, so apply the value again.
+      if (this.hasAttribute('value') && this.__select.value !== this.getAttribute('value')) {
+        this.__select.value = this.getAttribute('value');
+      }
     }
 
     disconnectedCallback() {
@@ -716,13 +726,13 @@ if (hasDom) {
 
     attributeChangedCallback(name) {
       if (!this.__novaReady || !this.__select) return;
-      if (name === 'disabled') this.__select.disabled = this.hasAttribute('disabled');
-      else if (this.__select.name !== (this.getAttribute('name') ?? '')) this.__select.value = this.getAttribute('value') ?? '';
-      if (name === 'name') this.__select.setAttribute('name', this.getAttribute('name') ?? '');
+      const select = this.__select;
+      if (name === 'disabled') select.disabled = this.hasAttribute('disabled');
+      else if (name === 'name') select.setAttribute('name', this.getAttribute('name') ?? '');
       else if (name === 'required') {
-        if (this.hasAttribute('required')) this.__select.setAttribute('required', '');
-        else this.__select.removeAttribute('required');
-      } else this.__select.value = this.getAttribute('value') ?? '';
+        if (this.hasAttribute('required')) select.setAttribute('required', '');
+        else select.removeAttribute('required');
+      } else select.value = this.getAttribute('value') ?? '';
     }
   }
   novaProxyValidation(NovaSelect, element => element.__select);

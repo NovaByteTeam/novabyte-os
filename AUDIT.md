@@ -74,14 +74,14 @@ Paths: `NBOSP/js/libraries/os.nova-ui/nova-ui.js` (4,972 lines) and
 | nova-button | [ ] | [ ] | [ ] | [ ] | |
 | nova-toggle | [ ] | [ ] | [ ] | [ ] | |
 | nova-checkbox | [ ] | [ ] | [ ] | [ ] | |
-| nova-text-field | [ ] | [ ] | [ ] | [ ] | |
-| nova-select | [ ] | [ ] | [ ] | [ ] | |
+| nova-text-field | [x] | [x] | [ ] | [ ] | F-17 (css test) |
+| nova-select | [x] | [ ] | [ ] | [x] | F-01, F-02 fixed |
 | nova-stepper | [ ] | [ ] | [ ] | [ ] | |
 | nova-slider | [ ] | [ ] | [ ] | [ ] | |
 | nova-field | [ ] | [ ] | [ ] | [ ] | |
-| nova-segmented / nova-segment | [ ] | [ ] | [ ] | [ ] | |
+| nova-segmented / nova-segment | [x] | [x] | [ ] | [ ] | F-16, F-23 |
 | nova-radio-group / nova-radio | [ ] | [ ] | [ ] | [ ] | |
-| nova-swatch-picker / nova-swatch | [ ] | [ ] | [ ] | [ ] | |
+| nova-swatch-picker / nova-swatch | [x] | [x] | [x] | [x] | no defects |
 | nova-combobox | [ ] | [ ] | [ ] | [ ] | |
 | nova-menu / nova-menu-item | [ ] | [ ] | [ ] | [ ] | |
 | nova-tabs / nova-tab | [ ] | [ ] | [ ] | [ ] | |
@@ -89,7 +89,7 @@ Paths: `NBOSP/js/libraries/os.nova-ui/nova-ui.js` (4,972 lines) and
 | nova-nav / nova-nav-item | [ ] | [ ] | [ ] | [ ] | |
 | nova-breadcrumb / nova-crumb | [ ] | [ ] | [ ] | [ ] | |
 | nova-disclosure | [ ] | [ ] | [ ] | [ ] | |
-| nova-row | [ ] | [ ] | [ ] | [ ] | |
+| nova-row | [x] | [x] | [x] | [ ] | no defects so far; a11y naming checked in code, docs pending |
 | nova-sheet | [ ] | [ ] | [ ] | [ ] | |
 | nova-modal | [ ] | [ ] | [ ] | [ ] | |
 | nova-toast | [ ] | [ ] | [ ] | [ ] | |
@@ -144,17 +144,44 @@ Paths: `NBOSP/js/libraries/os.nova-ui/nova-ui.js` (4,972 lines) and
 Filled in as each component is audited. Ids: F-01… for defects, S-01… for
 security, D-01… for documentation defects.
 
-### From the baseline
+### Defects and suspicions
 
-| Id | Sev | Where | How reproduced | Status |
-|----|-----|-------|----------------|--------|
-| B1 | low | nova-ui.css, forced-state classes | baseline test | open — investigate |
-| B2 | low | nova-ui.css, layout gap | baseline test | open — investigate |
-| B3 | medium | os.nova-rich-text link prompt | baseline test | open — investigate |
-| B4 | medium | os.nova-charts slice keyboard activation | baseline test | open — investigate |
-| B5 | low | tools/novaui-conformance-allowlist.json | baseline test | open — investigate |
+Reproduced with a failing test (jsdom unless noted) or a screenshot before the
+fix. Hashes are filled in on the update after the fix commit.
 
-### Not reproduced in plain Chromium
+| Id | Sev | Component | Where | How reproduced | Status |
+|----|-----|-----------|-------|----------------|--------|
+| F-01 | high | nova-select | nova-ui.js `NovaSelect.attributeChangedCallback` | choose option B, set `disabled` → value became "" | fixed |
+| F-02 | medium | nova-select | nova-ui.js `NovaSelect.__moveOptions` | `value="b"` with option B appended after connection → first option selected | fixed |
+| F-03 | high | nova-combobox | nova-ui.js `NovaCombobox.connectedCallback` (keydown on input and host) | ArrowDown moves two options; Backspace removes two pills; confirmed in Chromium | open |
+| F-04 | medium | nova-combobox | nova-ui.js `NovaCombobox.connectedCallback` (document click) | listener added on connect, never removed | open |
+| F-05 | medium | nova-tooltip | nova-ui.js `NovaTooltip.connectedCallback` (document keydown) | listener added on connect, never removed | open |
+| F-06 | medium | nova-radio-group | nova-ui.js `NovaRadioGroup.connectedCallback` | move the group in the DOM → arrow keys stop working | open |
+| F-07 | low | nova-radio | nova-ui.js `NovaRadio.attributeChangedCallback` | `disabled` added after connection → `aria-disabled="false"` | open |
+| F-08 | low | nova-file-drop | nova-ui.js `NovaFileDrop.attributeChangedCallback` | `disabled` added after connection → still a Tab stop, no `aria-disabled` | open |
+| F-09 | medium | nova-tree | nova-ui.js `NovaTree.__onClick` | numeric ids → click sets the active row to 0, ArrowDown starts from the top | open |
+| F-10 | high | nova-data-table | nova-ui.js `NovaDataTable.__navigate` / `__beginEdit` | ArrowLeft in the inline editor closes it; Enter fires a second `cellactivate` | open |
+| F-11 | low | nova-data-table | nova-ui.js `NovaDataTable.__initColumnResize` | ArrowRight on a resize handle also moves the cell cursor | open |
+| F-12 | low | nova-field | nova-ui.js `NovaField.connectedCallback` | two fields without `id` share the message id `nova-field-message` | open |
+| F-13 | low | nova-crumb | nova-ui.js `NovaCrumb.connectedCallback` | `current` removed after connection → no role, not focusable | open |
+| F-14 | high | nova-modal | nova-ui.js `NovaModal` dialog click handler | click on the panel's own padding fires `close` (Chromium) | open |
+| F-15 | medium | nova-modal | nova-ui.js `NovaModal.__syncShow` | `open=false; open=true` in one tick → `close` fires while open (Chromium) | open |
+| F-16 | medium | nova-segment | nova-ui.css focus rule | selected segment: inset accent ring on an accent fill → no visible focus ring (screenshot + computed style) | open |
+| F-17 | low | nova-text-field | nova-ui.css `nova-text-field input:focus-visible { outline: 0 }` | baseline B1: no `.nova-focus` pair (test red on main) | open |
+| F-18 | low | layout test | nova-ui.test.js gap-token regex | baseline B2: `--nova-stack-gap: initial` read as `gap: initial` | open |
+| F-19 | medium | os.nova-rich-text | nova-rich-text.js toolbar link/image | baseline B3: native `prompt()` used although docs promise the NovaUI prompt (reverted in e49e7335) | open |
+| F-20 | medium | os.nova-charts | nova-charts.js | baseline B4: keyboard `chartclick` removed (e49e7335) while docs and test still promise it | open |
+| F-21 | low | conformance allowlist | tools/novaui-conformance-allowlist.json | baseline B5: stale `appmanager modal-overlay` entry | open |
+| F-22 | medium | screenshot tool | tools/novaui-screenshots.mjs `--gallery` | gallery fixture declares no `uses`, so the launcher injects no kit stylesheet; every gallery capture is unstyled (screenshot + document probe) | open |
+| F-23 | low | nova-segmented | nova-ui.css | stretched control with long labels overflows its container | unconfirmed — no doc claim; left alone unless a consumer hits it |
+
+Notes on things checked and found correct so far: nova-swatch-picker and
+nova-swatch (reconnect rebuilds the roving group; unparsable colours leave an
+empty disc), nova-row (label, description, action, wrapped controls, no-space
+labels), nova-text-field reveal and search clear (icons, readonly/disabled
+buttons, long values, native types).
+
+## Not reproduced in plain Chromium
 
 The screenshot tool renders in plain Chromium with stubs, not NW.js. Anything
 that depends on NW.js or the host bridge and could not be checked there is
@@ -162,6 +189,5 @@ listed here with the reason.
 
 ## Next step
 
-Read nova-ui.css in full, then the tests, tooling and docs; then audit
-components newest-first (nova-swatch-picker, nova-row, nova-segmented multiple,
-nova-text-field reveal) with tight screenshots.
+Commit the nova-select fix (F-01, F-02), then fix the combobox (F-03, F-04)
+with tests, docs and this file in the same commit.
