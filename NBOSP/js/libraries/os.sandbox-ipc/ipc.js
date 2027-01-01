@@ -6390,7 +6390,7 @@ const { activeSandboxes } = g.SandboxStateKit;
     '--border-subtle', '--border-default', '--border-strong',
     '--r-sm', '--r-md', '--r-lg', '--r-xs',
     '--shadow-sm', '--shadow-md', '--shadow-lg',
-    '--font-ui', '--font-size', '--t-fast', '--t-normal',
+    '--font-ui', '--font-mono', '--font-size', '--t-fast', '--t-normal',
   ]);
 
   function readAppearanceTokens() {

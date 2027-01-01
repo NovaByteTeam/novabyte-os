@@ -61,7 +61,7 @@ const DebugOverlay = (() => {
       top: ${top}px;
       left: ${left}px;
       z-index: 99999;
-      font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+      font-family: var(--font-mono, monospace);
       font-size: 12px;
       line-height: 1.5;
       color: #0f0;

@@ -50,7 +50,7 @@ nova-rich-text {
 .nova-rich-text-editor p:last-child { margin-bottom: 0; }
 .nova-rich-text-editor pre,
 .nova-rich-text-editor code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--nova-font-mono);
   background: var(--nova-bg-sunken);
   border-radius: var(--nova-r-control);
 }

@@ -162,7 +162,7 @@
       #calculator-display { width: 100%; }
       #calculator-display input {
         height: 58px; font-size: 28px; font-weight: 600;
-        text-align: right; font-family: var(--font-mono);
+        text-align: right; font-family: var(--nova-font-mono);
       }
       #calculator-grid { gap: 6px; }
       #calculator-grid nova-button { height: 42px; font-size: 16px; font-weight: 600; }
@@ -178,7 +178,7 @@
 
     const result = createEl('div', {
       className: 'nova-caption',
-      style: 'min-height:18px;padding:0 4px;text-align:right;font-family:var(--font-mono);',
+      style: 'min-height:18px;padding:0 4px;text-align:right;font-family:var(--nova-font-mono);',
     });
 
     const grid = createEl('div', {
@@ -284,12 +284,12 @@
       readonly:  'readonly',
       inputMode: 'none',
       placeholder: '0',
-      style: 'width:100%;height:58px;border:1px solid var(--border-default);border-radius:14px;background:var(--bg-elevated);color:var(--text-primary);font-size:28px;font-weight:600;text-align:right;padding:0 14px;outline:none;font-family:var(--font-mono);box-sizing:border-box;'
+      style: 'width:100%;height:58px;border:1px solid var(--border-default);border-radius:14px;background:var(--bg-elevated);color:var(--text-primary);font-size:28px;font-weight:600;text-align:right;padding:0 14px;outline:none;font-family:var(--nova-font-mono);box-sizing:border-box;'
     });
 
     const result = createEl('div', {
       textContent: 'Ready',
-      style: 'min-height:18px;font-size:11px;color:var(--text-muted);padding:0 4px;font-family:var(--font-mono);text-align:right;'
+      style: 'min-height:18px;font-size:11px;color:var(--text-muted);padding:0 4px;font-family:var(--nova-font-mono);text-align:right;'
     });
 
     const buttons = createEl('div', {

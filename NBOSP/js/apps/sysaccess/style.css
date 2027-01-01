@@ -9,7 +9,7 @@
   .sysaccess-row > .nova-caption { flex: none; }
   .sysaccess-history { max-height: 140px; overflow: auto; margin: 0; }
   .sysaccess-history > .nova-caption { padding: var(--nova-space-4) var(--nova-space-6); }
-  .sysaccess-mono { font-family: ui-monospace, monospace; font-size: var(--nova-font-size-caption); }
+  .sysaccess-mono { font-family: var(--nova-font-mono); font-size: var(--nova-font-size-caption); }
   .sysaccess-ok { color: var(--nova-success); }
   .sysaccess-fail { color: var(--nova-danger); }
   .sysaccess-warn { color: var(--nova-warning); }

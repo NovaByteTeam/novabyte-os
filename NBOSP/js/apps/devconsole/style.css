@@ -4,7 +4,7 @@
   .devconsole-filter, .devconsole-input { flex: 1; min-width: 0; }
   /* The code input and the output pane are the app's own content: keep their
      monospace type, bounded by kit sizing tokens. */
-  .devconsole-input { --nova-textarea-min-height: 36px; max-height: 160px; font-family: monospace; font-size: 12px; }
+  .devconsole-input { --nova-textarea-min-height: 36px; max-height: 160px; font-family: var(--nova-font-mono); font-size: 12px; }
   .devconsole-output {
     flex: 1; min-height: 0; margin: 0; padding: var(--nova-space-6);
     overflow: auto; white-space: pre-wrap; word-break: break-word;
@@ -12,7 +12,7 @@
     border-radius: var(--nova-r-md);
     background: var(--nova-bg-elevated);
     color: var(--nova-text-muted);
-    font-family: monospace; font-size: 12px;
+    font-family: var(--nova-font-mono); font-size: 12px;
   }
   .devconsole-input-row { position: relative; }
   .devconsole-completions {
@@ -22,7 +22,7 @@
     background: var(--nova-bg-elevated); backdrop-filter: var(--nova-blur);
     border: var(--nova-border-width) solid var(--nova-border);
     border-radius: 8px; box-shadow: var(--nova-elevation-2);
-    font-family: monospace; font-size: 12px;
+    font-family: var(--nova-font-mono); font-size: 12px;
   }
   .devconsole-completions nova-list-item { min-height: 24px; padding: 0 8px; border-radius: 4px; }
 }

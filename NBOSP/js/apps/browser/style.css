@@ -206,7 +206,7 @@
     overflow: auto;
     color: var(--nova-text);
     background: var(--nova-bg);
-    font-family: ui-monospace, Consolas, monospace;
+    font-family: var(--nova-font-mono);
     cursor: text;
     user-select: text;
     -webkit-user-select: text;

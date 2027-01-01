@@ -9,7 +9,7 @@
   .novareg-ellipsis { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   /* Registry key names and value data are identifiers and bytes; they read
      best in a monospace face. */
-  .novareg-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .novareg-mono { font-family: var(--nova-font-mono); }
   .novareg-icon { display: inline-flex; flex: none; color: var(--nova-text-2); }
   .novareg-key[selected] .novareg-icon { color: inherit; }
 

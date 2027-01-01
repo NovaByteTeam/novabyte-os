@@ -9,7 +9,7 @@
   /* In a short window the body scrolls; its contents must not be squashed to fit. */
   .nbosp-installer-body > * { flex-shrink: 0; }
   .nbosp-installer-footer > nova-button { flex: 1 1 150px; min-width: 0; }
-  .nbosp-installer-summary { line-height: 1.6; white-space: pre-line; font-family: var(--font-mono, monospace); }
+  .nbosp-installer-summary { line-height: 1.6; white-space: pre-line; font-family: var(--nova-font-mono); }
   /* The installer's own output stays plain text; only its colours come from the kit. */
   .nbosp-installer-output {
     box-sizing: border-box;
@@ -23,6 +23,6 @@
     overflow: auto;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    font: 12px/1.5 var(--font-mono, monospace);
+    font: 12px/1.5 var(--nova-font-mono);
   }
 }

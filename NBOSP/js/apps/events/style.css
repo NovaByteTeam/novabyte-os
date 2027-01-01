@@ -20,7 +20,7 @@
   .events-search { flex: 1 1 140px; min-width: 0; }
   .events-select { width: 100%; min-width: 0; min-height: var(--nova-control-height); padding-inline: var(--nova-space-5); }
   .events-toolbar nova-button[aria-pressed="true"] { color: var(--nova-accent); border-color: var(--nova-accent); }
-  .events-detail { flex: 0 1 auto; min-height: 0; max-height: min(180px, 45%); overflow: auto; padding: var(--nova-space-5) var(--nova-space-6); font-family: monospace; font-size: 11px; }
+  .events-detail { flex: 0 1 auto; min-height: 0; max-height: min(180px, 45%); overflow: auto; padding: var(--nova-space-5) var(--nova-space-6); font-family: var(--nova-font-mono); font-size: 11px; }
   .events-detail-title { color: var(--nova-accent); font-weight: 600; font-size: 12px; overflow-wrap: anywhere; }
   .events-related { margin-inline-start: var(--nova-space-5); padding-inline-start: var(--nova-space-6); border-inline-start: 1px solid var(--nova-border-subtle); }
   .events-payload {
@@ -29,7 +29,7 @@
     color: var(--nova-text-muted); font-size: 10px; white-space: pre-wrap; word-break: break-all;
   }
   .events-list { padding: var(--nova-space-1); border: 1px solid var(--nova-border-subtle); border-radius: var(--nova-r-md); background: var(--nova-bg-elevated); }
-  .events-rows { font-family: monospace; font-size: 11px; }
+  .events-rows { font-family: var(--nova-font-mono); font-size: 11px; }
   /* Log lines are meant to be copied, unlike the kit's navigation rows. */
   .events-row { align-items: baseline; user-select: text; -webkit-user-select: text; }
   .events-time { flex: none; white-space: nowrap; color: var(--nova-text-muted); }
@@ -53,11 +53,11 @@
 
 .events-dialog {
   .events-grow, .events-rule { flex: 1; min-width: 0; }
-  .events-rule { font-family: monospace; font-size: 11px; overflow-wrap: anywhere; }
+  .events-rule { font-family: var(--nova-font-mono); font-size: 11px; overflow-wrap: anywhere; }
   .events-rules { margin-bottom: 0; }
   .events-section { padding-top: var(--nova-space-5); border-top: 1px solid var(--nova-border-subtle); }
   .events-diff-col { flex: 1; min-width: 0; }
-  .events-diff-box { display: flex; flex-direction: column; gap: 2px; font-family: monospace; font-size: 10px; border: 1px solid var(--nova-border-subtle); border-radius: var(--nova-r-control); }
+  .events-diff-box { display: flex; flex-direction: column; gap: 2px; font-family: var(--nova-font-mono); font-size: 10px; border: 1px solid var(--nova-border-subtle); border-radius: var(--nova-r-control); }
   .events-diff-entry, .events-muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .events-muted { color: var(--nova-text-muted); }
 }

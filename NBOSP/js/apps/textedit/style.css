@@ -19,7 +19,7 @@
     background: var(--nova-bg-sunken);
     border-right: 1px solid var(--nova-border-subtle);
     overflow: hidden;
-    font-family: var(--font-mono);
+    font-family: var(--nova-font-mono);
     font-size: 13px;
     line-height: 1.6;
     padding-top: 8px;
@@ -54,7 +54,7 @@
     left: 0;
     width: 100%;
     height: 100%;
-    font-family: var(--font-mono);
+    font-family: var(--nova-font-mono);
     font-size: 13px;
     line-height: 1.6;
     padding: 8px 12px;

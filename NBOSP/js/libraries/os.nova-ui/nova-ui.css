@@ -82,6 +82,7 @@
   /* Type. Sizes ride on --nova-font-size so a guest font-size change scales
      the caption and title with it. */
   --nova-font: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  --nova-font-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
   --nova-font-size: var(--font-size, 14px);
   --nova-font-size-caption: 0.86em;
   --nova-font-size-title: 1.15em;

@@ -21,6 +21,6 @@
     white-space: pre;
     tab-size: 2;
     line-height: 1.5;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--nova-font-mono);
   }
 }

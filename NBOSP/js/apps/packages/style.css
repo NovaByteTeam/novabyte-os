@@ -2,7 +2,7 @@
 .app-window[data-app-id="com.nbosp.packages"] {
   .window-content { min-width: 0; min-height: 0; overflow: hidden; }
   .packages-panel[hidden], .packages-panel .hidden, .packages-result[hidden], .packages-actions[hidden] { display: none; }
-  .packages-mono { font-family: ui-monospace, monospace; }
+  .packages-mono { font-family: var(--nova-font-mono); }
   .packages-note, .packages-section-title { margin: 0; }
   .packages-section-title { color: var(--nova-text-2); font-size: 11px; font-weight: 600; }
   .packages-panel > .packages-section-title { margin-block-start: var(--nova-space-5); }
@@ -17,7 +17,7 @@
   .packages-code-short { height: 140px; }
   .packages-file { display: flex; flex-direction: column; gap: var(--nova-space-3); padding: var(--nova-space-5); }
   .packages-file-content { height: 70px; font-size: 11px; }
-  .packages-result { margin: var(--nova-space-5) 0 0; padding: var(--nova-space-6); border: 1px solid var(--nova-border-subtle); border-radius: var(--nova-r-sm); background: var(--nova-bg-elevated); font-family: ui-monospace, monospace; font-size: 11px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .packages-result { margin: var(--nova-space-5) 0 0; padding: var(--nova-space-6); border: 1px solid var(--nova-border-subtle); border-radius: var(--nova-r-sm); background: var(--nova-bg-elevated); font-family: var(--nova-font-mono); font-size: 11px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
   .packages-result.ok { border-color: var(--nova-success); }
   .packages-result.bad { border-color: var(--nova-danger); }
   .packages-preview { margin: 0; padding: var(--nova-space-5); border: 1px solid var(--nova-border-subtle); border-radius: var(--nova-r-control); background: var(--nova-bg-elevated); font-size: 10px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 140px; overflow: auto; }

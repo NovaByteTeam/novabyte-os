@@ -35,6 +35,7 @@ only the host-to-kit appearance mappings.
 | `--shadow-md` | `--nova-elevation-2` |
 | `--shadow-lg` | `--nova-elevation-3` |
 | `--font-ui` | `--nova-font` |
+| `--font-mono` | `--nova-font-mono` |
 | `--font-size` | `--nova-font-size` |
 | `--t-fast` | `--nova-t-fast` |
 | `--t-normal` | `--nova-t` |

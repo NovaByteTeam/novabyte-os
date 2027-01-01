@@ -30,22 +30,22 @@
     border-left: 3px solid var(--perm-risk);
     border-radius: var(--nova-r-control);
     background: var(--nova-bg-elevated);
-    font-family: monospace;
+    font-family: var(--nova-font-mono);
     font-size: 12px;
   }
   .perm-type-key { color: var(--nova-text); }
 
   .perm-back { display: flex; width: max-content; margin-bottom: var(--nova-space-6); }
   .perm-app-name { margin: 0 0 var(--nova-space-1); }
-  .perm-app-id { margin-bottom: var(--nova-space-8); font-family: monospace; }
+  .perm-app-id { margin-bottom: var(--nova-space-8); font-family: var(--nova-font-mono); }
   .perm-perm { align-items: start; border-left: 3px solid var(--perm-risk); }
   .perm-perm-text { flex: 1; min-width: 0; }
-  .perm-perm-key { font-family: monospace; font-weight: 600; }
+  .perm-perm-key { font-family: var(--nova-font-mono); font-weight: 600; }
   .perm-perm-actions { margin-top: var(--nova-space-4); }
 
   .perm-log-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .perm-log-text > div + div { margin-top: var(--nova-space-1); }
-  .perm-log-line { font-family: monospace; font-size: var(--nova-font-size-caption); font-weight: 600; }
+  .perm-log-line { font-family: var(--nova-font-mono); font-size: var(--nova-font-size-caption); font-weight: 600; }
   .perm-log-grant { color: var(--nova-success); }
   .perm-log-deny { color: var(--nova-danger); }
 }

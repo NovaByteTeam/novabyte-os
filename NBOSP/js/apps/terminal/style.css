@@ -6,8 +6,7 @@
   .shell-container {
     background: var(--nova-bg);
     color: var(--nova-text);
-    /* A terminal reads in a monospace face; the kit has no token for one. */
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--nova-font-mono);
     font-size: var(--nova-font-size);
   }
   .shell-main, .shell-pane { overflow: hidden; }

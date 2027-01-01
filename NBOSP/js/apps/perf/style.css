@@ -20,7 +20,7 @@
   .perf-status { flex: none; width: 32px; text-align: right; }
   .perf-link { cursor: pointer; color: var(--nova-accent); }
   .perf-body { margin: var(--nova-space-2) 0 0; padding: var(--nova-space-4); border-radius: var(--nova-r-control); background: var(--nova-bg-sunken); max-height: 160px; overflow: auto; white-space: pre-wrap; overflow-wrap: break-word; font-size: 10px; }
-  .perf-mono { font-family: ui-monospace, monospace; }
+  .perf-mono { font-family: var(--nova-font-mono); }
   .perf-search { flex: 1; min-width: 140px; }
   .perf-ok { color: var(--nova-success); }
   .perf-warn { color: var(--nova-warning); }
