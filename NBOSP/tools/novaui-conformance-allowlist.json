@@ -1,17 +1,10 @@
 {
   "js/apps/appmanager/app.js": {
-    "modal-overlay": 1,
     "empty-state": 2
-  },
-  "js/apps/appmanager/style.css": {
-    "modal-title": 1
   },
   "js/apps/notifications/service.js": {
     "toast-close": 1,
     "empty-state": 1
-  },
-  "js/apps/settings/app.js": {
-    "empty-state": 2
   },
   "js/apps/shell-ui/modals.js": {
     "modal-overlay": 1,
