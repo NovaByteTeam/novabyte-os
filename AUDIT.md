@@ -62,6 +62,13 @@ Result on untouched `main` at `adaa59a1`, before and after `node build-apps.mjs`
 These five fail before any audit change. Each is investigated as a finding
 below; a fix must come with its own reproduction.
 
+- **CI** (`CI NovaApp Linux x64`): red on `main` before the audit (`adaa59a1`)
+  and on every push since, at the step "Validate Chromium runtime probe". It
+  asserts that IPC channel handlers in `os.sandbox-ipc` have spec rows in
+  `os/package/nbosp-kiosk`, which is outside the kit and untouched here. Because
+  the job stops there, its "Run docs contract suite" step never runs in CI;
+  that suite and the kit tests pass locally (757 tests in the targeted run).
+
 ## Checklist
 
 Paths: `NBOSP/js/libraries/os.nova-ui/nova-ui.js` (4,972 lines) and
