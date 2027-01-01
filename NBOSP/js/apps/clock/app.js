@@ -322,7 +322,7 @@
         if (al.days.length === 0) parts.push(_t('apps.clock.repeatOnce'));
         else if (al.days.length === 7) parts.push(_t('apps.clock.repeatEveryDay'));
         else if (al.days.length === 5 && !al.days.includes(0) && !al.days.includes(6)) parts.push(_t('apps.clock.repeatWeekdays'));
-        else parts.push(al.days.map(d => DOW[d]).join(' '));
+        else parts.push(al.days.map(d => DOW_FULL[d]).join(' '));
         meta.textContent = parts.join(' · ');
 
         left.append(timeRow, meta);
@@ -395,7 +395,7 @@
       const daysRow = createEl('nova-hstack', { className: 'nbc-days', gap: '4' });
       const dayBtns = DOW_FULL.map((d, i) => {
         const btn = createEl('nova-checkbox', { checked: al.days.includes(i), title: d, dataset: { i } });
-        btn.textContent = d.charAt(0);
+        btn.textContent = DOW[i];
         daysRow.appendChild(btn);
         return btn;
       });
@@ -781,7 +781,7 @@
             m.dayBtns.forEach((btn, i) => {
               btn.title = DOW_FULL[i];
               // First child only: the kit checkbox keeps a hidden form input after the label.
-              btn.firstChild.textContent = DOW_FULL[i].charAt(0);
+              btn.firstChild.textContent = DOW[i];
             });
             if (m.delete) m.delete.textContent = _t('apps.clock.delete');
             m.cancel.textContent = _t('common.cancel');

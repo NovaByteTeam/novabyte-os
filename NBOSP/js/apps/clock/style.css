@@ -133,7 +133,10 @@
     font-weight: 200;
     font-variant-numeric: tabular-nums;
     text-align: center;
+    /* Number spinners reserve room even while hidden, pushing the digits off centre. */
+    appearance: textfield;
   }
+  .nbc-timer-inp input::-webkit-inner-spin-button { appearance: none; }
 
   .nbc-timer-colon {
     font-size: 30px;
@@ -158,7 +161,7 @@
 
   /* Lap table: header and rows share three equal columns. The header lines up
      with the rows inside the group (its border plus the row padding). */
-  .nbc-laps { align-self: stretch; }
+  .nbc-laps { align-self: stretch; padding: 0 12px 12px; }
   .nbc-lap-head {
     padding: 6px calc(var(--nova-space-7) + var(--nova-border-width));
     color: var(--nova-text-muted);
