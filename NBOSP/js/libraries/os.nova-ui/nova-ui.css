@@ -1999,6 +1999,8 @@ nova-tag-input:focus-within { border-color: var(--nova-accent); }
 .nova-tag-field {
   flex: 1;
   min-width: 100px;
+  /* A chip's padding plus border, so adding the first tag does not grow the box. */
+  padding-block: calc(var(--nova-space-2) + var(--nova-border-width));
   border: 0;
   outline: 0;
   background: transparent;
