@@ -7322,9 +7322,11 @@ const ready = (async () => {
       card.show();
       const size = card.getBoundingClientRect();
       const left = Math.max(Math.min(box.left, window.innerWidth - size.width), 0);
-      const above = box.bottom + size.height > window.innerHeight;
+      // Small enough that the pointer crosses it well within closeDelay.
+      const gap = 6;
+      const above = box.bottom + gap + size.height > window.innerHeight;
       card.style.setProperty('left', `${left}px`);
-      card.style.setProperty('top', `${above ? Math.max(box.top - size.height, 0) : box.bottom}px`);
+      card.style.setProperty('top', `${above ? Math.max(box.top - size.height - gap, 0) : box.bottom + gap}px`);
       cardEvents = listenNova(card, [
         ['pointerenter', () => clearTimeout(closeTimer)],
         ['pointerleave', hideSoon],
