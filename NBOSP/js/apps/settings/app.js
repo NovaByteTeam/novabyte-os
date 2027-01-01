@@ -1910,10 +1910,6 @@
       // The cards need the group's full width, so the label sits above them.
       wallpaperGroup.append(createEl('div', { className: 'nova-caption nk-caption', textContent: _t('settings.desktop.presetWallpapers') }), presetContainer);
 
-      // The row's description names the current image; the handlers above
-      // and below keep it in step as the choice changes.
-      const wallpaperRow = settingsRow(_t('settings.desktop.customImage'), '', wallpaperBtn, resetBtn);
-
       const wallpaperBtn = kitButton(_t('settings.desktop.chooseImage'), {
         id: 'wallpaper-upload',
 
@@ -1955,6 +1951,9 @@
           Notify.show({ title: _t('settings.desktop.wallpaperReset'), body: _t('settings.desktop.defaultRestored'), type: 'success', appName: 'Settings' });
         },
       });
+      // The row's description names the current image; the handlers above
+      // and below keep it in step as the choice changes.
+      const wallpaperRow = settingsRow(_t('settings.desktop.customImage'), '', wallpaperBtn, resetBtn);
       wallpaperRow.description = systemSettings.get('customWallpaper')
         ? (systemSettings.get('customWallpaperName') || _t('settings.desktop.customImageFallback'))
         : _t('settings.desktop.noCustomImage');

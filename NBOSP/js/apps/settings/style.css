@@ -13,7 +13,7 @@
      cards that wraps from one column to two as the window widens; titles,
      hints and wide cards span every column. */
   .nk-sidebar { --nova-sidebar-width: 12.5rem; }
-  .nk-brand { padding: var(--nova-space-2) var(--nova-space-5); font-weight: var(--nova-font-weight-title); }
+  .nk-brand { flex: none; padding: var(--nova-space-2) var(--nova-space-5); font-weight: var(--nova-font-weight-title); }
   .nk-sidebar-lock { margin-inline-start: auto; color: var(--nova-text-muted); }
   .nk-content { padding: var(--nova-space-8); }
   .nk-page { align-content: start; }
