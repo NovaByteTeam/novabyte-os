@@ -1385,6 +1385,17 @@ nova-sheet {
   background: var(--nova-overlay);
 }
 nova-sheet:not([open]) { display: none; }
+nova-sheet[placement="bottom"] {
+  align-items: flex-end;
+  padding: var(--nova-space-8) 0 0;
+}
+nova-sheet[placement="bottom"] > .nova-sheet-panel {
+  width: min(100%, 640px);
+  max-width: 100%;
+  border-bottom: 0;
+  border-radius: var(--nova-r-lg) var(--nova-r-lg) 0 0;
+  padding-bottom: calc(var(--nova-space-8) + env(safe-area-inset-bottom, 0px));
+}
 .nova-sheet-panel,
 .nova-modal-panel {
   display: flex;
@@ -1912,6 +1923,25 @@ nova-progress:not([value])::before {
   animation: none;
   width: 100%;
   opacity: var(--nova-progress-idle-opacity);
+}
+
+nova-skeleton {
+  display: block;
+  width: 100%;
+  height: 1em;
+  border-radius: var(--nova-r-sm);
+  background: color-mix(in srgb, var(--nova-text) 14%, transparent);
+  animation: nova-skeleton-pulse 1.4s ease-in-out infinite;
+}
+nova-skeleton[shape="circle"] { width: 40px; height: 40px; border-radius: 50%; }
+nova-skeleton[shape="block"] { height: 96px; }
+@keyframes nova-skeleton-pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) {
+  nova-skeleton { animation: none; }
+}
+:root[data-nova-motion="reduced"] nova-skeleton { animation: none; }
+@media (forced-colors: active) {
+  nova-skeleton { border: 1px solid GrayText; }
 }
 
 /* CSS-only layout fallbacks and the legacy column/grid primitives. */
@@ -2443,6 +2473,24 @@ nova-toast[open] { display: flex; }
 nova-toast[variant="success"] { border-left-color: var(--nova-success); }
 nova-toast[variant="warning"] { border-left-color: var(--nova-warning); }
 nova-toast[variant="danger"] { border-left-color: var(--nova-danger); }
+nova-toast .nova-toast-action {
+  flex: none;
+  margin-left: auto;
+  border: none;
+  background: transparent;
+  color: var(--nova-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: default;
+}
+nova-toast .nova-toast-action:hover,
+nova-toast .nova-toast-action.nova-hover { text-decoration: underline; }
+nova-toast .nova-toast-action:focus-visible,
+nova-toast .nova-toast-action.nova-focus {
+  outline: var(--nova-focus-ring-width) solid var(--nova-focus-ring-color);
+  outline-offset: var(--nova-focus-ring-offset);
+}
+nova-toast .nova-toast-action + .nova-toast-close { margin-left: 0; }
 nova-toast .nova-toast-close {
   flex: none;
   margin-left: auto;

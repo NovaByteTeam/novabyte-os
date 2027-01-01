@@ -3465,7 +3465,7 @@ if (hasDom) {
   // Escape dismisses. The queue lives in the DOM, not in JS state, so two
   // windows never share a stack.
   class NovaToast extends HTMLElement {
-    static get observedAttributes() { return ['variant', 'duration', 'dismiss-label']; }
+    static get observedAttributes() { return ['variant', 'duration', 'dismiss-label', 'action-label']; }
 
     static region() {
       if (typeof document === 'undefined') return null;
@@ -3482,11 +3482,12 @@ if (hasDom) {
 
     // Creates, shows and returns a toast. The default duration of 5000ms
     // auto-dismisses; duration="0" keeps it until dismissed.
-    static show({ message, variant = 'info', duration = 5000, dismissLabel = 'Dismiss' } = {}) {
+    static show({ message, variant = 'info', duration = 5000, dismissLabel = 'Dismiss', actionLabel } = {}) {
       const toast = document.createElement('nova-toast');
       toast.setAttribute('variant', variant);
       toast.setAttribute('duration', String(duration));
       toast.setAttribute('dismiss-label', dismissLabel);
+      if (actionLabel) toast.setAttribute('action-label', actionLabel);
       toast.textContent = message ?? '';
       NovaToast.region()?.append(toast);
       toast.show();
@@ -3502,7 +3503,9 @@ if (hasDom) {
       const raw = this.getAttribute('duration');
       const duration = raw === null ? 5000 : Number(raw);
       clearTimeout(this.__novaToastTimer);
-      if (Number.isFinite(duration) && duration > 0) {
+      // An actionable toast must not vanish while the user is reaching for it.
+      const held = this.__novaHovered || this.__novaFocused;
+      if (!held && Number.isFinite(duration) && duration > 0) {
         this.__novaToastTimer = setTimeout(() => this.dismiss(), duration);
       }
     }
@@ -3514,10 +3517,44 @@ if (hasDom) {
       this.remove();
     }
 
+    __syncAction() {
+      const label = this.getAttribute('action-label');
+      if (!label) {
+        this.__action?.remove();
+        this.__action = null;
+        return;
+      }
+      if (!this.__action) {
+        const action = document.createElement('button');
+        action.type = 'button';
+        action.className = 'nova-toast-action';
+        action.addEventListener('click', () => {
+          if (!this.hasAttribute('open')) return;
+          this.dispatchEvent(new CustomEvent('action', { bubbles: true }));
+          this.dismiss();
+        });
+        this.__action = action;
+        this.insertBefore(action, this.querySelector(':scope > .nova-toast-close'));
+      }
+      this.__action.textContent = label;
+    }
+
     connectedCallback() {
       if (this.__novaReady) return;
       this.__novaReady = true;
       this.setAttribute('role', 'status');
+      this.__syncAction();
+      const hold = (flag, value) => {
+        if (!this.__action) return;
+        this[flag] = value;
+        // Removing a focused toast fires focusout; restarting the timer then
+        // would dismiss it a second time.
+        if (this.isConnected && this.hasAttribute('open')) this.show();
+      };
+      this.addEventListener('pointerenter', () => hold('__novaHovered', true));
+      this.addEventListener('pointerleave', () => hold('__novaHovered', false));
+      this.addEventListener('focusin', () => hold('__novaFocused', true));
+      this.addEventListener('focusout', () => hold('__novaFocused', false));
       const close = document.createElement('button');
       close.type = 'button';
       close.className = 'nova-toast-close';
@@ -3533,6 +3570,7 @@ if (hasDom) {
     }
 
     attributeChangedCallback(name) {
+      if (name === 'action-label' && this.__novaReady) this.__syncAction();
       if (name === 'dismiss-label' && this.__close) {
         this.__close.setAttribute('aria-label', this.getAttribute('dismiss-label') || 'Dismiss');
       }
@@ -5838,7 +5876,7 @@ const ready = (async () => {
   // centre. One call, one toast; the element's own static region manager
   // handles stacking. NovaToast.show is reached through the registry, so
   // this helper stays usable wherever the kit loads.
-  function createNovaToast({ message, variant = 'info', duration = 5000, dismissLabel = 'Dismiss', onDismiss }) {
+  function createNovaToast({ message, variant = 'info', duration = 5000, dismissLabel = 'Dismiss', onDismiss, actionLabel, onAction }) {
     if (typeof message !== 'string' || !message) {
       throw new TypeError('createNovaToast: message must be a non-empty string');
     }
@@ -5846,7 +5884,8 @@ const ready = (async () => {
     if (!constructor || typeof constructor.show !== 'function') {
       throw new Error('createNovaToast: the nova-toast element is not registered');
     }
-    const toast = constructor.show({ message, variant, duration, dismissLabel });
+    const toast = constructor.show({ message, variant, duration, dismissLabel, actionLabel });
+    if (typeof onAction === 'function') toast.addEventListener('action', onAction);
     if (typeof onDismiss === 'function') toast.addEventListener('dismiss', onDismiss);
     return toast;
   }

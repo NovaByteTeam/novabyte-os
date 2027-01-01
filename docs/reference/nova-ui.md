@@ -29,7 +29,7 @@ documented properties are supported property APIs.
 | `nova-progress` | status | `value`, `max` | — | Determinate bar with `aria-value*` reflection and a `--nova-progress` fill. |
 | `nova-empty-state` | status | `heading`, `hint` | — | Empty panel with room for actions. |
 | `nova-banner` | status | `variant`, `dismissible`, `dismiss-label` | `dismiss` | Inline notice; `dismissible` renders a button that fires `dismiss`; the app decides whether to remove the banner. |
-| `nova-toast` | feedback | `variant`, `duration`, `dismiss-label`, `open` | `dismiss` | Floating transient notice stacked bottom-right; `duration` auto-dismisses (`0` pins). Usually shown through `NovaUI.createNovaToast`. |
+| `nova-toast` | feedback | `variant`, `duration`, `dismiss-label`, `action-label`, `open` | `dismiss`, `action` | Floating transient notice stacked bottom-right; `duration` auto-dismisses (`0` pins). Usually shown through `NovaUI.createNovaToast`. |
 | `nova-tooltip` | feedback | `for`, `placement`, `delay` | — | Hover/focus hint anchored to the `for` element; `placement` picks the side, `delay` delays the show. |
 | `nova-avatar` | status | `size`, `label` | — | Initials in a circle (`role="img"`, named from `label` or the initials). |
 | `nova-list` | navigation | — | — | Selectable list shell for `nova-list-item` children. |
@@ -42,7 +42,7 @@ documented properties are supported property APIs.
 | `nova-nav` | navigation | — | — | App-level navigation shell for `nova-nav-item` children. |
 | `nova-nav-item` | navigation | `selected`, `disabled` | `select` | Navigation entry with the list selection contract. |
 | `nova-row` | layout | `label`, `description`, `action` | `click` (with `action`) | One row of a `nova-group`; with `label` (and `description`) the row draws its own text column, names the control inside after it and drops a too-wide control below the text; with `action` the whole row is a button. |
-| `nova-sheet` | overlay | `open`, `heading` | `close` | Modal surface: the element is the backdrop, the panel is `role="dialog"` with `aria-modal` and focus; Escape, backdrop and the header close button dispatch `close`. |
+| `nova-sheet` | overlay | `open`, `heading`, `placement` | `close` | Modal surface: the element is the backdrop, the panel is `role="dialog"` with `aria-modal` and focus; Escape, backdrop and the header close button dispatch `close`. |
 | `nova-modal` | overlay | `open`, `heading` | `close` | Focus-trapping dialog variant of the sheet contract. |
 | `nova-disclosure` | overlay | `open`, `heading` | `toggle` | Collapsible section with a summary control. |
 | `nova-popover` | overlay | `for`, `placement` | — | Anchored popover; usually created via `createNovaPopover`. |

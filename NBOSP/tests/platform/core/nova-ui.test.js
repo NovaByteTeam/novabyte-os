@@ -1014,6 +1014,37 @@ describe('nova-toast', () => {
       .replace(/\/\*[\s\S]*?\*\//g, '');
     expect(stylesheet).toMatch(/nova-toast\s*\{[^}]*backdrop-filter:\s*var\(--nova-blur\)/);
   });
+
+  it('runs the action once, then closes', () => {
+    const toast = mount('<nova-toast action-label="Undo" duration="0">Deleted</nova-toast>').firstElementChild;
+    const onAction = vi.fn();
+    const onDismiss = vi.fn();
+    toast.addEventListener('action', onAction);
+    toast.addEventListener('dismiss', onDismiss);
+    toast.show();
+    const button = toast.querySelector('.nova-toast-action');
+    button.click();
+    button.click();
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(toast.isConnected).toBe(false);
+  });
+
+  it('holds the timer while an actionable toast has focus', () => {
+    vi.useFakeTimers();
+    try {
+      const toast = mount('<nova-toast action-label="Undo" duration="100">Deleted</nova-toast>').firstElementChild;
+      toast.show();
+      toast.dispatchEvent(new Event('focusin', { bubbles: true }));
+      vi.advanceTimersByTime(500);
+      expect(toast.isConnected).toBe(true);
+      toast.dispatchEvent(new Event('focusout', { bubbles: true }));
+      vi.advanceTimersByTime(100);
+      expect(toast.isConnected).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('nova-tooltip', () => {

@@ -233,6 +233,8 @@ Shows a toast and returns it.
 | `variant` | `info` | `success`, `warning` or `danger` for a colored toast. |
 | `duration` | `5000` | Milliseconds before the toast closes itself; `0` keeps it. |
 | `onDismiss` | none | A function that runs when the toast closes. |
+| `actionLabel` | none | Text of an action button, for example `Undo`. |
+| `onAction` | none | A function that runs when the action button is pressed. |
 
 ```js
 const { NovaUI } = await NovaLibraries.import('os.nova-ui');

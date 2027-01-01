@@ -733,6 +733,8 @@ itself. Toasts stack in a region labelled `Notifications`.
 | `variant` | `success`, `warning` or `danger`. Without it the toast is neutral. |
 | `duration` | Milliseconds before the toast dismisses itself, `5000` by default. `0` keeps it until the user closes it. |
 | `dismiss-label` | Accessible name of the close button; `Dismiss` by default. |
+| `action-label` | Adds a button such as Undo. The timer pauses while the toast is hovered or focused. |
+| `action` event | Fires when that button is pressed; the toast then closes. |
 | `show()` | Shows the toast and starts its timer. A toast that is not in the page yet is added to the notification region. |
 | `dismiss()` | Closes the toast, fires `dismiss` and removes it from the page. |
 | `dismiss` event | Fires when the toast closes, by timer or by the user. |
@@ -754,6 +756,27 @@ document.querySelector('#save').addEventListener('click', () => {
 
 The toast has the `status` role, so assistive technology announces its text.
 Escape closes it while the keyboard focus is inside it.
+
+A toast with `action-label` offers one follow-up, such as undoing a delete.
+Pressing the button removes the toast and the focus that was on it, so move
+the focus somewhere useful in your `action` handler.
+
+```html
+<nova-toast id="deleted" action-label="Undo">File deleted</nova-toast>
+<nova-button id="delete-file">Delete file</nova-button>
+```
+
+```js
+const deleted = document.querySelector('#deleted');
+
+deleted.addEventListener('action', () => {
+  document.querySelector('#delete-file').focus();
+});
+
+document.querySelector('#delete-file').addEventListener('click', () => {
+  deleted.show();
+});
+```
 
 ### nova-progress
 
@@ -973,6 +996,7 @@ closed.
 | `heading` | The title shown at the top of the panel. |
 | `open` | Boolean. Shows the sheet. Set `open = false` to hide it. |
 | `close` event | Fires when the user asks to close the sheet: the close button, a click on the backdrop or the Escape key. |
+| `placement` | `bottom` docks the panel to the bottom edge. Centred otherwise. There is no drag-to-dismiss. |
 
 ```html
 <nova-sheet id="share" heading="Share project" aria-label="Share project">
@@ -1001,6 +1025,15 @@ controls that are hidden. When the sheet closes, or is taken out of the page
 while it is open, the focus returns to the element that had it before the
 sheet opened. If your code has already moved the focus somewhere else, it
 stays there.
+
+Use `placement="bottom"` for a short set of choices that belongs at the bottom
+edge. Opening, closing and focus work as in the centred sheet.
+
+```html
+<nova-sheet placement="bottom" heading="Export" aria-label="Export">
+  <nova-button variant="primary">Save as PDF</nova-button>
+</nova-sheet>
+```
 
 ### nova-modal
 
@@ -1763,6 +1796,7 @@ have no events and no properties.
 | Element | Use |
 |---|---|
 | `nova-spinner` | A loading indicator. It has no text, so describe what is loading in a nearby paragraph. `size="large"` makes it bigger. |
+| `nova-skeleton` | A placeholder for content that is loading. `shape="circle"` or `shape="block"`; size it with CSS. Give it `aria-hidden="true"` and set `aria-busy="true"` on the container. |
 | `nova-badge` | A small count or status label. `variant="danger"` and `variant="neutral"` change its colors; `dot` shows a dot without text. |
 | `nova-card` | A surface with a border and a shadow for a group of content. |
 | `nova-stack` | A column of content; `gap="tight"` or `gap="loose"` sets the spacing. |
@@ -1783,6 +1817,17 @@ have no events and no properties.
     <nova-row>Pictures: 2 pending</nova-row>
   </nova-group>
 </nova-card>
+```
+
+A skeleton only draws the shape of missing content. Remove it and clear
+`aria-busy` once the content arrives:
+
+```html
+<div aria-busy="true">
+  <nova-skeleton shape="circle" aria-hidden="true"></nova-skeleton>
+  <nova-skeleton aria-hidden="true"></nova-skeleton>
+  <nova-skeleton shape="block" aria-hidden="true"></nova-skeleton>
+</div>
 ```
 
 Add the class `nova-app` to the root element of your page to apply the
