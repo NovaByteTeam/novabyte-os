@@ -2667,6 +2667,33 @@ describe('layout primitives', () => {
     expect(row.style.getPropertyValue('--nova-hstack-min-item')).toBe('3rem');
   });
 
+  it('mirrors every documented layout attribute as a property', () => {
+    // The guide promises a property of the same name for each attribute in
+    // its table; these five had none, so assigning them did nothing.
+    const [grid, center, row, stack] = mount(
+      '<nova-grid></nova-grid><nova-center></nova-center><nova-hstack></nova-hstack><nova-vstack></nova-vstack>',
+    ).children;
+    grid.columns = '3';
+    expect(grid.getAttribute('columns')).toBe('3');
+    expect(grid.columns).toBe('3');
+    grid.columns = null;
+    expect(grid.hasAttribute('columns')).toBe(false);
+
+    for (const [element, name] of [[center, 'fill'], [row, 'collapse'], [stack, 'container']]) {
+      element[name] = true;
+      expect(element.hasAttribute(name)).toBe(true);
+      expect(element[name]).toBe(true);
+      element[name] = false;
+      expect(element.hasAttribute(name)).toBe(false);
+    }
+
+    stack.layoutPriority = 2;
+    expect(stack.getAttribute('layout-priority')).toBe('2');
+    expect(stack.layoutPriority).toBe('2');
+    stack.layoutPriority = null;
+    expect(stack.hasAttribute('layout-priority')).toBe(false);
+  });
+
   // Same stylesheet-as-text approach as the forced-state test above.
   const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const primitiveRules = [...stylesheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)]

@@ -3794,9 +3794,9 @@ if (hasDom) {
   defineLayoutProperties(NovaLayoutBase, [
     'padding', 'paddingInline', 'paddingBlock',
     'width', 'height', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight',
-    'expand', 'fixed',
+    'expand', 'fixed', 'container', 'layoutPriority',
   ]);
-  NovaLayoutBase.BOOLEAN_ATTRIBUTES = ['expand', 'fixed'];
+  NovaLayoutBase.BOOLEAN_ATTRIBUTES = ['expand', 'fixed', 'container'];
 
   class NovaVStack extends NovaLayoutBase {}
   NovaVStack.ATTRIBUTES = ['gap', 'align', 'justify', 'min-item-size'];
@@ -3817,7 +3817,8 @@ if (hasDom) {
     wrap: '--nova-stack-wrap',
     'min-item-size': '--nova-hstack-min-item',
   };
-  defineLayoutProperties(NovaHStack, ['gap', 'align', 'justify', 'wrap', 'minItemSize']);
+  defineLayoutProperties(NovaHStack, ['gap', 'align', 'justify', 'wrap', 'collapse', 'minItemSize']);
+  NovaHStack.BOOLEAN_ATTRIBUTES = ['collapse'];
 
   class NovaZStack extends NovaLayoutBase {}
   NovaZStack.ATTRIBUTES = ['align', 'justify'];
@@ -3838,7 +3839,7 @@ if (hasDom) {
     justify: '--nova-grid-justify',
     'min-item-size': '--nova-grid-min-item',
   };
-  defineLayoutProperties(NovaGrid, ['gap', 'align', 'justify', 'minItemSize']);
+  defineLayoutProperties(NovaGrid, ['gap', 'align', 'justify', 'columns', 'minItemSize']);
 
   class NovaCenter extends NovaLayoutBase {}
   NovaCenter.ATTRIBUTES = ['align', 'justify'];
@@ -3846,7 +3847,8 @@ if (hasDom) {
     align: '--nova-center-align',
     justify: '--nova-center-justify',
   };
-  defineLayoutProperties(NovaCenter, ['align', 'justify']);
+  defineLayoutProperties(NovaCenter, ['align', 'justify', 'fill']);
+  NovaCenter.BOOLEAN_ATTRIBUTES = ['fill'];
 
   class NovaPage extends NovaLayoutBase {}
   NovaPage.ATTRIBUTES = ['centered'];
