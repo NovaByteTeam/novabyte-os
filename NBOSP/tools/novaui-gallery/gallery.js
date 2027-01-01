@@ -1450,7 +1450,7 @@
       state(
         cell('createNovaLongPress', pressTarget),
         cell('createNovaSwipeActions', swipeRow),
-        cell('createNovaPullToRefresh (touch only)', scroller)),
+        cell('createNovaPullToRefresh (pull, F5 or Ctrl+R)', scroller)),
     ];
   }
 

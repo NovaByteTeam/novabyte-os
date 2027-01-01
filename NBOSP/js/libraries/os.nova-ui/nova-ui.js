@@ -6172,7 +6172,7 @@ const ready = (async () => {
     return controller;
   }
 
-  // Touch and pen only: a mouse has a right button for this.
+  // Held touch or pen, or the context menu gesture (right-click, Menu key).
   function createNovaLongPress(target, action, { delay = 500, slop = 10 } = {}) {
     if (!target?.addEventListener || typeof action !== 'function') {
       throw new TypeError('createNovaLongPress: needs a target and an action');
@@ -6207,7 +6207,16 @@ const ready = (async () => {
         event.preventDefault();
         event.stopImmediatePropagation();
       }, { capture: true }],
-      ['contextmenu', event => { if (fired) event.preventDefault(); }],
+      ['contextmenu', event => {
+        // A held finger raises contextmenu too; the timer owns that press.
+        if (fired || start) {
+          event.preventDefault();
+          return;
+        }
+        if (event.defaultPrevented) return;
+        event.preventDefault();
+        action(event);
+      }],
     ]);
     return Object.freeze({
       destroy() {
@@ -6288,6 +6297,19 @@ const ready = (async () => {
         event.preventDefault();
         event.stopImmediatePropagation();
       }, { capture: true }],
+      // Nothing hints that a mouse can drag a row, so right-click opens it.
+      // Focusing an action lets the focusout below close it again.
+      ['contextmenu', event => {
+        if (event.defaultPrevented) return;
+        event.preventDefault();
+        settle(true);
+        tray.firstElementChild.focus();
+      }],
+      ['keydown', event => {
+        if (event.key !== 'Escape' || !open) return;
+        event.stopPropagation();
+        settle(false);
+      }],
       ['focusin', event => { if (tray.contains(event.target)) settle(true); }],
       ['focusout', event => { if (!row.contains(event.relatedTarget)) settle(false); }],
     ]);
@@ -6324,15 +6346,8 @@ const ready = (async () => {
     let refreshing = false;
     const height = px => indicator.style.setProperty('height', `${px}px`);
 
-    async function finish() {
-      startY = null;
+    async function refresh() {
       if (refreshing) return;
-      if (pulled < threshold) {
-        pulled = 0;
-        height(0);
-        return;
-      }
-      pulled = 0;
       refreshing = true;
       height(threshold);
       indicator.setAttribute('aria-label', label);
@@ -6344,7 +6359,28 @@ const ready = (async () => {
         height(0);
       }
     }
+    function finish() {
+      startY = null;
+      if (refreshing) return undefined;
+      const far = pulled >= threshold;
+      pulled = 0;
+      if (far) return refresh();
+      height(0);
+      return undefined;
+    }
+    // Without a tab stop of its own, clicking the list would not give it the keys.
+    const addedTabIndex = !scroller.hasAttribute('tabindex');
+    if (addedTabIndex) scroller.setAttribute('tabindex', '-1');
     const listeners = listenNova(scroller, [
+      // A mouse cannot pull, so F5 and Ctrl/Cmd+R refresh the focused list.
+      ['keydown', event => {
+        const reload = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey
+          && event.key.toLowerCase() === 'r';
+        if (event.key !== 'F5' && !reload) return;
+        event.preventDefault();
+        event.stopPropagation();
+        refresh();
+      }],
       ['touchstart', event => {
         startY = !refreshing && scroller.scrollTop <= 0 && event.touches.length === 1
           ? event.touches[0].clientY : null;
@@ -6372,6 +6408,7 @@ const ready = (async () => {
       destroy() {
         listeners.abort();
         indicator.remove();
+        if (addedTabIndex) scroller.removeAttribute('tabindex');
         scroller.classList.remove('nova-pull-scroller');
       },
     });

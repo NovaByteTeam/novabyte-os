@@ -305,9 +305,9 @@ a button or menu that does the same thing.
 
 | Helper | Behavior |
 |---|---|
-| `createNovaLongPress(target, action, { delay, slop })` | Runs `action` after a held touch or pen press; ignores the mouse. |
-| `createNovaSwipeActions(row, actions)` | Swiping left reveals buttons built from `{ label, action, variant }`. Also has `open()` and `close()`. Use it on a `nova-row` or your own element, not a list option. |
-| `createNovaPullToRefresh(scroller, onRefresh, { threshold, label })` | Pulling down at the top runs `onRefresh` and shows a spinner until its promise settles. Touch only. |
+| `createNovaLongPress(target, action, { delay, slop })` | Runs `action` after a held touch or pen press, a right-click or the Menu key. |
+| `createNovaSwipeActions(row, actions)` | Swiping or dragging left, or right-clicking, reveals buttons built from `{ label, action, variant }`. Also has `open()` and `close()`. Use it on a `nova-row` or your own element, not a list option. |
+| `createNovaPullToRefresh(scroller, onRefresh, { threshold, label })` | Pulling down at the top runs `onRefresh` and shows a spinner until its promise settles. With a mouse, F5 or Ctrl/Cmd+R does the same while focus is in the list. |
 
 ## applyAppearance
 
