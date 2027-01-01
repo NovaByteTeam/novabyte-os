@@ -3874,8 +3874,47 @@ if (hasDom) {
   };
   defineLayoutProperties(NovaVStack, ['gap', 'align', 'justify', 'minItemSize']);
 
-  class NovaHStack extends NovaLayoutBase {}
-  NovaHStack.ATTRIBUTES = ['gap', 'align', 'justify', 'wrap', 'min-item-size'];
+  // The width from which a collapsing row stacks its children. The stylesheet
+  // has the same number in its container query.
+  const NOVA_COLLAPSE_WIDTH = 480;
+
+  class NovaHStack extends NovaLayoutBase {
+    connectedCallback() {
+      super.connectedCallback();
+      this.__observeCollapse();
+    }
+
+    disconnectedCallback() {
+      this.__novaCollapseObserver?.disconnect();
+      this.__novaCollapseObserver = null;
+    }
+
+    attributeChangedCallback(name) {
+      super.attributeChangedCallback(name);
+      if ((name === 'collapse' || name === 'container') && this.isConnected) this.__observeCollapse();
+    }
+
+    // `collapse` stacks a narrow row. The stylesheet reacts to the width of
+    // the nearest ancestor with `container`. A row that carries `container`
+    // itself is that container for its own children, but it cannot query its
+    // own width, so the element watches the row and marks it when it is
+    // narrow; the stylesheet stacks a marked row in the same way.
+    __observeCollapse() {
+      this.__novaCollapseObserver?.disconnect();
+      this.__novaCollapseObserver = null;
+      if (!this.hasAttribute('collapse') || !this.hasAttribute('container')) {
+        this.classList.remove('nova-collapsed');
+        return;
+      }
+      const sync = () => this.classList.toggle('nova-collapsed', this.getBoundingClientRect().width <= NOVA_COLLAPSE_WIDTH);
+      if (typeof ResizeObserver === 'function') {
+        this.__novaCollapseObserver = new ResizeObserver(sync);
+        this.__novaCollapseObserver.observe(this);
+      }
+      sync();
+    }
+  }
+  NovaHStack.ATTRIBUTES = ['gap', 'align', 'justify', 'wrap', 'collapse', 'container', 'min-item-size'];
   NovaHStack.PROPERTY_MAP = {
     gap: '--nova-stack-gap',
     align: '--nova-stack-align',

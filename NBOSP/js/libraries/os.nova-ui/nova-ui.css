@@ -2042,12 +2042,32 @@ nova-center[container],
 nova-layout[container],
 nova-page[container],
 nova-scroll[container] { container-type: inline-size; }
+/* A row that carries `container` and `collapse` cannot query its own width,
+   so the element marks it as narrow (NovaHStack.__observeCollapse) and the
+   rules here stack it exactly like the query below stacks a row inside a
+   narrow container. */
+nova-hstack[collapse].nova-collapsed {
+  flex-direction: column;
+  align-items: var(--nova-stack-align, stretch);
+}
+nova-hstack[collapse].nova-collapsed > nova-sidebar {
+  flex-direction: row;
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-right: 0;
+  border-bottom: var(--nova-border-width) solid var(--nova-border-subtle);
+}
+nova-hstack[collapse].nova-collapsed > nova-sidebar > nova-list-item { flex: none; }
+
 @container (max-width: 480px) {
   nova-hstack[collapse] {
     flex-direction: column;
     align-items: var(--nova-stack-align, stretch);
   }
-  nova-hstack[collapse] > nova-sidebar {
+  /* The children take their stacked look only from a row that an ancestor
+     container stacked. A row that is its own container is handled above. */
+  nova-hstack[collapse]:not([container]) > nova-sidebar {
     flex-direction: row;
     width: 100%;
     overflow-x: auto;
@@ -2055,7 +2075,7 @@ nova-scroll[container] { container-type: inline-size; }
     border-right: 0;
     border-bottom: var(--nova-border-width) solid var(--nova-border-subtle);
   }
-  nova-hstack[collapse] > nova-sidebar > nova-list-item { flex: none; }
+  nova-hstack[collapse]:not([container]) > nova-sidebar > nova-list-item { flex: none; }
 }
 
 /* nova-layout. The fallback is plain CSS: a flow column (or an equal-width

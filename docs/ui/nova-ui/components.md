@@ -1107,7 +1107,7 @@ name is given.
 | `align`, `justify` | `nova-vstack`, `nova-hstack`, `nova-zstack`, `nova-grid`, `nova-center` | Any value of `align-items` and `justify-content`, such as `center`, `start`, `end` or `stretch` | Alignment of the children. |
 | `min-item-size` (`minItemSize`) | `nova-vstack`, `nova-hstack`, `nova-grid` | A number of pixels or any CSS length | Smallest width of a child before the row wraps. |
 | `wrap` | `nova-hstack` | `nowrap`, `reverse` or absent for `wrap` | Whether children wrap onto several rows. |
-| `collapse` | `nova-hstack` | Boolean | Stacks the children vertically while an ancestor `container` is 480 pixels wide or less. |
+| `collapse` | `nova-hstack` | Boolean | Stacks the children vertically while the nearest layout container is 480 pixels wide or less: an ancestor with `container`, or the row itself when it also has `container`. |
 | `axis` | `nova-scroll` | `vertical`, `horizontal` or absent for both axes | Limits which direction the region scrolls. |
 | `centered` | `nova-page` | Boolean | Centers the page within its available width. |
 | `columns` | `nova-grid` | `2` to `7` | A fixed number of equal columns. Without it the grid adds columns to fill the width. |
@@ -1115,7 +1115,7 @@ name is given.
 | `type` | `nova-layout` | `flow`, `circular` or `equal-width` | Arrangement of the children. |
 | `expand` | `nova-vstack`, `nova-hstack`, `nova-zstack`, `nova-grid`, `nova-center`, `nova-layout`, `nova-page`, `nova-scroll`, `nova-spacer` | Boolean | The element grows to fill free space when it is a flex child. |
 | `fixed` | `nova-vstack`, `nova-hstack` | Boolean | The element keeps the width of its content and does not shrink. |
-| `container` | `nova-vstack`, `nova-hstack`, `nova-zstack`, `nova-grid`, `nova-center`, `nova-layout`, `nova-page`, `nova-scroll` | Boolean | Makes the element a size container, so `collapse` in its children can react to its width. |
+| `container` | `nova-vstack`, `nova-hstack`, `nova-zstack`, `nova-grid`, `nova-center`, `nova-layout`, `nova-page`, `nova-scroll` | Boolean | Makes the element a size container, so `collapse` on it or on its children can react to its width. |
 | `layout-priority` | Layout containers and `nova-spacer` | A positive number | Lower numbers shrink first when space is missing. |
 
 Layout attributes apply to the element that carries them; nested layout

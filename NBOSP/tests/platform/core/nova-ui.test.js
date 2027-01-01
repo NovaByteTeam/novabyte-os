@@ -2793,6 +2793,58 @@ describe('layout primitives', () => {
   });
 });
 
+describe('nova-hstack collapse', () => {
+  // jsdom lays nothing out, so the row's width is stood in for.
+  function row(attributes) {
+    const [element] = mount(`<nova-hstack ${attributes}></nova-hstack>`).children;
+    element.setWidth = width => {
+      element.getBoundingClientRect = () => ({ width });
+      element.__observeCollapse();
+      return element;
+    };
+    return element;
+  }
+
+  it('marks a narrow row that is its own container and follows its width', () => {
+    // Such a row cannot query its own width, so the element does it.
+    const element = row('collapse container');
+    element.setWidth(700);
+    expect(element.classList.contains('nova-collapsed')).toBe(false);
+    element.setWidth(300);
+    expect(element.classList.contains('nova-collapsed')).toBe(true);
+    element.setWidth(520);
+    expect(element.classList.contains('nova-collapsed')).toBe(false);
+  });
+
+  it('drops the mark when the row stops collapsing or being a container', () => {
+    const element = row('collapse container');
+    element.setWidth(300);
+    element.removeAttribute('collapse');
+    expect(element.classList.contains('nova-collapsed')).toBe(false);
+    element.collapse = true;
+    expect(element.classList.contains('nova-collapsed')).toBe(true);
+    element.container = false;
+    expect(element.classList.contains('nova-collapsed')).toBe(false);
+  });
+
+  it('leaves a row inside a container to the stylesheet', () => {
+    expect(row('collapse').setWidth(300).classList.contains('nova-collapsed')).toBe(false);
+  });
+
+  it('stacks a marked row like the query stacks a row in a narrow container', () => {
+    const css = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).toMatch(/nova-hstack\[collapse\]\.nova-collapsed\s*\{[^}]*flex-direction:\s*column/);
+    expect(css).toMatch(/nova-hstack\[collapse\]\.nova-collapsed > nova-sidebar\s*\{[^}]*flex-direction:\s*row/);
+    // Inside the query, the children take their stacked look only from a row
+    // that an ancestor container stacked; one that is its own container is
+    // marked by the element instead, so the two can never disagree.
+    const query = css.slice(css.indexOf('@container (max-width: 480px)'));
+    expect(query).toMatch(/nova-hstack\[collapse\]:not\(\[container\]\) > nova-sidebar\s*\{/);
+    expect(query).not.toMatch(/nova-hstack\[collapse\] > nova-sidebar/);
+  });
+});
+
 describe('layout elements', () => {
   const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '');
@@ -2903,7 +2955,10 @@ describe('layout elements', () => {
 
   it('keeps hidden components hidden and turns collapsed sidebars into horizontal navigation', () => {
     expect(stylesheet).toMatch(/\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/);
-    expect(stylesheet).toMatch(/@container \(max-width: 480px\)[\s\S]*?nova-hstack\[collapse\] > nova-sidebar\s*\{[^}]*width:\s*100%/);
+    // Scoped to a row that an ancestor container stacked; a row that is its
+    // own container is marked by the element instead.
+    expect(stylesheet).toMatch(/@container \(max-width: 480px\)[\s\S]*?nova-hstack\[collapse\]:not\(\[container\]\) > nova-sidebar\s*\{[^}]*width:\s*100%/);
+    expect(stylesheet).toMatch(/nova-hstack\[collapse\]\.nova-collapsed > nova-sidebar\s*\{[^}]*width:\s*100%/);
   });
 
   it('stays on the plain-CSS fallback when the layout worklet is missing', async () => {
