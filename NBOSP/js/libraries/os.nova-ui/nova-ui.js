@@ -3813,6 +3813,10 @@ if (hasDom) {
   // right-click context menu. Markup stays with the app (nova-menu-item
   // children), the element owns the popup, the arrow-key order, focus return
   // to the trigger and auto-close on selection, outside click or scroll.
+  // Popup ids must be unique for a trigger to point at its own popup with
+  // aria-controls; menus written without an id take a serial instead.
+  let novaMenuSerial = 0;
+
   class NovaMenu extends HTMLElement {
     static get observedAttributes() { return ['label', 'placement', 'disabled', 'open']; }
 
@@ -3824,6 +3828,7 @@ if (hasDom) {
     connectedCallback() {
       if (this.__novaReady) {
         this.__attachDocumentListeners();
+        this.__observeItems();
         return;
       }
       this.__novaReady = true;
@@ -3848,13 +3853,17 @@ if (hasDom) {
       const popup = document.createElement('div');
       popup.className = 'nova-menu-popup';
       popup.setAttribute('role', 'menu');
-      popup.id = (this.id || 'nova-menu') + '-popup';
+      popup.id = this.id ? `${this.id}-popup` : `nova-menu-${++novaMenuSerial}-popup`;
       popup.setAttribute('aria-label', this.getAttribute('aria-label') || this.getAttribute('label') || 'Menu');
       this.__popup = popup;
       this.append(popup);
       this.__renderItems();
-      this.setAttribute('aria-haspopup', 'menu');
-      this.setAttribute('aria-expanded', 'false');
+      // The popup state belongs on the button that opens it: aria-haspopup
+      // and aria-expanded are not allowed on the host's group role, so there
+      // they would never be announced.
+      trigger.setAttribute('aria-haspopup', 'menu');
+      trigger.setAttribute('aria-controls', popup.id);
+      trigger.setAttribute('aria-expanded', 'false');
 
       trigger.addEventListener('click', () => this.toggle());
       this.addEventListener('keydown', event => this.__onKeydown(event));
@@ -3867,9 +3876,15 @@ if (hasDom) {
         if (this.isConnected && !this.contains(event.target)) this.hide();
       };
       this.__onScroll = event => {
-        if (this.open && !this.__popup?.contains(event.target)) this.hide();
+        if (!this.open || this.__popup?.contains(event.target)) return;
+        // The focused item disappears with the popup, so the focus goes back
+        // to the trigger, as it does for Escape.
+        const hadFocus = this.__popup.contains(document.activeElement);
+        this.hide();
+        if (hadFocus && this.isConnected) this.__trigger?.focus();
       };
       this.__attachDocumentListeners();
+      this.__observeItems();
       // An open attribute in the markup starts the menu expanded.
       if (this.hasAttribute('open')) this.show();
     }
@@ -3880,7 +3895,25 @@ if (hasDom) {
         document.removeEventListener('scroll', this.__onScroll, true);
         this.__globalListenersAttached = false;
       }
+      this.__itemsObserver?.disconnect();
+      this.__itemsObserver = null;
       this.hide();
+    }
+
+    // Items written as nova-menu-item children can arrive after the menu is
+    // on the page; the popup mirrors that markup, so it is rebuilt on change
+    // with the focus kept on the item at the same position.
+    __observeItems() {
+      if (this.__itemsObserver) return;
+      this.__itemsObserver = new MutationObserver(() => {
+        const focused = this.open ? this.__menuItems().indexOf(document.activeElement) : -1;
+        this.__renderItems();
+        if (this.open) {
+          this.__place();
+          this.__menuItems()[focused]?.focus();
+        }
+      });
+      this.__itemsObserver.observe(this, { childList: true });
     }
 
     __attachDocumentListeners() {
@@ -3900,7 +3933,7 @@ if (hasDom) {
         if (this.hasAttribute('open')) {
           if (!this.open) {
             this.__popup?.setAttribute('open', '');
-            this.setAttribute('aria-expanded', 'true');
+            this.__trigger?.setAttribute('aria-expanded', 'true');
           }
         } else if (this.open) {
           this.hide();
@@ -3985,7 +4018,7 @@ if (hasDom) {
       if (this.disabled) return;
       if (!this.__popup) return;
       this.__popup.setAttribute('open', '');
-      this.setAttribute('aria-expanded', 'true');
+      this.__trigger?.setAttribute('aria-expanded', 'true');
       this.__place();
       const first = this.__menuItems().find(item => item.getAttribute('aria-disabled') !== 'true');
       first?.focus();
@@ -3993,7 +4026,7 @@ if (hasDom) {
 
     hide() {
       this.__popup?.removeAttribute('open');
-      this.setAttribute('aria-expanded', 'false');
+      this.__trigger?.setAttribute('aria-expanded', 'false');
       // Keep the declarative open attribute in sync, like the sheet does.
       this.removeAttribute('open');
     }
@@ -4082,6 +4115,18 @@ if (hasDom) {
 
   class NovaMenuItem extends HTMLElement {
     static get observedAttributes() { return ['disabled']; }
+
+    // The popup shows a mirror of this element (NovaMenu.__renderItems);
+    // keep the mirror's disabled state in step when the app changes this
+    // element after the menu is on the page.
+    attributeChangedCallback(name) {
+      if (name !== 'disabled' || !this.__novaMirror) return;
+      const mirror = this.__novaMirror;
+      const disabled = this.hasAttribute('disabled');
+      if (disabled) mirror.setAttribute('aria-disabled', 'true');
+      else mirror.removeAttribute('aria-disabled');
+      mirror.classList.toggle('nova-menu-item-disabled', disabled);
+    }
   }
 
   // ── Vertical radio group ────────────────────────────────────────────────

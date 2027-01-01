@@ -525,8 +525,13 @@ The menu has the `menu` role and each item has the `menuitem` role. A
 click or Enter opens the menu and puts the focus on the first enabled
 item; Arrow Down and Arrow Up move through the items, skipping disabled
 ones and wrapping at the ends; Home and End jump to the first and last
-item. Choosing an item, pressing Escape, scrolling or clicking outside
-closes the menu, and the focus returns to the trigger button.
+item. Choosing an item, pressing Escape or scrolling closes the menu, and
+the focus returns to the trigger button. Clicking outside closes it and
+leaves the focus where the click landed.
+
+Items written as `nova-menu-item` elements may change after the menu is on
+the page: an item added later appears in the menu, and setting or removing
+its `disabled` attribute enables or disables the entry.
 
 The same menu can be built entirely from code:
 

@@ -1623,6 +1623,81 @@ describe('NovaUI.createNovaContextMenu (experimental)', () => {
       expect(css).toMatch(/\.nova-menu-trigger\s*\{[^}]*appearance:\s*none;/);
     });
 
+    it('reports the popup state on the trigger button', () => {
+      const host = document.createElement('div');
+      host.innerHTML = '<nova-menu label="Actions"><nova-menu-item value="open">Open</nova-menu-item></nova-menu>';
+      document.body.append(host);
+      const menu = host.querySelector('nova-menu');
+      const trigger = menu.querySelector('.nova-menu-trigger');
+      // aria-haspopup and aria-expanded belong to the button that opens the
+      // popup; neither is allowed on the host's group role.
+      expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+      expect(trigger.getAttribute('aria-controls')).toBe(menu.querySelector('.nova-menu-popup').id);
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      expect(menu.hasAttribute('aria-expanded')).toBe(false);
+      menu.show();
+      expect(trigger.getAttribute('aria-expanded')).toBe('true');
+      menu.hide();
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      host.remove();
+    });
+
+    it('gives menus without an id distinct popup ids', () => {
+      const host = document.createElement('div');
+      host.innerHTML = '<nova-menu label="A"><nova-menu-item value="a">A</nova-menu-item></nova-menu>'
+        + '<nova-menu label="B"><nova-menu-item value="b">B</nova-menu-item></nova-menu>';
+      document.body.append(host);
+      const ids = [...host.querySelectorAll('.nova-menu-popup')].map(popup => popup.id);
+      expect(ids[0]).toBeTruthy();
+      expect(ids[0]).not.toBe(ids[1]);
+      host.remove();
+    });
+
+    it('returns the focus to the trigger when a scroll dismisses it', () => {
+      const host = document.createElement('div');
+      host.innerHTML = '<nova-menu label="Actions"><nova-menu-item value="open">Open</nova-menu-item></nova-menu>';
+      document.body.append(host);
+      const menu = host.querySelector('nova-menu');
+      menu.show();
+      expect(document.activeElement?.classList.contains('nova-menu-item')).toBe(true);
+      host.dispatchEvent(new Event('scroll', { bubbles: true }));
+      expect(menu.open).toBe(false);
+      expect(document.activeElement).toBe(menu.querySelector('.nova-menu-trigger'));
+      host.remove();
+    });
+
+    it('follows a menu item disabled or enabled after connecting', () => {
+      const host = document.createElement('div');
+      host.innerHTML = '<nova-menu label="Actions"><nova-menu-item value="undo">Undo</nova-menu-item></nova-menu>';
+      document.body.append(host);
+      const menu = host.querySelector('nova-menu');
+      const item = host.querySelector('nova-menu-item');
+      const mirror = () => menu.querySelector('.nova-menu-item');
+      expect(mirror().hasAttribute('aria-disabled')).toBe(false);
+      item.setAttribute('disabled', '');
+      expect(mirror().getAttribute('aria-disabled')).toBe('true');
+      expect(mirror().classList.contains('nova-menu-item-disabled')).toBe(true);
+      item.removeAttribute('disabled');
+      expect(mirror().hasAttribute('aria-disabled')).toBe(false);
+      expect(mirror().classList.contains('nova-menu-item-disabled')).toBe(false);
+      host.remove();
+    });
+
+    it('renders menu items added after connecting', () => {
+      const host = document.createElement('div');
+      host.innerHTML = '<nova-menu label="Actions"><nova-menu-item value="open">Open</nova-menu-item></nova-menu>';
+      document.body.append(host);
+      const menu = host.querySelector('nova-menu');
+      const late = document.createElement('nova-menu-item');
+      late.setAttribute('value', 'late');
+      late.textContent = 'Late';
+      menu.append(late);
+      return new Promise(resolve => setTimeout(resolve, 0)).then(() => {
+        expect([...menu.querySelectorAll('.nova-menu-item')].map(node => node.dataset.value)).toEqual(['open', 'late']);
+        host.remove();
+      });
+    });
+
     it('dismisses on outside click without stealing focus from the clicked target', () => {
       const host = document.createElement('div');
       host.innerHTML = `
