@@ -75,7 +75,7 @@ const THEMES = {
     '--bg-elevated': '#f6f8fa',
     '--bg-overlay': '#ffffff',
     '--bg-sunken': '#eaeef2',
-    '--bg-hover': '#eaeef2',
+    '--bg-hover': '#dde3ea',
     '--text-primary': '#24292f',
     '--text-secondary': '#57606a',
     '--text-muted': '#626a73',

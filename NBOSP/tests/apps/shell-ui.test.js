@@ -1579,7 +1579,7 @@ describe('Desktop shell (js/apps/shell-ui/desktop.js)', () => {
     expect(colorSchemeMeta.content).toBe('light');
     expect(window.document.documentElement.style.colorScheme).toBe('light');
     expect(window.document.documentElement.style.getPropertyValue('--launchpad-bg')).toBe('rgba(255, 255, 255, 0.70)');
-    expect(window.document.documentElement.style.getPropertyValue('--bg-hover')).toBe('#eaeef2');
+    expect(window.document.documentElement.style.getPropertyValue('--bg-hover')).toBe('#dde3ea');
     window.applyTheme('nord');
     expect(events).toEqual(['nova-light', 'nord']);
     expect(colorSchemeMeta.content).toBe('dark');
