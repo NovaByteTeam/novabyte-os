@@ -2876,7 +2876,8 @@
         } else {
           const group = createEl('nova-radio-group', { 'aria-label': category.name });
           for (const app of candidates) {
-            group.appendChild(createEl('nova-radio', { value: app.id, checked: app.id === selectedId }, app.name));
+            group.appendChild(createEl('nova-radio', { className: 'nk-app-choice', value: app.id, checked: app.id === selectedId },
+              [iconFor(app.icon, app.name), createEl('span', { textContent: app.name })]));
           }
           group.addEventListener('change', () => {
             const chosen = group.value;

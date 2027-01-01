@@ -158,6 +158,8 @@
     font-size: var(--nova-font-size-caption);
     font-weight: var(--nova-font-weight-selected);
   }
+  .nk-app-choice { align-items: center; }
+  .nk-app-choice::before { margin-top: 0; }
   nova-toggle[data-denied]:not([checked]) {
     border-color: transparent;
     background: color-mix(in srgb, var(--nova-danger) 30%, transparent);
