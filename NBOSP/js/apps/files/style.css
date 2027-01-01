@@ -72,7 +72,7 @@
     overflow: hidden;
   }
   .vault-empty { grid-column: 1 / -1; }
-  .vault-rename { width: 100%; }
+  .vault-rename { width: 100%; padding-inline: var(--nova-space-2); }
 
   /* A file's tag is a small dot in the corner of its icon. */
   .vault-tag-dot {
@@ -92,15 +92,23 @@
      keep a shared width so cells line up. */
   .vault-list-header {
     flex: none;
-    padding: var(--nova-space-1) var(--nova-space-4);
+    /* Same inset and gap as the rows, so labels sit over their columns. */
+    padding: var(--nova-space-1) calc(var(--nova-space-1) + var(--nova-space-5));
+    gap: var(--nova-space-4);
     border-bottom: var(--nova-border-width) solid var(--nova-border-subtle);
     background: var(--nova-bg-elevated);
   }
-  .vault-list-header nova-button { justify-content: flex-start; }
+  .vault-list-header nova-button { justify-content: flex-start; min-width: 0; padding-inline: 0; border-color: transparent; background: transparent; }
+  .vault-list-header nova-button:is(:hover, .nova-hover) { background: var(--nova-bg-hover); }
+  .vault-list { container-type: inline-size; }
+  @container (max-width: 30rem) { .vault-col-type, .vault-col-mime { display: none; } }
+  @container (max-width: 20rem) { .vault-col-modified { display: none; } }
   .vault-list-body { padding: var(--nova-space-1); }
   .vault-col-name { flex: 1 1 0; min-width: 0; }
   .vault-col-size { flex: none; width: 5rem; }
-  .vault-col-type { flex: none; width: 8rem; }
+  /* The header's class follows the sort key, "mime". */
+  .vault-col-type,
+  .vault-col-mime { flex: none; width: 8rem; }
   .vault-col-modified { flex: none; width: 7rem; }
   .vault-list-name { min-width: 0; }
   .vault-list-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

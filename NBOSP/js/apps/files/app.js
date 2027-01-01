@@ -227,7 +227,11 @@
     return candidate;
   }
 
-  function mimeToTypeLabel(mimeType) {
+  function mimeToTypeLabel(mimeType, name = '') {
+    // Office MIME subtypes are unreadable, so the extension wins when there is one.
+    const extension = /[^.]\.([a-z0-9]{1,8})$/i.exec(name)?.[1];
+    if (extension) return extension.toUpperCase();
+    if (mimeType === 'text/plain') return 'TEXT';
     if (!mimeType) return 'FILE';
     const sub = mimeType.split('/')[1];
     return sub ? sub.toUpperCase() : 'FILE';
@@ -570,7 +574,7 @@
     }
 
     buildUI() {
-      const root = createEl('nova-vstack', { className: 'nova-app vault-app-root', height: '100%' });
+      const root = createEl('nova-vstack', { className: 'nova-app vault-app-root', height: '100%', gap: '0' });
       this.content.appendChild(root);
       this.root = root;
 
@@ -618,7 +622,7 @@
       root.appendChild(toolbar);
 
       // Files area: icon view + list view (only one visible at a time)
-      const filesWrap = createEl('nova-vstack', { className: 'vault-main', expand: true });
+      const filesWrap = createEl('nova-vstack', { className: 'vault-main', expand: true, gap: '0' });
 
       this.filesScroll = createEl('nova-scroll', { className: 'vault-files-scroll', axis: 'vertical', expand: true });
       this.filesGrid = createEl('div', {
@@ -629,7 +633,7 @@
       });
       this.filesScroll.appendChild(this.filesGrid);
 
-      this.listView = createEl('nova-vstack', { className: 'vault-list', expand: true, hidden: true });
+      this.listView = createEl('nova-vstack', { className: 'vault-list', expand: true, hidden: true, gap: '0' });
       const listHeader = createEl('nova-hstack', { className: 'vault-list-header', role: 'row', wrap: 'nowrap' });
       LIST_HEADER_LABELS.forEach((label, i) => {
         const key = LIST_HEADER_SORT_KEYS[i];
@@ -1138,7 +1142,7 @@
         row.append(
           nameCell,
           cell('size', f.type === 'folder' ? '—' : formatBytes(f.size || 0)),
-          cell('type', f.type === 'folder' ? _t('apps.files.list.folder') : mimeToTypeLabel(f.mimeType)),
+          cell('type', f.type === 'folder' ? _t('apps.files.list.folder') : mimeToTypeLabel(f.mimeType, f.name)),
           cell('modified', formatModifiedDate(f.modified)),
         );
         fragment.appendChild(row);
@@ -1961,7 +1965,7 @@
 
     mount() {
       this.content.replaceChildren();
-      const root = createEl('nova-vstack', { className: 'nova-app vault-app-root', height: '100%' });
+      const root = createEl('nova-vstack', { className: 'nova-app vault-app-root', height: '100%', gap: '0' });
       this.root = root;
       const toolbar = createEl('nova-toolbar', { className: 'vault-toolbar' });
       const button = (labelKey, titleKey, action) => {
