@@ -1322,6 +1322,8 @@ nova-modal:not([open]) > .nova-modal-panel { display: none; }
    which a page reset (* { margin: 0 }) turns into a top-left dialog, so the
    kit states it itself. */
 .nova-modal-panel { margin: auto; }
+/* A shrunk body spills under the footer; keep heights and let the panel scroll. */
+.nova-modal-panel > * { flex-shrink: 0; }
 .nova-modal-panel::backdrop { background: var(--nova-overlay); }
 .nova-sheet-header {
   display: flex;
