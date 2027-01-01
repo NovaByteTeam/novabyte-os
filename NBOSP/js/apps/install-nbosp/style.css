@@ -5,13 +5,15 @@
   /* A flex column rather than nova-scroll: the output pane flexes to the body's height and scrolls itself. */
   .nbosp-installer-body { overflow-y: auto; overscroll-behavior: contain; }
   .nbosp-installer-body > nova-button { align-self: flex-start; }
-  .nbosp-installer-footer { flex: none; }
+  .nbosp-installer-header, .nbosp-installer-footer, .nbosp-installer-progress-label, nova-progress { flex: none; }
+  /* In a short window the body scrolls; its contents must not be squashed to fit. */
+  .nbosp-installer-body > * { flex-shrink: 0; }
   .nbosp-installer-footer > nova-button { flex: 1 1 150px; min-width: 0; }
   .nbosp-installer-summary { line-height: 1.6; white-space: pre-line; font-family: var(--font-mono, monospace); }
   /* The installer's own output stays plain text; only its colours come from the kit. */
   .nbosp-installer-output {
     box-sizing: border-box;
-    flex: 1;
+    flex: 1 0 100px;
     min-height: 100px;
     margin: 0;
     padding: var(--nova-space-7);

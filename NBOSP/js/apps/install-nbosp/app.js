@@ -110,7 +110,7 @@
     version: '3.0.2',
     description: 'Install NovaByte OS to a selected disk.',
     defaultSize: [680, 520],
-    minSize: [400, 320],
+    minSize: [400, 520],
     init(content) {
       content.replaceChildren();
       if (typeof process === 'undefined' || process.platform !== 'linux') {
@@ -126,7 +126,7 @@
         gap: 'clamp(8px, 2vh, 18px)',
         padding: 'clamp(12px, 4vw, 28px)'
       });
-      const header = createEl('nova-vstack', { gap: '8' });
+      const header = createEl('nova-vstack', { className: 'nbosp-installer-header', gap: '8' });
       const title = createEl('h1', { className: 'nova-title', textContent: _t('apps.install.header.title') });
       const description = createEl('p', {
         className: 'nova-caption',
@@ -198,6 +198,7 @@
         renderProgress();
         body.replaceChildren();
         backButton.hidden = step === 0 || step === 3 || running;
+        backButton.textContent = _t('common.back');
         nextButton.hidden = step === 2 || step === 3;
         nextButton.disabled = step === 0 ? !selectedDisk() : false;
 
@@ -345,6 +346,9 @@
             status.textContent = _t('apps.install.errors.exitCode', { code: code ?? 'unknown' });
             backButton.hidden = false;
             backButton.textContent = _t('apps.install.errors.backToSelection');
+            // The status and Back button shrink the log. Keep the last lines, which say why it failed, in view.
+            const output = body.querySelector('pre');
+            if (output) output.scrollTop = output.scrollHeight;
             return;
           }
 
