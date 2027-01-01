@@ -402,6 +402,42 @@ describe('nova-data-table interactions', () => {
     expect(changes.mock.calls[0][0].detail).toMatchObject({ key: 'name', value: 'Renamed' });
   });
 
+  it('leaves keys pressed inside its own controls to them', async () => {
+    const table = buildTable();
+    await settle();
+    table.focus();
+    key(table, 'Enter');
+    key(table, 'Enter');
+    await settle();
+    const editor = table.querySelector('.nova-table-cell-editor');
+    expect(editor).not.toBeNull();
+    const activations = vi.fn();
+    table.addEventListener('cellactivate', activations);
+    // The caret moves inside the editor; the grid cursor stays put.
+    key(editor, 'ArrowRight');
+    key(editor, 'Home');
+    key(editor, 'ArrowDown');
+    key(editor, 'End');
+    await settle();
+    expect(table.querySelector('.nova-table-cell-editor')).toBe(editor);
+    expect(table.__cursor).toEqual({ row: 0, col: 0 });
+    // Enter commits once and does not activate the cell a second time.
+    key(editor, 'Enter');
+    await settle();
+    expect(activations).not.toHaveBeenCalled();
+    expect(table.__cursor).toEqual({ row: 0, col: 0 });
+
+    const handle = table.querySelectorAll('.nova-table-resize-handle')[1];
+    handle.focus();
+    key(handle, 'ArrowRight');
+    await settle();
+    expect(table.__cursor).toEqual({ row: 0, col: 0 });
+    const sort = table.querySelector('.nova-table-columnheader button');
+    sort.focus();
+    key(sort, 'Enter');
+    expect(activations).not.toHaveBeenCalled();
+  });
+
   it('exposes keyboard and pointer column resize handles', async () => {
     const table = buildTable();
     await settle();

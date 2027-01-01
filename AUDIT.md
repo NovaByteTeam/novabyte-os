@@ -104,9 +104,9 @@ Paths: `NBOSP/js/libraries/os.nova-ui/nova-ui.js` (4,972 lines) and
 | nova-vstack / nova-hstack / nova-zstack | [ ] | [ ] | [ ] | [ ] | |
 | nova-grid / nova-center / nova-spacer | [ ] | [ ] | [ ] | [ ] | |
 | nova-layout / nova-page / nova-scroll | [ ] | [ ] | [ ] | [ ] | |
-| nova-virtual-list | [ ] | [ ] | [ ] | [ ] | |
-| nova-data-table | [ ] | [ ] | [ ] | [ ] | |
-| nova-tree | [ ] | [ ] | [ ] | [ ] | |
+| nova-virtual-list | [x] | [x] | [x] | [x] | key handler now leaves keys pressed in row controls alone; rows clip long text without an ellipsis (cosmetic, left alone) |
+| nova-data-table | [x] | [x] | [x] | [x] | F-10, F-11, D-03 |
+| nova-tree | [x] | [x] | [x] | [x] | F-09 |
 
 ### Helpers and cross-cutting surface
 
@@ -159,13 +159,13 @@ fix. Hashes are filled in on the update after the fix commit.
 | F-06 | medium | nova-radio-group | nova-ui.js `NovaRadioGroup.connectedCallback` | move the group in the DOM → arrow keys stop working | open |
 | F-07 | low | nova-radio | nova-ui.js `NovaRadio.attributeChangedCallback` | `disabled` added after connection → `aria-disabled="false"` | open |
 | F-08 | low | nova-file-drop | nova-ui.js `NovaFileDrop.attributeChangedCallback` | `disabled` added after connection → still a Tab stop, no `aria-disabled` | open |
-| F-09 | medium | nova-tree | nova-ui.js `NovaTree.__onClick` | numeric ids → click sets the active row to 0, ArrowDown starts from the top | open |
-| F-10 | high | nova-data-table | nova-ui.js `NovaDataTable.__navigate` / `__beginEdit` | ArrowLeft in the inline editor closes it; Enter fires a second `cellactivate` | open |
-| F-11 | low | nova-data-table | nova-ui.js `NovaDataTable.__initColumnResize` | ArrowRight on a resize handle also moves the cell cursor | open |
+| F-09 | medium | nova-tree | nova-ui.js `NovaTree.__onClick` | numeric ids → click sets the active row to 0, ArrowDown starts from the top | fixed |
+| F-10 | high | nova-data-table | nova-ui.js `NovaDataTable.__navigate`, `NovaVirtualList.__scrollByKey` | ArrowLeft in the inline editor closes it; Home/End/arrows in it reached the virtual list's scroll handler, which rebuilt the rows; Enter fired a second `cellactivate` | fixed |
+| F-11 | low | nova-data-table | nova-ui.js `NovaDataTable.__navigate` | ArrowRight on a resize handle also moved the cell cursor; Enter on a sort button fired `cellactivate` | fixed |
 | F-12 | low | nova-field | nova-ui.js `NovaField.connectedCallback` | two fields without `id` share the message id `nova-field-message` | open |
 | F-13 | low | nova-crumb | nova-ui.js `NovaCrumb.connectedCallback` | `current` removed after connection → no role, not focusable | open |
-| F-14 | high | nova-modal | nova-ui.js `NovaModal` dialog click handler | click on the panel's own padding fires `close` (Chromium) | fixed |
-| F-15 | medium | nova-modal | nova-ui.js `NovaModal.__syncShow` | `open=false; open=true` in one tick → `close` fires while open (Chromium) | fixed |
+| F-14 | high | nova-modal | nova-ui.js `NovaModal` dialog click handler | click on the panel's own padding fires `close` (Chromium) | fixed in e51ffc8c |
+| F-15 | medium | nova-modal | nova-ui.js `NovaModal.__syncShow` | `open=false; open=true` in one tick → `close` fires while open (Chromium) | fixed in e51ffc8c |
 | F-16 | medium | nova-segment | nova-ui.css focus rule | selected segment: inset accent ring on an accent fill → no visible focus ring (screenshot + computed style) | open |
 | F-17 | low | nova-text-field | nova-ui.css `nova-text-field input:focus-visible { outline: 0 }` | baseline B1: no `.nova-focus` pair (test red on main) | open |
 | F-18 | low | layout test | nova-ui.test.js gap-token regex | baseline B2: `--nova-stack-gap: initial` read as `gap: initial` | open |
@@ -173,8 +173,9 @@ fix. Hashes are filled in on the update after the fix commit.
 | F-20 | medium | os.nova-charts | nova-charts.js | baseline B4: keyboard `chartclick` removed (e49e7335) while docs and test still promise it | open |
 | F-21 | low | conformance allowlist | tools/novaui-conformance-allowlist.json | baseline B5: stale `appmanager modal-overlay` entry | open |
 | F-22 | medium | screenshot tool | tools/novaui-screenshots.mjs `--gallery` | gallery fixture declares no `uses`, so the launcher injects no kit stylesheet; every gallery capture is unstyled (screenshot + document probe) | open |
-| F-24 | medium | nova-sheet | nova-ui.js `NovaSheet` Tab handler | a `display:none` control still reports tabIndex 0, so Tab left the `aria-modal` panel for the page behind it (real key presses in Chromium) | fixed |
+| F-24 | medium | nova-sheet | nova-ui.js `NovaSheet` Tab handler | a `display:none` control still reports tabIndex 0, so Tab left the `aria-modal` panel for the page behind it (real key presses in Chromium) | fixed in e51ffc8c |
 | D-01 | low | docs | docs/ui/nova-ui/components.md nova-combobox | text said the list closes after each choice with `multiple`; the code keeps it open. Backspace shortcut undocumented | fixed in 5343a0e7 |
+| D-03 | low | docs | docs/ui/nova-ui/components.md nova-data-table | text said sorting is done by the app and to reassign `items`; the table sorts its own view, and reassigning `items` clears the selection | fixed |
 | D-02 | low | docs | docs/reference/system-libraries.md | generated catalog stale after dependency bumps (lucide, rich-text, vlist); the docs suite CI runs is red on main | fixed |
 | F-23 | low | nova-segmented | nova-ui.css | stretched control with long labels overflows its container | unconfirmed — no doc claim; left alone unless a consumer hits it |
 
@@ -192,5 +193,5 @@ listed here with the reason.
 
 ## Next step
 
-Commit the overlay fixes (F-14, F-15, F-24), then fix nova-data-table
-(F-10, F-11) and nova-tree (F-09).
+Commit the data widget fixes (F-09, F-10, F-11, D-03), then fix the
+radio group and radio (F-06, F-07), file drop (F-08) and tooltip (F-05).

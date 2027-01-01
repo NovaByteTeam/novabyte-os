@@ -1985,6 +1985,11 @@ if (hasDom) {
     }
 
     __scrollByKey(event) {
+      // Keys pressed inside a control in a row (the data table's inline
+      // editor, a button a renderer returned) belong to that control; a
+      // re-render here would take the control away from under the user.
+      if (event.target !== this
+        && event.target.closest?.('button, input, select, textarea, a[href], [contenteditable]')) return;
       const rowHeight = this.__rowHeight();
       const jumps = {
         ArrowDown: rowHeight * 3,
@@ -2329,6 +2334,12 @@ if (hasDom) {
     }
 
     __navigate(event) {
+      // A key pressed inside one of the table's own controls (a header
+      // button, the select-all box, a resize handle, the inline editor)
+      // belongs to that control: the caret in the editor moves with the
+      // arrows, and Enter on a sort button must not also activate a cell.
+      if (event.target !== this
+        && event.target.closest?.('button, input, select, textarea, a[href], [role="separator"]')) return;
       const rows = (this.__novaItems ?? []).length;
       const cols = (this.__novaColumns ?? []).length;
       if (rows === 0 || cols === 0) return;
@@ -2639,7 +2650,8 @@ if (hasDom) {
     __onClick(event) {
       const row = event.target.closest?.('.nova-tree-row');
       if (!row || !this.contains(row)) return;
-      const index = this.__visible().findIndex(entry => entry.item.id === row.dataset.id);
+      // Ids may be numbers; the row carries the string form.
+      const index = this.__visible().findIndex(entry => String(entry.item.id) === row.dataset.id);
       if (event.target.classList.contains('nova-tree-chevron')) {
         this.toggle(row.dataset.id);
         this.__active = Math.max(index, 0);

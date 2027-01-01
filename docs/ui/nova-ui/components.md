@@ -1384,7 +1384,7 @@ A sortable table of rows and columns.
 | `columns` | Array of `{ key, label, sortable, align, width, editable }`. `label` is required; `align` is `start`, `center` or `end`; `width` is a width in pixels. |
 | `items` | Array of row objects; each object has one value per column `key`. |
 | `sortKey`, `sortDir` | The column the table is sorted by and the direction, `asc` or `desc`. |
-| `selectedRows` | Array of the indexes of the selected rows. Assign it to select rows. |
+| `selectedRows` | Array of the indexes of the selected rows, counted in the order the table shows them. Assign it to select rows. |
 | `selectable`, `editable` | The same switches as the attributes. |
 | `renderCell` | Optional function `renderCell(value, { item, column, index, col })`. Return a node to show it as-is in the cell, or any other value to show it as text. Unset means plain text cells. |
 
@@ -1431,9 +1431,11 @@ table.addEventListener('selectionchange', event => {
 });
 ```
 
-Sorting is done by your app: `sortchange` tells you which column the user
-clicked, and you assign `items` in the new order. Edits are not written
-into your `items`; apply `event.detail.value` to your data yourself.
+The table sorts the rows it shows by `sortKey` and `sortDir` itself;
+`sortchange` reports which column the user chose. You do not need to
+reassign `items` for the order to change, and assigning `items` clears the
+selection. Edits are not written into your `items`; apply
+`event.detail.value` to your data yourself.
 
 `renderCell` is the hook for rich cells: badges, buttons, icons, formatted
 values. The function runs for every visible cell, so keep it quick and

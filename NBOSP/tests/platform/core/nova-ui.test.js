@@ -2932,6 +2932,29 @@ describe('nova-tree', () => {
     expect(items[1].tabIndex).toBe(-1);
   });
 
+  it('keeps the clicked row active when ids are numbers', async () => {
+    const [tree] = mount('<nova-tree>').children;
+    tree.items = [{ id: 1, label: 'One' }, { id: 2, label: 'Two' }, { id: 3, label: 'Three' }];
+    await settle();
+    const rows = tree.querySelectorAll('.nova-tree-row');
+    rows[2].click();
+    expect(tree.__active).toBe(2);
+    expect(tree.selectedId).toBe('3');
+    await settle();
+    // The arrows continue from the clicked row, not from the first one.
+    // Focus follows the cursor after the batched render has rebuilt the rows.
+    const focusSettled = () => new Promise(resolve => setTimeout(resolve, 0));
+    key(document.querySelector('.nova-tree-row'), 'ArrowUp');
+    await focusSettled();
+    expect(document.activeElement?.dataset.id).toBe('2');
+    // The rows were rebuilt by the render, so query them again.
+    tree.querySelectorAll('.nova-tree-row')[0].click();
+    await settle();
+    key(document.querySelector('.nova-tree-row'), 'ArrowDown');
+    await focusSettled();
+    expect(document.activeElement?.dataset.id).toBe('2');
+  });
+
   it('moves with the arrows, expands, collapses and jumps to the parent', async () => {
     const tree = await mountTree();
     const rows = () => [...tree.querySelectorAll('[role="treeitem"]')];
