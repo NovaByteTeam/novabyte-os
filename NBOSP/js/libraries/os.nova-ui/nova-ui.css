@@ -2675,3 +2675,8 @@ nova-canvas, nova-relative-panel { position: relative; min-height: 100px; }
 nova-canvas > *, nova-relative-panel > * { position: absolute; box-sizing: border-box; }
 nova-viewbox { position: relative; overflow: hidden; min-height: 60px; }
 nova-viewbox > :first-child { position: absolute; left: 50%; top: 50%; width: max-content; transform: translate(-50%, -50%); }
+
+/* Opt-in opaque canvas items; hover is layered over the solid base. */
+nova-canvas > [solid][solid]:not([variant="primary"]) { background-color: var(--nova-bg); }
+nova-canvas > [solid][solid]:not([variant="primary"], [disabled]):hover,
+nova-canvas > [solid][solid]:not([variant="primary"], [disabled]).nova-hover { background-image: linear-gradient(var(--nova-bg-hover), var(--nova-bg-hover)); }

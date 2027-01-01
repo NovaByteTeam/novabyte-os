@@ -73,7 +73,7 @@ documented properties are supported property APIs.
 | `nova-navigation-view` | navigation | `rail-below` (860), `drawer-below` (520), `open` | — | `nova-sidebar` plus content: full sidebar, then icon rail (`icon` on items), then slide-out drawer. |
 | `nova-list-detail` | layout | `breakpoint` (640), `show-detail` | `back` | List then detail. When narrow, one shows at a time; your app sets `show-detail` on selection. |
 | `nova-dock` | layout | `slot="header"` / `"footer"` on children | — | Fixed header and footer with scrolling content. Give it a height. |
-| `nova-canvas` | layout | `x`, `y`, `z` on children | — | Free positioning in pixels; `z` sets stacking order. Changes apply at once. |
+| `nova-canvas` | layout | `x`, `y`, `z` on children | — | Free positioning in pixels; `z` sets stacking order. Changes apply at once. Add `solid` to a child that overlaps others to give it an opaque background. |
 | `nova-viewbox` | layout | — | — | Scales its first child to fit. |
 | `nova-relative-panel` | layout | `gap`; `right-of`, `left-of`, `below`, `above`, `align-left`, `align-top`, `align-right`, `align-bottom`, `center-x`, `center-y` on children | — | Places children relative to siblings (by `id`) or, for empty align and center rules, the panel. Opposite rules stretch a child. |
 | `nova-command-bar` | action | — | — | Toolbar that moves commands that do not fit into a "⋯" menu; left/right arrows move. |

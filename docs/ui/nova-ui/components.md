@@ -1721,7 +1721,7 @@ Fixed header and footer with scrolling content. Give it a height. Attributes: `s
 
 ### nova-canvas
 
-Free positioning in pixels; `z` sets stacking order, and changes apply at once. Attributes: `x`, `y`, `z` on children. Events: —.
+Free positioning in pixels; `z` sets stacking order, and changes apply at once. Attributes: `x`, `y`, `z` on children. Add `solid` to a child that overlaps others to give it an opaque background. Events: —.
 
 ```html
 <nova-canvas style="height:100px">
