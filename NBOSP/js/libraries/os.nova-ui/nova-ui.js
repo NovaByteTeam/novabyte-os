@@ -712,6 +712,15 @@ if (hasDom) {
   class NovaSelect extends HTMLElement {
     static get observedAttributes() { return ['value', 'disabled', 'name', 'required', ...NOVA_LABEL_ATTRIBUTES]; }
 
+    constructor() {
+      super();
+      // Registered here so it runs before any app listener on the host,
+      // including ones added before the element is connected.
+      this.addEventListener('change', event => {
+        if (this.__select && event.target === this.__select) event.stopImmediatePropagation();
+      });
+    }
+
     get value() { return this.__select ? this.__select.value : (this.getAttribute('value') ?? ''); }
     set value(next) {
       if (this.__select) this.__select.value = next ?? '';
@@ -752,7 +761,6 @@ if (hasDom) {
         if (this.getAttribute('value') !== select.value) this.setAttribute('value', select.value);
         this.dispatchEvent(new Event('change', { bubbles: true }));
       });
-      this.addEventListener('change', event => { if (event.target === select) event.stopImmediatePropagation(); });
       this.__optionsObserver = new MutationObserver(() => this.__moveOptions());
       this.__optionsObserver.observe(this, { childList: true });
     }

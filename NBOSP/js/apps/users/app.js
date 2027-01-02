@@ -734,6 +734,8 @@
       body.appendChild(toolbar);
 
       const result = await adminUsers('events.list', { limit: 200, ...(auditFilterUid ? { uid: auditFilterUid } : {}) });
+      // A newer render or a tab switch replaced the body while this one waited.
+      if (toolbar.parentNode !== body) return;
       const events = result?.data?.events || result?.events || [];
       if (!events.length) {
         body.appendChild(createEl('nova-empty-state', { heading: _t('apps.users.audit.noEvents') }));
