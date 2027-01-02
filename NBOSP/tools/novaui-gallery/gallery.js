@@ -171,14 +171,12 @@
     radial-gradient(36% 30% at 78% 88%, color-mix(in srgb, var(--nova-accent) 55%, transparent), transparent 100%),
     var(--nova-bg);
 }
-/* The cards are the glass: a thin tint, a heavy blur, a lit top edge. */
+/* The cards are the glass: a thin tint and a lit top edge. No blur, which would trap popups. */
 :root:not([data-nova-transparency="reduced"]):not([data-nova-contrast="high"]) .nova-gallery[data-nova-surface="glass"] nova-group {
   background: linear-gradient(135deg,
     color-mix(in srgb, var(--nova-text) 14%, transparent),
     color-mix(in srgb, var(--nova-text) 3%, transparent) 45%,
     color-mix(in srgb, var(--nova-text) 8%, transparent));
-  backdrop-filter: blur(28px) saturate(1.8);
-  -webkit-backdrop-filter: blur(28px) saturate(1.8);
   border: 1px solid color-mix(in srgb, var(--nova-text) 18%, transparent);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--nova-text) 30%, transparent), var(--nova-elevation-2);
 }

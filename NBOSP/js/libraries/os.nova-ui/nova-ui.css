@@ -2977,3 +2977,8 @@ nova-stepper input {
 }
 nova-stepper[invalid] { border-color: var(--nova-danger); }
 nova-stepper[invalid] input { color: var(--nova-danger); border-color: var(--nova-border); }
+
+/* Dropdowns sit over text, so back their translucent tint with the base colour. */
+.nova-combobox-popup, .nova-menu-popup {
+  background: linear-gradient(var(--nova-bg-elevated), var(--nova-bg-elevated)), var(--nova-bg);
+}
