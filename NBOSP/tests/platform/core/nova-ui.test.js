@@ -3932,6 +3932,28 @@ describe('nova-file-drop', () => {
   });
 });
 
+describe('nova-teaching-tip', () => {
+  it('follows a change of its heading and keeps a name the app gave it', () => {
+    const [plain, named] = mount('<nova-teaching-tip id="tip" target="#x" heading="Find" open>Text</nova-teaching-tip>'
+      + '<nova-teaching-tip id="named" target="#x" heading="Find" aria-label="Search help" open>Text</nova-teaching-tip>').children;
+    expect(plain.querySelector('strong').textContent).toBe('Find');
+    expect(plain.getAttribute('aria-label')).toBe('Find');
+    plain.setAttribute('heading', 'Narrow the results');
+    expect(plain.querySelector('strong').textContent).toBe('Narrow the results');
+    expect(plain.getAttribute('aria-label')).toBe('Narrow the results');
+    // Without a heading the dialog still has a name.
+    plain.setAttribute('heading', '');
+    expect(plain.getAttribute('aria-label')).toBe('Tip');
+    plain.setAttribute('aria-label', 'A name of the app');
+    plain.setAttribute('heading', 'Later');
+    expect(plain.getAttribute('aria-label')).toBe('A name of the app');
+    expect(named.getAttribute('aria-label')).toBe('Search help');
+    named.setAttribute('heading', 'Other');
+    expect(named.getAttribute('aria-label')).toBe('Search help');
+    expect(named.querySelector('strong').textContent).toBe('Other');
+  });
+});
+
 describe('nova-teaching-tip placement', () => {
   it('places itself by the containing block a transformed ancestor gives it', () => {
     const host = mount('<button id="tip-target">Search</button><nova-teaching-tip target="#tip-target" open>Type to search.</nova-teaching-tip>');

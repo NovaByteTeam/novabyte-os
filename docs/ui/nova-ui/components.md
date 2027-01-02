@@ -1763,6 +1763,10 @@ A tip placed below the element that `target` (a CSS selector) names. `heading`
 is its title and its content is the body. `open` shows it. The close button or
 Escape inside the tip removes `open` and fires `close`.
 
+The heading is also the tip's accessible name, unless you give the tip an
+`aria-label` of its own. `heading` and `target` can change while the page
+runs; the tip follows them.
+
 ```html
 <nova-button id="search">Search</nova-button>
 <nova-teaching-tip target="#search" heading="Find anything" open>

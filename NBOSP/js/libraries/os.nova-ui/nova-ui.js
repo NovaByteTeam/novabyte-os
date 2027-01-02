@@ -5797,13 +5797,13 @@ if (hasDom) {
 
   // <nova-teaching-tip target="#id" heading="…" open>Body text</nova-teaching-tip>
   class NovaTeachingTip extends NovaSimple {
-    static get observedAttributes() { return ['open']; }
+    static get observedAttributes() { return ['open', 'heading', 'target']; }
     setup() {
       this.setAttribute('role', 'dialog');
-      this.setAttribute('aria-label', this.getAttribute('heading') ?? 'Tip');
+      this.__title = novaEl('strong', {}, '');
       const close = novaEl('button', { type: 'button', 'aria-label': 'Close tip' }, '×');
       close.addEventListener('click', () => this.__close());
-      this.prepend(novaEl('strong', {}, this.getAttribute('heading') ?? ''), close);
+      this.prepend(this.__title, close);
       this.addEventListener('keydown', event => { if (event.key === 'Escape') this.__close(); });
       this.__place = () => this.render();
     }
@@ -5820,6 +5820,16 @@ if (hasDom) {
       novaEmit(this, 'close', {});
     }
     render() {
+      // The title follows the heading; the name is the heading as well while
+      // the app gives none of its own.
+      const heading = this.getAttribute('heading') ?? '';
+      this.__title.textContent = heading;
+      this.__title.hidden = heading === '';
+      const labelled = this.getAttribute('aria-label');
+      if (labelled === null || labelled === this.__novaLabel) {
+        this.__novaLabel = heading || 'Tip';
+        this.setAttribute('aria-label', this.__novaLabel);
+      }
       const target = document.querySelector(this.getAttribute('target'));
       if (!this.hasAttribute('open') || !target) return;
       const box = target.getBoundingClientRect();

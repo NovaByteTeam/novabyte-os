@@ -99,7 +99,7 @@ the source.
 | nova-command-bar | ✓ | | | ✓ | |
 | nova-popover | ✓ | | | ✓ | |
 | nova-tooltip | ✓ | | F4 F13 F20 | ✓ | misplaced in a transformed ancestor (fixed); opened on the focus of a pointer click (F13); dead after a move in the page (F20); all fixed |
-| nova-teaching-tip | ✓ | | ✓ | ✓ | F9: resize listener not re-attached on reconnect; fixed. F19 (placed by viewport coordinates inside a window, fixed); F18 (`heading`, `target` changes ignored) to reproduce |
+| nova-teaching-tip | ✓ | ✓ | ✓ | ✓ | F9, F19 and F18 fixed (resize after a move, placement inside a window, `heading`/`target` changes followed). Open, focus, hover, heading set later, long and unbroken text in 7 themes; F21: an unbroken word overflows the tip |
 | nova-toast | ✓ | | | ✓ | |
 | nova-file-drop | ✓ | | | ✓ | |
 | nova-split | ✓ | | | ✓ | |
@@ -142,11 +142,15 @@ Unfixed security issues carry only an id, the component and
 | F20 | medium | nova-tooltip | nova-ui.js:3839–3857 | after a move in the page a tooltip never opened again, no longer closed on Escape and no longer followed resize or scroll: the teardown removed the anchor and document listeners and the first-connection guard kept them from coming back (jsdom; failing unit test) | fixed, 6448af9a |
 | F14 | high (functional) | nova-toggle, nova-checkbox | nova-ui.js:451, 1024–1050 | a control inside any `<label>`, `nova-field`'s included, flipped twice on a mouse click and stayed as it was: the control flipped on its own click, then the label focused the hidden form checkbox and dispatched a trusted click to it, which bubbled into the control and flipped it again (Chromium 143 trace: same task, after the microtask checkpoint; jsdom forwards synchronously; failing unit test). The hidden checkbox was left out of step with the control | fixed, 51421be0 |
 | F17 | low | nova-rating | nova-ui.js:5716–5718 | ArrowLeft at 0, ArrowRight at `max` or a click on the star that is already the value fired `change` with the old value (jsdom; failing unit test) | fixed, 2ef780bf |
-| F19 | medium (visual) | nova-teaching-tip | nova-ui.js:5818–5819 | inside `transform: scale(1)` (every app window) the fixed tip opened at the viewport coordinates of its target, offset by the window (Chromium probe: target at 340,240, tip at 640,482 instead of 340,282; failing unit test) | fixed, see next commit |
+| F21 | low (visual) | nova-teaching-tip | nova-ui.css:2846 | a word without spaces longer than the 240px tip draws past its border (screenshot, seven themes) | open |
+| F18 | low | nova-teaching-tip | nova-ui.js:5799–5806, 5822 | `heading` and `target` are documented attributes, but a change after connection left the old title, the old accessible name and the old place (jsdom; failing unit test); the kit also overwrote an `aria-label` the app gave | fixed, see next commit |
+| F19 | medium (visual) | nova-teaching-tip | nova-ui.js:5818–5819 | inside `transform: scale(1)` (every app window) the fixed tip opened at the viewport coordinates of its target, offset by the window (Chromium probe: target at 340,240, tip at 640,482 instead of 340,282; failing unit test) | fixed, 53d0a71b |
 | F16 | low (visual) | nova-avatar | nova-ui.css:1341–1355 | text longer than the circle (`AlexanderandBeatrice`, no spaces) is not cut and draws over its neighbours (screenshot, all seven themes; stylesheet test added) | fixed, 90dc4937 |
 
 ## Next step
 
-The pips pager (F10), the teaching tip (F9) and the tag overflow (F6), each
-with a failing test first, then go on with the sheets for feedback,
-navigation, overlay, layout and data components.
+The tag, chip and tip overflow (F6, F21), then the remaining moves: the
+row, the select, the combobox and the sheet, modal and disclosure (listeners
+and observers lost after a move, to reproduce), each with a failing test
+first, then go on with the sheets for navigation, overlay, layout and data
+components.
