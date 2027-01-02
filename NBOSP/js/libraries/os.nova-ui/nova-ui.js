@@ -5745,7 +5745,10 @@ if (hasDom) {
     setup() {
       this.setAttribute('role', 'group');
       const pick = n => {
-        const next = Math.min(this.number('count', 1) - 1, Math.max(0, n));
+        const last = this.number('count', 1) - 1;
+        // Without a pip there is no page to move to.
+        if (last < 0) return;
+        const next = Math.min(last, Math.max(0, n));
         if (next === this.selected) return;
         this.selected = next;
         this.children[next].focus();
@@ -5763,6 +5766,12 @@ if (hasDom) {
     }
     render() {
       const count = this.number('count', 1);
+      // A selected page beyond the last pip would leave the pager without
+      // a pip in the tab order.
+      if (count > 0 && this.selected >= count) {
+        this.selected = count - 1;
+        return;
+      }
       while (this.children.length > count) this.lastChild.remove();
       while (this.children.length < count) this.append(novaEl('button', { type: 'button' }));
       [...this.children].forEach((pip, i) => {

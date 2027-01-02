@@ -66,7 +66,7 @@ the source.
 | nova-row | ✓ | | | ✓ | |
 | nova-avatar | ✓ | ✓ | ✓ | ✓ | F12: stale name after a text change; fixed. 3 sizes, label only, empty, nested text, long text in 7 themes; F12 and F16 (long text overflowed the circle) fixed |
 | nova-progress | ✓ | | | ✓ | |
-| nova-progress-ring | ✓ | | | | |
+| nova-progress-ring | ✓ | ✓ | ✓ | ✓ | 0, 65, 100 %, without `value`, zoomed arc ends and text |
 | nova-empty-state | ✓ | | | ✓ | |
 | nova-banner | ✓ | | | ✓ | |
 | nova-breadcrumb / nova-crumb | ✓ | | | ✓ | |
@@ -90,8 +90,8 @@ the source.
 | nova-calendar-view | ✓ | | | ✓ | |
 | nova-color-picker | ✓ | | | ✓ | `#rrggbb` only, as documented |
 | nova-swatch-picker / nova-swatch | ✓ | ✓ | ✓ | ✓ | broken values render empty |
-| nova-rating | ✓ | | | ✓ | |
-| nova-pips-pager | ✓ | | F10 | ✓ | `count="0"` crash on an arrow key, to reproduce |
+| nova-rating | ✓ | ✓ | | ✓ | F17: `change` fires when a key or click leaves the value as it was, to reproduce |
+| nova-pips-pager | ✓ | ✓ | ✓ | ✓ | F10: `count="0"` crash on an arrow key, and a selection beyond the last pip left no tab stop; fixed |
 | nova-toggle-button | ✓ | | | ✓ | |
 | nova-split-button | ✓ | | | ✓ | read once, as documented |
 | nova-menu / nova-menu-item | ✓ | | | F8 | docs say the host has the menu role; it is `group` |
@@ -135,12 +135,12 @@ Unfixed security issues carry only an id, the component and
 | F7 | low (visual) | nova-data-table | nova-ui.js:2784, 2849 | `align: 'end'` (documented) left-aligned; only `'right'` (examples doc) aligned end (jsdom and Chromium probes; failing unit test) | fixed, ea67370e |
 | F8 | docs | several | docs/ | `createNovaCommandPalette` Escape closes with text present; `createNovaToggle` `signal` is an AbortSignal; `nova-menu` host role is `group`; Enter activates then edits; `scrollToIndex` has no centre handling; `nova-menu-item` `label`/`shortcut` missing from the reference | open |
 | F9 | low | nova-teaching-tip | nova-ui.js:5676–5679 | window resize listener removed on disconnect and never re-added on reconnect (jsdom: one render before, none after a move) | open |
-| F10 | low | nova-pips-pager | nova-ui.js:5636–5640 | `count="0"` then ArrowRight throws `Cannot read properties of undefined (reading 'focus')` (jsdom) | open |
+| F10 | low | nova-pips-pager | nova-ui.js:5636–5640 | `count="0"` then ArrowRight throws `Cannot read properties of undefined (reading 'focus')`, and a `selected` page beyond the last pip after `count` shrinks left no pip in the tab order (jsdom; failing unit tests) | fixed, see next commit |
 | F11 | low (a11y) | nova-field | nova-ui.js:951–963 | a switch or checkbox inside a field had no `aria-labelledby` and no `aria-describedby`: the hidden form checkbox got the description and the label's `for`; a click on the label text focused that hidden checkbox (jsdom and Chromium probes; failing unit tests) | fixed, b5a077c7 |
 | F12 | low (a11y) | nova-avatar | nova-ui.js:2225–2229 | text content changed after connection leaves the old `aria-label` (jsdom: `AL` stays after `textContent = 'GH'`; failing unit test) | fixed, 6a59d0ed |
 | F13 | low (a11y) | nova-tooltip | nova-ui.js:3779 | shows on a mouse click's focus; code comment and docs promise keyboard focus (Chromium probe) | open |
 | F14 | high (functional) | nova-toggle, nova-checkbox | nova-ui.js:451, 1024–1050 | a control inside any `<label>`, `nova-field`'s included, flipped twice on a mouse click and stayed as it was: the control flipped on its own click, then the label focused the hidden form checkbox and dispatched a trusted click to it, which bubbled into the control and flipped it again (Chromium 143 trace: same task, after the microtask checkpoint; jsdom forwards synchronously; failing unit test). The hidden checkbox was left out of step with the control | fixed, 51421be0 |
-| F16 | low (visual) | nova-avatar | nova-ui.css:1341–1355 | text longer than the circle (`AlexanderandBeatrice`, no spaces) is not cut and draws over its neighbours (screenshot, all seven themes; stylesheet test added) | fixed, see next commit |
+| F16 | low (visual) | nova-avatar | nova-ui.css:1341–1355 | text longer than the circle (`AlexanderandBeatrice`, no spaces) is not cut and draws over its neighbours (screenshot, all seven themes; stylesheet test added) | fixed, 90dc4937 |
 
 ## Next step
 

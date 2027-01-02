@@ -1747,6 +1747,11 @@ Neither takes part in form submission.
 <nova-pips-pager count="5" selected="1" aria-label="Pages"></nova-pips-pager>
 ```
 
+The pips pager draws one button per page, named `Page 1`, `Page 2` and so
+on, with the selected one in the tab order. The arrow keys move and
+select a page and a click selects one; when `count` shrinks below the
+selected page, the selection drops to the last pip.
+
 ### nova-teaching-tip
 
 A tip placed below the element that `target` (a CSS selector) names. `heading`

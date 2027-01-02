@@ -3878,3 +3878,64 @@ describe('nova-file-drop', () => {
     expect(drop.files).toEqual([file]);
   });
 });
+
+describe('nova-pips-pager', () => {
+  it('draws one pip per page, keeps the selected one in the tab order and moves with the arrow keys', () => {
+    const [pager] = mount('<nova-pips-pager count="4" selected="1" aria-label="Pages"></nova-pips-pager>').children;
+    const changes = [];
+    pager.addEventListener('change', event => changes.push(event.detail.selected));
+    expect(pager.getAttribute('role')).toBe('group');
+    expect(pager.children.length).toBe(4);
+    const stops = () => [...pager.children].map(pip => pip.tabIndex);
+    expect(stops()).toEqual([-1, 0, -1, -1]);
+    expect(pager.children[1].getAttribute('aria-label')).toBe('Page 2');
+    expect(pager.children[1].getAttribute('aria-current')).toBe('true');
+    key(pager, 'ArrowRight');
+    key(pager, 'ArrowRight');
+    expect(pager.selected).toBe(3);
+    expect(stops()).toEqual([-1, -1, -1, 0]);
+    key(pager, 'ArrowLeft');
+    key(pager, 'ArrowLeft');
+    key(pager, 'ArrowLeft');
+    key(pager, 'ArrowLeft');
+    expect(pager.selected).toBe(0);
+    // The last one had nothing to move to.
+    expect(changes).toEqual([2, 3, 2, 1, 0]);
+    pager.children[2].click();
+    expect(pager.selected).toBe(2);
+    expect(stops()).toEqual([-1, -1, 0, -1]);
+    pager.setAttribute('count', '2');
+    expect(pager.children.length).toBe(2);
+    expect(stops()).toEqual([-1, 0]);
+  });
+
+  it('ignores arrow keys and clicks when it has no pips', () => {
+    const [pager] = mount('<nova-pips-pager count="0"></nova-pips-pager>').children;
+    const changes = vi.fn();
+    pager.addEventListener('change', changes);
+    expect(() => { key(pager, 'ArrowRight'); key(pager, 'ArrowLeft'); }).not.toThrow();
+    expect(pager.getAttribute('selected')).toBe(null);
+    expect(changes).not.toHaveBeenCalled();
+    // A pip that was clicked just before the count dropped.
+    const pip = document.createElement('button');
+    pip.dataset.page = '0';
+    pager.append(pip);
+    pager.setAttribute('count', '1');
+    pip.click();
+    expect(pager.selected).toBe(0);
+    expect(changes).not.toHaveBeenCalled();
+  });
+
+  it('keeps the selected page on the last pip when the count shrinks below it', () => {
+    const [pager] = mount('<nova-pips-pager count="5" selected="3"></nova-pips-pager>').children;
+    pager.setAttribute('count', '2');
+    expect(pager.selected).toBe(1);
+    expect([...pager.children].map(pip => pip.tabIndex)).toEqual([-1, 0]);
+    expect(pager.children[1].getAttribute('aria-current')).toBe('true');
+    // The page comes back when the count grows again.
+    pager.setAttribute('count', '5');
+    expect(pager.selected).toBe(1);
+    pager.selected = 4;
+    expect(pager.children[4].tabIndex).toBe(0);
+  });
+});
