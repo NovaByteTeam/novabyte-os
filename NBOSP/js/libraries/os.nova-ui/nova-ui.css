@@ -1735,6 +1735,8 @@ nova-split {
   height: 100%;
   min-height: 0;
 }
+/* The handle's vertical rules (a 7px-tall, full-width bar) assume a column. */
+nova-split[vertical] { flex-direction: column; }
 nova-pane {
   display: block;
   flex: 1;

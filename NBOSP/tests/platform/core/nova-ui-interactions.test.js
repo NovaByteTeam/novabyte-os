@@ -3,6 +3,8 @@
 // data-table editing/selection/reordering, tree drag-and-drop, form
 // participation and the command palette. One behaviour test per feature,
 // mirroring the contracts nova-ui.md documents. ──────────────────────────
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { NovaUI } from '../../../js/libraries/os.nova-ui/nova-ui.js';
 
@@ -455,6 +457,15 @@ describe('nova-split resizable', () => {
     split.removeAttribute('vertical');
     expect(handle.getAttribute('aria-orientation')).toBe('vertical');
     expect(handle.getAttribute('aria-keyshortcuts')).toBe('ArrowLeft ArrowRight Home End');
+  });
+
+  it('stacks the panes of a vertical split', () => {
+    // jsdom lays nothing out, so the stylesheet is read as text like the
+    // kit's other layout contracts. The handle's vertical rules give it
+    // width: auto; in a row that is a 0px box (Chromium: 0 × 7px), so the
+    // panes have to be stacked for the handle to exist at all.
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8');
+    expect(stylesheet).toMatch(/nova-split\[vertical\]\s*\{[^}]*flex-direction:\s*column;/);
   });
 });
 
