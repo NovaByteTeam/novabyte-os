@@ -194,30 +194,33 @@ Builds a row with a label and a `nova-toggle`.
 | `ariaLabel` | The accessible name of the switch; `label` is used when it is left out. |
 | `checked`, `disabled`, `busy` | The starting state of the switch. |
 | `rowClass`, `labelClass` | Classes for the row and for the label text. |
-| `signal` | A signal whose value sets `checked`. |
+| `signal` | An `AbortSignal`; when it aborts, the switch stops reporting changes to `onChange`. |
 | `onChange(checked)` | Runs after the user flips the switch. |
 | `onBeforeChange(checked)` | Runs before a flip; return `false` to refuse it. |
 
 ```js
 const { NovaUI } = await NovaLibraries.import('os.nova-ui');
-const { signal } = await NovaLibraries.import('os.signals-core');
 
-if (typeof NovaUI.createNovaToggle === 'function') {
-  const dark = signal(false);
+const controller = new AbortController();
 
-  const row = NovaUI.createNovaToggle({
-    label: 'Dark background',
-    ariaLabel: 'Use a dark background',
-    signal: dark,
-    onChange: checked => applyTheme(checked),
-  });
+const row = NovaUI.createNovaToggle({
+  label: 'Dark background',
+  ariaLabel: 'Use a dark background',
+  checked: false,
+  signal: controller.signal,
+  onChange: checked => applyTheme(checked),
+});
 
-  document.body.append(row);
-}
+document.body.append(row);
+
+// Later, when the page goes away: the switch no longer reports changes.
+controller.abort();
 ```
 
 The helper returns a `div` that holds the label text and the switch. Listen
-for `change` on the `nova-toggle` inside it, or pass `onChange`.
+for `change` on the `nova-toggle` inside it, or pass `onChange`; the switch
+does not read a store. To show a state you keep yourself, assign the
+`checked` property of the `nova-toggle` inside the row.
 
 ## createNovaDragReorder
 

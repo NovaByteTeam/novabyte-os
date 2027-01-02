@@ -539,7 +539,8 @@ document.querySelector('#row-menu').addEventListener('select', event => {
 });
 ```
 
-The menu has the `menu` role and each item has the `menuitem` role. A
+The trigger button announces the menu with `aria-haspopup`, the popup
+list has the `menu` role and each item in it has the `menuitem` role. A
 click or Enter opens the menu and puts the focus on the first enabled
 item; Arrow Down and Arrow Up move through the items, skipping disabled
 ones and wrapping at the ends; Home and End jump to the first and last
@@ -1606,8 +1607,9 @@ The table has the `grid` role and is a Tab stop. Arrow keys move the cell
 cursor, and the header of a sortable column is a button labelled
 `<column label>, activate to sort`.
 
-A cell of an `editable` column opens an editor on Enter, F2 or a
-double-click. Enter saves the edit and fires `cellchange` once; leaving
+A cell of an `editable` column opens an editor on F2, a double-click or
+a second Enter: the first Enter activates the cell and fires
+`cellactivate`. Enter saves the edit and fires `cellchange` once; leaving
 the editor saves it as well. Escape closes the editor without changing
 the cell and fires `cellcancel` instead. In both cases the keyboard focus
 returns to the table, so the arrow keys keep working.
