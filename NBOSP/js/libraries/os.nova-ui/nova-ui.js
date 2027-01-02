@@ -6704,8 +6704,14 @@ const ready = (async () => {
     });
   }
 
-  // How far inside the menu the pointer that opened it ends up.
-  const NOVA_CONTEXT_MENU_INSET = 4;
+  // How far inside the menu the pointer that opened it ends up: past the
+  // rounded corner, which would leave a pointer in the exact corner outside
+  // the box. A fifth of the radius more than a diagonal needs, so that the
+  // hit test is not a borderline case at any corner.
+  function novaContextMenuInset(popover) {
+    const radius = parseFloat(getComputedStyle(popover).borderTopLeftRadius) || 0;
+    return Math.ceil(radius * 0.35) + 2;
+  }
 
   function createNovaContextMenu(target, items) {
     if (!target || target.nodeType !== Node.ELEMENT_NODE) {
@@ -6718,13 +6724,15 @@ const ready = (async () => {
     let open = false;
 
     // Keeps a popover on screen, flipping to the other side of its anchor.
-    function place(popover, x, y, flipX) {
+    // A flipped menu ends inset over the anchor rather than flush beside it:
+    // the pointer has to stay inside the box (see onContextMenu).
+    function place(popover, x, y, flipX, flipY = y, inset = 0) {
       popover.style.setProperty('left', `${x}px`);
       popover.style.setProperty('top', `${y}px`);
       popover.show();
       const box = popover.getBoundingClientRect();
-      if (box.right > window.innerWidth) popover.style.setProperty('left', `${Math.max(flipX - box.width, 0)}px`);
-      if (box.bottom > window.innerHeight) popover.style.setProperty('top', `${Math.max(y - box.height, 0)}px`);
+      if (box.right > window.innerWidth) popover.style.setProperty('left', `${Math.max(flipX + inset - box.width, 0)}px`);
+      if (box.bottom > window.innerHeight) popover.style.setProperty('top', `${Math.max(flipY + inset - box.height, 0)}px`);
     }
 
     const firstEntry = popover => popover.querySelector(':scope > nova-list > nova-list-item:not([disabled])');
@@ -6839,7 +6847,8 @@ const ready = (async () => {
       // contextmenu on mousedown on Linux and macOS, so the menu closes again
       // at once unless the pointer ends up inside the menu.
       menu.style.setProperty('margin', '0');
-      place(menu, event.clientX - NOVA_CONTEXT_MENU_INSET, event.clientY - NOVA_CONTEXT_MENU_INSET, event.clientX);
+      const inset = novaContextMenuInset(menu);
+      place(menu, event.clientX - inset, event.clientY - inset, event.clientX, event.clientY, inset);
       open = true;
       firstEntry(menu)?.focus();
     }

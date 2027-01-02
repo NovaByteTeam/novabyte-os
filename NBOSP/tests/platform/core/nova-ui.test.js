@@ -1953,11 +1953,13 @@ describe('NovaUI.createNovaContextMenu (experimental)', () => {
     window.innerWidth = 700;
     window.innerHeight = 560;
     try {
-      // Opened 4px up and left of the pointer, so that the pointer ends up
-      // inside the rounded menu box; here flipped to stay on screen.
+      // Opened a little up and left of the pointer so that the pointer ends
+      // up inside the rounded menu box (2px here, where jsdom gives the
+      // popover no border radius); flipped to stay on screen, the box still
+      // overlaps the pointer by as much on each flipped side.
       target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 600, clientY: 500 }));
-      expect(menu.style.left).toBe('440px');
-      expect(menu.style.top).toBe('406px');
+      expect(menu.style.left).toBe('442px');
+      expect(menu.style.top).toBe('412px');
     } finally {
       window.innerWidth = 1024;
       window.innerHeight = 768;
@@ -1975,8 +1977,9 @@ describe('NovaUI.createNovaContextMenu (experimental)', () => {
     // dismiss on the release of the button closes the menu it just opened
     // (Chromium fires contextmenu on mousedown on Linux and macOS).
     expect(controls.element.style.margin).toBe('0px');
-    expect(controls.element.style.left).toBe('116px');
-    expect(controls.element.style.top).toBe('76px');
+    // jsdom gives the popover no border radius, so the inset is 2px.
+    expect(controls.element.style.left).toBe('118px');
+    expect(controls.element.style.top).toBe('78px');
   });
 
   function menuHost() {
@@ -2034,9 +2037,9 @@ describe('NovaUI.createNovaContextMenu (experimental)', () => {
       const menu = controls.element;
       expect(menu.tagName).toBe('NOVA-POPOVER');
       expect(menu.getAttribute('role')).toBe('menu');
-      // The menu's corner sits 4px up and left of the pointer.
-      expect(menu.style.getPropertyValue('left')).toBe('36px');
-      expect(menu.style.getPropertyValue('top')).toBe('56px');
+      // The menu's corner sits a little up and left of the pointer.
+      expect(menu.style.getPropertyValue('left')).toBe('38px');
+      expect(menu.style.getPropertyValue('top')).toBe('58px');
       const entries = [...menu.querySelectorAll('nova-list-item')];
       expect(entries.map(entry => entry.textContent)).toEqual(['Open', 'Remove']);
       expect(entries[0].getAttribute('role')).toBe('menuitem');
