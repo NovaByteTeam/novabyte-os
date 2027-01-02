@@ -71,7 +71,7 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
       pin: '',
       passphrase: '',
       theme: 'nova-dark',
-      accent: '#93c5fd',
+      accent: '#58a6ff',
       region: OS.settings.get('region') || navigator.language || 'en-US',
       timezone: OS.settings.get('timezone') ||
         ((typeof Intl !== 'undefined' && Intl.DateTimeFormat)
@@ -92,7 +92,7 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
       { id: 'tokyo-night', label: 'Tokyo Night' },
       { id: 'gruvbox', label: 'Gruvbox' },
     ];
-    const ACCENTS = ['#93c5fd', '#2563eb', '#a78bfa', '#f472b6', '#34d399', '#fbbf24', '#fb7185'];
+    const ACCENTS = ['#58a6ff', '#3fb950', '#f85149', '#d29922', '#bc8cff', '#ff7b72', '#79c0ff', '#56d4dd'];
     const KEYBOARD_LAYOUTS = [
       { code: 'us', label: 'English (US)' },
       { code: 'gb', label: 'English (UK)' },
