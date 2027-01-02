@@ -2736,6 +2736,8 @@ nova-tooltip[open] { display: block; }
 /* ── Resizable split handle ────────────────────────────────────────────── */
 .nova-split-handle {
   flex: none;
+  /* With the -3px margins this leaves exactly the 1px hairline between panes. */
+  box-sizing: border-box;
   width: 7px;
   margin: 0 -3px;
   cursor: col-resize;
