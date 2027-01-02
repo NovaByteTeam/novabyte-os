@@ -5714,7 +5714,10 @@ if (hasDom) {
       this.setAttribute('role', 'slider');
       this.tabIndex = 0;
       const pick = n => {
-        this.value = Math.min(this.number('max', 5), Math.max(0, n));
+        const next = Math.min(this.number('max', 5), Math.max(0, n));
+        // A step or a click that leaves the value as it was is not a change.
+        if (next === this.value) return;
+        this.value = next;
         novaEmit(this, 'change', { value: this.value });
       };
       this.addEventListener('click', event => {

@@ -1752,6 +1752,10 @@ on, with the selected one in the tab order. The arrow keys move and
 select a page and a click selects one; when `count` shrinks below the
 selected page, the selection drops to the last pip.
 
+The rating is a slider: the arrow keys step by one star and a click
+picks the star under the pointer. Its `change` fires only when the value
+changes, so a step past the first or the last star does nothing.
+
 ### nova-teaching-tip
 
 A tip placed below the element that `target` (a CSS selector) names. `heading`

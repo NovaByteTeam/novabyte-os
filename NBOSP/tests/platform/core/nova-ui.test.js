@@ -3939,3 +3939,33 @@ describe('nova-pips-pager', () => {
     expect(pager.children[4].tabIndex).toBe(0);
   });
 });
+
+describe('nova-rating', () => {
+  it('fires change only when the value changes', () => {
+    const [rating] = mount('<nova-rating value="0" aria-label="Rating"></nova-rating>').children;
+    const changes = [];
+    rating.addEventListener('change', event => changes.push(event.detail.value));
+    expect(rating.getAttribute('role')).toBe('slider');
+    expect(rating.getAttribute('aria-valuemin')).toBe('0');
+    expect(rating.getAttribute('aria-valuemax')).toBe('5');
+    expect(rating.getAttribute('aria-valuenow')).toBe('0');
+    expect(rating.children.length).toBe(5);
+    expect(rating.children[0].textContent).toBe('☆');
+    // Already at the lowest value.
+    key(rating, 'ArrowLeft');
+    expect(changes).toEqual([]);
+    rating.children[2].click();
+    expect(changes).toEqual([3]);
+    expect(rating.getAttribute('aria-valuenow')).toBe('3');
+    expect(rating.children[2].textContent).toBe('★');
+    // The same star again.
+    rating.children[2].click();
+    expect(changes).toEqual([3]);
+    key(rating, 'ArrowRight');
+    key(rating, 'ArrowRight');
+    // Already at the highest value.
+    key(rating, 'ArrowRight');
+    expect(changes).toEqual([3, 4, 5]);
+    expect(rating.value).toBe(5);
+  });
+});
