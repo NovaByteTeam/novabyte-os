@@ -1190,6 +1190,27 @@ describe('nova-tooltip', () => {
     expect(places).toHaveBeenCalledTimes(2);
   });
 
+  it('shows for keyboard focus and for a focus on its own, not for the focus of a pointer click', async () => {
+    const host = mount('<button id="tip-anchor">Anchor</button><nova-tooltip for="tip-anchor">Tip</nova-tooltip>');
+    const anchor = host.querySelector('#tip-anchor');
+    const tip = host.querySelector('nova-tooltip');
+    const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+    document.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    anchor.focus();
+    await settle();
+    expect(tip.hasAttribute('open')).toBe(false);
+    key(document, 'Tab');
+    anchor.blur();
+    anchor.focus();
+    await settle();
+    expect(tip.hasAttribute('open')).toBe(true);
+    tip.hide();
+    document.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    tip.show();
+    await settle();
+    expect(tip.hasAttribute('open')).toBe(true);
+  });
+
   it('releases its document keydown listener on disconnect', () => {
     const hide = vi.fn();
     const host = mount('<button id="tip-anchor">Anchor</button><nova-tooltip for="tip-anchor">Tip</nova-tooltip>');

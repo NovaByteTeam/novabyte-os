@@ -3884,14 +3884,19 @@ if (hasDom) {
         clearTimeout(this.__novaTooltipTimer);
         this.removeAttribute('open');
       };
+      // A pointer click focuses the anchor too: only the keyboard shows
+      // the tip, which the kit's input modality tells apart.
+      const showOnFocus = () => {
+        if (document.documentElement.dataset.novaInputModality !== 'pointer') show();
+      };
       anchor.addEventListener('mouseenter', show);
       anchor.addEventListener('mouseleave', hide);
-      anchor.addEventListener('focus', show);
+      anchor.addEventListener('focus', showOnFocus);
       anchor.addEventListener('blur', hide);
       this.__tooltipTeardown = () => {
         anchor.removeEventListener('mouseenter', show);
         anchor.removeEventListener('mouseleave', hide);
-        anchor.removeEventListener('focus', show);
+        anchor.removeEventListener('focus', showOnFocus);
         anchor.removeEventListener('blur', hide);
       };
     }
