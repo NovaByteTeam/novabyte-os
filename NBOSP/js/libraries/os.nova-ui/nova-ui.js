@@ -8050,20 +8050,22 @@ function novaStepperEffect(stepper, button) {
   if (!input?.animate) return;
   const up = button === [...stepper.querySelectorAll('button')].pop();
   const before = input.value;
+  // Paint-only properties throughout: anything that resizes a part would
+  // push the rest of the page around.
   button.animate([
-    { fontSize: '1.2em', backgroundColor: 'rgba(127, 127, 127, 0.35)' },
-    { fontSize: '1.7em', offset: 0.3 },
-    { fontSize: '1.2em', backgroundColor: 'transparent' },
+    { scale: '1', backgroundColor: 'rgba(127, 127, 127, 0.35)' },
+    { scale: '0.85', offset: 0.3 },
+    { scale: '1', backgroundColor: 'transparent' },
   ], { duration: 320, easing: 'ease-out' });
+  const { color } = getComputedStyle(input);
+  const at = (x, y, blur = 0) => ({ color: 'transparent', textShadow: `${x}px ${y}px ${blur}px ${color}` });
   // Runs after the click handler has stepped the value.
   setTimeout(() => {
     if (input.value === before) {
-      input.animate(['0', '10px', '-8px', '5px', '0'].map(x => ({ textIndent: x })), { duration: 300 });
+      input.animate([0, 7, -6, 3, 0].map(x => at(x, 0)), { duration: 300 });
       return;
     }
-    const { color } = getComputedStyle(input);
-    const from = { color: 'transparent', textShadow: `0 0 8px ${color}`, [up ? 'paddingTop' : 'paddingBottom']: '20px' };
-    input.animate([from, { color, textShadow: `0 0 0 ${color}`, paddingTop: '0px', paddingBottom: '0px' }],
+    input.animate([at(0, up ? 14 : -14, 7), at(0, 0)],
       { duration: 340, easing: 'cubic-bezier(0.34, 1.7, 0.64, 1)' });
   });
 }
