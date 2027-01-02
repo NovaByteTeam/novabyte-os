@@ -183,8 +183,8 @@ Unfixed security issues carry only an id, the component and
 
 - No screen reader was run. Roles, names and live region text were read from
   Chromium's accessibility tree.
-- A teaching tip whose target scrolls out of an inner scrolling panel follows
-  it and can show outside the panel.
+- A teaching tip whose target is scrolled out of view stays visible while
+  focus is inside it.
 - NW.js and the shell: Node integration, `<webview>`, native dialogs, the
   window chrome, the select and date companions' real popups (the OS
   draws them). Everything here was seen in plain Chromium 143.
@@ -201,5 +201,5 @@ Unfixed security issues carry only an id, the component and
 
 ## Next step
 
-F34–F42 are fixed; the targeted set passes with 930 tests. The full test suite
+F34–F42 are fixed; the targeted set passes with 931 tests. The full test suite
 was not run for them. Listen to the helpers with NVDA or Orca.
