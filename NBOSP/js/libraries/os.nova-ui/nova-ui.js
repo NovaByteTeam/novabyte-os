@@ -4056,9 +4056,39 @@ if (hasDom) {
     set resizable(value) { this.toggleAttribute('resizable', Boolean(value)); }
 
     connectedCallback() {
-      if (this.__novaReady) return;
-      this.__novaReady = true;
-      this.__syncHandle();
+      if (!this.__novaReady) {
+        this.__novaReady = true;
+        this.__syncHandle();
+      }
+      this.__observeSize();
+    }
+
+    disconnectedCallback() {
+      this.__novaSizeObserver?.disconnect();
+      this.__novaSizeObserver = null;
+    }
+
+    __observeSize() {
+      if (typeof ResizeObserver !== 'function') return;
+      this.__novaSizeObserver ??= new ResizeObserver(() => this.__fit());
+      this.__novaSizeObserver.observe(this);
+      const first = this.querySelector(':scope > :not(.nova-split-handle)');
+      if (first) this.__novaSizeObserver.observe(first);
+    }
+
+    // A dragged pane keeps a fixed basis, which a smaller split can no longer
+    // hold. Shrink it, then report the new range and size.
+    __fit() {
+      const handle = this.querySelector(':scope > .nova-split-handle');
+      if (!handle) return;
+      const first = this.querySelector(':scope > :not(.nova-split-handle)');
+      const basis = parseFloat(first?.style.getPropertyValue('flex').split(' ').pop());
+      const maximum = this.__maximum(handle);
+      if (maximum > 0 && basis > maximum) {
+        first.style.setProperty('flex', `0 0 ${maximum}px`);
+        this.__announce(handle, maximum);
+      }
+      this.__syncHandleAria(handle);
     }
 
     attributeChangedCallback(name) {
@@ -4081,6 +4111,8 @@ if (hasDom) {
       handle.setAttribute('aria-label', 'Resize panes');
       handle.addEventListener('pointerdown', event => this.__onPointerDown(event, handle));
       handle.addEventListener('keydown', event => this.__onKeyDown(event, handle));
+      // Sizes may be unknown or stale until someone reaches the handle.
+      handle.addEventListener('focus', () => this.__syncHandleAria(handle));
       // The handle sits between the panes in DOM order.
       const panes = [...this.children].filter(child => child !== handle);
       if (panes.length >= 2) panes[0].after(handle);
@@ -4094,16 +4126,27 @@ if (hasDom) {
     __syncHandleAria(handle) {
       if (!handle) return;
       const vertical = this.hasAttribute('vertical');
-      handle.setAttribute('aria-orientation', vertical ? 'vertical' : 'horizontal');
+      // ARIA orients the bar itself: stacked panes have a horizontal one.
+      handle.setAttribute('aria-orientation', vertical ? 'horizontal' : 'vertical');
       handle.setAttribute('aria-keyshortcuts', vertical ? 'ArrowUp ArrowDown Home End' : 'ArrowLeft ArrowRight Home End');
       const minimum = Math.max(Number(this.getAttribute('min')) || 80, 0);
-      const maximum = Math.max(Number(this.getAttribute('max')) || 0, 0);
+      const maximum = this.__maximum(handle);
       handle.setAttribute('aria-valuemin', String(minimum));
       if (maximum > 0) handle.setAttribute('aria-valuemax', String(maximum));
       else handle.removeAttribute('aria-valuemax');
       const first = [...this.children].find(child => child !== handle);
       const size = first ? (vertical ? first.offsetHeight : first.offsetWidth) : 0;
       if (size > 0) handle.setAttribute('aria-valuenow', String(Math.round(size)));
+    }
+
+    // Without `max` the first pane may fill the split, and no further. Zero
+    // means no limit is known: nothing has been laid out yet.
+    __maximum(handle) {
+      const explicit = Math.max(Number(this.getAttribute('max')) || 0, 0);
+      if (explicit > 0) return explicit;
+      const vertical = this.hasAttribute('vertical');
+      const room = vertical ? this.clientHeight - handle.offsetHeight : this.clientWidth - handle.offsetWidth;
+      return Math.max(room, 0);
     }
 
     __step() { return Math.max(Number(this.getAttribute('step')) || 10, 1); }
@@ -4118,7 +4161,7 @@ if (hasDom) {
       const start = vertical ? event.clientY : event.clientX;
       const startSize = vertical ? first.offsetHeight : first.offsetWidth;
       const minimum = Math.max(Number(this.getAttribute('min')) || 80, 0);
-      const maximum = Math.max(Number(this.getAttribute('max')) || 0, 0);
+      const maximum = this.__maximum(handle);
       const move = moveEvent => {
         const delta = (vertical ? moveEvent.clientY : moveEvent.clientX) - start;
         let next = Math.max(startSize + delta, minimum);
@@ -4143,7 +4186,7 @@ if (hasDom) {
       const first = [...this.children].find(child => child !== handle && child.classList?.contains('nova-split-handle') === false);
       if (!first) return;
       const minimum = Math.max(Number(this.getAttribute('min')) || 80, 0);
-      const maximum = Math.max(Number(this.getAttribute('max')) || 0, 0);
+      const maximum = this.__maximum(handle);
       const current = parseFloat(first.style.getPropertyValue('flex').split(' ').pop())
         || (vertical ? first.offsetHeight : first.offsetWidth);
       let next = current;
@@ -5897,8 +5940,13 @@ if (hasDom) {
     connectedCallback() {
       super.connectedCallback();
       window.addEventListener('resize', this.__place);
+      // Capture, because scroll events from inner scrollers do not bubble.
+      document.addEventListener('scroll', this.__place, true);
     }
-    disconnectedCallback() { window.removeEventListener('resize', this.__place); }
+    disconnectedCallback() {
+      window.removeEventListener('resize', this.__place);
+      document.removeEventListener('scroll', this.__place, true);
+    }
     __close() {
       this.removeAttribute('open');
       document.querySelector(this.getAttribute('target'))?.focus();
@@ -6342,6 +6390,7 @@ const ready = (async () => {
   }
 
   let popoverSequence = 0;
+  let commandPaletteSequence = 0;
 
   // Programmatic form of the element: assigns the anchor an id when it has
   // none, builds the panel and returns controls. The element stays the
@@ -6654,7 +6703,9 @@ const ready = (async () => {
     indicator.setAttribute('role', 'status');
     const spinner = document.createElement('nova-spinner');
     spinner.setAttribute('aria-hidden', 'true');
-    indicator.append(spinner);
+    const announcement = document.createElement('span');
+    announcement.className = 'nova-pull-label';
+    indicator.append(spinner, announcement);
     scroller.prepend(indicator);
     scroller.classList.add('nova-pull-scroller');
     let startY = null;
@@ -6666,12 +6717,12 @@ const ready = (async () => {
       if (refreshing) return;
       refreshing = true;
       height(threshold);
-      indicator.setAttribute('aria-label', label);
+      announcement.textContent = label;
       try {
         await onRefresh();
       } finally {
         refreshing = false;
-        indicator.removeAttribute('aria-label');
+        announcement.textContent = '';
         height(0);
       }
     }
@@ -6769,9 +6820,16 @@ const ready = (async () => {
       popover.setAttribute('popover', '');
       popover.setAttribute('role', 'menu');
       popover.style.setProperty('position', 'fixed');
+      popover.setAttribute('aria-label', label);
       const list = document.createElement('nova-list');
-      list.setAttribute('aria-label', label);
+      // The popover is the menu; a listbox between it and its items is invalid.
+      list.setAttribute('role', 'none');
       popover.append(list);
+      // Tab leaves the menu, so it closes. Hiding hands focus back first and
+      // the browser then tabs on from there.
+      popover.addEventListener('keydown', event => {
+        if (event.key === 'Tab') hide();
+      });
       let openChild = null;
       const closeChild = () => {
         openChild?.popover.hide();
@@ -6894,11 +6952,57 @@ const ready = (async () => {
     return Object.freeze({ get element() { return menu; }, hide, destroy });
   }
 
+  // A screen reader only hears a live region that existed before its text
+  // changed. It goes beside the container, because anything outside an open
+  // modal dialog is inert.
+  function createNovaAnnouncer(container) {
+    const region = document.createElement('span');
+    region.className = 'nova-announcer';
+    region.setAttribute('role', 'status');
+    if (container.parentNode && container !== document.body) container.after(region);
+    else document.body.append(region);
+    return {
+      say: text => { region.textContent = text; },
+      destroy: () => region.remove(),
+    };
+  }
+
+  // Gives items that have no tab stop one, so keys can reach them, and covers
+  // items added later. `roving` leaves a single item in the tab order.
+  function keepNovaItemsFocusable(container, items, { roving = false, prepare } = {}) {
+    const added = new Set();
+    const sync = () => {
+      const current = items();
+      for (const item of current) {
+        prepare?.(item);
+        if (item.hasAttribute('tabindex') || item.matches('a[href], button, input, select, textarea, nova-list-item')) continue;
+        added.add(item);
+        item.setAttribute('tabindex', roving ? '-1' : '0');
+      }
+      if (roving && added.size && !current.some(item => item.getAttribute('tabindex') === '0')) {
+        current.find(item => added.has(item))?.setAttribute('tabindex', '0');
+      }
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(container, { childList: true, subtree: true });
+    sync();
+    return {
+      added,
+      destroy() {
+        observer.disconnect();
+        for (const item of added) item.removeAttribute('tabindex');
+      },
+    };
+  }
+
   // Pointer-plus-keyboard reordering of a container's direct children.
   // Dragging moves the live DOM nodes (a .nova-dragging class carries the
   // visual), pointerup dispatches `reorder` with detail.from/detail.to and
   // the new order; Alt+ArrowUp/Down does the same from the keyboard.
-  function createNovaDragReorder(container, { selector = ':scope > *' } = {}) {
+  function createNovaDragReorder(container, {
+    selector = ':scope > *',
+    announce = (item, position, total) => `Moved to position ${position} of ${total}`,
+  } = {}) {
     if (!container || container.nodeType !== Node.ELEMENT_NODE) {
       throw new TypeError('createNovaDragReorder: container must be an element');
     }
@@ -6911,6 +7015,10 @@ const ready = (async () => {
     let pointerOffsetY = 0;
     let dragOffsetY = 0;
     let isDragging = false;
+    let dragStartIndex = -1;
+    const announcer = createNovaAnnouncer(container);
+    const focusable = keepNovaItemsFocusable(container, items);
+    const report = item => announcer.say(announce(item, indexOf(item) + 1, items().length));
 
     function indexOf(item) {
       return items().indexOf(item);
@@ -6933,6 +7041,7 @@ const ready = (async () => {
       const item = items().find(candidate => candidate === event.target || candidate.contains(event.target));
       if (!item) return;
       dragged = item;
+      dragStartIndex = indexOf(item);
       activePointerId = Number.isInteger(event.pointerId) ? event.pointerId : null;
       startY = event.clientY;
       pointerOffsetY = event.clientY - item.getBoundingClientRect().top;
@@ -6958,7 +7067,10 @@ const ready = (async () => {
         const box = other.getBoundingClientRect();
         return event.clientY < box.top + box.height / 2;
       });
+      // Moving a focused node drops its focus, so hand it back.
+      const held = dragged.contains(document.activeElement) ? document.activeElement : null;
       move(dragged, targetIndex === -1 ? siblings.length : targetIndex);
+      held?.focus({ preventScroll: true });
       const draggedRect = dragged.getBoundingClientRect();
       const flowTop = draggedRect.top - dragOffsetY;
       const listRect = container.getBoundingClientRect();
@@ -6975,6 +7087,7 @@ const ready = (async () => {
       if (activePointerId !== null && event && event.pointerId !== activePointerId) return;
       const item = dragged;
       const pointerId = activePointerId;
+      if (indexOf(item) !== dragStartIndex) report(item);
       item.classList.remove('nova-dragging');
       item.style.removeProperty('--nova-drag-offset-y');
       dragged = null;
@@ -6997,19 +7110,22 @@ const ready = (async () => {
 
     function onKeyDown(event) {
       if (!event.altKey) return;
-      const item = event.target.closest?.(selector.replace(':scope > ', ''));
-      if (!item || !container.contains(item)) return;
+      const focused = event.target;
+      const item = items().find(candidate => candidate.contains(focused));
+      if (!item) return;
       const index = indexOf(item);
       if (event.key === 'ArrowUp' && index > 0) {
         event.preventDefault();
         move(item, index - 1);
+        report(item);
         // Moving a focused node in the DOM drops its focus; keep it on
-        // the item so the next arrow continues the reorder.
-        item.focus();
+        // what had it so the next arrow continues the reorder.
+        focused.focus();
       } else if (event.key === 'ArrowDown' && index < items().length - 1) {
         event.preventDefault();
         move(item, index + 1);
-        item.focus();
+        report(item);
+        focused.focus();
       }
     }
 
@@ -7032,6 +7148,8 @@ const ready = (async () => {
       container.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('blur', onWindowBlur);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      focusable.destroy();
+      announcer.destroy();
     }
 
     return Object.freeze({ destroy });
@@ -7168,6 +7286,13 @@ const ready = (async () => {
     overlay.append(search, list, empty);
     document.body.append(overlay);
 
+    // Focus stays in the search field, so it has to name the highlighted row.
+    const input = search.querySelector('input');
+    list.id = `nova-command-palette-${++commandPaletteSequence}`;
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-controls', list.id);
+    input.setAttribute('aria-expanded', 'true');
+
     let activeIndex = 0;
     let visible = [...commands];
 
@@ -7196,11 +7321,16 @@ const ready = (async () => {
         const item = document.createElement('nova-list-item');
         item.textContent = command.label;
         if (command.hint) item.setAttribute('title', command.hint);
+        item.id = `${list.id}-${index}`;
         if (index === activeIndex) item.setAttribute('selected', '');
         item.addEventListener('click', () => run(index));
         list.append(item);
       });
       empty.style.display = visible.length === 0 ? '' : 'none';
+      const active = list.children[activeIndex];
+      if (active) input.setAttribute('aria-activedescendant', active.id);
+      else input.removeAttribute('aria-activedescendant');
+      active?.scrollIntoView?.({ block: 'nearest' });
     };
 
     const run = index => {
@@ -7257,9 +7387,14 @@ const ready = (async () => {
   }
 
   // Drag a box from empty space to select. Ctrl/Cmd toggles, Shift adds,
-  // Escape puts the old selection back. Virtualized rows that are not in the
+  // Escape puts the old selection back. From the keyboard: Space toggles,
+  // Shift+arrows extend, Ctrl/Cmd+A takes all, Escape clears. Virtualized rows that are not in the
   // DOM cannot be hit.
-  function createNovaRubberBand(container, { selector = ':scope > *', onChange } = {}) {
+  function createNovaRubberBand(container, {
+    selector = ':scope > *',
+    onChange,
+    announce = count => `${count} selected`,
+  } = {}) {
     if (!container?.addEventListener || !container.querySelectorAll) {
       throw new TypeError('createNovaRubberBand: needs a container element');
     }
@@ -7276,6 +7411,100 @@ const ready = (async () => {
       ? item.hasAttribute('selected') : item.getAttribute('aria-selected') === 'true');
     const selected = () => items().filter(isSelected);
     let drag = null;
+
+    // aria-selected means nothing on a plain element, so a bare grid of them
+    // becomes a listbox. Anything with semantics of its own keeps them.
+    const plain = element => ['div', 'span'].includes(element.localName) && !element.hasAttribute('role');
+    const isListbox = plain(container) && items().length > 0
+      && items().every(item => plain(item) && !item.querySelector('a[href], button, input, select, textarea, [tabindex]'));
+    if (isListbox) {
+      container.setAttribute('role', 'listbox');
+      container.setAttribute('aria-multiselectable', 'true');
+    }
+    const focusable = keepNovaItemsFocusable(container, items, {
+      roving: true,
+      prepare: item => {
+        if (!isListbox || !plain(item)) return;
+        item.setAttribute('role', 'option');
+        item.setAttribute('aria-selected', String(isSelected(item)));
+      },
+    });
+    const announcer = createNovaAnnouncer(container);
+    let anchor = null;
+    let anchorBase = null;
+
+    function focusItem(item) {
+      if (focusable.added.has(item)) {
+        for (const other of focusable.added) other.setAttribute('tabindex', other === item ? '0' : '-1');
+      }
+      item.focus();
+    }
+
+    // The item in the row above or below that is nearest sideways. A single
+    // row, or nothing laid out, steps through the list instead.
+    function vertical(list, index, direction) {
+      const box = list[index].getBoundingClientRect();
+      const linear = list[index + direction] ?? list[index];
+      if (!box.height) return linear;
+      const others = list.map(item => ({ item, rect: item.getBoundingClientRect() }));
+      const beyond = others.filter(({ rect }) => (direction > 0
+        ? rect.top >= box.bottom - 1 : rect.bottom <= box.top + 1));
+      if (beyond.length === 0) {
+        const oneRow = others.every(({ rect }) => rect.top < box.bottom - 1 && rect.bottom > box.top + 1);
+        return oneRow ? linear : list[index];
+      }
+      const gap = rect => Math.abs(rect.top - box.top);
+      const side = rect => Math.abs(rect.left - box.left);
+      return beyond.sort((a, b) => gap(a.rect) - gap(b.rect) || side(a.rect) - side(b.rect))[0].item;
+    }
+
+    function onKeyDown(event) {
+      const list = items();
+      // Keys pressed in a control inside an item stay that control's.
+      const index = list.indexOf(event.target);
+      if (index < 0 || event.altKey) return;
+      const mod = event.ctrlKey || event.metaKey;
+      const steps = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1, Home: -list.length, End: list.length };
+      let next = null;
+      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') next = vertical(list, index, steps[event.key]);
+      else if (Object.hasOwn(steps, event.key)) next = list[Math.max(0, Math.min(index + steps[event.key], list.length - 1))];
+      let chosen = false;
+      if (next && event.shiftKey && !mod) {
+        if (!list.includes(anchor)) {
+          anchor = event.target;
+          anchorBase = new Set(selected());
+        }
+        const from = list.indexOf(anchor);
+        const to = list.indexOf(next);
+        select(item => {
+          const at = list.indexOf(item);
+          return anchorBase.has(item) || (at >= Math.min(from, to) && at <= Math.max(from, to));
+        });
+        focusItem(next);
+        chosen = true;
+      } else if (next && !mod) {
+        // nova-list moves its own focus.
+        anchor = null;
+        if (isListRow(event.target)) return;
+        focusItem(next);
+      } else if (event.key === ' ' && !mod) {
+        anchor = null;
+        select(item => (item === event.target ? !isSelected(item) : isSelected(item)));
+        chosen = true;
+      } else if (mod && event.key.toLowerCase() === 'a') {
+        anchor = null;
+        select(() => true);
+        chosen = true;
+      } else if (event.key === 'Escape' && !drag && selected().length) {
+        anchor = null;
+        select(() => false);
+        chosen = true;
+      } else return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (chosen) announcer.say(announce(selected().length));
+    }
+    container.addEventListener('keydown', onKeyDown, true);
 
     function select(wanted) {
       let changed = false;
@@ -7407,6 +7636,14 @@ const ready = (async () => {
       destroy() {
         finish(true);
         container.removeEventListener('pointerdown', onPointerDown);
+        container.removeEventListener('keydown', onKeyDown, true);
+        focusable.destroy();
+        announcer.destroy();
+        if (isListbox) {
+          container.removeAttribute('role');
+          container.removeAttribute('aria-multiselectable');
+          for (const item of items()) item.removeAttribute('role');
+        }
         container.classList.remove('nova-band-host');
         if (madeRelative) container.style.removeProperty('position');
       },

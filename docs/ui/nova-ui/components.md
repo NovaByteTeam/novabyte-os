@@ -1771,7 +1771,8 @@ Escape inside the tip removes `open` and fires `close`.
 
 The heading is also the tip's accessible name, unless you give the tip an
 `aria-label` of its own. `heading` and `target` can change while the page
-runs; the tip follows them.
+runs; the tip follows them. It also follows the target when the page or a
+scrolling area moves; scrolling does not close it.
 
 ```html
 <nova-button id="search">Search</nova-button>

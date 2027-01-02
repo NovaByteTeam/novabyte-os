@@ -251,7 +251,9 @@ The container fires a `reorder` event after each move. `event.detail` has
 `item` (the element that moved), `from` and `to` (its old and new position)
 and `order` (the children in their new order). With the keyboard, hold Alt
 and press Arrow Up or Arrow Down to move the focused child; the focus
-stays on that child, so the keys can be repeated. Call `destroy()` to
+stays on that child, so the keys can be repeated. Children that cannot take
+focus get a tab stop. A screen reader hears the new position; pass
+`announce(item, position, total)` to word it yourself. Call `destroy()` to
 switch the behavior off.
 
 ## createNovaToast
@@ -332,7 +334,15 @@ Drag from empty space to draw a selection box. Ctrl or Cmd toggles what the box
 touches, Shift adds to the selection, and Escape restores it. The container
 scrolls when the pointer nears an edge.
 
-Options are `selector` (default `:scope > *`) and `onChange(selected)`.
+From the keyboard, with focus on an item, Space toggles it, Shift with the
+arrows, Home or End extends the selection, Ctrl or Cmd+A selects all and
+Escape clears. Left and Right move in document order; Up and Down go to the
+nearest item in the next row, when there is more than one row. Items that cannot take focus share one tab stop. A container and
+items that are all plain `div` or `span` elements become a multi-select
+listbox; give that container an `aria-label`.
+
+Options are `selector` (default `:scope > *`), `onChange(selected)` and
+`announce(count)`, which words what a screen reader hears.
 `nova-list-item` rows get `selected`; other items get `aria-selected` and the
 `nova-band-selected` class.
 

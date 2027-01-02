@@ -2801,7 +2801,9 @@ nova-tree .nova-tree-drop-target {
 .nova-command-palette-list { max-height: 300px; overflow: auto; margin-top: var(--nova-space-4); }
 
 /* ── Form participation (hidden bridge inputs) ─────────────────────────── */
-.nova-form-participant {
+.nova-form-participant,
+.nova-pull-label,
+.nova-announcer {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -2909,3 +2911,15 @@ nova-viewbox > :first-child { position: absolute; left: 50%; top: 50%; width: ma
 nova-canvas > [solid][solid]:not([variant="primary"]) { background-color: var(--nova-bg); }
 nova-canvas > [solid][solid]:not([variant="primary"], [disabled]):hover,
 nova-canvas > [solid][solid]:not([variant="primary"], [disabled]).nova-hover { background-image: linear-gradient(var(--nova-bg-hover), var(--nova-bg-hover)); }
+
+/* Forced colours paint every border side alike, which closes a spinner's ring
+   and hides the turning. A side in the page colour keeps the gap. Last in the
+   file so that it beats the per-state border colours. */
+@media (forced-colors: active) {
+  nova-spinner,
+  nova-button[busy]::before,
+  nova-button[variant="primary"][busy]::before,
+  nova-toggle[busy]::after,
+  nova-toggle[checked][busy]::after,
+  nova-checkbox[busy]::before { border-top-color: Canvas !important; }
+}

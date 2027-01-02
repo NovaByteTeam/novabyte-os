@@ -444,7 +444,7 @@ describe('nova-split resizable', () => {
     Object.defineProperty(first, 'offsetHeight', { value: 240 });
     document.body.append(split);
     const handle = split.querySelector('.nova-split-handle');
-    expect(handle.getAttribute('aria-orientation')).toBe('vertical');
+    expect(handle.getAttribute('aria-orientation')).toBe('horizontal');
     // A vertical split answers Arrow Up and Arrow Down, so that is what the
     // handle must advertise.
     expect(handle.getAttribute('aria-keyshortcuts')).toBe('ArrowUp ArrowDown Home End');
@@ -453,7 +453,7 @@ describe('nova-split resizable', () => {
     expect(handle.getAttribute('aria-valuenow')).toBe('240');
 
     split.removeAttribute('vertical');
-    expect(handle.getAttribute('aria-orientation')).toBe('horizontal');
+    expect(handle.getAttribute('aria-orientation')).toBe('vertical');
     expect(handle.getAttribute('aria-keyshortcuts')).toBe('ArrowLeft ArrowRight Home End');
   });
 });
@@ -940,5 +940,66 @@ describe('tag input forms, undo and long press', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('helper accessibility', () => {
+  it('limits a split without max to its own size', () => {
+    const split = document.createElement('nova-split');
+    split.setAttribute('resizable', '');
+    const first = document.createElement('nova-pane');
+    split.append(first, document.createElement('nova-pane'));
+    Object.defineProperty(split, 'clientWidth', { value: 500 });
+    document.body.append(split);
+    const handle = split.querySelector('.nova-split-handle');
+    expect(handle.getAttribute('aria-valuemax')).toBe('500');
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    expect(handle.getAttribute('aria-valuenow')).toBe('500');
+    split.remove();
+  });
+
+  it('points the palette search field at the highlighted command', () => {
+    const palette = NovaUI.createNovaCommandPalette({ commands: [{ label: 'Alpha' }, { label: 'Beta' }] });
+    palette.open();
+    const input = palette.element.querySelector('input');
+    const active = () => document.getElementById(input.getAttribute('aria-activedescendant'))?.textContent;
+    expect(input.getAttribute('role')).toBe('combobox');
+    expect(active()).toBe('Alpha');
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(active()).toBe('Beta');
+    input.value = 'zzz';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(input.hasAttribute('aria-activedescendant')).toBe(false);
+    palette.destroy();
+  });
+
+  it('keeps menu items directly in a menu', () => {
+    const menu = NovaUI.createNovaContextMenu(document.createElement('div'), [{ label: 'Copy' }]);
+    expect(menu.element.getAttribute('aria-label')).toBe('Context menu');
+    expect(menu.element.querySelector('nova-list').getAttribute('role')).toBe('none');
+  });
+
+  it('reorders from a control inside an item and keeps focus on it', () => {
+    const list = document.createElement('ul');
+    list.innerHTML = '<li><button>one</button></li><li><button>two</button></li>';
+    document.body.append(list);
+    const reorder = NovaUI.createNovaDragReorder(list);
+    const button = list.querySelector('button');
+    button.focus();
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }));
+    expect(list.textContent).toBe('twoone');
+    expect(document.activeElement).toBe(button);
+    reorder.destroy();
+    list.remove();
+  });
+
+  it('announces a refresh as live region content', () => {
+    const scroller = document.createElement('div');
+    document.body.append(scroller);
+    const pull = NovaUI.createNovaPullToRefresh(scroller, () => new Promise(() => {}));
+    scroller.dispatchEvent(new KeyboardEvent('keydown', { key: 'F5', bubbles: true }));
+    expect(scroller.querySelector('[role="status"]').textContent).toBe('Refreshing');
+    pull.destroy();
+    scroller.remove();
   });
 });

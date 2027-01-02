@@ -217,3 +217,98 @@ describe('createNovaHoverCard', () => {
     hover.destroy();
   });
 });
+
+describe('helper keyboard support', () => {
+  const press = (target, key, extra = {}) =>
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...extra }));
+
+  it('selects with the keyboard and cleans up after itself', () => {
+    const host = document.createElement('div');
+    host.innerHTML = '<div>a</div><div>b</div><div>c</div>';
+    document.body.append(host);
+    const band = NovaUI.createNovaRubberBand(host);
+    const [a, b, c] = host.children;
+    expect([a, b, c].map(item => item.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
+    expect(host.getAttribute('role')).toBe('listbox');
+    a.focus();
+    press(a, ' ');
+    expect(band.selected).toEqual([a]);
+    press(a, 'ArrowRight', { shiftKey: true });
+    press(b, 'ArrowRight', { shiftKey: true });
+    expect(band.selected).toEqual([a, b, c]);
+    press(c, 'ArrowLeft', { shiftKey: true });
+    expect(band.selected).toEqual([a, b]);
+    expect(document.activeElement).toBe(b);
+    expect(host.nextElementSibling.textContent).toBe('2 selected');
+    press(b, 'Escape');
+    expect(band.selected).toEqual([]);
+    press(b, 'a', { ctrlKey: true });
+    expect(band.selected).toEqual([a, b, c]);
+    band.destroy();
+    expect(a.hasAttribute('tabindex')).toBe(false);
+    expect(host.hasAttribute('role')).toBe(false);
+    expect(document.querySelector('.nova-announcer')).toBeNull();
+    host.remove();
+  });
+
+  it('gives reorder items a tab stop and announces the move', () => {
+    const list = document.createElement('ul');
+    list.innerHTML = '<li>one</li><li>two</li>';
+    document.body.append(list);
+    const reorder = NovaUI.createNovaDragReorder(list);
+    const first = list.firstElementChild;
+    expect(first.getAttribute('tabindex')).toBe('0');
+    press(first, 'ArrowDown', { altKey: true });
+    expect(list.nextElementSibling.textContent).toBe('Moved to position 2 of 2');
+    reorder.destroy();
+    expect(first.hasAttribute('tabindex')).toBe(false);
+    list.remove();
+  });
+});
+
+describe('scroll and grid movement', () => {
+  const press = (target, key) =>
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+
+  it('moves a teaching tip with its scrolled target, and stops once removed', () => {
+    const target = document.createElement('button');
+    target.id = 'tip-target';
+    let bottom = 200;
+    target.getBoundingClientRect = () => ({ left: 20, bottom });
+    const tip = document.createElement('nova-teaching-tip');
+    tip.setAttribute('target', '#tip-target');
+    tip.setAttribute('open', '');
+    document.body.append(target, tip);
+    bottom = 120;
+    target.dispatchEvent(new Event('scroll'));
+    expect(tip.style.top).toBe('130px');
+    expect(tip.hasAttribute('open')).toBe(true);
+    tip.remove();
+    bottom = 50;
+    document.dispatchEvent(new Event('scroll'));
+    expect(tip.style.top).toBe('130px');
+    target.remove();
+  });
+
+  it('jumps a row with Up and Down', () => {
+    const host = document.createElement('div');
+    for (let index = 0; index < 4; index += 1) {
+      const item = document.createElement('div');
+      const left = (index % 2) * 50;
+      const top = Math.floor(index / 2) * 30;
+      item.getBoundingClientRect = () => ({ left, top, bottom: top + 20, width: 40, height: 20 });
+      host.append(item);
+    }
+    document.body.append(host);
+    const band = NovaUI.createNovaRubberBand(host);
+    host.children[1].focus();
+    press(host.children[1], 'ArrowDown');
+    expect(document.activeElement).toBe(host.children[3]);
+    press(host.children[3], 'ArrowDown');
+    expect(document.activeElement).toBe(host.children[3]);
+    press(host.children[3], 'ArrowUp');
+    expect(document.activeElement).toBe(host.children[1]);
+    band.destroy();
+    host.remove();
+  });
+});
