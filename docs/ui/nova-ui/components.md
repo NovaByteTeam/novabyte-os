@@ -1490,6 +1490,8 @@ A scrollable list in which every row has the same height.
 | `renderItem` | A function that gets `(item, index)` and returns the element for that row. |
 | `visibleRange` | `{ first, last }`: the indexes of the rows currently in the page. |
 | `scrollToIndex(index, options)` | Scrolls so the row at `index` is visible. `options.align` is `start`, `center` or `end`. |
+| `searchText` | Optional function `searchText(item, index)` returning the text the find bar matches. Set it when `renderItem` is slow or has side effects. |
+| `novaFindSource` | Read-only. What the [find bar](#find-bar) searches: `count()`, `texts(index)` and `reveal(index)`. |
 
 ```html
 <nova-virtual-list id="contacts" row-height="40" overscan="4"
@@ -1520,6 +1522,9 @@ row in your data and not in the row element.
 ### nova-data-table
 
 A sortable table of rows and columns.
+
+The [find bar](#find-bar) searches every cell value, including rows that are
+not in the page, and column headers as ordinary text.
 
 | Attribute | Behavior |
 |---|---|

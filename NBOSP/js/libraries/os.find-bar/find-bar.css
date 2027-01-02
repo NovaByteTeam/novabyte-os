@@ -1,0 +1,86 @@
+.nova-find {
+  position: absolute;
+  top: 40px;
+  right: 8px;
+  z-index: 100;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  width: 360px;
+  max-width: calc(100% - 16px);
+  padding: 6px;
+  border: 1px solid var(--border, #30363d);
+  border-radius: 8px;
+  background: var(--bg-elevated, #1b1f23);
+  color: var(--text-primary, #f0f3f6);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+  font: 13px system-ui, sans-serif;
+}
+
+.nova-find.nova-find-low {
+  top: auto;
+  bottom: 8px;
+}
+
+.nova-find input {
+  flex: 1 1 100px;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--border, #30363d);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.nova-find button {
+  min-width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.nova-find button:hover {
+  background: rgb(127 127 127 / 25%);
+}
+
+.nova-find :focus-visible {
+  outline: 2px solid var(--accent, #58a6ff);
+  outline-offset: 1px;
+}
+
+.nova-find-count {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.nova-find-note {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.nova-find-note:empty {
+  display: none;
+}
+
+::highlight(nova-find) {
+  background-color: #ffe066;
+  color: #111;
+}
+
+::highlight(nova-find-current) {
+  background-color: #ff8c1a;
+  color: #111;
+}
+
+[data-nova-find-current] {
+  outline: 3px solid #ff8c1a !important;
+  outline-offset: 1px;
+}

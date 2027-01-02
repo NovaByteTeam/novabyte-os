@@ -156,6 +156,12 @@
     "systemOnly": true
   },
   {
+    "id": "os.find-bar",
+    "api": 1,
+    "file": "js/libraries/os.find-bar.novalib",
+    "systemOnly": true
+  },
+  {
     "id": "os.frame-security",
     "api": 1,
     "file": "js/libraries/os.frame-security.novalib",

@@ -2403,6 +2403,11 @@ if (hasDom) {
   // never build HTML from strings, so app pages stay script-CSP clean.
 
   const NOVA_VLIST_ROW_HEIGHT = 36;
+  // Queued so the find bar re-reads after the sort or swap has been applied.
+  function announceNovaFindData(element) {
+    queueMicrotask(() => element.dispatchEvent(new CustomEvent('nova-find-data', { bubbles: true })));
+  }
+
   let novaDataTableSerial = 0;
   const NOVA_VLIST_OVERSCAN = 3;
 
@@ -2416,6 +2421,7 @@ if (hasDom) {
     set items(value) {
       this.__novaItems = Array.isArray(value) ? value : [];
       scheduleNovaRender(this);
+      announceNovaFindData(this);
     }
 
     get renderItem() { return this.__novaRenderItem ?? null; }
@@ -2428,6 +2434,27 @@ if (hasDom) {
     }
 
     get visibleRange() { return this.__novaWindow ?? { first: 0, last: -1 }; }
+
+    // What the shell's find bar searches. Set searchText(item, index) when
+    // rendering a row is too costly, or has side effects.
+    get novaFindSource() {
+      // A data table's body searches cell values, not rendered rows.
+      if (this.__novaTable) return this.__novaTable.__findSource();
+      return {
+        count: () => this.items.length,
+        texts: index => {
+          const item = this.items[index];
+          if (typeof this.searchText === 'function') return [String(this.searchText(item, index))];
+          const content = this.__novaRenderItem ? this.__novaRenderItem(item, index) : item;
+          return [content instanceof Node ? content.textContent : String(content ?? '')];
+        },
+        reveal: async index => {
+          this.scrollToIndex(index);
+          await new Promise(resolve => requestAnimationFrame(() => resolve()));
+          return [...this.querySelectorAll(`.nova-vlist-row[aria-posinset="${index + 1}"]`)];
+        },
+      };
+    }
 
     connectedCallback() {
       if (this.__novaReady) return;
@@ -2546,6 +2573,7 @@ if (hasDom) {
       this.__novaItems = Array.isArray(value) ? value : [];
       this.__novaSelectedRows = new Set();
       scheduleNovaRender(this);
+      announceNovaFindData(this);
     }
 
     get sortKey() { return this.__novaSortKey ?? null; }
@@ -2553,12 +2581,14 @@ if (hasDom) {
       this.__novaSortKey = typeof value === 'string' && value ? value : null;
       if (this.__novaSortKey && !this.sortDir) this.__novaSortDir = 'asc';
       scheduleNovaRender(this);
+      announceNovaFindData(this);
     }
 
     get sortDir() { return this.__novaSortDir ?? null; }
     set sortDir(value) {
       this.__novaSortDir = value === 'asc' || value === 'desc' ? value : null;
       scheduleNovaRender(this);
+      announceNovaFindData(this);
     }
 
     get selectedRows() { return [...(this.__novaSelectedRows ?? [])]; }
@@ -2609,6 +2639,7 @@ if (hasDom) {
       const list = document.createElement('nova-virtual-list');
       list.setAttribute('role', 'rowgroup');
       list.__novaRowRole = 'row';
+      list.__novaTable = this;
       this.__list = list;
       body.append(list);
       this.__body = body;
@@ -2637,6 +2668,30 @@ if (hasDom) {
       });
       this.__initColumnResize();
       scheduleNovaRender(this);
+    }
+
+    __findSource() {
+      let sorted = null;
+      return {
+        count: () => (sorted = this.__sortedItems()).length,
+        texts: index => {
+          const item = (sorted ??= this.__sortedItems())[index];
+          return this.__orderedColumns().map((column, col) => {
+            const value = item?.[column.key];
+            if (typeof this.renderCell === 'function') {
+              const rendered = this.renderCell(value, { item, column, index, col });
+              return rendered instanceof Node ? rendered.textContent : String(rendered ?? '');
+            }
+            return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+          });
+        },
+        reveal: async index => {
+          this.__list.scrollToIndex(index);
+          await new Promise(resolve => requestAnimationFrame(() => resolve()));
+          const row = this.__list.querySelector(`.nova-vlist-row[aria-posinset="${index + 1}"]`);
+          return [...row?.querySelectorAll('.nova-table-cell:not(.nova-table-select-cell)') ?? []];
+        },
+      };
     }
 
     disconnectedCallback() {
@@ -2831,6 +2886,7 @@ if (hasDom) {
       else {
         this.__novaSortKey = key;
         this.__novaSortDir = 'asc';
+        announceNovaFindData(this);
       }
       this.dispatchEvent(new CustomEvent('sortchange', {
         bubbles: true,

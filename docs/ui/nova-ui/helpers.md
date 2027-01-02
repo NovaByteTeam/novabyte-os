@@ -504,3 +504,56 @@ const themed = await NovaUI.ready;
 
 document.querySelector('#status').textContent = themed ? 'System theme' : 'Default theme';
 ```
+
+## Find bar
+
+Ctrl+F (Command+F) in a window opens the shell's find bar. Enter and Ctrl+G
+go to the next match, Shift reverses, and Escape closes the bar. An app that
+handles Ctrl+F itself and calls `preventDefault()` keeps the key. Terminals
+always keep it.
+
+What gets searched depends on where your app runs:
+
+- In a host-page app, visible text, field values, open shadow roots, and every
+  item of a `nova-virtual-list` or `nova-data-table`.
+- In a sandboxed app, the shell uses the webview's own find. It only sees what
+  the app has drawn, so rows a virtual list has not rendered are missed. The
+  bar says so under the input.
+
+The bar never searches password fields, closed disclosures or inactive tabs.
+It cannot read canvases, images or embedded frames, and says so when a window
+has them. Closed shadow roots cannot be detected at all, so they are skipped
+without a notice. Results stop at 1000 and show as `1000+`.
+
+Case is ignored, and so are accents on Latin and Greek letters. Marks that
+change the letter, such as kana voicing, still count.
+
+Host-page apps with paged or drawn content can supply their own provider. It
+has four methods and a `current` index that is `-1` when no match is selected:
+
+```js
+const pages = ['first page', 'second page'];
+let matches = [];
+let current = -1;
+
+const step = delta => {
+  const next = current < 0 ? (delta > 0 ? 0 : matches.length - 1) : current + delta;
+  current = next >= 0 && next < matches.length ? next : -1;
+  return current >= 0;
+};
+
+window.NovaFind?.registerProvider(document.querySelector('#report'), {
+  get current() { return current; },
+  async search(query) {
+    matches = pages.filter(page => page.includes(query));
+    current = -1;
+    return { total: matches.length, capped: false, notes: [] };
+  },
+  next: () => step(1),
+  previous: () => step(-1),
+  clear: () => { matches = []; current = -1; },
+});
+```
+
+`search` also receives `{ signal }`, which aborts when the user types again.
+`registerProvider` returns a function that removes the provider.

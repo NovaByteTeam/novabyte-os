@@ -1,0 +1,19 @@
+{
+  "id": "os.find-bar",
+  "name": "NovaByte Find Bar",
+  "version": "3.0.2",
+  "kind": "library",
+  "api": 1,
+  "systemOnly": true,
+  "entry": "find-bar.js",
+  "styles": [
+    "find-bar.css"
+  ],
+  "exports": [
+    "createFindBar",
+    "createTextProvider",
+    "createDataProvider",
+    "createWebviewProvider"
+  ],
+  "uses": []
+}
