@@ -336,6 +336,15 @@ describe('nova-toggle', () => {
     expect(toggle.checked).toBe(true);
   });
 
+  it('reports the new state in change, as beforechange reports the proposed one', () => {
+    const [toggle] = mount('<nova-toggle></nova-toggle>').children;
+    const changes = [];
+    toggle.addEventListener('change', event => changes.push(event.detail));
+    toggle.click();
+    toggle.click();
+    expect(changes).toEqual([{ checked: true }, { checked: false }]);
+  });
+
   it('lays its label text out beside the switch, not under the thumb', () => {
     const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '');
@@ -454,6 +463,7 @@ describe('nova-checkbox', () => {
     expect(box.checked).toBe(false);
     expect(box.getAttribute('aria-checked')).toBe('false');
     expect(changes).toHaveBeenCalledTimes(2);
+    expect(changes.mock.calls.map(call => call[0].detail)).toEqual([{ checked: true }, { checked: false }]);
   });
 
   it('accepts a checked attribute or property without firing change', () => {

@@ -126,23 +126,24 @@ Unfixed security issues carry only an id, the component and
 
 | Id | Severity | Component | File:line | How reproduced | Status |
 |---|---|---|---|---|---|
-| F1 | medium (visual) | nova-toggle | nova-ui.css:309–363 | `<nova-toggle checked>Wi-Fi</nova-toggle>`, the documented and tested markup, wrapped the text inside the 40px switch and spilled it over the rows below (screenshot, all seven themes); stylesheet test added | fixed, commit pending |
-| F2 | low (a11y/docs) | nova-toggle, nova-checkbox | nova-ui.js:181 | `change` is a plain `Event`; components.md promises `event.detail.checked` | open |
-| F3 | medium (a11y) | nova-data-table | nova-ui.js:2847 | two tables on one page: cell ids `nova-table-cell-0-0` repeat and the second table's `aria-activedescendant` resolves to the first table's cell (Chromium probe) | open |
+| F1 | medium (visual) | nova-toggle | nova-ui.css:309–363 | `<nova-toggle checked>Wi-Fi</nova-toggle>`, the documented and tested markup, wrapped the text inside the 40px switch and spilled it over the rows below (screenshot, all seven themes); stylesheet test added | fixed, 191b710c |
+| F2 | low (a11y/docs) | nova-toggle, nova-checkbox | nova-ui.js:181 | `change` was a plain `Event`; components.md promises `event.detail.checked` (failing unit test) | fixed, see next commit |
+| F3 | medium (a11y) | nova-data-table | nova-ui.js:2847 | two tables on one page: cell ids `nova-table-cell-0-0` repeat and the second table's `aria-activedescendant` resolves to the first table's cell (Chromium and jsdom probes) | open |
 | F4 | medium (visual) | nova-combobox, nova-tooltip | nova-ui.js:3489–3508, 3799–3834 | inside `transform: scale(1)` (every app window) the fixed popup/tooltip opens at the viewport coordinates of its anchor, offset by the container (Chromium probe: anchor at 300,200, popup at 600,446) | open |
-| F5 | low (a11y) | nova-combobox | nova-ui.js:3313, 3335 | two comboboxes without an id share `nova-combobox-listbox`; both `aria-controls` point at the first popup | open |
+| F5 | low (a11y) | nova-combobox | nova-ui.js:3313, 3335 | two comboboxes without an id share `nova-combobox-listbox`; both `aria-controls` point at the first popup (jsdom probe) | open |
 | F6 | low (visual) | nova-tag-input, nova-chip | nova-ui.css:1971, 1996 | a tag without spaces longer than the box draws past the input's border (screenshot) | open |
-| F7 | low (visual) | nova-data-table | nova-ui.js:2784, 2849 | `align: 'end'` (documented) left-aligns; only `'right'` (examples doc) aligns end | open |
+| F7 | low (visual) | nova-data-table | nova-ui.js:2784, 2849 | `align: 'end'` (documented) left-aligns; only `'right'` (examples doc) aligns end (jsdom and Chromium probes) | open |
 | F8 | docs | several | docs/ | `createNovaCommandPalette` Escape closes with text present; `createNovaToggle` `signal` is an AbortSignal; `nova-menu` host role is `group`; Enter activates then edits; `scrollToIndex` has no centre handling; `nova-menu-item` `label`/`shortcut` missing from the reference | open |
-| F9 | low | nova-teaching-tip | nova-ui.js:5676–5679 | window resize listener removed on disconnect and never re-added on reconnect | unconfirmed |
-| F10 | low | nova-pips-pager | nova-ui.js:5636–5640 | `count="0"` then ArrowRight indexes `children[-1].focus()` | unconfirmed |
-| F11 | low (a11y) | nova-field | nova-ui.js:951–963 | label `for` and `aria-describedby` are aimed at the hidden form checkbox of a toggle; the toggle itself stays unnamed; clicking the label focuses the hidden input (Chromium probe) | unconfirmed |
-| F12 | low (a11y) | nova-avatar | nova-ui.js:2225–2229 | text content changed after connection leaves the old `aria-label` | unconfirmed |
+| F9 | low | nova-teaching-tip | nova-ui.js:5676–5679 | window resize listener removed on disconnect and never re-added on reconnect (jsdom: one render before, none after a move) | open |
+| F10 | low | nova-pips-pager | nova-ui.js:5636–5640 | `count="0"` then ArrowRight throws `Cannot read properties of undefined (reading 'focus')` (jsdom) | open |
+| F11 | low (a11y) | nova-field | nova-ui.js:951–963 | a toggle or checkbox inside a field has no `aria-labelledby` and no `aria-describedby`; the hidden form checkbox gets the description (jsdom); clicking the label focuses the hidden input (Chromium probe) | open |
+| F12 | low (a11y) | nova-avatar | nova-ui.js:2225–2229 | text content changed after connection leaves the old `aria-label` (jsdom: `AL` stays after `textContent = 'GH'`) | open |
 | F13 | low (a11y) | nova-tooltip | nova-ui.js:3779 | shows on a mouse click's focus; code comment and docs promise keyboard focus (Chromium probe) | open |
 
 ## Next step
 
-Commit F1, then reproduce F11 and F12 with failing tests, fix the data table
-(F3, F7) and the combobox and tooltip placement (F4, F5) with tests, then go
-on with the sheets for feedback, navigation, overlay, layout and data
-components.
+Fix the data table (F3, F7), the combobox and tooltip placement and ids
+(F4, F5), the field (F11), the avatar (F12), the pips pager (F10), the
+teaching tip (F9) and the tag overflow (F6), each with a failing test first,
+then go on with the sheets for feedback, navigation, overlay, layout and
+data components.

@@ -166,7 +166,8 @@ function createNovaEyeIcon(hidden) {
 // with the proposed state and is cancelable — an app can veto the flip with
 // event.preventDefault(), or a factory-provided onBeforeChange returning
 // false. Only interactive flips come through here, so a programmatic
-// `checked` write still never fires `change`.
+// `checked` write still never fires `change`, which reports the new state
+// in its detail as beforechange reports the proposed one.
 function requestFlip(element, { onBeforeChange } = {}) {
   const proposed = !element.checked;
   const request = new CustomEvent('beforechange', {
@@ -178,7 +179,7 @@ function requestFlip(element, { onBeforeChange } = {}) {
   if (request.defaultPrevented) return;
   if (typeof onBeforeChange === 'function' && onBeforeChange(proposed) === false) return;
   element.checked = proposed;
-  element.dispatchEvent(new Event('change', { bubbles: true }));
+  element.dispatchEvent(new CustomEvent('change', { bubbles: true, detail: { checked: proposed } }));
 }
 
 function makeActivatable(element, { role, activate }) {
