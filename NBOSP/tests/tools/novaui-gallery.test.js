@@ -124,7 +124,8 @@ describe('the built surface', () => {
       'nova-tab', 'nova-disclosure', 'nova-nav', 'nova-nav-item', 'nova-modal', 'nova-popover',
       'nova-card', 'nova-list',
       'nova-list-item', 'nova-sidebar', 'nova-segmented', 'nova-segment', 'nova-progress', 'nova-split',
-      'nova-pane', 'nova-toolbar', 'nova-spacer', 'nova-group', 'nova-row', 'nova-stack', 'nova-grid']) {
+      'nova-pane', 'nova-toolbar', 'nova-spacer', 'nova-group', 'nova-row', 'nova-stack', 'nova-grid',
+      'nova-carousel', 'nova-hotkey-recorder', 'nova-emoji-picker', 'nova-index-scrubber', 'nova-fab']) {
       expect(content.querySelectorAll(name).length, name).toBeGreaterThan(0);
     }
     for (const className of ['nova-hover', 'nova-focus', 'nova-pressed']) {

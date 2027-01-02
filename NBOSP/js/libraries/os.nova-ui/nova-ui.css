@@ -1417,6 +1417,8 @@ nova-card {
 /* Sheet. The element is the overlay; one dialog panel inside. Escape, the
    backdrop and the close button dispatch close — the app owns `open`. */
 nova-sheet {
+  /* Above floating controls such as nova-fab (10). */
+  z-index: 100;
   position: fixed;
   inset: 0;
   display: flex;
@@ -3020,3 +3022,56 @@ nova-split[vertical] .nova-split-handle:is(:hover, .nova-hover, :focus-visible, 
 }
 :where(:not([data-nova-native-scrollbar], [data-nova-native-scrollbar] *))::-webkit-scrollbar-thumb:hover { border-width: 2px; background-color: var(--nova-accent); }
 :where(:not([data-nova-native-scrollbar], [data-nova-native-scrollbar] *))::-webkit-scrollbar-thumb:active { border-width: 1px; background-color: var(--nova-accent); }
+
+.nova-sheet-grabber { flex: none; align-self: center; width: 64px; height: 20px; margin: calc(-1 * var(--nova-space-6)) 0; padding: 0; border: 0; background: transparent; cursor: grab; touch-action: none; }
+.nova-sheet-grabber::before { content: ""; display: block; width: 36px; height: 5px; margin: auto; border-radius: 999px; background: var(--nova-text-2); }
+.nova-sheet-grabber:focus-visible, .nova-sheet-grabber.nova-focus { outline: 2px solid var(--nova-accent); outline-offset: 2px; }
+
+nova-carousel { display: flex; flex-direction: column; gap: var(--nova-space-4); min-width: 0; }
+.nova-carousel-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; border-radius: var(--nova-r-sm); }
+.nova-carousel-track::-webkit-scrollbar { display: none; }
+.nova-carousel-track > * { flex: 0 0 100%; box-sizing: border-box; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+.nova-carousel-track:focus-visible, .nova-carousel-track.nova-focus { outline: 2px solid var(--nova-accent); outline-offset: 2px; }
+.nova-carousel-controls { display: flex; align-items: center; justify-content: center; gap: var(--nova-space-6); }
+.nova-carousel-controls[hidden] { display: none; }
+
+.nova-carousel-controls > button, nova-hotkey-recorder > button, .nova-emoji-categories > button, .nova-emoji-grid > button {
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: var(--nova-r-control);
+  background: var(--nova-bg-elevated);
+  color: var(--nova-text);
+  font: var(--nova-font-size) var(--nova-font);
+  cursor: pointer;
+}
+.nova-carousel-controls > button { width: var(--nova-control-height); height: var(--nova-control-height); }
+.nova-carousel-controls > button:disabled, nova-hotkey-recorder > button:disabled { opacity: var(--nova-disabled-opacity); cursor: default; }
+.nova-carousel-controls > button:focus-visible, .nova-carousel-controls > button.nova-focus,
+nova-hotkey-recorder > button:focus-visible, nova-hotkey-recorder > button.nova-focus,
+.nova-emoji-categories > button:focus-visible, .nova-emoji-categories > button.nova-focus,
+.nova-emoji-grid > button:focus-visible, .nova-emoji-grid > button.nova-focus { outline: 2px solid var(--nova-accent); outline-offset: 2px; }
+
+nova-hotkey-recorder { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--nova-space-4); }
+nova-hotkey-recorder > button { min-width: 140px; height: var(--nova-control-height); padding: 0 var(--nova-space-5); }
+nova-hotkey-recorder > button[aria-pressed="true"] { border-color: var(--nova-accent); background: var(--nova-accent-muted); }
+
+nova-emoji-picker { display: flex; flex-direction: column; gap: var(--nova-space-4); width: 320px; max-width: 100%; }
+.nova-emoji-categories { display: flex; flex-wrap: wrap; gap: var(--nova-space-2); }
+.nova-emoji-categories > button { padding: var(--nova-space-1) var(--nova-space-3); font-size: var(--nova-font-size-caption); }
+.nova-emoji-categories > button[aria-pressed="true"] { background: var(--nova-accent-muted); border-color: var(--nova-accent); }
+.nova-emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: var(--nova-space-2); max-height: 180px; overflow-y: auto; padding: 4px; }
+.nova-emoji-grid > button { height: 36px; padding: 0; border-color: transparent; background: transparent; font-size: 20px; }
+.nova-emoji-grid > button:hover, .nova-emoji-grid > button.nova-hover { background: var(--nova-bg-hover); }
+
+nova-index-scrubber { display: flex; flex-direction: column; flex: none; width: 24px; user-select: none; touch-action: none; cursor: pointer; color: var(--nova-accent); font: 11px var(--nova-font); border-radius: 999px; }
+nova-index-scrubber > span { flex: 1; min-height: 0; display: grid; place-items: center; line-height: 1; }
+nova-index-scrubber:focus-visible, nova-index-scrubber.nova-focus { outline: 2px solid var(--nova-accent); outline-offset: 2px; }
+
+nova-fab { position: absolute; z-index: 10; inset-inline-end: calc(var(--nova-space-8) + env(safe-area-inset-right, 0px)); bottom: calc(var(--nova-space-8) + env(safe-area-inset-bottom, 0px)); }
+nova-fab[position="start"] { inset-inline: calc(var(--nova-space-8) + env(safe-area-inset-left, 0px)) auto; }
+nova-fab[fixed] { position: fixed; }
+nova-fab > button { display: flex; align-items: center; justify-content: center; gap: var(--nova-space-4); min-width: 52px; height: 52px; padding: 0 var(--nova-space-6); border: 0; border-radius: 999px; background: var(--nova-accent); color: var(--nova-on-accent); box-shadow: var(--nova-elevation-3); font: var(--nova-font-size) var(--nova-font); cursor: pointer; }
+nova-fab > button > span:first-child { font-size: 22px; line-height: 1; }
+nova-fab .nova-fab-label[hidden] { display: none; }
+nova-fab > button:hover, nova-fab > button.nova-hover { background: var(--nova-accent-hover); }
+nova-fab > button:focus-visible, nova-fab > button.nova-focus { outline: 2px solid var(--nova-accent); outline-offset: 2px; }
+nova-fab > button:disabled { opacity: var(--nova-disabled-opacity); cursor: default; }

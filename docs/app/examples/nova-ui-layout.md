@@ -237,6 +237,18 @@ Empty forms of each element. See the NovaUI components page for their children a
 <nova-teaching-tip target="#save" heading="Tip"></nova-teaching-tip>
 ```
 
+## Carousel, shortcuts, emoji, index rail and FAB
+
+```html
+<nova-carousel aria-label="Photos"><nova-card>One</nova-card><nova-card>Two</nova-card></nova-carousel>
+<nova-hotkey-recorder value="ctrl+shift+k" aria-label="Quick search"></nova-hotkey-recorder>
+<nova-emoji-picker></nova-emoji-picker>
+<div id="people"><div data-index-letter="A">Ada</div></div>
+<nova-index-scrubber for="people"></nova-index-scrubber>
+<nova-fab label="New note" extended></nova-fab>
+<nova-sheet placement="bottom" detents="0.4 0.9" heading="Details"></nova-sheet>
+```
+
 ## Adaptive and panel layouts
 
 ```html

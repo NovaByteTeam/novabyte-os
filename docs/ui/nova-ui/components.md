@@ -20,7 +20,7 @@ the rows of a table, is set as a property from script.
 | [Overlays](#overlays) | `nova-sheet`, `nova-modal`, `nova-popover`, `nova-tooltip` |
 | [Layout](#layout) | `nova-vstack`, `nova-hstack`, `nova-zstack`, `nova-spacer`, `nova-grid`, `nova-center`, `nova-page`, `nova-scroll`, `nova-layout`, `nova-split`, `nova-pane` |
 | [Data](#data) | `nova-virtual-list`, `nova-data-table`, `nova-tree` |
-| [Desktop controls](#desktop-controls) | `nova-command-bar`, `nova-menu-bar`, `nova-grid-view`, `nova-toggle-button`, `nova-split-button`, `nova-calendar-view`, `nova-color-picker`, `nova-progress-ring`, `nova-rating`, `nova-pips-pager`, `nova-teaching-tip` |
+| [Desktop controls](#desktop-controls) | `nova-command-bar`, `nova-menu-bar`, `nova-grid-view`, `nova-toggle-button`, `nova-split-button`, `nova-calendar-view`, `nova-color-picker`, `nova-progress-ring`, `nova-rating`, `nova-pips-pager`, `nova-teaching-tip`, `nova-carousel`, `nova-hotkey-recorder`, `nova-emoji-picker`, `nova-index-scrubber`, `nova-fab` |
 | [Adaptive and panel layouts](#adaptive-and-panel-layouts) | `nova-tile-grid`, `nova-adaptive`, `nova-navigation-view`, `nova-list-detail`, `nova-dock`, `nova-canvas`, `nova-viewbox`, `nova-relative-panel` |
 | [CSS-only primitives](#css-only-primitives) | `nova-spinner`, `nova-badge`, `nova-card`, `nova-stack`, `nova-toolbar`, `nova-group`, `nova-row` |
 | [Lifecycle and contracts](#lifecycle-and-contracts) | how the elements behave when moved, given odd data, or thrown errors |
@@ -1744,6 +1744,25 @@ Neither takes part in form submission.
 <nova-calendar-view value="2027-01-14" aria-label="Date"></nova-calendar-view>
 <nova-color-picker value="#58a6ff" aria-label="Color"></nova-color-picker>
 ```
+
+### Carousel, hotkey recorder, emoji picker, index scrubber, FAB and sheet detents
+
+```html
+<nova-carousel aria-label="Photos"><nova-card>One</nova-card><nova-card>Two</nova-card></nova-carousel>
+<nova-hotkey-recorder value="ctrl+shift+k" aria-label="Quick search"></nova-hotkey-recorder>
+<nova-emoji-picker></nova-emoji-picker>
+<div id="people"><div data-index-letter="A">Ada</div></div>
+<nova-index-scrubber for="people" style="height:300px"></nova-index-scrubber>
+<nova-fab label="New note" extended></nova-fab>
+<nova-sheet placement="bottom" detents="0.4 0.9" heading="Details"></nova-sheet>
+```
+
+- Carousel: `change` carries `detail.selected`. A mouse uses the arrows or pips; swiping needs touch or a trackpad. Off-screen slides are inert.
+- Hotkey recorder: `change` carries `detail.value`, empty when cleared. Escape cancels, Backspace clears. `+` and Space are refused, and combos the OS or browser reserves never reach the page.
+- Emoji picker: `pick` carries `detail.emoji` and `detail.name`. It is a hand-picked set, not all of Unicode. Put it in a `nova-popover` and open it with `createNovaShortcut` if you want a global key.
+- Index scrubber: give it a height. Mark list items with `data-index-letter`; a letter with no item jumps to the next one. `pick` carries `detail.letter`.
+- FAB: sits in the corner of its nearest positioned ancestor; `position="start"` moves it and `fixed` pins it to the viewport.
+- Detents: fractions of the sheet's height, for `placement="bottom"` only. `detent` is the current index and `detentchange` reports it. Arrow keys on the grabber step between them; going below the lowest dispatches `close`.
 
 ### nova-progress-ring, nova-rating and nova-pips-pager
 

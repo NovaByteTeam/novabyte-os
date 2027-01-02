@@ -1341,7 +1341,7 @@ if (hasDom) {
   // dialog panel. Escape, the backdrop and the close button all ask the app
   // to close by dispatching `close` — the app owns the open attribute.
   class NovaSheet extends HTMLElement {
-    static get observedAttributes() { return ['open', 'heading']; }
+    static get observedAttributes() { return ['open', 'heading', 'detents', 'detent', 'placement']; }
 
     connectedCallback() {
       if (this.__novaReady) {
@@ -1402,6 +1402,7 @@ if (hasDom) {
         if (this.open && event.target === this) this.dispatchEvent(new CustomEvent('close', { bubbles: true }));
       });
       this.__observePanel();
+      this.__syncDetents();
       if (this.open) {
         this.__rememberOpener();
         this.__panel.focus();
@@ -1433,7 +1434,9 @@ if (hasDom) {
     attributeChangedCallback(name) {
       if (!this.__novaReady || !this.__panel) return;
       novaSyncAttribute(this, name);
-      if (name === 'heading') {
+      if (name === 'detents' || name === 'detent' || name === 'placement') {
+        this.__syncDetents();
+      } else if (name === 'heading') {
         this.__heading.textContent = this.getAttribute('heading') ?? '';
         this.__panel.setAttribute('aria-label', this.getAttribute('heading') ?? '');
       } else if (this.open) {
@@ -1442,6 +1445,92 @@ if (hasDom) {
       } else {
         this.__restoreFocus(false);
       }
+    }
+
+    // Heights as fractions of the sheet, smallest first. Bad entries are dropped.
+    __detents() {
+      if (this.getAttribute('placement') !== 'bottom') return [];
+      const values = (this.getAttribute('detents') ?? '').split(/[\s,]+/).map(Number);
+      return [...new Set(values.filter(value => value > 0 && value <= 1))].sort((a, b) => a - b);
+    }
+
+    __detentIndex(stops) {
+      const index = Math.trunc(Number(this.getAttribute('detent')) || 0);
+      return Math.min(stops.length - 1, Math.max(0, index));
+    }
+
+    __setHeight(fraction) {
+      const height = fraction === null ? '' : `${fraction * 100}%`;
+      this.__panel.style.height = height;
+      this.__panel.style.maxHeight = height;
+    }
+
+    __moveTo(index) {
+      const stops = this.__detents();
+      const next = Math.min(stops.length - 1, Math.max(0, index));
+      const previous = this.__detentIndex(stops);
+      this.setAttribute('detent', String(next));
+      if (next !== previous) novaEmit(this, 'detentchange', { detent: next, fraction: stops[next] });
+    }
+
+    __requestClose() { this.dispatchEvent(new CustomEvent('close', { bubbles: true })); }
+
+    __syncDetents() {
+      const stops = this.__detents();
+      if (!stops.length) {
+        if (this.__grabber) {
+          this.__grabber.remove();
+          this.__grabber = null;
+          this.__setHeight(null);
+        }
+        return;
+      }
+      if (!this.__grabber) this.__grabber = this.__buildGrabber();
+      const index = this.__detentIndex(stops);
+      this.__grabber.setAttribute('aria-label', `Sheet height ${Math.round(stops[index] * 100)}%, use up and down arrows`);
+      this.__setHeight(stops[index]);
+    }
+
+    __buildGrabber() {
+      const grabber = novaEl('button', { type: 'button', class: 'nova-sheet-grabber' });
+      let drag = null;
+      grabber.addEventListener('keydown', event => {
+        const step = { ArrowUp: 1, ArrowDown: -1 }[event.key];
+        if (!step) return;
+        event.preventDefault();
+        const current = this.__detentIndex(this.__detents());
+        if (step < 0 && current === 0) this.__requestClose();
+        else this.__moveTo(current + step);
+      });
+      grabber.addEventListener('pointerdown', event => {
+        if (event.button !== 0) return;
+        grabber.setPointerCapture?.(event.pointerId);
+        drag = { y: event.clientY, height: this.__panel.offsetHeight, room: this.clientHeight, fraction: null };
+      });
+      grabber.addEventListener('pointermove', event => {
+        if (!drag || !drag.room) return;
+        drag.fraction = Math.min(1, Math.max(0, (drag.height + drag.y - event.clientY) / drag.room));
+        this.__setHeight(drag.fraction);
+      });
+      const end = event => {
+        if (!drag) return;
+        const { fraction } = drag;
+        drag = null;
+        const stops = this.__detents();
+        if (event.type === 'pointercancel' || fraction === null || !stops.length) return this.__syncDetents();
+        // Dragged well under the smallest stop: treat it as a dismissal.
+        if (fraction < stops[0] / 2) {
+          this.__syncDetents();
+          return this.__requestClose();
+        }
+        const nearest = stops.reduce((best, stop, i) => Math.abs(stop - fraction) < Math.abs(stops[best] - fraction) ? i : best, 0);
+        this.__moveTo(nearest);
+        this.__syncDetents();
+      };
+      grabber.addEventListener('pointerup', end);
+      grabber.addEventListener('pointercancel', end);
+      this.__panel.prepend(grabber);
+      return grabber;
     }
 
     // The element that has the focus when the sheet opens gets it back when
@@ -6300,6 +6389,348 @@ if (hasDom) {
     }
   }
 
+  class NovaCarousel extends NovaSimple {
+    static get observedAttributes() { return ['selected']; }
+    get selected() { return this.number('selected', 0); }
+    set selected(value) { this.setAttribute('selected', value); }
+
+    connectedCallback() {
+      super.connectedCallback();
+      this.__mutations ??= new MutationObserver(() => this.__adopt());
+      this.__mutations.observe(this, { childList: true });
+      this.__mutations.observe(this.__track, { childList: true });
+      if (typeof ResizeObserver === 'function') {
+        this.__size ??= new ResizeObserver(() => this.__align('auto'));
+        this.__size.observe(this.__track);
+      }
+      this.__adopt();
+    }
+
+    disconnectedCallback() {
+      this.__mutations?.disconnect();
+      this.__size?.disconnect();
+      clearTimeout(this.__settle);
+    }
+
+    setup() {
+      this.setAttribute('role', 'region');
+      this.setAttribute('aria-roledescription', 'carousel');
+      this.__track = novaEl('div', { class: 'nova-carousel-track', tabindex: '0' });
+      this.__previous = novaEl('button', { type: 'button', 'aria-label': 'Previous slide' }, '‹');
+      this.__next = novaEl('button', { type: 'button', 'aria-label': 'Next slide' }, '›');
+      this.__pips = document.createElement('nova-pips-pager');
+      this.__pips.setAttribute('aria-label', 'Slides');
+      this.__controls = novaEl('div', { class: 'nova-carousel-controls' });
+      this.__controls.append(this.__previous, this.__pips, this.__next);
+      this.__track.append(...this.childNodes);
+      this.append(this.__track, this.__controls);
+      this.__previous.addEventListener('click', () => this.__go(this.selected - 1));
+      this.__next.addEventListener('click', () => this.__go(this.selected + 1));
+      this.__pips.addEventListener('change', event => {
+        event.stopPropagation();
+        this.__go(event.detail.selected);
+      });
+      this.__track.addEventListener('keydown', event => {
+        // Arrows typed in a field on a slide belong to the field.
+        if (event.target !== this.__track) return;
+        const rtl = getComputedStyle(this).direction === 'rtl';
+        const step = (NOVA_STEP[event.key] ?? 0) * (rtl ? -1 : 1);
+        if (!step) return;
+        event.preventDefault();
+        this.__go(this.selected + step);
+      });
+      // Swipes scroll natively; read the page once the scrolling stops.
+      this.__track.addEventListener('scroll', () => {
+        clearTimeout(this.__settle);
+        this.__settle = setTimeout(() => {
+          const width = this.__track.clientWidth;
+          if (width) this.__go(Math.round(Math.abs(this.__track.scrollLeft) / width), { scroll: false });
+        }, 120);
+      });
+    }
+
+    __adopt() {
+      for (const node of [...this.childNodes]) {
+        if (node.nodeType === Node.ELEMENT_NODE && node !== this.__track && node !== this.__controls) this.__track.append(node);
+      }
+      this.render();
+      this.__align('auto');
+    }
+
+    __go(index, { scroll = true } = {}) {
+      const next = Math.min(this.__track.children.length - 1, Math.max(0, index));
+      if (next < 0 || next === this.selected) return;
+      this.__quiet = !scroll;
+      this.selected = next;
+      this.__quiet = false;
+      novaEmit(this, 'change', { selected: next });
+    }
+
+    __align(behavior) {
+      const slides = this.__track.children;
+      const slide = slides[this.selected];
+      if (!slide) return;
+      this.__track.scrollTo?.({ left: slide.offsetLeft - slides[0].offsetLeft, behavior: novaMotionOk(this) ? behavior : 'auto' });
+    }
+
+    render() {
+      const slides = [...this.__track.children];
+      const clamped = Math.min(Math.max(0, Math.trunc(this.selected)), Math.max(0, slides.length - 1));
+      if (slides.length && clamped !== this.selected) {
+        this.selected = clamped;
+        return;
+      }
+      // Off-screen slides must not be reachable by Tab or screen readers.
+      slides.forEach((slide, i) => { slide.inert = i !== clamped; });
+      this.__controls.hidden = slides.length < 2;
+      this.__pips.setAttribute('count', slides.length);
+      this.__pips.setAttribute('selected', clamped);
+      // A focused button that becomes disabled would drop focus to the page.
+      const focused = document.activeElement;
+      this.__previous.disabled = clamped === 0;
+      this.__next.disabled = clamped >= slides.length - 1;
+      if ((focused === this.__previous && this.__previous.disabled) || (focused === this.__next && this.__next.disabled)) this.__track.focus();
+      if (!this.__quiet) this.__align('smooth');
+    }
+  }
+
+  // Keys that cannot round-trip through the "ctrl+shift+k" shortcut format.
+  const NOVA_MODIFIER_KEYS = ['Control', 'Shift', 'Alt', 'Meta', 'AltGraph', 'CapsLock'];
+
+  class NovaHotkeyRecorder extends NovaSimple {
+    static get observedAttributes() { return ['value', 'disabled', 'aria-label']; }
+    get value() { return this.getAttribute('value') ?? ''; }
+    set value(value) { this.setAttribute('value', value); }
+
+    setup() {
+      this.__button = novaEl('button', { type: 'button' });
+      this.__hint = novaEl('span', { class: 'nova-caption', role: 'status' });
+      this.append(this.__button, this.__hint);
+      this.__button.addEventListener('click', () => this.__record(!this.__recording));
+      this.__button.addEventListener('blur', () => this.__record(false));
+      this.__button.addEventListener('keydown', event => this.__onKey(event));
+      // Space fires click on keyup, which would restart recording.
+      this.__button.addEventListener('keyup', event => { if (this.__recording || event.key === ' ') event.preventDefault(); });
+    }
+
+    __record(on, hint = '') {
+      this.__recording = on && !this.hasAttribute('disabled');
+      this.__hint.textContent = this.__recording ? 'Esc cancels, Backspace clears' : hint;
+      this.render();
+    }
+
+    __commit(value) {
+      const changed = value !== this.value;
+      this.value = value;
+      this.__record(false);
+      if (changed) novaEmit(this, 'change', { value });
+    }
+
+    __onKey(event) {
+      if (!this.__recording) return;
+      if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey) return this.__record(false);
+      // Nothing typed while recording may trigger the app's own shortcuts.
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat || event.isComposing || NOVA_MODIFIER_KEYS.includes(event.key)) return;
+      const mods = ['ctrl', 'meta', 'alt', 'shift'].filter(mod => event[`${mod}Key`]);
+      if (!mods.length && event.key === 'Escape') return this.__record(false);
+      if (!mods.length && (event.key === 'Backspace' || event.key === 'Delete')) return this.__commit('');
+      if (event.key === '+' || event.key === ' ' || event.key === 'Dead' || event.key === 'Unidentified') {
+        this.__hint.textContent = 'That key cannot be used';
+        return;
+      }
+      if (!mods.some(mod => mod !== 'shift') && !/^F\d{1,2}$/.test(event.key)) {
+        this.__hint.textContent = 'Add Ctrl, Alt or Meta';
+        return;
+      }
+      this.__commit([...mods, event.key.length === 1 ? event.key.toLowerCase() : event.key].join('+'));
+    }
+
+    render() {
+      let label = 'Not set';
+      if (this.value) {
+        try { label = formatNovaShortcut(this.value); }
+        catch (error) {
+          if (!(error instanceof TypeError)) throw error;
+          label = 'Invalid shortcut';
+        }
+      }
+      if (this.hasAttribute('disabled')) this.__recording = false;
+      this.__button.textContent = this.__recording ? 'Press keys…' : label;
+      this.__button.disabled = this.hasAttribute('disabled');
+      this.__button.setAttribute('aria-pressed', String(Boolean(this.__recording)));
+      this.__button.setAttribute('aria-label', `${this.getAttribute('aria-label') ?? 'Shortcut'}: ${this.__button.textContent}`);
+    }
+  }
+
+  // A curated set, not all of Unicode: "glyph name" pairs, searched by name.
+  const NOVA_EMOJI = {
+    Smileys: '😀 grin|😂 joy laugh|🙂 smile|😉 wink|😍 heart eyes love|😎 cool sunglasses|🤔 thinking|😅 sweat|😭 cry sob|😡 angry|😴 sleep|🤯 mind blown|🥳 party|🙃 upside down|💀 skull|🤖 robot',
+    People: '👍 thumbs up yes|👎 thumbs down no|👏 clap|🙏 pray thanks|👋 wave hello|💪 muscle strong|👀 eyes look|🤝 handshake|✌️ peace|🤷 shrug',
+    Nature: '🐶 dog|🐱 cat|🦊 fox|🐢 turtle|🌲 tree|🌸 blossom flower|☀️ sun|🌙 moon|⭐ star|🔥 fire|🌧️ rain|❄️ snow',
+    Food: '🍎 apple|🍌 banana|🍕 pizza|🍔 burger|🍟 fries|🌮 taco|🍣 sushi|🍰 cake|☕ coffee|🍺 beer',
+    Objects: '💻 laptop computer|📱 phone|⌨️ keyboard|🖱️ mouse|💾 floppy save|📁 folder|📎 paperclip|🔒 lock|🔑 key|🔍 search magnifier|💡 idea bulb|🐛 bug|🚀 rocket ship|🎉 tada celebrate',
+    Symbols: '❤️ red heart|✅ check done|❌ cross|⚠️ warning|→ right arrow|← left arrow|↑ up arrow|↓ down arrow|• bullet|— em dash|… ellipsis|© copyright|® registered|™ trademark|° degree|± plus minus|× multiply|÷ divide|≠ not equal|≤ less equal|≥ greater equal|∞ infinity|€ euro|£ pound|¥ yen|⌘ command|⌥ option|⇧ shift',
+  };
+
+  class NovaEmojiPicker extends NovaSimple {
+    setup() {
+      this.setAttribute('role', 'group');
+      if (!this.hasAttribute('aria-label')) this.setAttribute('aria-label', 'Emoji and symbols');
+      this.__category = Object.keys(NOVA_EMOJI)[0];
+      this.__search = novaEl('input', { type: 'search', class: 'nova-input', placeholder: 'Search', 'aria-label': 'Search emoji and symbols' });
+      this.__tabs = novaEl('div', { class: 'nova-emoji-categories' });
+      this.__grid = novaEl('div', { class: 'nova-emoji-grid' });
+      this.__empty = novaEl('p', { class: 'nova-caption', role: 'status' });
+      for (const name of Object.keys(NOVA_EMOJI)) {
+        const tab = novaEl('button', { type: 'button' }, name);
+        tab.addEventListener('click', () => {
+          this.__category = name;
+          this.__search.value = '';
+          this.render();
+        });
+        this.__tabs.append(tab);
+      }
+      this.append(this.__search, this.__tabs, this.__grid, this.__empty);
+      this.__search.addEventListener('input', event => { event.stopPropagation(); this.render(); });
+      this.__search.addEventListener('change', event => event.stopPropagation());
+      this.__search.addEventListener('keydown', event => {
+        if (event.key !== 'ArrowDown') return;
+        event.preventDefault();
+        this.__grid.firstElementChild?.focus();
+      });
+      this.__grid.addEventListener('click', event => {
+        const cell = event.target.closest('button');
+        if (cell) novaEmit(this, 'pick', { emoji: cell.textContent, name: cell.title });
+      });
+      this.__grid.addEventListener('keydown', event => this.__onGridKey(event));
+    }
+
+    __onGridKey(event) {
+      const cells = [...this.__grid.children];
+      const at = cells.indexOf(event.target);
+      if (at < 0) return;
+      // Count the cells in the first row, since the width decides the columns.
+      const columns = cells.filter(cell => cell.offsetTop === cells[0].offsetTop).length || 1;
+      const next = { ArrowLeft: at - 1, ArrowRight: at + 1, ArrowUp: at - columns, ArrowDown: at + columns, Home: 0, End: cells.length - 1 }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      if (!cells[next]) return;
+      cells[at].tabIndex = -1;
+      cells[next].tabIndex = 0;
+      cells[next].focus();
+    }
+
+    render() {
+      const query = this.__search.value.trim().toLowerCase();
+      const groups = query ? Object.values(NOVA_EMOJI) : [NOVA_EMOJI[this.__category]];
+      const matches = groups.join('|').split('|').map(entry => {
+        const space = entry.indexOf(' ');
+        return [entry.slice(0, space), entry.slice(space + 1)];
+      }).filter(([, name]) => name.includes(query));
+      this.__grid.replaceChildren(...matches.map(([glyph, name], i) => {
+        const cell = novaEl('button', { type: 'button', title: name, 'aria-label': name }, glyph);
+        cell.tabIndex = i === 0 ? 0 : -1;
+        return cell;
+      }));
+      this.__empty.textContent = matches.length ? '' : 'No matches';
+      [...this.__tabs.children].forEach(tab => tab.setAttribute('aria-pressed', String(!query && tab.textContent === this.__category)));
+    }
+  }
+
+  class NovaIndexScrubber extends NovaSimple {
+    static get observedAttributes() { return ['letters']; }
+
+    setup() {
+      this.tabIndex = 0;
+      this.setAttribute('role', 'slider');
+      this.setAttribute('aria-orientation', 'vertical');
+      if (!this.hasAttribute('aria-label')) this.setAttribute('aria-label', 'Jump to letter');
+      this.__at = 0;
+      let dragging = false;
+      const fromPointer = event => {
+        const box = this.getBoundingClientRect();
+        if (box.height) this.__pick(Math.floor((event.clientY - box.top) / box.height * this.__letters.length));
+      };
+      this.addEventListener('pointerdown', event => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        dragging = true;
+        this.focus();
+        this.setPointerCapture?.(event.pointerId);
+        fromPointer(event);
+      });
+      this.addEventListener('pointermove', event => { if (dragging) fromPointer(event); });
+      for (const type of ['pointerup', 'pointercancel']) this.addEventListener(type, () => { dragging = false; });
+      this.addEventListener('keydown', event => {
+        const next = { ArrowUp: this.__at - 1, ArrowDown: this.__at + 1, Home: 0, End: this.__letters.length - 1 }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        this.__pick(next);
+      });
+    }
+
+    __pick(index) {
+      const at = Math.min(this.__letters.length - 1, Math.max(0, index));
+      const letter = this.__letters[at];
+      const changed = at !== this.__at;
+      this.__at = at;
+      this.__announce();
+      this.__scrollTo(at);
+      if (changed) novaEmit(this, 'pick', { letter });
+    }
+
+    // Letters with no entry fall forward to the next one, then back.
+    __scrollTo(at) {
+      const list = document.getElementById(this.getAttribute('for') ?? '');
+      if (!list) return;
+      const marked = [...list.querySelectorAll('[data-index-letter]')];
+      const find = letter => marked.find(item => item.dataset.indexLetter.toUpperCase() === letter.toUpperCase());
+      const order = [...this.__letters.slice(at), ...this.__letters.slice(0, at).reverse()];
+      const target = order.map(find).find(Boolean);
+      // scrollTop, not scrollIntoView, so the page around the list stays put.
+      if (target) list.scrollTop += target.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    }
+
+    __announce() {
+      this.setAttribute('aria-valuemin', '1');
+      this.setAttribute('aria-valuemax', String(this.__letters.length));
+      this.setAttribute('aria-valuenow', String(this.__at + 1));
+      this.setAttribute('aria-valuetext', this.__letters[this.__at]);
+    }
+
+    render() {
+      const custom = [...(this.getAttribute('letters') ?? '').replace(/\s/g, '')];
+      this.__letters = custom.length ? custom : [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ#'];
+      this.__at = Math.min(this.__at, this.__letters.length - 1);
+      this.replaceChildren(...this.__letters.map(letter => novaEl('span', { 'aria-hidden': 'true' }, letter)));
+      this.__announce();
+    }
+  }
+
+  // <nova-fab label="New note" extended>+</nova-fab>
+  class NovaFab extends NovaSimple {
+    static get observedAttributes() { return ['label', 'extended', 'disabled']; }
+    setup() {
+      this.__button = novaEl('button', { type: 'button' });
+      const icon = novaEl('span', { 'aria-hidden': 'true' });
+      icon.append(...this.childNodes);
+      if (!icon.childNodes.length) icon.textContent = '+';
+      this.__text = novaEl('span', { class: 'nova-fab-label' });
+      this.__button.append(icon, this.__text);
+      this.append(this.__button);
+    }
+    render() {
+      const label = this.getAttribute('label') || 'Add';
+      this.__text.textContent = label;
+      this.__text.hidden = !this.hasAttribute('extended');
+      this.__button.setAttribute('aria-label', label);
+      this.__button.title = label;
+      this.__button.disabled = this.hasAttribute('disabled');
+    }
+  }
+
   const ELEMENTS = {
     'nova-button': NovaButton,
     'nova-toggle': NovaToggle,
@@ -6375,6 +6806,11 @@ if (hasDom) {
     'nova-canvas': NovaCanvas,
     'nova-viewbox': NovaViewbox,
     'nova-relative-panel': NovaRelativePanel,
+    'nova-carousel': NovaCarousel,
+    'nova-hotkey-recorder': NovaHotkeyRecorder,
+    'nova-emoji-picker': NovaEmojiPicker,
+    'nova-index-scrubber': NovaIndexScrubber,
+    'nova-fab': NovaFab,
   };
   for (const [name, constructor] of Object.entries(ELEMENTS)) {
     if (!customElements.get(name)) customElements.define(name, constructor);

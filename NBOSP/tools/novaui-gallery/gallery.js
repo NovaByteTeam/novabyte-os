@@ -1176,6 +1176,41 @@
       state(cell('nova-split resizable', split, readout)));
   }
 
+  function platformSection() {
+    const readout = el('span', { class: 'nova-caption', role: 'status', text: 'events report here' });
+    const report = text => { readout.textContent = text; };
+
+    const sheet = el('nova-sheet', { placement: 'bottom', detents: '0.4 0.9', heading: 'Detents' },
+      el('span', { text: 'Drag the grabber, or focus it and use the arrows.' }));
+    sheet.addEventListener('close', () => sheet.removeAttribute('open'));
+    sheet.addEventListener('detentchange', event => report(`detent ${event.detail.detent}`));
+    const openSheet = el('nova-button', { text: 'Open detent sheet' });
+    openSheet.addEventListener('click', () => sheet.setAttribute('open', ''));
+
+    const carousel = el('nova-carousel', { 'aria-label': 'Gallery carousel', style: 'width:280px' },
+      ...['One', 'Two', 'Three'].map(name => el('nova-card', { text: `Slide ${name}` })));
+    carousel.addEventListener('change', event => report(`slide ${event.detail.selected + 1}`));
+
+    const recorder = el('nova-hotkey-recorder', { value: 'ctrl+shift+k', 'aria-label': 'Quick search shortcut' });
+    recorder.addEventListener('change', event => report(`shortcut ${event.detail.value || 'cleared'}`));
+
+    const picker = el('nova-emoji-picker', {});
+    picker.addEventListener('pick', event => report(`picked ${event.detail.emoji}`));
+
+    const names = ['Ada', 'Alan', 'Barbara', 'Dennis', 'Grace', 'Ken', 'Linus', 'Margaret', 'Radia', 'Tim'];
+    const list = el('div', { id: 'ng-index-list', style: 'height:300px;overflow:auto;width:160px' },
+      ...names.map(name => el('div', { 'data-index-letter': name[0], style: 'padding:8px', text: name })));
+    const scrubber = el('nova-index-scrubber', { for: 'ng-index-list', style: 'height:300px' });
+
+    const fabHost = el('div', { style: 'position:relative;width:240px;height:100px' },
+      el('nova-fab', { label: 'New note', extended: '' }), el('nova-fab', { label: 'Add', position: 'start' }));
+
+    return group('platform', 'Platform pieces', 'sheet detents, carousel, hotkey recorder, emoji picker, index scrubber, FAB',
+      state(cell('nova-sheet detents', openSheet, sheet), cell('nova-carousel', carousel)),
+      state(cell('nova-hotkey-recorder', recorder), cell('nova-fab', fabHost)),
+      state(cell('nova-emoji-picker', picker), cell('nova-index-scrubber', el('div', { style: 'display:flex;gap:8px' }, list, scrubber)), readout));
+  }
+
   function interactionsSection() {
     // The editable, selectable, resizable, reorderable table.
     const events = el('div', { class: 'ng-table-events', text: 'Interact with the table and tree; events report here.' });
@@ -1777,7 +1812,7 @@
       avatarsSection(), bannersSection(), emptyStatesSection(), sheetsSection(), findBarSection(), tabsSection(),
       disclosuresSection(), ...desktopSections(), wizardSection(), navsSection(), modalsSection(), popoversSection(), feedbackSection(),
       breadcrumbsSection(), cardsSection(), rowsSection(), inputsSection(), layoutSection(), stacksSection(),
-      layoutWorkletSection(), splitSection(), ...layoutPanelSections(), dataSection(), interactionsSection(), formsSection(),
+      layoutWorkletSection(), splitSection(), platformSection(), ...layoutPanelSections(), dataSection(), interactionsSection(), formsSection(),
       edgeCasesSection(), variableListSection(), helpersSection(), paletteSection(), chartsSection(), richTextSection(), iconsSection()]) {
       pane.append(section);
       sections.push(section);
