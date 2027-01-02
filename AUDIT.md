@@ -56,13 +56,13 @@ the source.
 | Component | Code | Shots | A11y | Docs | Notes |
 |---|---|---|---|---|---|
 | nova-button | ✓ | ✓ | ✓ | ✓ | rest, hover, focus, active, disabled, invalid, busy, long label in 7 themes |
-| nova-toggle | ✓ | ✓ | ✓ | ✓ | F1: text content drew under the thumb; F14: flipped twice inside a label; both fixed |
-| nova-checkbox | ✓ | ✓ | ✓ | ✓ | F14: flipped twice inside a label; fixed |
+| nova-toggle | ✓ | ✓ | ✓ | ✓ | F1: text content drew under the thumb; F14: flipped twice inside a label; fixed in 191b710c and 51421be0 |
+| nova-checkbox | ✓ | ✓ | ✓ | ✓ | F14: flipped twice inside a label; fixed in 51421be0 |
 | nova-text-field | ✓ | ✓ | ✓ | ✓ | search clear, reveal eye, color, date, number, long and unbreakable values |
 | nova-select | ✓ | ✓ | ✓ | ✓ | zero items and 40 items render |
 | nova-stepper | ✓ | ✓ | ✓ | ✓ | empty field starts at min |
 | nova-slider | ✓ | ✓ | ✓ | ✓ | fill without min/max |
-| nova-field | ✓ | | F11 | ✓ | label binding to a hidden checkbox, to reproduce |
+| nova-field | ✓ | ✓ | ✓ | ✓ | F11: named the hidden checkbox, not the switch; fixed. Switch and checkbox in 7 themes, label click, click on the control, keyboard |
 | nova-row | ✓ | | | ✓ | |
 | nova-avatar | ✓ | | F12 | ✓ | stale name after a text change, to reproduce |
 | nova-progress | ✓ | | | ✓ | |
@@ -136,14 +136,13 @@ Unfixed security issues carry only an id, the component and
 | F8 | docs | several | docs/ | `createNovaCommandPalette` Escape closes with text present; `createNovaToggle` `signal` is an AbortSignal; `nova-menu` host role is `group`; Enter activates then edits; `scrollToIndex` has no centre handling; `nova-menu-item` `label`/`shortcut` missing from the reference | open |
 | F9 | low | nova-teaching-tip | nova-ui.js:5676–5679 | window resize listener removed on disconnect and never re-added on reconnect (jsdom: one render before, none after a move) | open |
 | F10 | low | nova-pips-pager | nova-ui.js:5636–5640 | `count="0"` then ArrowRight throws `Cannot read properties of undefined (reading 'focus')` (jsdom) | open |
-| F11 | low (a11y) | nova-field | nova-ui.js:951–963 | a toggle or checkbox inside a field has no `aria-labelledby` and no `aria-describedby`; the hidden form checkbox gets the description (jsdom); clicking the label focuses the hidden input (Chromium probe) | open |
+| F11 | low (a11y) | nova-field | nova-ui.js:951–963 | a switch or checkbox inside a field had no `aria-labelledby` and no `aria-describedby`: the hidden form checkbox got the description and the label's `for`; a click on the label text focused that hidden checkbox (jsdom and Chromium probes; failing unit tests) | fixed, see next commit |
 | F12 | low (a11y) | nova-avatar | nova-ui.js:2225–2229 | text content changed after connection leaves the old `aria-label` (jsdom: `AL` stays after `textContent = 'GH'`) | open |
 | F13 | low (a11y) | nova-tooltip | nova-ui.js:3779 | shows on a mouse click's focus; code comment and docs promise keyboard focus (Chromium probe) | open |
-| F14 | high (functional) | nova-toggle, nova-checkbox | nova-ui.js:451, 1024–1050 | a control inside any `<label>`, `nova-field`'s included, flipped twice on a mouse click and stayed as it was: the control flipped on its own click, then the label focused the hidden form checkbox and dispatched a trusted click to it, which bubbled into the control and flipped it again (Chromium 143 trace: same task, after the microtask checkpoint; jsdom forwards synchronously; failing unit test). The hidden checkbox was left out of step with the control | fixed, see next commit |
+| F14 | high (functional) | nova-toggle, nova-checkbox | nova-ui.js:451, 1024–1050 | a control inside any `<label>`, `nova-field`'s included, flipped twice on a mouse click and stayed as it was: the control flipped on its own click, then the label focused the hidden form checkbox and dispatched a trusted click to it, which bubbled into the control and flipped it again (Chromium 143 trace: same task, after the microtask checkpoint; jsdom forwards synchronously; failing unit test). The hidden checkbox was left out of step with the control | fixed, 51421be0 |
 
 ## Next step
 
-The field (F11), then the avatar (F12), the pips pager (F10), the teaching
-tip (F9) and the tag overflow (F6), each with a failing test first, then go
-on with the sheets for feedback, navigation, overlay, layout and data
-components.
+The avatar (F12), the pips pager (F10), the teaching tip (F9) and the tag
+overflow (F6), each with a failing test first, then go on with the sheets
+for feedback, navigation, overlay, layout and data components.

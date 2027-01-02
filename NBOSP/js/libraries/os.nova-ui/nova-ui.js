@@ -882,6 +882,9 @@ if (hasDom) {
   // hint shows helper text under the control, error shows a message in the
   // danger color and marks the control invalid for assistive technology.
   let novaFieldSerial = 0;
+  // Controls that carry their accessible self on the host rather than on
+  // an inner form control: the field names and describes the host itself.
+  const NOVA_FIELD_NAMED_ON_HOST = new Set(['NOVA-TOGGLE', 'NOVA-CHECKBOX', 'NOVA-SEGMENTED', 'NOVA-RADIO-GROUP', 'NOVA-SWATCH-PICKER']);
 
   class NovaField extends HTMLElement {
     // `id` is observed so the message id, which is derived from it, follows
@@ -907,6 +910,17 @@ if (hasDom) {
       this.__message.className = 'nova-field-message';
       this.__message.id = this.id ? `${this.id}-message` : `nova-field-${serial}-message`;
       this.append(this.__message);
+      // A switch or a checkbox cannot be the target of `for`, so the label's
+      // own target would be the hidden checkbox the control submits with. A
+      // click on the label text then focuses the control and flips it, as a
+      // native label does for a checkbox.
+      label.addEventListener('click', event => {
+        const control = this.__labelControl;
+        if (!control || !control.isConnected || control.contains(event.target)) return;
+        event.preventDefault();
+        control.focus();
+        control.click();
+      });
       this.__syncMessage();
     }
 
@@ -958,13 +972,28 @@ if (hasDom) {
         this.__message.removeAttribute('data-nova-error');
       }
       const describedby = (error !== null || hint !== null) ? this.__message.id : null;
-      for (const control of this.querySelectorAll('nova-text-field, nova-select, nova-combobox, nova-stepper, input, select, textarea')) {
-        const inner = control.shadowRoot ? null : control;
-        const target = inner && control.tagName?.startsWith('NOVA-') ? control.querySelector('input, select, textarea') ?? control : control;
+      // Switches, checkboxes and choice groups carry their role on the host,
+      // so the host is named and described; the hidden checkbox a switch or
+      // a checkbox submits with is not a control of its own.
+      this.__labelControl = null;
+      for (const control of this.querySelectorAll('nova-text-field, nova-select, nova-combobox, nova-stepper, '
+        + 'nova-toggle, nova-checkbox, nova-segmented, nova-radio-group, nova-swatch-picker, input, select, textarea')) {
+        if (control.classList.contains('nova-form-participant')) continue;
+        const tag = control.tagName ?? '';
+        const onHost = NOVA_FIELD_NAMED_ON_HOST.has(tag);
+        const target = !onHost && tag.startsWith('NOVA-') ? control.querySelector('input, select, textarea') ?? control : control;
         if (describedby) target.setAttribute('aria-describedby', describedby);
         else target.removeAttribute('aria-describedby');
-        // The combobox names its own search field from the host.
-        if (target !== control && control.tagName !== 'NOVA-COMBOBOX') this.__pointAtLabel(target);
+        if (onHost) {
+          // A custom element cannot be the target of `for`: the label names
+          // it through aria-labelledby, unless the app named it itself.
+          if (!target.hasAttribute('aria-label') && !target.hasAttribute('aria-labelledby') && this.__text.textContent) {
+            target.setAttribute('aria-labelledby', this.__label.id);
+          }
+          if (tag === 'NOVA-TOGGLE' || tag === 'NOVA-CHECKBOX') this.__labelControl ??= target;
+        } else if (target !== control && tag !== 'NOVA-COMBOBOX') {
+          this.__pointAtLabel(target);
+        }
         if (control.matches?.('nova-text-field')) {
           if (error !== null) control.setAttribute('invalid', '');
           else if (!this.hasAttribute('data-nova-field-keep-invalid')) control.removeAttribute('invalid');

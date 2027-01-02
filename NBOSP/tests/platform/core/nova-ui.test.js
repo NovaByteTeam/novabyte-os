@@ -1225,6 +1225,54 @@ describe('nova-field', () => {
     expect(label.querySelector('nova-text-field')).toBeTruthy();
   });
 
+  it('names and describes a switch on its host and keeps the hidden form checkbox out of it', () => {
+    const [field] = mount('<nova-field id="fd" label="Wi-Fi" hint="Turn on"><nova-toggle name="wifi"></nova-toggle></nova-field>').children;
+    const toggle = field.querySelector('nova-toggle');
+    const hidden = field.querySelector('.nova-form-participant');
+    expect(toggle.getAttribute('aria-labelledby')).toBe('fd-label');
+    expect(toggle.getAttribute('aria-describedby')).toBe('fd-message');
+    expect(hidden.hasAttribute('aria-describedby')).toBe(false);
+    expect(field.querySelector('label').htmlFor).toBe('');
+    field.setAttribute('error', 'No network');
+    expect(toggle.getAttribute('aria-describedby')).toBe('fd-message');
+    expect(toggle.hasAttribute('invalid')).toBe(false);
+  });
+
+  it('keeps the name an app gave a control in the field', () => {
+    const [field] = mount('<nova-field id="fd" label="Wi-Fi" hint="How to connect"><nova-checkbox aria-label="Network"></nova-checkbox><nova-segmented aria-label="View"><nova-segment>One</nova-segment></nova-segmented></nova-field>').children;
+    expect(field.querySelector('nova-checkbox').hasAttribute('aria-labelledby')).toBe(false);
+    expect(field.querySelector('nova-segmented').hasAttribute('aria-labelledby')).toBe(false);
+    expect(field.querySelector('nova-segmented').getAttribute('aria-describedby')).toBe('fd-message');
+  });
+
+  it('names and describes a choice group on its host', () => {
+    const [field] = mount('<nova-field id="fd" label="View" hint="Pick one"><nova-segmented><nova-segment>One</nova-segment></nova-segmented></nova-field>').children;
+    const group = field.querySelector('nova-segmented');
+    expect(group.getAttribute('aria-labelledby')).toBe('fd-label');
+    expect(group.getAttribute('aria-describedby')).toBe('fd-message');
+    // A custom element cannot be the target of `for`.
+    expect(field.querySelector('label').htmlFor).toBe('');
+  });
+
+  it('focuses and flips a switch in the field from a click on the label text', () => {
+    const [field] = mount('<nova-field id="fd" label="Wi-Fi"><nova-toggle></nova-toggle></nova-field>').children;
+    const toggle = field.querySelector('nova-toggle');
+    const hidden = field.querySelector('.nova-form-participant');
+    const hiddenFocus = vi.spyOn(hidden, 'focus');
+    const changes = vi.fn();
+    toggle.addEventListener('change', changes);
+    field.querySelector('label').click();
+    expect(hiddenFocus).not.toHaveBeenCalled();
+    expect(changes).toHaveBeenCalledTimes(1);
+    expect(toggle.checked).toBe(true);
+    expect(hidden.checked).toBe(true);
+    expect(document.activeElement).toBe(toggle);
+    // A click on the control itself is its own.
+    toggle.click();
+    expect(changes).toHaveBeenCalledTimes(2);
+    expect(toggle.checked).toBe(false);
+  });
+
   it('updates the label text without touching the control', () => {
     const [field] = mount('<nova-field label="Before"><input></nova-field>').children;
     field.setAttribute('label', 'After');

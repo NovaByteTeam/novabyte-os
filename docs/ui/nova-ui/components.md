@@ -696,6 +696,20 @@ Removing `error` brings the hint back. The message element keeps an
 none, so screen readers read it with the control without any wiring from
 the app.
 
+A switch, a checkbox or a choice group (`nova-segmented`,
+`nova-radio-group`, `nova-swatch-picker`) carries its role on the element
+itself, so the field names and describes that element: it gets
+`aria-labelledby` pointing at the label and `aria-describedby` pointing at
+the message, unless the app gave it an `aria-label` or `aria-labelledby` of
+its own. A click on the label text flips a `nova-toggle` or `nova-checkbox`
+once and leaves the focus on it.
+
+```html
+<nova-field id="wifi-field" label="Wi-Fi" hint="Turn on to see networks">
+  <nova-toggle id="wifi" name="wifi"></nova-toggle>
+</nova-field>
+```
+
 ## Forms
 
 The input controls work inside a native `<form>`. Each control carries a
