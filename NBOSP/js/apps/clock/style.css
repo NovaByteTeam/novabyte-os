@@ -6,6 +6,7 @@
   .nbc-root { overflow: hidden; background: var(--nova-bg); font-size: 13px; }
 
   /* Four sections share the width of a narrow window. */
+  .nbc-tabbar nova-tabs { flex: 1; }
   .nbc-tabbar nova-tab { flex: 1; justify-content: center; }
 
   /* One section shows at a time; the kit has no switchable-panel element. */
