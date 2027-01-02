@@ -17,8 +17,27 @@ more).
 
 ## Baseline
 
-Pending: `npx vitest run tests/platform/core/nova-ui tests/tools/novaui tests/docs.test.js`
-on `e29583f6` before any change. Filled in below once run.
+Targeted tests before any change, on `e29583f6` (Node 24.24, `npm ci`,
+`node build-apps.mjs`):
+
+```
+npx vitest run tests/platform/core/nova-ui tests/tools/novaui tests/docs.test.js
+```
+
+Result: **10 files passed, 966 tests passed, 0 failed** with
+`NOVA_CHROMIUM` pointing at a Chromium (the Playwright cache build 143).
+Without it the eight find-bar tests in `nova-ui-find.chromium.test.js` are
+skipped: 9 files passed, 1 skipped, 958 passed, 8 skipped.
+
+`npm ci` and `node build-apps.mjs` rewrite tracked build output locally:
+`js/apps/novaapp-manifest.json` (cache keys) and the vendored
+`os.nova-charts/nova-charts.js`. They are restored and never committed. A
+third local change after `npm ci` is a finding (N1 below): the install
+regenerates `js/libraries/THIRD-PARTY-NOTICES.md` and drops the
+`unicode-emoji-json` notice the scope added by hand.
+
+Every test run was preceded and followed by `git stash list` and
+`git status`: no stash was ever created.
 
 ## Checklist
 
