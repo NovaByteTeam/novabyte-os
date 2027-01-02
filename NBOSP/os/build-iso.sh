@@ -118,6 +118,7 @@ for option in \
   BR2_PACKAGE_LINUX_FIRMWARE_IWLWIFI_22000 \
   BR2_PACKAGE_XKEYBOARD_CONFIG \
   BR2_PACKAGE_XDATA_XCURSOR_THEMES \
+  BR2_PACKAGE_ADWAITA_ICON_THEME \
   BR2_PACKAGE_LIBARCHIVE \
   BR2_PACKAGE_LIBARCHIVE_BSDTAR \
   BR2_PACKAGE_SUDO \
@@ -680,9 +681,8 @@ if [[ ! -f "$OUTPUT_DIR/target/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"
   echo "Noto Color Emoji is missing from the target image." >&2
   exit 1
 fi
-if [[ ! -f "$OUTPUT_DIR/target/usr/share/icons/whiteglass/cursors/left_ptr" \
-  && ! -f "$OUTPUT_DIR/target/usr/share/icons/Whiteglass/cursors/left_ptr" ]]; then
-  echo "Whiteglass X cursor theme is missing from the target image." >&2
+if [[ ! -f "$OUTPUT_DIR/target/usr/share/icons/Adwaita/cursors/left_ptr" ]]; then
+  echo "Adwaita X cursor theme is missing from the target image." >&2
   exit 1
 fi
 for layout in us gb ca au de fr be es it pt br nl se no dk fi pl tr ru ua jp; do

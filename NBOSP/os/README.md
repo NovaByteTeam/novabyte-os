@@ -263,7 +263,7 @@ verification bypasses remain disabled.
 DejaVu Sans/Mono and Noto Color Emoji fonts and Fontconfig are included so
 Chromium and the UI can render text and emoji without downloading fonts at
 runtime. The emoji font is pinned to a Noto Emoji source revision and its OFL
-license is included in the image. The Whiteglass Xcursor theme is included,
+license is included in the image. The Adwaita Xcursor theme is included,
 and labwc uses the DRM hardware cursor plane. If the pointer is invisible in
 VMware, set `WLR_NO_HARDWARE_CURSORS=1` for labwc in `S99nbosp` to force a
 software cursor.
