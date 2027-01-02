@@ -727,7 +727,14 @@ if (hasDom) {
     set required(value) { this.toggleAttribute('required', Boolean(value)); }
 
     connectedCallback() {
-      if (this.__novaReady) return;
+      if (this.__novaReady) {
+        // A move takes the observer away with the teardown: options that
+        // arrive after it are adopted again.
+        this.__optionsObserver = new MutationObserver(() => this.__moveOptions());
+        this.__optionsObserver.observe(this, { childList: true });
+        this.__moveOptions();
+        return;
+      }
       this.__novaReady = true;
       const select = document.createElement('select');
       this.__select = select;

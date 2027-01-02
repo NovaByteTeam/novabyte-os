@@ -1062,6 +1062,19 @@ describe('nova-select', () => {
     expect(changes.mock.calls[0][0].target).toBe(select);
   });
 
+  it('adopts options added after a move in the page', async () => {
+    const [select] = mount('<nova-select value="b"><option value="a">A</option></nova-select>').children;
+    const inner = select.querySelector('select');
+    select.remove();
+    document.body.append(select);
+    select.append(new Option('B', 'b'));
+    await settle();
+    expect(inner.options.length).toBe(2);
+    expect(inner.value).toBe('b');
+    // Nothing is left outside the inner select.
+    expect([...select.children].map(child => child.tagName)).toEqual(['SELECT']);
+  });
+
   it('mirrors disabled onto the inner select', () => {
     const [select] = mount('<nova-select disabled><option value="60">1 hour</option></nova-select>').children;
     expect(select.querySelector('select').disabled).toBe(true);

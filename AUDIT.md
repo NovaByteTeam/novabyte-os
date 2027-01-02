@@ -59,7 +59,7 @@ the source.
 | nova-toggle | ✓ | ✓ | ✓ | ✓ | F1: text content drew under the thumb; F14: flipped twice inside a label; fixed in 191b710c and 51421be0 |
 | nova-checkbox | ✓ | ✓ | ✓ | ✓ | F14: flipped twice inside a label; fixed in 51421be0 |
 | nova-text-field | ✓ | ✓ | ✓ | ✓ | search clear, reveal eye, color, date, number, long and unbreakable values |
-| nova-select | ✓ | ✓ | ✓ | ✓ | zero items and 40 items render |
+| nova-select | ✓ | ✓ | ✓ | ✓ | zero items and 40 items render; F26: options added after a move were ignored; fixed |
 | nova-stepper | ✓ | ✓ | ✓ | ✓ | empty field starts at min |
 | nova-slider | ✓ | ✓ | ✓ | ✓ | fill without min/max |
 | nova-field | ✓ | ✓ | ✓ | ✓ | F11: named the hidden checkbox, not the switch; fixed. Switch and checkbox in 7 themes, label click, click on the control, keyboard |
@@ -143,14 +143,15 @@ Unfixed security issues carry only an id, the component and
 | F14 | high (functional) | nova-toggle, nova-checkbox | nova-ui.js:451, 1024–1050 | a control inside any `<label>`, `nova-field`'s included, flipped twice on a mouse click and stayed as it was: the control flipped on its own click, then the label focused the hidden form checkbox and dispatched a trusted click to it, which bubbled into the control and flipped it again (Chromium 143 trace: same task, after the microtask checkpoint; jsdom forwards synchronously; failing unit test). The hidden checkbox was left out of step with the control | fixed, 51421be0 |
 | F17 | low | nova-rating | nova-ui.js:5716–5718 | ArrowLeft at 0, ArrowRight at `max` or a click on the star that is already the value fired `change` with the old value (jsdom; failing unit test) | fixed, 2ef780bf |
 | F21 | low (visual) | nova-teaching-tip | nova-ui.css:2846 | a word without spaces longer than the 240px tip, and a long unbroken word in a tooltip, draw past the border (screenshots; stylesheet test) | fixed, af50e213 |
-| F15 | low (a11y) | nova-row | nova-ui.js:1634–1644, 1675–1678 | after a move the row no longer named controls that arrived later or followed a name the app gave one: the observer was removed by the teardown and the first-connection guard kept it from coming back (jsdom; failing unit test) | fixed, see next commit |
+| F15 | low (a11y) | nova-row | nova-ui.js:1634–1644, 1675–1678 | after a move the row no longer named controls that arrived later or followed a name the app gave one: the observer was removed by the teardown and the first-connection guard kept it from coming back (jsdom; failing unit test) | fixed, eb2209b0 |
+| F26 | low | nova-select | nova-ui.js:765–768, 749 | `<option>`s added after a move stayed outside the inner select and never appeared (jsdom; failing unit test) | fixed, see next commit |
 | F18 | low | nova-teaching-tip | nova-ui.js:5799–5806, 5822 | `heading` and `target` are documented attributes, but a change after connection left the old title, the old accessible name and the old place (jsdom; failing unit test); the kit also overwrote an `aria-label` the app gave | fixed, c4154bff |
 | F19 | medium (visual) | nova-teaching-tip | nova-ui.js:5818–5819 | inside `transform: scale(1)` (every app window) the fixed tip opened at the viewport coordinates of its target, offset by the window (Chromium probe: target at 340,240, tip at 640,482 instead of 340,282; failing unit test) | fixed, 53d0a71b |
 | F16 | low (visual) | nova-avatar | nova-ui.css:1341–1355 | text longer than the circle (`AlexanderandBeatrice`, no spaces) is not cut and draws over its neighbours (screenshot, all seven themes; stylesheet test added) | fixed, 90dc4937 |
 
 ## Next step
 
-The remaining moves: the select, the combobox and the sheet, modal and
-disclosure (listeners and observers lost after a move, to reproduce), each
-with a failing test first, then go on with the sheets for navigation,
-overlay, layout and data components.
+The remaining moves: the combobox and the sheet, modal and disclosure
+(listeners and observers lost after a move, to reproduce), each with a
+failing test first, then go on with the sheets for navigation, overlay,
+layout and data components.
