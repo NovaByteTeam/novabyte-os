@@ -312,3 +312,33 @@ describe('scroll and grid movement', () => {
     host.remove();
   });
 });
+
+describe('teaching tip with its target scrolled away', () => {
+  it('hides until the target returns, but not while it holds focus', () => {
+    const scroller = document.createElement('div');
+    scroller.style.overflow = 'auto';
+    scroller.getBoundingClientRect = () => ({ top: 100, bottom: 400, left: 0, right: 400 });
+    const target = document.createElement('button');
+    target.id = 'clipped-target';
+    let top = 150;
+    target.getBoundingClientRect = () => ({ top, bottom: top + 30, left: 20, right: 120 });
+    scroller.append(target);
+    const tip = document.createElement('nova-teaching-tip');
+    tip.setAttribute('target', '#clipped-target');
+    tip.setAttribute('open', '');
+    document.body.append(scroller, tip);
+    const scrollTo = value => {
+      top = value;
+      scroller.dispatchEvent(new Event('scroll'));
+    };
+    scrollTo(40);
+    expect(tip.style.visibility).toBe('hidden');
+    scrollTo(150);
+    expect(tip.style.visibility).toBe('');
+    tip.querySelector('button').focus();
+    scrollTo(40);
+    expect(tip.style.visibility).toBe('');
+    tip.remove();
+    scroller.remove();
+  });
+});

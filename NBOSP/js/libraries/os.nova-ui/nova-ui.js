@@ -5952,6 +5952,18 @@ if (hasDom) {
       document.querySelector(this.getAttribute('target'))?.focus();
       novaEmit(this, 'close', {});
     }
+    // False once the target is wholly outside the window or a clipping ancestor.
+    __inView(target, box) {
+      const outside = area => box.bottom <= area.top || box.top >= area.bottom
+        || box.right <= area.left || box.left >= area.right;
+      if (outside({ top: 0, left: 0, bottom: window.innerHeight, right: window.innerWidth })) return false;
+      for (let node = target.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+        const { overflowX, overflowY } = getComputedStyle(node);
+        const clips = [overflowX, overflowY].some(value => value && value !== 'visible');
+        if (clips && outside(node.getBoundingClientRect())) return false;
+      }
+      return true;
+    }
     render() {
       // The title follows the heading; the name is the heading as well while
       // the app gives none of its own.
@@ -5966,6 +5978,10 @@ if (hasDom) {
       const target = document.querySelector(this.getAttribute('target'));
       if (!this.hasAttribute('open') || !target) return;
       const box = target.getBoundingClientRect();
+      // A tip must not point at something scrolled away. It stays while it
+      // holds focus, which hiding would drop.
+      const shown = this.__inView(target, box) || this.contains(document.activeElement);
+      this.style.setProperty('visibility', shown ? '' : 'hidden');
       const left = Math.max(8, Math.min(box.left, window.innerWidth - this.offsetWidth - 8));
       const top = box.bottom + 10;
       // A transformed ancestor (every app window) makes `fixed` relative to
