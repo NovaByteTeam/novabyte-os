@@ -4123,3 +4123,38 @@ describe('nova-rating', () => {
     expect(rating.value).toBe(5);
   });
 });
+
+describe('children added to a sheet, modal or disclosure after a move', () => {
+  const move = element => { element.remove(); document.body.append(element); return element; };
+  const adopted = () => new Promise(resolve => queueMicrotask(resolve));
+
+  it('sheet: they land in the panel', async () => {
+    const sheet = move(mount('<nova-sheet open><p>First</p></nova-sheet>').children[0]);
+    const later = document.createElement('p');
+    later.textContent = 'Later';
+    sheet.append(later);
+    await adopted();
+    expect(sheet.querySelector('.nova-sheet-panel').contains(later)).toBe(true);
+    expect([...sheet.children].map(child => child.className)).toEqual(['nova-sheet-panel']);
+  });
+
+  it('modal: they land in the dialog', async () => {
+    const modal = move(mount('<nova-modal open><p>First</p></nova-modal>').children[0]);
+    const later = document.createElement('p');
+    later.textContent = 'Later';
+    modal.append(later);
+    await adopted();
+    expect(modal.querySelector('dialog').contains(later)).toBe(true);
+    expect([...modal.children].map(child => child.className)).toEqual(['nova-modal-panel']);
+  });
+
+  it('disclosure: they land in the body', async () => {
+    const disclosure = move(mount('<nova-disclosure open heading="More"><p>First</p></nova-disclosure>').children[0]);
+    const later = document.createElement('p');
+    later.textContent = 'Later';
+    disclosure.append(later);
+    await adopted();
+    expect(disclosure.querySelector('.nova-disclosure-body').contains(later)).toBe(true);
+    expect([...disclosure.children].map(child => child.className)).toEqual(['nova-disclosure-header', 'nova-disclosure-body']);
+  });
+});

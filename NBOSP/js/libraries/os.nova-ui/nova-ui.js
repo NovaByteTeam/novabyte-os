@@ -1345,7 +1345,9 @@ if (hasDom) {
 
     connectedCallback() {
       if (this.__novaReady) {
-        // A sheet moved while it is open keeps the focus inside it.
+        // A sheet moved while it is open keeps the focus inside it, and
+        // children added after the move land in the panel again.
+        this.__observePanel();
         if (this.open && !this.contains(document.activeElement)) this.__panel.focus();
         return;
       }
@@ -1399,16 +1401,24 @@ if (hasDom) {
       this.addEventListener('click', event => {
         if (this.open && event.target === this) this.dispatchEvent(new CustomEvent('close', { bubbles: true }));
       });
-      this.__panelObserver = new MutationObserver(() => {
-        for (const child of [...this.childNodes]) {
-          if (child.nodeType === Node.ELEMENT_NODE && child !== this.__panel) this.__panel.append(child);
-        }
-      });
-      this.__panelObserver.observe(this, { childList: true });
+      this.__observePanel();
       if (this.open) {
         this.__rememberOpener();
         this.__panel.focus();
       }
+    }
+
+    // Content appended to the sheet lands in the panel. Watched on every
+    // connection: a move takes the observer away with the teardown.
+    __observePanel() {
+      const adopt = () => {
+        for (const child of [...this.childNodes]) {
+          if (child.nodeType === Node.ELEMENT_NODE && child !== this.__panel) this.__panel.append(child);
+        }
+      };
+      this.__panelObserver = new MutationObserver(adopt);
+      this.__panelObserver.observe(this, { childList: true });
+      adopt();
     }
 
     disconnectedCallback() {
@@ -1531,7 +1541,12 @@ if (hasDom) {
     static get observedAttributes() { return ['open', 'heading']; }
 
     connectedCallback() {
-      if (this.__novaReady) return;
+      if (this.__novaReady) {
+        // A move takes the observer away with the teardown: children
+        // added after it land in the body again.
+        this.__observeBody();
+        return;
+      }
       this.__novaReady = true;
       const header = document.createElement('button');
       header.type = 'button';
@@ -1557,20 +1572,28 @@ if (hasDom) {
       for (const child of [...this.childNodes]) {
         if (child !== header && child !== body) body.append(child);
       }
-      this.__bodyObserver = new MutationObserver(() => {
-        for (const child of [...this.childNodes]) {
-          if (child.nodeType === Node.ELEMENT_NODE && child !== this.__header && child !== this.__body) {
-            this.__body.append(child);
-          }
-        }
-      });
-      this.__bodyObserver.observe(this, { childList: true });
+      this.__observeBody();
       this.__syncOpen();
     }
 
     disconnectedCallback() {
       this.__bodyObserver?.disconnect();
       this.__bodyObserver = null;
+    }
+
+    // Content appended to the disclosure lands in the body. Watched on
+    // every connection: a move takes the observer away with the teardown.
+    __observeBody() {
+      const adopt = () => {
+        for (const child of [...this.childNodes]) {
+          if (child.nodeType === Node.ELEMENT_NODE && child !== this.__header && child !== this.__body) {
+            this.__body.append(child);
+          }
+        }
+      };
+      this.__bodyObserver = new MutationObserver(adopt);
+      this.__bodyObserver.observe(this, { childList: true });
+      adopt();
     }
 
     __syncOpen() {
@@ -1839,7 +1862,12 @@ if (hasDom) {
     set open(value) { this.toggleAttribute('open', Boolean(value)); }
 
     connectedCallback() {
-      if (this.__novaReady) return;
+      if (this.__novaReady) {
+        // A move takes the observer away with the teardown: children
+        // added after it land in the dialog again.
+        this.__observeDialog();
+        return;
+      }
       this.__novaReady = true;
       const dialog = document.createElement('dialog');
       dialog.className = 'nova-modal-panel';
@@ -1860,12 +1888,7 @@ if (hasDom) {
       dialog.append(header);
       for (const child of [...this.childNodes]) dialog.append(child);
       this.append(dialog);
-      this.__dialogObserver = new MutationObserver(() => {
-        for (const child of [...this.childNodes]) {
-          if (child.nodeType === Node.ELEMENT_NODE && child !== this.__dialog) this.__dialog.append(child);
-        }
-      });
-      this.__dialogObserver.observe(this, { childList: true });
+      this.__observeDialog();
       dialog.addEventListener('cancel', event => {
         // The UA's Escape path: keep the dialog open (the app owns `open`)
         // and translate the request into the kit's `close` contract.
@@ -1900,6 +1923,19 @@ if (hasDom) {
     disconnectedCallback() {
       this.__dialogObserver?.disconnect();
       this.__dialogObserver = null;
+    }
+
+    // Content appended to the modal lands in the dialog. Watched on every
+    // connection: a move takes the observer away with the teardown.
+    __observeDialog() {
+      const adopt = () => {
+        for (const child of [...this.childNodes]) {
+          if (child.nodeType === Node.ELEMENT_NODE && child !== this.__dialog) this.__dialog.append(child);
+        }
+      };
+      this.__dialogObserver = new MutationObserver(adopt);
+      this.__dialogObserver.observe(this, { childList: true });
+      adopt();
     }
 
     attributeChangedCallback(name) {
