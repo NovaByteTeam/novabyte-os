@@ -2723,6 +2723,14 @@ if (hasDom) {
       scheduleNovaRender(this);
     }
 
+    // A column's alignment, as components.md spells it (start, center, end)
+    // and as the older examples spell it (left, right).
+    __align(column, target) {
+      const align = column?.align;
+      if (align) target.style.setProperty('justify-content',
+        align === 'end' || align === 'right' ? 'flex-end' : align === 'center' ? 'center' : 'flex-start');
+    }
+
     __columnWidth(column) {
       if (column?.key && this.__novaColumnWidths?.[column.key]) {
         return `width: ${this.__novaColumnWidths[column.key]}px;`;
@@ -2787,7 +2795,7 @@ if (hasDom) {
         const button = document.createElement('button');
         button.type = 'button';
         button.textContent = column.label ?? String(column.key ?? '');
-        if (column.align) button.style.setProperty('justify-content', column.align === 'right' ? 'flex-end' : column.align === 'center' ? 'center' : 'flex-start');
+        this.__align(column, button);
         if (column.sortable) {
           button.setAttribute('aria-label', `${column.label ?? column.key}, activate to sort`);
           button.addEventListener('click', () => this.__toggleSort(column.key));
@@ -2852,7 +2860,7 @@ if (hasDom) {
           cell.className = 'nova-table-cell';
           cell.id = `nova-table-cell-${this.__novaCellSerial}-${index}-${col + (this.selectable ? 1 : 0)}`;
           cell.style.cssText = this.__columnWidth(column);
-          if (column.align) cell.style.setProperty('justify-content', column.align === 'right' ? 'flex-end' : column.align === 'center' ? 'center' : 'flex-start');
+          this.__align(column, cell);
           if (index === cursor.row && col + (this.selectable ? 1 : 0) === cursor.col) cell.classList.add('nova-table-active');
           if (this.editable && column.editable) cell.classList.add('nova-table-cell-editable');
           const value = item?.[column.key];

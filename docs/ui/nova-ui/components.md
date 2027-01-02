@@ -1504,7 +1504,7 @@ A sortable table of rows and columns.
 
 | Property or method | Behavior |
 |---|---|
-| `columns` | Array of `{ key, label, sortable, align, width, editable }`. `label` is required; `align` is `start`, `center` or `end`; `width` is a width in pixels. |
+| `columns` | Array of `{ key, label, sortable, align, width, editable }`. `label` is required; `align` is `start`, `center` or `end` (`left` and `right` are accepted as well); `width` is a width in pixels. |
 | `items` | Array of row objects; each object has one value per column `key`. |
 | `sortKey`, `sortDir` | The column the table is sorted by and the direction, `asc` or `desc`. |
 | `selectedRows` | Array of the indexes of the selected rows, counted in the order the table shows them. Assign it to select rows. |

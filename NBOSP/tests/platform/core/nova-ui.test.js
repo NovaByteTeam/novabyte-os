@@ -3469,6 +3469,24 @@ describe('nova-data-table', () => {
     expect(table.items[0].name).toBe('zeta');
   });
 
+  it('aligns a column as documented, by start, center or end as well as left or right', async () => {
+    const [table] = mount('<nova-data-table>').children;
+    table.columns = [
+      { key: 'start', label: 'Start', align: 'start' },
+      { key: 'middle', label: 'Middle', align: 'center' },
+      { key: 'end', label: 'End', align: 'end' },
+      { key: 'left', label: 'Left', align: 'left' },
+      { key: 'right', label: 'Right', align: 'right' },
+      { key: 'none', label: 'None' },
+    ];
+    table.items = [{ start: 1, middle: 2, end: 3, left: 4, right: 5, none: 6 }];
+    await settle();
+    const justify = cell => cell.style.getPropertyValue('justify-content');
+    const expected = ['flex-start', 'center', 'flex-end', 'flex-start', 'flex-end', ''];
+    expect([...table.querySelectorAll('.nova-vlist-row .nova-table-cell')].map(justify)).toEqual(expected);
+    expect([...table.querySelectorAll('.nova-table-columnheader button')].map(justify)).toEqual(expected);
+  });
+
   it('sorts numbers numerically through the sortKey property', async () => {
     const [table] = mount('<nova-data-table>').children;
     table.columns = columns;
