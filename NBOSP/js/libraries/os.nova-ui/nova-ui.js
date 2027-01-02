@@ -3851,11 +3851,16 @@ if (hasDom) {
 
       left = Math.min(Math.max(left, margin), Math.max(window.innerWidth - width - margin, margin));
       top = Math.min(Math.max(top, margin), Math.max(window.innerHeight - height - margin, margin));
-      this.style.setProperty('left', `${left}px`);
-      this.style.setProperty('top', `${top}px`);
+      // A transformed ancestor (every app window) makes `fixed` relative to
+      // itself, so measure where the tooltip's 0,0 lands and subtract it.
+      this.style.setProperty('left', '0px');
+      this.style.setProperty('top', '0px');
+      const origin = this.getBoundingClientRect();
+      this.style.setProperty('left', `${left - origin.left}px`);
+      this.style.setProperty('top', `${top - origin.top}px`);
     }
 
-    hide() { this.removeAttribute('open', ''); }
+    hide() { this.removeAttribute('open'); }
     toggle() { this.hasAttribute('open') ? this.hide() : this.show(); }
   }
 

@@ -369,6 +369,21 @@ describe('nova-tooltip', () => {
     expect(tip.style.top).toBe('66px');
   });
 
+  it('places itself by the containing block a transformed ancestor gives it', () => {
+    const anchor = document.createElement('button');
+    anchor.id = 'tip-window-anchor';
+    const tip = document.createElement('nova-tooltip');
+    tip.setAttribute('for', anchor.id);
+    tip.setAttribute('placement', 'bottom');
+    document.body.append(anchor, tip);
+    // Inside an app window (transform: scale(1)) fixed coordinates count
+    // from the window: the tooltip's 0,0 is 300,200 into the viewport.
+    tip.getBoundingClientRect = () => ({ left: 300, top: 200, right: 380, bottom: 230, width: 80, height: 30 });
+    anchor.getBoundingClientRect = () => ({ left: 320, top: 240, right: 360, bottom: 260, width: 40, height: 20 });
+    tip.show();
+    expect(tip.style.left).toBe('0px');
+    expect(tip.style.top).toBe('66px');
+  });
 });
 
 describe('nova-split resizable', () => {
