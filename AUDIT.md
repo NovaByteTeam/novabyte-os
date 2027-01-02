@@ -63,7 +63,7 @@ the source.
 | nova-stepper | ✓ | ✓ | ✓ | ✓ | empty field starts at min |
 | nova-slider | ✓ | ✓ | ✓ | ✓ | fill without min/max |
 | nova-field | ✓ | ✓ | ✓ | ✓ | F11: named the hidden checkbox, not the switch; fixed. Switch and checkbox in 7 themes, label click, click on the control, keyboard |
-| nova-row | ✓ | | | ✓ | |
+| nova-row | ✓ | ✓ | ✓ | ✓ | F15: controls arriving after a move were no longer named; fixed. Label and description rows with switch, text field, stepper, select and an action row, hover, focus, long label in 7 themes |
 | nova-avatar | ✓ | ✓ | ✓ | ✓ | F12: stale name after a text change; fixed. 3 sizes, label only, empty, nested text, long text in 7 themes; F12 and F16 (long text overflowed the circle) fixed |
 | nova-progress | ✓ | | | ✓ | |
 | nova-progress-ring | ✓ | ✓ | ✓ | ✓ | 0, 65, 100 %, without `value`, zoomed arc ends and text |
@@ -131,7 +131,7 @@ Unfixed security issues carry only an id, the component and
 | F3 | medium (a11y) | nova-data-table | nova-ui.js:2847 | two tables on one page: cell ids `nova-table-cell-0-0` repeat and the second table's `aria-activedescendant` resolves to the first table's cell (Chromium and jsdom probes; failing unit test) | fixed, 34a2a21e |
 | F4 | medium (visual) | nova-combobox, nova-tooltip | nova-ui.js:3489–3508, 3799–3834 | inside `transform: scale(1)` (every app window) the fixed popup/tooltip opened at the viewport coordinates of its anchor, offset by the container (Chromium probe: anchor at 300,200, popup at 600,446, tooltip at 607,367; failing unit tests) | combobox fixed 96f2a4c8; tooltip fixed 9eba35ae |
 | F5 | low (a11y) | nova-combobox | nova-ui.js:3327, 3349 | two comboboxes without an id shared `nova-combobox-listbox`; both `aria-controls` pointed at the first popup (jsdom probe; failing unit test) | fixed, 96f2a4c8 |
-| F6 | low (visual) | nova-tag-input, nova-chip | nova-ui.css:1971, 1996 | a tag without spaces longer than the box draws past the input's border (screenshot; stylesheet test) | fixed, see next commit |
+| F6 | low (visual) | nova-tag-input, nova-chip | nova-ui.css:1971, 1996 | a tag without spaces longer than the box draws past the input's border (screenshot; stylesheet test) | fixed, af50e213 |
 | F7 | low (visual) | nova-data-table | nova-ui.js:2784, 2849 | `align: 'end'` (documented) left-aligned; only `'right'` (examples doc) aligned end (jsdom and Chromium probes; failing unit test) | fixed, ea67370e |
 | F8 | docs | several | docs/ | `createNovaCommandPalette` Escape closes with text present; `createNovaToggle` `signal` is an AbortSignal; `nova-menu` host role is `group`; Enter activates then edits; `scrollToIndex` has no centre handling; `nova-menu-item` `label`/`shortcut` missing from the reference | open |
 | F9 | low | nova-teaching-tip | nova-ui.js:5676–5679 | window resize listener removed on disconnect and never re-added on reconnect (jsdom: one render before, none after a move; failing unit test) | fixed, cf41ad6f |
@@ -142,14 +142,15 @@ Unfixed security issues carry only an id, the component and
 | F20 | medium | nova-tooltip | nova-ui.js:3839–3857 | after a move in the page a tooltip never opened again, no longer closed on Escape and no longer followed resize or scroll: the teardown removed the anchor and document listeners and the first-connection guard kept them from coming back (jsdom; failing unit test) | fixed, 6448af9a |
 | F14 | high (functional) | nova-toggle, nova-checkbox | nova-ui.js:451, 1024–1050 | a control inside any `<label>`, `nova-field`'s included, flipped twice on a mouse click and stayed as it was: the control flipped on its own click, then the label focused the hidden form checkbox and dispatched a trusted click to it, which bubbled into the control and flipped it again (Chromium 143 trace: same task, after the microtask checkpoint; jsdom forwards synchronously; failing unit test). The hidden checkbox was left out of step with the control | fixed, 51421be0 |
 | F17 | low | nova-rating | nova-ui.js:5716–5718 | ArrowLeft at 0, ArrowRight at `max` or a click on the star that is already the value fired `change` with the old value (jsdom; failing unit test) | fixed, 2ef780bf |
-| F21 | low (visual) | nova-teaching-tip | nova-ui.css:2846 | a word without spaces longer than the 240px tip, and a long unbroken word in a tooltip, draw past the border (screenshots; stylesheet test) | fixed, see next commit |
+| F21 | low (visual) | nova-teaching-tip | nova-ui.css:2846 | a word without spaces longer than the 240px tip, and a long unbroken word in a tooltip, draw past the border (screenshots; stylesheet test) | fixed, af50e213 |
+| F15 | low (a11y) | nova-row | nova-ui.js:1634–1644, 1675–1678 | after a move the row no longer named controls that arrived later or followed a name the app gave one: the observer was removed by the teardown and the first-connection guard kept it from coming back (jsdom; failing unit test) | fixed, see next commit |
 | F18 | low | nova-teaching-tip | nova-ui.js:5799–5806, 5822 | `heading` and `target` are documented attributes, but a change after connection left the old title, the old accessible name and the old place (jsdom; failing unit test); the kit also overwrote an `aria-label` the app gave | fixed, c4154bff |
 | F19 | medium (visual) | nova-teaching-tip | nova-ui.js:5818–5819 | inside `transform: scale(1)` (every app window) the fixed tip opened at the viewport coordinates of its target, offset by the window (Chromium probe: target at 340,240, tip at 640,482 instead of 340,282; failing unit test) | fixed, 53d0a71b |
 | F16 | low (visual) | nova-avatar | nova-ui.css:1341–1355 | text longer than the circle (`AlexanderandBeatrice`, no spaces) is not cut and draws over its neighbours (screenshot, all seven themes; stylesheet test added) | fixed, 90dc4937 |
 
 ## Next step
 
-The remaining moves: the row, the select, the combobox and the sheet, modal
-and disclosure (listeners and observers lost after a move, to reproduce),
-each with a failing test first, then go on with the sheets for navigation,
+The remaining moves: the select, the combobox and the sheet, modal and
+disclosure (listeners and observers lost after a move, to reproduce), each
+with a failing test first, then go on with the sheets for navigation,
 overlay, layout and data components.

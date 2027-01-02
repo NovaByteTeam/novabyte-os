@@ -1632,7 +1632,12 @@ if (hasDom) {
     }
 
     connectedCallback() {
-      if (this.__novaReady) return;
+      if (this.__novaReady) {
+        // A move takes the observer away with the teardown: controls that
+        // arrive after it are named again.
+        this.__observeControls();
+        return;
+      }
       this.__novaReady = true;
       if (this.hasAttribute('action')) makeActivatable(this, { role: 'button', activate: () => {} });
       this.__syncText();
@@ -1641,6 +1646,17 @@ if (hasDom) {
     disconnectedCallback() {
       this.__rowObserver?.disconnect();
       this.__rowObserver = null;
+    }
+
+    // Controls may arrive after the row is built, or be swapped or named
+    // later. aria-label is watched so a name the app gives a control later
+    // replaces the one the row lent it.
+    __observeControls() {
+      if (!this.__text || this.__rowObserver) return;
+      this.__rowObserver = new MutationObserver(() => this.__nameControls());
+      this.__rowObserver.observe(this, {
+        childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label'],
+      });
     }
 
     attributeChangedCallback(name) {
@@ -1669,13 +1685,7 @@ if (hasDom) {
         this.__text.className = 'nova-row-text';
         this.__text.append(this.__labelEl, this.__descEl);
         this.prepend(this.__text);
-        // Controls may arrive after the row is built, or be swapped or
-        // named later. aria-label is watched so a name the app gives a
-        // control later replaces the one the row lent it.
-        this.__rowObserver = new MutationObserver(() => this.__nameControls());
-        this.__rowObserver.observe(this, {
-          childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label'],
-        });
+        this.__observeControls();
       }
       this.__labelEl.textContent = this.label;
       const description = this.description;

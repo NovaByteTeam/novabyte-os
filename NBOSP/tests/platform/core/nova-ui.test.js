@@ -2945,6 +2945,31 @@ describe('nova-row label and description', () => {
   });
 });
 
+describe('nova-row after a move', () => {
+  it('still names a control that arrives after the row moved, and follows a name the app gives later', async () => {
+    const host = mount('<div><nova-row label="Quiet"><nova-toggle></nova-toggle></nova-row></div>');
+    const row = host.querySelector('nova-row');
+    const labelId = row.querySelector('.nova-row-label').id;
+    await settle();
+    expect(row.querySelector('nova-toggle').getAttribute('aria-labelledby')).toBe(labelId);
+    row.remove();
+    document.body.append(row);
+    const late = document.createElement('nova-toggle');
+    row.append(late);
+    await settle();
+    expect(late.getAttribute('aria-labelledby')).toBe(labelId);
+    late.setAttribute('aria-label', 'Late');
+    await settle();
+    expect(late.hasAttribute('aria-labelledby')).toBe(false);
+    // The same through a text field's inner input.
+    const field = document.createElement('nova-text-field');
+    row.append(field);
+    await settle();
+    await settle();
+    expect(field.querySelector('input').getAttribute('aria-labelledby')).toBe(labelId);
+  });
+});
+
 describe('nova-progress', () => {
   it('is indeterminate without a value', () => {
     const [bar] = mount('<nova-progress></nova-progress>').children;
