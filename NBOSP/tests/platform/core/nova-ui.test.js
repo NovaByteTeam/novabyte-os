@@ -485,6 +485,26 @@ describe('nova-avatar', () => {
     expect(avatar.getAttribute('aria-label')).toBe('NB');
   });
 
+  it('follows a change of its text, inside a nested element and after a move', async () => {
+    const host = mount('<nova-avatar>AL</nova-avatar><nova-avatar><span>AL</span></nova-avatar>');
+    const [avatar, nested] = host.children;
+    avatar.textContent = 'GH';
+    nested.firstElementChild.textContent = 'GH';
+    await settle();
+    expect(avatar.getAttribute('aria-label')).toBe('GH');
+    expect(nested.getAttribute('aria-label')).toBe('GH');
+    avatar.textContent = '';
+    nested.remove();
+    host.append(nested);
+    nested.firstElementChild.textContent = '';
+    await settle();
+    expect(avatar.hasAttribute('aria-label')).toBe(false);
+    expect(nested.hasAttribute('aria-label')).toBe(false);
+    nested.firstElementChild.textContent = 'GR';
+    await settle();
+    expect(nested.getAttribute('aria-label')).toBe('GR');
+  });
+
   it('stays unnamed when decorative and keeps an explicit aria-hidden', () => {
     const [avatar] = mount('<nova-avatar aria-hidden="true"></nova-avatar>').children;
     expect(avatar.getAttribute('role')).toBe('img');

@@ -64,7 +64,7 @@ the source.
 | nova-slider | ✓ | ✓ | ✓ | ✓ | fill without min/max |
 | nova-field | ✓ | ✓ | ✓ | ✓ | F11: named the hidden checkbox, not the switch; fixed. Switch and checkbox in 7 themes, label click, click on the control, keyboard |
 | nova-row | ✓ | | | ✓ | |
-| nova-avatar | ✓ | | F12 | ✓ | stale name after a text change, to reproduce |
+| nova-avatar | ✓ | ✓ | ✓ | ✓ | F12: stale name after a text change; fixed. 3 sizes, label only, empty, nested text, long text in 7 themes; F16: long text overflows the circle |
 | nova-progress | ✓ | | | ✓ | |
 | nova-progress-ring | ✓ | | | | |
 | nova-empty-state | ✓ | | | ✓ | |
@@ -136,13 +136,14 @@ Unfixed security issues carry only an id, the component and
 | F8 | docs | several | docs/ | `createNovaCommandPalette` Escape closes with text present; `createNovaToggle` `signal` is an AbortSignal; `nova-menu` host role is `group`; Enter activates then edits; `scrollToIndex` has no centre handling; `nova-menu-item` `label`/`shortcut` missing from the reference | open |
 | F9 | low | nova-teaching-tip | nova-ui.js:5676–5679 | window resize listener removed on disconnect and never re-added on reconnect (jsdom: one render before, none after a move) | open |
 | F10 | low | nova-pips-pager | nova-ui.js:5636–5640 | `count="0"` then ArrowRight throws `Cannot read properties of undefined (reading 'focus')` (jsdom) | open |
-| F11 | low (a11y) | nova-field | nova-ui.js:951–963 | a switch or checkbox inside a field had no `aria-labelledby` and no `aria-describedby`: the hidden form checkbox got the description and the label's `for`; a click on the label text focused that hidden checkbox (jsdom and Chromium probes; failing unit tests) | fixed, see next commit |
-| F12 | low (a11y) | nova-avatar | nova-ui.js:2225–2229 | text content changed after connection leaves the old `aria-label` (jsdom: `AL` stays after `textContent = 'GH'`) | open |
+| F11 | low (a11y) | nova-field | nova-ui.js:951–963 | a switch or checkbox inside a field had no `aria-labelledby` and no `aria-describedby`: the hidden form checkbox got the description and the label's `for`; a click on the label text focused that hidden checkbox (jsdom and Chromium probes; failing unit tests) | fixed, b5a077c7 |
+| F12 | low (a11y) | nova-avatar | nova-ui.js:2225–2229 | text content changed after connection leaves the old `aria-label` (jsdom: `AL` stays after `textContent = 'GH'`; failing unit test) | fixed, see next commit |
 | F13 | low (a11y) | nova-tooltip | nova-ui.js:3779 | shows on a mouse click's focus; code comment and docs promise keyboard focus (Chromium probe) | open |
 | F14 | high (functional) | nova-toggle, nova-checkbox | nova-ui.js:451, 1024–1050 | a control inside any `<label>`, `nova-field`'s included, flipped twice on a mouse click and stayed as it was: the control flipped on its own click, then the label focused the hidden form checkbox and dispatched a trusted click to it, which bubbled into the control and flipped it again (Chromium 143 trace: same task, after the microtask checkpoint; jsdom forwards synchronously; failing unit test). The hidden checkbox was left out of step with the control | fixed, 51421be0 |
+| F16 | low (visual) | nova-avatar | nova-ui.css:1341–1355 | text longer than the circle (`AlexanderandBeatrice`, no spaces) is not cut and draws over its neighbours (screenshot, all seven themes) | open |
 
 ## Next step
 
-The avatar (F12), the pips pager (F10), the teaching tip (F9) and the tag
-overflow (F6), each with a failing test first, then go on with the sheets
-for feedback, navigation, overlay, layout and data components.
+The avatar overflow (F16), the pips pager (F10), the teaching tip (F9) and
+the tag overflow (F6), each with a failing test first, then go on with the
+sheets for feedback, navigation, overlay, layout and data components.

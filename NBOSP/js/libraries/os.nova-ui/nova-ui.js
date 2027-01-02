@@ -2287,6 +2287,14 @@ if (hasDom) {
     connectedCallback() {
       if (!this.hasAttribute('role')) this.setAttribute('role', 'img');
       this.#syncLabel();
+      // The name is the text when `label` is absent, and an app may rewrite
+      // the text at any time.
+      this.__novaTextObserver ??= new MutationObserver(() => this.#syncLabel());
+      this.__novaTextObserver.observe(this, { childList: true, characterData: true, subtree: true });
+    }
+
+    disconnectedCallback() {
+      this.__novaTextObserver?.disconnect();
     }
 
     attributeChangedCallback(name) {

@@ -894,7 +894,8 @@ A circle with initials or another short text.
 ```
 
 The avatar has the `img` role and names itself from `label` or its text,
-so a screen reader reads the full name.
+so a screen reader reads the full name. A name taken from the text follows
+a later change of the text.
 
 ### nova-empty-state
 
