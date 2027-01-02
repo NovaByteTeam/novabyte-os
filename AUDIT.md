@@ -29,6 +29,11 @@ npx vitest run tests/platform/core/nova-ui.test.js \
 
 Result: **7 files passed, 398 tests passed, 0 failed.**
 
+The same set after the fixes, on `ecad0b6d`: **7 files passed, 435 tests
+passed, 0 failed** (the tests added with each fix account for the
+difference; no test was weakened and the conformance allowlist was not
+extended).
+
 Not in the kit scope but noticed: `tests/apps/settings.test.js` fails 23 of
 24 tests on the untouched tree as well (the Settings tests predate its move
 onto the kit layout); the same count fails after the first fix, which touches
@@ -97,7 +102,7 @@ the source.
 | nova-menu / nova-menu-item | ✓ | ✓ | ✓ | ✓ | open, empty, disabled, long entry, focus and hover in the default theme, open menu in 7 themes; F8 role wording fixed |
 | nova-menu-bar | ✓ | ✓ | ✓ | ✓ | bar, focus ring, open menu and an empty menu; 7 themes |
 | nova-command-bar | ✓ | ✓ | ✓ | ✓ | desktop-controls sheet in 7 themes |
-| nova-popover | ✓ | | | ✓ | F29: the context menu closed as soon as the right button was released; fixed. F30: a menu taller than the window did not scroll; fixed. Anchored popovers, the palette and the prompt placed right inside a transformed window; shots pending |
+| nova-popover | ✓ | ✓ | ✓ | ✓ | F29: the context menu closed as soon as the right button was released; fixed. F30: a menu taller than the window did not scroll; fixed. Anchored popovers, the palette and the prompt placed right inside a transformed window; shots pending |
 | nova-tooltip | ✓ | ✓ | F4 F13 F20 | ✓ | misplaced in a transformed ancestor (fixed); opened on the focus of a pointer click (F13); dead after a move in the page (F20); an unbroken word overflowed the tip; all fixed |
 | nova-teaching-tip | ✓ | ✓ | ✓ | ✓ | F9, F19 and F18 fixed (resize after a move, placement inside a window, `heading`/`target` changes followed). Open, focus, hover, heading set later, long and unbroken text in 7 themes; F21 (an unbroken word overflowed the tip) fixed |
 | nova-toast | ✓ | ✓ | ✓ | ✓ | plain, action and danger toasts, action hover and focus, a stack of them; 7 themes |
@@ -153,7 +158,7 @@ Unfixed security issues carry only an id, the component and
 | F29 | high (functional) | createNovaContextMenu / nova-popover | nova-ui.js:6707–6714, 6729–6738, 6850–6852; nova-ui.css:1640–1656 | a context menu closed again as soon as the right button was released: Chromium fires `contextmenu` on mousedown (Linux and macOS) and hides a popover whose box does not contain the pointer when it is released; the menu's margin and its 14px rounded corner left the pointer outside the box (Chromium 143 trace: `beforetoggle open` then `beforetoggle closed` before `pointerup`). The first fix put the box 4px past the pointer and still lost the menu at a corner (hit test: the exact corner is outside the rounded box); the inset now follows the menu's radius (7px at 14px) and the flips keep the pointer inside at the other edges. Chromium: a real right click at each edge with a short, a wide, a tall and a wide-and-tall menu leaves it open, and arrows, submenu and Escape work; unit tests updated to the new placement | fixed, a031d4d9 and 1892b00a |
 | F30 | medium | createNovaContextMenu / nova-popover | nova-ui.css:1669–1673; nova-ui.js:6742 | a menu taller than the viewport had no height limit and did not scroll, so its lower rows were off the screen and out of reach of the pointer (Chromium: 24 one-line entries make an 840px menu in a 600px window, the last row at 795–827; `max-height: none`, scroll height equal to the client height). The menu built by the helper now carries `nova-context-menu`: the stylesheet caps it at the viewport height minus its margin and lets it scroll, and the flip keeps the capped box on screen (stylesheet test; Chromium after the fix: 0–584, scrolls 838 of 582, every row reachable; a 16-row submenu opens at 4–572) | fixed, 6aa46633 |
 | F31 | low (visual) | nova-file-drop | nova-ui.css:1141–1157 | a `label` or `hint` without spaces longer than the zone drew past it on both sides over what lies around (Chromium: a 448px label spans −122..326 in a 180px zone; screenshot; stylesheet test). The zone now wraps its text; docs updated | fixed, df3ed7c4 |
-| F32 | medium (a11y) | nova-modal | nova-ui.js:1865–1876, 1957–1971 | an open modal moved in the page lost its modality: the browser drops a `<dialog>`'s modality when it leaves the document, and the reconnect branch of the kit only restored its observer. The dialog stayed open without a backdrop or focus trap and Escape no longer dispatched `close` (Chromium: `:modal` false after a move, Escape `close` once before it and not after; failing unit test with an emulated dialog API). On reconnect an open modal is now closed and shown modally again without reporting a close; Chromium after the fix: `:modal` true, focus inside, Escape dispatches `close` | fixed, see next commit |
+| F32 | medium (a11y) | nova-modal | nova-ui.js:1865–1876, 1957–1971 | an open modal moved in the page lost its modality: the browser drops a `<dialog>`'s modality when it leaves the document, and the reconnect branch of the kit only restored its observer. The dialog stayed open without a backdrop or focus trap and Escape no longer dispatched `close` (Chromium: `:modal` false after a move, Escape `close` once before it and not after; failing unit test with an emulated dialog API). On reconnect an open modal is now closed and shown modally again without reporting a close; Chromium after the fix: `:modal` true, focus inside, Escape dispatches `close` | fixed, ecad0b6d |
 | F18 | low | nova-teaching-tip | nova-ui.js:5799–5806, 5822 | `heading` and `target` are documented attributes, but a change after connection left the old title, the old accessible name and the old place (jsdom; failing unit test); the kit also overwrote an `aria-label` the app gave | fixed, c4154bff |
 | F19 | medium (visual) | nova-teaching-tip | nova-ui.js:5818–5819 | inside `transform: scale(1)` (every app window) the fixed tip opened at the viewport coordinates of its target, offset by the window (Chromium probe: target at 340,240, tip at 640,482 instead of 340,282; failing unit test) | fixed, 53d0a71b |
 | F16 | low (visual) | nova-avatar | nova-ui.css:1341–1355 | text longer than the circle (`AlexanderandBeatrice`, no spaces) is not cut and draws over its neighbours (screenshot, all seven themes; stylesheet test added) | fixed, 90dc4937 |
@@ -166,7 +171,7 @@ Unfixed security issues carry only an id, the component and
 - Firefox and Safari: the kit's target is the OS's Chromium; the
   `<dialog>` modality loss after a move was seen in Chromium and the fix
   covers the attribute fallback as well, but no other engine was run.
-- The nine helpers' touch gestures (long press, swipe, pull to refresh)
+- The touch helpers (long press, swipe actions, pull to refresh)
   were exercised with the mouse and the keyboard, not with touch events.
 - `--states all` (every state, not only rest) was run on a second theme
   only for the toggle, the checkbox and the field; the other sheets have
