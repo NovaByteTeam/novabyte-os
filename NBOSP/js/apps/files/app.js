@@ -968,7 +968,7 @@
               isSymlink: entry.isSymbolicLink(),
               unavailable: stat === null,
               executable: stat !== null && entry.isFile() && (stat.mode & 0o111) !== 0
-                && !/\.(?:mp3|mp4|m4a|ogg|wav|flac|aac|opus|weba|webm|jpg|jpeg|png|gif|webp|bmp|svg|avif|tif|tiff)$/i.test(entry.name),
+                && await this.looksRunnable(fullPath),
               size: stat?.size ?? 0,
               mtime: stat?.mtime?.getTime() ?? 0,
               modified: stat ? stat.mtime.toLocaleString() : _t('apps.files.linux.unavailable')
@@ -1009,6 +1009,28 @@
         container.replaceChildren(center);
         this.status.textContent = this.currentPath;
       }
+    }
+
+    // VM shares and FAT/NTFS mounts mark every file +x, so the mode bit alone
+    // says nothing. Reads are queued so a big folder cannot exhaust descriptors.
+    looksRunnable(filePath) {
+      const check = async () => {
+        let handle;
+        try {
+          handle = await this.fs.open(filePath, 'r');
+          const head = new Uint8Array(4);
+          await handle.read(head, 0, 4, 0);
+          const text = String.fromCharCode(...head);
+          return text === '\x7fELF' || text.startsWith('#!');
+        } catch (error) {
+          // The kernel can run a binary that has no read permission.
+          return error.code === 'EACCES';
+        } finally {
+          await handle?.close();
+        }
+      };
+      this.headerQueue = (this.headerQueue ?? Promise.resolve()).then(check, check);
+      return this.headerQueue;
     }
 
     entryIcon(entry) {

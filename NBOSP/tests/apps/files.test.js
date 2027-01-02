@@ -294,6 +294,10 @@ describe('Files app (js/apps/files)', () => {
       })),
       stat: vi.fn(async () => ({ isFile: () => true })),
       access: vi.fn(async () => {}),
+      open: vi.fn(async () => ({
+        read: async head => head.set([0x23, 0x21]),
+        close: async () => {},
+      })),
     };
     const childProcess = { spawn: vi.fn() };
     const { content, showModal } = await loadFiles({
