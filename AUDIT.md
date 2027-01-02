@@ -34,6 +34,12 @@ passed, 0 failed** (the tests added with each fix account for the
 difference; no test was weakened and the conformance allowlist was not
 extended).
 
+CI (`ci-novaapp.yml`) also runs the docs contract suite,
+`npx vitest run tests/docs.test.js`, which executes every JavaScript
+example in the docs in a sandbox. It is not part of the targeted set
+above and was run late: on `a5874647` it is **486 passed, 0 failed**
+after F33.
+
 Not in the kit scope but noticed: `tests/apps/settings.test.js` fails 23 of
 24 tests on the untouched tree as well (the Settings tests predate its move
 onto the kit layout); the same count fails after the first fix, which touches
@@ -121,7 +127,7 @@ the source.
 | tokens, appearance, seven themes, flags, styles | ✓ | ✓ | | ✓ | accent parts (button, banner, chip, progress, tabs, toggle) under reduceMotion, highContrast and removeTransparency in the default and flat styles, rest/hover/focus. A very light or very dark accent makes accent-coloured text (a selected tab) low on contrast: the accent is the host's choice (left alone) |
 | tooling (conformance, screenshots, gallery) | ✓ | | | | read; their tests run in the targeted set |
 | CSS-only primitives (spinner, badge, card, stack, toolbar, group) | ✓ | ✓ | | ✓ | css-only sheet, row focus and skeleton corner in nova-dark; rest in 7 themes |
-| docs (ui/nova-ui, reference, examples) | ✓ | | | ✓ | F8 fixed; the palette Escape wording was already right. Since: context menu placement and scroll (helpers.md), file-drop wrapping (components.md) |
+| docs (ui/nova-ui, reference, examples) | ✓ | | | ✓ | F8 fixed; the palette Escape wording was already right. Since: context menu placement and scroll (helpers.md), file-drop wrapping (components.md). F33: the toggle example broke the docs contract suite; fixed |
 | consumers of the kit | ✓ | | | ✓ | Settings painted the toggle host; moved to its track |
 
 ## Findings
@@ -159,6 +165,7 @@ Unfixed security issues carry only an id, the component and
 | F30 | medium | createNovaContextMenu / nova-popover | nova-ui.css:1669–1673; nova-ui.js:6742 | a menu taller than the viewport had no height limit and did not scroll, so its lower rows were off the screen and out of reach of the pointer (Chromium: 24 one-line entries make an 840px menu in a 600px window, the last row at 795–827; `max-height: none`, scroll height equal to the client height). The menu built by the helper now carries `nova-context-menu`: the stylesheet caps it at the viewport height minus its margin and lets it scroll, and the flip keeps the capped box on screen (stylesheet test; Chromium after the fix: 0–584, scrolls 838 of 582, every row reachable; a 16-row submenu opens at 4–572) | fixed, 6aa46633 |
 | F31 | low (visual) | nova-file-drop | nova-ui.css:1141–1157 | a `label` or `hint` without spaces longer than the zone drew past it on both sides over what lies around (Chromium: a 448px label spans −122..326 in a 180px zone; screenshot; stylesheet test). The zone now wraps its text; docs updated | fixed, df3ed7c4 |
 | F32 | medium (a11y) | nova-modal | nova-ui.js:1865–1876, 1957–1971 | an open modal moved in the page lost its modality: the browser drops a `<dialog>`'s modality when it leaves the document, and the reconnect branch of the kit only restored its observer. The dialog stayed open without a backdrop or focus trap and Escape no longer dispatched `close` (Chromium: `:modal` false after a move, Escape `close` once before it and not after; failing unit test with an emulated dialog API). On reconnect an open modal is now closed and shown modally again without reporting a close; Chromium after the fix: `:modal` true, focus inside, Escape dispatches `close` | fixed, ecad0b6d |
+| F33 | high (CI) | docs | docs/ui/nova-ui/helpers.md:201–220 | the docs contract suite that CI runs on every push failed on `main` from 3a2be2d0: the rewritten `createNovaToggle` example built an `AbortController`, which the suite's sandbox does not provide, and had dropped the `typeof` guard that its stand-in library needs (1 of 486 examples failed: `AbortController is not defined`); the guard is back and the example is right for real use | fixed, see next commit |
 | F18 | low | nova-teaching-tip | nova-ui.js:5799–5806, 5822 | `heading` and `target` are documented attributes, but a change after connection left the old title, the old accessible name and the old place (jsdom; failing unit test); the kit also overwrote an `aria-label` the app gave | fixed, c4154bff |
 | F19 | medium (visual) | nova-teaching-tip | nova-ui.js:5818–5819 | inside `transform: scale(1)` (every app window) the fixed tip opened at the viewport coordinates of its target, offset by the window (Chromium probe: target at 340,240, tip at 640,482 instead of 340,282; failing unit test) | fixed, 53d0a71b |
 | F16 | low (visual) | nova-avatar | nova-ui.css:1341–1355 | text longer than the circle (`AlexanderandBeatrice`, no spaces) is not cut and draws over its neighbours (screenshot, all seven themes; stylesheet test added) | fixed, 90dc4937 |
@@ -182,6 +189,6 @@ Unfixed security issues carry only an id, the component and
 ## Next step
 
 Nothing is pending: every component and helper has been read,
-screenshotted and checked against the docs, and F1–F32 are resolved.
+screenshotted and checked against the docs, and F1–F33 are resolved.
 After the next change to the kit, re-run the targeted set above and the
 harness scenes.

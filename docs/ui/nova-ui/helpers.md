@@ -203,20 +203,22 @@ Builds a row with a label and a `nova-toggle`.
 ```js
 const { NovaUI } = await NovaLibraries.import('os.nova-ui');
 
-const controller = new AbortController();
+if (typeof NovaUI.createNovaToggle === 'function') {
+  const owner = new AbortController();
 
-const row = NovaUI.createNovaToggle({
-  label: 'Dark background',
-  ariaLabel: 'Use a dark background',
-  checked: false,
-  signal: controller.signal,
-  onChange: checked => applyTheme(checked),
-});
+  const row = NovaUI.createNovaToggle({
+    label: 'Dark background',
+    ariaLabel: 'Use a dark background',
+    checked: false,
+    signal: owner.signal,
+    onChange: checked => applyTheme(checked),
+  });
 
-document.body.append(row);
+  document.body.append(row);
 
-// Later, when the page goes away: the switch no longer reports changes.
-controller.abort();
+  // Later, when the page goes away: the switch no longer reports changes.
+  owner.abort();
+}
 ```
 
 The helper returns a `div` that holds the label text and the switch. Listen
