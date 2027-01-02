@@ -128,6 +128,16 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
       ['zh-TW', 'Taiwan (Chinese)'], ['hi-IN', 'India (Hindi)'],
       ['ar-SA', 'Saudi Arabia (Arabic)'], ['ko-KR', 'South Korea (Korean)'],
     ];
+    // Starting zone per region; countries with several get their most populous.
+    const REGION_TIMEZONES = {
+      'en-US': 'America/New_York', 'en-GB': 'Europe/London', 'en-CA': 'America/Toronto',
+      'fr-CA': 'America/Toronto', 'en-AU': 'Australia/Sydney', 'de-DE': 'Europe/Berlin',
+      'fr-FR': 'Europe/Paris', 'es-ES': 'Europe/Madrid', 'es-MX': 'America/Mexico_City',
+      'pt-BR': 'America/Sao_Paulo', 'pt-PT': 'Europe/Lisbon', 'it-IT': 'Europe/Rome',
+      'nl-NL': 'Europe/Amsterdam', 'sv-SE': 'Europe/Stockholm', 'ja-JP': 'Asia/Tokyo',
+      'zh-CN': 'Asia/Shanghai', 'zh-TW': 'Asia/Taipei', 'hi-IN': 'Asia/Kolkata',
+      'ar-SA': 'Asia/Riyadh', 'ko-KR': 'Asia/Seoul',
+    };
     const TIMEZONES = (() => {
       let supported = [];
       try {
@@ -305,11 +315,23 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
         id: 'nvsetup-timezone',
         'aria-label': _t('setup.region.timezone'),
       });
-      for (const timezone of TIMEZONES) {
+      const zones = [...new Set([...TIMEZONES, ...Object.values(REGION_TIMEZONES)])].sort();
+      for (const timezone of zones) {
         timezoneSelect.appendChild(createEl('option', { value: timezone, textContent: timezone }));
       }
-      timezoneSelect.value = pending.timezone;
-      timezoneSelect.addEventListener('change', () => { pending.timezone = timezoneSelect.value; });
+      const suggestTimezone = () => {
+        const zone = REGION_TIMEZONES[pending.region];
+        if (zone && !pending.timezonePicked) pending.timezone = zone;
+        timezoneSelect.value = pending.timezone;
+      };
+      // A detected zone other than UTC is better than a guess from the region.
+      if (pending.timezone === 'UTC') suggestTimezone();
+      else timezoneSelect.value = pending.timezone;
+      regionSelect.addEventListener('change', suggestTimezone);
+      timezoneSelect.addEventListener('change', () => {
+        pending.timezone = timezoneSelect.value;
+        pending.timezonePicked = true;
+      });
       timezoneField.appendChild(timezoneSelect);
 
       card.append(title, sub, regionField, timezoneField);
