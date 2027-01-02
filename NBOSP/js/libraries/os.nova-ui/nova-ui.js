@@ -8053,10 +8053,14 @@ function novaStepperEffect(stepper, button) {
   // Paint-only properties throughout: anything that resizes a part would
   // push the rest of the page around.
   button.animate([
-    { scale: '1', backgroundColor: 'rgba(127, 127, 127, 0.35)' },
-    { scale: '0.85', offset: 0.3 },
-    { scale: '1', backgroundColor: 'transparent' },
+    // Rounded for the whole animation, so the highlight is never a square.
+    { scale: '1', borderRadius: '999px', backgroundColor: 'rgba(127, 127, 127, 0.35)' },
+    { scale: '0.85', borderRadius: '999px', offset: 0.3 },
+    { scale: '1', borderRadius: '999px', backgroundColor: 'transparent' },
   ], { duration: 320, easing: 'ease-out' });
+  // Stop the last click's animation first: mid-flight the text colour reads
+  // as transparent, and the number would be painted invisible.
+  input.getAnimations().forEach(animation => animation.cancel());
   const { color } = getComputedStyle(input);
   const at = (x, y, blur = 0) => ({ color: 'transparent', textShadow: `${x}px ${y}px ${blur}px ${color}` });
   // Runs after the click handler has stepped the value.
@@ -8065,7 +8069,7 @@ function novaStepperEffect(stepper, button) {
       input.animate([0, 7, -6, 3, 0].map(x => at(x, 0)), { duration: 300 });
       return;
     }
-    input.animate([at(0, up ? 14 : -14, 7), at(0, 0)],
+    input.animate([at(0, up ? 10 : -10, 3), at(0, 0)],
       { duration: 340, easing: 'cubic-bezier(0.34, 1.7, 0.64, 1)' });
   });
 }
