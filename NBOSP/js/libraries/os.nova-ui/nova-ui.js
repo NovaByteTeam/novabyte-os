@@ -3269,6 +3269,7 @@ if (hasDom) {
   // filterable one, and recipient pickers need multi-select pills. The
   // combobox owns the filter, the listbox popup and the keyboard contract;
   // options come as children (like nova-select) or the items property.
+  let novaComboboxSerial = 0;
   class NovaCombobox extends HTMLElement {
     static get observedAttributes() { return ['value', 'placeholder', 'disabled', 'multiple', 'name']; }
 
@@ -3324,7 +3325,9 @@ if (hasDom) {
       if (!this.hasAttribute('role')) this.setAttribute('role', 'combobox');
       this.setAttribute('aria-expanded', 'false');
       this.setAttribute('aria-haspopup', 'listbox');
-      this.setAttribute('aria-controls', (this.id || 'nova-combobox') + '-listbox');
+      // Two comboboxes without an id would otherwise share one popup id.
+      const popupId = this.id ? `${this.id}-listbox` : `nova-combobox-${++novaComboboxSerial}-listbox`;
+      this.setAttribute('aria-controls', popupId);
 
       this.__novaSelectedValues ??= [];
 
@@ -3346,7 +3349,7 @@ if (hasDom) {
       const popup = document.createElement('div');
       popup.className = 'nova-combobox-popup';
       popup.setAttribute('role', 'listbox');
-      popup.id = (this.id || 'nova-combobox') + '-listbox';
+      popup.id = popupId;
       popup.setAttribute('aria-label', this.getAttribute('aria-label') || 'Options');
       this.__popup = popup;
 
@@ -3516,8 +3519,13 @@ if (hasDom) {
       const top = desiredTop + popupHeight <= window.innerHeight - margin
         ? desiredTop
         : Math.max(rect.top - popupHeight - gap, margin);
-      this.__popup.style.setProperty('left', `${left}px`);
-      this.__popup.style.setProperty('top', `${top}px`);
+      // A transformed ancestor (every app window) makes `fixed` relative to
+      // itself, so measure where the popup's 0,0 lands and subtract it.
+      this.__popup.style.setProperty('left', '0px');
+      this.__popup.style.setProperty('top', '0px');
+      const origin = this.__popup.getBoundingClientRect();
+      this.__popup.style.setProperty('left', `${left - origin.left}px`);
+      this.__popup.style.setProperty('top', `${top - origin.top}px`);
       this.__popup.style.setProperty('width', `${width}px`);
     }
 

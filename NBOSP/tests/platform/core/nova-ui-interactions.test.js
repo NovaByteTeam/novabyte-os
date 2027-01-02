@@ -149,6 +149,36 @@ describe('nova-combobox', () => {
     expect(combo.__popup.style.width).toBe('200px');
   });
 
+  it('places its popup by the containing block a transformed ancestor gives it', () => {
+    const combo = document.createElement('nova-combobox');
+    combo.innerHTML = '<option value="se">Sweden</option>';
+    document.body.append(combo);
+    // Inside an app window (transform: scale(1)) fixed coordinates count
+    // from the window, not the viewport: the field is 300,200 into it.
+    combo.getBoundingClientRect = () => ({
+      left: 320, top: 240, right: 520, bottom: 268, width: 200, height: 28,
+    });
+    combo.__showPopup();
+    combo.__popup.getBoundingClientRect = () => ({
+      left: 300, top: 200, right: 520, bottom: 300, width: 220, height: 100,
+    });
+    combo.__placePopup();
+    expect(combo.__popup.style.left).toBe('20px');
+    expect(combo.__popup.style.top).toBe('72px');
+    expect(combo.__popup.style.width).toBe('200px');
+  });
+
+  it('gives comboboxes without an id a popup id of their own', () => {
+    const host = document.createElement('div');
+    host.innerHTML = '<nova-combobox aria-label="One"><option>a</option></nova-combobox>'
+      + '<nova-combobox aria-label="Two"><option>b</option></nova-combobox>';
+    document.body.append(host);
+    const [one, two] = host.children;
+    expect(one.getAttribute('aria-controls')).not.toBe(two.getAttribute('aria-controls'));
+    expect(document.getElementById(one.getAttribute('aria-controls'))).toBe(one.__popup);
+    expect(document.getElementById(two.getAttribute('aria-controls'))).toBe(two.__popup);
+  });
+
   it('closes on page scroll but not when the popup itself scrolls', () => {
     const combo = document.createElement('nova-combobox');
     combo.innerHTML = '<option value="se">Sweden</option>';
@@ -338,6 +368,7 @@ describe('nova-tooltip', () => {
     expect(tip.style.left).toBe('80px');
     expect(tip.style.top).toBe('66px');
   });
+
 });
 
 describe('nova-split resizable', () => {
