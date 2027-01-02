@@ -253,6 +253,10 @@ describe('Terminal app (js/apps/terminal)', () => {
     expect(masked('/home/nbosp/users/ada')).toBe(true);
     expect(masked('/home/nbosp/users/sam')).toBe(false);
     expect(args).not.toContain('--new-session');
+    expect(args.slice(0, 3)).toEqual(['--ro-bind', '/', '/']);
+    const homeBind = args.indexOf('/home/nbosp/users/sam');
+    expect(args[homeBind - 1]).toBe('--bind');
+    expect(homeBind).toBeLessThan(args.indexOf('/home/nbosp/users/ada'));
   });
 
   it('runs the shell directly when accounts are not isolated', async () => {

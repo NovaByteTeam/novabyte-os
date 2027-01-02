@@ -89,11 +89,13 @@ function mountTerminal(content, state, options = {}) {
   const shellBin = fs.existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh';
   const sandboxArgs = () => {
     const args = [
-      '--bind', '/', '/',
+      '--ro-bind', '/', '/',
       '--dev', '/dev',
       '--proc', '/proc',
       '--tmpfs', '/tmp',
       '--die-with-parent',
+      // Before the masks, so a home that contains other accounts cannot re-expose them.
+      '--bind', home, home,
     ];
     for (const entry of fs.readdirSync(usersRoot, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue;
