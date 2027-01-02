@@ -665,7 +665,9 @@ function scopeFor(target) {
   const windows = globalThis.OS?.windows;
   const win = target?.closest?.('.app-window') ?? windows?.get(globalThis.OS.focusedWindowId)?.element;
   if (!win) return null;
-  const modals = win.querySelectorAll('nova-modal[open] > dialog, nova-sheet[open], dialog[open], [aria-modal="true"]');
+  // A closed sheet keeps aria-modal on its hidden panel, so only count what is shown.
+  const modals = [...win.querySelectorAll('nova-modal[open] > dialog, nova-sheet[open], dialog[open], [aria-modal="true"]')]
+    .filter(element => element.checkVisibility?.({ visibilityProperty: true }) ?? true);
   const modal = modals[modals.length - 1];
   if (modal) return { host: modal, root: modal };
   const content = win.querySelector('.window-content');

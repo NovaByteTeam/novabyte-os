@@ -592,6 +592,19 @@
       state(el('div', { class: 'nova-caption', text: 'The panel opens in the top layer, anchored below the button.' })));
   }
 
+  // os.find-bar is a shell library, not a kit element: it searches the whole
+  // window, exactly as Ctrl+F does.
+  function findBarSection() {
+    const title = 'os.find-bar: one per window; Enter and Shift+Enter step, Escape closes';
+    if (!window.NovaFind) {
+      return group('find-bar', 'Find bar', title,
+        state(cell('os.find-bar not loaded in this host — NovaFind is undefined')));
+    }
+    const trigger = el('nova-button', { text: 'Find in window' });
+    trigger.addEventListener('click', () => window.NovaFind.open(trigger));
+    return group('find-bar', 'Find bar', title, state(cell('NovaFind.open(element), or Ctrl+F', trigger)));
+  }
+
   function tabsSection() {
     return group('tabs', 'Tabs', 'roving tabindex, arrow keys; the app renders the panels',
       state(
@@ -1747,7 +1760,7 @@
       textFieldsSection(), selectsSection(), comboboxSection(), steppersSection(), slidersSection(), fieldsSection(),
       listsSection(), segmentedSection(), chipsSection(), radiosSection(), swatchesSection(), menusSection(), fileDropSection(), progressSection(),
       spinnersSection(), skeletonSection(), badgesSection(),
-      avatarsSection(), bannersSection(), emptyStatesSection(), sheetsSection(), tabsSection(),
+      avatarsSection(), bannersSection(), emptyStatesSection(), sheetsSection(), findBarSection(), tabsSection(),
       disclosuresSection(), ...desktopSections(), wizardSection(), navsSection(), modalsSection(), popoversSection(), feedbackSection(),
       breadcrumbsSection(), cardsSection(), rowsSection(), inputsSection(), layoutSection(), stacksSection(),
       layoutWorkletSection(), splitSection(), ...layoutPanelSections(), dataSection(), interactionsSection(), formsSection(),

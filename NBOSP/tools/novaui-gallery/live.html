@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/js/libraries/os.nova-vlist/nova-vlist.css">
 <link rel="stylesheet" href="/js/libraries/os.nova-charts/nova-charts.css">
 <link rel="stylesheet" href="/js/libraries/os.nova-rich-text/nova-rich-text.css">
+<link rel="stylesheet" href="/js/libraries/os.find-bar/find-bar.css">
 <style>
   html, body { margin: 0; height: 100%; background: var(--bg-base); color: var(--text-primary);
     font: var(--font-size, 14px) system-ui, -apple-system, 'Segoe UI', sans-serif; overflow: hidden; }
@@ -107,6 +108,7 @@ async function boot() {
   window.NovaLucide = await import('/js/libraries/os.lucide/lucide.js');
   await import('/js/libraries/os.date-time-popup/date-time-popup.js');
   await import('/js/libraries/os.select-popup/select-popup.js');
+  await import('/js/libraries/os.find-bar/find-bar.js');
   // The companions define their elements on import; a failure just leaves
   // the gallery's "not loaded" caption in place.
   for (const path of ['/js/libraries/os.nova-charts/nova-charts.js', '/js/libraries/os.nova-rich-text/nova-rich-text.js']) {
@@ -138,7 +140,7 @@ async function boot() {
       const app = window.OS.apps[id];
       if (!app || typeof app.init !== 'function') throw new Error(`App is not registered: ${id}`);
       const frame = document.createElement('section');
-      frame.className = 'live-window';
+      frame.className = 'live-window app-window';
       frame.style.zIndex = String(++nextWindowZIndex);
       if (Array.isArray(app.defaultSize)) {
         frame.style.setProperty('--live-window-width', `${app.defaultSize[0]}px`);
@@ -153,7 +155,7 @@ async function boot() {
       close.setAttribute('aria-label', `Close ${app.name || id}`);
       close.textContent = '×';
       const content = document.createElement('div');
-      content.className = 'live-window-content';
+      content.className = 'live-window-content window-content';
       const windowState = { cleanups: [] };
       close.addEventListener('click', () => {
         for (const cleanup of windowState.cleanups.reverse()) cleanup();
