@@ -1425,6 +1425,9 @@ if (hasDom) {
     disconnectedCallback() {
       this.__panelObserver?.disconnect();
       this.__panelObserver = null;
+      // A grabber drag cannot end once the sheet is gone: Chromium fires no
+      // pointerup or pointercancel at a capture target that left the page.
+      this.__cancelGrabberDrag?.();
       // A sheet taken out of the page while it is open is closed for the
       // user. The opener is kept: a sheet that is only moved opens again
       // with the same one.
@@ -1509,6 +1512,9 @@ if (hasDom) {
       });
       grabber.addEventListener('pointermove', event => {
         if (!drag || !drag.room) return;
+        // The button was released where the grabber never heard it: the
+        // pointer now passes over it unpressed, which is not a drag.
+        if (!(event.buttons & 1)) return end({ type: 'pointercancel' });
         drag.fraction = Math.min(1, Math.max(0, (drag.height + drag.y - event.clientY) / drag.room));
         this.__setHeight(drag.fraction);
       });
@@ -1527,6 +1533,7 @@ if (hasDom) {
         this.__moveTo(nearest);
         this.__syncDetents();
       };
+      this.__cancelGrabberDrag = () => { if (drag) end({ type: 'pointercancel' }); };
       grabber.addEventListener('pointerup', end);
       grabber.addEventListener('pointercancel', end);
       this.__panel.prepend(grabber);

@@ -1090,7 +1090,10 @@ closed.
 | `heading` | The title shown at the top of the panel. |
 | `open` | Boolean. Shows the sheet. Set `open = false` to hide it. |
 | `close` event | Fires when the user asks to close the sheet: the close button, a click on the backdrop or the Escape key. |
-| `placement` | `bottom` docks the panel to the bottom edge. Centred otherwise. There is no drag-to-dismiss. |
+| `placement` | `bottom` docks the panel to the bottom edge. Centred otherwise. There is no drag-to-dismiss, except with `detents`. |
+| `detents` | Space- or comma-separated heights as fractions of the sheet's height, for `placement="bottom"` only, as in `0.4 0.9`. Adds a grabber above the heading. Entries outside `0` to `1` are dropped and the rest are sorted. |
+| `detent` | Which detent the sheet rests at, counting from the smallest (`0` by default). Set it to open the sheet at another height. |
+| `detentchange` event | Fires when the rest height changes, by the grabber's arrow keys or a drag. `event.detail.detent` is the index and `event.detail.fraction` the height. |
 
 ```html
 <nova-sheet id="share" heading="Share project" aria-label="Share project">
@@ -1762,7 +1765,7 @@ Neither takes part in form submission.
 - Emoji picker: `pick` carries `detail.emoji` and `detail.name`. It lists every emoji in `unicode-emoji-json` (without skin-tone variants) plus common text symbols; search matches names and shows up to 200. Very new emoji need a system font that has them. Put it in a `nova-popover` and open it with `createNovaShortcut` if you want a global key.
 - Index scrubber: give it a height. Mark list items with `data-index-letter`; a letter with no item jumps to the next one. `pick` carries `detail.letter`.
 - FAB: sits in the corner of its nearest positioned ancestor; `position="start"` moves it and `fixed` pins it to the viewport.
-- Detents: fractions of the sheet's height, for `placement="bottom"` only. `detent` is the current index and `detentchange` reports it. Arrow keys on the grabber step between them; going below the lowest dispatches `close`.
+- Detents: see the `nova-sheet` table above. Drag the grabber to move between heights; it rests at the nearest detent. ArrowUp and ArrowDown on the grabber step between them, and ArrowDown below the lowest detent, or a drag that ends below half of it, dispatches `close`.
 
 ### nova-progress-ring, nova-rating and nova-pips-pager
 
@@ -2061,10 +2064,11 @@ pages, so an app can rely on them.
   [2. Design tokens](./tokens.md). Override a token to restyle a part of
   the page; no value is hardcoded in an element.
 - Overlays stack by how they are placed, ascending: menu popups sit in the
-  page with `z-index: var(--nova-elevation-z, 40)`, the dropdown lists of
-  the select, date-time and combobox, tooltips and the toast region are
-  fixed overlays at the browser's maximum, and popovers, sheets and modals
-  use the platform's top layer
+  page with `z-index: var(--nova-elevation-z, 40)`; `nova-fab` is at `10`;
+  a sheet is a fixed overlay at `z-index: 100`, so it covers both; the
+  dropdown lists of the select, date-time and combobox, tooltips and the
+  toast region are fixed overlays at the browser's maximum; and popovers
+  and modals use the platform's top layer
   (the `popover` attribute and the native `<dialog>`), which is above
   every z-index. An element that opens upward when there is no room below
   (menu, popover) flips without extra code.

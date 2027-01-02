@@ -35,6 +35,32 @@ describe('sheet detents', () => {
     expect(sheet.querySelector('.nova-sheet-grabber')).toBeNull();
     expect(panel.style.height).toBe('');
   });
+
+  it('ends a drag that never saw its pointer up', () => {
+    const sheet = mount('<nova-sheet open placement="bottom" detents="0.4 0.9"></nova-sheet>');
+    const panel = sheet.querySelector('.nova-sheet-panel');
+    const grabber = sheet.querySelector('.nova-sheet-grabber');
+    Object.defineProperty(sheet, 'clientHeight', { value: 500 });
+    Object.defineProperty(panel, 'offsetHeight', { value: 200 });
+    // jsdom rejects capture for synthetic pointers.
+    grabber.setPointerCapture = () => {};
+    const pointer = (type, clientY, buttons) => grabber.dispatchEvent(
+      new MouseEvent(type, { bubbles: true, clientY, button: 0, buttons }));
+    pointer('pointerdown', 400, 1);
+    pointer('pointermove', 300, 1);
+    expect(panel.style.height).toBe('60%');
+    // The sheet left the page before the button was released. Chromium fires
+    // neither pointerup nor pointercancel at a capture target that is gone.
+    sheet.remove();
+    document.body.append(sheet);
+    expect(panel.style.height).toBe('40%');
+    // A pointer that passes over the grabber with no button pressed is not a drag.
+    pointer('pointerdown', 400, 1);
+    pointer('pointermove', 300, 0);
+    expect(panel.style.height).toBe('40%');
+    pointer('pointermove', 200, 0);
+    expect(panel.style.height).toBe('40%');
+  });
 });
 
 describe('nova-carousel', () => {
