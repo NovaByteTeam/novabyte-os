@@ -98,7 +98,7 @@ the source.
 | nova-menu-bar | ✓ | | | ✓ | |
 | nova-command-bar | ✓ | | | ✓ | |
 | nova-popover | ✓ | | | ✓ | |
-| nova-tooltip | ✓ | | F4 F13 | ✓ | misplaced in a transformed ancestor; opens on a mouse click |
+| nova-tooltip | ✓ | | F4 F13 F20 | ✓ | misplaced in a transformed ancestor (fixed); opens on a mouse click (F13); dead after a move in the page (F20, fixed) |
 | nova-teaching-tip | ✓ | | ✓ | ✓ | F9: resize listener not re-attached on reconnect; fixed. F19 (placed by viewport coordinates inside a window) and F18 (`heading`, `target` changes ignored) to reproduce |
 | nova-toast | ✓ | | | ✓ | |
 | nova-file-drop | ✓ | | | ✓ | |
@@ -134,11 +134,12 @@ Unfixed security issues carry only an id, the component and
 | F6 | low (visual) | nova-tag-input, nova-chip | nova-ui.css:1971, 1996 | a tag without spaces longer than the box draws past the input's border (screenshot) | open |
 | F7 | low (visual) | nova-data-table | nova-ui.js:2784, 2849 | `align: 'end'` (documented) left-aligned; only `'right'` (examples doc) aligned end (jsdom and Chromium probes; failing unit test) | fixed, ea67370e |
 | F8 | docs | several | docs/ | `createNovaCommandPalette` Escape closes with text present; `createNovaToggle` `signal` is an AbortSignal; `nova-menu` host role is `group`; Enter activates then edits; `scrollToIndex` has no centre handling; `nova-menu-item` `label`/`shortcut` missing from the reference | open |
-| F9 | low | nova-teaching-tip | nova-ui.js:5676–5679 | window resize listener removed on disconnect and never re-added on reconnect (jsdom: one render before, none after a move; failing unit test) | fixed, see next commit |
+| F9 | low | nova-teaching-tip | nova-ui.js:5676–5679 | window resize listener removed on disconnect and never re-added on reconnect (jsdom: one render before, none after a move; failing unit test) | fixed, cf41ad6f |
 | F10 | low | nova-pips-pager | nova-ui.js:5636–5640 | `count="0"` then ArrowRight throws `Cannot read properties of undefined (reading 'focus')`, and a `selected` page beyond the last pip after `count` shrinks left no pip in the tab order (jsdom; failing unit tests) | fixed, f13eb80c |
 | F11 | low (a11y) | nova-field | nova-ui.js:951–963 | a switch or checkbox inside a field had no `aria-labelledby` and no `aria-describedby`: the hidden form checkbox got the description and the label's `for`; a click on the label text focused that hidden checkbox (jsdom and Chromium probes; failing unit tests) | fixed, b5a077c7 |
 | F12 | low (a11y) | nova-avatar | nova-ui.js:2225–2229 | text content changed after connection leaves the old `aria-label` (jsdom: `AL` stays after `textContent = 'GH'`; failing unit test) | fixed, 6a59d0ed |
 | F13 | low (a11y) | nova-tooltip | nova-ui.js:3779 | shows on a mouse click's focus; code comment and docs promise keyboard focus (Chromium probe) | open |
+| F20 | medium | nova-tooltip | nova-ui.js:3839–3857 | after a move in the page a tooltip never opened again, no longer closed on Escape and no longer followed resize or scroll: the teardown removed the anchor and document listeners and the first-connection guard kept them from coming back (jsdom; failing unit test) | fixed, see next commit |
 | F14 | high (functional) | nova-toggle, nova-checkbox | nova-ui.js:451, 1024–1050 | a control inside any `<label>`, `nova-field`'s included, flipped twice on a mouse click and stayed as it was: the control flipped on its own click, then the label focused the hidden form checkbox and dispatched a trusted click to it, which bubbled into the control and flipped it again (Chromium 143 trace: same task, after the microtask checkpoint; jsdom forwards synchronously; failing unit test). The hidden checkbox was left out of step with the control | fixed, 51421be0 |
 | F17 | low | nova-rating | nova-ui.js:5716–5718 | ArrowLeft at 0, ArrowRight at `max` or a click on the star that is already the value fired `change` with the old value (jsdom; failing unit test) | fixed, 2ef780bf |
 | F16 | low (visual) | nova-avatar | nova-ui.css:1341–1355 | text longer than the circle (`AlexanderandBeatrice`, no spaces) is not cut and draws over its neighbours (screenshot, all seven themes; stylesheet test added) | fixed, 90dc4937 |

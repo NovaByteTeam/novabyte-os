@@ -3829,28 +3829,32 @@ if (hasDom) {
 
   // Hover/focus tooltips: `for` names the anchor element (the popover
   // element's anchor pattern), `delay` delays the show in milliseconds
-  // (default 400), `placement` picks the side. Focus-visible and hover both
+  // (default 0), `placement` picks the side. Focus-visible and hover both
   // open it; Escape and leaving the anchor close it. The text is the
   // element's own content.
   class NovaTooltip extends HTMLElement {
     static get observedAttributes() { return ['for', 'placement', 'delay']; }
 
     connectedCallback() {
-      if (this.__novaReady) return;
-      this.__novaReady = true;
-      this.setAttribute('role', 'tooltip');
+      if (!this.__novaReady) {
+        this.__novaReady = true;
+        this.setAttribute('role', 'tooltip');
+        this.__positionTooltip = () => this.__placeTooltip();
+        this.__onEscapeKey = event => {
+          if (event.key === 'Escape') this.hide();
+        };
+      }
+      // Wired and listened on every connection: a move takes the anchor
+      // listeners and the document ones away with its teardown.
       this.__wire();
-      this.__positionTooltip = () => this.__placeTooltip();
       window.addEventListener('resize', this.__positionTooltip);
       document.addEventListener('scroll', this.__positionTooltip, true);
-      this.__onEscapeKey = event => {
-        if (event.key === 'Escape') this.hide();
-      };
       document.addEventListener('keydown', this.__onEscapeKey);
     }
 
     disconnectedCallback() {
       clearTimeout(this.__novaTooltipTimer);
+      this.hide();
       this.__teardown();
       window.removeEventListener('resize', this.__positionTooltip);
       document.removeEventListener('scroll', this.__positionTooltip, true);

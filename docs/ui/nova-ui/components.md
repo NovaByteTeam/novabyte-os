@@ -1218,7 +1218,8 @@ anchor.addEventListener('click', () => {
 ```
 
 The tooltip has the `tooltip` role. It closes when the pointer leaves the
-anchor, the anchor loses focus or the user presses Escape.
+anchor, the anchor loses focus or the user presses Escape. A tooltip
+taken out of the page while it is shown is closed.
 
 ## Layout
 

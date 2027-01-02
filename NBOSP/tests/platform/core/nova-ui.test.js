@@ -1160,14 +1160,46 @@ describe('nova-toast', () => {
 });
 
 describe('nova-tooltip', () => {
+  it('opens, closes and follows the window again after a move in the page', async () => {
+    const host = mount('<div><button id="anchor">Hover me</button><nova-tooltip id="tip" for="anchor">Hint</nova-tooltip></div>');
+    const anchor = host.querySelector('#anchor');
+    const tip = host.querySelector('#tip');
+    const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+    anchor.focus();
+    await settle();
+    expect(tip.hasAttribute('open')).toBe(true);
+    tip.remove();
+    // Out of the page, a tip does not stay open for its next connection.
+    expect(tip.hasAttribute('open')).toBe(false);
+    document.body.append(tip);
+    anchor.blur();
+    anchor.focus();
+    await settle();
+    expect(tip.hasAttribute('open')).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(tip.hasAttribute('open')).toBe(false);
+    const places = vi.spyOn(tip, '__placeTooltip');
+    anchor.blur();
+    anchor.focus();
+    await settle();
+    expect(tip.hasAttribute('open')).toBe(true);
+    places.mockClear();
+    window.dispatchEvent(new Event('resize'));
+    expect(places).toHaveBeenCalledTimes(1);
+    document.dispatchEvent(new Event('scroll'));
+    expect(places).toHaveBeenCalledTimes(2);
+  });
+
   it('releases its document keydown listener on disconnect', () => {
     const hide = vi.fn();
     const host = mount('<button id="tip-anchor">Anchor</button><nova-tooltip for="tip-anchor">Tip</nova-tooltip>');
     const tip = host.querySelector('nova-tooltip');
     tip.hide = hide;
     host.remove();
+    // Closed once with the teardown, and not by anything that follows.
+    expect(hide).toHaveBeenCalledTimes(1);
     key(document, 'Escape');
-    expect(hide).not.toHaveBeenCalled();
+    expect(hide).toHaveBeenCalledTimes(1);
   });
 
   it('uses a viewport-fixed blurred surface', () => {
