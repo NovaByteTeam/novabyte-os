@@ -28,6 +28,12 @@
   .am-search { flex: 1 1 0; min-width: 0; }
   .am-show-hidden { flex: none; font-size: var(--nova-font-size-caption); }
 
+  /* Breathing room around the toolbar, rows, checkbox and action buttons. */
+  .am-toolbar { padding: var(--nova-space-5); gap: var(--nova-space-4); }
+  .am-list .am-item { height: auto; padding-block: var(--nova-space-4); margin-block-end: var(--nova-space-2); }
+  .am-sidebar .am-show-hidden { padding: var(--nova-space-5); }
+  .am-detail .am-detail-actions { gap: var(--nova-space-4); padding-block: var(--nova-space-6); }
+
   /* Icon boxes for a row, the detail header and the icon picker preview. */
   .am-item-icon,
   .am-detail-icon,
