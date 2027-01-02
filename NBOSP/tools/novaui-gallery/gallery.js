@@ -115,6 +115,7 @@
   transform: translateY(var(--nova-drag-offset-y, 0px)) scale(1.03);
   box-shadow: var(--nova-elevation-2);
 }
+.nova-gallery[data-nova-surface="glass"] nova-group .nova-caption { color: color-mix(in srgb, var(--nova-text) 80%, transparent); }
 .nova-gallery nova-virtual-list { height: 168px; width: 220px; }
 .nova-gallery nova-data-table { height: 200px; width: 340px; }
 .nova-gallery nova-data-table nova-virtual-list { width: 100%; }
@@ -164,9 +165,22 @@
 .nova-gallery .ng-fill { flex: 1; }
 .nova-gallery[data-nova-surface="glass"] nova-pane {
   background:
-    radial-gradient(120% 90% at 15% 10%, var(--nova-accent-muted), transparent 55%),
-    radial-gradient(110% 90% at 85% 85%, var(--nova-accent-muted), transparent 55%),
+    radial-gradient(38% 32% at 12% 18%, color-mix(in srgb, var(--nova-accent) 55%, transparent), transparent 100%),
+    radial-gradient(34% 36% at 88% 32%, color-mix(in srgb, var(--nova-danger) 55%, transparent), transparent 100%),
+    radial-gradient(40% 34% at 28% 82%, color-mix(in srgb, var(--nova-success) 55%, transparent), transparent 100%),
+    radial-gradient(36% 30% at 78% 88%, color-mix(in srgb, var(--nova-accent) 55%, transparent), transparent 100%),
     var(--nova-bg);
+}
+/* The cards are the glass: a thin tint, a heavy blur, a lit top edge. */
+:root:not([data-nova-transparency="reduced"]):not([data-nova-contrast="high"]) .nova-gallery[data-nova-surface="glass"] nova-group {
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--nova-text) 14%, transparent),
+    color-mix(in srgb, var(--nova-text) 3%, transparent) 45%,
+    color-mix(in srgb, var(--nova-text) 8%, transparent));
+  backdrop-filter: blur(28px) saturate(1.8);
+  -webkit-backdrop-filter: blur(28px) saturate(1.8);
+  border: 1px solid color-mix(in srgb, var(--nova-text) 18%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--nova-text) 30%, transparent), var(--nova-elevation-2);
 }
 `;
 
