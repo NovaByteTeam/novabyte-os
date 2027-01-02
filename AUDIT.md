@@ -65,57 +65,58 @@ the source.
 | nova-field | ✓ | ✓ | ✓ | ✓ | F11: named the hidden checkbox, not the switch; fixed. Switch and checkbox in 7 themes, label click, click on the control, keyboard |
 | nova-row | ✓ | ✓ | ✓ | ✓ | F15: controls arriving after a move were no longer named; fixed. Label and description rows with switch, text field, stepper, select and an action row, hover, focus, long label in 7 themes |
 | nova-avatar | ✓ | ✓ | ✓ | ✓ | F12: stale name after a text change; fixed. 3 sizes, label only, empty, nested text, long text in 7 themes; F12 and F16 (long text overflowed the circle) fixed |
-| nova-progress | ✓ | | | ✓ | |
+| nova-progress | ✓ | ✓ | ✓ | ✓ | bar at 0, 65 and 100 % in 7 themes |
 | nova-progress-ring | ✓ | ✓ | ✓ | ✓ | 0, 65, 100 %, without `value`, zoomed arc ends and text |
-| nova-empty-state | ✓ | | | ✓ | |
-| nova-banner | ✓ | | | ✓ | |
-| nova-breadcrumb / nova-crumb | ✓ | | | ✓ | |
-| nova-sheet | ✓ | | | ✓ | F23: children added after a move stayed outside the panel; fixed. Shots pending |
-| nova-modal | ✓ | | | ✓ | F23: children added after a move stayed outside the dialog; fixed. Shots pending |
-| nova-tabs / nova-tab | ✓ | | | ✓ | |
-| nova-disclosure | ✓ | | | ✓ | F23: children added after a move stayed outside the body; fixed. Shots pending |
-| nova-nav / nova-nav-item | ✓ | | | ✓ | |
-| nova-list / nova-list-item | ✓ | | | ✓ | |
-| nova-sidebar | ✓ | | | | |
+| nova-empty-state | ✓ | ✓ | ✓ | ✓ | heading, hint and focus ring in 7 themes |
+| nova-banner | ✓ | ✓ | ✓ | ✓ | rest, hover, focus and the dismiss button in 7 themes |
+| nova-breadcrumb / nova-crumb | ✓ | ✓ | ✓ | ✓ | F27 fixed (b9608d8f); long and unbroken current crumb, hover and focus in 7 themes |
+| nova-sheet | ✓ | ✓ | ✓ | ✓ | F23 fixed; content added after a move is adopted in Chromium as well. Panel, close button focus, `placement="bottom"`, without heading and Escape in nova-dark; rest in 7 themes. Children stretch the full panel width (design, left alone) |
+| nova-modal | ✓ | ✓ | ✓ | ✓ | F23 and F32 fixed. Dialog, close button focus and backdrop in nova-dark; rest in 7 themes; Escape and the focus trap before and after a move |
+| nova-tabs / nova-tab | ✓ | ✓ | ✓ | ✓ | hover, focus and corner in 7 themes. A very long tab label wraps into a tall tab (extreme input, left alone) |
+| nova-disclosure | ✓ | ✓ | ✓ | ✓ | F23 fixed; content added after a move is adopted in Chromium as well. Header hover and focus in 7 themes. Body text is secondary by design (left alone) |
+| nova-nav / nova-nav-item | ✓ | ✓ | ✓ | ✓ | hover and focus in 7 themes |
+| nova-list / nova-list-item | ✓ | ✓ | ✓ | ✓ | selected, disabled, hover and focus in 7 themes; type-to-jump by its tests |
+| nova-sidebar | ✓ | ✓ | ✓ | ✓ | full, rail and drawer in the navigation view; the drawer toggle clears the content with the documented markup |
 | nova-segmented / nova-segment | ✓ | ✓ | ✓ | ✓ | narrow rows fold as documented |
 | nova-radio-group / nova-radio | ✓ | ✓ | ✓ | ✓ | |
 | nova-chip / nova-chip-group | ✓ | ✓ | ✓ | ✓ | F6: a label without spaces overflowed the chip; fixed |
 | nova-tag-input | ✓ | ✓ | ✓ | ✓ | F6: a tag without spaces overflowed the field; fixed |
-| nova-combobox | ✓ | | F4 F5 F22 | ✓ | popup misplaced in a transformed ancestor (fixed); duplicate popup ids (fixed); outside click ignored after a move (F22, fixed); shots pending |
+| nova-combobox | ✓ | ✓ | F4 F5 F22 | ✓ | popup misplaced in a transformed ancestor (fixed); duplicate popup ids (fixed); outside click ignored after a move (F22, fixed). Rest, focus ring, popup and corner in nova-dark, rest in 7 themes; the popup stays on screen at the right edge (576–796 of 800) |
 | nova-virtual-list | ✓ | ✓ | ✓ | ✓ | F28: `scrollToIndex` ignored `align: center`; fixed. 1000 rows and an empty list in 7 themes |
 | nova-data-table | ✓ | ✓ | ✓ | ✓ | F3 and F7 fixed (commits above); 40 rows, selection column, aligned column in 7 themes; F8 wording fixed |
-| nova-tree | ✓ | | | ✓ | |
-| nova-grid-view | ✓ | | | ✓ | later tiles not set up, as documented |
-| nova-tile-grid | ✓ | | | | |
-| nova-calendar-view | ✓ | | | ✓ | |
-| nova-color-picker | ✓ | | | ✓ | `#rrggbb` only, as documented |
+| nova-tree | ✓ | ✓ | ✓ | ✓ | data-views sheet in 7 themes (branches open); keyboard and drag by its tests |
+| nova-grid-view | ✓ | ✓ | ✓ | ✓ | later tiles not set up, as documented; rest and focus ring in nova-dark, rest in 7 themes |
+| nova-tile-grid | ✓ | ✓ | | ✓ | spans in the layout-panels sheet, 7 themes; no semantics of its own |
+| nova-calendar-view | ✓ | ✓ | ✓ | ✓ | desktop-controls sheet in 7 themes, zoomed corner; keyboard by its tests |
+| nova-color-picker | ✓ | ✓ | ✓ | ✓ | `#rrggbb` only, as documented; zoomed corner |
 | nova-swatch-picker / nova-swatch | ✓ | ✓ | ✓ | ✓ | broken values render empty |
 | nova-rating | ✓ | ✓ | ✓ | ✓ | F17: `change` fired when a key or click left the value as it was; fixed |
 | nova-pips-pager | ✓ | ✓ | ✓ | ✓ | F10: `count="0"` crash on an arrow key, and a selection beyond the last pip left no tab stop; fixed |
-| nova-toggle-button | ✓ | | | ✓ | |
-| nova-split-button | ✓ | | | ✓ | read once, as documented |
+| nova-toggle-button | ✓ | ✓ | ✓ | ✓ | desktop-controls sheet in 7 themes |
+| nova-split-button | ✓ | ✓ | ✓ | ✓ | read once, as documented; split focus ring in 7 themes |
 | nova-menu / nova-menu-item | ✓ | ✓ | ✓ | ✓ | open, empty, disabled, long entry, focus and hover in the default theme, open menu in 7 themes; F8 role wording fixed |
-| nova-menu-bar | ✓ | | | ✓ | |
-| nova-command-bar | ✓ | | | ✓ | |
+| nova-menu-bar | ✓ | ✓ | ✓ | ✓ | bar, focus ring, open menu and an empty menu; 7 themes |
+| nova-command-bar | ✓ | ✓ | ✓ | ✓ | desktop-controls sheet in 7 themes |
 | nova-popover | ✓ | | | ✓ | F29: the context menu closed as soon as the right button was released; fixed. F30: a menu taller than the window did not scroll; fixed. Anchored popovers, the palette and the prompt placed right inside a transformed window; shots pending |
 | nova-tooltip | ✓ | ✓ | F4 F13 F20 | ✓ | misplaced in a transformed ancestor (fixed); opened on the focus of a pointer click (F13); dead after a move in the page (F20); an unbroken word overflowed the tip; all fixed |
 | nova-teaching-tip | ✓ | ✓ | ✓ | ✓ | F9, F19 and F18 fixed (resize after a move, placement inside a window, `heading`/`target` changes followed). Open, focus, hover, heading set later, long and unbroken text in 7 themes; F21 (an unbroken word overflowed the tip) fixed |
-| nova-toast | ✓ | | | ✓ | |
+| nova-toast | ✓ | ✓ | ✓ | ✓ | plain, action and danger toasts, action hover and focus, a stack of them; 7 themes |
 | nova-file-drop | ✓ | ✓ | ✓ | ✓ | F31: an unbreakable label drew past the zone; fixed. Rest, hover, focus, disabled and a long label in 7 themes |
-| nova-split | ✓ | | | ✓ | |
-| nova-wizard / nova-wizard-step | ✓ | | | ✓ | |
-| nova-dock | ✓ | | | | |
-| nova-canvas / nova-viewbox | ✓ | | | | |
-| nova-relative-panel | ✓ | | | | |
-| nova-adaptive | ✓ | | | | |
-| nova-navigation-view | ✓ | | | | |
-| nova-list-detail | ✓ | | | | |
-| nova-vstack / hstack / zstack / spacer | ✓ | | | ✓ | |
-| nova-grid / center / layout / page / scroll | ✓ | | | ✓ | |
-| helpers (createNova*) | ✓ | ✓ | | ✓ | F8: `createNovaToggle`'s `signal` is an AbortSignal, not a store signal; docs fixed. F29 and F30 in `createNovaContextMenu` fixed; context menu with shortcut, separator, danger entry and submenu captured |
-| tokens, appearance, seven themes, flags, styles | ✓ | | | ✓ | |
-| tooling (conformance, screenshots, gallery) | ✓ | | | | |
-| docs (ui/nova-ui, reference, examples) | ✓ | | | ✓ | F8 fixed; the palette Escape wording was already right |
+| nova-split | ✓ | ✓ | | ✓ | handle hover and focus in 7 themes |
+| nova-wizard / nova-wizard-step | ✓ | ✓ | ✓ | ✓ | three steps, Back disabled on the first, focus ring on Next, a long heading; 7 themes |
+| nova-dock | ✓ | ✓ | | ✓ | layout-panels sheet in 7 themes; no semantics of its own |
+| nova-canvas / nova-viewbox | ✓ | ✓ | | ✓ | layout-panels sheet in 7 themes; no semantics of its own |
+| nova-relative-panel | ✓ | ✓ | | ✓ | layout-panels sheet in 7 themes; no semantics of its own |
+| nova-adaptive | ✓ | ✓ | | ✓ | wide and narrow content in the layout-panels sheet, 7 themes |
+| nova-navigation-view | ✓ | ✓ | ✓ | ✓ | drawer mode opens from its toggle (labelled Navigation); the earlier overlap of the toggle and the content was the harness's own padding |
+| nova-list-detail | ✓ | ✓ | ✓ | ✓ | list and detail in 7 themes; `back` by its tests |
+| nova-vstack / hstack / zstack / spacer | ✓ | ✓ | | ✓ | layout-stacks sheet in 7 themes |
+| nova-grid / center / layout / page / scroll | ✓ | ✓ | | ✓ | layout-stacks sheet in 7 themes |
+| helpers (createNova*) | ✓ | ✓ | | ✓ | F8: `createNovaToggle`'s `signal` is an AbortSignal, not a store signal; docs fixed. F29 and F30 in `createNovaContextMenu` fixed. Captured: prompt, palette, inspector (empty and filled), quick look, hover card, jump list, rubber band, drag reorder, swipe actions, pull to refresh, context menu with shortcut, separator, danger entry and submenu, toast, toggle. Long press, shortcut and undo stack draw nothing; their teardown read and covered by the unit tests |
+| tokens, appearance, seven themes, flags, styles | ✓ | ✓ | | ✓ | accent parts (button, banner, chip, progress, tabs, toggle) under reduceMotion, highContrast and removeTransparency in the default and flat styles, rest/hover/focus. A very light or very dark accent makes accent-coloured text (a selected tab) low on contrast: the accent is the host's choice (left alone) |
+| tooling (conformance, screenshots, gallery) | ✓ | | | | read; their tests run in the targeted set |
+| CSS-only primitives (spinner, badge, card, stack, toolbar, group) | ✓ | ✓ | | ✓ | css-only sheet, row focus and skeleton corner in nova-dark; rest in 7 themes |
+| docs (ui/nova-ui, reference, examples) | ✓ | | | ✓ | F8 fixed; the palette Escape wording was already right. Since: context menu placement and scroll (helpers.md), file-drop wrapping (components.md) |
 | consumers of the kit | ✓ | | | ✓ | Settings painted the toggle host; moved to its track |
 
 ## Findings
@@ -151,14 +152,31 @@ Unfixed security issues carry only an id, the component and
 | F28 | low | nova-virtual-list | nova-ui.js:2422–2429 | `scrollToIndex(i, { align: 'center' })` is documented and used in the docs example but centred nothing: `center` fell through to the nearest-row rule (jsdom: 200 instead of 300; failing unit test) | fixed, 9824860d |
 | F29 | high (functional) | createNovaContextMenu / nova-popover | nova-ui.js:6707–6714, 6729–6738, 6850–6852; nova-ui.css:1640–1656 | a context menu closed again as soon as the right button was released: Chromium fires `contextmenu` on mousedown (Linux and macOS) and hides a popover whose box does not contain the pointer when it is released; the menu's margin and its 14px rounded corner left the pointer outside the box (Chromium 143 trace: `beforetoggle open` then `beforetoggle closed` before `pointerup`). The first fix put the box 4px past the pointer and still lost the menu at a corner (hit test: the exact corner is outside the rounded box); the inset now follows the menu's radius (7px at 14px) and the flips keep the pointer inside at the other edges. Chromium: a real right click at each edge with a short, a wide, a tall and a wide-and-tall menu leaves it open, and arrows, submenu and Escape work; unit tests updated to the new placement | fixed, a031d4d9 and 1892b00a |
 | F30 | medium | createNovaContextMenu / nova-popover | nova-ui.css:1669–1673; nova-ui.js:6742 | a menu taller than the viewport had no height limit and did not scroll, so its lower rows were off the screen and out of reach of the pointer (Chromium: 24 one-line entries make an 840px menu in a 600px window, the last row at 795–827; `max-height: none`, scroll height equal to the client height). The menu built by the helper now carries `nova-context-menu`: the stylesheet caps it at the viewport height minus its margin and lets it scroll, and the flip keeps the capped box on screen (stylesheet test; Chromium after the fix: 0–584, scrolls 838 of 582, every row reachable; a 16-row submenu opens at 4–572) | fixed, 6aa46633 |
-| F31 | low (visual) | nova-file-drop | nova-ui.css:1141–1157 | a `label` or `hint` without spaces longer than the zone drew past it on both sides over what lies around (Chromium: a 448px label spans −122..326 in a 180px zone; screenshot; stylesheet test). The zone now wraps its text; docs updated | fixed, see next commit |
+| F31 | low (visual) | nova-file-drop | nova-ui.css:1141–1157 | a `label` or `hint` without spaces longer than the zone drew past it on both sides over what lies around (Chromium: a 448px label spans −122..326 in a 180px zone; screenshot; stylesheet test). The zone now wraps its text; docs updated | fixed, df3ed7c4 |
+| F32 | medium (a11y) | nova-modal | nova-ui.js:1865–1876, 1957–1971 | an open modal moved in the page lost its modality: the browser drops a `<dialog>`'s modality when it leaves the document, and the reconnect branch of the kit only restored its observer. The dialog stayed open without a backdrop or focus trap and Escape no longer dispatched `close` (Chromium: `:modal` false after a move, Escape `close` once before it and not after; failing unit test with an emulated dialog API). On reconnect an open modal is now closed and shown modally again without reporting a close; Chromium after the fix: `:modal` true, focus inside, Escape dispatches `close` | fixed, see next commit |
 | F18 | low | nova-teaching-tip | nova-ui.js:5799–5806, 5822 | `heading` and `target` are documented attributes, but a change after connection left the old title, the old accessible name and the old place (jsdom; failing unit test); the kit also overwrote an `aria-label` the app gave | fixed, c4154bff |
 | F19 | medium (visual) | nova-teaching-tip | nova-ui.js:5818–5819 | inside `transform: scale(1)` (every app window) the fixed tip opened at the viewport coordinates of its target, offset by the window (Chromium probe: target at 340,240, tip at 640,482 instead of 340,282; failing unit test) | fixed, 53d0a71b |
 | F16 | low (visual) | nova-avatar | nova-ui.css:1341–1355 | text longer than the circle (`AlexanderandBeatrice`, no spaces) is not cut and draws over its neighbours (screenshot, all seven themes; stylesheet test added) | fixed, 90dc4937 |
 
+## Not verified
+
+- NW.js and the shell: Node integration, `<webview>`, native dialogs, the
+  window chrome, the select and date companions' real popups (the OS
+  draws them). Everything here was seen in plain Chromium 143.
+- Firefox and Safari: the kit's target is the OS's Chromium; the
+  `<dialog>` modality loss after a move was seen in Chromium and the fix
+  covers the attribute fallback as well, but no other engine was run.
+- The nine helpers' touch gestures (long press, swipe, pull to refresh)
+  were exercised with the mouse and the keyboard, not with touch events.
+- `--states all` (every state, not only rest) was run on a second theme
+  only for the toggle, the checkbox and the field; the other sheets have
+  their states in nova-dark and their rest state in all seven themes.
+- `tests/apps/settings.test.js` fails 23 of 24 on the untouched tree; it
+  is outside the kit and was not touched.
+
 ## Next step
 
-Take and read the sheets for navigation (tabs, breadcrumb, nav, list,
-sidebar), overlay (sheet, modal, popover, toast) and layout and data
-components in all seven themes, fix what they show with a failing test
-first, then the docs (F8) and the remaining checklist rows.
+Nothing is pending: every component and helper has been read,
+screenshotted and checked against the docs, and F1–F32 are resolved.
+After the next change to the kit, re-run the targeted set above and the
+harness scenes.

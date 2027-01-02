@@ -1866,6 +1866,12 @@ if (hasDom) {
         // A move takes the observer away with the teardown: children
         // added after it land in the dialog again.
         this.__observeDialog();
+        // It also takes an open dialog's modality, which the browser drops
+        // when the element leaves the document: the modal is shown again.
+        if (this.open) {
+          if (this.__dialog.open) this.__showModally();
+          else this.__syncShow();
+        }
         return;
       }
       this.__novaReady = true;
@@ -1944,6 +1950,26 @@ if (hasDom) {
         this.__heading.textContent = this.getAttribute('heading') ?? '';
         this.__dialog.setAttribute('aria-label', this.getAttribute('heading') ?? '');
       } else this.__syncShow();
+    }
+
+    // showModal needs a closed dialog, so an open one is closed first; the
+    // close event this queues is consumed by the dialog's close listener.
+    __showModally() {
+      const dialog = this.__dialog;
+      this.__suppressClose = true;
+      try {
+        if (typeof dialog.close === 'function') dialog.close();
+        else dialog.removeAttribute('open');
+      } catch (error) {
+        this.__suppressClose = false;
+        throw error;
+      }
+      try {
+        if (typeof dialog.showModal === 'function') dialog.showModal();
+        else dialog.setAttribute('open', '');
+      } catch {
+        dialog.setAttribute('open', '');
+      }
     }
 
     __syncShow() {

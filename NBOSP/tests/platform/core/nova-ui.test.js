@@ -4222,6 +4222,24 @@ describe('children added to a sheet, modal or disclosure after a move', () => {
     expect([...modal.children].map(child => child.className)).toEqual(['nova-modal-panel']);
   });
 
+  it('modal: an open one is shown modally again, without reporting a close', async () => {
+    const modal = mount('<nova-modal open><p>First</p></nova-modal>').children[0];
+    const dialog = modal.querySelector('dialog');
+    // jsdom gives a dialog no API; the browser's is emulated on the element.
+    dialog.showModal = vi.fn(() => dialog.setAttribute('open', ''));
+    dialog.close = vi.fn(() => dialog.removeAttribute('open'));
+    const closed = vi.fn();
+    modal.addEventListener('close', closed);
+    move(modal);
+    // The browser drops a dialog's modality when it leaves the document,
+    // and showModal needs a closed dialog.
+    expect(dialog.showModal).toHaveBeenCalledTimes(1);
+    expect(dialog.close).toHaveBeenCalledTimes(1);
+    expect(dialog.open).toBe(true);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(closed).not.toHaveBeenCalled();
+  });
+
   it('disclosure: they land in the body', async () => {
     const disclosure = move(mount('<nova-disclosure open heading="More"><p>First</p></nova-disclosure>').children[0]);
     const later = document.createElement('p');
