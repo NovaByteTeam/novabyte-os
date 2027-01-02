@@ -92,7 +92,7 @@ the source.
 | nova-radio-group / nova-radio | ✓ | ✓ | ✓ | ✓ | |
 | nova-chip / nova-chip-group | ✓ | ✓ | ✓ | ✓ | F6: a label without spaces overflowed the chip; fixed |
 | nova-tag-input | ✓ | ✓ | ✓ | ✓ | F6: a tag without spaces overflowed the field; fixed |
-| nova-combobox | ✓ | ✓ | F4 F5 F22 | ✓ | popup misplaced in a transformed ancestor (fixed); duplicate popup ids (fixed); outside click ignored after a move (F22, fixed). Rest, focus ring, popup and corner in nova-dark, rest in 7 themes; the popup stays on screen at the right edge (576–796 of 800) |
+| nova-combobox | ✓ | ✓ | ✓ | ✓ | popup misplaced in a transformed ancestor (fixed); duplicate popup ids (fixed); outside click ignored after a move (F22, fixed). Rest, focus ring, popup and corner in nova-dark, rest in 7 themes; the popup stays on screen at the right edge (576–796 of 800); findings F4 F5 F22 |
 | nova-virtual-list | ✓ | ✓ | ✓ | ✓ | F28: `scrollToIndex` ignored `align: center`; fixed. 1000 rows and an empty list in 7 themes |
 | nova-data-table | ✓ | ✓ | ✓ | ✓ | F3 and F7 fixed (commits above); 40 rows, selection column, aligned column in 7 themes; F8 wording fixed |
 | nova-tree | ✓ | ✓ | ✓ | ✓ | data-views sheet in 7 themes (branches open); keyboard and drag by its tests |
@@ -108,8 +108,8 @@ the source.
 | nova-menu / nova-menu-item | ✓ | ✓ | ✓ | ✓ | open, empty, disabled, long entry, focus and hover in the default theme, open menu in 7 themes; F8 role wording fixed |
 | nova-menu-bar | ✓ | ✓ | ✓ | ✓ | bar, focus ring, open menu and an empty menu; 7 themes |
 | nova-command-bar | ✓ | ✓ | ✓ | ✓ | desktop-controls sheet in 7 themes |
-| nova-popover | ✓ | ✓ | ✓ | ✓ | F29: the context menu closed as soon as the right button was released; fixed. F30: a menu taller than the window did not scroll; fixed. Anchored popovers, the palette and the prompt placed right inside a transformed window; shots pending |
-| nova-tooltip | ✓ | ✓ | F4 F13 F20 | ✓ | misplaced in a transformed ancestor (fixed); opened on the focus of a pointer click (F13); dead after a move in the page (F20); an unbroken word overflowed the tip; all fixed |
+| nova-popover | ✓ | ✓ | ✓ | ✓ | F29: the context menu closed as soon as the right button was released; fixed. F30: a menu taller than the window did not scroll; fixed. Anchored popovers, the palette and the prompt placed right inside a transformed window, screenshotted in nova-dark and nova-light |
+| nova-tooltip | ✓ | ✓ | ✓ | ✓ | misplaced in a transformed ancestor (fixed); opened on the focus of a pointer click (F13); dead after a move in the page (F20); an unbroken word overflowed the tip; all fixed; findings F4 F13 F20 |
 | nova-teaching-tip | ✓ | ✓ | ✓ | ✓ | F9, F19 and F18 fixed (resize after a move, placement inside a window, `heading`/`target` changes followed). Open, focus, hover, heading set later, long and unbroken text in 7 themes; F21 (an unbroken word overflowed the tip) fixed |
 | nova-toast | ✓ | ✓ | ✓ | ✓ | plain, action and danger toasts, action hover and focus, a stack of them; 7 themes |
 | nova-file-drop | ✓ | ✓ | ✓ | ✓ | F31: an unbreakable label drew past the zone; fixed. Rest, hover, focus, disabled and a long label in 7 themes |
@@ -125,10 +125,10 @@ the source.
 | nova-grid / center / layout / page / scroll | ✓ | ✓ | ✓ | ✓ | layout-stacks sheet in 7 themes; axe flags nova-scroll as not focusable; Chromium does focus and scroll it from the keyboard |
 | helpers (createNova*) | ✓ | ✓ | ✓ | ✓ | F8: `createNovaToggle`'s `signal` is an AbortSignal, not a store signal; docs fixed. F29 and F30 in `createNovaContextMenu` fixed. Captured: prompt, palette, inspector (empty and filled), quick look, hover card, jump list, rubber band, drag reorder, swipe actions, pull to refresh, context menu with shortcut, separator, danger entry and submenu, toast, toggle. Long press, shortcut and undo stack draw nothing; their teardown read and covered by the unit tests; F35–F40 fixed |
 | tokens, appearance, seven themes, flags, styles | ✓ | ✓ | ✓ | ✓ | accent parts (button, banner, chip, progress, tabs, toggle) under reduceMotion, highContrast and removeTransparency in the default and flat styles, rest/hover/focus. A very light or very dark accent makes accent-coloured text (a selected tab) low on contrast: the accent is the host's choice (left alone); F41 fixed; reduced motion checked. A host accent colour can still be low contrast |
-| tooling (conformance, screenshots, gallery) | ✓ | | | | read; their tests run in the targeted set |
+| tooling (conformance, screenshots, gallery) | ✓ | n/a | n/a | n/a | read; their tests run in the targeted set |
 | CSS-only primitives (spinner, badge, card, stack, toolbar, group) | ✓ | ✓ | ✓ | ✓ | css-only sheet, row focus and skeleton corner in nova-dark; rest in 7 themes; axe clean in 7 themes; F42 fixed |
-| docs (ui/nova-ui, reference, examples) | ✓ | | | ✓ | F8 fixed; the palette Escape wording was already right. Since: context menu placement and scroll (helpers.md), file-drop wrapping (components.md). F33: the toggle example broke the docs contract suite; fixed |
-| consumers of the kit | ✓ | | | ✓ | Settings painted the toggle host; moved to its track |
+| docs (ui/nova-ui, reference, examples) | ✓ | n/a | n/a | ✓ | F8 fixed; the palette Escape wording was already right. Since: context menu placement and scroll (helpers.md), file-drop wrapping (components.md). F33: the toggle example broke the docs contract suite; fixed |
+| consumers of the kit | ✓ | n/a | n/a | ✓ | Settings painted the toggle host; moved to its track; the apps’ own accessibility was not audited |
 
 ## Findings
 
