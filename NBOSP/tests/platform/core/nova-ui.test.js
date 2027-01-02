@@ -1953,13 +1953,30 @@ describe('NovaUI.createNovaContextMenu (experimental)', () => {
     window.innerWidth = 700;
     window.innerHeight = 560;
     try {
+      // Opened 4px up and left of the pointer, so that the pointer ends up
+      // inside the rounded menu box; here flipped to stay on screen.
       target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 600, clientY: 500 }));
       expect(menu.style.left).toBe('440px');
-      expect(menu.style.top).toBe('410px');
+      expect(menu.style.top).toBe('406px');
     } finally {
       window.innerWidth = 1024;
       window.innerHeight = 768;
     }
+  });
+
+  it('puts the menu box under the pointer so that a released right button lands inside it', () => {
+    const host = menuHost();
+    const controls = NovaUI.createNovaContextMenu(host, [{ label: 'Open' }]);
+    document.body.append(controls.element);
+    host.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 80 }));
+    // The stylesheet gives a popover a margin as its gap to an anchor, and
+    // its rounded corner leaves the exact corner outside the box. The
+    // pointer is this menu's anchor: outside the box, the browser's light
+    // dismiss on the release of the button closes the menu it just opened
+    // (Chromium fires contextmenu on mousedown on Linux and macOS).
+    expect(controls.element.style.margin).toBe('0px');
+    expect(controls.element.style.left).toBe('116px');
+    expect(controls.element.style.top).toBe('76px');
   });
 
   function menuHost() {
@@ -2017,8 +2034,9 @@ describe('NovaUI.createNovaContextMenu (experimental)', () => {
       const menu = controls.element;
       expect(menu.tagName).toBe('NOVA-POPOVER');
       expect(menu.getAttribute('role')).toBe('menu');
-      expect(menu.style.getPropertyValue('left')).toBe('40px');
-      expect(menu.style.getPropertyValue('top')).toBe('60px');
+      // The menu's corner sits 4px up and left of the pointer.
+      expect(menu.style.getPropertyValue('left')).toBe('36px');
+      expect(menu.style.getPropertyValue('top')).toBe('56px');
       const entries = [...menu.querySelectorAll('nova-list-item')];
       expect(entries.map(entry => entry.textContent)).toEqual(['Open', 'Remove']);
       expect(entries[0].getAttribute('role')).toBe('menuitem');

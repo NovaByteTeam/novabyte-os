@@ -97,7 +97,7 @@ the source.
 | nova-menu / nova-menu-item | ✓ | ✓ | ✓ | ✓ | open, empty, disabled, long entry, focus and hover in the default theme, open menu in 7 themes; F8 role wording fixed |
 | nova-menu-bar | ✓ | | | ✓ | |
 | nova-command-bar | ✓ | | | ✓ | |
-| nova-popover | ✓ | | | ✓ | |
+| nova-popover | ✓ | | | ✓ | F29: the context menu closed as soon as the right button was released; fixed. Anchored popovers, the palette and the prompt placed right inside a transformed window; shots pending |
 | nova-tooltip | ✓ | ✓ | F4 F13 F20 | ✓ | misplaced in a transformed ancestor (fixed); opened on the focus of a pointer click (F13); dead after a move in the page (F20); an unbroken word overflowed the tip; all fixed |
 | nova-teaching-tip | ✓ | ✓ | ✓ | ✓ | F9, F19 and F18 fixed (resize after a move, placement inside a window, `heading`/`target` changes followed). Open, focus, hover, heading set later, long and unbroken text in 7 themes; F21 (an unbroken word overflowed the tip) fixed |
 | nova-toast | ✓ | | | ✓ | |
@@ -112,7 +112,7 @@ the source.
 | nova-list-detail | ✓ | | | | |
 | nova-vstack / hstack / zstack / spacer | ✓ | | | ✓ | |
 | nova-grid / center / layout / page / scroll | ✓ | | | ✓ | |
-| helpers (createNova*) | ✓ | ✓ | | ✓ | F8: `createNovaToggle`'s `signal` is an AbortSignal, not a store signal; docs fixed |
+| helpers (createNova*) | ✓ | ✓ | | ✓ | F8: `createNovaToggle`'s `signal` is an AbortSignal, not a store signal; docs fixed. F29 in `createNovaContextMenu` fixed; context menu with shortcut, separator, danger entry and submenu captured |
 | tokens, appearance, seven themes, flags, styles | ✓ | | | ✓ | |
 | tooling (conformance, screenshots, gallery) | ✓ | | | | |
 | docs (ui/nova-ui, reference, examples) | ✓ | | | ✓ | F8 fixed; the palette Escape wording was already right |
@@ -133,7 +133,7 @@ Unfixed security issues carry only an id, the component and
 | F5 | low (a11y) | nova-combobox | nova-ui.js:3327, 3349 | two comboboxes without an id shared `nova-combobox-listbox`; both `aria-controls` pointed at the first popup (jsdom probe; failing unit test) | fixed, 96f2a4c8 |
 | F6 | low (visual) | nova-tag-input, nova-chip | nova-ui.css:1971, 1996 | a tag without spaces longer than the box draws past the input's border (screenshot; stylesheet test) | fixed, af50e213 |
 | F7 | low (visual) | nova-data-table | nova-ui.js:2784, 2849 | `align: 'end'` (documented) left-aligned; only `'right'` (examples doc) aligned end (jsdom and Chromium probes; failing unit test) | fixed, ea67370e |
-| F8 | docs | several | docs/ | corrected against the source: `createNovaToggle`'s `signal` is an `AbortSignal` (the example used a store signal); `nova-menu`'s popup, not the element, has the `menu` role; the table's first Enter activates and a second one edits; `scrollToIndex` `center` is implemented (F28); `nova-menu-item`'s `shortcut` and `label` were missing from the reference. The palette's Escape wording was already right | fixed, see next commit |
+| F8 | docs | several | docs/ | corrected against the source: `createNovaToggle`'s `signal` is an `AbortSignal` (the example used a store signal); `nova-menu`'s popup, not the element, has the `menu` role; the table's first Enter activates and a second one edits; `scrollToIndex` `center` is implemented (F28); `nova-menu-item`'s `shortcut` and `label` were missing from the reference. The palette's Escape wording was already right | fixed, 3a2be2d0 |
 | F9 | low | nova-teaching-tip | nova-ui.js:5676–5679 | window resize listener removed on disconnect and never re-added on reconnect (jsdom: one render before, none after a move; failing unit test) | fixed, cf41ad6f |
 | F10 | low | nova-pips-pager | nova-ui.js:5636–5640 | `count="0"` then ArrowRight throws `Cannot read properties of undefined (reading 'focus')`, and a `selected` page beyond the last pip after `count` shrinks left no pip in the tab order (jsdom; failing unit tests) | fixed, f13eb80c |
 | F11 | low (a11y) | nova-field | nova-ui.js:951–963 | a switch or checkbox inside a field had no `aria-labelledby` and no `aria-describedby`: the hidden form checkbox got the description and the label's `for`; a click on the label text focused that hidden checkbox (jsdom and Chromium probes; failing unit tests) | fixed, b5a077c7 |
@@ -149,6 +149,7 @@ Unfixed security issues carry only an id, the component and
 | F23 | medium | nova-sheet, nova-modal, nova-disclosure | nova-ui.js:1402–1416, 1560–1573, 1863–1902 | content appended to a sheet, modal or disclosure after a move stayed outside the panel, dialog or body and did not render inside it: the child observer was removed by the teardown and not re-added (jsdom; failing unit tests) | fixed, b205924c |
 | F27 | low (visual) | nova-breadcrumb / nova-crumb | nova-ui.css:1375–1382 | the current crumb with a long name (or one without spaces) stayed as wide as the row and drew past it, its separator cut off at the left (screenshot; Chromium: 474px wide in a 420px row; stylesheet test) | fixed, b9608d8f |
 | F28 | low | nova-virtual-list | nova-ui.js:2422–2429 | `scrollToIndex(i, { align: 'center' })` is documented and used in the docs example but centred nothing: `center` fell through to the nearest-row rule (jsdom: 200 instead of 300; failing unit test) | fixed, 9824860d |
+| F29 | high (functional) | createNovaContextMenu / nova-popover | nova-ui.js:6719–6725, 6830–6833; nova-ui.css:1640–1656 | a context menu closed again as soon as the right button was released: Chromium fires `contextmenu` on mousedown (Linux and macOS) and hides a popover whose box does not contain the pointer when it is released; the menu's margin and its rounded corner left the pointer outside the box (Chromium 143 trace: `beforetoggle open` then `beforetoggle closed` before `pointerup`; after the fix the menu stays open, arrows, submenu and Escape work with a real right click; unit tests updated to the new placement) | fixed, see next commit |
 | F18 | low | nova-teaching-tip | nova-ui.js:5799–5806, 5822 | `heading` and `target` are documented attributes, but a change after connection left the old title, the old accessible name and the old place (jsdom; failing unit test); the kit also overwrote an `aria-label` the app gave | fixed, c4154bff |
 | F19 | medium (visual) | nova-teaching-tip | nova-ui.js:5818–5819 | inside `transform: scale(1)` (every app window) the fixed tip opened at the viewport coordinates of its target, offset by the window (Chromium probe: target at 340,240, tip at 640,482 instead of 340,282; failing unit test) | fixed, 53d0a71b |
 | F16 | low (visual) | nova-avatar | nova-ui.css:1341–1355 | text longer than the circle (`AlexanderandBeatrice`, no spaces) is not cut and draws over its neighbours (screenshot, all seven themes; stylesheet test added) | fixed, 90dc4937 |

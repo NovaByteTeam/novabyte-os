@@ -6704,6 +6704,9 @@ const ready = (async () => {
     });
   }
 
+  // How far inside the menu the pointer that opened it ends up.
+  const NOVA_CONTEXT_MENU_INSET = 4;
+
   function createNovaContextMenu(target, items) {
     if (!target || target.nodeType !== Node.ELEMENT_NODE) {
       throw new TypeError('createNovaContextMenu: target must be an element');
@@ -6830,7 +6833,13 @@ const ready = (async () => {
       event.preventDefault();
       menu.__novaCloseChild();
       // Fixed coordinates inside the top layer: the pointer is the anchor.
-      place(menu, event.clientX, event.clientY, event.clientX);
+      // The popover's margin is the gap to an anchor, and its rounded corner
+      // leaves the exact corner outside the box; the browser hides a popover
+      // when the pointer is released outside it, and Chromium fires
+      // contextmenu on mousedown on Linux and macOS, so the menu closes again
+      // at once unless the pointer ends up inside the menu.
+      menu.style.setProperty('margin', '0');
+      place(menu, event.clientX - NOVA_CONTEXT_MENU_INSET, event.clientY - NOVA_CONTEXT_MENU_INSET, event.clientX);
       open = true;
       firstEntry(menu)?.focus();
     }
