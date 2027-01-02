@@ -453,7 +453,10 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
         justify: 'center',
         'aria-label': _t('setup.appearance.accentAria'),
       }, ACCENTS.map(accent => createEl('nova-swatch', { value: accent, checked: accent === pending.accent })));
-      swatches.addEventListener('change', () => { pending.accent = swatches.value; });
+      swatches.addEventListener('change', () => {
+        pending.accent = swatches.value;
+        OS.settings.set('accentColor', pending.accent);
+      });
 
       card.append(title, sub, themeLabel, themeRows, accentLabel, swatches);
       body.replaceChildren(card);
