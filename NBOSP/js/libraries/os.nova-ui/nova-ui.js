@@ -5823,8 +5823,15 @@ if (hasDom) {
       const target = document.querySelector(this.getAttribute('target'));
       if (!this.hasAttribute('open') || !target) return;
       const box = target.getBoundingClientRect();
-      this.style.left = `${Math.max(8, Math.min(box.left, window.innerWidth - this.offsetWidth - 8))}px`;
-      this.style.top = `${box.bottom + 10}px`;
+      const left = Math.max(8, Math.min(box.left, window.innerWidth - this.offsetWidth - 8));
+      const top = box.bottom + 10;
+      // A transformed ancestor (every app window) makes `fixed` relative to
+      // itself, so measure where the tip's 0,0 lands and subtract it.
+      this.style.setProperty('left', '0px');
+      this.style.setProperty('top', '0px');
+      const origin = this.getBoundingClientRect();
+      this.style.setProperty('left', `${left - origin.left}px`);
+      this.style.setProperty('top', `${top - origin.top}px`);
     }
   }
 

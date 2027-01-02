@@ -3932,6 +3932,20 @@ describe('nova-file-drop', () => {
   });
 });
 
+describe('nova-teaching-tip placement', () => {
+  it('places itself by the containing block a transformed ancestor gives it', () => {
+    const host = mount('<button id="tip-target">Search</button><nova-teaching-tip target="#tip-target" open>Type to search.</nova-teaching-tip>');
+    const tip = host.querySelector('nova-teaching-tip');
+    // Inside an app window (transform: scale(1)) fixed coordinates count
+    // from the window: the tip's 0,0 is 300,200 into the viewport.
+    tip.getBoundingClientRect = () => ({ left: 300, top: 200, right: 566, bottom: 265, width: 266, height: 65 });
+    host.querySelector('#tip-target').getBoundingClientRect = () => ({ left: 340, top: 240, right: 418, bottom: 272, width: 78, height: 32 });
+    tip.render();
+    expect(tip.style.left).toBe('40px');
+    expect(tip.style.top).toBe('82px');
+  });
+});
+
 describe('nova-pips-pager', () => {
   it('draws one pip per page, keeps the selected one in the tab order and moves with the arrow keys', () => {
     const [pager] = mount('<nova-pips-pager count="4" selected="1" aria-label="Pages"></nova-pips-pager>').children;

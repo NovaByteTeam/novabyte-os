@@ -99,7 +99,7 @@ the source.
 | nova-command-bar | ✓ | | | ✓ | |
 | nova-popover | ✓ | | | ✓ | |
 | nova-tooltip | ✓ | | F4 F13 F20 | ✓ | misplaced in a transformed ancestor (fixed); opened on the focus of a pointer click (F13); dead after a move in the page (F20); all fixed |
-| nova-teaching-tip | ✓ | | ✓ | ✓ | F9: resize listener not re-attached on reconnect; fixed. F19 (placed by viewport coordinates inside a window) and F18 (`heading`, `target` changes ignored) to reproduce |
+| nova-teaching-tip | ✓ | | ✓ | ✓ | F9: resize listener not re-attached on reconnect; fixed. F19 (placed by viewport coordinates inside a window, fixed); F18 (`heading`, `target` changes ignored) to reproduce |
 | nova-toast | ✓ | | | ✓ | |
 | nova-file-drop | ✓ | | | ✓ | |
 | nova-split | ✓ | | | ✓ | |
@@ -138,10 +138,11 @@ Unfixed security issues carry only an id, the component and
 | F10 | low | nova-pips-pager | nova-ui.js:5636–5640 | `count="0"` then ArrowRight throws `Cannot read properties of undefined (reading 'focus')`, and a `selected` page beyond the last pip after `count` shrinks left no pip in the tab order (jsdom; failing unit tests) | fixed, f13eb80c |
 | F11 | low (a11y) | nova-field | nova-ui.js:951–963 | a switch or checkbox inside a field had no `aria-labelledby` and no `aria-describedby`: the hidden form checkbox got the description and the label's `for`; a click on the label text focused that hidden checkbox (jsdom and Chromium probes; failing unit tests) | fixed, b5a077c7 |
 | F12 | low (a11y) | nova-avatar | nova-ui.js:2225–2229 | text content changed after connection leaves the old `aria-label` (jsdom: `AL` stays after `textContent = 'GH'`; failing unit test) | fixed, 6a59d0ed |
-| F13 | low (a11y) | nova-tooltip | nova-ui.js:3779 | showed on the focus a pointer click gives the anchor as well, which the code comment and docs exclude (jsdom and Chromium probes; failing unit test) | fixed, see next commit |
+| F13 | low (a11y) | nova-tooltip | nova-ui.js:3779 | showed on the focus a pointer click gives the anchor as well, which the code comment and docs exclude (jsdom and Chromium probes; failing unit test) | fixed, 69af5b0a |
 | F20 | medium | nova-tooltip | nova-ui.js:3839–3857 | after a move in the page a tooltip never opened again, no longer closed on Escape and no longer followed resize or scroll: the teardown removed the anchor and document listeners and the first-connection guard kept them from coming back (jsdom; failing unit test) | fixed, 6448af9a |
 | F14 | high (functional) | nova-toggle, nova-checkbox | nova-ui.js:451, 1024–1050 | a control inside any `<label>`, `nova-field`'s included, flipped twice on a mouse click and stayed as it was: the control flipped on its own click, then the label focused the hidden form checkbox and dispatched a trusted click to it, which bubbled into the control and flipped it again (Chromium 143 trace: same task, after the microtask checkpoint; jsdom forwards synchronously; failing unit test). The hidden checkbox was left out of step with the control | fixed, 51421be0 |
 | F17 | low | nova-rating | nova-ui.js:5716–5718 | ArrowLeft at 0, ArrowRight at `max` or a click on the star that is already the value fired `change` with the old value (jsdom; failing unit test) | fixed, 2ef780bf |
+| F19 | medium (visual) | nova-teaching-tip | nova-ui.js:5818–5819 | inside `transform: scale(1)` (every app window) the fixed tip opened at the viewport coordinates of its target, offset by the window (Chromium probe: target at 340,240, tip at 640,482 instead of 340,282; failing unit test) | fixed, see next commit |
 | F16 | low (visual) | nova-avatar | nova-ui.css:1341–1355 | text longer than the circle (`AlexanderandBeatrice`, no spaces) is not cut and draws over its neighbours (screenshot, all seven themes; stylesheet test added) | fixed, 90dc4937 |
 
 ## Next step
