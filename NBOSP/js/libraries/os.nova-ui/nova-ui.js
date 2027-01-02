@@ -548,8 +548,9 @@ if (hasDom) {
 
     get value() { return this.__input ? this.__input.value : (this.getAttribute('value') ?? ''); }
     set value(next) {
-      if (this.__input) this.__input.value = next ?? '';
-      else this.setAttribute('value', next ?? '');
+      if (!this.__input) { this.setAttribute('value', next ?? ''); return; }
+      this.__input.value = next ?? '';
+      this.__syncSearchClear();
     }
 
     get invalid() { return this.hasAttribute('invalid'); }
