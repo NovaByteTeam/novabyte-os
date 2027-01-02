@@ -25,3 +25,9 @@ Use documented attributes and properties to configure kit elements, and
 listen to their events to respond to user edits. Avoid changing generated
 child nodes directly; use the component's public API instead. For app state,
 templates, icons and variable-height lists, see §8.
+
+Scrollbars are styled globally by the kit, so don't write your own. To get
+plain Chromium scrollbars, put `data-nova-native-scrollbar` on an element (it
+covers that subtree) or on `<html>` for the whole page. Setting
+`scrollbar-width` or `scrollbar-color` on an element also overrides the kit's
+style there, because Chromium then ignores `::-webkit-scrollbar` rules.
