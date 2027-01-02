@@ -91,9 +91,9 @@ documented properties are supported property APIs.
 | `nova-progress-ring` | feedback | `value`, `max` | — | Circular percentage. |
 | `nova-rating` | input | `value`, `max` | `change` | Star rating. |
 | `nova-pips-pager` | navigation | `count`, `selected` | `change` | Dots for moving between pages. |
-| `nova-carousel` | navigation | `selected` | `change` | One child per slide. Swipe or trackpad scroll, arrow buttons, pips and arrow keys. No autoplay. |
+| `nova-carousel` | navigation | `selected` | `change` | One child per slide. Swipe, trackpad scroll or mouse drag, arrow buttons, pips and arrow keys. No autoplay. |
 | `nova-hotkey-recorder` | input | `value`, `disabled` | `change` | Records a `createNovaShortcut` combo such as `ctrl+shift+k`. Needs Ctrl, Alt or Meta unless it is an F key. |
-| `nova-emoji-picker` | input | none | `pick` | Searchable curated emoji and symbols. |
+| `nova-emoji-picker` | input | none | `pick` | Searchable emoji and text symbols. |
 | `nova-index-scrubber` | navigation | `letters`, `for` | `pick` | A-Z rail that scrolls the list named by `for`. |
 | `nova-fab` | input | `label`, `extended`, `disabled`, `position`, `fixed` | `click` | Floating action button. |
 | `nova-teaching-tip` | overlay | `target`, `heading`, `open` | `close` | Tip placed below a target element. |

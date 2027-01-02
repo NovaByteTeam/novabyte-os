@@ -56,6 +56,27 @@ describe('nova-carousel', () => {
   });
 });
 
+describe('carousel mouse drag', () => {
+  it('pages after a long drag and ignores touch', () => {
+    const carousel = mount('<nova-carousel><div>a</div><div>b</div></nova-carousel>');
+    const track = carousel.querySelector('.nova-carousel-track');
+    Object.defineProperty(track, 'clientWidth', { value: 300 });
+    // jsdom rejects capture for synthetic pointers.
+    track.setPointerCapture = () => {};
+    const drag = pointerType => {
+      for (const [type, clientX, buttons] of [['pointerdown', 200, 1], ['pointermove', 100, 1], ['pointerup', 100, 0]]) {
+        const event = new MouseEvent(type, { bubbles: true, clientX, buttons });
+        Object.defineProperty(event, 'pointerType', { value: pointerType });
+        track.firstElementChild.dispatchEvent(event);
+      }
+    };
+    drag('touch');
+    expect(carousel.selected).toBe(0);
+    drag('mouse');
+    expect(carousel.selected).toBe(1);
+  });
+});
+
 describe('nova-hotkey-recorder', () => {
   it('records, rejects unusable keys, cancels and clears', () => {
     const recorder = mount('<nova-hotkey-recorder value="ctrl+k"></nova-hotkey-recorder>');
@@ -92,7 +113,10 @@ describe('nova-emoji-picker', () => {
     const find = text => { search.value = text; search.dispatchEvent(new Event('input')); };
     find('ROCKET');
     picker.querySelector('.nova-emoji-grid button').click();
-    expect(picks).toHaveBeenCalledWith({ emoji: '🚀', name: 'rocket ship' });
+    expect(picks).toHaveBeenCalledWith({ emoji: '🚀', name: 'rocket' });
+    find('e');
+    expect(picker.querySelectorAll('.nova-emoji-grid button')).toHaveLength(200);
+    expect(picker.textContent).toContain('keep typing');
     find('zzzz');
     expect(picker.querySelectorAll('.nova-emoji-grid button')).toHaveLength(0);
     expect(picker.textContent).toContain('No matches');

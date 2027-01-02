@@ -1757,9 +1757,9 @@ Neither takes part in form submission.
 <nova-sheet placement="bottom" detents="0.4 0.9" heading="Details"></nova-sheet>
 ```
 
-- Carousel: `change` carries `detail.selected`. A mouse uses the arrows or pips; swiping needs touch or a trackpad. Off-screen slides are inert.
+- Carousel: `change` carries `detail.selected`. Swipe with touch or a trackpad, or drag with a mouse; dragging from a control on a slide does not page. Off-screen slides are inert.
 - Hotkey recorder: `change` carries `detail.value`, empty when cleared. Escape cancels, Backspace clears. `+` and Space are refused, and combos the OS or browser reserves never reach the page.
-- Emoji picker: `pick` carries `detail.emoji` and `detail.name`. It is a hand-picked set, not all of Unicode. Put it in a `nova-popover` and open it with `createNovaShortcut` if you want a global key.
+- Emoji picker: `pick` carries `detail.emoji` and `detail.name`. It lists every emoji in `unicode-emoji-json` (without skin-tone variants) plus common text symbols; search matches names and shows up to 200. Very new emoji need a system font that has them. Put it in a `nova-popover` and open it with `createNovaShortcut` if you want a global key.
 - Index scrubber: give it a height. Mark list items with `data-index-letter`; a letter with no item jumps to the next one. `pick` carries `detail.letter`.
 - FAB: sits in the corner of its nearest positioned ancestor; `position="start"` moves it and `fixed` pins it to the viewport.
 - Detents: fractions of the sheet's height, for `placement="bottom"` only. `detent` is the current index and `detentchange` reports it. Arrow keys on the grabber step between them; going below the lowest dispatches `close`.
