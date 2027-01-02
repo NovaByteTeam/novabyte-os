@@ -3594,7 +3594,7 @@
         clickTimeout = setTimeout(() => { clickCount = 0; clickTimeout = null; }, 1500);
       }
       novaVersionRow.addEventListener('click', handleVersionClick, { signal: lifecycle.signal });
-      swRows.append(novaVersionRow, mkRow(_t('settings.about.buildDate'),  '2027-01-01'));
+      swRows.append(novaVersionRow, mkRow(_t('settings.about.buildDate'),  '2027-01-02'));
 
       // Platform signature tier — the AOSP ro.build.tags-style label for
       // the active System signing key: 'test-keys' when the OS runs on the
