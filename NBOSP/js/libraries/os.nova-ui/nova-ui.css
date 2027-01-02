@@ -673,7 +673,6 @@ nova-select[disabled]::after { opacity: var(--nova-disabled-opacity); }
   box-shadow: var(--nova-elevation-3);
   font: var(--nova-font-size-caption)/var(--nova-line-height) var(--nova-font);
   overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 .nova-select-option {
   box-sizing: border-box;
@@ -713,7 +712,6 @@ nova-select[disabled]::after { opacity: var(--nova-disabled-opacity); }
   box-sizing: border-box;
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-width: thin;
   padding: var(--nova-space-4);
   border: var(--nova-border-width) solid var(--nova-border-strong);
   border-radius: var(--nova-r-md);
@@ -724,13 +722,6 @@ nova-select[disabled]::after { opacity: var(--nova-disabled-opacity); }
   box-shadow: var(--nova-elevation-3);
   font: var(--nova-font-size) / var(--nova-line-height) var(--nova-font);
 }
-.nova-date-time-popup::-webkit-scrollbar { width: 8px; }
-.nova-date-time-popup::-webkit-scrollbar-thumb {
-  border-radius: var(--nova-r-control);
-  background: var(--nova-border-strong);
-}
-.nova-date-time-popup::-webkit-scrollbar-track { background: transparent; }
-.nova-date-time-popup::-webkit-scrollbar-button { display: none; }
 .nova-date-time-header {
   display: grid;
   grid-template-columns: var(--nova-control-height) 1fr var(--nova-control-height);
@@ -821,7 +812,6 @@ nova-select[disabled]::after { opacity: var(--nova-disabled-opacity); }
   background: var(--nova-bg-elevated);
   color: var(--nova-text);
   font: inherit;
-  scrollbar-width: thin;
   overscroll-behavior: contain;
 }
 .nova-date-time-wheel-option {
@@ -3006,11 +2996,27 @@ nova-stepper button { flex: none; }
 }
 .nova-split-handle::before { width: 1px; height: 100%; background: var(--nova-border); }
 .nova-split-handle::after { width: 5px; height: 32px; background: var(--nova-text-2); }
-.nova-split-handle:is(:hover, .nova-hover, :focus-visible, .nova-focus, :active)::before { background: var(--nova-accent); }
-.nova-split-handle:is(:hover, .nova-hover, :focus-visible, .nova-focus, :active)::after {
+.nova-split-handle:is(:hover, .nova-hover, :focus-visible, .nova-focus, :active, .nova-pressed)::before { background: var(--nova-accent); }
+.nova-split-handle:is(:hover, .nova-hover, :focus-visible, .nova-focus, :active, .nova-pressed)::after {
   height: 56px; background: var(--nova-accent);
 }
-.nova-split-handle:is(:focus-visible, .nova-focus, :active)::after { box-shadow: 0 0 0 4px var(--nova-accent-muted); }
+.nova-split-handle:is(:focus-visible, .nova-focus, :active, .nova-pressed)::after { box-shadow: 0 0 0 4px var(--nova-accent-muted); }
 nova-split[vertical] .nova-split-handle::before { width: 100%; height: 1px; }
 nova-split[vertical] .nova-split-handle::after { width: 32px; height: 5px; }
-nova-split[vertical] .nova-split-handle:is(:hover, .nova-hover, :focus-visible, .nova-focus, :active)::after { width: 56px; }
+nova-split[vertical] .nova-split-handle:is(:hover, .nova-hover, :focus-visible, .nova-focus, :active, .nova-pressed)::after { width: 56px; }
+
+/* Custom scrollbars. Opt out with data-nova-native-scrollbar on an element or
+   any ancestor. Don't add scrollbar-width or scrollbar-color: Chromium then
+   ignores every ::-webkit-scrollbar rule. */
+:where(:not([data-nova-native-scrollbar], [data-nova-native-scrollbar] *))::-webkit-scrollbar { width: 10px; height: 10px; }
+:where(:not([data-nova-native-scrollbar], [data-nova-native-scrollbar] *))::-webkit-scrollbar-track,
+:where(:not([data-nova-native-scrollbar], [data-nova-native-scrollbar] *))::-webkit-scrollbar-corner { background: transparent; }
+:where(:not([data-nova-native-scrollbar], [data-nova-native-scrollbar] *))::-webkit-scrollbar-thumb {
+  min-width: 32px;
+  min-height: 32px;
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: var(--nova-border-strong) padding-box;
+}
+:where(:not([data-nova-native-scrollbar], [data-nova-native-scrollbar] *))::-webkit-scrollbar-thumb:hover { border-width: 2px; background-color: var(--nova-accent); }
+:where(:not([data-nova-native-scrollbar], [data-nova-native-scrollbar] *))::-webkit-scrollbar-thumb:active { border-width: 1px; background-color: var(--nova-accent); }

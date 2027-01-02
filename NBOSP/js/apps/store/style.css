@@ -183,7 +183,6 @@
     min-height: 0;
     overflow: auto;
     padding: 22px 34px 38px;
-    scrollbar-color: var(--nova-border-strong) transparent;
   }
 
   .category-bar {

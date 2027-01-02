@@ -207,32 +207,21 @@
     color: var(--text-primary);
   }
 
-  /* macOS-style scrollbars — thin, only visible on hover */
-  ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+  /* Custom scrollbars. Opt out with data-nova-native-scrollbar on an element or
+     any ancestor. Don't add scrollbar-width or scrollbar-color: Chromium then
+     ignores every ::-webkit-scrollbar rule. */
+  :where(:not([data-nova-native-scrollbar], [data-nova-native-scrollbar] *))::-webkit-scrollbar { width: 10px; height: 10px; }
+  :where(:not([data-nova-native-scrollbar], [data-nova-native-scrollbar] *))::-webkit-scrollbar-track,
+  :where(:not([data-nova-native-scrollbar], [data-nova-native-scrollbar] *))::-webkit-scrollbar-corner { background: transparent; }
+  :where(:not([data-nova-native-scrollbar], [data-nova-native-scrollbar] *))::-webkit-scrollbar-thumb {
+    min-width: 32px;
+    min-height: 32px;
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background: var(--border-strong) padding-box;
   }
-  ::-webkit-scrollbar-track {
-    background: var(--bg-sunken);
-  }
-  ::-webkit-scrollbar-thumb {
-    background: var(--border-strong);
-    border-radius: 3px;
-    transition: background 200ms var(--ease-macos);
-  }
-  ::-webkit-scrollbar-thumb:hover {
-    background: var(--text-muted);
-  }
-  ::-webkit-scrollbar-corner {
-    background: transparent;
-  }
-
-  /* Firefox scrollbar styling — matching the webkit appearance as closely */
-  /* as the limited property set allows. */
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: var(--border-strong) transparent;
-  }
+  :where(:not([data-nova-native-scrollbar], [data-nova-native-scrollbar] *))::-webkit-scrollbar-thumb:hover { border-width: 2px; background-color: var(--accent); }
+  :where(:not([data-nova-native-scrollbar], [data-nova-native-scrollbar] *))::-webkit-scrollbar-thumb:active { border-width: 1px; background-color: var(--accent); }
 
   /* Headings get balanced wrapping so titles don't orphan a final word, */
   /* body copy gets pretty wrapping to reduce orphans inside paragraphs. */
@@ -1095,7 +1084,6 @@
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
     font: 13px/1.4 var(--font-ui, sans-serif);
     overscroll-behavior: contain;
-    scrollbar-width: thin;
   }
   .nova-select-option {
     box-sizing: border-box;

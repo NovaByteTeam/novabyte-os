@@ -3085,17 +3085,20 @@ describe('forced-state classes', () => {
   // they name the classes without being selectors.
   const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const forced = { ':hover': '.nova-hover', ':focus-visible': '.nova-focus', ':active': '.nova-pressed' };
-  const rules = [...stylesheet.matchAll(/([^{}]+)\{[^{}]*\}/g)].map(match => match[1].split(',').map(part => part.trim()));
+  const rules = [...stylesheet.matchAll(/([^{}]+)\{[^{}]*\}/g)].map(match => match[1].split(/,(?![^()]*\))/).map(part => part.trim()));
 
   it('pairs each state pseudo-class with its forcing class in the same rule', () => {
     for (const [state, className] of Object.entries(forced)) {
       const stateParts = parts => parts.filter(part =>
-        part.includes(state) && !part.includes(`:not(${className})`));
+        part.includes(state) && !part.includes(`:not(${className})`)
+        // Already paired inside :is(), or a scrollbar part, which cannot take a class.
+        && !part.includes(className) && !part.includes('::-webkit-scrollbar'));
       const rulesUsingState = rules.filter(parts => stateParts(parts).length > 0);
       expect(rulesUsingState.length, state).toBeGreaterThan(0);
       for (const parts of rulesUsingState) {
         const forcedParts = stateParts(parts).map(part => part.replace(state, className));
-        expect(parts.filter(part => part.includes(className) && !part.includes(`:not(${className})`)), parts.join(', '))
+        expect(parts.filter(part => part.includes(className) && !part.includes(state)
+          && !part.includes(`:not(${className})`)), parts.join(', '))
           .toEqual(forcedParts);
       }
     }
