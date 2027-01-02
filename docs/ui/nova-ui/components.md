@@ -619,7 +619,7 @@ picker, and the zone is highlighted while a drag hovers over it.
 ### nova-chip-group and nova-chip
 
 Filter chips that toggle. `change` reports `detail.values`; the group also has
-`selectedValues`.
+`selectedValues`. A label without spaces wraps inside the chip.
 
 ```html
 <nova-chip-group aria-label="Filters">
@@ -632,6 +632,7 @@ Filter chips that toggle. `change` reports `detail.values`; the group also has
 
 Free-text tags. Enter or a comma adds one, and Backspace in an empty field
 removes the last. Read or assign `values`; `change` reports `detail.values`.
+A tag without spaces wraps inside the field.
 In a form, `name` submits the tags as a JSON array, `required` needs at least
 one, and reset restores the `value` attribute.
 

@@ -1998,6 +1998,9 @@ nova-chip,
   display: inline-flex;
   align-items: center;
   gap: var(--nova-space-2);
+  /* A label without spaces wraps inside the pill instead of drawing past it. */
+  max-width: 100%;
+  overflow-wrap: anywhere;
   padding: var(--nova-space-2) var(--nova-space-5);
   border: var(--nova-border-width) solid var(--nova-border);
   border-radius: 999px;
@@ -2689,6 +2692,7 @@ nova-tooltip {
   z-index: 2147483000;
   display: none;
   max-width: 260px;
+  overflow-wrap: anywhere;
   padding: var(--nova-space-2) var(--nova-space-4);
   border: var(--nova-border-width) solid var(--nova-border);
   border-radius: var(--nova-r-control);
@@ -2843,7 +2847,7 @@ nova-pips-pager { display: inline-flex; gap: var(--nova-space-3); }
 nova-pips-pager button { width: 10px; height: 10px; padding: 0; border: 0; border-radius: 50%; background: var(--nova-border-strong); cursor: pointer; }
 nova-pips-pager button[aria-current="true"] { background: var(--nova-accent); }
 .nova-tab-close { margin-inline-start: var(--nova-space-4); }
-nova-teaching-tip { display: none; position: fixed; z-index: 1000; width: 240px; padding: var(--nova-space-6); background: var(--nova-bg); border: var(--nova-border-width) solid var(--nova-accent); border-radius: var(--nova-r-sm); box-shadow: var(--nova-elevation-3); }
+nova-teaching-tip { display: none; position: fixed; z-index: 1000; width: 240px; overflow-wrap: anywhere; padding: var(--nova-space-6); background: var(--nova-bg); border: var(--nova-border-width) solid var(--nova-accent); border-radius: var(--nova-r-sm); box-shadow: var(--nova-elevation-3); }
 nova-teaching-tip[open] { display: block; }
 nova-teaching-tip strong { display: block; margin-inline-end: 24px; }
 nova-teaching-tip button { position: absolute; top: 4px; inset-inline-end: 4px; }

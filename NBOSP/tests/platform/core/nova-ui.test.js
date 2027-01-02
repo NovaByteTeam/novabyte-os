@@ -3932,7 +3932,34 @@ describe('nova-file-drop', () => {
   });
 });
 
+describe('text without spaces', () => {
+  it('wraps inside tags, chips, the tooltip and the teaching tip', () => {
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(stylesheet).toMatch(/nova-chip,\s*\.nova-tag\s*\{[^}]*max-width:\s*100%;[^}]*overflow-wrap:\s*anywhere;/);
+    expect(stylesheet).toMatch(/nova-tooltip\s*\{[^}]*max-width:\s*260px;[^}]*overflow-wrap:\s*anywhere;/);
+    expect(stylesheet).toMatch(/nova-teaching-tip\s*\{[^}]*overflow-wrap:\s*anywhere;/);
+  });
+});
+
 describe('nova-teaching-tip', () => {
+  it('keeps placing itself on a window resize after a move', () => {
+    const host = mount('<nova-button id="b">Search</nova-button><div><nova-teaching-tip id="tip" target="#b" open>Type to search.</nova-teaching-tip></div>');
+    const tip = host.querySelector('#tip');
+    const renders = vi.spyOn(tip, 'render');
+    expect(tip.getAttribute('role')).toBe('dialog');
+    window.dispatchEvent(new Event('resize'));
+    expect(renders).toHaveBeenCalledTimes(1);
+    tip.remove();
+    document.body.append(tip);
+    renders.mockClear();
+    window.dispatchEvent(new Event('resize'));
+    expect(renders).toHaveBeenCalledTimes(1);
+    tip.remove();
+    renders.mockClear();
+    window.dispatchEvent(new Event('resize'));
+    expect(renders).not.toHaveBeenCalled();
+  });
   it('follows a change of its heading and keeps a name the app gave it', () => {
     const [plain, named] = mount('<nova-teaching-tip id="tip" target="#x" heading="Find" open>Text</nova-teaching-tip>'
       + '<nova-teaching-tip id="named" target="#x" heading="Find" aria-label="Search help" open>Text</nova-teaching-tip>').children;
@@ -4056,25 +4083,5 @@ describe('nova-rating', () => {
     key(rating, 'ArrowRight');
     expect(changes).toEqual([3, 4, 5]);
     expect(rating.value).toBe(5);
-  });
-});
-
-describe('nova-teaching-tip', () => {
-  it('keeps placing itself on a window resize after a move', () => {
-    const host = mount('<nova-button id="b">Search</nova-button><div><nova-teaching-tip id="tip" target="#b" open>Type to search.</nova-teaching-tip></div>');
-    const tip = host.querySelector('#tip');
-    const renders = vi.spyOn(tip, 'render');
-    expect(tip.getAttribute('role')).toBe('dialog');
-    window.dispatchEvent(new Event('resize'));
-    expect(renders).toHaveBeenCalledTimes(1);
-    tip.remove();
-    document.body.append(tip);
-    renders.mockClear();
-    window.dispatchEvent(new Event('resize'));
-    expect(renders).toHaveBeenCalledTimes(1);
-    tip.remove();
-    renders.mockClear();
-    window.dispatchEvent(new Event('resize'));
-    expect(renders).not.toHaveBeenCalled();
   });
 });
