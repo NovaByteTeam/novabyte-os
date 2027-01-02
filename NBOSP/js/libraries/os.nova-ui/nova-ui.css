@@ -1564,11 +1564,13 @@ nova-disclosure {
   display: flex;
   align-items: center;
   gap: var(--nova-space-4);
-  width: 100%;
+  width: calc(100% - 8px);
+  margin: 4px;
   box-sizing: border-box;
   min-height: var(--nova-control-height);
   padding: var(--nova-space-4) var(--nova-space-6);
   border: 0;
+  border-radius: max(4px, calc(var(--nova-r-md) - 4px));
   background: transparent;
   color: inherit;
   font: inherit;
@@ -1587,10 +1589,27 @@ nova-disclosure {
   outline-offset: calc(var(--nova-focus-ring-offset) * -1);
 }
 .nova-disclosure-header span[aria-hidden] {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  font-size: 0;
   color: var(--nova-text-2);
-  transition: transform var(--nova-t);
+  transition: transform var(--nova-t-slow);
+  transition-timing-function: cubic-bezier(0.34, 1.9, 0.64, 1);
+}
+.nova-disclosure-header span[aria-hidden]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  translate: -1px 0;
+  rotate: 45deg;
 }
 .nova-disclosure-body {
+  box-sizing: border-box;
   padding: 0 var(--nova-space-6) var(--nova-space-6);
   color: var(--nova-text-2);
 }

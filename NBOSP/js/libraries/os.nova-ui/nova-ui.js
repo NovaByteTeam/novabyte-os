@@ -1596,9 +1596,44 @@ if (hasDom) {
       adopt();
     }
 
+    // The body unfolds with a bounce and its rows drop in one after another.
+    // Only on a real change, so a first render stays still.
+    __setBody(open) {
+      const body = this.__body;
+      const changed = this.__wasOpen !== undefined && this.__wasOpen !== open;
+      this.__wasOpen = open;
+      if (!changed && this.__unfold) return;
+      const from = body.offsetHeight;
+      this.__unfold?.cancel();
+      this.__unfold = null;
+      body.style.display = '';
+      if (!changed || !body.animate || !novaMotionOk(this)) {
+        body.style.display = open ? '' : 'none';
+        return;
+      }
+      const shut = { height: '0px', paddingBottom: '0px', overflow: 'hidden' };
+      const full = { height: `${body.offsetHeight}px`, overflow: 'hidden' };
+      const unfold = body.animate(
+        open ? [from ? { ...full, height: `${from}px` } : shut, full] : [full, shut],
+        open ? { duration: 460, easing: 'cubic-bezier(0.34, 1.4, 0.64, 1)' }
+          : { duration: 220, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' });
+      this.__unfold = unfold;
+      unfold.onfinish = () => {
+        if (!open) body.style.display = 'none';
+        unfold.cancel();
+        this.__unfold = null;
+      };
+      if (!open) return;
+      [...body.children].forEach((child, index) => child.animate(
+        [{ opacity: 0.01, translate: '0 -14px', scale: '0.96', filter: 'blur(6px)' },
+          { opacity: 1, translate: '0 0', scale: '1', filter: 'blur(0)' }],
+        { duration: 380, delay: 60 + Math.min(index, 8) * 55,
+          easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)', fill: 'backwards' }));
+    }
+
     __syncOpen() {
       const open = this.hasAttribute('open');
-      this.__body.style.display = open ? '' : 'none';
+      this.__setBody(open);
       this.__chevron.style.transform = open ? 'rotate(90deg)' : 'rotate(0deg)';
       this.__header.setAttribute('aria-expanded', String(open));
     }
@@ -8003,17 +8038,26 @@ if (hasDom && !customElements.get('nova-popover')) customElements.define('nova-p
 
 export { NovaUI };
 
-// Press effect: a quick squish and blur on whatever control was clicked.
-// On click rather than :active, so fast taps and keyboard presses show it too.
+function novaMotionOk(element) {
+  return document.documentElement.dataset.novaMotion !== 'reduced' && !element.closest('.reduce-motion')
+    && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
+
+// Press effect: squish and blur, spring back past full size, and send out an
+// accent ring. On click rather than :active, so taps and keys show it too.
 document.addEventListener('click', event => {
   const control = event.target.closest?.(
     'nova-button, nova-toggle, nova-toggle-button, nova-checkbox, nova-radio, nova-chip, nova-swatch, ' +
     'nova-tab, nova-segment, nova-nav-item, nova-list-item, .nova-menu-item, .nova-menu-trigger, button');
-  if (!control || control.matches('[disabled]')) return;
-  const root = document.documentElement;
-  if (root.dataset.novaMotion === 'reduced' || control.closest('.reduce-motion')
-    || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  if (!control || control.matches('[disabled]') || !novaMotionOk(control)) return;
+  control.animate?.([
+    { scale: '1', filter: 'blur(0) brightness(1)' },
+    { scale: '0.92', filter: 'blur(2px) brightness(1.35)', offset: 0.25 },
+    { scale: '1.04', filter: 'blur(0) brightness(1.1)', offset: 0.6 },
+    { scale: '1', filter: 'blur(0) brightness(1)' },
+  ], { duration: 420, easing: 'ease-out' });
+  const accent = getComputedStyle(control).getPropertyValue('--nova-accent').trim() || '#66a8ff';
   control.animate?.(
-    [{}, { scale: '0.93', filter: 'blur(2px)', offset: 0.35 }, {}],
-    { duration: 320, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' });
+    [{ boxShadow: `0 0 0 0 ${accent}` }, { boxShadow: '0 0 0 10px transparent' }],
+    { duration: 500, easing: 'ease-out' });
 }, true);
