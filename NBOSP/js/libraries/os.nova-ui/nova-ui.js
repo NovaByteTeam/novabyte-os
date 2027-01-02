@@ -3421,7 +3421,11 @@ if (hasDom) {
     get form() { return this.__formHidden?.form ?? null; }
 
     connectedCallback() {
-      if (this.__novaReady) return;
+      if (this.__novaReady) {
+        // A move takes the outside-click listener away with the teardown.
+        document.addEventListener('click', this.__onDocClick);
+        return;
+      }
       this.__novaReady = true;
       if (!this.hasAttribute('role')) this.setAttribute('role', 'combobox');
       this.setAttribute('aria-expanded', 'false');

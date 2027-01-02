@@ -81,7 +81,7 @@ the source.
 | nova-radio-group / nova-radio | ✓ | ✓ | ✓ | ✓ | |
 | nova-chip / nova-chip-group | ✓ | ✓ | ✓ | ✓ | F6: a label without spaces overflowed the chip; fixed |
 | nova-tag-input | ✓ | ✓ | ✓ | ✓ | F6: a tag without spaces overflowed the field; fixed |
-| nova-combobox | ✓ | | F4 F5 | ✓ | popup misplaced in a transformed ancestor; duplicate popup ids |
+| nova-combobox | ✓ | | F4 F5 F22 | ✓ | popup misplaced in a transformed ancestor (fixed); duplicate popup ids (fixed); outside click ignored after a move (F22, fixed); shots pending |
 | nova-virtual-list | ✓ | | | F8 | docs promise `align: center` |
 | nova-data-table | ✓ | | F3 | F7 F8 | duplicate cell ids; `align: end` ignored; Enter-to-edit wording |
 | nova-tree | ✓ | | | ✓ | |
@@ -144,14 +144,15 @@ Unfixed security issues carry only an id, the component and
 | F17 | low | nova-rating | nova-ui.js:5716–5718 | ArrowLeft at 0, ArrowRight at `max` or a click on the star that is already the value fired `change` with the old value (jsdom; failing unit test) | fixed, 2ef780bf |
 | F21 | low (visual) | nova-teaching-tip | nova-ui.css:2846 | a word without spaces longer than the 240px tip, and a long unbroken word in a tooltip, draw past the border (screenshots; stylesheet test) | fixed, af50e213 |
 | F15 | low (a11y) | nova-row | nova-ui.js:1634–1644, 1675–1678 | after a move the row no longer named controls that arrived later or followed a name the app gave one: the observer was removed by the teardown and the first-connection guard kept it from coming back (jsdom; failing unit test) | fixed, eb2209b0 |
-| F26 | low | nova-select | nova-ui.js:765–768, 749 | `<option>`s added after a move stayed outside the inner select and never appeared (jsdom; failing unit test) | fixed, see next commit |
+| F26 | low | nova-select | nova-ui.js:765–768, 749 | `<option>`s added after a move stayed outside the inner select and never appeared (jsdom; failing unit test) | fixed, 0b329287 |
+| F22 | low | nova-combobox | nova-ui.js:3498, 3705–3707 | after a move the popup stayed open on a click outside the combobox: the document click listener was removed by the teardown and not re-added (jsdom; failing unit test) | fixed, see next commit |
 | F18 | low | nova-teaching-tip | nova-ui.js:5799–5806, 5822 | `heading` and `target` are documented attributes, but a change after connection left the old title, the old accessible name and the old place (jsdom; failing unit test); the kit also overwrote an `aria-label` the app gave | fixed, c4154bff |
 | F19 | medium (visual) | nova-teaching-tip | nova-ui.js:5818–5819 | inside `transform: scale(1)` (every app window) the fixed tip opened at the viewport coordinates of its target, offset by the window (Chromium probe: target at 340,240, tip at 640,482 instead of 340,282; failing unit test) | fixed, 53d0a71b |
 | F16 | low (visual) | nova-avatar | nova-ui.css:1341–1355 | text longer than the circle (`AlexanderandBeatrice`, no spaces) is not cut and draws over its neighbours (screenshot, all seven themes; stylesheet test added) | fixed, 90dc4937 |
 
 ## Next step
 
-The remaining moves: the combobox and the sheet, modal and disclosure
-(listeners and observers lost after a move, to reproduce), each with a
-failing test first, then go on with the sheets for navigation, overlay,
-layout and data components.
+The remaining moves: the sheet, modal and disclosure (listeners and
+observers lost after a move, to reproduce), each with a failing test
+first, then go on with the sheets for navigation, overlay, layout and
+data components.

@@ -179,6 +179,21 @@ describe('nova-combobox', () => {
     expect(document.getElementById(two.getAttribute('aria-controls'))).toBe(two.__popup);
   });
 
+  it('closes on a click outside, before and after a move in the page', () => {
+    const combo = document.createElement('nova-combobox');
+    combo.innerHTML = '<option value="se">Sweden</option>';
+    document.body.append(combo);
+    combo.__showPopup();
+    document.body.click();
+    expect(combo.open).toBe(false);
+    combo.remove();
+    document.body.append(combo);
+    combo.__showPopup();
+    expect(combo.open).toBe(true);
+    document.body.click();
+    expect(combo.open).toBe(false);
+  });
+
   it('closes on page scroll but not when the popup itself scrolls', () => {
     const combo = document.createElement('nova-combobox');
     combo.innerHTML = '<option value="se">Sweden</option>';
