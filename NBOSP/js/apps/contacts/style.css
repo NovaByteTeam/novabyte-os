@@ -17,5 +17,6 @@
     padding: var(--nova-space-3) var(--nova-space-5); margin-block-end: var(--nova-space-3);
     white-space: normal;
   }
+  div.contacts-info { border: 1px solid var(--nova-border); border-radius: var(--nova-r-md); background: var(--nova-bg-elevated); }
   .contacts-info-icon { flex: none; color: var(--nova-text-2); }
 }
