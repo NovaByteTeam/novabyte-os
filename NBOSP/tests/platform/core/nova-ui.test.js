@@ -3969,3 +3969,23 @@ describe('nova-rating', () => {
     expect(rating.value).toBe(5);
   });
 });
+
+describe('nova-teaching-tip', () => {
+  it('keeps placing itself on a window resize after a move', () => {
+    const host = mount('<nova-button id="b">Search</nova-button><div><nova-teaching-tip id="tip" target="#b" open>Type to search.</nova-teaching-tip></div>');
+    const tip = host.querySelector('#tip');
+    const renders = vi.spyOn(tip, 'render');
+    expect(tip.getAttribute('role')).toBe('dialog');
+    window.dispatchEvent(new Event('resize'));
+    expect(renders).toHaveBeenCalledTimes(1);
+    tip.remove();
+    document.body.append(tip);
+    renders.mockClear();
+    window.dispatchEvent(new Event('resize'));
+    expect(renders).toHaveBeenCalledTimes(1);
+    tip.remove();
+    renders.mockClear();
+    window.dispatchEvent(new Event('resize'));
+    expect(renders).not.toHaveBeenCalled();
+  });
+});

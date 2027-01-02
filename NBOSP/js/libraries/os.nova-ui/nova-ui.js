@@ -5797,6 +5797,11 @@ if (hasDom) {
       this.prepend(novaEl('strong', {}, this.getAttribute('heading') ?? ''), close);
       this.addEventListener('keydown', event => { if (event.key === 'Escape') this.__close(); });
       this.__place = () => this.render();
+    }
+    // Listened on every connection: a move takes the listener away with the
+    // teardown and brings it back here.
+    connectedCallback() {
+      super.connectedCallback();
       window.addEventListener('resize', this.__place);
     }
     disconnectedCallback() { window.removeEventListener('resize', this.__place); }
