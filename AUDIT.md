@@ -6,7 +6,11 @@ checked for accessibility and checked against the docs. Bugs are reproduced
 before they are fixed; one fix, its test and its docs go in one commit on
 `main`.
 
-Screenshots are kept out of the repository.
+Screenshots are kept out of the repository. They were taken with a small
+Playwright harness outside the repo: the kit alone in plain Chromium 143
+(Playwright cache; NW.js ships Chromium 160), the real theme table from
+`js/apps/shell-ui/desktop.js`, tight crops at deviceScaleFactor 3 with
+further zooms into corners, rings and text baselines.
 
 ## Baseline
 
@@ -25,81 +29,94 @@ npx vitest run tests/platform/core/nova-ui.test.js \
 
 Result: **7 files passed, 398 tests passed, 0 failed.**
 
+Not in the kit scope but noticed: `tests/apps/settings.test.js` fails 23 of
+24 tests on the untouched tree as well (the Settings tests predate its move
+onto the kit layout); the same count fails after the first fix, which touches
+`js/apps/settings/style.css`.
+
 `npm ci` and `node build-apps.mjs` rewrite two tracked files locally
 (`js/apps/novaapp-manifest.json` cache keys and the vendored
 `os.nova-charts/nova-charts.js` bundle). They are build output and are not
 part of any commit in this audit.
 
+What the harness cannot reproduce: NW.js (Node integration, `<webview>`,
+native dialogs), the shell's window chrome and the select/date companions'
+real popups (the companions are loaded, but their popups are drawn by the
+OS). App windows in the host document carry `transform: scale(1)`, so fixed
+popups inside them were checked in a transformed container.
+
 ## Checklist
 
 Columns are ticked separately: **code** read, **shots** screenshotted and
-looked at, **a11y** keyboard, focus, ARIA and contrast checked, **docs**
-checked against the source.
+looked at (rest in all seven themes plus hover, keyboard focus, active,
+disabled, long text, no spaces, zero and many items, narrow widths),
+**a11y** keyboard, focus, ARIA and contrast checked, **docs** checked against
+the source.
 
 | Component | Code | Shots | A11y | Docs | Notes |
 |---|---|---|---|---|---|
-| nova-button | | | | | |
-| nova-toggle | | | | | |
-| nova-checkbox | | | | | |
-| nova-text-field | | | | | |
-| nova-select | | | | | |
-| nova-stepper | | | | | |
-| nova-slider | | | | | |
-| nova-field | | | | | |
-| nova-row | | | | | |
-| nova-avatar | | | | | |
-| nova-progress | | | | | |
-| nova-progress-ring | | | | | |
-| nova-empty-state | | | | | |
-| nova-banner | | | | | |
-| nova-breadcrumb / nova-crumb | | | | | |
-| nova-sheet | | | | | |
-| nova-modal | | | | | |
-| nova-tabs / nova-tab | | | | | |
-| nova-disclosure | | | | | |
-| nova-nav / nova-nav-item | | | | | |
-| nova-list / nova-list-item | | | | | |
-| nova-sidebar | | | | | |
-| nova-segmented / nova-segment | | | | | |
-| nova-radio-group / nova-radio | | | | | |
-| nova-chip / nova-chip-group | | | | | |
-| nova-tag-input | | | | | |
-| nova-combobox | | | | | |
-| nova-virtual-list | | | | | |
-| nova-data-table | | | | | |
-| nova-tree | | | | | |
-| nova-grid-view | | | | | |
-| nova-tile-grid | | | | | |
-| nova-calendar-view | | | | | |
-| nova-color-picker | | | | | |
-| nova-swatch-picker / nova-swatch | | | | | |
-| nova-rating | | | | | |
-| nova-pips-pager | | | | | |
-| nova-toggle-button | | | | | |
-| nova-split-button | | | | | |
-| nova-menu / nova-menu-item | | | | | |
-| nova-menu-bar | | | | | |
-| nova-command-bar | | | | | |
-| nova-popover | | | | | |
-| nova-tooltip | | | | | |
-| nova-teaching-tip | | | | | |
-| nova-toast | | | | | |
-| nova-file-drop | | | | | |
-| nova-split | | | | | |
-| nova-wizard / nova-wizard-step | | | | | |
-| nova-dock | | | | | |
-| nova-canvas / nova-viewbox | | | | | |
-| nova-relative-panel | | | | | |
-| nova-adaptive | | | | | |
-| nova-navigation-view | | | | | |
-| nova-list-detail | | | | | |
-| nova-vstack / hstack / zstack / spacer | | | | | |
-| nova-grid / center / layout / page / scroll | | | | | |
-| helpers (createNova*) | | | | | |
-| tokens, appearance, seven themes, flags, styles | | | | | |
-| tooling (conformance, screenshots, gallery) | | | | | |
-| docs (ui/nova-ui, reference, examples) | | | | | |
-| consumers of the kit | | | | | |
+| nova-button | ✓ | ✓ | ✓ | ✓ | rest, hover, focus, active, disabled, invalid, busy, long label in 7 themes |
+| nova-toggle | ✓ | ✓ | ✓ | ✓ | F1: text content drew under the thumb; fixed |
+| nova-checkbox | ✓ | ✓ | ✓ | ✓ | |
+| nova-text-field | ✓ | ✓ | ✓ | ✓ | search clear, reveal eye, color, date, number, long and unbreakable values |
+| nova-select | ✓ | ✓ | ✓ | ✓ | zero items and 40 items render |
+| nova-stepper | ✓ | ✓ | ✓ | ✓ | empty field starts at min |
+| nova-slider | ✓ | ✓ | ✓ | ✓ | fill without min/max |
+| nova-field | ✓ | | F11 | ✓ | label binding to a hidden checkbox, to reproduce |
+| nova-row | ✓ | | | ✓ | |
+| nova-avatar | ✓ | | F12 | ✓ | stale name after a text change, to reproduce |
+| nova-progress | ✓ | | | ✓ | |
+| nova-progress-ring | ✓ | | | | |
+| nova-empty-state | ✓ | | | ✓ | |
+| nova-banner | ✓ | | | ✓ | |
+| nova-breadcrumb / nova-crumb | ✓ | | | ✓ | |
+| nova-sheet | ✓ | | | ✓ | |
+| nova-modal | ✓ | | | ✓ | |
+| nova-tabs / nova-tab | ✓ | | | ✓ | |
+| nova-disclosure | ✓ | | | ✓ | |
+| nova-nav / nova-nav-item | ✓ | | | ✓ | |
+| nova-list / nova-list-item | ✓ | | | ✓ | |
+| nova-sidebar | ✓ | | | | |
+| nova-segmented / nova-segment | ✓ | ✓ | ✓ | ✓ | narrow rows fold as documented |
+| nova-radio-group / nova-radio | ✓ | ✓ | ✓ | ✓ | |
+| nova-chip / nova-chip-group | ✓ | ✓ | ✓ | ✓ | F6: long chip overflow |
+| nova-tag-input | ✓ | ✓ | ✓ | ✓ | F6: long unbroken tag overflows the box |
+| nova-combobox | ✓ | | F4 F5 | ✓ | popup misplaced in a transformed ancestor; duplicate popup ids |
+| nova-virtual-list | ✓ | | | F8 | docs promise `align: center` |
+| nova-data-table | ✓ | | F3 | F7 F8 | duplicate cell ids; `align: end` ignored; Enter-to-edit wording |
+| nova-tree | ✓ | | | ✓ | |
+| nova-grid-view | ✓ | | | ✓ | later tiles not set up, as documented |
+| nova-tile-grid | ✓ | | | | |
+| nova-calendar-view | ✓ | | | ✓ | |
+| nova-color-picker | ✓ | | | ✓ | `#rrggbb` only, as documented |
+| nova-swatch-picker / nova-swatch | ✓ | ✓ | ✓ | ✓ | broken values render empty |
+| nova-rating | ✓ | | | ✓ | |
+| nova-pips-pager | ✓ | | F10 | ✓ | `count="0"` crash on an arrow key, to reproduce |
+| nova-toggle-button | ✓ | | | ✓ | |
+| nova-split-button | ✓ | | | ✓ | read once, as documented |
+| nova-menu / nova-menu-item | ✓ | | | F8 | docs say the host has the menu role; it is `group` |
+| nova-menu-bar | ✓ | | | ✓ | |
+| nova-command-bar | ✓ | | | ✓ | |
+| nova-popover | ✓ | | | ✓ | |
+| nova-tooltip | ✓ | | F4 F13 | ✓ | misplaced in a transformed ancestor; opens on a mouse click |
+| nova-teaching-tip | ✓ | | F9 | ✓ | resize listener not re-attached on reconnect, to reproduce |
+| nova-toast | ✓ | | | ✓ | |
+| nova-file-drop | ✓ | | | ✓ | |
+| nova-split | ✓ | | | ✓ | |
+| nova-wizard / nova-wizard-step | ✓ | | | ✓ | |
+| nova-dock | ✓ | | | | |
+| nova-canvas / nova-viewbox | ✓ | | | | |
+| nova-relative-panel | ✓ | | | | |
+| nova-adaptive | ✓ | | | | |
+| nova-navigation-view | ✓ | | | | |
+| nova-list-detail | ✓ | | | | |
+| nova-vstack / hstack / zstack / spacer | ✓ | | | ✓ | |
+| nova-grid / center / layout / page / scroll | ✓ | | | ✓ | |
+| helpers (createNova*) | ✓ | ✓ | | F8 | `createNovaToggle`'s `signal` is an AbortSignal, not a store signal |
+| tokens, appearance, seven themes, flags, styles | ✓ | | | ✓ | |
+| tooling (conformance, screenshots, gallery) | ✓ | | | | |
+| docs (ui/nova-ui, reference, examples) | ✓ | | | F8 | command palette Escape wording |
+| consumers of the kit | ✓ | | | ✓ | Settings painted the toggle host; moved to its track |
 
 ## Findings
 
@@ -109,9 +126,23 @@ Unfixed security issues carry only an id, the component and
 
 | Id | Severity | Component | File:line | How reproduced | Status |
 |---|---|---|---|---|---|
-| — | — | — | — | — | — |
+| F1 | medium (visual) | nova-toggle | nova-ui.css:309–363 | `<nova-toggle checked>Wi-Fi</nova-toggle>`, the documented and tested markup, wrapped the text inside the 40px switch and spilled it over the rows below (screenshot, all seven themes); stylesheet test added | fixed, commit pending |
+| F2 | low (a11y/docs) | nova-toggle, nova-checkbox | nova-ui.js:181 | `change` is a plain `Event`; components.md promises `event.detail.checked` | open |
+| F3 | medium (a11y) | nova-data-table | nova-ui.js:2847 | two tables on one page: cell ids `nova-table-cell-0-0` repeat and the second table's `aria-activedescendant` resolves to the first table's cell (Chromium probe) | open |
+| F4 | medium (visual) | nova-combobox, nova-tooltip | nova-ui.js:3489–3508, 3799–3834 | inside `transform: scale(1)` (every app window) the fixed popup/tooltip opens at the viewport coordinates of its anchor, offset by the container (Chromium probe: anchor at 300,200, popup at 600,446) | open |
+| F5 | low (a11y) | nova-combobox | nova-ui.js:3313, 3335 | two comboboxes without an id share `nova-combobox-listbox`; both `aria-controls` point at the first popup | open |
+| F6 | low (visual) | nova-tag-input, nova-chip | nova-ui.css:1971, 1996 | a tag without spaces longer than the box draws past the input's border (screenshot) | open |
+| F7 | low (visual) | nova-data-table | nova-ui.js:2784, 2849 | `align: 'end'` (documented) left-aligns; only `'right'` (examples doc) aligns end | open |
+| F8 | docs | several | docs/ | `createNovaCommandPalette` Escape closes with text present; `createNovaToggle` `signal` is an AbortSignal; `nova-menu` host role is `group`; Enter activates then edits; `scrollToIndex` has no centre handling; `nova-menu-item` `label`/`shortcut` missing from the reference | open |
+| F9 | low | nova-teaching-tip | nova-ui.js:5676–5679 | window resize listener removed on disconnect and never re-added on reconnect | unconfirmed |
+| F10 | low | nova-pips-pager | nova-ui.js:5636–5640 | `count="0"` then ArrowRight indexes `children[-1].focus()` | unconfirmed |
+| F11 | low (a11y) | nova-field | nova-ui.js:951–963 | label `for` and `aria-describedby` are aimed at the hidden form checkbox of a toggle; the toggle itself stays unnamed; clicking the label focuses the hidden input (Chromium probe) | unconfirmed |
+| F12 | low (a11y) | nova-avatar | nova-ui.js:2225–2229 | text content changed after connection leaves the old `aria-label` | unconfirmed |
+| F13 | low (a11y) | nova-tooltip | nova-ui.js:3779 | shows on a mouse click's focus; code comment and docs promise keyboard focus (Chromium probe) | open |
 
 ## Next step
 
-Read the rest of `nova-ui.js`, `nova-ui.css`, the tests, the tooling and the
-docs, then start the component-by-component audit with `nova-button`.
+Commit F1, then reproduce F11 and F12 with failing tests, fix the data table
+(F3, F7) and the combobox and tooltip placement (F4, F5) with tests, then go
+on with the sheets for feedback, navigation, overlay, layout and data
+components.

@@ -335,6 +335,20 @@ describe('nova-toggle', () => {
     key(toggle, ' ');
     expect(toggle.checked).toBe(true);
   });
+
+  it('lays its label text out beside the switch, not under the thumb', () => {
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    // The host is a flex row, the track is ::before and the thumb ::after, so
+    // the text content follows the switch like a checkbox's label.
+    expect(stylesheet).toMatch(/nova-toggle\s*\{[^}]*display:\s*inline-flex;[^}]*gap:\s*var\(--nova-space-4\);/);
+    expect(stylesheet).not.toMatch(/nova-toggle\s*\{[^}]*width:\s*var\(--nova-switch-width\)/);
+    expect(stylesheet).toMatch(/nova-toggle::before\s*\{[^}]*width:\s*var\(--nova-switch-width\);[^}]*border:\s*var\(--nova-border-width\) solid var\(--nova-border\);/);
+    expect(stylesheet).toMatch(/nova-toggle::after\s*\{[^}]*left:\s*calc\(var\(--nova-switch-inset\) \+ var\(--nova-border-width\)\);[^}]*border-radius:\s*50%;[^}]*background:\s*var\(--nova-switch-thumb\);/);
+    expect(stylesheet).toMatch(/nova-toggle\[checked\]::before\s*\{[^}]*background:\s*var\(--nova-accent\);/);
+    expect(stylesheet).toMatch(/nova-toggle\[checked\]::after\s*\{\s*transform:/);
+    expect(stylesheet).toMatch(/nova-toggle:hover::before,\s*nova-toggle\.nova-hover::before\s*\{[^}]*background:\s*var\(--nova-bg-hover\);/);
+  });
 });
 
 describe('createNovaToggle', () => {
@@ -722,12 +736,12 @@ describe('beforechange and busy (nova-toggle / nova-checkbox)', () => {
   it('styles busy controls with visible, state-appropriate spinners', () => {
     expect(stylesheet).toMatch(/nova-button\[busy\]::before\s*\{[^}]*animation:\s*nova-spin/);
     expect(stylesheet).toMatch(/nova-button\[variant="primary"\]\[busy\]::before\s*\{[^}]*border-top-color:\s*var\(--nova-on-accent\);/);
-    expect(stylesheet).toMatch(/nova-toggle\[busy\]::before,\s*nova-checkbox\[busy\]::before\s*\{[^}]*box-sizing:\s*border-box;[^}]*animation:\s*nova-busy-spin/);
-    expect(stylesheet).toMatch(/nova-toggle\[checked\]\[busy\]::before\s*\{\s*animation-name:\s*nova-busy-spin-checked;/);
+    expect(stylesheet).toMatch(/nova-toggle\[busy\]::after,\s*nova-checkbox\[busy\]::before\s*\{[^}]*box-sizing:\s*border-box;[^}]*animation:\s*nova-busy-spin/);
+    expect(stylesheet).toMatch(/nova-toggle\[checked\]\[busy\]::after\s*\{\s*animation-name:\s*nova-busy-spin-checked;/);
     expect(stylesheet).toMatch(/@keyframes nova-busy-spin-checked\s*\{\s*from\s*\{\s*transform:\s*translateX\(calc\(var\(--nova-switch-width\) - var\(--nova-switch-height\)\)\) rotate\(0deg\);\s*\}\s*to\s*\{\s*transform:\s*translateX\(calc\(var\(--nova-switch-width\) - var\(--nova-switch-height\)\)\) rotate\(360deg\);\s*\}\s*\}/);
     expect(stylesheet).toContain('animation: nova-spin');
-    expect(stylesheet).toMatch(/nova-toggle\[busy\]::before,\s*nova-checkbox\[busy\]::before\s*\{[^}]*border:\s*2px solid color-mix\(in srgb, var\(--nova-text\) 55%, transparent\);[^}]*border-top-color:\s*var\(--nova-accent\);/);
-    expect(stylesheet).toMatch(/nova-toggle\[checked\]\[busy\]::before\s*\{[^}]*border-top-color:\s*var\(--nova-on-accent\);/);
+    expect(stylesheet).toMatch(/nova-toggle\[busy\]::after,\s*nova-checkbox\[busy\]::before\s*\{[^}]*border:\s*2px solid color-mix\(in srgb, var\(--nova-text\) 55%, transparent\);[^}]*border-top-color:\s*var\(--nova-accent\);/);
+    expect(stylesheet).toMatch(/nova-toggle\[checked\]\[busy\]::after\s*\{[^}]*border-top-color:\s*var\(--nova-on-accent\);/);
     expect(stylesheet).toMatch(/nova-checkbox\[busy\]\[checked\]::before\s*\{\s*background:\s*var\(--nova-accent-muted\);\s*\}/);
     expect(stylesheet).toMatch(/nova-checkbox\[busy\]\[checked\]::after\s*\{\s*content:\s*none;/);
   });
@@ -2809,7 +2823,7 @@ describe('forced-state classes', () => {
 
   it('provides interactive state feedback for the audited controls', () => {
     for (const selector of [
-      /nova-toggle:hover,\s*nova-toggle\.nova-hover/,
+      /nova-toggle:hover::before,\s*nova-toggle\.nova-hover::before/,
       /nova-toggle:active,\s*nova-toggle\.nova-pressed/,
       /nova-select:not\(\[disabled\]\):hover select,\s*nova-select:not\(\[disabled\]\)\.nova-hover select/,
       /nova-file-drop:focus-visible,\s*nova-file-drop\.nova-focus/,

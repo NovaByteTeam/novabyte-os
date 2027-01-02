@@ -314,7 +314,10 @@ volume.addEventListener('input', () => {
 ### nova-checkbox and nova-toggle
 
 A checkbox and an on-off switch with the same contract. The label is the
-text of the element.
+text of the element: the checkbox draws its box before the text, and the
+switch draws itself before the text, so `<nova-toggle checked>Wi-Fi</nova-toggle>`
+is a switch labelled `Wi-Fi`. A switch with an `aria-label` and no text is
+just the switch, as `createNovaToggle` and `nova-row` build it.
 
 | Attribute or property | Behavior |
 |---|---|

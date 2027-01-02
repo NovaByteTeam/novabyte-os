@@ -308,47 +308,67 @@ nova-toggle.nova-focus {
 
 nova-toggle {
   position: relative;
-  display: inline-block;
+  /* A flex row: the track comes first, so the label (the element's text
+     content, as on nova-checkbox) follows the switch instead of wrapping
+     inside a 40px box. Without text the row is just the switch. */
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nova-space-4);
+  box-sizing: border-box;
+  vertical-align: middle;
+  color: var(--nova-text);
+  font-family: var(--nova-font);
+  font-size: var(--nova-font-size);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* The track. */
+nova-toggle::before {
+  content: "";
+  flex: none;
   box-sizing: border-box;
   width: var(--nova-switch-width);
   height: var(--nova-switch-height);
-  vertical-align: middle;
   border: var(--nova-border-width) solid var(--nova-border);
   border-radius: calc(var(--nova-switch-height) / 2);
   background: var(--nova-bg-sunken);
-  cursor: default;
   transition: background var(--nova-t-fast), border-color var(--nova-t-fast);
 }
 
-nova-toggle::before {
+/* The thumb, over the track: measured from the track's inner edge, as it was
+   when the host itself was the track. Auto margins, not a fixed top: display
+   scaling can round the track border thinner than --nova-border-width, which
+   would leave the thumb high. */
+nova-toggle::after {
   content: "";
   position: absolute;
-  /* Auto margins, not a fixed top: display scaling can round the track border
-     thinner than --nova-border-width, which would leave the thumb high. */
   top: 0;
   bottom: 0;
   margin-block: auto;
-  left: var(--nova-switch-inset);
+  left: calc(var(--nova-switch-inset) + var(--nova-border-width));
   width: calc(var(--nova-switch-height) - 2 * var(--nova-switch-inset) - 2 * var(--nova-border-width));
   height: calc(var(--nova-switch-height) - 2 * var(--nova-switch-inset) - 2 * var(--nova-border-width));
   border-radius: 50%;
   background: var(--nova-switch-thumb);
   box-shadow: var(--nova-elevation-1);
   transition: transform var(--nova-t);
+  pointer-events: none;
 }
 
-nova-toggle[checked] {
+nova-toggle[checked]::before {
   background: var(--nova-accent);
   border-color: transparent;
 }
-nova-toggle[checked]::before { transform: translateX(calc(var(--nova-switch-width) - var(--nova-switch-height))); }
-nova-toggle:hover,
-nova-toggle.nova-hover {
+nova-toggle[checked]::after { transform: translateX(calc(var(--nova-switch-width) - var(--nova-switch-height))); }
+nova-toggle:hover::before,
+nova-toggle.nova-hover::before {
   background: var(--nova-bg-hover);
   border-color: var(--nova-border-strong);
 }
-nova-toggle[checked]:hover,
-nova-toggle[checked].nova-hover {
+nova-toggle[checked]:hover::before,
+nova-toggle[checked].nova-hover::before {
   background: var(--nova-accent-hover);
   border-color: transparent;
 }
@@ -427,7 +447,7 @@ nova-checkbox.nova-focus {
    itself turns into the spinner, so no extra child DOM is managed and the
    control keeps its geometry. Like nova-spinner it stays decorative — the
    app announces what the work is — and keeps turning under reduced motion. */
-nova-toggle[busy]::before,
+nova-toggle[busy]::after,
 nova-checkbox[busy]::before {
   box-sizing: border-box;
   background: transparent;
@@ -436,12 +456,12 @@ nova-checkbox[busy]::before {
   box-shadow: none;
   animation: nova-busy-spin var(--nova-spinner-cycle) linear infinite;
 }
-nova-toggle[checked][busy]::before {
+nova-toggle[checked][busy]::after {
   border-color: color-mix(in srgb, var(--nova-on-accent) 55%, transparent);
   border-top-color: var(--nova-on-accent);
 }
 nova-checkbox[busy][checked]::before { background: var(--nova-accent-muted); }
-nova-toggle[checked][busy]::before {
+nova-toggle[checked][busy]::after {
   animation-name: nova-busy-spin-checked;
 }
 nova-checkbox[busy]::before { border-radius: 50%; }

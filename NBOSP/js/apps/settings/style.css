@@ -150,7 +150,9 @@
   }
   .nk-app-choice { align-items: center; }
   .nk-app-choice::before { margin-top: 0; }
-  nova-toggle[data-denied]:not([checked]) {
+  /* The kit draws the switch's track on ::before; the host is the row that
+     holds the track and the label. */
+  nova-toggle[data-denied]:not([checked])::before {
     border-color: transparent;
     background: color-mix(in srgb, var(--nova-danger) 30%, transparent);
   }
