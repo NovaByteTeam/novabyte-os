@@ -2955,3 +2955,25 @@ nova-canvas > [solid][solid]:not([variant="primary"], [disabled]).nova-hover { b
   border-color: color-mix(in srgb, var(--nova-text) 16%, transparent);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--nova-text) 22%, transparent), var(--nova-elevation-1);
 }
+
+/* Stepper as one control: a single pill, thin dividers, borderless parts. */
+nova-stepper {
+  gap: 0;
+  overflow: hidden;
+  border: var(--nova-border-width) solid var(--nova-border);
+  border-radius: 999px;
+  background: var(--nova-bg-elevated);
+}
+nova-stepper button, nova-stepper input {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+nova-stepper button { width: calc(var(--nova-control-height) + 6px); color: var(--nova-accent); font-size: 1.2em; }
+nova-stepper input {
+  border-inline: var(--nova-border-width) solid var(--nova-border);
+  width: 52px;
+  font-variant-numeric: tabular-nums;
+}
+nova-stepper[invalid] { border-color: var(--nova-danger); }
+nova-stepper[invalid] input { color: var(--nova-danger); border-color: var(--nova-border); }
