@@ -2982,3 +2982,7 @@ nova-stepper[invalid] input { color: var(--nova-danger); border-color: var(--nov
 .nova-combobox-popup, .nova-menu-popup {
   background: linear-gradient(var(--nova-bg-elevated), var(--nova-bg-elevated)), var(--nova-bg);
 }
+
+/* A field stretches the stepper: the number takes the spare width, so + stays at the end. */
+nova-stepper input { flex: 1 0 52px; min-width: 0; }
+nova-stepper button { flex: none; }
