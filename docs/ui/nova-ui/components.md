@@ -880,7 +880,8 @@ progress.setAttribute('value', '80');
 
 ### nova-avatar
 
-A circle with initials or another short text.
+A circle with initials or another short text. Text that does not fit is
+cut at the edge of the circle, so give the avatar initials, not a name.
 
 | Attribute | Behavior |
 |---|---|

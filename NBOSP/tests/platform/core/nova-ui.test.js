@@ -505,6 +505,16 @@ describe('nova-avatar', () => {
     expect(nested.getAttribute('aria-label')).toBe('GR');
   });
 
+  it('keeps text longer than the circle inside it', () => {
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    // The circle is a fixed-size box; without overflow it the text draws
+    // over whatever follows the avatar.
+    const rule = stylesheet.match(/nova-avatar\s*\{[^}]*\}/)?.[0];
+    expect(rule).toMatch(/overflow:\s*hidden/);
+    expect(rule).toMatch(/white-space:\s*nowrap/);
+  });
+
   it('stays unnamed when decorative and keeps an explicit aria-hidden', () => {
     const [avatar] = mount('<nova-avatar aria-hidden="true"></nova-avatar>').children;
     expect(avatar.getAttribute('role')).toBe('img');

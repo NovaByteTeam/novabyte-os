@@ -1342,6 +1342,11 @@ nova-avatar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  /* Text longer than the circle starts at its edge and is cut there,
+     instead of drawing over whatever follows the avatar. */
+  justify-content: safe center;
+  overflow: hidden;
+  white-space: nowrap;
   box-sizing: border-box;
   width: var(--nova-avatar-size);
   height: var(--nova-avatar-size);
