@@ -572,7 +572,7 @@ var _t = window.NovaI18n?.t?.bind(window.NovaI18n) ?? ((key, vars) => window.Nov
     });
 
     content.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !nextBtn.disabled && step !== 3) { e.preventDefault(); nextBtn.click(); }
+      if (e.key === 'Enter' && !e.defaultPrevented && !nextBtn.disabled && step !== 3) { e.preventDefault(); nextBtn.click(); }
     });
 
     // ── Entry decision: wizard or completed state ───────────────────────
