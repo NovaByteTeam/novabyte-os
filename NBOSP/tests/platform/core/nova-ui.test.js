@@ -3980,6 +3980,16 @@ describe('text without spaces', () => {
   });
 });
 
+describe('nova-breadcrumb and long names', () => {
+  it('wraps a current crumb with a long or unbreakable name inside the row', () => {
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    // A crumb is a flex item: without min-width 0 it stays as wide as its
+    // longest word and draws past the end of the row, separator included.
+    expect(stylesheet).toMatch(/nova-crumb\s*\{[^}]*min-width:\s*0;[^}]*overflow-wrap:\s*anywhere;/);
+  });
+});
+
 describe('nova-teaching-tip', () => {
   it('keeps placing itself on a window resize after a move', () => {
     const host = mount('<nova-button id="b">Search</nova-button><div><nova-teaching-tip id="tip" target="#b" open>Type to search.</nova-teaching-tip></div>');

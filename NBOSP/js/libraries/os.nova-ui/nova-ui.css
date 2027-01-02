@@ -1375,6 +1375,9 @@ nova-breadcrumb {
 nova-crumb {
   display: inline-flex;
   align-items: center;
+  /* A long name wraps inside the row instead of drawing past it. */
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--nova-text-2);
   border-radius: var(--nova-r-sm);
   cursor: default;

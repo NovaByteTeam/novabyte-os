@@ -981,6 +981,9 @@ document.querySelector('#path').addEventListener('select', event => {
 });
 ```
 
+The path wraps when it is wider than its container, and a segment with a
+long name wraps inside the row.
+
 ### nova-nav and nova-nav-item
 
 The main navigation of a window. Each `nova-nav-item` is one destination.
