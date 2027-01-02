@@ -1,0 +1,3 @@
+#!/bin/sh
+# BusyBox clear leaves the scrollback behind; 3J erases it as well.
+printf '\033[H\033[2J\033[3J'
