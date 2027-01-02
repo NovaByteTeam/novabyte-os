@@ -6739,6 +6739,7 @@ const ready = (async () => {
 
     function build(entries, label) {
       const popover = document.createElement('nova-popover');
+      popover.className = 'nova-context-menu';
       popover.setAttribute('popover', '');
       popover.setAttribute('role', 'menu');
       popover.style.setProperty('position', 'fixed');

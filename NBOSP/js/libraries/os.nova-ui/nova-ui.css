@@ -1665,6 +1665,11 @@ nova-popover::backdrop { background: transparent; }
 }
 .nova-menu-shortcut { margin-inline-start: auto; padding-inline-start: var(--nova-space-6); color: var(--nova-text-2); }
 .nova-menu-danger { color: var(--nova-danger); }
+/* A context menu taller than the viewport scrolls, so that all of its rows stay reachable. */
+nova-popover[popover].nova-context-menu {
+  max-height: calc(100vh - var(--nova-space-4) * 2);
+  overflow-y: auto;
+}
 .nova-dragging { opacity: 0.55; }
 
 /* Page and typography. Opt in with class="nova-app" on <body>. */

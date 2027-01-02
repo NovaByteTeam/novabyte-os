@@ -1982,6 +1982,28 @@ describe('NovaUI.createNovaContextMenu (experimental)', () => {
     expect(controls.element.style.top).toBe('78px');
   });
 
+  it('scrolls a menu taller than the viewport and keeps it on screen when it opens upwards', () => {
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8');
+    expect(stylesheet).toMatch(/nova-popover\[popover\]\.nova-context-menu\s*\{[^}]*max-height:[^}]*overflow-y:\s*auto/);
+    const host = menuHost();
+    const controls = NovaUI.createNovaContextMenu(host, menuItems().items);
+    const menu = controls.element;
+    host.append(menu);
+    // The stylesheet caps the menu at the viewport height minus its margin.
+    menu.getBoundingClientRect = () => ({ right: 300, bottom: 1177, width: 160, height: 584, left: 100, top: 593 });
+    window.innerHeight = 600;
+    try {
+      host.dispatchEvent(new MouseEvent('contextmenu', { clientX: 100, clientY: 595, bubbles: true, cancelable: true }));
+      expect(menu.classList.contains('nova-context-menu')).toBe(true);
+      // (595 + 2 of the inset - 584, see the test above for the inset)
+      expect(menu.style.top).toBe('13px');
+    } finally {
+      window.innerHeight = 768;
+      controls.destroy();
+      host.remove();
+    }
+  });
+
   function menuHost() {
     const host = document.createElement('div');
     document.body.append(host);

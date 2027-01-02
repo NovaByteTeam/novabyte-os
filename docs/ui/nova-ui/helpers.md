@@ -110,7 +110,8 @@ is already empty.
 A menu that opens where the user right-clicks an element, with its corner
 just above and left of the pointer so that the pointer rests inside the
 menu. Near the right or bottom edge of the window it opens leftwards or
-upwards from the pointer, so that it stays on screen.
+upwards from the pointer, so that it stays on screen. A menu taller than
+the window scrolls.
 
 | Argument | Purpose |
 |---|---|
