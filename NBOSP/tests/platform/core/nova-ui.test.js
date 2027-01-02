@@ -3585,6 +3585,21 @@ describe('nova-virtual-list', () => {
     expect(rows[0].getAttribute('aria-posinset')).toBe('99');
   });
 
+  it('scrolls a row to the start, the centre or the end of the viewport', () => {
+    const [list] = mount('<nova-virtual-list row-height="40" overscan="2">').children;
+    list.items = bigSet();
+    Object.defineProperty(list, 'clientHeight', { value: 240, configurable: true });
+    list.scrollToIndex(10, { align: 'center' });
+    expect(list.scrollTop).toBe(10 * 40 + 20 - 120);
+    list.scrollToIndex(10, { align: 'start' });
+    expect(list.scrollTop).toBe(400);
+    list.scrollToIndex(10, { align: 'end' });
+    expect(list.scrollTop).toBe(10 * 40 + 40 - 240);
+    // Never above the first row.
+    list.scrollToIndex(1, { align: 'center' });
+    expect(list.scrollTop).toBe(0);
+  });
+
   it('renders through the renderItem callback without building HTML from strings', async () => {
     const [list] = mount('<nova-virtual-list row-height="40">').children;
     const hostile = '<img src=x onerror=alert(1)>';

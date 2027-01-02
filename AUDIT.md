@@ -82,7 +82,7 @@ the source.
 | nova-chip / nova-chip-group | ✓ | ✓ | ✓ | ✓ | F6: a label without spaces overflowed the chip; fixed |
 | nova-tag-input | ✓ | ✓ | ✓ | ✓ | F6: a tag without spaces overflowed the field; fixed |
 | nova-combobox | ✓ | | F4 F5 F22 | ✓ | popup misplaced in a transformed ancestor (fixed); duplicate popup ids (fixed); outside click ignored after a move (F22, fixed); shots pending |
-| nova-virtual-list | ✓ | | | F8 | docs promise `align: center` |
+| nova-virtual-list | ✓ | ✓ | ✓ | ✓ | F28: `scrollToIndex` ignored `align: center`; fixed. 1000 rows and an empty list in 7 themes |
 | nova-data-table | ✓ | | F3 | F7 F8 | duplicate cell ids; `align: end` ignored; Enter-to-edit wording |
 | nova-tree | ✓ | | | ✓ | |
 | nova-grid-view | ✓ | | | ✓ | later tiles not set up, as documented |
@@ -147,7 +147,8 @@ Unfixed security issues carry only an id, the component and
 | F26 | low | nova-select | nova-ui.js:765–768, 749 | `<option>`s added after a move stayed outside the inner select and never appeared (jsdom; failing unit test) | fixed, 0b329287 |
 | F22 | low | nova-combobox | nova-ui.js:3498, 3705–3707 | after a move the popup stayed open on a click outside the combobox: the document click listener was removed by the teardown and not re-added (jsdom; failing unit test) | fixed, 9310ced7 |
 | F23 | medium | nova-sheet, nova-modal, nova-disclosure | nova-ui.js:1402–1416, 1560–1573, 1863–1902 | content appended to a sheet, modal or disclosure after a move stayed outside the panel, dialog or body and did not render inside it: the child observer was removed by the teardown and not re-added (jsdom; failing unit tests) | fixed, b205924c |
-| F27 | low (visual) | nova-breadcrumb / nova-crumb | nova-ui.css:1375–1382 | the current crumb with a long name (or one without spaces) stayed as wide as the row and drew past it, its separator cut off at the left (screenshot; Chromium: 474px wide in a 420px row; stylesheet test) | fixed, see next commit |
+| F27 | low (visual) | nova-breadcrumb / nova-crumb | nova-ui.css:1375–1382 | the current crumb with a long name (or one without spaces) stayed as wide as the row and drew past it, its separator cut off at the left (screenshot; Chromium: 474px wide in a 420px row; stylesheet test) | fixed, b9608d8f |
+| F28 | low | nova-virtual-list | nova-ui.js:2422–2429 | `scrollToIndex(i, { align: 'center' })` is documented and used in the docs example but centred nothing: `center` fell through to the nearest-row rule (jsdom: 200 instead of 300; failing unit test) | fixed, see next commit |
 | F18 | low | nova-teaching-tip | nova-ui.js:5799–5806, 5822 | `heading` and `target` are documented attributes, but a change after connection left the old title, the old accessible name and the old place (jsdom; failing unit test); the kit also overwrote an `aria-label` the app gave | fixed, c4154bff |
 | F19 | medium (visual) | nova-teaching-tip | nova-ui.js:5818–5819 | inside `transform: scale(1)` (every app window) the fixed tip opened at the viewport coordinates of its target, offset by the window (Chromium probe: target at 340,240, tip at 640,482 instead of 340,282; failing unit test) | fixed, 53d0a71b |
 | F16 | low (visual) | nova-avatar | nova-ui.css:1341–1355 | text longer than the circle (`AlexanderandBeatrice`, no spaces) is not cut and draws over its neighbours (screenshot, all seven themes; stylesheet test added) | fixed, 90dc4937 |

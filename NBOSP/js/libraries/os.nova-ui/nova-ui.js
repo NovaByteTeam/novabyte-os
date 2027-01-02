@@ -2422,7 +2422,9 @@ if (hasDom) {
     scrollToIndex(index, { align = 'nearest' } = {}) {
       const rowHeight = this.__rowHeight();
       const top = index * rowHeight;
-      if (align === 'start' || top < this.scrollTop) this.scrollTop = top;
+      if (align === 'center') {
+        this.scrollTop = Math.max(top + rowHeight / 2 - this.clientHeight / 2, 0);
+      } else if (align === 'start' || top < this.scrollTop) this.scrollTop = top;
       else if (align === 'end' || top + rowHeight > this.scrollTop + this.clientHeight) {
         this.scrollTop = Math.max(top + rowHeight - this.clientHeight, 0);
       }
