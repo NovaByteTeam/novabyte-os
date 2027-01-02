@@ -2995,19 +2995,20 @@ nova-stepper button { flex: none; }
 .nova-split-handle::before, .nova-split-handle::after {
   content: "";
   position: absolute;
-  top: 50%;
-  left: 50%;
-  translate: -50% -50%;
+  /* Centred without translate: percentage offsets on a growing pill land on
+     half pixels, and it visibly jumps when the transition ends. */
+  inset: 0;
+  margin: auto;
   border-radius: 999px;
   transition: width var(--nova-t-slow), height var(--nova-t-slow), background var(--nova-t-fast), box-shadow var(--nova-t-fast);
 }
 .nova-split-handle::before { width: 1px; height: 100%; background: var(--nova-border); }
-.nova-split-handle::after { width: 4px; height: 32px; background: var(--nova-text-2); }
+.nova-split-handle::after { width: 5px; height: 32px; background: var(--nova-text-2); }
 .nova-split-handle:is(:hover, .nova-hover, :focus-visible, .nova-focus, :active)::before { background: var(--nova-accent); }
 .nova-split-handle:is(:hover, .nova-hover, :focus-visible, .nova-focus, :active)::after {
-  width: 5px; height: 56px; background: var(--nova-accent);
+  height: 56px; background: var(--nova-accent);
 }
 .nova-split-handle:is(:focus-visible, .nova-focus, :active)::after { box-shadow: 0 0 0 4px var(--nova-accent-muted); }
 nova-split[vertical] .nova-split-handle::before { width: 100%; height: 1px; }
-nova-split[vertical] .nova-split-handle::after { width: 32px; height: 4px; }
-nova-split[vertical] .nova-split-handle:is(:hover, .nova-hover, :focus-visible, .nova-focus, :active)::after { width: 56px; height: 5px; }
+nova-split[vertical] .nova-split-handle::after { width: 32px; height: 5px; }
+nova-split[vertical] .nova-split-handle:is(:hover, .nova-hover, :focus-visible, .nova-focus, :active)::after { width: 56px; }
