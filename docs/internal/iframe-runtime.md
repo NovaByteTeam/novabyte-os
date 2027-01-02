@@ -67,9 +67,9 @@ every iframe app runs in a webview.
 
 ## 4. If the app hangs
 
-An iframe app runs in the same process as the NW.js main context, so a hung app
-can stall more than itself. A webview can't do that, which is why the OS watches
-iframe apps:
+`--isolate-origins=https://127.0.0.1` in `package.json` puts the app origin in its
+own process, so a hung app can't stall the OS page. All iframe apps share that
+process, so one hung app stalls the others too. The OS watches them:
 
 - The OS pings the app once a second. After 5 s without an answer it shows
   "Not responding" over the app's window with **Wait** and **Close app**. If the

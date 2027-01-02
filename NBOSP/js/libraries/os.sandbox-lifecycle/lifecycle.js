@@ -425,9 +425,10 @@ const { enforceVpnBoundary, isVpnBoundaryRequired } = g.SandboxVpnKit;
   // Opt-in alternative to <webview>: a sandboxed <iframe> served from a separate
   // origin (see server/core/app-origin.js) that talks over a MessagePort into the
   // same IPC dispatcher. Weaker than a webview: it has no storage partition and cannot be
-  // transparent. runtime: "iframe" in the manifest is the opt-in. A hung iframe app stalls
-  // the NW.js main context, so the bridge pings it, offers "Force close" and remembers
-  // the app (see watchForHang), and the watchdog restarts a stuck OS.
+  // transparent. runtime: "iframe" in the manifest is the opt-in. --isolate-origins in
+  // package.json keeps a hung app off the OS page's thread, so the bridge can ping it,
+  // offer "Force close" and remember
+  // the app (see watchForHang). The watchdog restarts a stuck OS.
   const IFRAME_SANDBOX = 'allow-scripts allow-forms allow-modals';
   // Features the iframe path cannot provide. Apps declaring any of them stay on <webview>.
   const IFRAME_INCOMPATIBLE_PERMISSIONS = [

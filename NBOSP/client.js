@@ -17,8 +17,8 @@ process.on('unhandledRejection', (reason) => {
   process.exit(1);
 });
 
-// Out-of-process hang watchdog, on by default (NB_WATCHDOG=0 turns it off). A hung iframe app
-// stalls this context, and nothing inside NW.js can recover from that. If the beats below stop
+// Out-of-process hang watchdog, on by default (NB_WATCHDOG=0 turns it off). Nothing inside
+// NW.js can recover if this context stalls. If the beats below stop
 // for 8 s, the watchdog restarts NovaByte. See scripts/watchdog.js.
 if (process.env.NB_WATCHDOG !== '0') try {
   const { spawn } = require('child_process');
