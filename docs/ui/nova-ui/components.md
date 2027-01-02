@@ -319,6 +319,11 @@ switch draws itself before the text, so `<nova-toggle checked>Wi-Fi</nova-toggle
 is a switch labelled `Wi-Fi`. A switch with an `aria-label` and no text is
 just the switch, as `createNovaToggle` and `nova-row` build it.
 
+A `<label>` around the control (the app's own or a `nova-field`'s) behaves
+as it does for a native checkbox: a click on the label text flips the
+control once and leaves the focus on it, and a click on the control itself
+flips it once as well.
+
 | Attribute or property | Behavior |
 |---|---|
 | `checked` | Boolean. Whether the control is on. Set it from script to show a state; this does not fire `change`. |

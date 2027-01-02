@@ -351,6 +351,58 @@ describe('nova-toggle', () => {
     expect(changes).toEqual([{ checked: true }, { checked: false }]);
   });
 
+  it('flips once inside a label, from a click on the switch and from a click on the label', async () => {
+    // The browser flips the hidden checkbox back after the prevented forwarded
+    // click and settles it in a later task, as the bridge does.
+    const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+    const [label] = mount('<label>Wi-Fi <nova-toggle name="wifi"></nova-toggle></label>').children;
+    const toggle = label.querySelector('nova-toggle');
+    const hidden = toggle.querySelector('.nova-form-participant');
+    const changes = vi.fn();
+    toggle.addEventListener('change', changes);
+    // A label cannot target a custom element: it forwards its click to the
+    // first labelable descendant, the hidden form checkbox, after the switch
+    // handled the click itself. The forwarded click must not count. Chromium
+    // focuses that checkbox right before forwarding the click.
+    toggle.addEventListener('click', event => { if (event.target === hidden) hidden.focus(); }, true);
+    toggle.click();
+    expect(toggle.checked).toBe(true);
+    expect(changes).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(hidden.checked).toBe(true);
+    expect(document.activeElement).toBe(toggle);
+    label.click();
+    expect(toggle.checked).toBe(false);
+    expect(changes).toHaveBeenCalledTimes(2);
+    await settle();
+    expect(hidden.checked).toBe(false);
+    expect(document.activeElement).toBe(toggle);
+    toggle.setAttribute('disabled', '');
+    label.click();
+    await settle();
+    expect(toggle.checked).toBe(false);
+    expect(changes).toHaveBeenCalledTimes(2);
+    expect(hidden.checked).toBe(false);
+  });
+
+  it('flips once when a click on the switch inside a label is canceled by beforechange', async () => {
+    const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+    const [label] = mount('<label>Wi-Fi <nova-toggle checked name="wifi"></nova-toggle></label>').children;
+    const toggle = label.querySelector('nova-toggle');
+    const hidden = toggle.querySelector('.nova-form-participant');
+    toggle.addEventListener('beforechange', event => event.preventDefault());
+    const changes = vi.fn();
+    toggle.addEventListener('change', changes);
+    toggle.addEventListener('click', event => { if (event.target === hidden) hidden.focus(); }, true);
+    toggle.click();
+    await settle();
+    expect(toggle.checked).toBe(true);
+    expect(hidden.checked).toBe(true);
+    expect(changes).not.toHaveBeenCalled();
+    // The label would have moved the focus to the checkbox: it stays on the switch.
+    expect(document.activeElement).toBe(toggle);
+  });
+
   it('lays its label text out beside the switch, not under the thumb', () => {
     const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '');

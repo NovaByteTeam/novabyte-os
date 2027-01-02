@@ -56,8 +56,8 @@ the source.
 | Component | Code | Shots | A11y | Docs | Notes |
 |---|---|---|---|---|---|
 | nova-button | ✓ | ✓ | ✓ | ✓ | rest, hover, focus, active, disabled, invalid, busy, long label in 7 themes |
-| nova-toggle | ✓ | ✓ | ✓ | ✓ | F1: text content drew under the thumb; fixed |
-| nova-checkbox | ✓ | ✓ | ✓ | ✓ | |
+| nova-toggle | ✓ | ✓ | ✓ | ✓ | F1: text content drew under the thumb; F14: flipped twice inside a label; both fixed |
+| nova-checkbox | ✓ | ✓ | ✓ | ✓ | F14: flipped twice inside a label; fixed |
 | nova-text-field | ✓ | ✓ | ✓ | ✓ | search clear, reveal eye, color, date, number, long and unbreakable values |
 | nova-select | ✓ | ✓ | ✓ | ✓ | zero items and 40 items render |
 | nova-stepper | ✓ | ✓ | ✓ | ✓ | empty field starts at min |
@@ -129,7 +129,7 @@ Unfixed security issues carry only an id, the component and
 | F1 | medium (visual) | nova-toggle | nova-ui.css:309–363 | `<nova-toggle checked>Wi-Fi</nova-toggle>`, the documented and tested markup, wrapped the text inside the 40px switch and spilled it over the rows below (screenshot, all seven themes); stylesheet test added | fixed, 191b710c |
 | F2 | low (a11y/docs) | nova-toggle, nova-checkbox | nova-ui.js:181 | `change` was a plain `Event`; components.md promises `event.detail.checked` (failing unit test) | fixed, 463729e9 |
 | F3 | medium (a11y) | nova-data-table | nova-ui.js:2847 | two tables on one page: cell ids `nova-table-cell-0-0` repeat and the second table's `aria-activedescendant` resolves to the first table's cell (Chromium and jsdom probes; failing unit test) | fixed, 34a2a21e |
-| F4 | medium (visual) | nova-combobox, nova-tooltip | nova-ui.js:3489–3508, 3799–3834 | inside `transform: scale(1)` (every app window) the fixed popup/tooltip opened at the viewport coordinates of its anchor, offset by the container (Chromium probe: anchor at 300,200, popup at 600,446, tooltip at 607,367; failing unit tests) | combobox fixed 96f2a4c8; tooltip fixed, see next commit |
+| F4 | medium (visual) | nova-combobox, nova-tooltip | nova-ui.js:3489–3508, 3799–3834 | inside `transform: scale(1)` (every app window) the fixed popup/tooltip opened at the viewport coordinates of its anchor, offset by the container (Chromium probe: anchor at 300,200, popup at 600,446, tooltip at 607,367; failing unit tests) | combobox fixed 96f2a4c8; tooltip fixed 9eba35ae |
 | F5 | low (a11y) | nova-combobox | nova-ui.js:3327, 3349 | two comboboxes without an id shared `nova-combobox-listbox`; both `aria-controls` pointed at the first popup (jsdom probe; failing unit test) | fixed, 96f2a4c8 |
 | F6 | low (visual) | nova-tag-input, nova-chip | nova-ui.css:1971, 1996 | a tag without spaces longer than the box draws past the input's border (screenshot) | open |
 | F7 | low (visual) | nova-data-table | nova-ui.js:2784, 2849 | `align: 'end'` (documented) left-aligned; only `'right'` (examples doc) aligned end (jsdom and Chromium probes; failing unit test) | fixed, ea67370e |
@@ -139,11 +139,11 @@ Unfixed security issues carry only an id, the component and
 | F11 | low (a11y) | nova-field | nova-ui.js:951–963 | a toggle or checkbox inside a field has no `aria-labelledby` and no `aria-describedby`; the hidden form checkbox gets the description (jsdom); clicking the label focuses the hidden input (Chromium probe) | open |
 | F12 | low (a11y) | nova-avatar | nova-ui.js:2225–2229 | text content changed after connection leaves the old `aria-label` (jsdom: `AL` stays after `textContent = 'GH'`) | open |
 | F13 | low (a11y) | nova-tooltip | nova-ui.js:3779 | shows on a mouse click's focus; code comment and docs promise keyboard focus (Chromium probe) | open |
+| F14 | high (functional) | nova-toggle, nova-checkbox | nova-ui.js:451, 1024–1050 | a control inside any `<label>`, `nova-field`'s included, flipped twice on a mouse click and stayed as it was: the control flipped on its own click, then the label focused the hidden form checkbox and dispatched a trusted click to it, which bubbled into the control and flipped it again (Chromium 143 trace: same task, after the microtask checkpoint; jsdom forwards synchronously; failing unit test). The hidden checkbox was left out of step with the control | fixed, see next commit |
 
 ## Next step
 
-Fix the data table (F3, F7), the combobox and tooltip placement and ids
-(F4, F5), the field (F11), the avatar (F12), the pips pager (F10), the
-teaching tip (F9) and the tag overflow (F6), each with a failing test first,
-then go on with the sheets for feedback, navigation, overlay, layout and
-data components.
+The field (F11), then the avatar (F12), the pips pager (F10), the teaching
+tip (F9) and the tag overflow (F6), each with a failing test first, then go
+on with the sheets for feedback, navigation, overlay, layout and data
+components.

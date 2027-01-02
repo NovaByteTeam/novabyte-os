@@ -448,13 +448,18 @@ if (hasDom) {
       this.setAttribute('aria-busy', String(this.hasAttribute('busy')));
       makeActivatable(this, {
         role: 'switch',
-        activate: () => {
-          const result = requestFlip(this, { onBeforeChange: this.__novaOnBeforeChange });
-          novaSyncFormCheckbox(this);
-          return result;
-        },
+        activate: () => this.__novaActivate(),
       });
       attachNovaCheckboxBridge(this);
+    }
+
+    // A click on the control itself, which a label around it forwards to
+    // the hidden checkbox right after (see attachNovaCheckboxBridge).
+    __novaActivate() {
+      markNovaDirectClick(this);
+      const result = requestFlip(this, { onBeforeChange: this.__novaOnBeforeChange });
+      novaSyncFormCheckbox(this);
+      return result;
     }
 
     attributeChangedCallback(name) {
@@ -494,13 +499,17 @@ if (hasDom) {
       this.setAttribute('aria-busy', String(this.hasAttribute('busy')));
       makeActivatable(this, {
         role: 'checkbox',
-        activate: () => {
-          const result = requestFlip(this, { onBeforeChange: this.__novaOnBeforeChange });
-          novaSyncFormCheckbox(this);
-          return result;
-        },
+        activate: () => this.__novaActivate(),
       });
       attachNovaCheckboxBridge(this);
+    }
+
+    // The same two-click contract as the switch's.
+    __novaActivate() {
+      markNovaDirectClick(this);
+      const result = requestFlip(this, { onBeforeChange: this.__novaOnBeforeChange });
+      novaSyncFormCheckbox(this);
+      return result;
     }
 
     attributeChangedCallback(name) {
@@ -1017,6 +1026,20 @@ if (hasDom) {
   // The checkbox/toggle form bridge: a hidden native checkbox whose name,
   // value and checkedness track the host, so a flipped switch submits like
   // any native checkbox (unchecked boxes submit nothing).
+  //
+  // A <label> around the control (a field's, or the app's own) cannot target
+  // the custom element with `for`: it focuses its first labelable
+  // descendant, this checkbox, and forwards its own click to it. For a click
+  // on the control itself that happens right after the control's own click
+  // handler ran, in the same task but past the microtask checkpoint (Chromium
+  // 143; jsdom forwards synchronously), so a click on the control marks
+  // itself here and the mark lasts until that task is over.
+  function markNovaDirectClick(element) {
+    clearTimeout(element.__novaDirectClickTimer);
+    element.__novaDirectClick = true;
+    element.__novaDirectClickTimer = setTimeout(() => { element.__novaDirectClick = false; }, 0);
+  }
+
   function attachNovaCheckboxBridge(element) {
     if (element.__novaCheckboxBridged) return;
     element.__novaCheckboxBridged = true;
@@ -1039,6 +1062,30 @@ if (hasDom) {
     };
     element.__novaSyncFormCheckbox = sync;
     element.addEventListener('change', sync);
+    // The forwarded click is swallowed and never flips the checkbox itself.
+    // It counts as the user's click, flipping the control once and leaving
+    // the focus on it as a native label does for a checkbox, only when the
+    // control saw no click of its own: a click on the control already flipped
+    // it, and the label's focusing steps, which land on this checkbox, are
+    // undone then as well.
+    hidden.addEventListener('click', event => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const enabled = !element.hasAttribute('disabled') && !element.hasAttribute('busy');
+      if (element.__novaDirectClick) {
+        if (document.activeElement === hidden && enabled) element.focus();
+      } else if (enabled) {
+        element.focus();
+        requestFlip(element, { onBeforeChange: element.__novaOnBeforeChange });
+      }
+      element.__novaDirectClick = false;
+      // The browser flips the checkbox before dispatch and, the click being
+      // prevented, flips it back after the dispatch: in jsdom at once, in
+      // Chromium past the microtask checkpoint. Settle it under the
+      // control's state in a microtask and again in a later task.
+      queueMicrotask(sync);
+      setTimeout(sync, 0);
+    });
     sync();
   }
 
