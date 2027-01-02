@@ -573,6 +573,9 @@
     },
     "appearance": {
       "theme": "chủ đề",
+      "surfaces": "Bề mặt",
+      "glass": "Kính",
+      "solid": "Đặc",
       "accentColor": "Màu nhấn",
       "accentRestricted": "🔒 Việc thay đổi màu nhấn bị hạn chế theo chính sách.",
       "colorAria": "Màu sắc {{color}}",

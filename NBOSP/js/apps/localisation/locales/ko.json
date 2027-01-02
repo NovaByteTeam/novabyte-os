@@ -573,6 +573,9 @@
     },
     "appearance": {
       "theme": "주제",
+      "surfaces": "표면",
+      "glass": "유리",
+      "solid": "불투명",
       "accentColor": "악센트 색상",
       "accentRestricted": "🔒 액센트 색상 변경은 정책에 따라 제한됩니다.",
       "colorAria": "색상 {{color}}",

@@ -573,6 +573,9 @@
     },
     "appearance": {
       "theme": "विषय",
+      "surfaces": "सतहें",
+      "glass": "काँच",
+      "solid": "ठोस",
       "accentColor": "एक्सेंट रंग",
       "accentRestricted": "🔒 उच्चारण रंग परिवर्तन नीति द्वारा प्रतिबंधित हैं।",
       "colorAria": "रंग {{color}}",

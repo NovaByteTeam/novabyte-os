@@ -701,6 +701,9 @@
     },
     "appearance": {
       "theme": "Theme",
+      "surfaces": "Surfaces",
+      "glass": "Glass",
+      "solid": "Solid",
       "accentColor": "Accent Color",
       "accentRestricted": "🔒 Accent colour changes are restricted by policy.",
       "colorAria": "Color {{color}}",

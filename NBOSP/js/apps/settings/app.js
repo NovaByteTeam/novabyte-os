@@ -915,6 +915,19 @@
       accentGroup.appendChild(accentPicker);
       mainContent.appendChild(accentGroup);
 
+      // Surfaces: the same setting as Accessibility > Remove transparency,
+      // so the two can never disagree.
+      const surfaceGroup = settingsGroup(_t('settings.appearance.surfaces'));
+      surfaceGroup.appendChild(kitSegmented({
+        options: [
+          { value: 'glass', label: _t('settings.appearance.glass') },
+          { value: 'solid', label: _t('settings.appearance.solid') },
+        ],
+        value: systemSettings.get('removeTransparency') ? 'solid' : 'glass',
+        onChange: (next) => systemSettings.set('removeTransparency', next === 'solid'),
+      }));
+      mainContent.appendChild(surfaceGroup);
+
       // Clock format
       const clockGroup = settingsGroup(_t('settings.appearance.clock'));
       clockGroup.appendChild(buildToggleRow({

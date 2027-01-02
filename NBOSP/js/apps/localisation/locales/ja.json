@@ -573,6 +573,9 @@
     },
     "appearance": {
       "theme": "テーマ",
+      "surfaces": "表面",
+      "glass": "ガラス",
+      "solid": "不透明",
       "accentColor": "アクセントカラー",
       "accentRestricted": "🔒 アクセントカラーの変更はポリシーによって制限されています。",
       "colorAria": "色 {{color}}",

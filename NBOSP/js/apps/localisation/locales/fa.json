@@ -573,6 +573,9 @@
     },
     "appearance": {
       "theme": "تم",
+      "surfaces": "سطوح",
+      "glass": "شیشه‌ای",
+      "solid": "مات",
       "accentColor": "رنگ تاکیدی",
       "accentRestricted": "🔒 تغییر رنگ لهجه توسط خط مشی محدود شده است.",
       "colorAria": "رنگ {{color}}",

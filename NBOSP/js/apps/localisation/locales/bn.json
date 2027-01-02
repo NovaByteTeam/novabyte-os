@@ -573,6 +573,9 @@
     },
     "appearance": {
       "theme": "থিম",
+      "surfaces": "পৃষ্ঠতল",
+      "glass": "কাচ",
+      "solid": "নিরেট",
       "accentColor": "অ্যাকসেন্ট রঙ",
       "accentRestricted": "🔒 নীতির কারণে অ্যাকসেন্ট রঙ পরিবর্তন সীমাবদ্ধ।",
       "colorAria": "রঙ {{color}}",

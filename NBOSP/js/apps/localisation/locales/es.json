@@ -573,6 +573,9 @@
     },
     "appearance": {
       "theme": "Tema",
+      "surfaces": "Superficies",
+      "glass": "Cristal",
+      "solid": "Sólido",
       "accentColor": "Color de acento",
       "accentRestricted": "🔒 Los cambios de color de acento están restringidos por política.",
       "colorAria": "Color {{color}}",

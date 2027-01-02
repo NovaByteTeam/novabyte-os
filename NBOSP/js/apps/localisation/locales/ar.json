@@ -573,6 +573,9 @@
     },
     "appearance": {
       "theme": "السمة",
+      "surfaces": "الأسطح",
+      "glass": "زجاجي",
+      "solid": "معتم",
       "accentColor": "لون التمييز",
       "accentRestricted": "🔒 تغييرات لون التمييز مقيّدة بموجب السياسة.",
       "colorAria": "اللون {{color}}",

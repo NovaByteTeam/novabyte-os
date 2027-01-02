@@ -573,6 +573,9 @@
     },
     "appearance": {
       "theme": "Тема",
+      "surfaces": "Поверхности",
+      "glass": "Стекло",
+      "solid": "Сплошные",
       "accentColor": "Акцентный цвет",
       "accentRestricted": "🔒 Изменение цвета акцента ограничено политикой.",
       "colorAria": "Цвет {{color}}",

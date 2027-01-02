@@ -573,6 +573,9 @@
     },
     "appearance": {
       "theme": "Tema",
+      "surfaces": "Yüzeyler",
+      "glass": "Cam",
+      "solid": "Opak",
       "accentColor": "Vurgu Rengi",
       "accentRestricted": "🔒 Vurgu rengi değişiklikleri politika tarafından kısıtlanmıştır.",
       "colorAria": "Renk {{color}}",

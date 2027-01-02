@@ -573,6 +573,9 @@
     },
     "appearance": {
       "theme": "主题",
+      "surfaces": "表面",
+      "glass": "玻璃",
+      "solid": "纯色",
       "accentColor": "强调色",
       "accentRestricted": "🔒 强调颜色的变化受到政策的限制。",
       "colorAria": "颜色 {{color}}",

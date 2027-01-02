@@ -573,6 +573,9 @@
     },
     "appearance": {
       "theme": "Mandhari",
+      "surfaces": "Nyuso",
+      "glass": "Kioo",
+      "solid": "Imara",
       "accentColor": "Rangi ya lafudhi",
       "accentRestricted": "🔒 Mabadiliko ya rangi ya lafudhi yanazuiliwa na sera.",
       "colorAria": "Rangi {{color}}",

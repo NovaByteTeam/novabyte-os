@@ -573,6 +573,9 @@
     },
     "appearance": {
       "theme": "Thema",
+      "surfaces": "Oberflächen",
+      "glass": "Glas",
+      "solid": "Deckend",
       "accentColor": "Akzentfarbe",
       "accentRestricted": "🔒 Änderungen der Akzentfarbe sind durch Richtlinien eingeschränkt.",
       "colorAria": "Farbe {{color}}",

@@ -573,6 +573,9 @@
     },
     "appearance": {
       "theme": "Tema",
+      "surfaces": "Permukaan",
+      "glass": "Kaca",
+      "solid": "Solid",
       "accentColor": "Warna Aksen",
       "accentRestricted": "🔒 Perubahan warna aksen dibatasi oleh kebijakan.",
       "colorAria": "Warna {{color}}",

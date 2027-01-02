@@ -573,6 +573,9 @@
     },
     "appearance": {
       "theme": "Tema",
+      "surfaces": "Superfícies",
+      "glass": "Vidro",
+      "solid": "Sólido",
       "accentColor": "Cor de destaque",
       "accentRestricted": "🔒 As alterações nas cores dos destaques são restritas pela política.",
       "colorAria": "Cor {{color}}",

@@ -573,6 +573,9 @@
     },
     "appearance": {
       "theme": "Thème",
+      "surfaces": "Surfaces",
+      "glass": "Verre",
+      "solid": "Opaque",
       "accentColor": "Couleur d'accentuation",
       "accentRestricted": "🔒 Les changements de couleur d’accent sont limités par la politique.",
       "colorAria": "Couleur {{color}}",

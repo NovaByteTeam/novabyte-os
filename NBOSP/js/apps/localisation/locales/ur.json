@@ -573,6 +573,9 @@
     },
     "appearance": {
       "theme": "تھیم",
+      "surfaces": "سطحیں",
+      "glass": "شیشہ",
+      "solid": "ٹھوس",
       "accentColor": "لہجے کا رنگ",
       "accentRestricted": "🔒 لہجے کے رنگ کی تبدیلیوں پر پالیسی کے ذریعے پابندی ہے۔",
       "colorAria": "رنگ {{color}}",
