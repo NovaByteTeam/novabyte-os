@@ -1,27 +1,7 @@
 (function () {
 'use strict';
 
-// The kit-styled terminal, running the system shell.
-const MAX_HISTORY = 500;
-const LINUX_HELP_FUNCTION = [
-  'help() {',
-  '  printf "%s\\n" "NovaByte Terminal runs the system shell."',
-  '  printf "%s\\n" "Common commands: ls cd pwd mkdir rm cp mv cat grep find echo printf"',
-  '  printf "%s\\n" "clear (or cls, Ctrl+L) clears the screen."',
-  '  if [ -n "$1" ]; then',
-  '    command -v "$1" 2>/dev/null || printf "No command found: %s\\n" "$1"',
-  '  else',
-  '    printf "%s\\n" "Use help NAME or command -v NAME to look up a command."',
-  '  fi',
-  '}',
-  'commands() { help "$@"; }',
-  ''
-].join('\n');
-
-// Typed `clear` would only print escape codes, which append() strips, so the
-// Linux terminal handles these itself instead of sending them to the shell.
-const CLEAR_COMMANDS = new Set(['clear', 'cls']);
-
+// xterm.js on a real PTY, running the system shell.
 async function clipboardRead() {
   if (typeof window.nova?.ipc === 'function') {
     try {
@@ -57,21 +37,11 @@ async function clipboardWrite(text) {
 }
 
 
-function selectAllInOutput(tab) {
-  if (!tab?.output) return;
-  const selection = window.getSelection();
-  const range = document.createRange();
-  range.selectNodeContents(tab.output);
-  selection.removeAllRanges();
-  selection.addRange(range);
-}
-
 function quoteShellArgument(value) {
   return `'${String(value).replace(/'/g, "'\\''")}'`;
 }
 
 function mountTerminal(content, state, options = {}) {
-  const { spawn } = require('child_process');
   const fs = require('fs');
   const os = require('os');
   const path = require('path');
@@ -84,60 +54,46 @@ function mountTerminal(content, state, options = {}) {
   const sharedRoot = FS?.specialFolders?.shared;
   const controller = new AbortController();
   const root = createEl('nova-vstack', { className: 'shell-container', height: '100%', gap: '0' });
-  const pane = createEl('nova-vstack', { className: 'shell-pane', expand: true, gap: '0' });
   const output = createEl('div', { className: 'shell-output', role: 'log', 'aria-label': _t('apps.terminal.outputAria') });
-  const inputRow = createEl('nova-hstack', { className: 'shell-input-line', wrap: 'nowrap', gap: '6', padding: '4 12 8' });
-  const prompt = createEl('span', { className: 'shell-prompt', textContent: `${os.userInfo().username}@novabyte:$` });
-  const input = createEl('input', {
-    className: 'shell-input',
-    'aria-label': _t('apps.terminal.shellCommandAria'),
-    autocomplete: 'off',
-    spellcheck: 'false',
-  });
-  inputRow.append(prompt, input);
-  pane.append(output, inputRow);
-  root.append(pane);
   content.replaceChildren(root);
-  pane.addEventListener('click', () => {
-    if (!window.getSelection?.().toString()) input.focus();
-  }, { signal: controller.signal });
+  root.append(output);
 
-  const MAX_LOG_CHARS = 200000;
-  const prefix = `${os.userInfo().username}@novabyte:$`;
-  const logNode = document.createTextNode('');
-  const banner = createEl('div', { className: 'shell-banner' });
-  banner.append(
-    createEl('span', { className: 'shell-bold shell-blue', textContent: _t('apps.terminal.name') }),
-    createEl('span', { className: 'shell-dim', textContent: `  ${_t('apps.terminal.welcomeSub', { version: OS?.version, user: os.userInfo().username })}` }),
-  );
-  output.replaceChildren(banner, logNode);
+  let pty, Terminal, FitAddon, xtermCss;
+  try {
+    // node-pty is a native module, so a bad build must not stop the app from opening.
+    pty = require('node-pty');
+    ({ Terminal } = require('@xterm/xterm'));
+    ({ FitAddon } = require('@xterm/addon-fit'));
+    xtermCss = fs.readFileSync(require.resolve('@xterm/xterm/css/xterm.css'), 'utf8');
+  } catch (error) {
+    console.error('[Terminal] Could not load the terminal modules:', error);
+    output.textContent = _t('apps.terminal.terminalError', { message: error.message });
+    return;
+  }
+  root.append(createEl('style', { textContent: xtermCss }));
 
-  let pending = '';
-  let flushQueued = false;
-  const flush = () => {
-    flushQueued = false;
-    logNode.appendData(pending);
-    pending = '';
-    const excess = logNode.length - MAX_LOG_CHARS;
-    if (excess > 0) logNode.deleteData(0, excess);
-    output.scrollTop = output.scrollHeight;
-  };
-  const append = chunk => {
-    pending += chunk.toString()
-      .replace(/\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1B\\))/g, '')
-      .replace(/\r\n?/g, '\n');
-    if (!flushQueued) {
-      flushQueued = true;
-      requestAnimationFrame(flush);
-    }
-  };
+  const style = getComputedStyle(output);
+  const term = new Terminal({
+    cursorBlink: true,
+    scrollback: 5000,
+    fontFamily: style.fontFamily || 'monospace',
+    fontSize: 13,
+    theme: { background: style.backgroundColor, foreground: style.color, cursor: style.color },
+  });
+  const fitAddon = new FitAddon();
+  term.loadAddon(fitAddon);
+  term.open(output);
+  fitAddon.fit();
+  term.writeln(`\x1b[1;34m${_t('apps.terminal.name')}\x1b[0m  \x1b[2m${_t('apps.terminal.welcomeSub', { version: OS?.version, user: os.userInfo().username })}\x1b[0m`);
 
+  const shellBin = fs.existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh';
   const sandboxArgs = () => {
     const args = [
       '--bind', '/', '/',
       '--dev', '/dev',
       '--proc', '/proc',
       '--tmpfs', '/tmp',
+      '--die-with-parent',
     ];
     for (const entry of fs.readdirSync(usersRoot, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue;
@@ -155,112 +111,88 @@ function mountTerminal(content, state, options = {}) {
       '--chdir', home,
       '--setenv', 'HOME', home,
       '--setenv', 'TMPDIR', '/tmp',
-      '--', '/bin/sh'
+      '--', shellBin
     );
     return args;
   };
 
   let shell = null;
   const startShell = () => {
-    const child = isolated
-      ? spawn('bwrap', sandboxArgs(), {
-        cwd: home,
-        env: { ...process.env, HOME: home, TERM: process.env.TERM || 'xterm-256color', PS1: '' },
-        stdio: ['pipe', 'pipe', 'pipe'],
-        detached: true
-      })
-      : spawn('/bin/sh', [], {
-        cwd: home,
-        env: { ...process.env, HOME: home, TERM: process.env.TERM || 'xterm-256color', PS1: '' },
-        stdio: ['pipe', 'pipe', 'pipe'],
-        detached: true
-      });
-    child.stdout.on('data', append);
-    child.stderr.on('data', append);
-    child.stdin.on('error', () => {});
-    child.on('error', error => append(_t('apps.terminal.terminalError', { message: error.message })));
-    child.on('close', code => {
-      if (shell === child) shell = null;
-      append(_t('apps.terminal.shellExited', { status: code ?? _t('apps.terminal.unknownStatus') }));
-    });
-    shell = child;
-    child.stdin.write(LINUX_HELP_FUNCTION);
-  };
-  const clearLog = () => {
-    banner.remove();
-    logNode.data = '';
-    pending = '';
-  };
-  const signalGroup = signal => {
-    if (!shell || !shell.pid) return;
     try {
-      process.kill(-shell.pid, signal);
-    } catch {
-      // group already gone
+      // Isolated accounts only ever get the sandboxed shell; there is no fallback.
+      const child = pty.spawn(isolated ? 'bwrap' : shellBin, isolated ? sandboxArgs() : [], {
+        name: 'xterm-256color',
+        cols: term.cols,
+        rows: term.rows,
+        cwd: home,
+        env: { ...process.env, HOME: home, TERM: 'xterm-256color' },
+      });
+      child.onData(data => { if (!controller.signal.aborted) term.write(data); });
+      child.onExit(({ exitCode }) => {
+        if (shell !== child || controller.signal.aborted) return;
+        shell = null;
+        term.writeln(`\r\n${_t('apps.terminal.shellExited', { status: exitCode ?? _t('apps.terminal.unknownStatus') })}`);
+        term.writeln('Press Enter to start a new session.');
+      });
+      shell = child;
+    } catch (error) {
+      term.writeln(`\r\n${_t('apps.terminal.terminalError', { message: error.message })}`);
     }
   };
 
   startShell();
   if (typeof options.runScriptPath === 'string' && options.runScriptPath) {
-    const command = `/bin/bash -- ${quoteShellArgument(path.resolve(options.runScriptPath))}`;
-    append(`${prefix} ${command}\n`);
-    shell.stdin.write(`${command}\n`);
+    shell?.write(`/bin/bash -- ${quoteShellArgument(path.resolve(options.runScriptPath))}\r`);
   }
-  const history = [];
-  let historyIdx = -1;
-  input.addEventListener('keydown', event => {
+  term.onData(data => {
+    if (shell) shell.write(data);
+    else if (data === '\r') startShell();
+  });
+
+  const copy = text => clipboardWrite(text).catch(error => notifyError('apps.terminal.copyFailedTitle', error));
+  // term.paste applies bracketed paste, so multi-line text is not run line by line.
+  const paste = () => clipboardRead()
+    .then(text => { if (!controller.signal.aborted) { term.paste(text); term.focus(); } })
+    .catch(error => notifyError('apps.terminal.pasteFailedTitle', error));
+  term.attachCustomKeyEventHandler(event => {
     // Keeps Ctrl+L and friends from also triggering OS shortcuts.
     event.stopPropagation();
-    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-      event.preventDefault();
-      const step = event.key === 'ArrowUp' ? 1 : -1;
-      historyIdx = Math.max(-1, Math.min(historyIdx + step, history.length - 1));
-      input.value = history[historyIdx] ?? '';
-    } else if (event.key === 'Enter') {
-      const command = input.value;
-      if (!shell) {
-        startShell();
-        input.value = '';
-        if (!command.trim()) return;
-      } else if (!command.trim()) {
-        return;
-      }
-      if (CLEAR_COMMANDS.has(command.trim())) {
-        clearLog();
-        input.value = '';
-        return;
-      }
-      history.unshift(command);
-      history.length = Math.min(history.length, MAX_HISTORY);
-      historyIdx = -1;
-      append(`\n${prefix} ${command}\n`);
-      shell.stdin.write(`${command}\n`);
-      input.value = '';
-    } else if (event.key === 'c' && event.ctrlKey) {
-      event.preventDefault();
-      signalGroup('SIGINT');
-      append('^C\n');
-    } else if (event.ctrlKey && event.key.toLowerCase() === 'l') {
-      event.preventDefault();
-      clearLog();
+    const key = event.key.toLowerCase();
+    if (!event.ctrlKey || !event.shiftKey || (key !== 'c' && key !== 'v')) return true;
+    // preventDefault stops the browser's own paste from pasting a second time.
+    event.preventDefault();
+    if (event.type === 'keydown') {
+      if (key === 'v') paste();
+      else if (term.hasSelection()) copy(term.getSelection());
     }
-  }, { signal: controller.signal });
+    return false;
+  });
+
+  const resizeObserver = new ResizeObserver(() => {
+    if (!output.clientWidth || !output.clientHeight) return;
+    fitAddon.fit();
+    shell?.resize(term.cols, term.rows);
+  });
+  resizeObserver.observe(output);
+
   state.cleanups = Array.isArray(state.cleanups) ? state.cleanups : [];
   state.cleanups.push(() => {
     controller.abort();
-    signalGroup('SIGKILL');
+    resizeObserver.disconnect();
+    shell?.kill();
+    term.dispose();
   });
 
   const menuIcon = name => createEl('span', { innerHTML: svgIcon(name, 14) });
   const notifyError = (title, error) => Notify.show({ title: _t(title), body: error.message, type: 'error', appName: 'Terminal' });
   function menuEntries() {
-    const selected = window.getSelection().toString();
+    const selected = term.getSelection();
     return [
-      ...(selected ? [{ label: _t('apps.terminal.contextCopy'), icon: menuIcon('copy'), action: () => clipboardWrite(selected).catch(error => notifyError('apps.terminal.copyFailedTitle', error)) }, 'separator'] : []),
-      { label: _t('apps.terminal.contextPaste'), icon: menuIcon('document'), action: () => clipboardRead().then(text => { input.value += text; input.focus(); }).catch(error => notifyError('apps.terminal.pasteFailedTitle', error)) },
-      { label: _t('apps.terminal.contextClear'), icon: menuIcon('trash'), shortcut: 'Ctrl+L', action: clearLog },
+      ...(selected ? [{ label: _t('apps.terminal.contextCopy'), icon: menuIcon('copy'), action: () => copy(selected) }, 'separator'] : []),
+      { label: _t('apps.terminal.contextPaste'), icon: menuIcon('document'), action: paste },
+      { label: _t('apps.terminal.contextClear'), icon: menuIcon('trash'), shortcut: 'Ctrl+L', action: () => term.clear() },
       'separator',
-      { label: _t('apps.terminal.contextSelectAll'), icon: menuIcon('maximize'), action: () => selectAllInOutput({ output }) },
+      { label: _t('apps.terminal.contextSelectAll'), icon: menuIcon('maximize'), action: () => term.selectAll() },
     ];
   }
   options.novaLibraries?.import('os.nova-ui').then(kit => {
@@ -271,7 +203,6 @@ function mountTerminal(content, state, options = {}) {
 
   const relabelUI = () => {
     output.setAttribute('aria-label', _t('apps.terminal.outputAria'));
-    input.setAttribute('aria-label', _t('apps.terminal.shellCommandAria'));
   };
   const localeHandler = () => {
     try {
@@ -284,7 +215,7 @@ function mountTerminal(content, state, options = {}) {
   typeof OS !== 'undefined' && OS.events?.on?.('languageChanged', localeHandler);
   state.cleanups.push(() => typeof OS !== 'undefined' && OS.events?.off?.('languageChanged', localeHandler));
 
-  requestAnimationFrame(() => input.focus());
+  requestAnimationFrame(() => term.focus());
 }
 
 // --- App registration ---------------------------------------------------------

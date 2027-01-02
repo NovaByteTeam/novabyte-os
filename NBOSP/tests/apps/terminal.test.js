@@ -201,153 +201,67 @@ describe('Terminal app (js/apps/terminal)', () => {
     expect(typeof app.init).toBe('function');
   });
 
-  it('keeps the Linux shell while masking other account homes in its mount namespace', async () => {
-    const calls = [];
-    const stdinWrites = [];
-    const child = new EventEmitter();
-    child.pid = 123;
-    child.stdout = new EventEmitter();
-    child.stderr = new EventEmitter();
-    child.stdin = { on() {}, write: text => stdinWrites.push(text) };
-    const { app, window } = await loadWindowApp('terminal', {
-      stubs: terminalStubs({
-        extra: {
-          process: { platform: 'linux', env: {}, kill() {} },
-          FS: {
-            rootId: '/home/nbosp/users/sam',
-            specialFolders: { shared: '/home/nbosp/.local/share/novabyte/shared' },
-          },
-          NovaUserScope: { enabled: () => true },
-          require: name => {
-            if (name === 'child_process') return { spawn: (...args) => { calls.push(args); return child; } };
-            if (name === 'fs') return {
-              readdirSync: () => [
-                { name: 'sam', isDirectory: () => true },
-                { name: 'ada', isDirectory: () => true },
-              ],
-            };
-            if (name === 'os') return {
-              homedir: () => '/home/nbosp',
-              userInfo: () => ({ username: 'nbosp' }),
-            };
-            if (name === 'path') return linuxPath;
-            throw new Error(`Unexpected module: ${name}`);
-          },
+  async function bootPty({ isolated = false, runScriptPath } = {}) {
+    const spawns = [];
+    const writes = [];
+    const modules = {
+      fs: {
+        existsSync: () => true,
+        readFileSync: () => '',
+        readdirSync: () => ['sam', 'ada'].map(name => ({ name, isDirectory: () => true })),
+      },
+      os: { homedir: () => '/home/nbosp', userInfo: () => ({ username: 'nbosp' }) },
+      path: linuxPath,
+      'node-pty': {
+        spawn: (...args) => {
+          spawns.push(args);
+          return { write: d => writes.push(d), onData() {}, onExit() {}, resize() {}, kill() {} };
         },
-      }),
-    });
-    const state = { cleanups: [] };
-    const content = initApp(app, { window, state });
-
-    expect(content.querySelector('[role="log"]')).not.toBeNull();
-    expect(content.querySelector('.shell-input')).not.toBeNull();
-    expect(calls).toHaveLength(1);
-    expect(calls[0][0]).toBe('bwrap');
-    expect(calls[0][1]).toContain('/home/nbosp/users/ada');
-    expect(calls[0][1]).toContain('/home/nbosp/users/sam');
-    expect(calls[0][1]).not.toContain('/tmp/.novabyte-terminal/home');
-    expect(calls[0][1].some((arg, index) =>
-      arg === '--tmpfs' && calls[0][1][index + 1] === '/home/nbosp/users/ada')).toBe(true);
-    expect(calls[0][1].some((arg, index) =>
-      arg === '--tmpfs' && calls[0][1][index + 1] === '/home/nbosp/users/sam')).toBe(false);
-    expect(calls[0][1]).toContain('/home/nbosp/.local/share/novabyte/shared');
-    expect(calls[0][1]).not.toContain('--unshare-user');
-    expect(calls[0][1]).not.toContain('--unshare-pid');
-    expect(calls[0][1].slice(-2)).toEqual(['--', '/bin/sh']);
-    expect(stdinWrites[0]).toContain('Common commands: ls cd pwd mkdir rm cp mv cat grep find echo printf');
-    state.cleanups.forEach(cleanup => cleanup());
-  });
-
-  async function bootLinuxShell({ isolated, runScriptPath }) {
-    const stdinWrites = [];
-    const child = new EventEmitter();
-    child.pid = 123;
-    child.stdout = new EventEmitter();
-    child.stderr = new EventEmitter();
-    child.stdin = { on() {}, write: text => stdinWrites.push(text) };
+      },
+      '@xterm/xterm': {
+        Terminal: class {
+          loadAddon() {} open() {} writeln() {} write() {} onData() {} attachCustomKeyEventHandler() {} focus() {} dispose() {}
+        },
+      },
+      '@xterm/addon-fit': { FitAddon: class { fit() {} } },
+    };
+    const require = name => modules[name];
     const { app, window } = await loadWindowApp('terminal', {
       stubs: terminalStubs({
         extra: {
-          process: { platform: 'linux', env: {}, kill() {} },
-          FS: { rootId: '/home/nbosp', specialFolders: {} },
+          process: { env: {} },
+          require,
+          ResizeObserver: class { observe() {} disconnect() {} },
+          FS: { rootId: '/home/nbosp/users/sam', specialFolders: {} },
           NovaUserScope: { enabled: () => isolated },
-          require: name => {
-            if (name === 'child_process') return { spawn: () => child };
-            if (name === 'fs') return { readdirSync: () => [] };
-            if (name === 'os') return {
-              homedir: () => '/home/nbosp',
-              userInfo: () => ({ username: 'nbosp' }),
-            };
-            if (name === 'path') return linuxPath;
-            throw new Error(`Unexpected module: ${name}`);
-          },
         },
       }),
     });
+    // The harness binds stub functions, which drops their properties.
+    window.require.resolve = name => name;
     const state = { cleanups: [] };
-    const content = initApp(app, { window, state, options: { runScriptPath } });
-    const input = content.querySelector('.shell-input');
-    const log = content.querySelector('[role="log"]');
-    const press = (key, extra = {}) => input.dispatchEvent(new window.KeyboardEvent('keydown', {
-      key, bubbles: true, cancelable: true, ...extra,
-    }));
-    const run = command => { input.value = command; press('Enter'); };
-    const settle = () => new Promise(resolve => setTimeout(resolve, 50));
-    return { child, stdinWrites, input, log, press, run, settle, state };
+    initApp(app, { window, state, options: { runScriptPath } });
+    state.cleanups.forEach(cleanup => cleanup());
+    return { spawns, writes };
   }
 
-  it('runs a supplied script path safely in the Linux terminal', async () => {
-    const t = await bootLinuxShell({
-      isolated: false,
-      runScriptPath: "/home/nbosp/scripts/user's script.sh",
-    });
-
-    expect(t.stdinWrites[1]).toBe(
-      "/bin/bash -- '/home/nbosp/scripts/user'\\''s script.sh'\n",
-    );
-    expect(t.log.classList.contains('shell-output')).toBe(true);
-    expect(t.log.style.userSelect).toBe('text');
-    t.state.cleanups.forEach(cleanup => cleanup());
+  it('masks other account homes for an isolated account and keeps the controlling terminal', async () => {
+    const { spawns } = await bootPty({ isolated: true });
+    const [command, args] = spawns[0];
+    const masked = home => args.some((arg, i) => arg === '--tmpfs' && args[i + 1] === home);
+    expect(command).toBe('bwrap');
+    expect(masked('/home/nbosp/users/ada')).toBe(true);
+    expect(masked('/home/nbosp/users/sam')).toBe(false);
+    expect(args).not.toContain('--new-session');
   });
 
-  it('clears the Linux terminal with typed clear or cls instead of sending it to the shell', async () => {
-    const t = await bootLinuxShell({ isolated: false });
-    t.run('echo hello');
-    await t.settle();
-    expect(t.log.textContent).toContain('echo hello');
-
-    t.run('clear');
-    await t.settle();
-    expect(t.log.textContent).toBe('');
-    expect(t.input.value).toBe('');
-
-    t.run('echo again');
-    t.run('  cls  ');
-    await t.settle();
-    expect(t.log.textContent).toBe('');
-
-    const sentToShell = t.stdinWrites.slice(1).join('');
-    expect(sentToShell).toContain('echo hello');
-    expect(sentToShell).not.toMatch(/^(clear|cls)$/m);
-    t.state.cleanups.forEach(cleanup => cleanup());
+  it('runs the shell directly when accounts are not isolated', async () => {
+    const { spawns } = await bootPty();
+    expect(spawns[0][0]).toBe('/bin/bash');
   });
 
-  it('keeps Ctrl+L clearing the Linux terminal', async () => {
-    const t = await bootLinuxShell({ isolated: false });
-    t.run('echo hello');
-    await t.settle();
-    t.press('l', { ctrlKey: true });
-    await t.settle();
-    expect(t.log.textContent).toBe('');
-    t.state.cleanups.forEach(cleanup => cleanup());
-  });
-
-  it('does not shadow sudo in isolated or open terminals', async () => {
-    const isolated = await bootLinuxShell({ isolated: true });
-    const open = await bootLinuxShell({ isolated: false });
-    expect(isolated.stdinWrites[0]).not.toContain('sudo() {');
-    expect(open.stdinWrites[0]).not.toContain('sudo() {');
-    isolated.state.cleanups.forEach(cleanup => cleanup());
-    open.state.cleanups.forEach(cleanup => cleanup());
+  it('quotes a supplied script path', async () => {
+    const { writes } = await bootPty({ runScriptPath: "/home/nbosp/user's.sh" });
+    expect(writes[0]).toBe("/bin/bash -- '/home/nbosp/user'\\''s.sh'\r");
   });
 });
