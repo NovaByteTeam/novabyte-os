@@ -8002,3 +8002,18 @@ const ready = (async () => {
 if (hasDom && !customElements.get('nova-popover')) customElements.define('nova-popover', NovaPopover);
 
 export { NovaUI };
+
+// Press effect: a quick squish and blur on whatever control was clicked.
+// On click rather than :active, so fast taps and keyboard presses show it too.
+document.addEventListener('click', event => {
+  const control = event.target.closest?.(
+    'nova-button, nova-toggle, nova-toggle-button, nova-checkbox, nova-radio, nova-chip, nova-swatch, ' +
+    'nova-tab, nova-segment, nova-nav-item, nova-list-item, .nova-menu-item, .nova-menu-trigger, button');
+  if (!control || control.matches('[disabled]')) return;
+  const root = document.documentElement;
+  if (root.dataset.novaMotion === 'reduced' || control.closest('.reduce-motion')
+    || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  control.animate?.(
+    [{}, { scale: '0.93', filter: 'blur(2px)', offset: 0.35 }, {}],
+    { duration: 320, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' });
+}, true);

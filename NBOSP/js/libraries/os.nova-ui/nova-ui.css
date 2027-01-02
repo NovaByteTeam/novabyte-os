@@ -2923,24 +2923,3 @@ nova-canvas > [solid][solid]:not([variant="primary"], [disabled]).nova-hover { b
   nova-toggle[checked][busy]::after,
   nova-checkbox[busy]::before { border-top-color: Canvas !important; }
 }
-
-/* Blur-in for anything that appears. Never on .app-window itself: opacity and
-   filter there would break its glass. "backwards" leaves no filter behind. */
-:where(
-  .window-content > *,
-  nova-popover[popover]:popover-open,
-  .nova-menu-popup[open],
-  .nova-combobox-popup,
-  nova-sheet[open] > .nova-sheet-panel,
-  nova-modal[open] > .nova-modal-panel,
-  nova-toast[open],
-  .nova-find
-) {
-  animation: kit-appear 280ms cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
-}
-/* Not 0: find-in-window skips fully transparent text. */
-@keyframes kit-appear {
-  from { opacity: 0.01; filter: blur(8px); scale: 0.98; }
-}
-.reduce-motion :is(.window-content > *, [popover], .nova-menu-popup, .nova-combobox-popup,
-  .nova-sheet-panel, .nova-modal-panel, nova-toast, .nova-find) { animation: none; }
