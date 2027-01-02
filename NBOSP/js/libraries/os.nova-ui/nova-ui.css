@@ -1153,6 +1153,7 @@ nova-file-drop {
   font-family: var(--nova-font);
   font-size: var(--nova-font-size);
   text-align: center;
+  overflow-wrap: anywhere;
   cursor: default;
   transition: border-color var(--nova-t-fast), background var(--nova-t-fast);
 }

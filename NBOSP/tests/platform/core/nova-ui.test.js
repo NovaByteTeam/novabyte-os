@@ -4036,6 +4036,12 @@ describe('text without spaces', () => {
     expect(stylesheet).toMatch(/nova-tooltip\s*\{[^}]*max-width:\s*260px;[^}]*overflow-wrap:\s*anywhere;/);
     expect(stylesheet).toMatch(/nova-teaching-tip\s*\{[^}]*overflow-wrap:\s*anywhere;/);
   });
+
+  it('wraps inside the file drop zone', () => {
+    const stylesheet = readFileSync(path.join(process.cwd(), 'js/libraries/os.nova-ui/nova-ui.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(stylesheet).toMatch(/nova-file-drop\s*\{[^}]*overflow-wrap:\s*anywhere;/);
+  });
 });
 
 describe('nova-breadcrumb and long names', () => {

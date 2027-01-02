@@ -592,7 +592,7 @@ does not inspect file contents.
 |---|---|
 | `accept` | Passed to the file picker, as on a native `<input type="file">`: for example `.png,.jpg` or `image/*`. |
 | `multiple` | Boolean. Without it a drop keeps only the first file. |
-| `label`, `hint` | The main text of the zone and the smaller line under it. |
+| `label`, `hint` | The main text of the zone and the smaller line under it. Both wrap when longer than the zone. |
 | `disabled` | Boolean. Clicks, Enter, Space and drops are ignored. |
 | `files` | Array of the chosen `File` objects. Read-only. |
 | `filechoose` event | Fires after a pick or a drop. `event.detail.files` is the array of `File` objects. |
