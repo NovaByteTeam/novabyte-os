@@ -48,7 +48,7 @@ checked against the source.
 | Item | Code | Shots | A11y | Docs | Notes |
 |---|---|---|---|---|---|
 | 1. Split handle (centring, 1px seam, hover/active) | ✓ | ✓ | ✓ | ✓ | rest, hover, focus-visible, active and the three forced classes, horizontal and vertical, at 1.25, 1.5, 2 and 3; rest and hover in 7 themes, each flag alone and all three with the flat style, four accents, RTL with an odd height. N2 fixed: a vertical split never stacked its panes. Left alone: with a near-black accent on a dark theme the hover and focus states of the handle are invisible (the accent paints them) |
-| 2. Global scrollbars and `data-nova-native-scrollbar` opt-out (style.css, nova-ui.css, store app) | | | | | |
+| 2. Global scrollbars and `data-nova-native-scrollbar` opt-out (style.css, nova-ui.css, store app) | ✓ | ✓ | ✓ | ✓ | rest, hover and active on both axes, the corner, RTL, the opt-out on an ancestor, on the scroll box and on `<html>`, `scrollbar-color` and `scrollbar-width` set by hand, with and without the host stylesheet, in 7 themes, highContrast with the flat style, a white and a black accent; the kit's own scroll areas (textarea, `nova-scroll`, `nova-virtual-list`, the select popup) and the store's `.store-page` with its stylesheet. Measured in Chromium 143: kit 10px, opt-out and `scrollbar-color` 15px native. No code bug; the docs now say that `scrollbar-color` is inherited. Noted: the project's screenshot tool hides scrollbars (Playwright's `--hide-scrollbars`), and the store app does not open in it |
 | 3. `nova-sheet` detents and grabber, sheet z-index | | | | | |
 | 4. `nova-carousel` including mouse drag | | | | | |
 | 5. `nova-hotkey-recorder` | | | | | |
@@ -68,7 +68,7 @@ Unfixed security issues carry only an id, the component and
 | Id | Severity | Component | File:line | How reproduced | Status |
 |---|---|---|---|---|---|
 | N1 | low (licence) | third-party notice | `tools/postinstall-vendor-bundles.mjs`, `js/libraries/THIRD-PARTY-NOTICES.md:545` | `npm ci` regenerates the notice file from its own list and the hand-added `unicode-emoji-json 0.9.0` section (the scope's only licence notice for the inlined emoji table) disappears from the working tree | open |
-| N2 | medium (functional) | `nova-split` | `nova-ui.css:2741` (`nova-split[vertical] .nova-split-handle`) | `components.md` promises that `vertical` "stacks the panes", the handle's vertical rules and the Up/Down keys assume a column, but no rule ever made `nova-split` a column: Chromium shows `flex-direction: row` and a 0 × 7px handle that cannot be seen, hovered or dragged (probe and screenshots; failing stylesheet test) | fixed, this commit |
+| N2 | medium (functional) | `nova-split` | `nova-ui.css:2741` (`nova-split[vertical] .nova-split-handle`) | `components.md` promises that `vertical` "stacks the panes", the handle's vertical rules and the Up/Down keys assume a column, but no rule ever made `nova-split` a column: Chromium shows `flex-direction: row` and a 0 × 7px handle that cannot be seen, hovered or dragged (probe and screenshots; failing stylesheet test) | fixed, f4cc00df |
 
 ## Decisions and notes
 
@@ -80,6 +80,7 @@ Unfixed security issues carry only an id, the component and
 
 ## Next step
 
-Item 2: the global scrollbars and the `data-nova-native-scrollbar` opt-out
-(read the rules, screenshot them in the store app and the kit, check what
-still sets `scrollbar-width` or `scrollbar-color`).
+Item 3: `nova-sheet` detents and grabber, and the sheet z-index change
+(read the sheet code and CSS, screenshot each detent on short and narrow
+viewports, drag the grabber, check the focus trap and what now stacks
+under the sheet).

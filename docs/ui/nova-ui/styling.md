@@ -31,3 +31,5 @@ plain Chromium scrollbars, put `data-nova-native-scrollbar` on an element (it
 covers that subtree) or on `<html>` for the whole page. Setting
 `scrollbar-width` or `scrollbar-color` on an element also overrides the kit's
 style there, because Chromium then ignores `::-webkit-scrollbar` rules.
+`scrollbar-color` is inherited, so one set on a container also replaces the
+scrollbars of everything inside it.
