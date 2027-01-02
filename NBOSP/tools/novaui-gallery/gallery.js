@@ -158,6 +158,8 @@
 .nova-gallery .ng-state { display: flex; align-items: flex-start; gap: 20px; flex-wrap: wrap; }
 .nova-gallery .ng-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
 .nova-gallery .ng-cell nova-progress { width: 120px; }
+/* A cell shrink-wraps, so without a width the disclosure jumps on open. */
+.nova-gallery .ng-cell nova-disclosure { width: 300px; max-width: 100%; }
 .nova-gallery .ng-cell .nova-textarea { width: 160px; }
 .nova-gallery .ng-rows { width: 320px; max-width: 100%; }
 .nova-gallery .ng-permission-row { display: flex; align-items: center; justify-content: space-between; gap: var(--nova-space-6); padding-top: var(--nova-space-4); color: var(--nova-text); }
