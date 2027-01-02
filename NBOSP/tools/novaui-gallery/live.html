@@ -123,6 +123,7 @@ async function boot() {
 
   window.OS = {
     apps: {},
+    windows: new Map(),
     settings: {
       get: key => state[key],
       set(key, value) {
@@ -160,10 +161,15 @@ async function boot() {
       close.addEventListener('click', () => {
         for (const cleanup of windowState.cleanups.reverse()) cleanup();
         frame.remove();
+        window.OS.windows.delete(id);
       }, { once: true });
       titlebar.append(title, close);
       frame.append(titlebar, content);
       document.getElementById('root').append(frame);
+      // Ctrl+F with nothing focused goes to the last window touched.
+      window.OS.windows.set(id, { element: frame });
+      window.OS.focusedWindowId = id;
+      frame.addEventListener('pointerdown', () => { window.OS.focusedWindowId = id; });
       app.init(content, windowState, {});
       return { id, element: frame };
     },

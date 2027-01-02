@@ -13,7 +13,9 @@
   padding: 6px;
   border: 1px solid var(--border, #30363d);
   border-radius: 8px;
-  background: var(--bg-elevated, #1b1f23);
+  background: var(--nova-bg-elevated, var(--bg-elevated, #1b1f23));
+  backdrop-filter: var(--nova-blur, blur(20px));
+  -webkit-backdrop-filter: var(--nova-blur, blur(20px));
   color: var(--text-primary, #f0f3f6);
   box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
   font: 13px system-ui, sans-serif;
