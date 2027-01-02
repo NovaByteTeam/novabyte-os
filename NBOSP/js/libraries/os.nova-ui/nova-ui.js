@@ -8043,6 +8043,31 @@ function novaMotionOk(element) {
     && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
 
+// The stepper's own effect: the number rolls in the direction of travel, or
+// shakes when it is already at its limit. Only the text moves, not the dividers.
+function novaStepperEffect(stepper, button) {
+  const input = stepper.querySelector('input');
+  if (!input?.animate) return;
+  const up = button === [...stepper.querySelectorAll('button')].pop();
+  const before = input.value;
+  button.animate([
+    { fontSize: '1.2em', backgroundColor: 'rgba(127, 127, 127, 0.35)' },
+    { fontSize: '1.7em', offset: 0.3 },
+    { fontSize: '1.2em', backgroundColor: 'transparent' },
+  ], { duration: 320, easing: 'ease-out' });
+  // Runs after the click handler has stepped the value.
+  setTimeout(() => {
+    if (input.value === before) {
+      input.animate(['0', '10px', '-8px', '5px', '0'].map(x => ({ textIndent: x })), { duration: 300 });
+      return;
+    }
+    const { color } = getComputedStyle(input);
+    const from = { color: 'transparent', textShadow: `0 0 8px ${color}`, [up ? 'paddingTop' : 'paddingBottom']: '20px' };
+    input.animate([from, { color, textShadow: `0 0 0 ${color}`, paddingTop: '0px', paddingBottom: '0px' }],
+      { duration: 340, easing: 'cubic-bezier(0.34, 1.7, 0.64, 1)' });
+  });
+}
+
 // Press effect: squish and blur, spring back past full size, and send out an
 // accent ring. On click rather than :active, so taps and keys show it too.
 document.addEventListener('click', event => {
@@ -8050,6 +8075,8 @@ document.addEventListener('click', event => {
     'nova-button, nova-toggle, nova-toggle-button, nova-checkbox, nova-radio, nova-chip, nova-swatch, ' +
     'nova-tab, nova-segment, nova-nav-item, nova-list-item, .nova-menu-item, .nova-menu-trigger, button');
   if (!control || control.matches('[disabled]') || !novaMotionOk(control)) return;
+  const stepper = control.closest('nova-stepper');
+  if (stepper) { novaStepperEffect(stepper, control); return; }
   control.animate?.([
     { scale: '1', filter: 'blur(0) brightness(1)' },
     { scale: '0.92', filter: 'blur(2px) brightness(1.35)', offset: 0.25 },
