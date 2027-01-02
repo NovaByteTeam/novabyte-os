@@ -72,7 +72,7 @@ describe('type-to-jump', () => {
     expect(document.activeElement.dataset.id).toBe('Downloads');
     key(table, 'r');
     await settle();
-    expect(table.getAttribute('aria-activedescendant')).toBe('nova-table-cell-1-0');
+    expect(table.getAttribute('aria-activedescendant')).toBe(table.querySelectorAll('.nova-vlist-row')[1].querySelector('.nova-table-cell').id);
   });
 });
 

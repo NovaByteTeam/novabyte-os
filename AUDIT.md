@@ -127,8 +127,8 @@ Unfixed security issues carry only an id, the component and
 | Id | Severity | Component | File:line | How reproduced | Status |
 |---|---|---|---|---|---|
 | F1 | medium (visual) | nova-toggle | nova-ui.css:309–363 | `<nova-toggle checked>Wi-Fi</nova-toggle>`, the documented and tested markup, wrapped the text inside the 40px switch and spilled it over the rows below (screenshot, all seven themes); stylesheet test added | fixed, 191b710c |
-| F2 | low (a11y/docs) | nova-toggle, nova-checkbox | nova-ui.js:181 | `change` was a plain `Event`; components.md promises `event.detail.checked` (failing unit test) | fixed, see next commit |
-| F3 | medium (a11y) | nova-data-table | nova-ui.js:2847 | two tables on one page: cell ids `nova-table-cell-0-0` repeat and the second table's `aria-activedescendant` resolves to the first table's cell (Chromium and jsdom probes) | open |
+| F2 | low (a11y/docs) | nova-toggle, nova-checkbox | nova-ui.js:181 | `change` was a plain `Event`; components.md promises `event.detail.checked` (failing unit test) | fixed, 463729e9 |
+| F3 | medium (a11y) | nova-data-table | nova-ui.js:2847 | two tables on one page: cell ids `nova-table-cell-0-0` repeat and the second table's `aria-activedescendant` resolves to the first table's cell (Chromium and jsdom probes; failing unit test) | fixed, see next commit |
 | F4 | medium (visual) | nova-combobox, nova-tooltip | nova-ui.js:3489–3508, 3799–3834 | inside `transform: scale(1)` (every app window) the fixed popup/tooltip opens at the viewport coordinates of its anchor, offset by the container (Chromium probe: anchor at 300,200, popup at 600,446) | open |
 | F5 | low (a11y) | nova-combobox | nova-ui.js:3313, 3335 | two comboboxes without an id share `nova-combobox-listbox`; both `aria-controls` point at the first popup (jsdom probe) | open |
 | F6 | low (visual) | nova-tag-input, nova-chip | nova-ui.css:1971, 1996 | a tag without spaces longer than the box draws past the input's border (screenshot) | open |

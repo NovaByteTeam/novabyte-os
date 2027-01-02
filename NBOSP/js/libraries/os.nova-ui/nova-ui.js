@@ -2240,6 +2240,7 @@ if (hasDom) {
   // never build HTML from strings, so app pages stay script-CSP clean.
 
   const NOVA_VLIST_ROW_HEIGHT = 36;
+  let novaDataTableSerial = 0;
   const NOVA_VLIST_OVERSCAN = 3;
 
   // Fixed-row-height windowing: the sizer div carries the full content
@@ -2420,6 +2421,10 @@ if (hasDom) {
       this.__novaReady = true;
       if (!this.hasAttribute('role')) this.setAttribute('role', 'grid');
       if (!this.hasAttribute('tabindex')) this.setAttribute('tabindex', '0');
+      // Cell ids are unique per table: two tables on one page would repeat
+      // them, and aria-activedescendant of the second would name a cell of
+      // the first.
+      this.__novaCellSerial ??= ++novaDataTableSerial;
       this.__cursor = { row: 0, col: 0 };
       this.__novaSelectedRows ??= new Set();
       this.__novaColumnOrder = null;
@@ -2845,7 +2850,7 @@ if (hasDom) {
         columns.forEach((column, col) => {
           const cell = document.createElement('div');
           cell.className = 'nova-table-cell';
-          cell.id = `nova-table-cell-${index}-${col + (this.selectable ? 1 : 0)}`;
+          cell.id = `nova-table-cell-${this.__novaCellSerial}-${index}-${col + (this.selectable ? 1 : 0)}`;
           cell.style.cssText = this.__columnWidth(column);
           if (column.align) cell.style.setProperty('justify-content', column.align === 'right' ? 'flex-end' : column.align === 'center' ? 'center' : 'flex-start');
           if (index === cursor.row && col + (this.selectable ? 1 : 0) === cursor.col) cell.classList.add('nova-table-active');
@@ -2872,7 +2877,7 @@ if (hasDom) {
       };
       // The cursor row is announced on the grid itself; DOM focus never
       // enters the rebuilt body, so virtualization cannot drop it.
-      if (items.length > 0) this.setAttribute('aria-activedescendant', `nova-table-cell-${cursor.row}-${cursor.col}`);
+      if (items.length > 0) this.setAttribute('aria-activedescendant', `nova-table-cell-${this.__novaCellSerial}-${cursor.row}-${cursor.col}`);
       else this.removeAttribute('aria-activedescendant');
     }
   }

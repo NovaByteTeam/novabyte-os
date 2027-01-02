@@ -28,6 +28,12 @@ function key(element, value) {
 // microtask; settle before reading tabindex after changing the DOM.
 const settle = () => new Promise(resolve => queueMicrotask(resolve));
 
+// The id of the grid cell at a cursor position: the row at `row` of the
+// order the table shows, column `col` (the checkbox column counts as 0).
+function cursorCell(table, row, col) {
+  return table.querySelectorAll('.nova-vlist-row')[row].querySelectorAll('.nova-table-cell')[col].id;
+}
+
 beforeEach(() => {
   document.body.innerHTML = '';
   delete globalThis.nova;
@@ -3419,7 +3425,22 @@ describe('nova-data-table', () => {
     expect(body.getAttribute('role')).toBe('rowgroup');
     expect(body.querySelectorAll('[role="row"]')).toHaveLength(3);
     expect(body.querySelectorAll('[role="row"]')[0].querySelectorAll('.nova-table-cell')).toHaveLength(3);
-    expect(table.getAttribute('aria-activedescendant')).toBe('nova-table-cell-0-0');
+    expect(table.getAttribute('aria-activedescendant')).toBe(cursorCell(table, 0, 0));
+  });
+
+  it('gives every table its own cell ids, so the cursor names a cell of its own grid', async () => {
+    const [first, second] = mount('<nova-data-table></nova-data-table><nova-data-table></nova-data-table>').children;
+    first.columns = second.columns = [{ key: 'name', label: 'Name' }];
+    first.items = second.items = rows();
+    await settle();
+    const firstIds = [...first.querySelectorAll('.nova-table-cell')].map(cell => cell.id);
+    const secondIds = [...second.querySelectorAll('.nova-table-cell')].map(cell => cell.id);
+    expect(new Set([...firstIds, ...secondIds]).size).toBe(6);
+    expect(first.getAttribute('aria-activedescendant')).toBe(firstIds[0]);
+    expect(second.getAttribute('aria-activedescendant')).toBe(secondIds[0]);
+    key(second, 'ArrowDown');
+    await settle();
+    expect(document.getElementById(second.getAttribute('aria-activedescendant')).closest('nova-data-table')).toBe(second);
   });
 
   it('sorts on header clicks, announces aria-sort and fires sortchange', async () => {
@@ -3468,10 +3489,10 @@ describe('nova-data-table', () => {
 
     key(table, 'ArrowDown');
     await settle();
-    expect(table.getAttribute('aria-activedescendant')).toBe('nova-table-cell-1-0');
+    expect(table.getAttribute('aria-activedescendant')).toBe(cursorCell(table, 1, 0));
     key(table, 'ArrowRight');
     await settle();
-    expect(table.getAttribute('aria-activedescendant')).toBe('nova-table-cell-1-1');
+    expect(table.getAttribute('aria-activedescendant')).toBe(cursorCell(table, 1, 1));
 
     const activations = [];
     table.addEventListener('cellactivate', event => activations.push(event.detail));
@@ -3482,7 +3503,7 @@ describe('nova-data-table', () => {
     key(table, 'ArrowUp');
     key(table, 'ArrowUp');
     await settle();
-    expect(table.getAttribute('aria-activedescendant')).toBe('nova-table-cell-0-0');
+    expect(table.getAttribute('aria-activedescendant')).toBe(cursorCell(table, 0, 0));
   });
 });
 
